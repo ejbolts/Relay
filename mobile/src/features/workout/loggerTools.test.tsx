@@ -381,6 +381,21 @@ describe('folding an exercise card', () => {
     expect(screen.getByText('2 completed sets')).toBeVisible();
   });
 
+  test('once green, the collapse button under the sets finishes the exercise too', async () => {
+    await openLogger();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 2' })[0]);
+    // A set added as you go leaves the exercise open and unfinished once it is ticked.
+    await fireEvent.press(screen.getByRole('button', { name: 'Add set to Bench Press' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 3' })[0]);
+    expect(draft()?.movements[0].isComplete).toBe(false);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Finish and collapse Bench Press' }));
+    expect(draft()?.movements[0].isComplete).toBe(true);
+    expect(screen.getByText('3 completed sets')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mark Bench Press as not finished' })).toBeVisible();
+  });
+
   test('a finished exercise opens folded, and marking it not finished opens it', async () => {
     const view = await openLogger();
     await fireEvent.press(screen.getByRole('button', { name: 'Finish Bench Press' }));
@@ -393,7 +408,9 @@ describe('folding an exercise card', () => {
     expect(screen.getByRole('button', { name: 'Expand Bench Press' })).toBeVisible();
     expect(screen.getByText(/^\d completed sets?$/)).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Mark Bench Press as not finished' }));
-    expect(screen.getAllByRole('button', { name: 'Collapse Bench Press' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Collapse Bench Press' })).toBeVisible();
+    // Its sets are still ticked, so the green button under them would finish it again.
+    expect(screen.getByRole('button', { name: 'Finish and collapse Bench Press' })).toBeVisible();
   });
 });
 

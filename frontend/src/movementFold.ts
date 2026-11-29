@@ -20,3 +20,14 @@ export function workingSetsDone(sets: WorkoutSetInput[]): boolean {
   const working = sets.filter((item) => item.set_type !== 'warmup' && !item.warmup);
   return working.length > 0 && working.every((item) => item.completed);
 }
+
+/**
+ * The green collapse button under the sets also finishes the exercise, as its header tick does,
+ * when every working set is ticked but the exercise is not marked finished yet.
+ */
+export function footerCollapseFinishes(movement: {
+  isComplete: boolean;
+  sets: WorkoutSetInput[];
+}): boolean {
+  return !movement.isComplete && workingSetsDone(movement.sets);
+}

@@ -18,7 +18,11 @@ import {
   recentExerciseHistory,
 } from '../../../../frontend/src/exerciseHistory';
 import { matchingLastSessionSet } from '../../../../frontend/src/lastSessionSet';
-import { foldedMovementSummary, workingSetsDone } from '../../../../frontend/src/movementFold';
+import {
+  footerCollapseFinishes,
+  foldedMovementSummary,
+  workingSetsDone,
+} from '../../../../frontend/src/movementFold';
 import { timeSince } from '../../../../frontend/src/machineHistory';
 import { bodyweightContext, heaviestLoggedSetKey } from '../../../../frontend/src/relativeStrength';
 import { progressionHint, progressionTarget } from '../../../../frontend/src/repProgression';
@@ -230,8 +234,11 @@ export const MovementCard = memo(function MovementCard({
     setExpanded((current) => !current);
   };
   const { revealMovement } = actions;
+  // Once green, the collapse button under the sets finishes the exercise too, as on the web.
+  const footerFinishes = footerCollapseFinishes(movement);
   const collapseFromFooter = () => {
     haptics.selection();
+    if (footerFinishes) actions.completeExercise(movement.key, true);
     setExpanded(false);
     revealMovement?.(movement.key);
   };
@@ -558,7 +565,7 @@ export const MovementCard = memo(function MovementCard({
             {/* Folds the card from its bottom edge; green once every working set is ticked. */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Collapse ${name}`}
+              accessibilityLabel={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${name}`}
               onPress={collapseFromFooter}
               style={({ pressed }) => [
                 styles.footerCollapse,

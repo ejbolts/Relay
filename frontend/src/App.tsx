@@ -134,7 +134,7 @@ import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
 import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
-import { foldedMovementSummary, workingSetsDone } from './movementFold';
+import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
   readdsRemovedSet,
@@ -5818,6 +5818,7 @@ function MovementCard({
   const defaultRest = useDefaultRest();
   const onlyWarmupsLogged = !cardio && loggedOnlyWarmups(movement.sets);
   const allWorkingSetsDone = workingSetsDone(movement.sets);
+  const footerFinishes = footerCollapseFinishes(movement);
   // Finished exercises open folded, but ticking sets never folds a card: only the collapse
   // controls do, so the next set stays in reach.
   const [expanded, setExpanded] = useState(!movement.isComplete);
@@ -5892,8 +5893,12 @@ function MovementCard({
     if (!movement.isComplete) setExpanded(true);
   }, [movement.isComplete]);
 
-  /** Folds the card from its bottom edge, bringing its header back into view if it scrolled away. */
+  /**
+   * Folds the card from its bottom edge, bringing its header back into view if it scrolled away.
+   * Once it is green, it finishes the exercise too, as the header tick does.
+   */
   function collapseFromFooter() {
+    if (footerFinishes) onExerciseComplete(true);
     setExpanded(false);
     window.requestAnimationFrame(() =>
       cardRef.current
@@ -6990,7 +6995,7 @@ function MovementCard({
         <button
           type="button"
           className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
-          aria-label={`Collapse ${movement.exercise.name}`}
+          aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
           onClick={collapseFromFooter}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
