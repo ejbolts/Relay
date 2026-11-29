@@ -67,7 +67,8 @@ export function useCountAsSheet(visible: boolean) {
 
 /**
  * A sheet that doesn't need its own route: a native page sheet on iOS (swipe down to close), and
- * a bottom sheet over a dimmed backdrop on Android, where tapping the backdrop closes it.
+ * a bottom sheet over a dimmed backdrop on Android, where tapping the backdrop closes it. With
+ * `fit`, iOS gets that bottom sheet too, sized to its content.
  */
 export function Sheet({
   visible,
@@ -75,6 +76,7 @@ export function Sheet({
   title,
   kicker,
   allowSwipeDismissal,
+  fit = false,
   children,
   keyboardShouldPersistTaps,
 }: {
@@ -84,6 +86,12 @@ export function Sheet({
   kicker?: string;
   /** Opt-in to iOS swipe-to-dismiss on the native page sheet (calls `onClose`). */
   allowSwipeDismissal?: boolean;
+  /**
+   * On iOS too, a bottom sheet sized to its content over a dimmed backdrop, instead of the
+   * full-height page sheet. For short sheets without text fields: it doesn't move for the iOS
+   * keyboard.
+   */
+  fit?: boolean;
   children: ReactNode;
   /** 'handled' for a sheet with a search field, so the first tap on a result selects it. */
   keyboardShouldPersistTaps?: 'handled';
@@ -92,6 +100,8 @@ export function Sheet({
   const reduced = useReduceMotion();
   const insets = useSafeAreaInsets();
   const ios = Platform.OS === 'ios';
+  // The bottom sheet over a dimmed backdrop, rather than iOS's native page sheet.
+  const card = !ios || fit;
   const backdropRef = useRef<ComponentRef<typeof View>>(null);
   const keyboardCoords = useRef<{ screenY?: number; height?: number } | null>(null);
   const measureSeq = useRef(0);
@@ -179,14 +189,14 @@ export function Sheet({
     <Modal
       visible={visible}
       onRequestClose={onClose}
-      allowSwipeDismissal={allowSwipeDismissal}
-      animationType={reduced ? 'none' : ios ? 'slide' : 'fade'}
-      presentationStyle={ios ? 'pageSheet' : 'overFullScreen'}
-      transparent={!ios}
+      allowSwipeDismissal={card ? undefined : allowSwipeDismissal}
+      animationType={reduced ? 'none' : card ? 'fade' : 'slide'}
+      presentationStyle={card ? 'overFullScreen' : 'pageSheet'}
+      transparent={card}
       statusBarTranslucent={!ios}
       navigationBarTranslucent={!ios}
     >
-      {ios ? (
+      {!card ? (
         <View style={{ flex: 1, backgroundColor: colors.surface }}>{body}</View>
       ) : (
         <View

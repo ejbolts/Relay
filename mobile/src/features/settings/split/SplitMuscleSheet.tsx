@@ -70,7 +70,7 @@ export function SplitMuscleSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet visible={!!row} onClose={onClose} title={row?.name ?? ''} allowSwipeDismissal>
+    <Sheet visible={!!row} onClose={onClose} title={row?.name ?? ''} fit>
       {row && (
         <Body
           row={row}
