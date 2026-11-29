@@ -46,7 +46,9 @@ import {
   withSplitDayType,
 } from './splitEditing';
 import { dayStripes } from './dayColors';
-import { exerciseMuscles } from './splitTargets';
+import { exerciseMuscles, splitRowContributors, splitVolumeRows } from './splitTargets';
+import { SplitMuscleSheet } from './SplitMuscleSheet';
+import { motionReduced } from './motion';
 import { useTrainingPreferences } from './trainingPreferencesContext';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { exitGuide, finishGuide, updateGuide, useActiveGuide } from './setupGuides';
@@ -71,7 +73,14 @@ import { formatWeight } from './weightUnits';
 import { NEW_WORKOUT_TYPE_COLOR } from './workoutTypes';
 import { localDate } from './utils';
 import { SPLIT_TEMPLATES } from './trainingSplit';
-import type { Exercise, Routine, RoutineDay, TrainingSplit, WorkoutType } from './types';
+import type {
+  Exercise,
+  Routine,
+  RoutineDay,
+  RoutineMovement,
+  TrainingSplit,
+  WorkoutType,
+} from './types';
 import './routines.css';
 
 /** A day's colour: its workout type's, or stripes of each type on a mixed day. */
@@ -852,6 +861,9 @@ function RoutineEditor({
     return first < 0 ? 0 : first;
   });
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [reveal, setReveal] = useState(0);
+  const dayListRef = useRef<HTMLOListElement>(null);
   const [cardioGoal, setCardioGoal] = useState<number | null>(null);
   const [guideStep, setGuideStep] = useState<SplitEditorStage>(() => splitEditorFirstStage(guide));
   const guideFacts = useActiveGuide('split')?.facts;
@@ -868,7 +880,27 @@ function RoutineEditor({
     ...item,
     movements: item.movements.map((m) => ({ ...m, exercise: latest(m.exercise) })),
   }));
+  const volume = splitVolumeRows(creditDays, muscleGoal, muscleGoals, cardioGoal);
+  const focusRow =
+    [...volume.rows, ...(volume.cardio ? [volume.cardio] : [])].find(
+      (item) => item.key === selected,
+    ) ?? null;
+  // A row that is no longer planned has nothing left to show.
+  const focus = focusRow?.key ?? null;
   const message = validation || error;
+  useEffect(() => {
+    if (!reveal) return;
+    // After the day has slid open, bring its first highlighted exercise into view.
+    const reduced = motionReduced();
+    const timer = window.setTimeout(
+      () =>
+        dayListRef.current
+          ?.querySelector('.routine-day.is-open .routine-exercise-row.is-contributor')
+          ?.scrollIntoView?.({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }),
+      reduced ? 0 : 300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [reveal]);
   useEffect(() => {
     let live = true;
     // Without cardio goals the chart still shows planned minutes.
@@ -912,6 +944,32 @@ function RoutineEditor({
   function move(index: number, direction: -1 | 1) {
     setValue((current) => ({ ...current, days: moveSplitDay(current.days, index, direction) }));
     setOpenDay(index + direction);
+  }
+  function plan(
+    dayIndex: number,
+    movementIndex: number,
+    change: (movement: RoutineMovement) => RoutineMovement | null,
+  ) {
+    setValue((current) => ({
+      ...current,
+      days: current.days.map((item, i) =>
+        i === dayIndex
+          ? {
+              ...item,
+              movements: item.movements.map((m, mi) =>
+                mi === movementIndex ? (change(m) ?? m) : m,
+              ),
+            }
+          : item,
+      ),
+    }));
+  }
+  function showInSplit() {
+    const first = focus ? splitRowContributors(creditDays, focus)[0] : undefined;
+    setSheetOpen(false);
+    if (!first) return;
+    setOpenDay(first.day);
+    setReveal((count) => count + 1);
   }
   function addDay(next: RoutineDay) {
     setValue((current) => ({ ...current, days: [...current.days, next] }));
@@ -1014,14 +1072,17 @@ function RoutineEditor({
             muscleGoal={muscleGoal}
             muscleGoals={muscleGoals}
             cardioGoal={cardioGoal}
-            selected={selected}
-            onSelect={setSelected}
+            selected={focus}
+            onSelect={(key) => {
+              setSelected(key);
+              setSheetOpen(true);
+            }}
           />
           <h3 className="routine-cycle-heading">Cycle · {dayCount(value.days)}</h3>
-          <ol className="routine-day-list">
+          <ol className="routine-day-list" ref={dayListRef}>
             {value.days.map((item, di) => {
               const open = openDay === di;
-              const contribution = dayContribution(creditDays[di], selected);
+              const contribution = dayContribution(creditDays[di], focus);
               const bodyId = `${formId}-day-${di}`;
               return (
                 <li
@@ -1029,7 +1090,7 @@ function RoutineEditor({
                   className={[
                     'routine-day',
                     open ? 'is-open' : '',
-                    selected && !contribution ? 'is-dim' : '',
+                    focus && !contribution ? 'is-dim' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
@@ -1184,6 +1245,7 @@ function RoutineEditor({
                           fieldLabel={(mi) => `Day ${di + 1} exercise ${mi + 1}`}
                           latest={latest}
                           canAdd={!!item.workout_type_id}
+                          highlight={contribution ? focus : null}
                           onChange={(movements) => day(di, { ...item, movements })}
                         />
                       </section>
@@ -1272,6 +1334,20 @@ function RoutineEditor({
           </details>
         </fieldset>
       </form>
+      {sheetOpen && focusRow && (
+        <SplitMuscleSheet
+          row={focusRow}
+          days={creditDays}
+          dayName={(index) => splitDayName(value.days[index], types.types)}
+          dayColour={(index) => dayColour(value.days[index], types.types) ?? 'var(--p-deemph)'}
+          onPlan={plan}
+          onShow={showInSplit}
+          onClose={() => {
+            setSheetOpen(false);
+            setSelected(null);
+          }}
+        />
+      )}
       {guide && (
         <GuideCoach
           step={editorCoachStep()}

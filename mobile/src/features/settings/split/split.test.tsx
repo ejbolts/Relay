@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { addDays } from '../../../../../frontend/src/trainingSummary';
 import { calendarMonths } from '../../../../../frontend/src/calendarRange';
@@ -383,16 +383,53 @@ describe('the split editor', () => {
     expect(screen.queryByRole('button', { name: /workout type 2/ })).toBeNull();
   });
 
-  it('shows the weekly volume against the goals and which days supply it', async () => {
+  it("opens a muscle's goal and exercises, and highlights them in the split", async () => {
     mockParams = { id: 'ppl' };
     await show(<SplitEditorScreen />);
-    const chest = await screen.findByRole('button', {
-      name: 'Chest: 15.8 of 10 sets a week, on target',
-    });
-    await fireEvent.press(chest);
-    expect(screen.getAllByText('+3 sets')).toHaveLength(3);
+    const chest = () => screen.getByRole('button', { name: /^Chest: / });
+    expect((await screen.findByRole('button', { name: /^Chest: / })).props.accessibilityLabel).toBe(
+      'Chest: 15.8 of 10 sets a week, on target',
+    );
+    await fireEvent.press(chest());
+    // A four-day cycle: each day's three bench sets are 5.25 sets a week.
+    expect(screen.getByLabelText('15.8 of 10 sets a week')).toBeTruthy();
+    expect(screen.getByText('On target')).toBeTruthy();
+    expect(screen.getAllByLabelText(/^Bench press, day \d · .+, 5\.3 sets a week$/)).toHaveLength(
+      3,
+    );
+    expect(screen.getByLabelText('Bench press, day 3 · Lower body, 5.3 sets a week')).toBeTruthy();
+
+    // Its steppers change the split, and the chart follows.
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'One more set of Bench press on day 2' }),
+    );
+    expect(screen.getByLabelText(/^Bench press, day 2 · .+, 7 sets a week$/)).toBeTruthy();
+    expect(chest().props.accessibilityLabel).toBe('Chest: 17.5 of 10 sets a week, on target');
+
+    // Show in split closes it, marks the days and highlights the exercise on the open day.
+    await fireEvent.press(screen.getByRole('button', { name: 'Show in split' }));
+    expect(screen.queryByText('On target')).toBeNull();
+    expect(screen.getAllByText('+3 sets')).toHaveLength(2);
+    expect(screen.getByText('+4 sets')).toBeTruthy();
+    expect(highlighted('Bench press')).toBe(true);
+
+    // Closing it clears the highlight.
+    await fireEvent.press(chest());
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText('+3 sets')).toBeNull();
+    expect(highlighted('Bench press')).toBe(false);
   });
 });
+
+/** Whether a planned exercise has the accent edge that marks it as training the chosen row. */
+function highlighted(name: string) {
+  let node: ReturnType<typeof screen.getByText> | null = screen.getByText(name);
+  while (node) {
+    if (StyleSheet.flatten(node.props.style)?.borderLeftWidth === 3) return true;
+    node = node.parent;
+  }
+  return false;
+}
 
 describe('the splits setup guide', () => {
   const withoutActiveSplit = () => {

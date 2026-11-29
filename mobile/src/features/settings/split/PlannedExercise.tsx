@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   REP_RANGE_PRESETS,
@@ -24,11 +25,17 @@ export function PlannedExercise({
   target,
   disabled,
   coachReps = false,
+  highlight = null,
+  containerRef,
   onChange,
   onReplace,
 }: {
   movement: RoutineMovement;
-  muscles: string;
+  /** Its muscle line, with the chosen weekly volume row's muscle leading when it trains it. */
+  muscles: { lead: string | null; rest: string };
+  /** With a weekly volume row chosen: whether it trains that row (`hit`) or not (`faded`). */
+  highlight?: 'hit' | 'faded' | null;
+  containerRef?: Ref<ComponentRef<typeof View>>;
   target: string;
   disabled: boolean;
   /** The splits guide's rep range step points at this exercise's Reps. */
@@ -61,7 +68,20 @@ export function PlannedExercise({
       })),
     ]);
   return (
-    <View style={[styles.planned, { backgroundColor: colors.surface2, borderRadius: radius.md }]}>
+    <View
+      ref={containerRef}
+      collapsable={containerRef ? false : undefined}
+      style={[
+        styles.planned,
+        { backgroundColor: colors.surface2, borderRadius: radius.md },
+        highlight === 'hit' && {
+          backgroundColor: colors.accentSoft,
+          borderLeftWidth: 3,
+          borderLeftColor: colors.accent,
+        },
+        highlight === 'faded' && { opacity: 0.45 },
+      ]}
+    >
       <View style={{ flex: 1, gap: 2 }}>
         <Pressable
           accessibilityRole="button"
@@ -78,9 +98,13 @@ export function PlannedExercise({
           <Text style={[type.callout, { color: colors.text, fontWeight: '600' }]} numberOfLines={2}>
             {name}
           </Text>
-          {!!muscles && (
+          {!!(muscles.lead || muscles.rest) && (
             <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>
-              {muscles}
+              {!!muscles.lead && (
+                <Text style={{ color: colors.accentText, fontWeight: '700' }}>{muscles.lead}</Text>
+              )}
+              {muscles.lead && muscles.rest ? ' · ' : ''}
+              {muscles.rest}
             </Text>
           )}
         </Pressable>

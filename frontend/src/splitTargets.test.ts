@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatVolume, plannedWeeklyVolume, targetStatus } from './splitTargets';
+import {
+  CARDIO_ROW,
+  contributorShare,
+  exerciseMuscleParts,
+  exerciseMuscles,
+  formatVolume,
+  movementRowValue,
+  plannedWeeklyVolume,
+  splitRowContributors,
+  splitVolumeRows,
+  targetStatus,
+  volumeRowGap,
+} from './splitTargets';
 import type { Exercise, RoutineDay, RoutineSet } from './types';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 
@@ -134,5 +146,82 @@ describe('targetStatus', () => {
     expect(targetStatus(6.9, 10)).toBe('under');
     expect(formatVolume(8.75)).toBe('8.8');
     expect(formatVolume(7)).toBe('7');
+  });
+});
+
+describe('splitRowContributors', () => {
+  const split = [
+    day([
+      { exercise_id: squat.id, exercise: squat, sets: [set()] },
+      {
+        exercise_id: bench.id,
+        exercise: bench,
+        sets: [set({ set_type: 'warmup' }), set(), set()],
+      },
+    ]),
+    { ...rest, movements: [{ exercise_id: bench.id, exercise: bench, sets: [set()] }] },
+    day([
+      { exercise_id: bench.id, exercise: bench, sets: [set()] },
+      { exercise_id: walk.id, exercise: walk, sets: [set({ duration_seconds: 1800 })] },
+    ]),
+  ];
+
+  it('lists the exercises that train a muscle, with weekly shares that add up to its row', () => {
+    // Three-day cycle: each session repeats 7/3 times a week. Rest days don't count.
+    const triceps = splitRowContributors(split, 'Triceps');
+    expect(triceps.map(({ day: d, movement }) => [d, movement])).toEqual([
+      [0, 1],
+      [2, 0],
+    ]);
+    expect(triceps[0].weekly).toBeCloseTo((2 * 0.5 * 7) / 3);
+    expect(triceps[1].weekly).toBeCloseTo((0.5 * 7) / 3);
+    const row = plannedWeeklyVolume(split).muscles.find((item) => item.muscle === 'Triceps')!;
+    expect(triceps.reduce((total, item) => total + item.weekly, 0)).toBeCloseTo(row.sets);
+    expect(splitRowContributors(split, 'Hamstrings')).toEqual([]);
+  });
+
+  it('lists cardio by planned minutes', () => {
+    expect(splitRowContributors(split, CARDIO_ROW)).toEqual([
+      { day: 2, movement: 1, weekly: (30 * 7) / 3 },
+    ]);
+    expect(movementRowValue({ exercise_id: walk.id, exercise: walk, sets: [set()] }, 'Chest')).toBe(
+      0,
+    );
+  });
+
+  it('counts working-set credits for one session of an exercise', () => {
+    const movement = split[0].movements[1];
+    expect(movementRowValue(movement, 'Chest')).toBe(2);
+    expect(movementRowValue(movement, 'Triceps')).toBe(1);
+    expect(movementRowValue(movement, CARDIO_ROW)).toBe(0);
+  });
+});
+
+describe('volume row details', () => {
+  it('describes the gap to a goal and each share as shown', () => {
+    const volume = splitVolumeRows(
+      [day([{ exercise_id: bench.id, exercise: bench, sets: [set()] }]), rest, rest],
+      7,
+      undefined,
+      150,
+    );
+    const [chest, triceps] = volume.rows;
+    // One set every three days is 2.3 sets a week, shown as 2.3 of 7.
+    expect(volumeRowGap(chest)).toBe('4.7 short');
+    expect(volumeRowGap(triceps)).toBe('5.8 short');
+    expect(volumeRowGap({ ...chest, value: 7, status: 'met' })).toBe('On target');
+    expect(volumeRowGap({ ...chest, goal: null, status: null })).toBeNull();
+    expect(volumeRowGap(volume.cardio!)).toBe('150 min short');
+    expect(volumeRowGap({ ...volume.cardio!, value: 149.4, status: 'close' })).toBe('1 min short');
+    expect(contributorShare(chest, 7 / 3)).toBe('+2.3');
+    expect(contributorShare(volume.cardio!, 140)).toBe('+140 min');
+  });
+
+  it("puts the chosen muscle first in an exercise's muscle line", () => {
+    expect(exerciseMuscleParts(bench, 'Triceps')).toEqual({ lead: 'Triceps ½', rest: 'Chest' });
+    expect(exerciseMuscleParts(bench, 'Quads')).toEqual({ lead: null, rest: 'Chest · Triceps ½' });
+    expect(exerciseMuscleParts(walk, CARDIO_ROW)).toEqual({ lead: 'Cardio', rest: '' });
+    expect(exerciseMuscleParts(walk, null)).toEqual({ lead: null, rest: 'Cardio' });
+    expect(exerciseMuscles(bench)).toBe('Chest · Triceps ½');
   });
 });
