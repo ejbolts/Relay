@@ -13,7 +13,7 @@ import {
   borderTimeLabel,
   shownTier,
 } from './profileBorderProgress';
-import type { ProfileBorder, ProfileBorders, User } from './types';
+import type { ProfileBadges, ProfileBorder, ProfileBorders, User } from './types';
 
 const user: User = {
   id: 'sample',
@@ -60,6 +60,28 @@ const borders: ProfileBorders = {
   ],
 };
 
+const badges: ProfileBadges = {
+  pinned: [],
+  badges: [
+    {
+      key: 'first-5k',
+      name: 'First 5 km',
+      kind: 'first',
+      requirement: 'Run or walk 5 km in one session',
+      earned_on: '2026-03-10',
+      pinned: false,
+    },
+    {
+      key: 'long-way-up',
+      name: 'The Long Way Up',
+      kind: 'challenge',
+      requirement: 'Climb 300 m and cover 10 km on foot',
+      days: 7,
+      pinned: false,
+    },
+  ],
+};
+
 let root: Root;
 let container: HTMLDivElement;
 let closed: Mock<() => void>;
@@ -67,6 +89,7 @@ let setSex: Mock<() => void>;
 
 async function open(loaded: ProfileBorders | Promise<ProfileBorders> = borders) {
   vi.spyOn(api, 'profileBorders').mockImplementation(async () => loaded);
+  vi.spyOn(api, 'profileBadges').mockResolvedValue(badges);
   function Harness() {
     const [current, setCurrent] = useState(user);
     return (
@@ -136,7 +159,12 @@ describe('borderProgressLabel', () => {
 describe('ProfileBorderPicker', () => {
   it('lists every border by group and starts on the first one earned', async () => {
     await open();
-    expect(dialog().querySelector('.section-kicker')?.textContent).toBe('1 of 3 unlocked');
+    // One of three borders and one of two badges.
+    expect(dialog().querySelector('.section-kicker')?.textContent).toBe('2 of 5 collected');
+    expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+      'Borders 1/3',
+      'Badges 1/2',
+    ]);
     expect([...dialog().querySelectorAll('.border-group h3')].map((h) => h.textContent)).toEqual([
       'Consistency',
       'Strength',

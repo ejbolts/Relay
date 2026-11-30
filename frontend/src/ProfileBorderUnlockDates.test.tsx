@@ -110,6 +110,7 @@ describe('Borders dialog unlock date', () => {
 
   async function open() {
     vi.spyOn(api, 'profileBorders').mockResolvedValue(borders);
+    vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
     await act(async () =>
       root.render(
         <ProfileBorderPicker

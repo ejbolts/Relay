@@ -19,7 +19,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Social: Feed                                  | ✅     |                                                                                                                     |
 | Social: Friends and notifications             | ✅     |                                                                                                                     |
 | Social: Profiles                              | ✅     |                                                                                                                     |
-| Profile borders and imported totals           | ⬜     | Displaying and equipping earned profile borders; imported workout counts and training time on profiles              |
+| Profile borders, badges and imported totals   | ⬜     | Earned profile borders, badges and their collection; imported workout counts and training time on profiles          |
 | Social: QR invites and sharing choices        | ✅     | Opening friend links from the phone's camera or browser is built; confirm it in a development build (below)         |
 | Body                                          | ✅     |                                                                                                                     |
 | Settings                                      | ✅     | Phone alerts (remote push) and connecting YouTube in the app are built; confirm them in a development build (below) |

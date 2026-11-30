@@ -65,7 +65,8 @@ from .models import (
 )
 from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
-from .profile_borders import worn_border, worn_border_name
+from .profile_badges import BADGES, BadgeKind, PinnedBadge, pinned_badges, sync_badges
+from .profile_borders import Rarity, borders_for, worn_border, worn_border_name
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
@@ -163,6 +164,34 @@ class SharedProfileSummary(BaseModel):
     imported_workout_count: int | None = None
     imported_recent_workout_count: int | None = None
     shares: SharedContent | None = None
+    # Badges pinned under the name, on a single profile only; dated for those who can view it.
+    profile_badges: list[PinnedBadge] | None = None
+
+
+class SharedCollectionBorder(BaseModel):
+    key: str
+    name: str
+    group: str
+    rarity: Rarity
+    family: str | None = None
+    tier: int | None = None
+    unlocked: bool
+    unlocked_on: date | None = None
+
+
+class SharedCollectionBadge(BaseModel):
+    key: str
+    name: str
+    kind: BadgeKind
+    requirement: str
+    earned_on: date | None = None
+
+
+class SharedCollectionRead(BaseModel):
+    """A member's borders and badges, earned or not, without their progress."""
+
+    borders: list[SharedCollectionBorder]
+    badges: list[SharedCollectionBadge]
 
 
 class SuggestedProfileSummary(SharedProfileSummary):
@@ -1029,6 +1058,7 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
         workout_stats(db, [member.id]).get(member.id),
         worn_unlock_dates(db, [member.id]).get(member.id),
     )
+    summary.profile_badges = pinned_badges(db, [member], dated=summary.can_view).get(member.id, [])
     if not summary.can_view:
         return SharedProfileRead(**summary.model_dump())
     body_weight = (
@@ -1057,6 +1087,35 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
             db, member.id, since=past_year_start(date.today())
         ),
         consistency=shared_consistency(db, member.id),
+    )
+
+
+@sharing_router.get("/profiles/{user_id}/collection", response_model=SharedCollectionRead)
+def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedCollectionRead:
+    member, _ = viewable_member(db, user, user_id)
+    earned = sync_badges(db, member).earned
+    return SharedCollectionRead(
+        borders=[
+            SharedCollectionBorder(
+                **border.model_dump(
+                    include={"key", "name", "group", "rarity", "family", "tier", "unlocked"}
+                ),
+                unlocked_on=border.unlocked_on,
+            )
+            for border in borders_for(db, member).borders
+            # A coming event is still to earn; only past events the member earned are listed.
+            if border.unlocked or border.status != "upcoming"
+        ],
+        badges=[
+            SharedCollectionBadge(
+                key=badge.key,
+                name=badge.name,
+                kind=badge.kind,
+                requirement=badge.requirement,
+                earned_on=earned.get(badge.key),
+            )
+            for badge in BADGES
+        ],
     )
 
 

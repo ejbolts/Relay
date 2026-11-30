@@ -122,6 +122,7 @@ describe('sex on the profile', () => {
 
   it('opens the borders from the profile and comes back to choose a sex', async () => {
     vi.spyOn(api, 'profileBorders').mockResolvedValue(borders);
+    vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
     await show({ ...user, profile_border: 'first-steps', profile_border_name: 'First Steps' });
     const chip = container.querySelector<HTMLButtonElement>('.profile-border-chip')!;
     expect(chip.textContent).toBe('First Steps');

@@ -69,8 +69,10 @@ from .models import (
     LiveWorkout,
     MachinePhoto,
     PersonalRecord,
+    ProfileBadgeUnlock,
     ProfileBlock,
     ProfileBorderUnlock,
+    ProfileChallengeRun,
     ProfileSharing,
     PushSubscription,
     SupersetGroup,
@@ -94,6 +96,15 @@ from .photo_storage import (
     delete_profile_photo_file,
     profile_photo_path,
     store_profile_photo,
+)
+from .profile_badges import (
+    BadgesRead,
+    PinnedBadge,
+    badges_for,
+    pin_badges,
+    pinned_badges,
+    start_challenge,
+    stop_challenge,
 )
 from .profile_borders import (
     BordersRead,
@@ -261,6 +272,8 @@ class UserRead(BaseModel):
     # The earned border worn around the photo, and its name; see profile_borders.
     profile_border: str | None = None
     profile_border_name: str | None = None
+    # Earned badges pinned under the name, in order; see profile_badges.
+    profile_badges: list[PinnedBadge] = []
 
 
 class BorderChoice(BaseModel):
@@ -291,6 +304,7 @@ def user_to_read(db: Session, user: User, settings: Settings) -> UserRead:
         sex=known_sex(user.sex),
         profile_border=worn_border(user),
         profile_border_name=worn_border_name(user),
+        profile_badges=pinned_badges(db, [user]).get(user.id, []),
     )
 
 
@@ -425,6 +439,8 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
         delete(ExpoPushToken).where(ExpoPushToken.user_id == user_id),
         delete(UserSetting).where(UserSetting.user_id == user_id),
         delete(ProfileBorderUnlock).where(ProfileBorderUnlock.user_id == user_id),
+        delete(ProfileBadgeUnlock).where(ProfileBadgeUnlock.user_id == user_id),
+        delete(ProfileChallengeRun).where(ProfileChallengeRun.user_id == user_id),
         delete(ProfileSharing).where(ProfileSharing.user_id == user_id),
         delete(Friendship).where(
             (Friendship.member_a_id == user_id) | (Friendship.member_b_id == user_id)
@@ -718,6 +734,30 @@ def choose_profile_border(
     db.commit()
     db.refresh(user)
     return user_to_read(db, user, settings)
+
+
+class BadgePins(BaseModel):
+    badges: list[str] = Field(default_factory=list, max_length=20)
+
+
+@profile_router.get("/badges", response_model=BadgesRead)
+def profile_badges(user: CurrentUser, db: DbDependency) -> BadgesRead:
+    return badges_for(db, user)
+
+
+@profile_router.put("/badges/pins", response_model=BadgesRead)
+def pin_profile_badges(payload: BadgePins, user: CurrentUser, db: DbDependency) -> BadgesRead:
+    return pin_badges(db, user, payload.badges)
+
+
+@profile_router.post("/badges/{key}/run", response_model=BadgesRead)
+def start_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> BadgesRead:
+    return start_challenge(db, user, key)
+
+
+@profile_router.delete("/badges/{key}/run", response_model=BadgesRead)
+def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> BadgesRead:
+    return stop_challenge(db, user, key)
 
 
 @profile_router.put("/photo", response_model=UserRead)

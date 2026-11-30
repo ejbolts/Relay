@@ -957,6 +957,78 @@ export interface User {
   /** Key of the earned border worn around the photo; null for the plain photo. */
   profile_border?: string | null;
   profile_border_name?: string | null;
+  /** Earned badges pinned under the name, in order; missing from older servers. */
+  profile_badges?: PinnedBadge[];
+}
+
+/** A first is a one-off moment; a challenge is started by the account and runs for set days. */
+export type BadgeKind = 'first' | 'challenge';
+
+/** A badge shown on a profile. */
+export interface PinnedBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  /** Missing where the viewer can't see the profile's details. */
+  earned_on?: string | null;
+}
+
+export interface BadgeGoal {
+  label: string;
+  current: number;
+  target: number;
+  unit: string;
+}
+
+/** A challenge's latest attempt, while its badge is not earned. */
+export interface ChallengeRun {
+  started_on: string;
+  ends_on: string;
+  status: 'active' | 'ended';
+  /** Including today while active; 0 once ended. */
+  days_left: number;
+  goals: BadgeGoal[];
+  /** What to do next, when the goals alone don't say. */
+  note?: string | null;
+}
+
+export interface ProfileBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  requirement: string;
+  /** Challenges only: how many days a run lasts. */
+  days?: number | null;
+  earned_on?: string | null;
+  pinned: boolean;
+  run?: ChallengeRun | null;
+}
+
+export interface ProfileBadges {
+  badges: ProfileBadge[];
+  /** The pinned badges' keys, in the order shown. */
+  pinned: string[];
+}
+
+/** A member's collection as their friends see it: what they earned, not how close they are. */
+export interface SharedCollection {
+  borders: {
+    key: string;
+    name: string;
+    group: string;
+    rarity: BorderRarity;
+    family?: string | null;
+    tier?: number | null;
+    unlocked: boolean;
+    unlocked_on?: string | null;
+  }[];
+  badges: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    requirement: string;
+    earned_on?: string | null;
+  }[];
 }
 
 export type BorderRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
@@ -1204,6 +1276,8 @@ export interface SharedProfileSummary {
   /** How many of the strength workouts, and of the workouts in the last 30 days, came from a CSV import. */
   imported_workout_count?: number | null;
   imported_recent_workout_count?: number | null;
+  /** Badges pinned under the name; on a single profile from newer servers only. */
+  profile_badges?: PinnedBadge[] | null;
   shares: {
     notes: boolean;
     body_weight: boolean;

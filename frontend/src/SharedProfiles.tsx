@@ -8,6 +8,9 @@ import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SharedBorderChip } from './SharedBorderChip';
+import { SharedCollectionDialog } from './SharedCollectionDialog';
+import type { CollectionTab } from './ProfileBorderPicker';
+import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileAccountId } from './ProfileAccountId';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
@@ -1345,6 +1348,11 @@ export function SharedProfileScreen({
   // load until one finishes waits for the same request, so a repeated load cannot show Add friend.
   const inviteRequest = useRef<{ done: Promise<SharedProfile>; shown: boolean } | null>(null);
   const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+  const [friendCollection, setFriendCollection] = useState<{
+    tab: CollectionTab;
+    badge: string | null;
+    opener: HTMLElement;
+  } | null>(null);
   const [undoing, setUndoing] = useState(false);
   async function sendInviteRequest(scanned: SharedProfile): Promise<SharedProfile> {
     try {
@@ -1718,8 +1726,30 @@ export function SharedProfileScreen({
               />
             </div>
           </div>
+          <ProfileBadgeRow
+            badges={profile.profile_badges ?? []}
+            onOpen={
+              profile.can_view
+                ? (badge, opener) =>
+                    setFriendCollection({ badge, opener, tab: badge ? 'badges' : 'borders' })
+                : undefined
+            }
+          />
           <ProfileAccountId accountId={profile.id} />
           <ProfileStats profile={profile} />
+          {friendCollection && (
+            <SharedCollectionDialog
+              memberId={profile.id}
+              member={avatarUser(profile)}
+              initialTab={friendCollection.tab}
+              initialBadge={friendCollection.badge}
+              onClose={() => {
+                const opener = friendCollection.opener;
+                setFriendCollection(null);
+                requestAnimationFrame(() => opener.focus());
+              }}
+            />
+          )}
         </section>
       )}
       {!profile.can_view ? (

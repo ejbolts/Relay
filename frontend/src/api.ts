@@ -56,6 +56,7 @@ import type {
   TrainingBlockInput,
   TrainingBlockSummary,
   TrainingBlocks,
+  ProfileBadges,
   ProfileBorders,
   ProfileUpdateInput,
   PushConfig,
@@ -63,6 +64,7 @@ import type {
   ServerSettings,
   ServerSettingsUpdate,
   ServerStatus,
+  SharedCollection,
   SharedProfile,
   SharedProfileSummary,
   Sex,
@@ -784,6 +786,9 @@ export const api = {
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
       request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+    /** A member's borders and badges, earned or not. */
+    collection: (userId: string) =>
+      request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
     /** Your exercises with your best and a member's. */
     lifts: (userId: string) =>
       request<import('./types').LiftComparisons>(
@@ -885,6 +890,22 @@ export const api = {
       method: 'PUT',
       headers: jsonHeaders,
       body: JSON.stringify({ border }),
+    }),
+  profileBadges: () => request<ProfileBadges>('/api/profile/badges'),
+  /** Pins up to four earned badges under the name, in this order. */
+  pinProfileBadges: (badges: string[]) =>
+    request<ProfileBadges>('/api/profile/badges/pins', {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify({ badges }),
+    }),
+  startChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'POST',
+    }),
+  stopChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'DELETE',
     }),
   changePassword: (payload: { current_password: string; new_password: string }) =>
     request<void>('/api/profile/password', {

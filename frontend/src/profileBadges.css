@@ -1,0 +1,106 @@
+/* Badges: small medallions collected beside the borders. The art carries its own colours. */
+.profile-badge {
+  display: block;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  overflow: visible;
+}
+
+/* Pinned badges and the Collection button, under the profile's name. The card's grid gap
+   spaces the row from the identity above. */
+.profile-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  border-top: 1px solid var(--p-line);
+  padding-top: 0.75rem;
+}
+
+.profile-badge-pin {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: none;
+}
+
+.profile-collection-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex: none;
+  margin-left: auto;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 999px;
+  padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink-2);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.profile-collection-button .pulse-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* The collection's Borders and Badges switch, which stays put above both lists. */
+.border-picker .collection-tabs {
+  flex-shrink: 0;
+  margin: 0.25rem 1rem 0.25rem;
+}
+
+.badge-preview-art.profile-badge {
+  width: 5.25rem;
+  height: 5.25rem;
+  margin: 0.55rem;
+}
+
+.badge-kind {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  color: var(--p-accent-text, var(--p-accent));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-goals {
+  gap: 0.45rem;
+}
+
+.badge-goal {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.badge-run-note {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.badge-tile-art.profile-badge {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+/* A pinned badge's tile carries a gold dot. */
+.badge-tile-pin {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.35rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--p-surface);
+  border-radius: 50%;
+  background: var(--p-gold);
+}

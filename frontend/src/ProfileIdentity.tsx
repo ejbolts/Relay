@@ -16,7 +16,8 @@ import { Icon } from './Icon';
 import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
-import { ProfileBorderPicker } from './ProfileBorderPicker';
+import { ProfileBadgeRow } from './ProfileBadgeRow';
+import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -51,8 +52,12 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
-  const [bordersOpen, setBordersOpen] = useState(false);
-  const borderButton = useRef<HTMLButtonElement>(null);
+  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  const [collection, setCollection] = useState<{
+    tab: CollectionTab;
+    badge: string | null;
+    opener: HTMLElement | null;
+  } | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -247,7 +252,6 @@ export function ProfileIdentity({
           {joined && <small>Joined {joined}</small>}
           {!editing && (
             <button
-              ref={borderButton}
               type="button"
               className="profile-border-chip"
               aria-haspopup="dialog"
@@ -256,7 +260,9 @@ export function ProfileIdentity({
                   ? `Borders, wearing ${user.profile_border_name}`
                   : 'Borders'
               }
-              onClick={() => setBordersOpen(true)}
+              onClick={(event) =>
+                setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
+              }
             >
               <Icon name="border" />
               {user.profile_border_name ?? 'Borders'}
@@ -281,6 +287,12 @@ export function ProfileIdentity({
           </div>
         )}
       </div>
+      {!editing && (
+        <ProfileBadgeRow
+          badges={user.profile_badges ?? []}
+          onOpen={(badge, opener) => setCollection({ tab: 'badges', badge, opener })}
+        />
+      )}
       {editing && (
         <>
           <input
@@ -435,16 +447,19 @@ export function ProfileIdentity({
           </p>
         </PopupDialog>
       )}
-      {bordersOpen && (
+      {collection && (
         <ProfileBorderPicker
           user={user}
           onSaved={onSaved}
+          initialTab={collection.tab}
+          initialBadge={collection.badge}
           onClose={() => {
-            setBordersOpen(false);
-            requestAnimationFrame(() => borderButton.current?.focus());
+            const opener = collection.opener;
+            setCollection(null);
+            requestAnimationFrame(() => opener?.focus());
           }}
           onSetSex={() => {
-            setBordersOpen(false);
+            setCollection(null);
             requestedFocus.current = '.profile-sex-field [role="radio"]';
             edit();
           }}
