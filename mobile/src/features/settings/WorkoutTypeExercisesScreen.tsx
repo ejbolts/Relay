@@ -6,7 +6,7 @@ import {
   newRoutineMovement,
   swapPlannedExercise,
 } from '../../../../frontend/src/splitEditing';
-import { exerciseMuscles } from '../../../../frontend/src/splitTargets';
+import { exerciseMuscleParts } from '../../../../frontend/src/splitTargets';
 import type {
   Exercise,
   RoutineMovement,
@@ -130,8 +130,9 @@ function Editor({
           <PlannedExercise
             key={`${index}-${movement.exercise_id}`}
             movement={movement}
-            muscles={exerciseMuscles(
+            muscles={exerciseMuscleParts(
               exercises.find(({ id }) => id === movement.exercise_id) ?? movement.exercise,
+              null,
             )}
             target={workoutType.name}
             disabled={save.isPending}
