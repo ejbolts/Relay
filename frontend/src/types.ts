@@ -996,8 +996,8 @@ export interface ProfileBorder {
   /** A tiered border's family and its place in it, from 1; absent for a single border. */
   family?: string | null;
   tier?: number | null;
-  /** Limited editions only: a season or a yearly event, and whether it can be earned now. */
-  kind?: 'season' | 'event' | null;
+  /** Limited editions only: a yearly event, and whether it can be earned now. */
+  kind?: 'event' | null;
   status?: 'active' | 'upcoming' | 'ended' | null;
   starts_on?: string | null;
   ends_on?: string | null;

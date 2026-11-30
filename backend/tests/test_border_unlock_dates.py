@@ -99,7 +99,7 @@ def test_unlock_dates_round_trip_in_account_archive(client):
 def test_long_training_history_uses_cached_in_memory_prefixes(client):
     user_id = client.user["id"]
     first = date(2026, 9, 1)
-    log_training_days(user_id, first, 520)
+    log_training_days(user_id, first, 620)
     with SessionLocal() as db:
         db.add_all(
             CardioSession(
@@ -111,15 +111,15 @@ def test_long_training_history_uses_cached_in_memory_prefixes(client):
                 elevation_gain_m=400,
                 created_at=datetime.combine(day, datetime.min.time()),
             )
-            for day in (first + timedelta(days=i) for i in range(520))
+            for day in (first + timedelta(days=i) for i in range(620))
         )
         db.commit()
         user = db.get(User, user_id)
         started = perf_counter()
-        read = borders_for(db, user, first + timedelta(days=519))
+        read = borders_for(db, user, first + timedelta(days=619))
         elapsed = perf_counter() - started
     earned = {item.key: item.unlocked_on for item in read.borders if item.unlocked}
     assert earned["first-steps"] == first + timedelta(days=4)
-    assert earned["unbreakable"] == first + timedelta(days=499)
+    assert earned["unbreakable"] == first + timedelta(days=599)
     assert all(earned.values())
     print(f"Computed {len(earned)} unlocks in {elapsed:.3f} s")

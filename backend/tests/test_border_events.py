@@ -46,7 +46,8 @@ def _listing(test_client: TestClient, today: date) -> dict[str, dict]:
 
 def test_coming_events_lead_the_list(client):
     listed = _listing(client, date(2026, 11, 19))
-    assert list(listed)[:2] == ["christmas-2026", "summer-2026"]
+    assert list(listed)[:1] == ["christmas-2026"]
+    assert "summer-2026" not in listed
     christmas = listed["christmas-2026"]
     assert christmas["group"] == "Events" and christmas["status"] == "upcoming"
     assert christmas["days_left"] == 12 and christmas["unlocked"] is False

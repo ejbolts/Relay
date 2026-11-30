@@ -105,7 +105,7 @@ describe('ProfileAvatar', () => {
         />,
       );
     expect(draw('christmas-2026')).toContain('>2026</text>');
-    expect(draw('summer-2026')).toContain('>26–27</text>');
+    expect(draw('summer-2026')).not.toContain('profile-border-art');
     expect(draw('easter-2027')).not.toContain('profile-border-art');
   });
 

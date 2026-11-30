@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -31,6 +31,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
+from .cardio_estimates import is_on_foot
 from .exercise_aliases import canonical_exercise_name
 from .imported_entries import imported_ids
 from .models import (
@@ -56,6 +57,12 @@ Status = Literal["active", "upcoming", "ended"]
 
 # Workouts that start from 4 am up to 7 am are early; from 9 pm until 4 am they are late.
 EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
+# Four Seasons counts months with at least this many training days.
+DAYS_IN_A_TRAINED_MONTH = 4
+# The Specialist counts workouts of at least this many exercises ("three or more").
+SPECIALIST_EXERCISES = 3
+# Old Rival counts a weight PR that beats a best this many days old.
+OLD_RIVAL_DAYS = 90
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
@@ -102,7 +109,16 @@ METRICS = {
     ),
     "early_starts": Metric("Consistency", "Start {target} workouts before 7 am", "workouts"),
     "late_starts": Metric("Consistency", "Start {target} workouts after 9 pm", "workouts"),
-    "months_trained": Metric("Consistency", "Train in all {target} months of the year", "months"),
+    "months_trained": Metric(
+        "Consistency",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months in a row",
+        "months",
+    ),
+    "same_workout": Metric(
+        "Consistency",
+        "Log {target} workouts with the same three or more exercises in the same order",
+        "workouts",
+    ),
     "tonnes": Metric("Volume", "Lift {target} tonnes in total", "t"),
     "training_hours": Metric("Volume", "Train for {target} hours in total", "hours"),
     "bench_kg": Metric("Strength", "Bench press {target}", weight=True),
@@ -112,7 +128,10 @@ METRICS = {
     "bodyweight_added": Metric("Bodyweight strength", "", PERCENT_BW),
     "records_in_workout": Metric("Records", "Set {target} PRs in one workout", "PRs"),
     "records": Metric("Records", "Set {target} PRs", "PRs"),
-    "cardio_month_km": Metric("Cardio", "Cover {target} km of cardio in one calendar month", "km"),
+    "old_rivals": Metric(
+        "Records", f"Beat a weight PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
+    ),
+    "cardio_month_km": Metric("Cardio", "Run or walk {target} km in one calendar month", "km"),
     "cardio_week_minutes": Metric("Cardio", "Do {target} minutes of cardio in one week", "min"),
     "hybrid_weeks": Metric(
         "Cardio",
@@ -237,9 +256,9 @@ BORDERS: tuple[Border, ...] = (
         "streak",
         "log_streak",
         ("seven-straight", "Seven Straight", "common", 7),
-        ("locked-in", "Locked In", "rare", 50),
+        ("locked-in", "Locked In", "rare", 60),
         ("hundred-days", "Hundred Days", "epic", 100),
-        ("unbreakable", "Unbreakable", "epic", 500),
+        ("unbreakable", "Unbreakable", "epic", 600),
     ),
     *tiers(
         "workouts",
@@ -249,22 +268,23 @@ BORDERS: tuple[Border, ...] = (
         ("centurion", "Centurion", "epic", 100),
         ("iron-legion", "Iron Legion", "legendary", 500),
     ),
-    Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 8),
-    Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 15),
-    Border("night-shift", "Night Shift", "rare", "late_starts", 15),
-    Border("iron-habit", "Iron Habit", "epic", "week_streak", 12),
+    Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 12),
+    Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
+    Border("night-shift", "Night Shift", "rare", "late_starts", 25),
+    Border("specialist", "The Specialist", "rare", "same_workout", 25),
+    Border("iron-habit", "Iron Habit", "epic", "week_streak", 16),
     Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
     *tiers(
         "tonnes",
         "tonnes",
-        ("whale-lifter", "Whale Lifter", "rare", 150, "the weight of a blue whale"),
+        ("whale-lifter", "Whale Lifter", "rare", 200, "the weight of a blue whale"),
         ("million-kilo", "Million Kilo Club", "epic", 1000, "a million kilos"),
     ),
     *tiers(
         "hours",
         "training_hours",
         ("hundred-hours", "Hundred Hours", "common", 100),
-        ("time-under-tension", "Time Under Tension", "rare", 500),
+        ("time-under-tension", "Time Under Tension", "rare", 600),
         ("thousand-hours", "Thousand Hours", "epic", 1000),
     ),
     *five_tiers(
@@ -306,12 +326,13 @@ BORDERS: tuple[Border, ...] = (
         )
     ),
     Border("hat-trick", "Hat-trick", "common", "records_in_workout", 3),
+    Border("old-rival", "Old Rival", "rare", "old_rivals", 1),
     *tiers(
         "records",
         "records",
         ("record-breaker-1", "Record Breaker I", "common", 50),
-        ("record-breaker-2", "Record Breaker II", "rare", 250),
-        ("record-breaker-3", "Record Breaker III", "epic", 1000),
+        ("record-breaker-2", "Record Breaker II", "rare", 300),
+        ("record-breaker-3", "Record Breaker III", "epic", 1200),
     ),
     Border("marathon-month", "Marathon Month", "rare", "cardio_month_km", 42.2),
     # Minutes alone are effort anyone can put in, so this family stops at epic.
@@ -319,10 +340,10 @@ BORDERS: tuple[Border, ...] = (
         "cardio-week",
         "cardio_week_minutes",
         ("cardiomaniac-1", "Cardiomaniac I", "common", 150),
-        ("cardiomaniac-2", "Cardiomaniac II", "rare", 300),
-        ("cardiomaniac-3", "Cardiomaniac III", "epic", 600),
+        ("cardiomaniac-2", "Cardiomaniac II", "rare", 360),
+        ("cardiomaniac-3", "Cardiomaniac III", "epic", 720),
     ),
-    Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 4),
+    Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 10),
     Border("everest", "Everest", "legendary", "climbed_m", 8849),
 )
 
@@ -336,7 +357,7 @@ PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg"}
 class Event:
     """A yearly limited edition, open from the first of `first_month` to the end of `last_month`.
 
-    Summer and Winter follow the southern hemisphere, where Relay started.
+    Winter follows the southern hemisphere, where Relay started.
     """
 
     slug: str
@@ -364,7 +385,6 @@ EVENTS = (
     Event("winter", "Winter", "common", 36, 6, 8),
     Event("halloween", "Halloween", "common", 13, 10, 10),
     Event("christmas", "Christmas", "common", 12, 12, 12),
-    Event("summer", "Summer", "common", 36, 12, 2),
 )
 EVENTS_BY_SLUG = {event.slug: event for event in EVENTS}
 # Events open from Christmas 2026; earlier windows were never offered.
@@ -597,6 +617,10 @@ class BorderHistory:
     # (day, lift, weight, reps, Gravity Defier movement, weight added as % of body weight)
     sets: list[tuple[date, str | None, float, int, str | None, float]]
     records: list[tuple[date, int]]
+    # Each workout's exercises in order, when it has enough of them for The Specialist.
+    routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
+    # Days of weight PRs that beat a best at least OLD_RIVAL_DAYS old.
+    rival_days: list[date] = field(default_factory=list)
 
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
@@ -757,6 +781,35 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
         .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
     ).all()
+    completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
+    movement_rows = db.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.workout_date,
+            WorkoutMovement.exercise_id,
+            Exercise.name,
+        )
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .where(
+            TrainingWorkout.user_id == user.id,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+            WorkoutMovement.id.in_(completed_movements),
+        )
+        .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
+    ).all()
+    weight_records = db.execute(
+        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
+        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
+        .where(
+            PersonalRecord.user_id == user.id,
+            PersonalRecord.value > 0,
+            PersonalRecord.record_type == PersonalRecordType.WEIGHT,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+        )
+    ).all()
     return BorderHistory(
         week_of,
         workouts,
@@ -764,7 +817,68 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         weigh_in_days,
         prepared_sets,
         [(day, count) for workout_id, day, count in records if workout_id not in skipped_workouts],
+        workout_routines(movement_rows, skipped_workouts),
+        old_rival_days(movement_rows, weight_records, skipped_workouts),
     )
+
+
+def workout_routines(
+    rows: Iterable[tuple[str, date, str, str]], skipped: set[str]
+) -> list[tuple[date, tuple[str, ...]]]:
+    """Each workout's exercises in order, from (workout, day, exercise id, name) rows in order.
+
+    Only workouts long enough for The Specialist are kept.
+    """
+    days: dict[str, date] = {}
+    names: dict[str, list[str]] = defaultdict(list)
+    for workout_id, day, _, name in rows:
+        if workout_id not in skipped:
+            days[workout_id] = day
+            names[workout_id].append(canonical_exercise_name(name).casefold())
+    return [
+        (days[workout_id], tuple(order))
+        for workout_id, order in names.items()
+        if len(order) >= SPECIALIST_EXERCISES
+    ]
+
+
+def old_rival_days(
+    movements: Iterable[tuple[str, date, str, str]],
+    records: Iterable[tuple[str, str, date]],
+    skipped: set[str],
+) -> list[date]:
+    """Days of weight PRs that beat a best at least OLD_RIVAL_DAYS old.
+
+    A best dates from the exercise's previous weight PR, or from the first day it was logged when
+    this is its first PR. Imported and backdated workouts still set the best to beat; only the PR
+    itself has to be logged in Relay.
+    """
+    first_logged: dict[str, date] = {}
+    for _, day, exercise_id, _ in movements:
+        first_logged[exercise_id] = min(day, first_logged.get(exercise_id, day))
+    by_exercise: dict[str, list[tuple[date, str]]] = defaultdict(list)
+    for exercise_id, workout_id, day in records:
+        by_exercise[exercise_id].append((day, workout_id))
+    days = []
+    for exercise_id, rows in by_exercise.items():
+        best_since = first_logged.get(exercise_id)
+        for day, workout_id in sorted(rows):
+            stood = best_since is not None and (day - best_since).days >= OLD_RIVAL_DAYS
+            if stood and workout_id not in skipped:
+                days.append(day)
+            best_since = day
+    return days
+
+
+def longest_month_run(months: Iterable[tuple[int, int]]) -> int:
+    """The most (year, month) pairs in a row, with no month missing between them."""
+    best = run = 0
+    previous = None
+    for index in sorted(year * 12 + month for year, month in months):
+        run = run + 1 if previous == index - 1 else 1
+        best = max(best, run)
+        previous = index
+    return best
 
 
 def compute_border_stats(history: BorderHistory, through: date) -> Stats:
@@ -796,14 +910,19 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     for session in cardio:
         day = session.session_date
         cardio_week_minutes[week_of(day)] += session.duration_minutes or 0
-        cardio_month_km[(day.year, day.month)] += session.distance_km or 0
+        # Marathon Month is distance on foot: a 42 km bike ride is a single outing.
+        if is_on_foot(session.activity_type):
+            cardio_month_km[(day.year, day.month)] += session.distance_km or 0
         climbed_m += session.effective_elevation_gain_m or 0
 
     record_counts = [count for day, count in history.records if day <= through]
 
     days_per_week: dict[date, int] = defaultdict(int)
+    days_per_month: dict[tuple[int, int], int] = defaultdict(int)
     for day in training_days:
         days_per_week[week_of(day)] += 1
+        days_per_month[(day.year, day.month)] += 1
+    routines = Counter(routine for day, routine in history.routines if day <= through)
     lifting_days_per_week: dict[date, int] = defaultdict(int)
     for day in lifting_days:
         lifting_days_per_week[week_of(day)] += 1
@@ -838,7 +957,10 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         **{metric: streak.best for metric, streak in streaks.items()},
         "early_starts": sum(EARLY_FROM <= start < EARLY_UNTIL for start in starts),
         "late_starts": sum(start >= LATE_FROM or start < EARLY_FROM for start in starts),
-        "months_trained": len({day.month for day in training_days}),
+        "months_trained": longest_month_run(
+            month for month, days in days_per_month.items() if days >= DAYS_IN_A_TRAINED_MONTH
+        ),
+        "same_workout": max(routines.values(), default=0),
         "tonnes": lifted_kg / 1000,
         "training_hours": sum(minutes or 0 for _, _, minutes, _ in workouts) / 60,
         "bench_kg": best_lift["bench"],
@@ -850,6 +972,7 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "dip_added": bodyweight_added["dips"],
         "records": sum(record_counts),
         "records_in_workout": max(record_counts, default=0),
+        "old_rivals": sum(day <= through for day in history.rival_days),
         "cardio_week_minutes": max(cardio_week_minutes.values(), default=0),
         "cardio_month_km": max(cardio_month_km.values(), default=0.0),
         "climbed_m": climbed_m,

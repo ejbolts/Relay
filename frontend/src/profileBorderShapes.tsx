@@ -132,9 +132,10 @@ const GLYPHS = {
   tree: {
     d: 'M12 2.8l5.2 6.2h-3l4.3 5.2h-3.2l4.2 5.3H4.5l4.2-5.3H5.5L9.8 9h-3zM12 19.5v2.2M12 2.8v-.1',
   },
-  sun: {
-    d: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6',
+  repeat: {
+    d: 'M17 2.5l3 3-3 3M4 11.5v-1a5 5 0 0 1 5-5h11M7 21.5l-3-3 3-3M20 12.5v1a5 5 0 0 1-5 5H4',
   },
+  ceiling: { d: 'M3 12h3.5M10.25 12h3.5M17.5 12H21M12 21V3.5M7.5 8L12 3.5 16.5 8' },
   firework: {
     d: 'M12 12V3M12 12l6.4-6.4M12 12h9M12 12l6.4 6.4M12 12v9M12 12l-6.4 6.4M12 12H3M12 12L5.6 5.6',
   },
@@ -1079,10 +1080,11 @@ const P = {
   forge: palette('#1c1917', '#78716c', '#f5f5f4', '#f97316', '#fb923c'),
   summit: palette('#082f49', '#0369a1', '#f0f9ff', '#e0f2fe', '#7dd3fc'),
   christmas: palette('#052e16', '#15803d', '#dcfce7', '#ef4444', '#f87171'),
-  summer: palette('#0c4a6e', '#0891b2', '#fef3c7', '#fbbf24', '#fb923c'),
   newYear: palette('#0b1033', '#1e3a8a', '#fef9c3', '#fde047', '#facc15'),
   halloween: palette('#1c0533', '#6b21a8', '#fed7aa', '#f97316', '#fb923c'),
   winter: palette('#082f49', '#0284c7', '#f0f9ff', '#e0f2fe', '#7dd3fc'),
+  blueprint: palette('#0a1a2f', '#0e7490', '#e0f2fe', '#67e8f9', '#22d3ee'),
+  rival: palette('#18181b', '#52525b', '#f4f4f5', '#f87171', '#ef4444'),
 };
 
 const SEASONS = ['#4ade80', '#facc15', '#f97316', '#7dd3fc'];
@@ -1137,9 +1139,11 @@ const SPECS: Record<string, Spec> = {
   // A hundred workouts is the first big jump, so Centurion wears a crest of bristles too.
   centurion: { grade: 3, palette: P.ember, glyph: 'helmet', plume: true, tier: 3 },
   'iron-legion': { grade: 4, palette: P.ice, glyph: 'swords', tier: 4 },
-  'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(8) },
+  'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(12) },
   'dawn-patrol': { grade: 2, palette: P.dawn, glyph: 'sunrise', detail: sunrays },
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
+  // The same workout over and over: its exercises, in order, round the ring.
+  specialist: { grade: 2, palette: P.blueprint, glyph: 'repeat', detail: segments(3) },
   'iron-habit': { grade: 3, palette: P.iron, glyph: 'anvil', detail: rivets },
   'four-seasons': { grade: 3, palette: P.seasons, glyph: 'seasons', detail: colourArcs(SEASONS) },
   'whale-lifter': { grade: 2, palette: P.ocean, glyph: 'whale', detail: waves, tier: 1 },
@@ -1175,6 +1179,8 @@ const SPECS: Record<string, Spec> = {
   'gravity-defier-4': { grade: 4, ...BODYWEIGHT, tier: 4, sides: 'crystal' },
   'gravity-defier-5': { grade: 5, ...BODYWEIGHT, tier: 5, sides: 'crystal' },
   'hat-trick': { grade: 1, palette: P.magenta, glyph: 'stars' },
+  // Breaking through a best that held for months.
+  'old-rival': { grade: 2, palette: P.rival, glyph: 'ceiling', sides: 'flame', detail: rivets },
   'record-breaker-1': { grade: 1, palette: P.copper, glyph: 'trophy', tier: 1 },
   'record-breaker-2': { grade: 2, palette: P.gold, glyph: 'trophy', tier: 2 },
   'record-breaker-3': {
@@ -1206,7 +1212,7 @@ const SPECS: Record<string, Spec> = {
   },
 };
 
-const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'> & { spans?: boolean }> = {
+const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'>> = {
   'new-year': {
     grade: 1,
     palette: P.newYear,
@@ -1223,14 +1229,6 @@ const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'> & { spans?: boolean }
     detail: starlight,
   },
   christmas: { grade: 1, palette: P.christmas, glyph: 'tree', detail: baubles },
-  summer: {
-    grade: 1,
-    palette: P.summer,
-    glyph: 'sun',
-    sides: 'flame',
-    detail: sunrays,
-    spans: true,
-  },
 };
 const EVENT_KEY = /^([a-z-]+)-(\d{4})$/;
 
@@ -1238,11 +1236,7 @@ function specFor(key: string): Spec | undefined {
   if (Object.hasOwn(SPECS, key)) return SPECS[key];
   const event = EVENT_KEY.exec(key);
   if (event && Object.hasOwn(EVENT_LOOKS, event[1])) {
-    const { spans, ...look } = EVENT_LOOKS[event[1]];
-    const year = Number(event[2]);
-    // Summer runs over New Year, so it carries both years.
-    const bannerText = spans ? `${year % 100}–${(year + 1) % 100}` : String(year);
-    return { ...look, bannerText };
+    return { ...EVENT_LOOKS[event[1]], bannerText: event[2] };
   }
   return undefined;
 }

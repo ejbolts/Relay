@@ -23,6 +23,7 @@ from app.profile_borders import (
     border_stats,
     find_border,
     limited_borders,
+    longest_month_run,
     longest_run,
     plates,
 )
@@ -312,13 +313,14 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     assert numbers["week_streak"] == 3
     assert numbers["early_starts"] == 1
     assert numbers["late_starts"] == 2
-    assert numbers["months_trained"] == 3
+    # Only January has four or more training days.
+    assert numbers["months_trained"] == 1
     assert numbers["workouts"] == 13
     assert numbers["training_hours"] == (50 + 45 + 40 + 60) / 60
     hours = [find_border(key) for key in ("hundred-hours", "time-under-tension", "thousand-hours")]
     assert [(border.family, border.tier, border.target) for border in hours] == [
         ("hours", 1, 100),
-        ("hours", 2, 500),
+        ("hours", 2, 600),
         ("hours", 3, 1000),
     ]
     assert borders(client)["thousand-hours"]["requirement"] == "Train for 1,000 hours in total"
@@ -328,12 +330,14 @@ def test_cardio_borders_take_the_best_week_and_month(client):
     monday = date(2025, 3, 3)
     for offset in (0, 2, 4):
         workout(client, monday + timedelta(days=offset))
-        cardio(client, monday + timedelta(days=offset), 100, distance_km=12)
+        cardio(client, monday + timedelta(days=offset), 120, distance_km=12)
     cardio(client, monday + timedelta(days=7), 60, distance_km=10, elevation_gain_m=250)
     cardio(client, date(2025, 4, 20), 45, distance_km=5, incline_percent=10)
+    # Marathon Month is on foot, so a long ride adds nothing to it.
+    cardio(client, monday + timedelta(days=9), 90, activity_type="Cycling", distance_km=40)
 
     numbers = stats(client)
-    assert numbers["cardio_week_minutes"] == 300
+    assert numbers["cardio_week_minutes"] == 360
     assert numbers["cardio_month_km"] == 46
     assert numbers["hybrid_weeks"] == 1
     # 250 m logged, plus the climb estimated from 5 km at a 10% incline.
@@ -342,10 +346,11 @@ def test_cardio_borders_take_the_best_week_and_month(client):
     listed = borders(client)
     assert listed["cardiomaniac-1"]["unlocked"] and listed["cardiomaniac-2"]["unlocked"]
     assert not listed["cardiomaniac-3"]["unlocked"]
-    assert listed["cardiomaniac-3"]["progress"] == {"current": 300, "target": 600, "unit": "min"}
+    assert listed["cardiomaniac-3"]["progress"] == {"current": 360, "target": 720, "unit": "min"}
     assert listed["marathon-month"]["unlocked"]
     assert listed["marathon-month"]["family"] is None and listed["marathon-month"]["tier"] is None
-    assert listed["hybrid"]["progress"] == {"current": 1, "target": 4, "unit": "weeks"}
+    assert listed["marathon-month"]["requirement"] == "Run or walk 42.2 km in one calendar month"
+    assert listed["hybrid"]["progress"] == {"current": 1, "target": 10, "unit": "weeks"}
     assert listed["everest"]["progress"] == {"current": 748, "target": 8849, "unit": "m"}
 
 
@@ -451,13 +456,15 @@ def test_every_border_has_artwork_in_the_app_at_its_rarity():
 
 def test_events_open_yearly_and_show_a_month_ahead():
     keys = lambda today: [border.key for border in limited_borders(today)]  # noqa: E731
-    # Christmas and Summer 2026 are the first events; they show from 1 November.
+    # Christmas 2026 is the first event; it shows from 1 November.
     assert keys(date(2026, 10, 31)) == []
-    assert keys(date(2026, 11, 19)) == ["christmas-2026", "summer-2026"]
-    summer = find_border("summer-2027", date(2027, 11, 15))
-    assert summer.name == "Summer 2027–28"
-    assert summer.window == Window("event", date(2027, 12, 1), date(2028, 2, 29))
-    assert find_border("summer-2027", date(2027, 10, 1)) is None
+    assert keys(date(2026, 11, 19)) == ["christmas-2026"]
+    christmas = find_border("christmas-2027", date(2027, 11, 15))
+    assert christmas.name == "Christmas 2027"
+    assert christmas.window == Window("event", date(2027, 12, 1), date(2027, 12, 31))
+    assert find_border("christmas-2027", date(2027, 10, 1)) is None
+    # Summer is no longer an event.
+    assert find_border("summer-2026", date(2026, 12, 15)) is None
     assert find_border("halloween-2026", date(2026, 11, 19)) is None
     assert find_border("new-year-2027", date(2027, 1, 5)).window.describe() == "in January 2027"
     assert find_border("nonsense-2027", date(2027, 1, 5)) is None
@@ -545,3 +552,76 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
             (family, tier) for tier in range(1, len(keys) + 1)
         ]
     assert [listed[key]["rarity"] for key in families["hours"]] == ["common", "rare", "epic"]
+
+
+def routine(test_client: TestClient, day: date, exercises: list[str]) -> None:
+    response = test_client.post(
+        "/api/workouts",
+        json={
+            "name": "Border session",
+            "workout_date": str(day),
+            "category": "full_body",
+            "movements": [
+                {
+                    "exercise_id": named(test_client, name)["id"],
+                    "sets": [{"weight_kg": 40, "reps": 8}],
+                }
+                for name in exercises
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+
+
+def test_the_specialist_counts_the_same_exercises_in_the_same_order(client):
+    first = date(2026, 1, 5)
+    for week in range(3):
+        routine(client, first + timedelta(weeks=week), [BENCH, SQUAT, DEADLIFT])
+    # The same exercises in another order, and a workout of two exercises, are not the same.
+    routine(client, first + timedelta(days=2), [SQUAT, BENCH, DEADLIFT])
+    routine(client, first + timedelta(days=3), [BENCH, SQUAT])
+
+    assert stats(client)["same_workout"] == 3
+    specialist = borders(client)["specialist"]
+    assert specialist["requirement"] == (
+        "Log 25 workouts with the same three or more exercises in the same order"
+    )
+    assert specialist["progress"] == {"current": 3, "target": 25, "unit": "workouts"}
+
+
+def test_old_rival_beats_a_best_that_stood_for_ninety_days(client):
+    start = date(2026, 1, 5)
+    workout(client, start, sets=[{"weight_kg": 60, "reps": 5}])
+    # Beaten 89 days later: the best had not stood long enough.
+    workout(client, start + timedelta(days=89), sets=[{"weight_kg": 62.5, "reps": 5}])
+    assert stats(client)["old_rivals"] == 0
+    assert not borders(client)["old-rival"]["unlocked"]
+
+    # That PR then stands for 90 days before it falls.
+    workout(client, start + timedelta(days=179), sets=[{"weight_kg": 65, "reps": 5}])
+    # A lift's first PR is measured from the day it was first logged.
+    workout(client, start, SQUAT, [{"weight_kg": 80, "reps": 5}])
+    workout(client, start + timedelta(days=100), SQUAT, [{"weight_kg": 85, "reps": 5}])
+    assert stats(client)["old_rivals"] == 2
+    rival = borders(client)["old-rival"]
+    assert rival["unlocked"]
+    assert rival["requirement"] == "Beat a weight PR that had stood for 90 days or more"
+
+
+def test_four_seasons_needs_four_training_days_a_month_in_a_row():
+    assert longest_month_run([(2025, 11), (2025, 12), (2026, 1), (2026, 3)]) == 3
+    assert longest_month_run([]) == 0
+
+
+def test_four_seasons_counts_months_of_four_training_days(client):
+    for month_start in (date(2025, 11, 3), date(2025, 12, 1), date(2026, 1, 5)):
+        for offset in (0, 2, 4, 7):
+            workout(client, month_start + timedelta(days=offset))
+    # Three days in February break the run.
+    for offset in (0, 2, 4):
+        workout(client, date(2026, 2, 2) + timedelta(days=offset))
+    numbers = stats(client)
+    assert numbers["months_trained"] == 3
+    assert borders(client)["four-seasons"]["requirement"] == (
+        "Train on 4 or more days a month for 12 months in a row"
+    )
