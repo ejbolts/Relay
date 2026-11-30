@@ -171,7 +171,7 @@ def test_there_and_back_beats_a_session_on_a_later_day(client):
     logged_cardio(client, start, "Run", 18, distance_km=3.2)
     logged_cardio(client, start + timedelta(days=1), "Cycling", 9, distance_km=3.5)
     run = read_at(client, start + timedelta(days=1))["there-and-back"]["run"]
-    assert run["note"] == "Beat Run, 3.2 km in 20 min, on a later day"
+    assert run["note"] == "Target: Cycling 3.5 km in under 9 min, on a later day"
 
     logged_cardio(client, start + timedelta(days=2), "Run", 19, distance_km=3.2)
     assert read_at(client, start + timedelta(days=2))["there-and-back"]["earned_on"] == str(

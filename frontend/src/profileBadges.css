@@ -1,5 +1,6 @@
-/* Badges: small medallions collected beside the borders. The art carries its own colours. */
-.profile-badge {
+/* Badges: small medallions collected beside the borders. An earned badge carries its own
+   colours; a locked one takes the theme's, so it sits quietly in light and dark. */
+.badge-medal {
   display: block;
   flex: none;
   width: 2.25rem;
@@ -45,6 +46,12 @@
   white-space: nowrap;
 }
 
+/* On a friend's profile the account ID's own rule follows, so the row needs none above it. */
+.profile-badge-row:has(+ .profile-account-id) {
+  border-top: 0;
+  padding-top: 0;
+}
+
 .profile-collection-button .pulse-icon {
   width: 1rem;
   height: 1rem;
@@ -56,7 +63,24 @@
   margin: 0.25rem 1rem 0.25rem;
 }
 
-.badge-preview-art.profile-badge {
+.badge-medal.is-locked .badge-medal-rim {
+  fill: var(--p-line-strong);
+}
+
+.badge-medal.is-locked .badge-medal-face {
+  fill: var(--p-surface-3);
+}
+
+.badge-medal.is-locked .badge-medal-glyph {
+  stroke: var(--p-muted);
+}
+
+.badge-medal.is-locked text.badge-medal-glyph {
+  fill: var(--p-muted);
+  stroke: none;
+}
+
+.badge-preview-art.badge-medal {
   width: 5.25rem;
   height: 5.25rem;
   margin: 0.55rem;
@@ -88,7 +112,7 @@
   line-height: 1.4;
 }
 
-.badge-tile-art.profile-badge {
+.badge-tile-art.badge-medal {
   width: 2.7rem;
   height: 2.7rem;
 }

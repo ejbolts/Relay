@@ -61,7 +61,7 @@ export function ProfileBadge({
   const ink = locked ? '#4b5263' : '#ffffff';
   return (
     <svg
-      className={`profile-badge${locked ? ' is-locked' : ''} ${className}`.trim()}
+      className={`badge-medal${locked ? ' is-locked' : ''} ${className}`.trim()}
       viewBox="0 0 40 40"
       aria-hidden="true"
       focusable="false"
@@ -76,10 +76,11 @@ export function ProfileBadge({
           <stop offset="1" stopColor={locked ? '#15171d' : look.colours[1]} />
         </linearGradient>
       </defs>
-      <path d={shape.rim} fill={`url(#${id}rim)`} />
-      <path d={shape.face} fill={`url(#${id}face)`} />
+      <path className="badge-medal-rim" d={shape.rim} fill={`url(#${id}rim)`} />
+      <path className="badge-medal-face" d={shape.face} fill={`url(#${id}face)`} />
       {'d' in look.glyph ? (
         <path
+          className="badge-medal-glyph"
           d={look.glyph.d}
           transform={`translate(${x} ${y}) scale(0.75)`}
           fill="none"
@@ -90,6 +91,7 @@ export function ProfileBadge({
         />
       ) : (
         <text
+          className="badge-medal-glyph"
           x={20}
           y={y + 9}
           textAnchor="middle"

@@ -193,9 +193,10 @@ def there_and_back(sessions: list[CardioSession]) -> ChallengeProgress:
     """A session of 3 km or more, then at least that distance in less time on a later day."""
     timed = sorted(
         (s for s in sessions if (s.distance_km or 0) > 0 and s.duration_minutes),
-        key=lambda s: s.session_date,
+        key=lambda s: (s.session_date, _naive(s.created_at)),
     )
-    first = next((s for s in timed if s.distance_km >= THERE_AND_BACK_KM), None)
+    # Any earlier session can be beaten; the latest is the one to suggest.
+    target = next((s for s in reversed(timed) if s.distance_km >= THERE_AND_BACK_KM), None)
     done = _first_day(
         later.session_date
         for earlier in timed
@@ -208,10 +209,10 @@ def there_and_back(sessions: list[CardioSession]) -> ChallengeProgress:
     )
     if done:
         note = None
-    elif first:
+    elif target:
         note = (
-            f"Beat {first.activity_type}, {_km(first.distance_km)} km in"
-            f" {first.duration_minutes} min, on a later day"
+            f"Target: {target.activity_type} {_km(target.distance_km)} km in under"
+            f" {target.duration_minutes} min, on a later day"
         )
     else:
         note = f"Log {_km(THERE_AND_BACK_KM)} km or more to set your target"
