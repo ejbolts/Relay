@@ -633,6 +633,24 @@ def shared_machine_photo(photo: MachinePhotoRead, user_id: str) -> MachinePhotoR
     return photo
 
 
+def with_trained_with(db: Session, viewer: User, workouts):
+    """Who each workout was trained with (train together), for one page in one query."""
+    from . import train_together  # train_together builds on this module
+
+    return train_together.attach_trained_with(db, viewer, workouts)
+
+
+def partner_relationship_changed(db: Session, user_id: str, other_id: str | None = None) -> set:
+    """Train together, before the change commits: unfriending or blocking a partner leaves the
+    shared session, and saved histories that name these accounts are refreshed. Pass the result
+    to ``hub.train_together_changed`` after the commit."""
+    from . import train_together  # train_together builds on this module
+
+    trained = train_together.friendship_ended(db, user_id, other_id) if other_id else set()
+    train_together.refresh_shared_histories(db, user_id)
+    return trained
+
+
 def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> TrainingWorkoutRead:
     """A workout with only what its owner shares: notes, body weight and photos on request."""
     shared = TrainingWorkoutRead.model_validate(workout)
@@ -790,6 +808,7 @@ def update_sharing(payload: SharingChoices, user: CurrentUser, db: Db) -> Sharin
     for key, value in payload.model_dump().items():
         setattr(sharing, key, value)
     # Friend requests keep waiting: anyone can see a public profile, but friends are chosen.
+    partner_relationship_changed(db, user.id)
     db.commit()
     db.refresh(sharing)
     # Friends' open windows show or hide live activity straight away.
@@ -1058,6 +1077,7 @@ def list_shared_workouts(
         else []
     )
     bodyweights = BodyweightHistory(db, member.id) if sharing.share_body_weight else None
+    with_trained_with(db, user, workouts)
     return SharedWorkoutPage(
         total=total,
         workouts=[shared_workout(workout, sharing) for workout in workouts],
@@ -1273,8 +1293,10 @@ def accept_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
 def remove_friend(user_id: str, user: CurrentUser, db: Db) -> None:
     """Remove a friend, cancel your request or decline theirs. Always allowed."""
     db.execute(delete(Friendship).where(*friendship_key(user.id, user_id)))
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 def friendship_key(user_id: str, other_id: str):
@@ -1391,6 +1413,7 @@ def friend_feed(
     sessions.sort(key=live_since)
     rows = sessions[:limit]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
+    with_trained_with(db, user, [workout for workout, _, _ in rows])
     return FriendFeedRead(
         friends=friends,
         with_sessions=len(sessions),
@@ -1452,6 +1475,7 @@ def workout_timeline(
         )
     }
     reactions = reaction_summaries(db, user.id, workout_ids)
+    with_trained_with(db, user, [workout for workout, _ in rows])
     records = (
         dict(
             db.execute(
@@ -1666,6 +1690,7 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
         workout.user_id: (workout, sharing) for workout, _, sharing in latest_workouts(db, ids)
     }
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _ in latest.values()])
+    with_trained_with(db, user, [workout for workout, _ in latest.values()])
     stats = workout_stats(db, ids)
     dates = training_dates(db, ids)
     sharings = {
@@ -1913,8 +1938,10 @@ def block_member(user_id: str, user: CurrentUser, db: Db) -> None:
             )
         )
     )
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 @sharing_router.delete("/blocks/{user_id}", status_code=204)
@@ -1924,5 +1951,6 @@ def unblock_member(user_id: str, user: CurrentUser, db: Db) -> None:
             ProfileBlock.blocker_id == user.id, ProfileBlock.blocked_id == user_id
         )
     )
+    partner_relationship_changed(db, user.id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
