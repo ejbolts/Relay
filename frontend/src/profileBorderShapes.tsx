@@ -14,7 +14,7 @@ import { C, around, at, flame, leaf, round, star } from './profileBorderGeometry
 
 /** 1 common, 2 rare, 3 epic, 4 legendary, 5 mythic. */
 type Grade = 1 | 2 | 3 | 4 | 5;
-type Sides = 'feather' | 'flame' | 'crystal' | 'laurel';
+type Sides = 'feather' | 'flame' | 'crystal' | 'laurel' | 'hook';
 
 interface Palette {
   deep: string;
@@ -316,6 +316,19 @@ function blade(deg: number, r0: number, r1: number, half: number, sweep: number)
   return `M${at(r0, deg - half)}Q${c1} ${tip}Q${c2} ${at(r0, deg + half)}Z`;
 }
 
+/**
+ * A rack hook: a broad base that curls up into a point, like the J-hooks a squat bar rests on.
+ * Its upper edge dips in under the tip and its lower edge bulges out, so it reads as a hook
+ * rather than a feather.
+ */
+function hook(deg: number, r0: number, r1: number, half: number, sweep: number) {
+  const curl = sweep - half * 1.25;
+  const tip = at(r1 + 3, deg + curl);
+  const under = at(r0 + (r1 - r0) * 0.7, deg + half * 0.1 + curl * 0.1);
+  const back = at(r1 + 1, deg + half * 1.7 + sweep * 0.2);
+  return `M${at(r0, deg - half * 1.15)}Q${under} ${tip}Q${back} ${at(r0, deg + half * 1.35)}Z`;
+}
+
 function shard(deg: number, r0: number, r1: number, half: number, sweep: number) {
   return `M${at(r0, deg - half)}L${at(r1, deg + sweep)}L${at(r0, deg + half)}L${at(r0 + (r1 - r0) * 0.35, deg + sweep * 0.3)}Z`;
 }
@@ -404,7 +417,7 @@ function sideArt(id: string, spec: Spec): ReactNode {
       </>
     );
   }
-  const path = style === 'crystal' ? shard : blade;
+  const path = style === 'crystal' ? shard : style === 'hook' ? hook : blade;
   return (
     <>
       {spec.grade >= 4 && (
@@ -1114,7 +1127,8 @@ const baubles: Detail = () => (
 );
 
 const BENCH = { palette: P.crimson, glyph: 'bench', detail: plates } as const;
-const SQUAT = { palette: P.cobalt, glyph: 'rack', detail: plates } as const;
+// Squat curls its side spikes into rack hooks, so it doesn't read as Bench in blue.
+const SQUAT = { palette: P.cobalt, glyph: 'rack', detail: plates, sides: 'hook' } as const;
 const DEADLIFT = { palette: P.molten, glyph: 'bentbar', detail: plates } as const;
 const BODYWEIGHT = { palette: P.void, glyph: 'pullup', detail: facets } as const;
 
