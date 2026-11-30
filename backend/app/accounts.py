@@ -42,9 +42,16 @@ from .auth import (
     utc_now,
     verify_password,
 )
+from .client_versions import (
+    CLIENT_VERSION_HEADER,
+    NATIVE_CLIENT_HEADER,
+    normalized_native_client,
+    normalized_version,
+)
 from .config import Settings
 from .database import get_db
 from .errors import api_error
+from .expo_push import remove_account_tokens, remove_session_tokens
 from .models import (
     AccountBackup,
     ActiveWorkoutReminder,
@@ -56,6 +63,7 @@ from .models import (
     Clip,
     Exercise,
     ExerciseMuscleContribution,
+    ExpoPushToken,
     Friendship,
     ImportBatch,
     LiveWorkout,
@@ -376,12 +384,18 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
         db.scalars(select(PushSubscription.endpoint).where(PushSubscription.user_id == user_id))
     )
 
+    # Train together: leave a session first, so partners are told and it ends properly.
+    from .train_together import account_removed, account_rows, notify
+
+    trained = account_removed(db, user_id)
+
     workout_ids = select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id)
     movement_ids = select(WorkoutMovement.id).where(WorkoutMovement.workout_id.in_(workout_ids))
     exercise_ids = select(Exercise.id).where(Exercise.user_id == user_id)
     video_session_ids = select(WorkoutSession.id).where(WorkoutSession.user_id == user_id)
     # Explicit, ordered deletes keep this correct even where SQLite foreign keys are not enforced.
     statements = (
+        *account_rows(user_id),
         delete(PersonalRecord).where(PersonalRecord.user_id == user_id),
         delete(CardioSession).where(CardioSession.user_id == user_id),
         delete(movement_machine_photos).where(
@@ -408,6 +422,7 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
         delete(LiveWorkout).where(LiveWorkout.user_id == user_id),
         delete(ActiveWorkoutSync).where(ActiveWorkoutSync.user_id == user_id),
         delete(PushSubscription).where(PushSubscription.user_id == user_id),
+        delete(ExpoPushToken).where(ExpoPushToken.user_id == user_id),
         delete(UserSetting).where(UserSetting.user_id == user_id),
         delete(ProfileBorderUnlock).where(ProfileBorderUnlock.user_id == user_id),
         delete(ProfileSharing).where(ProfileSharing.user_id == user_id),
@@ -426,6 +441,7 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     for statement in statements:
         db.execute(statement)
     db.commit()
+    notify(trained)
     session_events.changed(user_id)
     if youtube_credentials:
         revoke_credentials(youtube_credentials)
@@ -572,7 +588,18 @@ def login(
     user.password_reset_requested_at = None
     # Likewise, they found their username.
     user.username_reminder_requested_at = None
-    token = create_user_session(db, user, settings, request.headers.get("user-agent"))
+    token = create_user_session(
+        db,
+        user,
+        settings,
+        request.headers.get("user-agent"),
+        client_version=normalized_version(request.headers.get(CLIENT_VERSION_HEADER)),
+        native_client=(
+            normalized_native_client(request.headers.get(NATIVE_CLIENT_HEADER))
+            if payload.session == "token"
+            else None
+        ),
+    )
     report_workout_revision(response, db, user.id)
     read = user_to_read(db, user, settings).model_dump()
     if payload.session == "token":
@@ -604,6 +631,7 @@ def logout(request: Request, response: Response, db: DbDependency, settings: App
         )
         db.execute(delete(UserSession).where(UserSession.user_id == user_id))
         db.execute(delete(PushSubscription).where(PushSubscription.user_id == user_id))
+        remove_account_tokens(db, user_id)
         db.execute(delete(ActiveWorkoutReminder).where(ActiveWorkoutReminder.user_id == user_id))
         db.commit()
         session_events.changed(user_id)
@@ -629,6 +657,8 @@ def logout_session(
     )
     if session is not None:
         user_id = session.user_id
+        # The app's push token goes with its sign-in, even if the app could not remove it first.
+        remove_session_tokens(db, session.id)
         db.delete(session)
         db.commit()
         session_events.changed(user_id)

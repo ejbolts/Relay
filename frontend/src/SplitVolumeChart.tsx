@@ -30,7 +30,7 @@ function VolumeRow({
 }: {
   row: Row;
   selected: boolean;
-  onSelect: (key: string | null) => void;
+  onSelect: (key: string) => void;
 }) {
   const scale = (row.goal ?? row.value) * 1.6 || 1;
   return (
@@ -38,8 +38,9 @@ function VolumeRow({
       <button
         type="button"
         className="split-volume-row"
-        aria-pressed={selected}
-        onClick={() => onSelect(selected ? null : row.key)}
+        aria-haspopup="dialog"
+        aria-current={selected || undefined}
+        onClick={() => onSelect(row.key)}
       >
         <span className="sr-only">{describe(row)}</span>
         <Mark status={row.status} />
@@ -69,8 +70,8 @@ function VolumeRow({
 }
 
 /**
- * Planned weekly sets per muscle and cardio minutes for the split being edited. Selecting a
- * row lets the day list show which days supply it.
+ * Planned weekly sets per muscle and cardio minutes for the split being edited. Choosing a row
+ * opens its goal and exercises, and the day list then shows where it is trained.
  */
 export function SplitVolumeChart({
   days,
@@ -86,7 +87,7 @@ export function SplitVolumeChart({
   /** Combined weekly cardio-zone goal in minutes; null when no goal is set. */
   cardioGoal: number | null;
   selected: string | null;
-  onSelect: (key: string | null) => void;
+  onSelect: (key: string) => void;
 }) {
   const headingId = useId();
   const volume = splitVolumeRows(days, muscleGoal, muscleGoals, cardioGoal);
@@ -105,7 +106,7 @@ export function SplitVolumeChart({
           <p>
             Planned sets and cardio for a week of this split, compared with your weekly goals.
             Warm-up sets don't count, and secondary muscles count as part sets, as on Home. Tap a
-            row to see which days train it.
+            row to see its goal and the exercises that train it.
           </p>
           {volume.cycleDays !== 7 && (
             <p>

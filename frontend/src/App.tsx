@@ -36,19 +36,13 @@ import {
 } from 'react';
 import type { ContextType, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { api, revisionAfterSave, revisionAtSignIn, type SavedStartupData } from './api';
+import { ApiError, api, revisionAfterSave, revisionAtSignIn, type SavedStartupData } from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { MachinePhotoMergePicker } from './MachinePhotoMergePicker';
 import { MachineSettingsEditor, MachineSettingsSummary } from './MachineSettingsEditor';
 import { MachineWeightsDialog } from './MachineWeightsDialog';
-import {
-  isNormalised,
-  machinesWithSessions,
-  progressViewPoints,
-  runningBestIds,
-  type MachineView,
-} from './machineWeights';
+import { type MachineView } from './machineWeights';
 import { WorkoutBrowser, WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
 import { saveBodyFatCheckIn, saveBodyweightCheckIn } from './bodyweightCheckIn';
 import { useBodyMeasurementSync } from './useBodyMeasurementSync';
@@ -64,6 +58,8 @@ import { entriesInMonths } from './calendarRange';
 import { splitCalendarDays } from './trainingSplit';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import { PlannedDaySheet, type PlannedStart } from './PlannedDaySheet';
+// W3 (mobile Home): the calendar's day rule, shared with the app.
+import { calendarDayTarget } from './plannedDay';
 import {
   useDefaultRest,
   useTrainingPreferences,
@@ -99,7 +95,6 @@ import type {
   WorkoutInput,
   WorkoutReactions,
   WorkoutRecommendation,
-  WorkoutSetInput,
   WorkoutType,
   WorkoutTypeColors,
 } from './types';
@@ -117,6 +112,7 @@ import {
   type OlderHistoryProps,
 } from './WorkoutCalendar';
 import { workoutTypeColor } from './dayColors';
+import { liveWorkoutColor } from './calendarDayLook';
 import {
   appendOlderWorkouts,
   hasOlderHistory,
@@ -138,12 +134,31 @@ import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
 import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
+import {
+  machineTipEligible,
+  readdsRemovedSet,
+  replacesRemovedExercise,
+  savedWorkoutCount,
+  tipWorkoutCount,
+  type TipRemoval,
+} from './tipTriggers';
 import { PlateCalculatorDialog } from './PlateCalculator';
 import { barTypeForExercise } from './plateLoading';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
-import type { MuscleSetsWeek } from './liveMuscleSets';
+import {
+  EXTRA_REP_KINDS,
+  EXTRA_REPS_SETTING,
+  extraRepsLabel,
+  extraRepsNotice,
+  extraRepsText,
+  hasExtraReps,
+  tracksExtraReps,
+  type ExtraRepField,
+} from './extraReps';
+import { finishedMuscleSourcesFor, type MuscleSetsWeek } from './liveMuscleSets';
 import { useLiveMuscleSets } from './useLiveMuscleSets';
 import {
   MachineFilterBanner,
@@ -175,7 +190,6 @@ import {
   nextOnboardingPrompt,
 } from './appGuideState';
 import { ImportHistoryPrompt } from './ImportHistoryPrompt';
-import { plural } from './sharedProfileDisplay';
 import { CONTRIBUTING_URL, PROJECT_URL } from './appGuideSteps';
 import { CreateExerciseDialog } from './CreateExerciseDialog';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
@@ -196,12 +210,7 @@ import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
 import { ProgressExerciseSearch } from './ProgressExerciseSearch';
-import {
-  personalBestProgressPoint,
-  PROGRESS_METRICS,
-  progressPointsForChart,
-  type ProgressMetric,
-} from './progressChart';
+import { PROGRESS_METRICS, progressPointsForChart, type ProgressMetric } from './progressChart';
 import {
   restTimerPreferenceEnabled,
   saveRestTimerPreference,
@@ -269,6 +278,9 @@ import { TrendChart, type TrendPoint } from './PulseCharts';
 import { PageHeader, SettingsButton, TodayScreen, TodaySkeleton } from './TodayScreen';
 import { FeedbackForm } from './FeedbackForm';
 import { WorkoutCsvImport } from './WorkoutCsvImport';
+// B5 (data): the import's confirmations, shared with the app.
+import { importSavedMessage, importUndoneMessage } from './workoutImport';
+import { exportWorkoutDates } from './dataExport';
 import { DataExportDialog } from './DataExportDialog';
 import { WorkoutShareCard } from './WorkoutShareCard';
 import { WorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
@@ -281,7 +293,6 @@ import {
   groupByYear,
   groupWorkoutsByWeek,
   mostTrainedExerciseId,
-  isCountedRecord,
   recordCountsByWorkout,
   setLabel,
   sessionTemplateFor,
@@ -366,10 +377,14 @@ import {
 } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
 import {
+  queuedWorkoutIds,
+  WORKOUT_SYNCING_MESSAGE,
+  workoutBlockedWhileSyncing,
+} from './workoutDeletion';
+import {
   dashboardWithPreview,
   isPendingWorkoutId,
   pendingWorkoutPreview,
-  previewIdFor,
   workoutsWithPreview,
 } from './pendingWorkoutPreview';
 import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
@@ -398,6 +413,7 @@ import {
 } from './finishSummary';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './WorkoutTimeEditor';
+import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import { useUnsavedWorkoutChanges } from './workoutEditChanges';
 
@@ -420,12 +436,10 @@ import {
   writeActiveWorkoutDraft,
   type ActiveWorkoutDraft,
 } from './workoutDraft';
-import {
-  completeRemainingSets,
-  hasRecordedPerformance,
-  isCompletedWorkingSet,
-} from './workoutSets';
-import { restToAdd } from './workoutRestHistory';
+import { completeRemainingSets, hasRecordedPerformance } from './workoutSets';
+import { restRowShown, restToAdd } from './workoutRestHistory';
+import { movementWithAddedSet } from './workoutSetInsert';
+import { pinnedAfterMerge } from './machinePhotoMerge';
 import { completionRecordDetail, recordTypeLabel } from './recordLabels';
 import {
   checkWorkoutFinish,
@@ -435,11 +449,7 @@ import {
   type WorkoutFinishState,
 } from './workoutFinish';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
-import {
-  emptyDraftSet,
-  suggestedSetsFromHistory as suggestedSetsFromHistoryRule,
-  templateDraftMovements,
-} from './workoutStartMovements';
+import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
   machineSelection,
@@ -452,9 +462,9 @@ import {
   applySupersetSelection,
   clearSuperset,
   keepSupersetTogether,
+  isSupersetUpNext,
   nextInSupersetRound,
   supersetGroupName,
-  supersetRoundPending,
 } from './workoutSupersets';
 import {
   HISTORY_WEEKS_PER_PAGE,
@@ -468,25 +478,45 @@ import {
 import {
   calculateScopedDraftPrs,
   initialPrCelebrations,
+  isAllTimePr,
   newPrCelebrations,
   prBadgeLabel,
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, bodyweightContext, relativeStrength } from './relativeStrength';
+import {
+  bodyweightOn,
+  bodyweightContext,
+  heaviestLoggedSetKey,
+  relativeStrength,
+  savedWorkoutBodyweight,
+} from './relativeStrength';
 import './relativeStrength.css';
+import './extraReps.css';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { useTrainingBlocks } from './trainingBlocksContext';
-import { recordsForBlock } from './trainingBlocks';
-import { recordBadgeLabel, recordScopeLabel } from './recordScope';
+import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
-import { isUsingSavedData, savedDataAnswerCount } from './connectionStatus';
+import { isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
+import {
+  TRAINING_READS,
+  readsToRequest,
+  unansweredRefresh,
+  type RefreshTarget,
+  type TrainingRead,
+  type UnansweredRefresh,
+} from './trainingRefreshRetry';
 import { TIME_RANGE_OPTIONS } from './dateRanges';
-import { rangeOutgrowsBlock, withNormalisedRelativeStrength } from './exerciseProgressScope';
+import { exerciseHiddenNotice } from './exerciseEdit';
+import {
+  exerciseProgressView,
+  exerciseRecordWorkoutIds,
+  rangeOutgrowsBlock,
+} from './exerciseProgressScope';
 import { useRangePinchZoom } from './rangePinchZoom';
 import {
   captureFriendInvite,
@@ -494,17 +524,53 @@ import {
   FRIEND_INVITE_EVENT,
   pendingFriendInvite,
 } from './friendInvite';
-import { HISTORY_PAGE_SIZE, RANGE_LABELS, numberOrNull, prettyDate } from './appShared';
+import {
+  HISTORY_PAGE_SIZE,
+  RANGE_LABELS,
+  numberOrNull,
+  prettyDate,
+  wholeNumberOrNull,
+} from './appShared';
 import { LoadingState } from './LoadingState';
 import { BodyCompositionScreen } from './BodyCompositionScreen';
 import { CardioScreen } from './CardioScreen';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
+import { crossesNewYear } from './chartYears';
 import { onWorkoutFocusRequested } from './workoutFocus';
+import {
+  friendRequestSentNotice,
+  leaveFailedNotice,
+  partners as sessionPartners,
+  TRAIN_ERRORS,
+  type TrainMember,
+  type TrainTogetherRead,
+} from './trainTogether';
+import { partnerStartTemplate, unmatchedExercisesNotice } from './trainTogetherView';
+import {
+  captureTrainInvite,
+  claimTrainInviteToken,
+  pendingTrainInvite,
+  releaseTrainInviteToken,
+  takePendingTrainInvite,
+  TRAIN_INVITE_EVENT,
+} from './trainTogetherInvite';
+import type { PartnerPalette } from './trainTogetherTheme';
+import {
+  usePartnerPalettes,
+  useTrainTogether,
+  type TrainTogetherController,
+} from './useTrainTogether';
+import { TrainTogetherDeck, TrainTogetherEntryButton } from './TrainTogetherDeck';
+import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
+import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
+import { TrainTogetherSheet } from './TrainTogetherSheet';
+import { TrainTogetherStartSheet } from './TrainTogetherStartSheet';
+import { TrainedWithPill } from './TrainedWithPill';
 
 // Screens that live in their own files; re-exported for existing imports of './App'.
 export { BodyCompositionScreen, CardioScreen };
 
-type SetField = 'weight' | 'reps' | 'duration' | 'distance' | 'rpe' | 'notes';
+type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
 type RestAlertStatus =
   'checking' | 'available' | 'enabling' | 'enabled' | 'blocked' | 'unsupported';
 type BackgroundActivity = { id: number; label: string };
@@ -525,38 +591,11 @@ type HistoryBaselines = {
   byExercise: Map<string, ExerciseHistoryBaseline>;
 };
 
-function emptySet(
-  kind: Exercise['kind'],
-  previous: WorkoutSetInput | undefined,
-  defaultRest: number | null,
-): DraftSet {
-  return emptyDraftSet(kind, previous, defaultRest, crypto.randomUUID());
-}
-
 function setTypeTitle(item: Pick<DraftSet, 'set_type' | 'warmup' | 'failed'>): string {
   return SET_KINDS.find((option) => option.kind === setKindOf(item))?.label ?? 'Working set';
 }
 
 /** Sets pre-filled from the exercise's most recent session, marked as suggestions. */
-function suggestedSetsFromHistory(
-  workouts: TrackedWorkout[],
-  exercise: Exercise,
-  onOrBeforeDate: string,
-  excludedWorkoutId: string | undefined,
-  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
-  defaultRest: number | null,
-): DraftSet[] {
-  return suggestedSetsFromHistoryRule(
-    workouts,
-    exercise,
-    onOrBeforeDate,
-    excludedWorkoutId,
-    olderHistory,
-    defaultRest,
-    () => crypto.randomUUID(),
-  );
-}
-
 function completedSetPerformance(
   item: DraftSet,
   cardio: boolean,
@@ -629,16 +668,18 @@ export function App() {
 function AppContentProviders({
   exercises,
   updatePartialSets,
+  updateExtraReps,
   settingsNavigation,
   children,
 }: {
   exercises: Exercise[];
   updatePartialSets: (id: string, enabled: boolean, weekStart: string) => Promise<Exercise>;
+  updateExtraReps: (id: string, enabled: boolean) => Promise<Exercise>;
   settingsNavigation: ContextType<typeof SettingsNavigationContext>;
   children: ReactNode;
 }) {
   return (
-    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets }}>
+    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets, updateExtraReps }}>
       <SettingsNavigationContext.Provider value={settingsNavigation}>
         {children}
       </SettingsNavigationContext.Provider>
@@ -654,7 +695,7 @@ function AppContent() {
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId | null>(() =>
     new URLSearchParams(window.location.search).has('youtube') ? 'data' : null,
   );
-  const { user, signingIn = false } = useUserSession();
+  const { user, signingIn = false, confirmed: sessionConfirmed = true } = useUserSession();
   usePresenceConnection(user?.id ?? null);
   // The workout just finished, shown on Home until it is dismissed or the next one starts.
   const [finishSummary, setFinishSummary] = useState<FinishSummary | null>(null);
@@ -757,6 +798,8 @@ function AppContent() {
   const refreshGenerationRef = useRef(0);
   const refreshingDataRef = useRef(0);
   const trainingRevisionRef = useRef<string | null>(null);
+  /** The last refresh the server did not fully answer, until one is; see `readsToRequest`. */
+  const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
   const dashboardDateRef = useRef(localDate());
   const [dataRevision, setDataRevision] = useState<string | null>(null);
   currentTabRef.current = tab;
@@ -915,7 +958,7 @@ function AppContent() {
     openingRevision !== null || startupRefreshed,
     exerciseCatalogue.loaded,
   );
-  const { show: showToast, active: toastActive } = useToast();
+  const { show: showToast, dismiss: dismissToast, active: toastActive } = useToast();
   const [backgroundActivities, setBackgroundActivities] = useState<BackgroundActivity[]>([]);
   const [editingWorkoutSaving, setWorkoutSaving] = useState(false);
   const finishedQueue = useFinishedWorkoutQueue(user?.id ?? null, (saved, resumedId, queued) =>
@@ -947,19 +990,11 @@ function AppContent() {
     [finishedPreviews],
   );
   // A workout still syncing, or with changes waiting to sync, cannot be edited or deleted yet.
-  const queuedWorkoutIds = useMemo(
-    () =>
-      new Set(
-        finishedQueue.items.flatMap((finished) =>
-          finished.pendingSave.workoutId ? [finished.pendingSave.workoutId] : [],
-        ),
-      ),
-    [finishedQueue.items],
-  );
+  const queuedIds = useMemo(() => queuedWorkoutIds(finishedQueue.items), [finishedQueue.items]);
   /** Reports and refuses changes to a workout whose save has not reached the server yet. */
   const blockedWhileSyncing = (id: string) => {
-    if (!isPendingWorkoutId(id) && !queuedWorkoutIds.has(id)) return false;
-    showToast({ message: 'You can change this workout once it has synced.', variant: 'warning' });
+    if (!workoutBlockedWhileSyncing(id, queuedIds)) return false;
+    showToast({ message: WORKOUT_SYNCING_MESSAGE, variant: 'warning' });
     return true;
   };
   // After each save, its on-device figures stay until the refreshed dashboard replaces them.
@@ -995,14 +1030,16 @@ function AppContent() {
     );
   }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
   const finishedMuscleSources = useMemo(
-    () => [
-      ...awaitingDashboard.map((preview) => ({ id: preview.workout.id, draft: preview.finished })),
-      ...waitingWorkouts.map((finished) => ({
-        id: previewIdFor(finished.pendingSave),
-        draft: finished,
-      })),
-    ],
-    [awaitingDashboard, waitingWorkouts],
+    () =>
+      finishedMuscleSourcesFor(
+        awaitingDashboard.map((preview) => ({
+          id: preview.workout.id,
+          finished: preview.finished,
+        })),
+        finishedQueue.items,
+        finishedQueue.refusals,
+      ),
+    [awaitingDashboard, finishedQueue.items, finishedQueue.refusals],
   );
   const muscleSets = useLiveMuscleSets(dashboard, exercises, workouts, finishedMuscleSources);
   const reviewMuscleWeeks = useMemo(() => {
@@ -1014,6 +1051,86 @@ function AppContent() {
   // Cancel this browser's legacy elapsed-time reminder; the server tracks shared activity.
   useActiveWorkoutReminder(null);
   const workoutSync = useActiveWorkoutSync(user?.id ?? null);
+  const showTrainErrorToast = useCallback(
+    (message: string) => showToast({ message, variant: 'error' }),
+    [showToast],
+  );
+  const [trainSheetOpen, setTrainSheetOpen] = useState(false);
+  const trainTogether = useTrainTogether(user?.id ?? null, showToast, {
+    confirmed: sessionConfirmed,
+    onErrorNotice: showTrainErrorToast,
+    onPartnerRetired: (partnerId) =>
+      setActivePartnerId((current) => (current === partnerId ? null : current)),
+    // The logger shows who joined, so the code sheet gets out of its way, as in the app.
+    // Reopening it makes another code.
+    onPartnerJoined: () => setTrainSheetOpen(false),
+  });
+  const trainPalettes = usePartnerPalettes(Math.max(trainTogether.partners.length, 1));
+  const [trainStartPartnerId, setTrainStartPartnerId] = useState<string | null>(null);
+  const [activePartnerId, setActivePartnerId] = useState<string | null>(null);
+  const [trainInviteTick, setTrainInviteTick] = useState(0);
+  const trainMountedRef = useRef(true);
+  const trainUserIdRef = useRef<string | null>(user?.id ?? null);
+  trainUserIdRef.current = user?.id ?? null;
+  const activeWorkoutStartedAtRef = useRef<number | null>(activeWorkoutStartedAt);
+  activeWorkoutStartedAtRef.current = activeWorkoutStartedAt;
+  const leavingTrainSessionRef = useRef(false);
+  const lastPartnerFocusIdRef = useRef<string | null>(null);
+  const prevActivePartnerIdRef = useRef<string | null>(null);
+  const trainActionToastOpenRef = useRef(false);
+  const completeTrainJoin = (joined: TrainTogetherRead) => {
+    const joinedPartners = sessionPartners(joined.session);
+    const currentDraft = readActiveWorkoutDraft();
+    const hasLiveWorkout =
+      activeWorkoutStartedAtRef.current !== null ||
+      Boolean(currentDraft && !currentDraft.pendingSave);
+    if (hasLiveWorkout) {
+      setEditingWorkout(null);
+      resumeLiveWorkout();
+    } else if (joinedPartners.length > 0) {
+      const withWorkout = joinedPartners.find((p) => p.workout !== null) ?? joinedPartners[0];
+      setTrainStartPartnerId(withWorkout.user_id);
+    }
+  };
+  const openTrainSheet = useCallback(() => setTrainSheetOpen(true), []);
+  const leaveTrainSession = useCallback(async (): Promise<boolean> => {
+    if (leavingTrainSessionRef.current) return false;
+    leavingTrainSessionRef.current = true;
+    try {
+      await trainTogether.leave();
+      setActivePartnerId(null);
+      return true;
+    } catch {
+      if (trainMountedRef.current) {
+        showToast({
+          message: leaveFailedNotice,
+          variant: 'error',
+        });
+      }
+      return false;
+    } finally {
+      leavingTrainSessionRef.current = false;
+    }
+  }, [showToast, trainTogether]);
+  const handleLeaveTrainSession = useCallback(() => {
+    void leaveTrainSession();
+  }, [leaveTrainSession]);
+  useEffect(() => {
+    trainMountedRef.current = true;
+    return () => {
+      trainMountedRef.current = false;
+      if (trainActionToastOpenRef.current) {
+        trainActionToastOpenRef.current = false;
+        dismissToast();
+      }
+    };
+  }, [dismissToast]);
+  useEffect(() => {
+    if (trainActionToastOpenRef.current) {
+      trainActionToastOpenRef.current = false;
+      dismissToast();
+    }
+  }, [user?.id, dismissToast]);
   const [syncConflictDismissed, setSyncConflictDismissed] = useState(false);
   useEffect(() => {
     const remoteWorkout = () => {
@@ -1153,6 +1270,132 @@ function AppContent() {
       window.removeEventListener(FRIEND_INVITE_EVENT, onScanned);
     };
   }, []);
+  useEffect(() => {
+    const onTrainHash = () => {
+      const token = captureTrainInvite();
+      if (token) setTrainInviteTick((n) => n + 1);
+    };
+    const onTrainScanned = () => {
+      if (pendingTrainInvite()) setTrainInviteTick((n) => n + 1);
+    };
+    window.addEventListener('hashchange', onTrainHash);
+    window.addEventListener(TRAIN_INVITE_EVENT, onTrainScanned);
+    return () => {
+      window.removeEventListener('hashchange', onTrainHash);
+      window.removeEventListener(TRAIN_INVITE_EVENT, onTrainScanned);
+    };
+  }, []);
+  useEffect(() => {
+    const prev = prevActivePartnerIdRef.current;
+    prevActivePartnerIdRef.current = activePartnerId;
+    if (activePartnerId) {
+      lastPartnerFocusIdRef.current = activePartnerId;
+      return;
+    }
+    if (!prev) return;
+    const targetId = lastPartnerFocusIdRef.current;
+    window.requestAnimationFrame(() => {
+      const partnerBtn = targetId
+        ? ([...document.querySelectorAll<HTMLButtonElement>('[data-tt-log-for]')].find(
+            (button) => button.dataset.ttLogFor === targetId,
+          ) ?? null)
+        : null;
+      const fallback = document.querySelector<HTMLButtonElement>(
+        '.live-workout-header .live-workout-options, .live-workout-header .workout-sheet-grab',
+      );
+      (partnerBtn ?? fallback)?.focus({ preventScroll: true });
+    });
+  }, [activePartnerId]);
+  useEffect(() => {
+    if (!activePartnerId) return;
+    const stillActive = trainTogether.partners.some(
+      (partner) => partner.user_id === activePartnerId && partner.workout !== null,
+    );
+    if (!stillActive) setActivePartnerId(null);
+  }, [activePartnerId, trainTogether.partners]);
+  useEffect(() => {
+    if (!user || !sessionConfirmed || !pendingTrainInvite()) return;
+    const ownerUserId = user.id;
+    const accountScope = captureAccountCacheScope();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled || !trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+      const token = takePendingTrainInvite();
+      if (!token || !claimTrainInviteToken(token)) return;
+      void trainTogether
+        .join(token)
+        .then((joined) => {
+          if (!joined || !trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+          completeTrainJoin(joined);
+        })
+        .catch((reason: unknown) => {
+          if (!trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+          if (
+            reason instanceof ApiError &&
+            reason.code === TRAIN_ERRORS.notFriends &&
+            reason.member
+          ) {
+            const target = reason.member;
+            trainActionToastOpenRef.current = true;
+            showToast({
+              message: reason.message,
+              variant: 'error',
+              duration: 'important',
+              onDismiss: () => {
+                trainActionToastOpenRef.current = false;
+              },
+              onTimeout: () => {
+                trainActionToastOpenRef.current = false;
+              },
+              action: {
+                label: 'Add friend',
+                run: async () => {
+                  if (
+                    !trainMountedRef.current ||
+                    trainUserIdRef.current !== ownerUserId ||
+                    !accountScope.isCurrent()
+                  ) {
+                    trainActionToastOpenRef.current = false;
+                    dismissToast();
+                    return;
+                  }
+                  try {
+                    const res = await api.sharing.addFriend(target.user_id);
+                    if (!trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+                    trainActionToastOpenRef.current = false;
+                    showToast(
+                      res.status === 'friends'
+                        ? `Added ${target.name} as a friend`
+                        : friendRequestSentNotice(target.name),
+                    );
+                  } catch (err) {
+                    if (!trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+                    trainActionToastOpenRef.current = false;
+                    showToast({
+                      message:
+                        err instanceof Error ? err.message : 'Could not send friend request.',
+                      variant: 'error',
+                    });
+                  }
+                },
+              },
+            });
+            return;
+          }
+          showToast({
+            message: reason instanceof Error ? reason.message : 'Could not join this session.',
+            variant: 'error',
+          });
+        })
+        .finally(() => {
+          releaseTrainInviteToken(token);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, sessionConfirmed, trainInviteTick]);
   // A notification opens the reacted or commented workout in Social's feed.
   useEffect(() => onWorkoutFocusRequested(() => setTab('social')), [setTab]);
   // A person named in a notification opens their shared profile.
@@ -1296,101 +1539,136 @@ function AppContent() {
       if (revision) onRevision?.(revision.revision);
       const windowStart = historyStartRef.current;
       const dashboardRequestDate = localDate();
-      const savedAnswersBefore = savedDataAnswerCount();
+      const target: RefreshTarget = {
+        revision: revision?.revision ?? null,
+        date: dashboardRequestDate,
+        windowStart,
+      };
+      // A quiet retry of a refresh the server only partly answered asks for what is still owed.
+      // The workout list is always read: at a revision this device already holds it answers
+      // from the device, and what follows a full answer needs the list.
+      const wanted = new Set<TrainingRead>(
+        silent
+          ? [...readsToRequest(unansweredRefreshRef.current, target), 'workouts']
+          : TRAINING_READS,
+      );
+      // The reads the server itself answered. A failed read, one answered from this device's
+      // saved copy, and an answer older than a change made here meanwhile are all left out.
+      const answered = new Set<TrainingRead>();
+      const fromServer = (read: TrainingRead, answer: unknown) => {
+        if (!isSavedCopy(answer)) answered.add(read);
+      };
+      const when = <T,>(read: TrainingRead, start: () => Promise<T>): Promise<T | void> =>
+        wanted.has(read) ? start() : Promise.resolve();
       const exerciseEditsBefore = exerciseEditsRef.current;
-      // Set when an answer was older than a change made here meanwhile, so it was not used.
-      let outpaced = false;
       let loadedWorkouts: TrackedWorkout[] = [];
       const results = await Promise.allSettled([
-        api.dashboard(windowStart).then((nextDashboard) => {
-          if (!current()) return;
-          dashboardDateRef.current = dashboardRequestDate;
-          startTransition(() =>
-            setDashboard((current) => {
-              const olderDays = keepLoadedBefore(
-                current?.heatmap ?? [],
-                windowStart,
-                historyStartRef.current,
-              );
-              return olderDays.length
-                ? { ...nextDashboard, heatmap: [...olderDays, ...nextDashboard.heatmap] }
-                : nextDashboard;
-            }),
-          );
-          void writeDashboardCache(nextDashboard, cacheScope);
-          if (hasOlderHistory(windowStart, nextDashboard.history)) {
-            // Logging compares sets with older history; its summary loads off the startup path.
-            void api
-              .exerciseHistoryBaselines(windowStart)
-              .then((baselines) => {
-                if (!current()) return;
-                setHistoryBaselines({
-                  before: windowStart,
-                  byExercise: new Map(
-                    baselines.map((baseline) => [baseline.exercise_id, baseline]),
-                  ),
-                });
-              })
-              .catch(() => undefined);
-          } else setHistoryBaselines(null);
-        }),
-        api
-          .listExercises()
-          .then((nextExercises) => {
+        when('dashboard', () =>
+          api.dashboard(windowStart).then((nextDashboard) => {
             if (!current()) return;
-            // An exercise was added or changed here after this read began. Its answer may not
-            // include that, so keep the list on screen and let the next check read it again.
-            if (exerciseEditsRef.current !== exerciseEditsBefore) {
-              outpaced = true;
-              return;
-            }
-            answeredRef.current.exercises = true;
-            // Publish readiness with the actual catalogue, so an urgent loading update cannot
-            // mount the logger against an empty or partial list and overwrite its stored draft.
-            setExerciseCatalogue({ exercises: nextExercises, loaded: true, error: null });
-          })
-          .catch((reason: unknown) => {
-            if (!current()) return;
-            setExerciseCatalogue((current) => ({
-              ...current,
-              error: reason instanceof Error ? reason.message : 'Could not load your exercises.',
-            }));
-            throw reason;
+            fromServer('dashboard', nextDashboard);
+            dashboardDateRef.current = dashboardRequestDate;
+            startTransition(() =>
+              setDashboard((current) => {
+                const olderDays = keepLoadedBefore(
+                  current?.heatmap ?? [],
+                  windowStart,
+                  historyStartRef.current,
+                );
+                return olderDays.length
+                  ? { ...nextDashboard, heatmap: [...olderDays, ...nextDashboard.heatmap] }
+                  : nextDashboard;
+              }),
+            );
+            void writeDashboardCache(nextDashboard, cacheScope);
+            if (hasOlderHistory(windowStart, nextDashboard.history)) {
+              // Logging compares sets with older history; its summary loads off the startup path.
+              void api
+                .exerciseHistoryBaselines(windowStart)
+                .then((baselines) => {
+                  if (!current()) return;
+                  setHistoryBaselines({
+                    before: windowStart,
+                    byExercise: new Map(
+                      baselines.map((baseline) => [baseline.exercise_id, baseline]),
+                    ),
+                  });
+                })
+                .catch(() => undefined);
+            } else setHistoryBaselines(null);
           }),
+        ),
+        when('exercises', () =>
+          api
+            .listExercises()
+            .then((nextExercises) => {
+              if (!current()) return;
+              // An exercise was added or changed here after this read began. Its answer may not
+              // include that, so keep the list on screen and let the next check read it again.
+              if (exerciseEditsRef.current !== exerciseEditsBefore) return;
+              fromServer('exercises', nextExercises);
+              answeredRef.current.exercises = true;
+              // Publish readiness with the actual catalogue, so an urgent loading update cannot
+              // mount the logger against an empty or partial list and overwrite its stored draft.
+              setExerciseCatalogue({ exercises: nextExercises, loaded: true, error: null });
+            })
+            .catch((reason: unknown) => {
+              if (!current()) return;
+              setExerciseCatalogue((current) => ({
+                ...current,
+                error: reason instanceof Error ? reason.message : 'Could not load your exercises.',
+              }));
+              throw reason;
+            }),
+        ),
         // The revision read above already precedes this read, so it is not asked for again.
-        (revision
-          ? api.listWorkouts(windowStart, revision.revision)
-          : api.listWorkouts(windowStart)
-        ).then((nextWorkouts) => {
-          if (!current()) return;
-          answeredRef.current.workouts = true;
-          loadedWorkouts = nextWorkouts;
-          startTransition(() =>
-            setWorkouts((current) => [
-              ...nextWorkouts,
-              ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-            ]),
-          );
-        }),
-        api.listBodyMeasurements().then((nextMeasurements) => {
-          if (!current()) return;
-          answeredRef.current.checkIns = true;
-          startTransition(() => setMeasurements(nextMeasurements));
-        }),
-        api.listPersonalRecords().then((nextRecords) => {
-          if (!current()) return;
-          answeredRef.current.records = true;
-          startTransition(() => setPersonalRecords(nextRecords));
-        }),
+        when('workouts', () =>
+          (revision
+            ? api.listWorkouts(windowStart, revision.revision)
+            : api.listWorkouts(windowStart)
+          ).then((nextWorkouts) => {
+            if (!current()) return;
+            fromServer('workouts', nextWorkouts);
+            answeredRef.current.workouts = true;
+            loadedWorkouts = nextWorkouts;
+            startTransition(() =>
+              setWorkouts((current) => [
+                ...nextWorkouts,
+                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+              ]),
+            );
+          }),
+        ),
+        when('checkIns', () =>
+          api.listBodyMeasurements().then((nextMeasurements) => {
+            if (!current()) return;
+            fromServer('checkIns', nextMeasurements);
+            answeredRef.current.checkIns = true;
+            startTransition(() => setMeasurements(nextMeasurements));
+          }),
+        ),
+        when('records', () =>
+          api.listPersonalRecords().then((nextRecords) => {
+            if (!current()) return;
+            fromServer('records', nextRecords);
+            answeredRef.current.records = true;
+            startTransition(() => setPersonalRecords(nextRecords));
+          }),
+        ),
       ]);
       if (!current()) return;
       // Failed reads, and slow reads answered from this device's saved copy, do not acknowledge
       // the revision, so quiet sync retries them instead of keeping older data until a reload.
-      if (
-        results.every((result) => result.status === 'fulfilled') &&
-        savedDataAnswerCount() === savedAnswersBefore &&
-        !outpaced
-      ) {
+      const owed = TRAINING_READS.filter((read) => wanted.has(read) && !answered.has(read));
+      if (owed.length)
+        unansweredRefreshRef.current = unansweredRefresh(
+          unansweredRefreshRef.current,
+          target,
+          owed,
+          Date.now(),
+        );
+      else {
+        unansweredRefreshRef.current = null;
         trainingRevisionRef.current = revision?.revision ?? null;
         setDataRevision(revision?.revision ?? null);
         // Every read was just saved on this device at this revision, so the next opening can
@@ -1430,7 +1708,7 @@ function AppContent() {
   }
 
   useTrainingDataSync(
-    async () => {
+    async (resumed) => {
       if (
         refreshingDataRef.current ||
         workoutSaving ||
@@ -1438,6 +1716,11 @@ function AppContent() {
         loadingOlderHistoryRef.current
       )
         return;
+      // After refreshes the server could not fully answer, timed checks pause for longer each
+      // time: asking a slow server for everything again every few seconds keeps it slow.
+      // Coming back to the app or online still checks at once.
+      const owed = unansweredRefreshRef.current;
+      if (!resumed && owed && Date.now() < owed.retryAt) return;
       const generation = refreshGenerationRef.current;
       const { revision } = await api.workoutRevision();
       // A local save/refresh may have started while the revision request was in flight.
@@ -1447,7 +1730,8 @@ function AppContent() {
         (revision === trainingRevisionRef.current && dashboardDateRef.current === localDate())
       )
         return;
-      await refreshData({ silent: true, activityLabel: null });
+      // The revision just read precedes the reads, so the refresh does not ask for it again.
+      await refreshData({ silent: true, activityLabel: null, knownRevision: revision });
     },
     !loading && !workoutSaving && backgroundActivities.length === 0,
   );
@@ -1683,8 +1967,10 @@ function AppContent() {
       finishedQueue.queue(payload);
       rememberFinish(buildFinishSummary(payload, exercises, workouts, Date.now(), resumedId));
       setActiveWorkoutStartedAt(null);
+      setActivePartnerId(null);
       setResumingWorkoutId(null);
       setTab('dashboard', { replace: true });
+      void trainTogether.refresh({ silent: true });
       return;
     }
     setWorkoutSaving(true);
@@ -1820,9 +2106,7 @@ function AppContent() {
       await refreshData({ activityLabel: null });
       return undone;
     });
-    showToast(
-      `Import undone: removed ${plural(result.workouts_removed, 'session')} and ${plural(result.body_measurements_removed, 'check-in')}.${result.body_measurements_preserved ? ` Kept ${plural(result.body_measurements_preserved, 'edited check-in')}.` : ''}`,
-    );
+    showToast(importUndoneMessage(result));
   }
 
   async function importWorkoutCsv(file: File, options?: WorkoutImportOptions) {
@@ -1833,23 +2117,7 @@ function AppContent() {
       await refreshData({ activityLabel: null });
       return imported;
     });
-    const bodyweightCount = result.body_measurements_created + result.body_measurements_updated;
-    showToast(
-      !result.sets_imported &&
-        !result.workouts_created &&
-        !result.workouts_skipped &&
-        bodyweightCount
-        ? `Imported ${plural(bodyweightCount, 'body-weight check-in')}.`
-        : `Imported ${plural(result.sets_imported, 'set')} across ${plural(result.workouts_created, 'workout')}${
-            result.exercises_created
-              ? ` and added ${plural(result.exercises_created, 'exercise')}`
-              : ''
-          }${bodyweightCount ? `; added ${plural(bodyweightCount, 'body-weight check-in')}` : ''}${
-            result.workouts_skipped
-              ? `; skipped ${plural(result.workouts_skipped, 'identical session')}`
-              : ''
-          }.`,
-    );
+    showToast(importSavedMessage(result));
   }
 
   async function restoreAccountArchive(file: File) {
@@ -2047,6 +2315,14 @@ function AppContent() {
       current.map((exercise) => (exercise.id === updated.id ? updated : exercise)),
     );
     await refreshData({ silent: true, activityLabel: null });
+    return updated;
+  }
+
+  async function updateExerciseExtraReps(exerciseId: string, enabled: boolean) {
+    const updated = await api.updateExercise(exerciseId, { extra_reps_enabled: enabled });
+    setExercises((current) =>
+      current.map((exercise) => (exercise.id === updated.id ? updated : exercise)),
+    );
     return updated;
   }
 
@@ -2270,11 +2546,7 @@ function AppContent() {
         !workoutSaveBlocked &&
         finishedQueue.items.length === 0,
       resting: restEndsAt !== null && restEndsAt > Date.now(),
-      workoutCount: Math.max(
-        (dashboard?.history?.total_workouts ?? workouts.length) -
-          workouts.filter((workout) => workout.is_sample).length,
-        workouts.filter((workout) => !workout.is_sample).length,
-      ),
+      workoutCount: tipWorkoutCount(workouts, dashboard?.history?.total_workouts),
     });
   }, [
     configureTips,
@@ -2407,6 +2679,7 @@ function AppContent() {
     <AppContentProviders
       exercises={exercises}
       updatePartialSets={updateExercisePartialSets}
+      updateExtraReps={updateExerciseExtraReps}
       settingsNavigation={{ request: settingsJump, navigate: openSetting }}
     >
       <div
@@ -2814,117 +3087,189 @@ function AppContent() {
               <LiveWorkoutSheet
                 active={tab === 'log'}
                 enabled={!editingWorkout}
-                onMinimise={() => setTab('dashboard')}
+                onMinimise={() => {
+                  setActivePartnerId(null);
+                  setTab('dashboard');
+                }}
               >
-                {workoutCatalogueReady ? (
-                  <WorkoutBrowser
-                    key={
-                      editingWorkout
-                        ? `edit-${editingWorkout.id}`
-                        : liveLoggerSession.current
-                          ? loggerSessionKey(liveLoggerSession.current)
-                          : `active-${workoutStartDate}`
-                    }
-                    workouts={workouts}
-                    initialWorkout={editingWorkout}
-                    resumedWorkoutId={resumingWorkoutId}
-                    hasOlder={olderHistoryAvailable}
-                    resumeRequest={editingWorkout ? undefined : workoutResumeRequest}
-                  >
-                    {(navigation, viewedWorkout) => (
-                      <WorkoutLogger
-                        key={viewedWorkout?.id ?? 'original'}
-                        exercises={exercises}
-                        restoredDraftMovements={restoredDraftMovements}
-                        recommendation={dashboard?.recommendation ?? null}
-                        template={workoutTemplate}
-                        startCategory={workoutStartCategory}
-                        startType={workoutStartType}
-                        initialDate={workoutStartDate}
-                        initialWorkout={viewedWorkout ?? editingWorkout}
-                        readOnly={Boolean(viewedWorkout)}
-                        navigation={navigation}
-                        resumingWorkout={viewedWorkout ? null : resumingWorkout}
-                        currentBodyweight={
-                          viewedWorkout
-                            ? savedWorkoutBodyweight(viewedWorkout)
-                            : savedWorkoutBodyweight(editingWorkout ?? resumingWorkout)
-                        }
-                        measurements={measurements}
-                        historicalWorkouts={workouts}
-                        historyBaselines={historyBaselines}
-                        restTimerEnabled={restTimerEnabled}
-                        showRestTimes={showRestTimes}
-                        weeklySets={
-                          viewedWorkout || editingWorkout ? undefined : muscleSets.weeklySets
-                        }
-                        categoryColors={workoutTypeColors}
-                        onExerciseHistory={(exerciseId) =>
-                          openHistorySection('progress', exerciseId)
-                        }
-                        onExerciseFavorite={updateExerciseFavorite}
-                        onCreateExercise={createExercise}
-                        onSave={saveWorkout}
-                        onShow={resumeLiveWorkout}
-                        activeStartedAt={activeWorkoutStartedAt}
-                        onRestTimerChange={
-                          editingWorkout || viewedWorkout ? undefined : setRestEndsAt
-                        }
-                        onRestDoneChange={
-                          editingWorkout || viewedWorkout ? undefined : setRestDoneAt
-                        }
-                        restGoRequest={restGoRequest}
-                        screenVisible={tab === 'log'}
-                        onLiveSummaryChange={setLiveWorkoutSummary}
-                        onClose={navigateBack}
-                        workoutEditGuard={
-                          editingWorkout && !viewedWorkout ? workoutEditGuardRef : undefined
-                        }
-                        onDelete={() => {
-                          if (workoutSaveBlocked) return;
-                          if (editingWorkout) {
-                            deleteWorkout(editingWorkout);
-                            leaveWorkoutEditor();
-                          } else {
-                            clearActiveWorkoutDraft();
-                            setActiveWorkoutStartedAt(null);
-                            setResumingWorkoutId(null);
-                            setTab('dashboard');
+                {(() => {
+                  const activePartnerIndex =
+                    !editingWorkout && activePartnerId
+                      ? trainTogether.partners.findIndex(
+                          (partner) =>
+                            partner.user_id === activePartnerId && partner.workout !== null,
+                        )
+                      : -1;
+                  const activePartner =
+                    activePartnerIndex >= 0 ? trainTogether.partners[activePartnerIndex] : null;
+                  return (
+                    <>
+                      {activePartner && (
+                        <TrainTogetherPartnerView
+                          partner={activePartner}
+                          palette={trainPalettes[activePartnerIndex] ?? trainPalettes[0]}
+                          syncState={trainTogether.partnerSyncStates[activePartner.user_id]}
+                          acknowledgedDraft={
+                            trainTogether.partnerAcknowledgedDrafts[activePartner.user_id]
                           }
-                          setEditingWorkout(null);
-                        }}
-                      />
-                    )}
-                  </WorkoutBrowser>
-                ) : (
-                  <section className="logger-screen content-page" aria-live="polite">
-                    <OverlayScreenHeader
-                      title={activeDraft ? 'Workout recovery' : 'Workout unavailable'}
-                      subtitle={
-                        activeDraft
-                          ? 'Your workout is saved on this device'
-                          : 'Load your exercise library to start'
-                      }
-                      onBack={navigateBack}
-                    />
-                    <p>
-                      {exerciseCatalogue.error
-                        ? 'Your exercises could not be loaded.'
-                        : 'Some exercises in your saved workout are not available yet.'}{' '}
-                      {activeDraft
-                        ? 'Your saved workout is safe on this device. Reload the exercises to resume it.'
-                        : 'Reload the exercises to start your workout.'}
-                    </p>
-                    {exerciseCatalogue.error && <p>{exerciseCatalogue.error}</p>}
-                    <button
-                      type="button"
-                      className="pulse-button secondary block"
-                      onClick={() => void refreshData({ activityLabel: 'Reloading exercises…' })}
-                    >
-                      Retry loading exercises
-                    </button>
-                  </section>
-                )}
+                          conflictCount={
+                            trainTogether.partnerConflictCounts[activePartner.user_id] ?? 0
+                          }
+                          extraExercises={
+                            trainTogether.partnerExercisesByUser[activePartner.user_id]
+                          }
+                          viewerAddedMovementKeys={
+                            trainTogether.viewerAddedMovements[activePartner.user_id]
+                          }
+                          weightUnit={weightUnit}
+                          onEdit={(change, added) =>
+                            trainTogether.editPartnerWorkout(activePartner.user_id, change, added)
+                          }
+                          onRetry={() => trainTogether.retryPartnerSync(activePartner.user_id)}
+                          onRegisterExercises={(list) =>
+                            trainTogether.registerPartnerExercises(activePartner.user_id, list)
+                          }
+                          onBackToMine={() => setActivePartnerId(null)}
+                        />
+                      )}
+                      <div hidden={activePartner !== null}>
+                        {workoutCatalogueReady ? (
+                          <WorkoutBrowser
+                            key={
+                              editingWorkout
+                                ? `edit-${editingWorkout.id}`
+                                : liveLoggerSession.current
+                                  ? loggerSessionKey(liveLoggerSession.current)
+                                  : `active-${workoutStartDate}`
+                            }
+                            workouts={workouts}
+                            initialWorkout={editingWorkout}
+                            resumedWorkoutId={resumingWorkoutId}
+                            hasOlder={olderHistoryAvailable}
+                            resumeRequest={editingWorkout ? undefined : workoutResumeRequest}
+                          >
+                            {(navigation, viewedWorkout) => (
+                              <WorkoutLogger
+                                key={viewedWorkout?.id ?? 'original'}
+                                exercises={exercises}
+                                restoredDraftMovements={restoredDraftMovements}
+                                recommendation={dashboard?.recommendation ?? null}
+                                template={workoutTemplate}
+                                startCategory={workoutStartCategory}
+                                startType={workoutStartType}
+                                initialDate={workoutStartDate}
+                                initialWorkout={viewedWorkout ?? editingWorkout}
+                                readOnly={Boolean(viewedWorkout)}
+                                navigation={navigation}
+                                resumingWorkout={viewedWorkout ? null : resumingWorkout}
+                                currentBodyweight={
+                                  viewedWorkout
+                                    ? savedWorkoutBodyweight(viewedWorkout)
+                                    : savedWorkoutBodyweight(editingWorkout ?? resumingWorkout)
+                                }
+                                measurements={measurements}
+                                historicalWorkouts={workouts}
+                                historyBaselines={historyBaselines}
+                                restTimerEnabled={restTimerEnabled}
+                                showRestTimes={showRestTimes}
+                                weeklySets={
+                                  viewedWorkout || editingWorkout
+                                    ? undefined
+                                    : muscleSets.weeklySets
+                                }
+                                categoryColors={workoutTypeColors}
+                                onExerciseHistory={(exerciseId) =>
+                                  openHistorySection('progress', exerciseId)
+                                }
+                                onExerciseFavorite={updateExerciseFavorite}
+                                onCreateExercise={createExercise}
+                                onSave={saveWorkout}
+                                onShow={resumeLiveWorkout}
+                                activeStartedAt={activeWorkoutStartedAt}
+                                onRestTimerChange={
+                                  editingWorkout || viewedWorkout ? undefined : setRestEndsAt
+                                }
+                                onRestDoneChange={
+                                  editingWorkout || viewedWorkout ? undefined : setRestDoneAt
+                                }
+                                restGoRequest={restGoRequest}
+                                screenVisible={tab === 'log'}
+                                inForeground={activePartner === null}
+                                onLiveSummaryChange={setLiveWorkoutSummary}
+                                onClose={navigateBack}
+                                workoutEditGuard={
+                                  editingWorkout && !viewedWorkout ? workoutEditGuardRef : undefined
+                                }
+                                trainTogether={
+                                  !editingWorkout && !viewedWorkout ? trainTogether : undefined
+                                }
+                                trainPalettes={
+                                  !editingWorkout && !viewedWorkout ? trainPalettes : undefined
+                                }
+                                onOpenTrainSheet={
+                                  !editingWorkout && !viewedWorkout ? openTrainSheet : undefined
+                                }
+                                onLogForPartner={
+                                  !editingWorkout && !viewedWorkout ? setActivePartnerId : undefined
+                                }
+                                onLeaveTrainSession={
+                                  !editingWorkout && !viewedWorkout
+                                    ? handleLeaveTrainSession
+                                    : undefined
+                                }
+                                onDelete={() => {
+                                  if (workoutSaveBlocked) return;
+                                  if (editingWorkout) {
+                                    deleteWorkout(editingWorkout);
+                                    leaveWorkoutEditor();
+                                  } else {
+                                    clearActiveWorkoutDraft();
+                                    setActiveWorkoutStartedAt(null);
+                                    setActivePartnerId(null);
+                                    setResumingWorkoutId(null);
+                                    setTab('dashboard');
+                                    void trainTogether.refresh({ silent: true });
+                                  }
+                                  setEditingWorkout(null);
+                                }}
+                              />
+                            )}
+                          </WorkoutBrowser>
+                        ) : (
+                          <section className="logger-screen content-page" aria-live="polite">
+                            <OverlayScreenHeader
+                              title={activeDraft ? 'Workout recovery' : 'Workout unavailable'}
+                              subtitle={
+                                activeDraft
+                                  ? 'Your workout is saved on this device'
+                                  : 'Load your exercise library to start'
+                              }
+                              onBack={navigateBack}
+                            />
+                            <p>
+                              {exerciseCatalogue.error
+                                ? 'Your exercises could not be loaded.'
+                                : 'Some exercises in your saved workout are not available yet.'}{' '}
+                              {activeDraft
+                                ? 'Your saved workout is safe on this device. Reload the exercises to resume it.'
+                                : 'Reload the exercises to start your workout.'}
+                            </p>
+                            {exerciseCatalogue.error && <p>{exerciseCatalogue.error}</p>}
+                            <button
+                              type="button"
+                              className="pulse-button secondary block"
+                              onClick={() =>
+                                void refreshData({ activityLabel: 'Reloading exercises…' })
+                              }
+                            >
+                              Retry loading exercises
+                            </button>
+                          </section>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
               </LiveWorkoutSheet>
             </CachedTabPanel>
           )}
@@ -3154,7 +3499,72 @@ function AppContent() {
             }}
           />
         )}
-        {workoutSync.conflict && !syncConflictDismissed && (
+        {trainSheetOpen && user && (
+          <TrainTogetherSheet
+            user={user}
+            session={trainTogether.session}
+            partners={trainTogether.partners}
+            palettes={trainPalettes}
+            invite={trainTogether.invite}
+            inviteSeconds={trainTogether.inviteSeconds}
+            creatingInvite={trainTogether.creatingInvite}
+            joining={trainTogether.joining}
+            leaving={trainTogether.leaving}
+            onCreateInvite={trainTogether.createInvite}
+            onJoin={async (token) => {
+              const joined = await trainTogether.join(token);
+              if (!joined || !trainMountedRef.current) return;
+              completeTrainJoin(joined);
+            }}
+            onLeave={leaveTrainSession}
+            onClose={() => setTrainSheetOpen(false)}
+          />
+        )}
+        {trainStartPartnerId &&
+          (() => {
+            const index = trainTogether.partners.findIndex(
+              (partner) => partner.user_id === trainStartPartnerId,
+            );
+            const partner: TrainMember | null = index >= 0 ? trainTogether.partners[index] : null;
+            if (!partner) return null;
+            return (
+              <TrainTogetherStartSheet
+                partner={partner}
+                palette={trainPalettes[index]}
+                catalogueLoaded={exerciseCatalogue.loaded}
+                catalogueError={exerciseCatalogue.error}
+                onRetryCatalogue={() => void refreshData({ activityLabel: 'Reloading exercises…' })}
+                onStartWithPartner={() => {
+                  if (!exerciseCatalogue.loaded) return;
+                  setTrainStartPartnerId(null);
+                  const date = localDate();
+                  if (!partner.workout) {
+                    startWorkout(date);
+                    return;
+                  }
+                  const { template, unmatched } = partnerStartTemplate(
+                    partner.workout,
+                    exercises,
+                    date,
+                  );
+                  startWorkout(
+                    date,
+                    false,
+                    template.exercises.length > 0 ? template : null,
+                    template.category,
+                  );
+                  const notice = unmatchedExercisesNotice(unmatched.length);
+                  if (notice) showToast(notice);
+                }}
+                onStartOwn={() => {
+                  setTrainStartPartnerId(null);
+                  startWorkout();
+                }}
+                onClose={() => setTrainStartPartnerId(null)}
+              />
+            );
+          })()}
+        {activePartnerId === null && workoutSync.conflict && !syncConflictDismissed && (
           <ActiveWorkoutSyncDialog
             conflict={workoutSync.conflict}
             exercises={exercises}
@@ -3164,7 +3574,7 @@ function AppContent() {
         )}
         {/* Failed syncs retry in the background; only a conflict needs the user. This floats
             over the screen, so it never pushes the workout down. */}
-        {workoutSync.conflict && syncConflictDismissed && (
+        {activePartnerId === null && workoutSync.conflict && syncConflictDismissed && (
           <button
             type="button"
             className="workout-sync-reopen primary-action"
@@ -3291,15 +3701,7 @@ function InteractiveWorkoutCalendar({
   const splitDays = useMemo(() => splitCalendarDays(split, today, 42), [split, today]);
   // The live day takes the colour of the workout type being logged.
   const activeDraft = activeWorkoutDate ? readActiveWorkoutDraft() : null;
-  const activeWorkoutColor = activeDraft
-    ? workoutTypeColor(
-        effectiveWorkoutType(
-          { category: activeDraft.category, workout_type_id: activeDraft.workoutTypeId },
-          types,
-        ),
-        categoryColors,
-      )
-    : null;
+  const activeWorkoutColor = liveWorkoutColor(activeDraft, types, categoryColors);
   const toggleCategory = (category: string) => {
     const next = new Set(hiddenCategories);
     if (!next.delete(category)) next.add(category);
@@ -3310,9 +3712,9 @@ function InteractiveWorkoutCalendar({
   // Today with a split, and every later day, show the plan and start it today; a past day
   // logs a missed session on that date.
   const openDay = (workoutDate: string, entry: DashboardData['heatmap'][number] | undefined) => {
+    const target = calendarDayTarget(workoutDate, today, !!entry, !!split?.enabled);
     if (entry) setSelectedDay(entry);
-    else if (workoutDate > today || (workoutDate === today && split?.enabled))
-      setPlannedDate(workoutDate);
+    else if (target === 'planned') setPlannedDate(workoutDate);
     else setPendingWorkoutDate(workoutDate);
   };
 
@@ -3422,13 +3824,6 @@ function InteractiveWorkoutCalendar({
   );
 }
 
-function savedWorkoutBodyweight(workout: TrackedWorkout | null): number | null {
-  return (
-    workout?.movements.flatMap((movement) => movement.sets).find((set) => set.bodyweight_kg != null)
-      ?.bodyweight_kg ?? null
-  );
-}
-
 function BrowsedWorkoutDetails({
   workout,
   bodyweight,
@@ -3495,7 +3890,13 @@ function WorkoutLogger({
   onRestDoneChange,
   restGoRequest = 0,
   screenVisible = true,
+  inForeground = true,
   onLiveSummaryChange,
+  trainTogether,
+  trainPalettes = [],
+  onOpenTrainSheet,
+  onLogForPartner,
+  onLeaveTrainSession,
 }: {
   exercises: Exercise[];
   restoredDraftMovements: DraftMovement[];
@@ -3538,7 +3939,14 @@ function WorkoutLogger({
   restGoRequest?: number;
   /** False while the workout is minimised behind another tab. */
   screenVisible?: boolean;
+  /** False while another person's workout is in the foreground (partner logging mode). */
+  inForeground?: boolean;
   onLiveSummaryChange: (summary: LiveWorkoutSummary) => void;
+  trainTogether?: TrainTogetherController;
+  trainPalettes?: PartnerPalette[];
+  onOpenTrainSheet?: () => void;
+  onLogForPartner?: (partnerId: string) => void;
+  onLeaveTrainSession?: () => void;
 }) {
   const { config: trainingBlocks } = useTrainingBlocks();
   const weightUnit = useWeightUnit();
@@ -3654,7 +4062,7 @@ function WorkoutLogger({
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
-  const recentRemoval = useRef<{ kind: 'set' | 'exercise'; key: string; at: number } | null>(null);
+  const recentRemoval = useRef<TipRemoval | null>(null);
   const [movements, setMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
@@ -3902,7 +4310,10 @@ function WorkoutLogger({
     };
     const recordActivity = (event: Event) => {
       if (document.visibilityState !== 'visible' || window.location.hash !== '#log') return;
-      if (event.target instanceof Element && !event.target.closest('.logger-screen, dialog'))
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('.logger-screen, .tt-partner-view, dialog')
+      )
         return;
       if (savingRef.current || !isCurrentDraft()) return;
       const now = Date.now();
@@ -4137,26 +4548,15 @@ function WorkoutLogger({
 
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
   function suggestedSetsForExercise(exercise: Exercise, machineId?: string): DraftSet[] {
-    const onMachine =
-      machineId &&
-      historyOnMachine(
-        recentExerciseHistory(
-          historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
-          exercise.id,
-          initialWorkout?.id,
-          Number.POSITIVE_INFINITY,
-        ),
-        machineId,
-        new Map(),
-      ).find((entry) => entry.sets.length)?.sets;
-    if (onMachine) return withSuggestedSets([], onMachine, exercise.kind);
-    return suggestedSetsFromHistory(
+    return suggestedSetsForPickedExercise(
       historicalWorkouts,
       exercise,
       workoutDate,
       initialWorkout?.id,
       olderHistory,
       defaultRest,
+      machineId,
+      () => crypto.randomUUID(),
     );
   }
 
@@ -4194,10 +4594,12 @@ function WorkoutLogger({
         : nextMovements;
     });
     if (
-      recentRemoval.current?.kind === 'exercise' &&
-      Date.now() - recentRemoval.current.at < 120000 &&
-      selected.length &&
-      historicalWorkouts.filter((workout) => !workout.is_sample).length >= 5
+      replacesRemovedExercise(
+        recentRemoval.current,
+        selected.length,
+        savedWorkoutCount(historicalWorkouts),
+        Date.now(),
+      )
     )
       tips.event('replace-exercise', 'swap');
     recentRemoval.current = null;
@@ -4612,28 +5014,16 @@ function WorkoutLogger({
 
   /** Adds a set at `position` (the end by default), copying the set above it, or set 1 at the start. */
   function addSet(movement: DraftMovement, position?: number) {
-    if (
-      recentRemoval.current?.kind === 'set' &&
-      recentRemoval.current.key === movement.key &&
-      Date.now() - recentRemoval.current.at < 120000
-    )
+    if (readdsRemovedSet(recentRemoval.current, movement.key, Date.now()))
       tips.event('re-add-set', 'reorder');
     recentRemoval.current = null;
     setMovements((current) =>
       current.map((item) => {
         if (item.key !== movement.key) return item;
-        const at = Math.min(Math.max(position ?? item.sets.length, 0), item.sets.length);
-        const added = emptySet(item.exercise.kind, item.sets[at === 0 ? 0 : at - 1], defaultRest);
-        // A set slotted in with "+" keeps its neighbour's rest hidden, like a suggested set,
-        // until it is ticked; only Add set at the end shows its rest straight away.
-        if (position !== undefined) added.restRevealed = false;
-        markSetAdded(added.key);
-        addedSetKeys.current.add(added.key);
-        return {
-          ...item,
-          isComplete: false,
-          sets: [...item.sets.slice(0, at), added, ...item.sets.slice(at)],
-        };
+        const key = crypto.randomUUID();
+        markSetAdded(key);
+        addedSetKeys.current.add(key);
+        return movementWithAddedSet(item, defaultRest, key, position);
       }),
     );
   }
@@ -4906,8 +5296,9 @@ function WorkoutLogger({
       : dockSpacing === 'has-rest-notch'
         ? '4rem'
         : '1rem';
+  const visibleInForeground = screenVisible && inForeground;
   useToastPlacement(
-    screenVisible ? 'bottom' : 'top',
+    visibleInForeground ? 'bottom' : 'top',
     `calc(${toastBottom} + env(safe-area-inset-bottom))`,
   );
   // The workout's toasts belong to its screen; leaving it ends them, as their countdown would.
@@ -4984,6 +5375,14 @@ function WorkoutLogger({
           onRename={openNameEditor}
           onAdjustTime={() => setTimeEditorOpen(true)}
           onAddNote={() => revealDetails('.workout-notes textarea')}
+          workoutTypes={typeOptions.map((type) => ({
+            id: type.id,
+            name: type.archived ? `${type.name} (removed)` : type.name,
+            color: workoutTypeColor(type, categoryColors),
+          }))}
+          selectedTypeId={customTypeId ?? category}
+          typesLoading={workoutTypes.loading}
+          onChooseType={readOnly ? undefined : chooseWorkoutType}
           onTogglePause={toggleWorkoutPause}
           onStartRest={restTimerEnabled ? startRestTimer : undefined}
           restRunning={restActive}
@@ -4991,6 +5390,32 @@ function WorkoutLogger({
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
           onFinish={openFinishConfirmation}
+          trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
+          onTrainTogether={
+            trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
+          }
+          onLeaveTrainTogether={
+            trainTogether && trainTogether.partners.length > 0
+              ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))
+              : undefined
+          }
+          deck={
+            trainTogether &&
+            trainTogether.session &&
+            trainTogether.partners.length > 0 &&
+            onOpenTrainSheet &&
+            onLogForPartner ? (
+              <TrainTogetherDeck
+                session={trainTogether.session}
+                partners={trainTogether.partners}
+                palettes={trainPalettes}
+                weightUnit={weightUnit}
+                recentlyJoinedIds={trainTogether.recentlyJoinedIds}
+                onLogForPartner={onLogForPartner}
+                onOpenSession={onOpenTrainSheet}
+              />
+            ) : undefined
+          }
         />
       ) : (
         <OverlayScreenHeader
@@ -5097,186 +5522,209 @@ function WorkoutLogger({
           </section>
         )}
 
-      <details
-        ref={detailsRef}
-        className="workout-details-disclosure"
-        open={detailsOpen}
-        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+      <div
+        className={
+          !initialWorkout &&
+          trainTogether &&
+          trainTogether.partners.length === 0 &&
+          onOpenTrainSheet
+            ? 'tt-utility-row'
+            : undefined
+        }
       >
-        <summary>
-          Workout details <Icon name="chevron-down" />
-        </summary>
-        <section
-          className="workout-details workout-combined-summary panel"
-          aria-label="Workout summary and notes"
+        <details
+          ref={detailsRef}
+          className="workout-details-disclosure"
+          open={detailsOpen}
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
         >
-          <div className="workout-summary-fields">
-            <div className="details-row">
-              <label>
-                Date
-                <input
-                  type="date"
-                  value={workoutDate}
-                  disabled={readOnly}
-                  onChange={(event) => setWorkoutDate(event.target.value)}
+          <summary>
+            Workout details <Icon name="chevron-down" />
+          </summary>
+          <section
+            className="workout-details workout-combined-summary panel"
+            aria-label="Workout summary and notes"
+          >
+            <div className="workout-summary-fields">
+              <div className="details-row">
+                <label>
+                  Date
+                  <input
+                    type="date"
+                    value={workoutDate}
+                    disabled={readOnly}
+                    onChange={(event) => setWorkoutDate(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Workout type
+                  <select
+                    value={customTypeId ?? category}
+                    onChange={(event) => chooseWorkoutType(event.target.value)}
+                    disabled={readOnly || workoutTypes.loading}
+                  >
+                    {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
+                      <option value={customTypeId ?? category} disabled>
+                        Choose a workout type
+                      </option>
+                    )}
+                    {typeOptions.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name}
+                        {type.archived ? ' (removed)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {initialWorkout && !readOnly && (
+                  <fieldset
+                    className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
+                    aria-label={initialWorkout ? undefined : 'Workout duration'}
+                  >
+                    {initialWorkout && <legend>Workout timing</legend>}
+                    {initialWorkout && !readOnly && (
+                      <>
+                        <label>
+                          Start time
+                          <input
+                            type="time"
+                            value={startTime}
+                            onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
+                            aria-label="Workout start time"
+                          />
+                        </label>
+                        <label>
+                          End time
+                          <input
+                            type="time"
+                            value={endTime}
+                            onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
+                            aria-label="Workout end time"
+                          />
+                        </label>
+                      </>
+                    )}
+                    <label>
+                      Duration hours
+                      <input
+                        type="number"
+                        min="0"
+                        max="24"
+                        inputMode="numeric"
+                        disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                        value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
+                        placeholder="0"
+                        onChange={(event) => {
+                          if (!initialWorkout) {
+                            updateDurationOverride(
+                              event.target.value,
+                              String(overrideDurationRemainder),
+                            );
+                            return;
+                          }
+                          const hours = Number.isNaN(event.target.valueAsNumber)
+                            ? 0
+                            : event.target.valueAsNumber;
+                          setEditedDurationMinutes(
+                            Math.min(
+                              1440,
+                              Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
+                            ),
+                          );
+                        }}
+                        aria-label="Workout duration hours"
+                      />
+                    </label>
+                    <label>
+                      Duration minutes
+                      <input
+                        type="number"
+                        min="0"
+                        max="59"
+                        inputMode="numeric"
+                        disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                        value={
+                          initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
+                        }
+                        placeholder="0"
+                        onChange={(event) => {
+                          if (!initialWorkout) {
+                            updateDurationOverride(
+                              String(overrideDurationHours),
+                              event.target.value,
+                            );
+                            return;
+                          }
+                          const minutes = Number.isNaN(event.target.valueAsNumber)
+                            ? 0
+                            : event.target.valueAsNumber;
+                          setEditedDurationMinutes(
+                            Math.min(
+                              1440,
+                              editedDurationHours * 60 +
+                                Math.min(59, Math.max(0, Math.floor(minutes))),
+                            ),
+                          );
+                        }}
+                        aria-label="Workout duration minutes"
+                      />
+                    </label>
+                    {(!initialWorkout || hasCompleteTimeRange) && (
+                      <small className="workout-timing-help">
+                        {initialWorkout
+                          ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
+                          : resumedWorkoutId
+                            ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
+                            : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
+                      </small>
+                    )}
+                  </fieldset>
+                )}
+              </div>
+              <div className="workout-summary-metrics" aria-label="Workout totals">
+                <span>
+                  <small>Time</small>
+                  <strong>{formatDuration(displayedDurationSeconds)}</strong>
+                </span>
+                {workoutBodyweight !== null && (
+                  <span>
+                    <small>BW {weightUnit}</small>
+                    <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
+                  </span>
+                )}
+                <span>
+                  <small>Sets</small>
+                  <strong>{completedSets.length}</strong>
+                </span>
+                <span>
+                  <small>Reps</small>
+                  <strong>{completedReps}</strong>
+                </span>
+              </div>
+              <label className="workout-notes">
+                Workout notes
+                <textarea
+                  readOnly={readOnly}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="Workout notes…"
+                  rows={3}
                 />
               </label>
-              <label>
-                Workout type
-                <select
-                  value={customTypeId ?? category}
-                  onChange={(event) => chooseWorkoutType(event.target.value)}
-                  disabled={readOnly || workoutTypes.loading}
-                >
-                  {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
-                    <option value={customTypeId ?? category} disabled>
-                      Choose a workout type
-                    </option>
-                  )}
-                  {typeOptions.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                      {type.archived ? ' (removed)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {initialWorkout && !readOnly && (
-                <fieldset
-                  className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
-                  aria-label={initialWorkout ? undefined : 'Workout duration'}
-                >
-                  {initialWorkout && <legend>Workout timing</legend>}
-                  {initialWorkout && !readOnly && (
-                    <>
-                      <label>
-                        Start time
-                        <input
-                          type="time"
-                          value={startTime}
-                          onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
-                          aria-label="Workout start time"
-                        />
-                      </label>
-                      <label>
-                        End time
-                        <input
-                          type="time"
-                          value={endTime}
-                          onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
-                          aria-label="Workout end time"
-                        />
-                      </label>
-                    </>
-                  )}
-                  <label>
-                    Duration hours
-                    <input
-                      type="number"
-                      min="0"
-                      max="24"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(
-                            event.target.value,
-                            String(overrideDurationRemainder),
-                          );
-                          return;
-                        }
-                        const hours = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration hours"
-                    />
-                  </label>
-                  <label>
-                    Duration minutes
-                    <input
-                      type="number"
-                      min="0"
-                      max="59"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={
-                        initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
-                      }
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(String(overrideDurationHours), event.target.value);
-                          return;
-                        }
-                        const minutes = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            editedDurationHours * 60 +
-                              Math.min(59, Math.max(0, Math.floor(minutes))),
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration minutes"
-                    />
-                  </label>
-                  {(!initialWorkout || hasCompleteTimeRange) && (
-                    <small className="workout-timing-help">
-                      {initialWorkout
-                        ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
-                        : resumedWorkoutId
-                          ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
-                          : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
-                    </small>
-                  )}
-                </fieldset>
-              )}
             </div>
-            <div className="workout-summary-metrics" aria-label="Workout totals">
-              <span>
-                <small>Time</small>
-                <strong>{formatDuration(displayedDurationSeconds)}</strong>
-              </span>
-              {workoutBodyweight !== null && (
-                <span>
-                  <small>BW {weightUnit}</small>
-                  <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
-                </span>
-              )}
-              <span>
-                <small>Sets</small>
-                <strong>{completedSets.length}</strong>
-              </span>
-              <span>
-                <small>Reps</small>
-                <strong>{completedReps}</strong>
-              </span>
-            </div>
-            <label className="workout-notes">
-              Workout notes
-              <textarea
-                readOnly={readOnly}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder="Workout notes…"
-                rows={3}
-              />
-            </label>
-          </div>
-          <WorkoutNavigationArrows navigation={navigation} />
-        </section>
-      </details>
+            <WorkoutNavigationArrows navigation={navigation} />
+          </section>
+        </details>
+        {!initialWorkout &&
+          trainTogether &&
+          trainTogether.partners.length === 0 &&
+          onOpenTrainSheet && (
+            <TrainTogetherEntryButton
+              waitingSeconds={trainTogether.inviteSeconds}
+              onClick={onOpenTrainSheet}
+            />
+          )}
+      </div>
 
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
@@ -5299,11 +5747,17 @@ function WorkoutLogger({
               number={movementIndex + 1}
               prBadges={prBadges.get(movement.key) ?? new Map()}
               supersetLabel={supersetLabel(movement.supersetKey)}
-              supersetUpNext={Boolean(
-                movement.supersetKey &&
-                !initialWorkout &&
-                supersetRoundPending(movements, movement.supersetKey)[0]?.key === movement.key,
-              )}
+              supersetUpNext={!initialWorkout && isSupersetUpNext(movements, movement.key)}
+              paceStrip={
+                !initialWorkout && trainTogether && trainTogether.partners.length > 0 ? (
+                  <TrainTogetherPaceStrip
+                    partners={trainTogether.partners}
+                    palettes={trainPalettes}
+                    myExerciseId={movement.exercise.id}
+                    weightUnit={weightUnit}
+                  />
+                ) : undefined
+              }
               history={recentExerciseHistory(
                 historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
                 movement.exercise.id,
@@ -5328,20 +5782,7 @@ function WorkoutLogger({
               onAddSet={() => addSet(movement)}
               onInsertSet={(position) => addSet(movement, position)}
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
-              machineTipEligible={
-                /machine|cable/i.test(movement.exercise.equipment ?? '') &&
-                historicalWorkouts.filter(
-                  (workout) =>
-                    !workout.is_sample &&
-                    workout.movements.some((item) => item.exercise.id === movement.exercise.id),
-                ).length >= 3 &&
-                !historicalWorkouts.some((workout) =>
-                  workout.movements.some(
-                    (item) =>
-                      item.exercise.id === movement.exercise.id && item.machine_photos.length > 0,
-                  ),
-                )
-              }
+              machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
               onRemove={() => removeMovement(movement.key)}
               onMoveUp={() => moveMovement(movementIndex, -1)}
               onMoveDown={() => moveMovement(movementIndex, 1)}
@@ -5389,7 +5830,7 @@ function WorkoutLogger({
         </div>
       )}
 
-      {screenVisible && prToastEntries.length > 0 && (
+      {visibleInForeground && prToastEntries.length > 0 && (
         <Toast
           id={prToastId}
           variant="celebrate"
@@ -5399,7 +5840,7 @@ function WorkoutLogger({
           onDismiss={closePrToast}
         />
       )}
-      {screenVisible && loggerNotice && (
+      {visibleInForeground && loggerNotice && (
         <Toast
           id={loggerNotice.id}
           variant="warning"
@@ -5408,7 +5849,7 @@ function WorkoutLogger({
           onDismiss={() => setLoggerNotice(null)}
         />
       )}
-      {screenVisible && swapUndo && (
+      {visibleInForeground && swapUndo && (
         <Toast
           id={swapUndo.id}
           message={`Swapped to ${swapUndo.exerciseName}`}
@@ -5418,7 +5859,7 @@ function WorkoutLogger({
           onDismiss={() => setSwapUndo(null)}
         />
       )}
-      {screenVisible && undoDeletion && (
+      {visibleInForeground && undoDeletion && (
         <Toast
           id={`${undoDeletion.kind}:${undoDeletion.set.key}`}
           message={undoDeletion.kind === 'rest' ? 'Rest time removed' : 'Set deleted'}
@@ -5443,7 +5884,7 @@ function WorkoutLogger({
         />
       )}
       {/* Minimised, the tab bar's Start button rings instead. */}
-      {showRestDone && screenVisible && (
+      {showRestDone && visibleInForeground && (
         <RestDoneBell endedAt={restDone.endedAt} next={restNextSet} onGo={goToRestNextSet} />
       )}
       {weeklySetsUpdate && (
@@ -5478,7 +5919,7 @@ function WorkoutLogger({
         </div>
       )}
 
-      {inactivePromptOpen && !initialWorkout && !deleteConfirmationOpen && (
+      {inForeground && inactivePromptOpen && !initialWorkout && !deleteConfirmationOpen && (
         <InactiveWorkoutDialog
           name={liveIdentity.name}
           startedAt={startedAt}
@@ -5503,9 +5944,9 @@ function WorkoutLogger({
         />
       )}
 
-      {discardChangesDialog}
+      {inForeground && discardChangesDialog}
 
-      {deleteConfirmationOpen && (
+      {inForeground && deleteConfirmationOpen && (
         <WorkoutCloseDialog
           editing={Boolean(initialWorkout)}
           resuming={Boolean(resumedWorkoutId)}
@@ -5520,7 +5961,7 @@ function WorkoutLogger({
         />
       )}
 
-      {machineAssignmentError && (
+      {inForeground && machineAssignmentError && (
         <PopupDialog
           title="Assign sets to machines"
           className="machine-assignment-dialog"
@@ -5551,7 +5992,7 @@ function WorkoutLogger({
         </PopupDialog>
       )}
 
-      {warmupReviewOpen && warmupOnlyMovements.length > 0 && (
+      {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
           weightUnit={weightUnit}
@@ -5564,19 +6005,27 @@ function WorkoutLogger({
         />
       )}
 
-      {timeEditorOpen && (
+      {inForeground && timeEditorOpen && (
         <WorkoutTimeEditor
-          elapsedSeconds={elapsed}
+          elapsedSeconds={workoutTimeSoFarSeconds(elapsed, previousDurationMinutes)}
+          savedMinutes={previousDurationMinutes}
           onClose={() => setTimeEditorOpen(false)}
           onSave={(seconds) => {
-            // A corrected clock replaces a fixed total kept from an earlier finish attempt.
+            // A corrected clock replaces a fixed total kept from an earlier finish attempt. It is
+            // the whole workout's time: a resumed workout's saved minutes are already in it.
             setDurationOverrideMinutes(null);
-            setPause((current) => withElapsedSeconds(current, startedAt, seconds));
+            setPause((current) =>
+              withElapsedSeconds(
+                current,
+                startedAt,
+                correctedSessionSeconds(seconds, previousDurationMinutes),
+              ),
+            );
             setTimeEditorOpen(false);
           }}
         />
       )}
-      {finishConfirmationOpen && (
+      {inForeground && finishConfirmationOpen && (
         <PopupDialog
           title={finishBlocker ? "Can't finish yet" : 'Finish workout?'}
           size="compact"
@@ -5620,7 +6069,7 @@ function WorkoutLogger({
         </PopupDialog>
       )}
 
-      {nameEditorOpen && (
+      {inForeground && nameEditorOpen && (
         <WorkoutNameDialog
           value={nameDraft}
           fallbackName={`${selectedType.name} workout`}
@@ -5633,12 +6082,10 @@ function WorkoutLogger({
         />
       )}
 
-      {swapSheetMovement && (
+      {inForeground && swapSheetMovement && (
         <ExerciseSwapSheet
           key={swapSheetMovement.key}
           exercise={swapSheetMovement.exercise}
-          plannedSetCount={swapSheetMovement.sets.filter((item) => !item.completed).length}
-          loggedSetCount={swapSheetMovement.sets.filter((item) => item.completed).length}
           exercises={exercises}
           excludedIds={movements.map((item) => item.exercise.id)}
           recentExerciseIds={recentExerciseIds}
@@ -5656,7 +6103,7 @@ function WorkoutLogger({
         />
       )}
 
-      {pickerOpen && (
+      {inForeground && pickerOpen && (
         <ExercisePicker
           key={switchingMovementKey ? `switch-${switchingMovementKey}` : 'add-exercises'}
           exercises={exercises}
@@ -5679,7 +6126,7 @@ function WorkoutLogger({
         />
       )}
 
-      {supersetPickerKey && (
+      {inForeground && supersetPickerKey && (
         <SupersetPicker
           key={supersetPickerKey}
           movementKey={supersetPickerKey}
@@ -5797,6 +6244,7 @@ function MovementCard({
   onDeleteSet,
   onRemoveRestTime,
   onSuperset,
+  paceStrip,
 }: {
   skipHighRepWarning: boolean;
   onSkipHighRepWarning: () => void;
@@ -5833,6 +6281,7 @@ function MovementCard({
   onDeleteSet: (index: number) => void;
   onRemoveRestTime: (item: DraftSet) => void;
   onSuperset: (button: HTMLButtonElement) => void;
+  paceStrip?: ReactNode;
 }) {
   const tips = useTips();
   const { learn: learnTip } = tips;
@@ -5845,13 +6294,18 @@ function MovementCard({
     cardio && (movement.exercise.equipment?.toLowerCase().includes('treadmill') ?? false);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
-  const completedWorkingSetCount = movement.sets.filter(isCompletedWorkingSet).length;
+  const { show: showToast } = useToast();
+  const exerciseLibrary = useContext(ExerciseCreditsContext);
+  // The library's copy of the exercise, so turning partial and assisted reps on from this card's
+  // menu shows their fields at once.
+  const extraRepsTracked = tracksExtraReps(
+    exerciseLibrary?.exercises.find((item) => item.id === movement.exercise.id) ??
+      movement.exercise,
+  );
+  const updateExtraReps = exerciseLibrary?.updateExtraReps;
   const onlyWarmupsLogged = !cardio && loggedOnlyWarmups(movement.sets);
-  const loggedWarmupCount = onlyWarmupsLogged
-    ? movement.sets.filter((item) => item.completed).length
-    : 0;
-  const workingSets = movement.sets.filter((item) => item.set_type !== 'warmup' && !item.warmup);
-  const workingSetsDone = workingSets.length > 0 && workingSets.every((item) => item.completed);
+  const allWorkingSetsDone = workingSetsDone(movement.sets);
+  const footerFinishes = footerCollapseFinishes(movement);
   // Finished exercises open folded, but ticking sets never folds a card: only the collapse
   // controls do, so the next set stays in reach.
   const [expanded, setExpanded] = useState(!movement.isComplete);
@@ -5920,22 +6374,18 @@ function MovementCard({
   const cardRef = useRef<HTMLElement>(null);
   const setNumbers = setNumberLabels(movement.sets);
   // The bodyweight ratio is said once per exercise, on its heaviest logged set.
-  const ratioSetKey = cardio
-    ? null
-    : (movement.sets.reduce<DraftSet | null>(
-        (best, item) =>
-          item.completed && (best === null || (item.weight_kg ?? 0) > (best.weight_kg ?? 0))
-            ? item
-            : best,
-        null,
-      )?.key ?? null);
+  const ratioSetKey = cardio ? null : heaviestLoggedSetKey(movement.sets);
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
   }, [movement.isComplete]);
 
-  /** Folds the card from its bottom edge, bringing its header back into view if it scrolled away. */
+  /**
+   * Folds the card from its bottom edge, bringing its header back into view if it scrolled away.
+   * Once it is green, it finishes the exercise too, as the header tick does.
+   */
   function collapseFromFooter() {
+    if (footerFinishes) onExerciseComplete(true);
     setExpanded(false);
     window.requestAnimationFrame(() =>
       cardRef.current
@@ -5972,6 +6422,20 @@ function MovementCard({
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
+  }
+
+  async function toggleExtraReps() {
+    if (!updateExtraReps) return;
+    const next = !extraRepsTracked;
+    try {
+      await updateExtraReps(movement.exercise.id, next);
+      showToast(extraRepsNotice(next, movement.exercise.name));
+    } catch (caught) {
+      showToast({
+        message: caught instanceof Error ? caught.message : 'The exercise could not be changed.',
+        variant: 'error',
+      });
+    }
   }
 
   function clearSetDrag() {
@@ -6278,7 +6742,10 @@ function MovementCard({
                     {item.weight_kg === null ? '–' : formatWeight(item.weight_kg, weightUnit)}
                   </span>
                   {prBadges.has(item.key) && (
-                    <b className="pr-badge" title={prBadges.get(item.key)?.join(', ')}>
+                    <b
+                      className={`pr-badge${isAllTimePr(prBadges.get(item.key)!) ? ' is-all-time' : ''}`}
+                      title={prBadges.get(item.key)?.join(', ')}
+                    >
                       {prBadgeLabel(prBadges.get(item.key)!)}
                     </b>
                   )}
@@ -6300,6 +6767,18 @@ function MovementCard({
           <small className="completed-set-bodyweight num">
             {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
           </small>
+        )}
+        {!cardio && hasExtraReps(item) && (
+          <button
+            type="button"
+            className="completed-set-extra-reps num"
+            aria-label={`Edit ${extraRepsLabel(item)} for set ${index + 1}`}
+            onClick={() =>
+              openSet(item.key, EXTRA_REP_KINDS.find(({ field }) => (item[field] ?? 0) > 0)?.field)
+            }
+          >
+            {extraRepsText(item)}
+          </button>
         )}
         {item.notes && (
           <button
@@ -6410,6 +6889,28 @@ function MovementCard({
                 ? 'Enter a time, distance or another measurement to log this set.'
                 : 'Enter reps to log this set.'}
             </p>
+          )}
+          {!cardio && (extraRepsTracked || hasExtraReps(item)) && (
+            <div className="set-editor-metrics set-editor-extra-reps">
+              {EXTRA_REP_KINDS.map(({ field, label }) => (
+                <label key={field}>
+                  {label} reps
+                  <input
+                    data-set-field={field}
+                    inputMode="numeric"
+                    type="text"
+                    value={item[field] ?? ''}
+                    onFocus={(event) => {
+                      if (item[field] != null) selectInputValue(event.currentTarget);
+                    }}
+                    onChange={(event) =>
+                      onUpdateSet(item.key, { [field]: wholeNumberOrNull(event.target.value) })
+                    }
+                    aria-label={`${label} reps for set ${index + 1}`}
+                  />
+                </label>
+              ))}
+            </div>
           )}
           <div className="set-editor-tools">
             {!cardio && (
@@ -6589,9 +7090,7 @@ function MovementCard({
           )}
           {!expanded && (
             <span className="movement-completed-summary">
-              {onlyWarmupsLogged
-                ? `${loggedWarmupCount} warm-up ${loggedWarmupCount === 1 ? 'set' : 'sets'}`
-                : `${completedWorkingSetCount} completed ${completedWorkingSetCount === 1 ? 'set' : 'sets'}`}
+              {foldedMovementSummary(movement.sets, cardio)}
             </span>
           )}
         </div>
@@ -6695,6 +7194,22 @@ function MovementCard({
                 </span>
                 Muscle credits
               </button>
+              {!cardio && updateExtraReps && (
+                <button
+                  type="button"
+                  className={extraRepsTracked ? 'active' : ''}
+                  aria-pressed={extraRepsTracked}
+                  onClick={() => {
+                    closeMovementMenu();
+                    void toggleExtraReps();
+                  }}
+                >
+                  <span aria-hidden="true">
+                    <Icon name={extraRepsTracked ? 'check' : 'plus'} />
+                  </span>
+                  {EXTRA_REPS_SETTING}
+                </button>
+              )}
               {!cardio && !machineRowShown && (
                 <button
                   type="button"
@@ -6776,6 +7291,7 @@ function MovementCard({
           </details>
         </div>
       </header>
+      {expanded && paceStrip}
       {onNotesChange && (movement.notes.trim() || history[0]?.movementNotes) && (
         // This workout's note, or last time's (faint) until one is written.
         <button
@@ -6913,11 +7429,7 @@ function MovementCard({
         {movement.sets.length > 0 && <SetInsertRow beforeSet={1} onInsert={() => onInsertSet(0)} />}
         {movement.sets.map((item, index) => {
           const open = isSetOpen(item);
-          const restShown =
-            !cardio &&
-            showRestTimes &&
-            (item.completed || (item.restRevealed ?? !item.fromPrevious)) &&
-            (item.rest_seconds ?? 0) > 0;
+          const restShown = restRowShown(item, cardio, showRestTimes);
           // Between two sets; after the last set, Add set below does the same job.
           const insertAfter = index < movement.sets.length - 1 && (
             <SetInsertButton beforeSet={index + 2} onInsert={() => onInsertSet(index + 1)} />
@@ -7034,8 +7546,8 @@ function MovementCard({
         </button>
         <button
           type="button"
-          className={`movement-collapse-button pulse-button${workingSetsDone ? ' is-done' : ''}`}
-          aria-label={`Collapse ${movement.exercise.name}`}
+          className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
+          aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
           onClick={collapseFromFooter}
         >
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -7323,11 +7835,7 @@ function MachinePhotoChooser({
             onMerged={(merged, sourceIds) => {
               tips.learn('mergeMachines');
               const sourceSet = new Set(sourceIds);
-              const nextIds = [
-                ...new Set(
-                  selectedIdsRef.current.map((id) => (sourceSet.has(id) ? merged.id : id)),
-                ),
-              ];
+              const nextIds = pinnedAfterMerge(selectedIdsRef.current, merged.id, sourceIds);
               setPhotos((current) => [
                 merged,
                 ...current.filter((photo) => !sourceSet.has(photo.id)),
@@ -7406,7 +7914,7 @@ function MachinePhotoChooser({
                           setError(null);
                         }}
                       >
-                        Merge
+                        Select
                       </button>
                     </TipSlot>
                   </div>
@@ -7688,6 +8196,7 @@ interface ExerciseDetailHeader {
   onMerge?: (trigger: HTMLButtonElement) => void;
   onEdit?: (trigger: HTMLButtonElement) => void;
   onToggleHidden?: () => void;
+  onToggleExtraReps?: () => void;
 }
 
 export function ProgressScreen({
@@ -7800,7 +8309,7 @@ export function ProgressScreen({
         await api.updateExercise(exercise.id, { hidden });
         await onExercisesMerged?.();
         showToast({
-          message: hidden ? 'Hidden from exercise lists' : 'Shown in exercise lists',
+          message: exerciseHiddenNotice(hidden),
           action: undoable
             ? {
                 label: 'Undo',
@@ -7823,6 +8332,21 @@ export function ProgressScreen({
   const toggleSelectedHidden = useCallback(() => {
     if (selectedExercise) void setSelectedHidden(selectedExercise, !selectedExercise.hidden, true);
   }, [selectedExercise, setSelectedHidden]);
+  const updateExtraReps = useContext(ExerciseCreditsContext)?.updateExtraReps;
+  const toggleSelectedExtraReps = useMemo(() => {
+    if (!selectedExercise || !updateExtraReps) return undefined;
+    const next = !tracksExtraReps(selectedExercise);
+    return () =>
+      void updateExtraReps(selectedExercise.id, next).then(
+        () => showToast(extraRepsNotice(next, selectedExercise.name)),
+        (caught: unknown) =>
+          showToast({
+            message:
+              caught instanceof Error ? caught.message : 'The exercise could not be changed.',
+            variant: 'error',
+          }),
+      );
+  }, [selectedExercise, updateExtraReps, showToast]);
 
   const backToExercises = useCallback(() => {
     setFullProgress(false);
@@ -7846,6 +8370,7 @@ export function ProgressScreen({
             onMerge: canMergeSelected ? openSelectedMerge : undefined,
             onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
             onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
+            onToggleExtraReps: canEditSelected ? toggleSelectedExtraReps : undefined,
           }
         : null,
     );
@@ -7862,6 +8387,7 @@ export function ProgressScreen({
     openSelectedMerge,
     openSelectedEdit,
     toggleSelectedHidden,
+    toggleSelectedExtraReps,
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
 
@@ -7914,19 +8440,27 @@ export function ProgressScreen({
     };
   }, [exerciseId, dataRevision, libraryMode]);
 
-  const machineOptions = progress ? machinesWithSessions(progress, mapping) : [];
-  const view =
-    machineView.exerciseId === exerciseId &&
-    machineOptions.some((machine) => machine.id === machineView.view)
-      ? machineView.view
-      : 'all';
-  const normalised = isNormalised(mapping, view);
-  const referenceMachine = normalised
-    ? mapping?.machines.find((machine) => machine.id === mapping.reference_machine_id)
-    : undefined;
-  const viewPoints = useMemo(
-    () => (progress ? progressViewPoints(progress, mapping, view) : []),
-    [progress, mapping, view],
+  const machineChoice = machineView.exerciseId === exerciseId ? machineView.view : 'all';
+  const tableRecordIds = useMemo(
+    () => exerciseRecordWorkoutIds(personalRecords, block, exerciseId),
+    [personalRecords, exerciseId, block],
+  );
+  const {
+    machineOptions,
+    view,
+    referenceMachine,
+    points: viewPoints,
+    defaultView,
+    approx,
+    heaviest: heaviestSetPoint,
+    bestEstimate: estimatedOneRepMaxPoint,
+    bestVolume: volumePoint,
+    bestEstimatedOneRepMax,
+    relativeBest,
+    recordIds,
+  } = useMemo(
+    () => exerciseProgressView(progress, mapping, machineChoice, tableRecordIds),
+    [progress, mapping, machineChoice, tableRecordIds],
   );
   const viewDates = useMemo(() => viewPoints.map((point) => point.workout_date), [viewPoints]);
   const { pinchZoom, pinchStart, selectRange } = useRangePinchZoom(
@@ -7934,8 +8468,6 @@ export function ProgressScreen({
     displayRange,
     setDisplayRange,
   );
-  const defaultView = view === 'all' && !normalised;
-  const approx = normalised ? '≈ ' : '';
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
   const inRange = progress
     ? progressPointsForChart(viewPoints, metric, displayRange, pinchStart)
@@ -7952,38 +8484,6 @@ export function ProgressScreen({
     change !== null && firstPoint && firstPoint[metric] > 0
       ? (change / firstPoint[metric]) * 100
       : null;
-  const heaviestSetPoint = progress
-    ? personalBestProgressPoint(viewPoints, 'best_weight_kg')
-    : null;
-  const estimatedOneRepMaxPoint = progress
-    ? personalBestProgressPoint(viewPoints, 'estimated_1rm')
-    : null;
-  const volumePoint = progress ? personalBestProgressPoint(viewPoints, 'volume_kg') : null;
-  const bestEstimatedOneRepMax = defaultView
-    ? (progress?.personal_best_estimated_1rm ?? 0)
-    : (estimatedOneRepMaxPoint?.estimated_1rm ?? 0);
-  const relativePoints = useMemo(
-    () =>
-      progress && normalised
-        ? withNormalisedRelativeStrength(viewPoints, progress, mapping)
-        : viewPoints,
-    [progress, normalised, viewPoints, mapping],
-  );
-  const relativeBest = relativePoints.reduce<(typeof viewPoints)[number] | null>(
-    (best, point) =>
-      (point.relative_strength ?? 0) > (best?.relative_strength ?? 0) ? point : best,
-    null,
-  );
-  const tableRecordIds = useMemo(
-    () =>
-      new Set(
-        recordsForBlock(personalRecords, block)
-          .filter((record) => record.exercise_id === exerciseId && isCountedRecord(record))
-          .map((record) => record.workout_id),
-      ),
-    [personalRecords, exerciseId, block],
-  );
-  const recordIds = defaultView ? tableRecordIds : runningBestIds(viewPoints);
   const sessionsNewestFirst = viewPoints.slice().reverse();
   const sessionPages = Math.max(1, Math.ceil(sessionsNewestFirst.length / HISTORY_PAGE_SIZE));
   const currentSessionPage = Math.min(sessionPage, sessionPages);
@@ -8141,9 +8641,11 @@ export function ProgressScreen({
                     key={selectedExercise.id}
                     exerciseName={selectedExercise.name}
                     hidden={selectedExercise.hidden}
+                    extraReps={tracksExtraReps(selectedExercise)}
                     onEdit={selectedExercise.is_custom ? openSelectedEdit : undefined}
                     onMerge={canMergeSelected ? openSelectedMerge : undefined}
                     onToggleHidden={toggleSelectedHidden}
+                    onToggleExtraReps={toggleSelectedExtraReps}
                   />
                 )}
                 {!browseFirst && (
@@ -8332,8 +8834,9 @@ export function ProgressScreen({
                   <LandscapeChartFrame
                     title={`${progress.exercise.name} · ${metricInfo.series}${weekly ? ' (best per week)' : ''}`}
                     controls={null}
+                    yearLines={crossesNewYear(chartPoints.map((point) => point.date))}
                   >
-                    {(expanded, close) => (
+                    {(expanded, close, showYearLines) => (
                       <TrendChart
                         points={chartPoints}
                         label={`${progress.exercise.name} ${metricInfo.series}${weekly ? ', best per week' : ''}`}
@@ -8348,6 +8851,7 @@ export function ProgressScreen({
                         markRecords={metric !== 'volume_kg'}
                         formatValue={formatMetric}
                         pinchZoom={pinchZoom}
+                        yearLines={showYearLines}
                         onSelect={
                           browseFirst
                             ? undefined
@@ -8458,19 +8962,21 @@ export function ProgressScreen({
                               >
                                 <span className="session-date">
                                   {shortDate(point.workout_date)}
-                                  {recordIds.has(point.workout_id) && (
-                                    <em className="pr-chip">
-                                      {defaultView
-                                        ? recordBadgeLabel(
-                                            personalRecords.filter(
-                                              (record) =>
-                                                record.workout_id === point.workout_id &&
-                                                record.exercise_id === exerciseId,
-                                            ),
-                                          )
-                                        : 'PR'}
-                                    </em>
-                                  )}
+                                  {recordIds.has(point.workout_id) &&
+                                    (() => {
+                                      const pointRecords = personalRecords.filter(
+                                        (record) =>
+                                          record.workout_id === point.workout_id &&
+                                          record.exercise_id === exerciseId,
+                                      );
+                                      return (
+                                        <em
+                                          className={`pr-chip${pointRecords.some(isAllTimeRecord) ? ' is-all-time' : ''}`}
+                                        >
+                                          {defaultView ? recordBadgeLabel(pointRecords) : 'PR'}
+                                        </em>
+                                      );
+                                    })()}
                                 </span>
                                 <span className="session-set num">
                                   {formatWeight(point.raw_best_weight_kg, weightUnit)} ×{' '}
@@ -8659,10 +9165,7 @@ function SettingsScreen({
   }
 
   // Only recent workouts may be loaded; export ranges count back from the latest one logged.
-  const workoutDates = [
-    ...workouts.map((workout) => workout.workout_date),
-    ...(historySummary?.last_workout_date ? [historySummary.last_workout_date] : []),
-  ];
+  const workoutDates = exportWorkoutDates(workouts, historySummary?.last_workout_date);
 
   return (
     <section className="settings-screen content-page" data-settings-page="settings">
@@ -9453,9 +9956,11 @@ function HistoryScreen({
                 key={exerciseHeader.exercise.id}
                 exerciseName={exerciseHeader.exercise.name}
                 hidden={exerciseHeader.exercise.hidden}
+                extraReps={tracksExtraReps(exerciseHeader.exercise)}
                 onEdit={exerciseHeader.onEdit}
                 onMerge={exerciseHeader.onMerge}
                 onToggleHidden={exerciseHeader.onToggleHidden}
+                onToggleExtraReps={exerciseHeader.onToggleExtraReps}
               />
             </>
           }
@@ -9958,6 +10463,7 @@ function HistoryWorkoutCard({
   discussion?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
+  const viewerId = useUserSession().user?.id ?? null;
   const [shareOpen, setShareOpen] = useState(false);
   const [photos, setPhotos] = useWorkoutPhotos(workout);
   // Resume continues today's session; an older workout is changed with Edit.
@@ -10123,6 +10629,11 @@ function HistoryWorkoutCard({
               {workout.is_sample && <em className="sample-tag">Sample</em>}
             </strong>
             <small>{meta.join(' · ')}</small>
+            <TrainedWithPill
+              trainedWith={workout.trained_with}
+              trainedWithCount={workout.trained_with_count}
+              viewerId={viewerId}
+            />
           </span>
           <span className="history-card-metric num">
             {totalVolume > 0
@@ -10144,6 +10655,13 @@ function HistoryWorkoutCard({
       {discussion && !detailsOnly && <div className="history-card-social">{discussion}</div>}
       {open && (
         <div className={`history-detail${shared ? ' shared-session' : ''}`}>
+          {detailsOnly && (
+            <TrainedWithPill
+              trainedWith={workout.trained_with}
+              trainedWithCount={workout.trained_with_count}
+              viewerId={viewerId}
+            />
+          )}
           {onPhotosChange && !detailsOnly ? (
             <WorkoutPhotoEditor
               workoutId={workout.id}
@@ -10230,6 +10748,7 @@ function HistorySetFlow({
           <div className="history-set-pill" data-set-type={setKindOf(item)}>
             <b>Set {item.order_index + 1}</b>
             <span>{setResult(item, weightUnit)}</span>
+            {hasExtraReps(item) && <small>{extraRepsText(item)}</small>}
             {(item.bodyweight_kg ?? bodyweight) != null && (
               <small>
                 {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
@@ -10251,17 +10770,20 @@ function HistorySetFlow({
                     ? 'Attempted'
                     : ''}
             </em>
-            {personalRecords.some((record) => record.set_id === item.id) && (
-              <strong
-                className="pr-badge"
-                title={personalRecords
-                  .filter((record) => record.set_id === item.id)
-                  .map((record) => `${recordScopeLabel(record)} ${recordTypeLabel(record)}`)
-                  .join(', ')}
-              >
-                {recordBadgeLabel(personalRecords.filter((record) => record.set_id === item.id))}
-              </strong>
-            )}
+            {personalRecords.some((record) => record.set_id === item.id) &&
+              (() => {
+                const setRecords = personalRecords.filter((record) => record.set_id === item.id);
+                return (
+                  <strong
+                    className={`pr-badge${setRecords.some(isAllTimeRecord) ? ' is-all-time' : ''}`}
+                    title={setRecords
+                      .map((record) => `${recordScopeLabel(record)} ${recordTypeLabel(record)}`)
+                      .join(', ')}
+                  >
+                    {recordBadgeLabel(setRecords)}
+                  </strong>
+                );
+              })()}
           </div>
           {index < sets.length - 1 && (
             <div className="history-rest-gap">

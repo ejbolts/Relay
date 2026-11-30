@@ -8,11 +8,15 @@ import {
   readActiveWorkoutDraft,
   type ActiveWorkoutDraft,
 } from '../../../../frontend/src/workoutDraft';
-import { apiGet, apiSend, currentUser } from '../../data/api';
+import { ApiError, apiGet, apiSend, currentUser, signIn } from '../../data/api';
 import { deviceStorage } from '../../data/deviceStorage';
+import { sessionToken } from '../../data/session';
+import { connectLivePresence } from '../../data/livePresence';
 import { useUpNext } from '../../data/queries';
-import { SessionProvider } from '../../session/SessionProvider';
+import { SessionProvider, useSession } from '../../session/SessionProvider';
+import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { memoryKv } from '../../testing/memoryKvStore';
+import { showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
 import { pushDay, sessionId, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
@@ -36,6 +40,13 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
   __esModule: true,
   default: ({ children }: { children: ReactNode }) => children,
 }));
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual<typeof import('react-native-gesture-handler')>(
+    'react-native-gesture-handler',
+  ),
+  usePanGesture: (config: unknown) => config,
+  GestureDetector: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock('./restAlerts', () => ({
   askForRestAlerts: jest.fn(async () => undefined),
   syncRestAlert: jest.fn(async () => undefined),
@@ -45,14 +56,30 @@ jest.mock('../../ui/prompts', () => ({
   showMenu: jest.fn(),
   PromptHost: () => null,
 }));
-jest.mock('../../ui/Toast', () => ({ showToast: jest.fn(), ToastHost: () => null }));
-jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
+jest.mock('../../ui/Toast', () => ({
+  showToast: jest.fn(),
+  ToastHost: () => null,
+  toastShowing: () => false,
+  toastAccount: () => 'u1',
+  toastAccountFor: () => 'u1',
+  isToastAccountCurrent: () => true,
+}));
+jest.mock('../../data/session', () => ({
+  sessionToken: jest.fn(async () => 'token'),
+  forgetSessionTokenIf: jest.fn(async () => undefined),
+}));
+jest.mock('../../data/livePresence', () => ({
+  connectLivePresence: jest.fn(() => ({ report: jest.fn(), stop: jest.fn() })),
+}));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
+  serverOrigin: () => 'https://relay.test',
   apiOrigin: 'https://relay.test',
   currentUser: jest.fn(),
   apiSend: jest.fn(),
   apiGet: jest.fn(),
+  signIn: jest.fn(),
+  signOut: jest.fn(async () => undefined),
 }));
 jest.mock('../../data/queries', () => {
   const fixtures = jest.requireActual<typeof import('./testFixtures')>('./testFixtures');
@@ -140,6 +167,8 @@ beforeEach(() => {
   saved = [];
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.mocked(currentUser).mockResolvedValue(user);
+  jest.mocked(sessionToken).mockResolvedValue('token');
+  onlineManager.setOnline(true);
   jest.mocked(useUpNext).mockReturnValue({
     template: pushDay,
     label: 'Push',
@@ -187,11 +216,16 @@ afterEach(() => client.clear());
 
 async function openApp() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const captured: { workout?: ReturnType<typeof useWorkout> } = {};
+  const captured: {
+    workout?: ReturnType<typeof useWorkout>;
+    session?: ReturnType<typeof useSession>;
+  } = {};
   function Probe() {
     const workout = useWorkout();
+    const session = useSession();
     useEffect(() => {
       captured.workout = workout;
+      captured.session = session;
     });
     return null;
   }
@@ -234,6 +268,16 @@ test('a workout started on another device opens in the app, and edits here reach
   expect(server.revision).toBe(4);
 });
 
+test('a live invalidation fetches a remote workout without polling or reconnecting', async () => {
+  await openApp();
+  await waitFor(() => expect(connectLivePresence).toHaveBeenCalledTimes(1));
+  const live = jest.mocked(connectLivePresence).mock.calls[0][0];
+  server = { revision: 1, draft: remoteDraft(), refuseNextEdit: false };
+  await act(async () => live.onActiveWorkout());
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  expect(readActiveWorkoutDraft(deviceStorage)?.clientSessionId).toBe(sessionId);
+});
+
 test("another device's change shows up here, and its finish closes the workout", async () => {
   server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
   await openApp();
@@ -251,7 +295,9 @@ test("another device's change shows up here, and its finish closes the workout",
   await reconnect();
   expect(await screen.findByText('No workout in progress')).toBeVisible();
   expect(readActiveWorkoutDraft(deviceStorage)).toBeNull();
-  expect(showToast).toHaveBeenCalledWith('Workout ended on another device');
+  expect(showToast).toHaveBeenCalledWith('Workout ended on another device', undefined, {
+    variant: 'warning',
+  });
 });
 
 test('finishing consumes the shared copy it agreed with, exactly once', async () => {
@@ -271,6 +317,151 @@ test('finishing consumes the shared copy it agreed with, exactly once', async ()
   await reconnect();
   expect(saved).toHaveLength(1);
   expect(readFinishedWorkouts(deviceStorage)).toEqual([]);
+});
+
+const workoutSends = () =>
+  jest.mocked(apiSend).mock.calls.filter(([path]) => path === '/api/workouts');
+
+test('a finish waiting through a real sign-out is sent once after signing back in', async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  const { captured } = await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  // Finished offline, so it waits on the phone.
+  await act(async () => onlineManager.setOnline(false));
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  expect(await screen.findByText('Workout complete')).toBeVisible();
+  expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
+
+  // Signing out deletes the saved sign-in and ends the session; the engine goes with it.
+  jest.mocked(sessionToken).mockResolvedValue(null);
+  await act(async () => captured.session!.signOut());
+  expect(captured.session!.status.kind).toBe('signed-out');
+  await reconnect();
+  expect(workoutSends()).toHaveLength(0);
+  expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
+
+  // The same account signs in again with a new sign-in: a new engine sends it, once.
+  jest.mocked(sessionToken).mockResolvedValue('token-2');
+  jest.mocked(signIn).mockResolvedValue(user as Awaited<ReturnType<typeof signIn>>);
+  await act(async () => captured.session!.signIn('preview', 'password'));
+  await waitFor(() => expect(saved).toHaveLength(1));
+  await reconnect();
+  await reconnect();
+  expect(saved).toHaveLength(1);
+  expect(saved[0].client_session_id).toBe(sessionId);
+  expect(workoutSends().map((call) => call[4])).toEqual(['token-2']);
+  expect(readFinishedWorkouts(deviceStorage)).toEqual([]);
+});
+
+test('a finish made in the sign-out gap waits instead of being refused', async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  // Signing out deletes the saved sign-in before the session ends here.
+  jest.mocked(sessionToken).mockResolvedValue(null);
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  expect(await screen.findByText('Workout complete')).toBeVisible();
+  await reconnect();
+  // Nothing goes out with no sign-in, and the workout isn't held as a refused save.
+  expect(workoutSends()).toHaveLength(0);
+  expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
+  expect(showToast).not.toHaveBeenCalledWith(
+    expect.stringContaining("wasn't saved"),
+    expect.anything(),
+    expect.anything(),
+  );
+});
+
+test("the session's refusal shows the sign-in form, and the workout waits for it", async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  const { captured } = await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  // Signed out elsewhere (a password change): the server refuses this sign-in.
+  const accept = jest.mocked(apiSend).getMockImplementation()!;
+  jest.mocked(apiSend).mockImplementation(async (path, method, body, signal, token) => {
+    if (path === '/api/workouts') throw new ApiError(401, 'Sign in to continue.');
+    return accept(path, method, body, signal, token);
+  });
+  const checks = jest.mocked(currentUser).mock.calls.length;
+  jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  // The engine asks the server about this sign-in, and the app goes to the sign-in form.
+  await waitFor(() => expect(captured.session!.status.kind).toBe('signed-out'));
+  expect(jest.mocked(currentUser).mock.calls.length).toBeGreaterThan(checks);
+  expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
+  expect(saved).toHaveLength(0);
+});
+
+test('the shared copy is written with the pinned sign-in', async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Add set to Bench Press' }));
+  await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 2000 });
+  const writes = jest.mocked(apiSend).mock.calls.filter(([path]) => path === '/api/active-workout');
+  expect(writes.length).toBeGreaterThan(0);
+  expect(writes.every((call) => call[4] === 'token')).toBe(true);
+});
+
+test('a shared-copy reply that arrives after the session ends is dropped', async () => {
+  await openApp();
+  await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/active-workout'));
+  // The next read is answered only after another sign-in has begun on this phone.
+  let answer: (value: unknown) => void = () => undefined;
+  jest
+    .mocked(apiGet)
+    .mockImplementation(
+      (path: string) =>
+        new Promise((resolve) =>
+          path === '/api/active-workout' ? (answer = resolve) : resolve([]),
+        ) as never,
+    );
+  await reconnect();
+  await waitFor(() => expect(jest.mocked(apiGet).mock.calls.length).toBeGreaterThan(1));
+  nextSessionEpoch();
+  await act(async () => answer({ revision: 5, draft: remoteDraft() }));
+  expect(readActiveWorkoutDraft(deviceStorage)).toBeNull();
+  expect(screen.queryByText('Bench Press')).toBeNull();
+});
+
+test('finishing names the set and the field that is out of range, before anything is sent', async () => {
+  // A cardio screenshot scan once read "1 132 bpm" as 1132, and the finish only said it failed.
+  const draft = remoteDraft();
+  draft.movements[0].sets[0] = { ...draft.movements[0].sets[0], average_heart_rate_bpm: 1132 };
+  server = { revision: 3, draft, refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  expect(Alert.alert).toHaveBeenCalledWith(
+    "Can't finish yet",
+    'Bench Press, set 1: average heart rate (1132 bpm) must be a whole number between 20 and 250 bpm.',
+    expect.anything(),
+  );
+  expect(saved).toHaveLength(0);
+  expect(screen.queryByText('Workout complete')).toBeNull();
+});
+
+test('a finish whose sync the server refuses says why', async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  // The server refuses this phone's edit and names the field at fault.
+  const accept = jest.mocked(apiSend).getMockImplementation()!;
+  jest.mocked(apiSend).mockImplementation(async (path, method, body) => {
+    if (path === '/api/active-workout')
+      throw new ApiError(422, 'Set 1: reps (20,000) must be at most 10,000.');
+    return accept(path, method, body);
+  });
+  await fireEvent.changeText(screen.getByLabelText('Repetitions for set 1'), '9');
+  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await waitFor(() =>
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Can't finish yet",
+      'Could not sync the workout: Set 1: reps (20,000) must be at most 10,000.',
+    ),
+  );
+  expect(saved).toHaveLength(0);
+  expect(screen.queryByText('Workout complete')).toBeNull();
 });
 
 test('edits on both devices that cannot combine ask which to keep', async () => {
@@ -294,4 +485,75 @@ test('edits on both devices that cannot combine ask which to keep', async () => 
   await waitFor(() => expect(server.draft?.movements[0].sets[0].weight_kg).toBe(85));
   expect(puts.at(-1)).toMatchObject({ replace: true, revision: 4 });
   expect(captured.workout!.syncConflict).toBeNull();
+});
+
+/** A web workout with three logged sets of bench, 6, 7 and 8 reps. */
+function threeSets(values: Partial<ActiveWorkoutDraft> = {}) {
+  const draft = remoteDraft(values);
+  const set = draft.movements[0].sets[0];
+  draft.movements[0].sets = [6, 7, 8].map((reps, index) => ({
+    ...set,
+    key: `web-set-${index + 1}`,
+    reps,
+  }));
+  return draft;
+}
+
+test('a set menu opened before the set was deleted elsewhere moves nothing', async () => {
+  server = { revision: 3, draft: threeSets(), refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  await fireEvent.press(screen.getAllByLabelText(/^Set 3 type: /)[0]);
+  const menu = jest.mocked(showMenu).mock.calls.at(-1)![1] as MenuOption[];
+  const moveUp = menu.find((item) => item.label === 'Move up')!;
+
+  // The web deletes set 3 while the phone's menu is still open.
+  const deleted = threeSets();
+  deleted.movements[0].sets = deleted.movements[0].sets.slice(0, 2);
+  server = { revision: 4, draft: deleted, refuseNextEdit: false };
+  await reconnect();
+  await waitFor(() => expect(screen.queryAllByLabelText(/^Set 3 type: /)).toHaveLength(0));
+
+  await act(async () => moveUp.onPress());
+  expect(screen.getByText('Bench Press')).toBeVisible();
+  const stored = readActiveWorkoutDraft(deviceStorage)!;
+  expect(stored.movements[0].sets.map((item) => item.reps)).toEqual([6, 7]);
+  expect(stored.movements[0].sets.every(Boolean)).toBe(true);
+});
+
+test('a clock correction opened for one workout never reaches the workout that replaced it', async () => {
+  server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
+  await openApp();
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: /^Correct workout time/ }));
+  await fireEvent.changeText(screen.getByLabelText('Minutes'), '45');
+  const setTime = screen.getByRole('button', { name: 'Set time' });
+
+  // The web finishes that workout and starts another before Set time is tapped.
+  server = {
+    revision: 4,
+    draft: remoteDraft({
+      clientSessionId: '2c5f39cb-3fb0-42e3-9e4a-1f7d2a6b8c01',
+      notes: 'Workout B',
+    }),
+    refuseNextEdit: false,
+  };
+  await reconnect();
+  await waitFor(() =>
+    expect(readActiveWorkoutDraft(deviceStorage)?.clientSessionId).toBe(
+      '2c5f39cb-3fb0-42e3-9e4a-1f7d2a6b8c01',
+    ),
+  );
+  // The editor closed with the workout it was opened for.
+  expect(screen.queryByText('Workout time so far')).toBeNull();
+  // Even a tap that was already on its way changes nothing.
+  await act(async () => {
+    try {
+      await fireEvent.press(setTime);
+    } catch {
+      // The button has gone with the sheet.
+    }
+  });
+  expect(readActiveWorkoutDraft(deviceStorage)?.adjustedMs).toBeUndefined();
+  expect(server.draft?.adjustedMs).toBeUndefined();
 });

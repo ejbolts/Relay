@@ -9,6 +9,7 @@ import { deviceStorage } from '../../data/deviceStorage';
 import { useUpNext } from '../../data/queries';
 import { SessionProvider } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
+import { showToast } from '../../ui/Toast';
 import { EditWorkoutScreen } from './EditWorkoutScreen';
 import { loggerFromDraft, loggerToDraft, resumeLogger } from './loggerState';
 import { SavedWorkoutActions } from './SavedWorkoutActions';
@@ -47,6 +48,13 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
   __esModule: true,
   default: ({ children }: { children: ReactNode }) => children,
 }));
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual<typeof import('react-native-gesture-handler')>(
+    'react-native-gesture-handler',
+  ),
+  usePanGesture: (config: unknown) => config,
+  GestureDetector: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock('./restAlerts', () => ({
   askForRestAlerts: jest.fn(async () => undefined),
   syncRestAlert: jest.fn(async () => undefined),
@@ -56,10 +64,19 @@ jest.mock('../../ui/prompts', () => ({
   showMenu: jest.fn(),
   PromptHost: () => null,
 }));
-jest.mock('../../ui/Toast', () => ({ showToast: jest.fn(), ToastHost: () => null }));
+jest.mock('../../ui/Toast', () => ({
+  showToast: jest.fn(),
+  ToastHost: () => null,
+  toastShowing: () => false,
+  toastAccount: () => 'u1',
+  toastAccountFor: () => 'u1',
+  isToastAccountCurrent: () => true,
+  onToastAccountChange: () => () => undefined,
+}));
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
+  serverOrigin: () => 'https://relay.test',
   apiOrigin: 'https://relay.test',
   currentUser: jest.fn(),
   apiSend: jest.fn(),
@@ -244,7 +261,9 @@ test('Resume reopens a saved workout, and Finish saves over it with its revision
 
   await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
   await press('Finish workout?', 'Finish workout');
-  expect(await screen.findByText('Workout complete')).toBeVisible();
+  // Finishing syncs, queues and saves before the summary shows; under a full parallel run that
+  // can take longer than findBy's default second.
+  expect(await screen.findByText('Workout complete', {}, { timeout: 5000 })).toBeVisible();
   await waitFor(() => expect(puts).toHaveLength(1));
   expect(puts[0].path).toBe('/api/workouts/w1');
   expect(puts[0].body).toMatchObject({ base_revision: 4, notes: 'Felt strong' });
@@ -339,12 +358,31 @@ test('an edit sends the whole workout with its revision, and asks on a conflict'
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
 });
 
-test('a saved workout is deleted after asking', async () => {
-  jest.mocked(apiSend).mockResolvedValue(undefined);
+test('a saved workout is deleted at once with Undo, and sent when the toast ends', async () => {
   await renderApp(<SavedWorkoutActions workout={saved} />);
   await fireEvent.press(screen.getByRole('button', { name: 'Delete workout' }));
+  // No question first, as on the web: it goes at once and the toast offers Undo.
+  expect(alerts).toEqual([]);
+  expect(mockRouter.back).toHaveBeenCalled();
+  const [message, action, options] = jest.mocked(showToast).mock.calls.at(-1)!;
+  expect(message).toBe('Workout deleted');
+  expect(options).toMatchObject({ duration: 'important' });
   expect(apiSend).not.toHaveBeenCalledWith('/api/workouts/w1', 'DELETE');
-  await press('Delete this workout?', 'Delete workout');
-  await waitFor(() => expect(apiSend).toHaveBeenCalledWith('/api/workouts/w1', 'DELETE'));
-  await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+  expect(screen.getByRole('button', { name: 'Deleted', disabled: true })).toBeVisible();
+  // While it waits on its Undo it can't be edited or resumed: that change would be deleted too.
+  expect(screen.getByRole('button', { name: 'Edit Push workout' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Resume Push workout' })).toBeDisabled();
+  await act(async () => action!.onDismiss!());
+  expect(apiSend).toHaveBeenCalledWith('/api/workouts/w1', 'DELETE');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete workout' })).toBeEnabled());
+});
+
+test('deleting the workout being resumed ends the resumed workout once the delete is sent', async () => {
+  const captured = await renderApp(<SavedWorkoutActions workout={saved} />);
+  await act(async () => captured.workout!.resume(saved));
+  await waitFor(() => expect(readActiveWorkoutDraft(deviceStorage)?.resumingWorkoutId).toBe('w1'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete workout' }));
+  expect(readActiveWorkoutDraft(deviceStorage)?.resumingWorkoutId).toBe('w1');
+  await act(async () => jest.mocked(showToast).mock.calls.at(-1)![1]!.onDismiss!());
+  await waitFor(() => expect(captured.workout!.live).toBeNull());
 });

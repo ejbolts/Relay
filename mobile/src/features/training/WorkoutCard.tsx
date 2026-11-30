@@ -1,7 +1,7 @@
-import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { extraRepsText } from '../../../../frontend/src/extraReps';
 import { recordTypeLabel, setResult } from '../../../../frontend/src/historySetFormat';
 import {
   isAllTimeRecord,
@@ -31,7 +31,10 @@ import { useWeightUnit } from '../../data/queries';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { trainingIcons } from './icons';
+import { MachinePhotoStrip, type MachineFilter } from './MachinePhotos';
 import { Badge } from './parts';
+import { haptics } from '../../ui/haptics';
+import { TrainedWithPill } from '../train/TrainedWithPill';
 
 /** "Sat 21 Nov · 1h 2min · 8 sets", with the year when it isn't this year's. */
 export function workoutMeta(workout: TrackedWorkout, showYear: boolean) {
@@ -88,7 +91,7 @@ export function WorkoutCard({
         accessibilityLabel={`${name}, ${workoutMeta(workout, showYear)}`}
         accessibilityState={{ expanded: open }}
         onPress={() => {
-          void Haptics.selectionAsync();
+          haptics.selection();
           onToggle();
         }}
         style={({ pressed }) => [styles.summary, pressed && { opacity: 0.7 }]}
@@ -104,6 +107,8 @@ export function WorkoutCard({
           <Text style={[type.footnote, { color: colors.secondary }]} numberOfLines={1}>
             {workoutMeta(workout, showYear)}
           </Text>
+          {/* Train together: who it was trained with. */}
+          <TrainedWithPill workout={workout} />
         </View>
         <View style={styles.metric}>
           <Text style={[type.callout, type.number, { color: colors.text, fontWeight: '700' }]}>
@@ -130,6 +135,8 @@ export function WorkoutDetails({
   unit,
   highlightExerciseId,
   onOpenExercise,
+  onFilterMachine,
+  machineFilterId,
 }: {
   workout: TrackedWorkout;
   personalRecords: PersonalRecord[];
@@ -138,6 +145,10 @@ export function WorkoutDetails({
   unit: WeightUnit;
   highlightExerciseId?: string | null;
   onOpenExercise?: (exerciseId: string) => void;
+  /** Lists only workouts that pinned a machine. Omitted for shared, read-only history. */
+  onFilterMachine?: (filter: MachineFilter) => void;
+  /** The machine the list is already filtered by. */
+  machineFilterId?: string | null;
 }) {
   const { colors, type } = useTheme();
   // Exercises planned but never done are listed by name only, not as empty tables.
@@ -168,6 +179,8 @@ export function WorkoutDetails({
           recordColumn={recordColumn}
           highlighted={movement.exercise.id === highlightExerciseId}
           onOpenExercise={onOpenExercise}
+          onFilterMachine={onFilterMachine}
+          machineFilterId={machineFilterId}
         />
       ))}
       {skipped.length > 0 && (
@@ -191,6 +204,8 @@ function MovementBlock({
   recordColumn,
   highlighted,
   onOpenExercise,
+  onFilterMachine,
+  machineFilterId,
 }: {
   movement: TrackedMovement;
   personalRecords: PersonalRecord[];
@@ -200,6 +215,8 @@ function MovementBlock({
   recordColumn: boolean;
   highlighted: boolean;
   onOpenExercise?: (exerciseId: string) => void;
+  onFilterMachine?: (filter: MachineFilter) => void;
+  machineFilterId?: string | null;
 }) {
   const { colors, radius, type } = useTheme();
   const best = topWorkingSet(movement.sets);
@@ -246,6 +263,12 @@ function MovementBlock({
           </Text>
         )}
       </View>
+      <MachinePhotoStrip
+        photos={movement.machine_photos ?? []}
+        exerciseName={movement.exercise.name}
+        onFilterMachine={onFilterMachine}
+        machineFilterId={machineFilterId}
+      />
       {settings.length > 0 && (
         <Text style={[type.footnote, { color: colors.muted }]}>
           {settings.map((item) => `${item.name} ${item.value}`).join(' · ')}
@@ -341,6 +364,8 @@ export function SetTable({
           ? (machineCaptions.get(item.machine_photo_id ?? '') ?? 'Machine not assigned')
           : null;
         const setRecords = records[index];
+        // A set's partial and assisted reps sit under its row, with its machine and note.
+        const extras = [extraRepsText(item), machine, item.notes].filter(Boolean);
         return (
           <View key={item.id} style={styles.setRow}>
             <View style={styles.row}>
@@ -394,6 +419,7 @@ export function SetTable({
                     >
                       <Badge
                         tone="gold"
+                        halo={setRecords.some(isAllTimeRecord)}
                         label={
                           setRecords.some(isAllTimeRecord) ? 'PR' : recordBadgeLabel(setRecords)
                         }
@@ -403,9 +429,9 @@ export function SetTable({
                 </View>
               )}
             </View>
-            {(machine || item.notes) && (
+            {extras.length > 0 && (
               <Text style={[type.caption, { color: colors.secondary, marginLeft: 36 }]}>
-                {[machine, item.notes].filter(Boolean).join(' · ')}
+                {extras.join(' · ')}
               </Text>
             )}
           </View>

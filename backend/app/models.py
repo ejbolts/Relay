@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, time
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -233,9 +234,6 @@ class Friendship(Base):
         return self.member_b_id if user_id == self.member_a_id else self.member_a_id
 
 
-WORKOUT_REACTIONS = ("like", "love", "strong", "fire", "clap", "trophy", "run")
-
-
 class ProfileBlock(Base):
     """An account's persistent block of another member, independent of profile visibility."""
 
@@ -258,10 +256,8 @@ class WorkoutReaction(Base):
 
     __tablename__ = "workout_reactions"
     __table_args__ = (
-        CheckConstraint(
-            "reaction IN ('like', 'love', 'strong', 'fire', 'clap', 'trophy', 'run')",
-            name="workout_reaction_known",
-        ),
+        # One emoji, or the name of an original reaction; see reactions.py.
+        CheckConstraint("length(reaction) BETWEEN 1 AND 16", name="workout_reaction_length"),
     )
 
     workout_id: Mapped[str] = mapped_column(
@@ -304,10 +300,8 @@ class WorkoutComment(Base):
 class CommentReaction(Base):
     __tablename__ = "comment_reactions"
     __table_args__ = (
-        CheckConstraint(
-            "reaction IN ('like', 'love', 'strong', 'fire', 'clap', 'trophy', 'run')",
-            name="comment_reaction_known",
-        ),
+        # One emoji, or the name of an original reaction; see reactions.py.
+        CheckConstraint("length(reaction) BETWEEN 1 AND 16", name="comment_reaction_length"),
     )
 
     comment_id: Mapped[str] = mapped_column(
@@ -379,6 +373,8 @@ class UserSession(Base):
     user_agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
     # The app release this sign-in last used, from the X-Relay-Version header.
     client_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Native platform and build version, for diagnostics only.
+    native_client: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class YouTubeConnection(Base):
@@ -561,6 +557,37 @@ class PushSubscription(Base):
     )
 
 
+class ExpoPushToken(Base):
+    """A native app's Expo push token, bound to the sign-in that registered it.
+
+    Alerts go only to tokens whose sign-in is still current, so signing out (on this phone, on
+    every device, or by a password change) stops them even before the app removes the token.
+    """
+
+    __tablename__ = "expo_push_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    session_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    token: Mapped[str] = mapped_column(String(200), unique=True)
+    platform: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Alert kinds the app schedules on the phone itself, which the server then leaves out.
+    local_alerts: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # The workout ("startedAt", as the shared draft stores it) whose "Still working out?" the
+    # phone has scheduled, and when (epoch milliseconds) it is due.
+    local_reminder_workout: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    local_reminder_due_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # The idle spell (its due time) whose "Still working out?" this phone has already been sent,
+    # or refused for good, so a reminder retried for browsers or after a restart isn't resent.
+    native_reminder_due_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class AppSetting(Base):
     """Legacy global key/value store; per-user preferences now live in ``UserSetting``."""
 
@@ -626,6 +653,91 @@ class ActiveWorkoutReminder(Base):
     due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     delivered: Mapped[bool] = mapped_column(Boolean, default=False)
     cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+TRAIN_TOGETHER_REASONS = ("left", "finished", "discarded", "expired", "unfriended")
+_TRAIN_REASON_SQL = ", ".join(f"'{reason}'" for reason in TRAIN_TOGETHER_REASONS)
+
+
+class TrainTogetherSession(Base):
+    """Friends at the gym who linked their live workouts; see train_together.py."""
+
+    __tablename__ = "train_together_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            f"ended_reason IS NULL OR ended_reason IN ({_TRAIN_REASON_SQL})",
+            name="train_session_reason_known",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    # Cleared when that account is deleted; the session and everyone else's history stay.
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Whose action ended it; kept as history, so a deleted account only clears the link.
+    ended_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class TrainTogetherMember(Base):
+    """One attendance: an account's time in a session, and the workout it saved from it.
+
+    A rejoin is a new row. An account has at most one open row (``left_at`` is null).
+    """
+
+    __tablename__ = "train_together_members"
+    __table_args__ = (
+        CheckConstraint(
+            f"left_reason IS NULL OR left_reason IN ({_TRAIN_REASON_SQL})",
+            name="train_member_reason_known",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("train_together_sessions.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    left_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The member's live draft (its clientSessionId) while they were a member.
+    draft_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    workout_id: Mapped[str | None] = mapped_column(
+        ForeignKey("training_workouts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+
+Index(
+    "uq_train_together_members_open",
+    TrainTogetherMember.user_id,
+    unique=True,
+    sqlite_where=TrainTogetherMember.left_at.is_(None),
+)
+
+
+class TrainTogetherInvite(Base):
+    """A single-use code for joining a session, stored hashed."""
+
+    __tablename__ = "train_together_invites"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("train_together_sessions.id", ondelete="CASCADE"), index=True
+    )
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    used_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class ImportBatch(Base):
@@ -706,6 +818,8 @@ class Exercise(Base):
     is_custom: Mapped[bool] = mapped_column(Boolean, default=False)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     partial_sets_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # The logger offers partial and assisted reps beside each set's full reps.
+    extra_reps_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     movements: Mapped[list[WorkoutMovement]] = relationship(back_populates="exercise")
@@ -978,6 +1092,10 @@ class WorkoutSet(Base):
     )
     order_index: Mapped[int] = mapped_column(Integer)
     reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Reps beyond the full ones in ``reps``: through part of the range, or with help. They are
+    # recorded with the set and leave volume, records and rep targets to the full reps.
+    partial_reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    assisted_reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     rpe: Mapped[float | None] = mapped_column(Float, nullable=True)
     rest_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -1007,6 +1125,14 @@ class WorkoutSet(Base):
         UniqueConstraint("movement_id", "order_index", name="uq_workout_set_order"),
         CheckConstraint("order_index >= 0", name="workout_set_order_nonnegative"),
         CheckConstraint("reps IS NULL OR reps >= 0", name="workout_set_reps_nonnegative"),
+        CheckConstraint(
+            "partial_reps IS NULL OR partial_reps >= 0",
+            name="workout_set_partial_reps_nonnegative",
+        ),
+        CheckConstraint(
+            "assisted_reps IS NULL OR assisted_reps >= 0",
+            name="workout_set_assisted_reps_nonnegative",
+        ),
         CheckConstraint(
             "target_reps IS NULL OR target_reps >= 0", name="workout_set_target_reps_nonnegative"
         ),

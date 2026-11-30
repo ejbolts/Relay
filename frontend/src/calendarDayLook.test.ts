@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { calendarDayLook, weekStripLabels } from './calendarDayLook';
+import {
+  calendarDayLook,
+  liveWorkoutColor,
+  todayOutlineColors,
+  weekStripLabels,
+} from './calendarDayLook';
 import type { HeatmapDay, WorkoutType } from './types';
 import { DEFAULT_WORKOUT_TYPES, builtinTypeColors } from './workoutTypes';
 
@@ -41,8 +46,9 @@ describe('calendar day look', () => {
 
   it("outlines an empty day faintly for the split's planned or missed workout", () => {
     const splitDays = new Map([
-      ['2026-11-21', 'lower'],
-      ['2026-11-24', 'upper'],
+      ['2026-11-21', ['lower']],
+      ['2026-11-24', ['upper']],
+      ['2026-11-25', ['upper', 'cardio']],
     ]);
     const missed = calendarDayLook({
       date: '2026-11-21',
@@ -52,7 +58,10 @@ describe('calendar day look', () => {
       categoryColors: colors,
       splitDays,
     });
-    expect(missed).toMatchObject({ scheduledColor: '#f59e0b', scheduledNote: 'Lower body missed' });
+    expect(missed).toMatchObject({
+      scheduledRing: ['#f59e0b'],
+      scheduledNote: 'Lower body missed',
+    });
     const planned = calendarDayLook({
       date: '2026-11-24',
       today: '2026-11-22',
@@ -62,6 +71,22 @@ describe('calendar day look', () => {
       splitDays,
     });
     expect(planned.scheduledNote).toBe('Upper body planned');
+    // A mixed day plans each of its types, split around the outline; hidden types drop out.
+    const mixed = (hiddenCategories?: Set<string>) =>
+      calendarDayLook({
+        date: '2026-11-25',
+        today: '2026-11-22',
+        entry: undefined,
+        types,
+        categoryColors: colors,
+        hiddenCategories,
+        splitDays,
+      });
+    expect(mixed()).toMatchObject({
+      scheduledRing: ['#8b5cf6', colors.cardio],
+      scheduledNote: 'Upper body + Cardio planned',
+    });
+    expect(mixed(new Set(['cardio'])).scheduledRing).toEqual(['#8b5cf6']);
     // A logged day or the live workout's day shows no plan.
     expect(
       calendarDayLook({
@@ -72,7 +97,23 @@ describe('calendar day look', () => {
         types,
         splitDays,
       }).scheduled,
-    ).toBeUndefined();
+    ).toEqual([]);
+  });
+
+  it('colours today by its workout type whether or not it has started', () => {
+    // Before anything is started: the split's plan for today, split into arcs on a mixed day.
+    expect(todayOutlineColors({ ring: [], scheduledRing: ['#8b5cf6', '#22c55e'] })).toEqual([
+      '#8b5cf6',
+      '#22c55e',
+    ]);
+    // Logged today: the logged types, not the plan.
+    expect(todayOutlineColors({ ring: ['#f59e0b'], scheduledRing: [] })).toEqual(['#f59e0b']);
+    // While a workout is live: the type being logged.
+    expect(todayOutlineColors({ ring: ['#f59e0b'], scheduledRing: [] }, '#ec4899')).toEqual([
+      '#ec4899',
+    ]);
+    // Nothing logged or planned: the plain outline.
+    expect(todayOutlineColors({ ring: [], scheduledRing: [] })).toEqual([]);
   });
 
   it('names at most two types on a week strip tile, counting the rest', () => {
@@ -85,5 +126,28 @@ describe('calendar day look', () => {
       { id: 'lower', text: 'Lower', color: null },
       { id: 'cardio', text: '+2', color: null },
     ]);
+  });
+});
+
+describe('liveWorkoutColor', () => {
+  it('is the colour of the type being logged, a custom type by its id', () => {
+    expect(liveWorkoutColor({ category: 'lower', workoutTypeId: null }, types, colors)).toBe(
+      colors.lower,
+    );
+    const arms: WorkoutType = {
+      id: 'arms',
+      name: 'Arms',
+      color: '#ec4899',
+      is_custom: true,
+      archived: false,
+    };
+    expect(liveWorkoutColor({ category: 'other', workoutTypeId: 'arms' }, [...types, arms])).toBe(
+      '#ec4899',
+    );
+  });
+
+  it('is null without a live workout', () => {
+    expect(liveWorkoutColor(null, types, colors)).toBeNull();
+    expect(liveWorkoutColor(undefined, types, colors)).toBeNull();
   });
 });

@@ -106,6 +106,8 @@ class ExerciseRead(BaseModel):
     hidden: bool = False
     partial_sets_default: bool = Field(default=True, validation_alias="partial_sets_enabled")
     partial_set_weeks: list[ExercisePartialSetWeekRead] = []
+    # The logger offers partial and assisted reps on this exercise's sets.
+    extra_reps_enabled: bool = False
     muscle_contributions: list[MuscleContributionRead] = []
 
     @computed_field
@@ -154,6 +156,8 @@ class ExerciseUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=160)
     hidden: bool | None = None
+    # Strength exercises only: track partial and assisted reps on its sets.
+    extra_reps_enabled: bool | None = None
     equipment: str | None = Field(default=None, max_length=100)
     muscle_set_credits: list[MuscleSetCreditCreate] | None = Field(
         default=None, min_length=1, max_length=100
@@ -240,6 +244,10 @@ class MachinePhotoUsageRead(MachinePhotoRead):
 class WorkoutSetCreate(BaseModel):
     machine_photo_id: str | None = Field(default=None, max_length=36)
     reps: int | None = Field(default=None, ge=0, le=10_000)
+    # Reps after the full ones: through part of the range, or with help. Apps that predate them
+    # leave them out, and a replaced set then keeps what it had (see client_versions).
+    partial_reps: int | None = Field(default=None, ge=0, le=10_000)
+    assisted_reps: int | None = Field(default=None, ge=0, le=10_000)
     weight_kg: float | None = Field(default=None, ge=0, le=10_000)
     rpe: float | None = Field(default=None, ge=1, le=10)
     rest_seconds: int | None = Field(default=None, ge=0, le=7_200)
@@ -375,6 +383,8 @@ class WorkoutSetRead(BaseModel):
     id: str
     order_index: int
     reps: int | None
+    partial_reps: int | None = None
+    assisted_reps: int | None = None
     weight_kg: float | None
     rpe: float | None
     rest_seconds: int | None
@@ -408,6 +418,15 @@ class WorkoutMovementRead(BaseModel):
     sets: list[WorkoutSetRead] = []
 
 
+class TrainedWithRead(BaseModel):
+    """Someone who trained together with the workout's owner, as the viewer may see them."""
+
+    user_id: str
+    display_name: str
+    username: str
+    photo_url: str | None = None
+
+
 class TrainingWorkoutRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -428,6 +447,9 @@ class TrainingWorkoutRead(BaseModel):
     updated_at: datetime
     movements: list[WorkoutMovementRead] = []
     photos: list[WorkoutPhotoRead] = []
+    # Train together: set by train_together.attach_trained_with, empty for older paths.
+    trained_with: list[TrainedWithRead] = []
+    trained_with_count: int = 0
 
 
 class WorkoutCacheRevisionRead(BaseModel):
@@ -609,19 +631,38 @@ class WorkoutTypeExercisesRead(BaseModel):
     movements: list[RoutineMovementRead] = []
 
 
+# A mixed day plans more than one workout type, such as Upper body + Cardio. The first type stays
+# in ``workout_type_id`` (what older apps read); the others follow here, in order.
+MAX_EXTRA_DAY_TYPES = 3
+DayTypeId = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+def _check_extra_types(primary: str | None, extras: list[str]) -> None:
+    if primary is None and extras:
+        raise ValueError("Rest days cannot include workout types.")
+    if primary in extras or len(set(extras)) != len(extras):
+        raise ValueError("Choose each workout type once per day.")
+
+
 class RoutineDay(BaseModel):
     workout_type_id: str | None = None
+    extra_workout_type_ids: list[DayTypeId] = Field(
+        default_factory=list, max_length=MAX_EXTRA_DAY_TYPES
+    )
     movements: list[RoutineMovement] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
     def rest_has_no_exercises(self) -> RoutineDay:
         if self.workout_type_id is None and self.movements:
             raise ValueError("Rest days cannot contain exercises.")
+        _check_extra_types(self.workout_type_id, self.extra_workout_type_ids)
         return self
 
 
 class RoutineDayRead(RoutineDay):
     workout_type: WorkoutTypeRead | None = None
+    # A mixed day's other types, resolved like ``workout_type`` for viewers without them.
+    extra_workout_types: list[WorkoutTypeRead] = []
     movements: list[RoutineMovementRead] = []
 
 
@@ -692,6 +733,8 @@ class WorkoutRecommendationRead(BaseModel):
     routine_day: RoutineDayRead | None = None
     # On a split's rest day: the next training day, which starting a workout then trains.
     next_training_day: WorkoutRecommendationRead | None = None
+    # The split day's other workout types on a mixed day; the workout starts as ``workout_type``.
+    extra_workout_types: list[WorkoutTypeRead] = Field(default_factory=list)
 
 
 class WeeklyMuscleContributionRead(BaseModel):
@@ -924,6 +967,19 @@ class CardioSessionRead(CardioSessionFields):
 class TrainingSplitStep(BaseModel):
     # A null type is a rest day; custom types retain their account-owned identity.
     workout_type_id: str | None = Field(default=None, min_length=1, max_length=64)
+    extra_workout_type_ids: list[DayTypeId] = Field(
+        default_factory=list, max_length=MAX_EXTRA_DAY_TYPES
+    )
+
+    @model_validator(mode="after")
+    def distinct_types(self) -> TrainingSplitStep:
+        _check_extra_types(self.workout_type_id, self.extra_workout_type_ids)
+        return self
+
+    @property
+    def type_ids(self) -> list[str]:
+        """Every workout type the day plans, the main one first; empty on a rest day."""
+        return [self.workout_type_id, *self.extra_workout_type_ids] if self.workout_type_id else []
 
 
 class TrainingSplit(BaseModel):
@@ -951,6 +1007,8 @@ class TrainingSplit(BaseModel):
 class SplitMissedDay(BaseModel):
     workout_date: date
     workout_type_id: str
+    # Every type the missed day planned, ``workout_type_id`` first.
+    workout_type_ids: list[str] = Field(default_factory=list)
 
 
 class SplitShift(BaseModel):

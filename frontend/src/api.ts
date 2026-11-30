@@ -1,5 +1,12 @@
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
+import type {
+  TrainExercise,
+  TrainInvite,
+  TrainPartnerChange,
+  TrainPartnerWriteResult,
+  TrainTogetherRead,
+} from './trainTogether';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import type { NotificationReadReference } from './types';
 import type {
@@ -105,7 +112,9 @@ import {
   reportServerReached,
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
+import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
+import { importFormFields } from './workoutImport';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
 import { sessionConfirmation } from './sessionGate';
 import { beginWrite, reportClientOutdated, trackWrite } from './appUpdates';
@@ -115,7 +124,9 @@ import {
   isClientOutdated,
   withClientVersion,
 } from './clientVersion';
+import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
+import { tipSyncPath } from './tipSync';
 import { localDate } from './utils';
 import {
   deleteLocalBodyMeasurement,
@@ -127,11 +138,17 @@ import {
   type BodyMeasurementTransport,
 } from './bodyMeasurementStore';
 
+export interface ApiErrorMember {
+  user_id: string;
+  name: string;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly code = 'request_failed',
     public readonly status = 0,
+    public readonly member?: ApiErrorMember,
   ) {
     super(message);
   }
@@ -274,7 +291,7 @@ async function request<T>(
   if (!serverDown) reportServerReached();
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; member?: unknown };
     } | null;
     checkAccount();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
@@ -285,10 +302,22 @@ async function request<T>(
     ) {
       emitAuthExpired();
     }
+    const rawMember = body?.error?.member;
+    const member =
+      rawMember &&
+      typeof rawMember === 'object' &&
+      typeof (rawMember as { user_id?: unknown }).user_id === 'string' &&
+      typeof (rawMember as { name?: unknown }).name === 'string'
+        ? {
+            user_id: (rawMember as { user_id: string }).user_id,
+            name: (rawMember as { name: string }).name,
+          }
+        : undefined;
     throw new ApiError(
       body?.error?.message ?? `Request failed (${response.status})`,
       body?.error?.code,
       response.status,
+      member,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -313,7 +342,7 @@ async function preferServer<T>(
   const answerFromSaved = async (): Promise<T | typeof serverTooSlow> => {
     const copy = await saved();
     if (!copy) return serverTooSlow;
-    reportSavedDataUsed();
+    reportSavedDataUsed(copy.value);
     return copy.value;
   };
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -564,6 +593,32 @@ export const api = {
         body: JSON.stringify(change),
       },
     ),
+  // Train together; see trainTogether.ts.
+  trainTogether: {
+    read: () => request<TrainTogetherRead>('/api/train-together'),
+    invite: () => request<TrainInvite>('/api/train-together/invite', { method: 'POST' }),
+    join: (token: string) =>
+      request<TrainTogetherRead>('/api/train-together/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      }),
+    leave: () => request<TrainTogetherRead>('/api/train-together/leave', { method: 'POST' }),
+    partnerExercises: (userId: string) =>
+      request<TrainExercise[]>(
+        `/api/train-together/members/${encodeURIComponent(userId)}/exercises`,
+      ),
+    changePartnerWorkout: (userId: string, change: TrainPartnerChange) =>
+      request<TrainPartnerWriteResult>(
+        `/api/train-together/members/${encodeURIComponent(userId)}/workout`,
+        {
+          method: 'PUT',
+          signal: AbortSignal.timeout(10_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(change),
+        },
+      ),
+  },
   youtube: {
     connection: () => request<YouTubeConnection>('/api/youtube/connection'),
     connect: () => request<{ url: string }>('/api/youtube/connect', { method: 'POST' }),
@@ -923,6 +978,8 @@ export const api = {
     changes: {
       name?: string;
       hidden?: boolean;
+      /** Strength exercises only: log partial and assisted reps on its sets. */
+      extra_reps_enabled?: boolean;
       /** Custom exercises only. */
       equipment?: string | null;
       muscle_set_credits?: MuscleSetCreditInput[];
@@ -1044,7 +1101,11 @@ export const api = {
       request<Routine>('/api/routines', {
         method: 'POST',
         headers: jsonHeaders,
-        body: JSON.stringify({ ...routine, ...(schedule ? { schedule } : {}) }),
+        body: JSON.stringify({
+          ...routine,
+          days: withExplicitDayTypes(routine.days),
+          ...(schedule ? { schedule } : {}),
+        }),
       }),
     list: () => accountRead<Routine[]>('/api/routines'),
     profile: (id: string) => request<Routine[]>(`/api/routines/profile/${encodeURIComponent(id)}`),
@@ -1056,7 +1117,11 @@ export const api = {
       request<Routine>(`/api/routines/${routine.id}`, {
         method: 'PUT',
         headers: jsonHeaders,
-        body: JSON.stringify({ ...routine, ...(schedule ? { schedule } : {}) }),
+        body: JSON.stringify({
+          ...routine,
+          days: withExplicitDayTypes(routine.days),
+          ...(schedule ? { schedule } : {}),
+        }),
       }),
     remove: (id: string) => request<void>(`/api/routines/${id}`, { method: 'DELETE' }),
     copy: (owner: string, id: string) =>
@@ -1075,7 +1140,7 @@ export const api = {
     request<TrainingSplit>(`/api/training-split?${new URLSearchParams({ on_date: localDate() })}`, {
       method: 'PUT',
       headers: jsonHeaders,
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, steps: withExplicitDayTypes(payload.steps) }),
     }),
   /** Moves the active split to another day: Skip on Up next, or its Undo. */
   moveTrainingSplit: (step: number, { rest_saved = false } = {}) =>
@@ -1110,7 +1175,8 @@ export const api = {
   listBodyMeasurements: () => listLocalBodyMeasurements(bodyMeasurementTransport),
   localBodyMeasurements,
   refreshBodyMeasurements: () => refreshBodyMeasurements(bodyMeasurementTransport),
-  syncBodyMeasurements: (retry = false) => syncBodyMeasurements(bodyMeasurementTransport, retry),
+  syncBodyMeasurements: (retry = false, immediate = false) =>
+    syncBodyMeasurements(bodyMeasurementTransport, retry, immediate),
   saveBodyMeasurement: saveLocalBodyMeasurement,
   deleteBodyMeasurement: deleteLocalBodyMeasurement,
   exportBodyMeasurements: (range: DateRange = {}) =>
@@ -1240,6 +1306,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(layout),
     }),
+  /** Merges this browser's tips into the account's and returns the result (tipSync.ts). */
+  saveTipState: (state: unknown, account: string, generation: string) =>
+    request<Record<string, unknown>>(tipSyncPath(account, generation), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+    }),
   getWorkoutTypeColors: () => accountRead<WorkoutTypeColors>('/api/workout-type-colors'),
   getWorkoutTypes: () => accountRead<WorkoutType[]>('/api/workout-types'),
   createWorkoutType: (payload: { name: string; color: string }) =>
@@ -1259,14 +1332,7 @@ export const api = {
     request<WorkoutTypeExercises>(`/api/workout-type-exercises/${encodeURIComponent(typeId)}`, {
       method: 'PUT',
       headers: jsonHeaders,
-      body: JSON.stringify({
-        // Always sent, null included, so clearing a range is not read as an older app's save.
-        movements: movements.map(({ exercise_id, sets, rep_range }) => ({
-          exercise_id,
-          sets,
-          rep_range: rep_range ?? null,
-        })),
-      }),
+      body: JSON.stringify(workoutTypeExercisesPayload(movements)),
     }),
   deleteWorkoutType: (id: string) =>
     request<void>(`/api/workout-types/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -1300,28 +1366,14 @@ export const api = {
     const form = new FormData();
     form.append('file', file, file.name);
     if (options)
-      Object.entries(options).forEach(([key, value]) => {
-        form.append(
-          key,
-          key === 'exercise_mappings'
-            ? JSON.stringify(Object.fromEntries(Object.entries(value).filter(([, id]) => id)))
-            : (value as string),
-        );
-      });
+      Object.entries(importFormFields(options)).forEach(([key, value]) => form.append(key, value));
     return request<CsvImportResult>('/api/workouts/import', { method: 'POST', body: form });
   },
   previewWorkoutImport: (file: File, options?: WorkoutImportOptions) => {
     const form = new FormData();
     form.append('file', file, file.name);
     if (options)
-      Object.entries(options).forEach(([key, value]) => {
-        form.append(
-          key,
-          key === 'exercise_mappings'
-            ? JSON.stringify(Object.fromEntries(Object.entries(value).filter(([, id]) => id)))
-            : (value as string),
-        );
-      });
+      Object.entries(importFormFields(options)).forEach(([key, value]) => form.append(key, value));
     return request<CsvImportPreview>('/api/workouts/import/preview', {
       method: 'POST',
       body: form,

@@ -18,6 +18,8 @@ import { RoutineMovementList } from './RoutineMovementList';
 import { SplitVolumeChart } from './SplitVolumeChart';
 import {
   canAddSplitDay,
+  canAddSplitDayType,
+  cardioBarWidth,
   hasSplitTemplate,
   legacySplitRoutine,
   moveSplitDay,
@@ -27,41 +29,83 @@ import {
   shareSplitError,
   splitDayContribution as dayContribution,
   splitDayCount as dayCount,
+  splitDayExtraChoices,
+  splitDayExtraTypes,
   splitDayName,
   splitDaySummary as daySummary,
   splitDayTotal,
+  splitDayTypes,
   splitFailure as failure,
   splitsActiveFirst,
   splitTemplateName,
   splitTypeNameError,
+  nextSplitDayType,
+  plannedMinutes,
+  splitSetPips,
+  withSplitDayExtraType,
   withSplitDayType,
 } from './splitEditing';
-import { exerciseMuscles } from './splitTargets';
+import { dayStripes } from './dayColors';
+import { exerciseMuscles, splitRowContributors, splitVolumeRows } from './splitTargets';
+import { SplitMuscleSheet } from './SplitMuscleSheet';
+import { motionReduced } from './motion';
 import { useTrainingPreferences } from './trainingPreferencesContext';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { exitGuide, finishGuide, updateGuide, useActiveGuide } from './setupGuides';
+import {
+  splitConfirmCoach,
+  splitEditorCoach,
+  splitEditorFirstStage,
+  splitEditorGuide,
+  splitEditorIndex,
+  splitEditorNextStage,
+  splitEditorPreviousStage,
+  splitGuideFlow,
+  splitPageCoach,
+  splitSavedOutcome,
+  type CoachStepPlan,
+  type CoachTarget,
+  type SplitEditorGuide,
+  type SplitEditorStage,
+  type SplitGuideFlow,
+} from './setupGuideCoach';
 import { formatWeight } from './weightUnits';
 import { NEW_WORKOUT_TYPE_COLOR } from './workoutTypes';
 import { localDate } from './utils';
 import { SPLIT_TEMPLATES } from './trainingSplit';
-import type { Exercise, Routine, RoutineDay, TrainingSplit } from './types';
+import type {
+  Exercise,
+  Routine,
+  RoutineDay,
+  RoutineMovement,
+  TrainingSplit,
+  WorkoutType,
+} from './types';
 import './routines.css';
 
+/** A day's colour: its workout type's, or stripes of each type on a mixed day. */
+function dayColour(day: RoutineDay, types: WorkoutType[], direction?: string): string | null {
+  const colours = splitDayTypes(day, types).map((type) => type.color);
+  return colours.length ? dayStripes(colours, direction) : null;
+}
+
 function RoutinePattern({ days }: { days: RoutineDay[] }) {
+  const { types } = useWorkoutTypes();
   return (
     <span className="routine-pattern" aria-hidden="true">
-      {days.map((day, index) => (
-        <i
-          key={index}
-          className={day.workout_type ? undefined : 'is-rest'}
-          style={day.workout_type ? { background: day.workout_type.color } : undefined}
-        />
-      ))}
+      {days.map((day, index) => {
+        const colour = dayColour(day, types, 'to right');
+        return (
+          <i
+            key={index}
+            className={colour ? undefined : 'is-rest'}
+            style={colour ? { background: colour } : undefined}
+          />
+        );
+      })}
     </span>
   );
 }
-
-const MAX_PIPS = 10;
 
 /** A day's cycle as one row per exercise, with a block for each planned set. */
 function RoutineCycle({ routine }: { routine: Routine }) {
@@ -98,10 +142,9 @@ function RoutineCycle({ routine }: { routine: Routine }) {
                 <ul>
                   {day.movements.map((movement, mi) => {
                     const cardio = movement.exercise.kind === 'cardio';
-                    const length = Math.round(
-                      movement.sets.reduce((sum, set) => sum + (set.duration_seconds ?? 0), 0) / 60,
-                    );
+                    const length = plannedMinutes(movement);
                     const count = movement.sets.length;
+                    const pips = splitSetPips(count);
                     return (
                       <li className="routine-exercise" key={mi}>
                         <span className="routine-exercise-label">
@@ -113,7 +156,7 @@ function RoutineCycle({ routine }: { routine: Routine }) {
                             <span
                               className="routine-cardio-bar"
                               aria-hidden="true"
-                              style={{ width: `${Math.max(6, Math.min(length, 120) * 0.6)}px` }}
+                              style={{ width: `${cardioBarWidth(length)}px` }}
                             />
                             {length} min
                           </span>
@@ -123,10 +166,10 @@ function RoutineCycle({ routine }: { routine: Routine }) {
                             role="img"
                             aria-label={`${count} ${count === 1 ? 'set' : 'sets'}`}
                           >
-                            {Array.from({ length: Math.min(count, MAX_PIPS) }, (_, pip) => (
+                            {Array.from({ length: pips.shown }, (_, pip) => (
                               <i key={pip} />
                             ))}
-                            {count > MAX_PIPS && <span>+{count - MAX_PIPS}</span>}
+                            {pips.more > 0 && <span>+{pips.more}</span>}
                           </span>
                         )}
                       </li>
@@ -195,7 +238,7 @@ export function RoutinePanel({
   // The splits guide runs on your own splits page only.
   const guide = embedded && own ? guideRunning : null;
   // With an active split the guide adds rep ranges to it; otherwise it builds and starts one.
-  const guideFlow: SplitGuideFlow = activeId ? 'edit' : 'new';
+  const guideFlow = splitGuideFlow(activeId);
   const previousActive = useRef(activeId);
   const panelRef = useRef<HTMLElement>(null);
   const focusCard = useRef<string | null>(null);
@@ -570,7 +613,7 @@ export function RoutinePanel({
           }
           busy={busy}
           error={error}
-          guide={guide ? editorGuide(guideFlow, editing) : undefined}
+          guide={guide ? splitEditorGuide(guideFlow, editing) : undefined}
           onClose={() => {
             if (!busy) {
               setEditing(null);
@@ -599,8 +642,9 @@ export function RoutinePanel({
               setNotice('Split saved.');
               if (guide) {
                 // Saving the active split finishes the guide; a new one still needs starting.
-                if (saved.id === activeId || legacyEdit) finishGuide('split');
-                else updateGuide('split', { useRoutineId: saved.id });
+                const outcome = splitSavedOutcome(saved.id, activeId, legacyEdit);
+                if (outcome.finish) finishGuide('split');
+                else updateGuide('split', { useRoutineId: outcome.useRoutineId });
               }
               onChanged?.(saved.id);
             })
@@ -675,13 +719,7 @@ export function RoutinePanel({
           </form>
           {guide?.useRoutineId === using.id && (
             <GuideCoach
-              step={{
-                title: 'Pick a start date',
-                body: 'Choose the day your split starts, then tap Use this split.',
-                target: '.routine-use-dialog .popup-primary-action',
-              }}
-              index={NEW_SPLIT_STEPS - 1}
-              total={NEW_SPLIT_STEPS}
+              {...confirmCoach()}
               onBack={() => {
                 if (!busy) setUsing(null);
               }}
@@ -736,24 +774,39 @@ export function RoutinePanel({
   );
 }
 
-type SplitGuideFlow = 'new' | 'edit';
-/** Template, plan days, rep range, save, then Use split and its confirmation. */
-const NEW_SPLIT_STEPS = 6;
+/** The splits page's controls each step of the splits guide is about. */
+function splitCoachSelector(target: CoachTarget, routineId?: string): string | undefined {
+  switch (target) {
+    case 'split.templates':
+      return '.split-library-templates';
+    case 'split.edit':
+      return `.routine-card[data-routine-id="${routineId}"] .routine-actions > button:first-child`;
+    case 'split.use':
+      return `.routine-card[data-routine-id="${routineId}"] .routine-primary`;
+    case 'split.days':
+      return '.routine-day-list';
+    case 'split.reps':
+      return '.routine-day.is-open .routine-rep-range';
+    case 'split.save':
+      return '.routine-editor-save';
+    case 'split.confirm':
+      return '.routine-use-dialog .popup-primary-action';
+    default:
+      return undefined;
+  }
+}
 
-const hasExercises = (routine: Routine) =>
-  routine.days.some((day) => day.workout_type_id !== null && day.movements.length > 0);
-
-/** The editor's guide steps: planning days is skipped when an existing split already has them. */
-function editorGuide(flow: SplitGuideFlow, routine: Routine) {
-  const plan = flow === 'new' || !hasExercises(routine);
+/** A shared coach step as the web's coach shows it, with Next moving on by `onNext`. */
+function coachStep(
+  { target, routineId, next, ...copy }: CoachStepPlan,
+  onNext?: () => void,
+): CoachStep {
   return {
-    flow,
-    plan,
-    offset: 1,
-    total: flow === 'new' ? NEW_SPLIT_STEPS : 1 + (plan ? 1 : 0) + 2,
+    ...copy,
+    target: splitCoachSelector(target, routineId),
+    next: next && onNext && { disabled: next.disabled, onClick: onNext },
   };
 }
-type EditorGuide = ReturnType<typeof editorGuide>;
 
 /** The guide's step on the splits page itself, outside the editor. */
 function pageGuideStep(
@@ -762,41 +815,14 @@ function pageGuideStep(
   activeId: string | null | undefined,
   routines: Routine[] | null,
 ): { step: CoachStep; index: number; total: number } {
-  if (guide.useRoutineId)
-    return {
-      step: {
-        title: 'Make it your split',
-        body: 'Tap Use split. Up next on Home then follows it, rest days included.',
-        target: `.routine-card[data-routine-id="${guide.useRoutineId}"] .routine-primary`,
-      },
-      index: NEW_SPLIT_STEPS - 2,
-      total: NEW_SPLIT_STEPS,
-    };
-  if (flow === 'edit') {
-    const active = routines?.find((routine) => routine.id === activeId);
-    return {
-      step: {
-        title: 'Open your split',
-        body: 'Rep ranges live on each planned exercise. Tap Edit split.',
-        target: `.routine-card[data-routine-id="${activeId}"] .routine-actions > button:first-child`,
-      },
-      index: 0,
-      total: active ? editorGuide('edit', active).total : 3,
-    };
-  }
-  const rotation = guide.facts.rotation;
-  return {
-    step: {
-      title: 'Start from a template',
-      body:
-        rotation.length >= 2
-          ? `Your recent workouts went ${rotation.join(', ')}. Pick the closest template, or New split to build your own.`
-          : 'Pick the template closest to how you train, or New split to build your own.',
-      target: '.split-library-templates',
-    },
-    index: 0,
-    total: NEW_SPLIT_STEPS,
-  };
+  const place = splitPageCoach(guide, flow, activeId, routines);
+  return { ...place, step: coachStep(place.step) };
+}
+
+/** The last step, in Use split's confirmation. */
+function confirmCoach(): { step: CoachStep; index: number; total: number } {
+  const place = splitConfirmCoach();
+  return { ...place, step: coachStep(place.step) };
 }
 
 function RoutineEditor({
@@ -813,7 +839,7 @@ function RoutineEditor({
   busy: boolean;
   error: string | null;
   /** The splits guide's steps inside the editor, while it runs. */
-  guide?: EditorGuide;
+  guide?: SplitEditorGuide;
   onSave: (
     value: Routine,
     schedule?: Pick<TrainingSplit, 'start_date' | 'enabled' | 'progression'>,
@@ -835,10 +861,11 @@ function RoutineEditor({
     return first < 0 ? 0 : first;
   });
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [reveal, setReveal] = useState(0);
+  const dayListRef = useRef<HTMLOListElement>(null);
   const [cardioGoal, setCardioGoal] = useState<number | null>(null);
-  const [guideStep, setGuideStep] = useState<'plan' | 'reps' | 'save'>(() =>
-    guide?.plan ? 'plan' : 'reps',
-  );
+  const [guideStep, setGuideStep] = useState<SplitEditorStage>(() => splitEditorFirstStage(guide));
   const guideFacts = useActiveGuide('split')?.facts;
   const alertRef = useRef<HTMLParagraphElement>(null);
   const types = useWorkoutTypes();
@@ -853,7 +880,27 @@ function RoutineEditor({
     ...item,
     movements: item.movements.map((m) => ({ ...m, exercise: latest(m.exercise) })),
   }));
+  const volume = splitVolumeRows(creditDays, muscleGoal, muscleGoals, cardioGoal);
+  const focusRow =
+    [...volume.rows, ...(volume.cardio ? [volume.cardio] : [])].find(
+      (item) => item.key === selected,
+    ) ?? null;
+  // A row that is no longer planned has nothing left to show.
+  const focus = focusRow?.key ?? null;
   const message = validation || error;
+  useEffect(() => {
+    if (!reveal) return;
+    // After the day has slid open, bring its first highlighted exercise into view.
+    const reduced = motionReduced();
+    const timer = window.setTimeout(
+      () =>
+        dayListRef.current
+          ?.querySelector('.routine-day.is-open .routine-exercise-row.is-contributor')
+          ?.scrollIntoView?.({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }),
+      reduced ? 0 : 300,
+    );
+    return () => window.clearTimeout(timer);
+  }, [reveal]);
   useEffect(() => {
     let live = true;
     // Without cardio goals the chart still shows planned minutes.
@@ -897,6 +944,32 @@ function RoutineEditor({
   function move(index: number, direction: -1 | 1) {
     setValue((current) => ({ ...current, days: moveSplitDay(current.days, index, direction) }));
     setOpenDay(index + direction);
+  }
+  function plan(
+    dayIndex: number,
+    movementIndex: number,
+    change: (movement: RoutineMovement) => RoutineMovement | null,
+  ) {
+    setValue((current) => ({
+      ...current,
+      days: current.days.map((item, i) =>
+        i === dayIndex
+          ? {
+              ...item,
+              movements: item.movements.map((m, mi) =>
+                mi === movementIndex ? (change(m) ?? m) : m,
+              ),
+            }
+          : item,
+      ),
+    }));
+  }
+  function showInSplit() {
+    const first = focus ? splitRowContributors(creditDays, focus)[0] : undefined;
+    setSheetOpen(false);
+    if (!first) return;
+    setOpenDay(first.day);
+    setReveal((count) => count + 1);
   }
   function addDay(next: RoutineDay) {
     setValue((current) => ({ ...current, days: [...current.days, next] }));
@@ -999,14 +1072,17 @@ function RoutineEditor({
             muscleGoal={muscleGoal}
             muscleGoals={muscleGoals}
             cardioGoal={cardioGoal}
-            selected={selected}
-            onSelect={setSelected}
+            selected={focus}
+            onSelect={(key) => {
+              setSelected(key);
+              setSheetOpen(true);
+            }}
           />
           <h3 className="routine-cycle-heading">Cycle · {dayCount(value.days)}</h3>
-          <ol className="routine-day-list">
+          <ol className="routine-day-list" ref={dayListRef}>
             {value.days.map((item, di) => {
               const open = openDay === di;
-              const contribution = dayContribution(creditDays[di], selected);
+              const contribution = dayContribution(creditDays[di], focus);
               const bodyId = `${formId}-day-${di}`;
               return (
                 <li
@@ -1014,13 +1090,13 @@ function RoutineEditor({
                   className={[
                     'routine-day',
                     open ? 'is-open' : '',
-                    selected && !contribution ? 'is-dim' : '',
+                    focus && !contribution ? 'is-dim' : '',
                   ]
                     .filter(Boolean)
                     .join(' ')}
                   style={
                     {
-                      '--day-colour': item.workout_type?.color ?? 'var(--p-deemph)',
+                      '--day-colour': dayColour(item, types.types) ?? 'var(--p-deemph)',
                     } as CSSProperties
                   }
                 >
@@ -1034,7 +1110,7 @@ function RoutineEditor({
                     <span className="routine-day-bar" aria-hidden="true" />
                     <span className="routine-day-title">
                       <strong>
-                        Day {di + 1} · {splitDayName(item)}
+                        Day {di + 1} · {splitDayName(item, types.types)}
                       </strong>
                       <small>{daySummary(item)}</small>
                     </span>
@@ -1050,26 +1126,86 @@ function RoutineEditor({
                         aria-label={`Day ${di + 1}`}
                       >
                         <div className="routine-day-tools">
-                          <select
-                            className="routine-day-type"
-                            aria-label={`Day ${di + 1} workout type`}
-                            value={item.workout_type_id ?? ''}
-                            onChange={(event) => {
-                              const type =
-                                types.types.find((t) => t.id === event.target.value) ?? null;
-                              day(di, withSplitDayType(item, type));
-                            }}
-                          >
-                            <option value="">Rest</option>
-                            {types.types
-                              .filter((t) => !t.archived || t.id === item.workout_type_id)
-                              .map((t) => (
-                                <option value={t.id} key={t.id}>
-                                  {t.name}
-                                  {t.archived ? ' (removed)' : ''}
-                                </option>
-                              ))}
-                          </select>
+                          <span className="routine-day-types">
+                            <select
+                              className="routine-day-type"
+                              aria-label={`Day ${di + 1} workout type`}
+                              value={item.workout_type_id ?? ''}
+                              onChange={(event) => {
+                                const type =
+                                  types.types.find((t) => t.id === event.target.value) ?? null;
+                                day(di, withSplitDayType(item, type));
+                              }}
+                            >
+                              <option value="">Rest</option>
+                              {types.types
+                                .filter((t) => !t.archived || t.id === item.workout_type_id)
+                                .map((t) => (
+                                  <option value={t.id} key={t.id}>
+                                    {t.name}
+                                    {t.archived ? ' (removed)' : ''}
+                                  </option>
+                                ))}
+                            </select>
+                            {splitDayExtraTypes(item, types.types).map((extra, ei) => {
+                              const name = extra?.name ?? 'Removed type';
+                              return (
+                                <span
+                                  className="routine-day-extra"
+                                  key={item.extra_workout_type_ids?.[ei] ?? ei}
+                                >
+                                  <select
+                                    className="routine-day-type"
+                                    aria-label={`Day ${di + 1} workout type ${ei + 2}`}
+                                    value={item.extra_workout_type_ids?.[ei] ?? ''}
+                                    onChange={(event) => {
+                                      const type = types.types.find(
+                                        (t) => t.id === event.target.value,
+                                      );
+                                      if (type) day(di, withSplitDayExtraType(item, ei, type));
+                                    }}
+                                  >
+                                    {!extra && <option value="">Removed type</option>}
+                                    {splitDayExtraChoices(item, ei, types.types).map((t) => (
+                                      <option value={t.id} key={t.id}>
+                                        {t.name}
+                                        {t.archived ? ' (removed)' : ''}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    className="routine-icon-button routine-day-extra-remove"
+                                    aria-label={`Remove ${name} from day ${di + 1}`}
+                                    title={`Remove ${name}`}
+                                    onClick={() => day(di, withSplitDayExtraType(item, ei, null))}
+                                  >
+                                    <Icon name="close" />
+                                  </button>
+                                </span>
+                              );
+                            })}
+                            {canAddSplitDayType(item, types.types) && (
+                              <button
+                                type="button"
+                                className="routine-icon-button routine-day-add-type"
+                                aria-label={`Add a workout type to day ${di + 1}`}
+                                title="Add a workout type"
+                                onClick={() =>
+                                  day(
+                                    di,
+                                    withSplitDayExtraType(
+                                      item,
+                                      item.extra_workout_type_ids?.length ?? 0,
+                                      nextSplitDayType(item, types.types),
+                                    ),
+                                  )
+                                }
+                              >
+                                <Icon name="plus" />
+                              </button>
+                            )}
+                          </span>
                           <span className="routine-day-spacer" />
                           <button
                             type="button"
@@ -1109,6 +1245,7 @@ function RoutineEditor({
                           fieldLabel={(mi) => `Day ${di + 1} exercise ${mi + 1}`}
                           latest={latest}
                           canAdd={!!item.workout_type_id}
+                          highlight={contribution ? focus : null}
                           onChange={(movements) => day(di, { ...item, movements })}
                         />
                       </section>
@@ -1197,17 +1334,24 @@ function RoutineEditor({
           </details>
         </fieldset>
       </form>
+      {sheetOpen && focusRow && (
+        <SplitMuscleSheet
+          row={focusRow}
+          days={creditDays}
+          dayName={(index) => splitDayName(value.days[index], types.types)}
+          dayColour={(index) => dayColour(value.days[index], types.types) ?? 'var(--p-deemph)'}
+          onPlan={plan}
+          onShow={showInSplit}
+          onClose={() => {
+            setSheetOpen(false);
+            setSelected(null);
+          }}
+        />
+      )}
       {guide && (
         <GuideCoach
           step={editorCoachStep()}
-          index={
-            guide.offset +
-            (guideStep === 'plan'
-              ? 0
-              : guideStep === 'reps'
-                ? Number(guide.plan)
-                : Number(guide.plan) + 1)
-          }
+          index={splitEditorIndex(guide, guideStep)}
           total={guide.total}
           onBack={editorBack()}
           onExit={() => exitGuide('split')}
@@ -1217,41 +1361,18 @@ function RoutineEditor({
   );
 
   function editorBack(): (() => void) | undefined {
-    if (guideStep === 'save') return () => setGuideStep('reps');
-    if (guideStep === 'reps' && guide?.plan) return () => setGuideStep('plan');
+    const previous = splitEditorPreviousStage(guide, guideStep);
+    if (previous) return () => setGuideStep(previous);
     return JSON.stringify(value) === JSON.stringify(routine) ? onClose : undefined;
   }
 
   function editorCoachStep(): CoachStep {
-    if (guideStep === 'plan')
-      return {
-        title: 'Plan your days',
-        body: 'Set each day’s workout type, add rest days, and add exercises with their sets. Starting that workout fills them in.',
-        target: '.routine-day-list',
-        next: { disabled: !hasExercises(value), onClick: () => setGuideStep('reps') },
-      };
-    if (guideStep === 'reps') {
-      const lift = guideFacts?.lift;
-      const unit = musclePreferences?.preferred_weight_unit ?? 'kg';
-      return {
-        title: 'Give an exercise a rep range',
-        body: lift
-          ? `Choose Reps on an exercise. With 8–12, stay at ${formatWeight(lift.latestTopKg, unit, 1)} on ${lift.name} until every top set reaches 12 reps, then add weight. Relay says which while you log.`
-          : 'Choose Reps on an exercise. With 8–12, stay at a weight until every top set reaches 12 reps, then add weight. Relay says which while you log.',
-        target: '.routine-day.is-open .routine-rep-range',
-        next: {
-          disabled: !value.days.some((item) => item.movements.some((m) => m.rep_range)),
-          onClick: () => setGuideStep('save'),
-        },
-      };
-    }
-    return {
-      title: 'Save your split',
-      body:
-        guide?.flow === 'new'
-          ? 'Tap Save. Then you’ll make it your active split.'
-          : 'Tap Save. Your next workout shows the target as you log.',
-      target: '.routine-editor-save',
-    };
+    const unit = musclePreferences?.preferred_weight_unit ?? 'kg';
+    return coachStep(
+      splitEditorCoach(guideStep, guide, value, guideFacts?.lift, (kg) =>
+        formatWeight(kg, unit, 1),
+      ),
+      () => setGuideStep(splitEditorNextStage(guideStep)),
+    );
   }
 }

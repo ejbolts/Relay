@@ -52,6 +52,7 @@ from .cardio_zones import (
 from .client_versions import (
     ClientVersion,
     fields_unknown_to,
+    preserve_day_types,
     preserve_fields,
     preserve_unknown_workout_fields,
 )
@@ -1021,6 +1022,15 @@ def save_body_measurement(
         )
     )
     if measurement:
+        if not measurement.is_sample and (
+            measurement.weight_kg,
+            measurement.body_fat_pct,
+            measurement.notes,
+        ) == (payload.weight_kg, payload.body_fat_pct, payload.notes):
+            # The app sends a check-in again when the answer to an earlier save never reached
+            # it. Nothing changed, so there are no records to rebuild and no revision to bump:
+            # a new revision would make every open device reload its training data.
+            return measurement
         measurement.weight_kg = payload.weight_kg
         measurement.body_fat_pct = payload.body_fat_pct
         measurement.notes = payload.notes
@@ -1219,6 +1229,11 @@ def update_exercise(
         hidden = hidden_exercise_ids(db, user.id)
         hidden = hidden | {exercise.id} if payload.hidden else hidden - {exercise.id}
         set_setting(db, user.id, HIDDEN_EXERCISES_KEY, json.dumps(sorted(hidden)))
+    if payload.extra_reps_enabled is not None:
+        if payload.extra_reps_enabled and exercise.kind == ExerciseKind.CARDIO:
+            raise HTTPException(status_code=422, detail="Cardio exercises have no reps to track.")
+        # Sets keep the partial and assisted reps they already have when this is turned off.
+        exercise.extra_reps_enabled = payload.extra_reps_enabled
     bump_workout_cache_revision(db, user.id)
     try:
         db.commit()
@@ -1342,7 +1357,7 @@ def list_machine_photo_workouts(
         )
         .where(movement_machine_photos.c.machine_photo_id == photo_id)
     )
-    return list(
+    workouts = list(
         db.scalars(
             select(TrainingWorkout)
             .where(TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(pinned_workout_ids))
@@ -1350,6 +1365,7 @@ def list_machine_photo_workouts(
             .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
         )
     )
+    return with_trained_with(db, user, workouts)
 
 
 @router.get("/exercises/{exercise_id}/machine-photos", response_model=list[MachinePhotoUsageRead])
@@ -1804,8 +1820,15 @@ def get_training_split(
 
 @router.put("/training-split", response_model=TrainingSplitRead)
 def update_training_split(
-    payload: TrainingSplit, db: DbSession, user: CurrentUser, on_date: date | None = None
+    payload: TrainingSplit,
+    db: DbSession,
+    user: CurrentUser,
+    on_date: date | None = None,
+    client_version: ClientVersion = None,
 ) -> TrainingSplitRead:
+    stored = saved_training_split(db, user.id)
+    if stored is not None:
+        preserve_day_types(payload.steps, stored.steps, client_version)
     validate_split_types(db, user.id, payload)
     # Editing the schedule directly returns it to history-based workout suggestions.
     payload.routine_id = None
@@ -2571,9 +2594,36 @@ def workouts_between(
     return list(db.scalars(query))
 
 
+def with_trained_with(db: Session, user: User, workouts):
+    """Who each workout was trained with (train together), for one page in one query."""
+    from . import train_together  # train_together builds on this module
+
+    return train_together.attach_trained_with(db, user, workouts)
+
+
+def link_trained_together(
+    db: Session, user_id: str, session_id: str | None, workout_id: str
+) -> set[str]:
+    """Link a saved workout to its train-together attendance; commit, then notify the result."""
+    from . import train_together  # train_together builds on this module
+
+    return train_together.workout_saved(db, user_id, session_id, workout_id)
+
+
+def repeated_finish(
+    db: Session, user: User, session_id: str | None, workout: TrainingWorkout
+) -> TrainingWorkout:
+    """A retried finish returns the saved workout, repairing a missing train-together link."""
+    trained = link_trained_together(db, user.id, session_id, workout.id)
+    if trained:
+        db.commit()
+        presence_hub.train_together_changed(*trained)
+    return with_trained_with(db, user, workout)
+
+
 @router.get("/workouts", response_model=list[TrainingWorkoutRead])
 def list_workouts(db: DbSession, user: CurrentUser) -> list[TrainingWorkout]:
-    return workouts_between(db, user.id)
+    return with_trained_with(db, user, workouts_between(db, user.id))
 
 
 @router.get("/training-time", response_model=TrainingTimeRead)
@@ -2593,7 +2643,7 @@ def get_workout_snapshot(
     """Workouts with the cache revision; ``start``/``end`` load long histories in windows."""
     return WorkoutSnapshotRead(
         revision=workout_cache_revision(db, user.id),
-        workouts=workouts_between(db, user.id, start, end),
+        workouts=with_trained_with(db, user, workouts_between(db, user.id, start, end)),
     )
 
 
@@ -2815,7 +2865,7 @@ def create_workout(
     if existing is not None:
         check_repeated_finish(existing, payload)
         report_workout_revision(response, db, user_id)
-        return existing
+        return repeated_finish(db, user, client_session_id, existing)
     try:
         workout = insert_workout(db, user, settings, payload)
     except IntegrityError:
@@ -2824,11 +2874,11 @@ def create_workout(
         if existing is not None:
             check_repeated_finish(existing, payload)
             report_workout_revision(response, db, user_id)
-            return existing
+            return repeated_finish(db, user, client_session_id, existing)
         raise
     saved = load_workout(db, user.id, workout.id)
     report_workout_revision(response, db, user_id)
-    return saved
+    return with_trained_with(db, user, saved)
 
 
 def insert_workout(
@@ -2867,9 +2917,12 @@ def insert_workout(
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    # Train together: remember who it was trained with and leave as finished, in this commit.
+    trained = link_trained_together(db, user.id, client_session_id, workout.id)
     db.commit()
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
+    presence_hub.train_together_changed(*trained)
     return workout
 
 
@@ -2918,7 +2971,7 @@ def export_workout_csv(
     if end_date:
         cardio_statement = cardio_statement.where(CardioSession.session_date <= end_date)
     content = export_workouts(workouts, list(db.scalars(cardio_statement)))
-    filename = f"gym-workouts-{date.today().isoformat()}.csv"
+    filename = f"relay-workouts-{date.today().isoformat()}.csv"
     return Response(
         content=content.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
@@ -3184,7 +3237,7 @@ async def import_workout_csv(
 
 @router.get("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
 def get_workout(workout_id: str, db: DbSession, user: CurrentUser) -> TrainingWorkout:
-    return load_workout(db, user.id, workout_id)
+    return with_trained_with(db, user, load_workout(db, user.id, workout_id))
 
 
 @router.put("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
@@ -3208,11 +3261,11 @@ def update_workout(
         ):
             check_repeated_finish(workout, payload)
             report_workout_revision(response, db, user.id)
-            return workout
+            return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
     replace_workout(db, user, settings, workout, payload, client_version)
     saved = load_workout(db, user.id, workout.id)
     report_workout_revision(response, db, user.id)
-    return saved
+    return with_trained_with(db, user, saved)
 
 
 def replace_workout(
@@ -3240,9 +3293,13 @@ def replace_workout(
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    # Train together: a resumed draft saved from a session links the workout too.
+    session = payload.active_workout_session_id
+    trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
     db.commit()
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
+    presence_hub.train_together_changed(*trained)
 
 
 @router.delete("/workouts/{workout_id}", status_code=204)

@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
-  FEED_SHOWN_EXERCISES,
   feedExercises,
+  feedExerciseView,
   feedStats,
   friendSession,
   relativeDay,
@@ -30,13 +30,10 @@ import { WorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
 import { WorkoutComments } from './WorkoutComments';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { WorkoutReactionPeople } from './WorkoutReactionPeople';
+import { TrainedWithPill } from './TrainedWithPill';
 import { clearWorkoutFocus, useWorkoutFocus, type WorkoutFocus } from './workoutFocus';
+import { FOCUS_HIGHLIGHT_MS, workoutFocusStep } from './workoutFocusRequest';
 import './socialFeed.css';
-
-/** Older pages loaded while looking for a workout opened from a notification. */
-const FOCUS_SEARCH_PAGES = 5;
-/** How long a revealed card stays highlighted. */
-const FOCUS_HIGHLIGHT_MS = 2400;
 
 function FeedStats({ workout, records }: { workout: TrackedWorkout; records: number }) {
   const weightUnit = useWeightUnit();
@@ -61,6 +58,7 @@ function FeedStats({ workout, records }: { workout: TrackedWorkout; records: num
 function FeedCard({
   item,
   today,
+  viewerId,
   picking,
   focus,
   onPickingChange,
@@ -72,6 +70,7 @@ function FeedCard({
 }: {
   item: TimelineItem;
   today: string;
+  viewerId: string | null;
   picking: boolean;
   /** A notification's request to reveal this card and open its reactions or comments. */
   focus: WorkoutFocus | null;
@@ -90,10 +89,11 @@ function FeedCard({
   const subject = `${owner} ${workout.name}`;
   const photos = workout.photos ?? [];
   // A session of one exercise named after it (a run called "Running") needs no exercise line.
+  const [exercisesExpanded, setExercisesExpanded] = useState(false);
+  const exercisesId = useId();
   const movements = feedExercises(workout);
   const listExercises = movements.length > 0;
-  const hidden = movements.length - FEED_SHOWN_EXERCISES;
-  const listed = movements.slice(0, FEED_SHOWN_EXERCISES);
+  const exercises = feedExerciseView(movements, exercisesExpanded, subject);
   const card = useRef<HTMLLIElement>(null);
   const [highlighted, setHighlighted] = useState(false);
   const focusKey = focus?.key;
@@ -175,6 +175,12 @@ function FeedCard({
             </button>
           </div>
         </header>
+        <TrainedWithPill
+          className="is-feed"
+          trainedWith={workout.trained_with}
+          trainedWithCount={workout.trained_with_count}
+          viewerId={viewerId}
+        />
         {member.is_you ? (
           <>
             <WorkoutPhotoEditor
@@ -194,21 +200,23 @@ function FeedCard({
         )}
         <FeedStats workout={workout} records={item.record_count} />
         {listExercises && (
-          <ul className="feed-exercises" aria-label="Exercises">
-            {listed.map((movement) => (
+          <ul id={exercisesId} className="feed-exercises" aria-label="Exercises">
+            {exercises.listed.map((movement) => (
               <li key={movement.id}>
                 <ExerciseIcon exercise={movement.exercise} />
                 <span>{movement.exercise.name}</span>
               </li>
             ))}
-            {hidden > 0 && (
+            {exercises.canExpand && exercises.toggleText && exercises.toggleLabel && (
               <li className="feed-exercises-more">
                 <button
                   type="button"
-                  aria-label={`Open ${subject} workout, with ${hidden} more ${hidden === 1 ? 'exercise' : 'exercises'}`}
-                  onClick={onOpenWorkout}
+                  aria-expanded={exercisesExpanded}
+                  aria-controls={exercisesId}
+                  aria-label={exercises.toggleLabel}
+                  onClick={() => setExercisesExpanded((current) => !current)}
                 >
-                  +{hidden} {hidden === 1 ? 'exercise' : 'exercises'}
+                  {exercises.toggleText}
                 </button>
               </li>
             )}
@@ -283,13 +291,18 @@ export function SocialFeed({
     if (!active || !request || loadingMore) return;
     if (state === 'locked') return clearWorkoutFocus(request.key);
     if (!items) return;
-    if (items.some((item) => item.workout.id === request.workoutId)) {
+    if (searched.current.key !== request.key) searched.current = { key: request.key, pages: 0 };
+    const step = workoutFocusStep(request, {
+      workoutIds: items.map((item) => item.workout.id),
+      hasMore,
+      pagesSearched: searched.current.pages,
+    });
+    if (step === 'reveal') {
       setFocus(request);
       clearWorkoutFocus(request.key);
       return;
     }
-    if (searched.current.key !== request.key) searched.current = { key: request.key, pages: 0 };
-    if (hasMore && searched.current.pages < FOCUS_SEARCH_PAGES) {
+    if (step === 'load-more') {
       searched.current.pages += 1;
       void loadMore();
       return;
@@ -336,6 +349,7 @@ export function SocialFeed({
                 key={workout.id}
                 item={item}
                 today={today}
+                viewerId={viewerId}
                 picking={picking === workout.id}
                 focus={focus?.workoutId === workout.id ? focus : null}
                 onPickingChange={(open) =>

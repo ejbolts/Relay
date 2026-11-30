@@ -4,12 +4,15 @@ import { workoutDisplayName } from '../../../../frontend/src/trainingSummary';
 import { effectiveWorkoutType } from '../../../../frontend/src/workoutTypes';
 import { Button, Card, errorMessage, Loading } from '../../ui/components';
 import { useTheme } from '../../ui/theme';
+import { SavedWorkoutSocial } from '../social';
 import { SavedWorkoutActions } from '../workout/SavedWorkoutActions';
+import { machineWorkoutsRoute } from './MachinePhotos';
 import { Badge, Note } from './parts';
 import { RepeatWorkoutButton } from './RepeatWorkoutButton';
 import { useSavedWorkout } from './trainingQueries';
 import { useTrainingContext } from './useTrainingContext';
 import { workoutMeta, workoutMetric, WorkoutDetails } from './WorkoutCard';
+import { TrainedWithPill } from '../train/TrainedWithPill';
 
 /** One saved workout in full, with ways to edit, resume, delete or repeat it. */
 export function SessionDetailScreen({
@@ -66,6 +69,8 @@ export function SessionDetailScreen({
                   <Text style={[type.footnote, { color: colors.secondary }]}>
                     {workoutMeta(workout, true)}
                   </Text>
+                  {/* Train together: who it was trained with. */}
+                  <TrainedWithPill workout={workout} />
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 2 }}>
                   <Text style={[type.headline, type.number, { color: colors.text }]}>
@@ -84,6 +89,7 @@ export function SessionDetailScreen({
                 bodyweight={context.bodyweightOn(workout.workout_date)}
                 unit={context.unit}
                 highlightExerciseId={exerciseId}
+                onFilterMachine={(filter) => router.push(machineWorkoutsRoute(filter))}
                 onOpenExercise={(id) =>
                   id !== exerciseId &&
                   router.push({
@@ -93,6 +99,8 @@ export function SessionDetailScreen({
                 }
               />
             </Card>
+            {/* W5 (Social): the workout's photos and Share. */}
+            <SavedWorkoutSocial workout={workout} records={records} inset={space.lg * 2} />
             <SavedWorkoutActions workout={workout}>
               <RepeatWorkoutButton workout={workout} unit={context.unit} />
             </SavedWorkoutActions>

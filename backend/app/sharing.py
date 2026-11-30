@@ -21,12 +21,12 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal, NamedTuple, get_args
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict
 from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -67,6 +67,7 @@ from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
 from .profile_borders import worn_border, worn_border_name
 from .profile_sex import Sex, known_sex
+from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
 from .tracker import build_heatmap, training_preferences, workout_options, zone2_week
 from .tracker_schemas import (
@@ -281,7 +282,8 @@ class ConnectionRead(BaseModel):
     since: datetime
 
 
-Reaction = Literal["like", "love", "strong", "fire", "clap", "trophy", "run"]
+# Any single emoji. The seven original reactions keep their names, which older apps read.
+Reaction = Annotated[str, AfterValidator(reaction_key)]
 
 
 class ReactionChoice(BaseModel):
@@ -684,6 +686,24 @@ def shared_machine_photo(photo: MachinePhotoRead, user_id: str) -> MachinePhotoR
     return photo
 
 
+def with_trained_with(db: Session, viewer: User, workouts):
+    """Who each workout was trained with (train together), for one page in one query."""
+    from . import train_together  # train_together builds on this module
+
+    return train_together.attach_trained_with(db, viewer, workouts)
+
+
+def partner_relationship_changed(db: Session, user_id: str, other_id: str | None = None) -> set:
+    """Train together, before the change commits: unfriending or blocking a partner leaves the
+    shared session, and saved histories that name these accounts are refreshed. Pass the result
+    to ``hub.train_together_changed`` after the commit."""
+    from . import train_together  # train_together builds on this module
+
+    trained = train_together.friendship_ended(db, user_id, other_id) if other_id else set()
+    train_together.refresh_shared_histories(db, user_id)
+    return trained
+
+
 def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> TrainingWorkoutRead:
     """A workout with only what its owner shares: notes, body weight and photos on request."""
     shared = TrainingWorkoutRead.model_validate(workout)
@@ -696,6 +716,8 @@ def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> Trainin
         photo.full_url = f"{base}?variant=full"
     for movement in shared.movements:
         movement.exercise.is_favorite = False
+        # How the owner logs an exercise is theirs; the sets still show the reps they recorded.
+        movement.exercise.extra_reps_enabled = False
         if sharing.share_machine_photos:
             for photo in movement.machine_photos:
                 shared_machine_photo(photo, sharing.user_id)
@@ -839,6 +861,7 @@ def update_sharing(payload: SharingChoices, user: CurrentUser, db: Db) -> Sharin
     for key, value in payload.model_dump().items():
         setattr(sharing, key, value)
     # Friend requests keep waiting: anyone can see a public profile, but friends are chosen.
+    partner_relationship_changed(db, user.id)
     db.commit()
     db.refresh(sharing)
     # Friends' open windows show or hide live activity straight away.
@@ -1117,6 +1140,7 @@ def list_shared_workouts(
         else []
     )
     bodyweights = BodyweightHistory(db, member.id) if sharing.share_body_weight else None
+    with_trained_with(db, user, workouts)
     return SharedWorkoutPage(
         total=total,
         workouts=[shared_workout(workout, sharing) for workout in workouts],
@@ -1332,8 +1356,10 @@ def accept_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
 def remove_friend(user_id: str, user: CurrentUser, db: Db) -> None:
     """Remove a friend, cancel your request or decline theirs. Always allowed."""
     db.execute(delete(Friendship).where(*friendship_key(user.id, user_id)))
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 def friendship_key(user_id: str, other_id: str):
@@ -1366,9 +1392,8 @@ def reaction_summaries(
             summaries[workout_id].yours = reaction
     for workout_id, counter in counts.items():
         summaries[workout_id].counts = [
-            ReactionCount(reaction=reaction, count=counter[reaction])
-            for reaction in get_args(Reaction)
-            if counter[reaction]
+            ReactionCount(reaction=reaction, count=count)
+            for reaction, count in ordered_counts(counter)
         ]
     from .comments import visible_comments
 
@@ -1451,6 +1476,7 @@ def friend_feed(
     sessions.sort(key=live_since)
     rows = sessions[:limit]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
+    with_trained_with(db, user, [workout for workout, _, _ in rows])
     return FriendFeedRead(
         friends=friends,
         with_sessions=len(sessions),
@@ -1513,6 +1539,7 @@ def workout_timeline(
         )
     }
     reactions = reaction_summaries(db, user.id, workout_ids)
+    with_trained_with(db, user, [workout for workout, _ in rows])
     records = (
         dict(
             db.execute(
@@ -1731,6 +1758,7 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
         workout.user_id: (workout, sharing) for workout, _, sharing in latest_workouts(db, ids)
     }
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _ in latest.values()])
+    with_trained_with(db, user, [workout for workout, _ in latest.values()])
     stats = workout_stats(db, ids)
     dates = training_dates(db, ids)
     sharings = {
@@ -1979,8 +2007,10 @@ def block_member(user_id: str, user: CurrentUser, db: Db) -> None:
             )
         )
     )
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 @sharing_router.delete("/blocks/{user_id}", status_code=204)
@@ -1990,5 +2020,6 @@ def unblock_member(user_id: str, user: CurrentUser, db: Db) -> None:
             ProfileBlock.blocker_id == user.id, ProfileBlock.blocked_id == user_id
         )
     )
+    partner_relationship_changed(db, user.id)
     db.commit()
     hub.notifications_changed(user.id, user_id)

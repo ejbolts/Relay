@@ -1,5 +1,5 @@
-import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   muscleSetsView,
@@ -9,33 +9,64 @@ import {
   setCredits,
   signedSetChange,
 } from '../../../../frontend/src/muscleSetRows';
-import { useDashboard, useTrainingPreferences } from '../../data/queries';
+import { muscleSetGoal } from '../../../../frontend/src/muscleSetGoals';
+import type { TrackedWorkout } from '../../../../frontend/src/types';
+import { localDate } from '../../../../frontend/src/utils';
+import { useDashboard, useTrainingPreferences, useWorkoutHistory } from '../../data/queries';
+import { useUser } from '../../session/SessionProvider';
 import { Button, Card, CardHeader, ErrorState, errorMessage, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
+import { haptics } from '../../ui/haptics';
+import { mixColor } from './color';
+import { homeIcons } from './homeIcons';
+import { useLiveMuscleSources, withLiveMuscleSets } from '../review/liveMuscleSources';
+import { useOptionalWorkout } from '../workout/WorkoutProvider';
+import { MuscleContributionSheet } from './MuscleContributionSheet';
+
+const NO_WORKOUTS: TrackedWorkout[] = [];
 
 /**
  * Working sets per muscle against each muscle's weekly goal, with the week before behind it, as
- * on the web. Step back through earlier weeks; Show more lists every muscle.
+ * on the web. Step back through earlier weeks; Show more lists every muscle. A muscle opens the
+ * workouts and exercises that supplied its sets, and Muscle goals edits every muscle's goal.
+ * Like the web's, it counts the workout in progress and finished ones the dashboard doesn't yet.
  */
 export function MuscleSetsCard() {
   const { colors, type } = useTheme();
+  const router = useRouter();
+  const [selected, setSelected] = useState<string | null>(null);
   const dashboard = useDashboard();
   const preferences = useTrainingPreferences();
+  const user = useUser();
+  const workout = useOptionalWorkout();
+  const workouts = useWorkoutHistory().data ?? NO_WORKOUTS;
+  const live = useLiveMuscleSources(user.id, dashboard.data);
+  const today = localDate();
+  const weeks = useMemo(() => {
+    const data = dashboard.data;
+    const withLive = (week: NonNullable<typeof data>['weekly_sets']) =>
+      withLiveMuscleSets(week, live, workouts, today);
+    return {
+      current: data?.weekly_sets && withLive(data.weekly_sets),
+      history: data?.weekly_sets_history?.map(withLive),
+    };
+  }, [dashboard.data, live, workouts, today]);
   const [weeksAgo, setWeeksAgo] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const goal = preferences.data?.weekly_muscle_set_goal ?? 10;
   const goals = preferences.data?.weekly_muscle_set_goals;
   const view = muscleSetsView({
-    weeklySets: dashboard.data?.weekly_sets,
-    history: dashboard.data?.weekly_sets_history,
+    weeklySets: weeks.current,
+    history: weeks.history,
     weeksAgo,
     goal,
     goals,
     expanded,
   });
+  const muscle = view.allMuscles.find((item) => item.muscle_group === selected) ?? null;
   const step = (by: number) => {
-    void Haptics.selectionAsync();
+    haptics.selection();
     setWeeksAgo(view.weeksAgo + by);
   };
   const changeColor = {
@@ -106,7 +137,11 @@ export function MuscleSetsCard() {
             {view.previous && (
               <View style={styles.keyItem}>
                 <View
-                  style={[styles.swatch, styles.previousSwatch, { borderColor: colors.muted }]}
+                  style={[
+                    styles.swatch,
+                    styles.previousSwatch,
+                    { borderColor: mixColor(colors.text, colors.surface, 0.32) },
+                  ]}
                 />
                 <Text style={[type.caption, { color: colors.secondary }]}>
                   {muscleWeekName(view.weeksAgo + 1)}
@@ -123,17 +158,19 @@ export function MuscleSetsCard() {
           {view.rows.length > 0 && (
             <View style={{ gap: 14 }}>
               {view.rows.map((row) => (
-                <View
+                <Pressable
                   key={row.muscle_group}
-                  style={styles.row}
-                  accessible
+                  style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+                  accessibilityRole="button"
                   accessibilityLabel={`${row.muscle_group}: ${setCredits(row.raw_sets)} of ${row.target} sets${
                     row.change === null ? '' : `, ${setChangeLabel(row.change, view.current)}`
                   }`}
+                  accessibilityHint="Shows the exercises that count towards it"
+                  onPress={() => setSelected(row.muscle_group)}
                 >
                   <Text
                     style={[type.footnote, styles.name, { color: colors.text }]}
-                    numberOfLines={1}
+                    numberOfLines={2}
                   >
                     {row.muscle_group}
                   </Text>
@@ -145,7 +182,8 @@ export function MuscleSetsCard() {
                           styles.previousBar,
                           {
                             width: `${(row.previous / view.scale) * 100}%`,
-                            borderColor: colors.muted,
+                            // The web's ink at 32 %: a light outline the week's fill shows through.
+                            borderColor: mixColor(colors.text, colors.surface, 0.32),
                           },
                         ]}
                       />
@@ -198,7 +236,7 @@ export function MuscleSetsCard() {
                       </Text>
                     )}
                   </View>
-                </View>
+                </Pressable>
               ))}
             </View>
           )}
@@ -209,22 +247,52 @@ export function MuscleSetsCard() {
                 : 'No working sets logged that week.'}
             </Text>
           )}
-          {view.trainedCount > 0 && view.untrained > 0 && (
-            <Text style={[type.caption, { color: colors.muted }]}>
-              {view.untrained} muscles not trained{view.current ? ' yet' : ''}
+          <View style={styles.footnote}>
+            <Text style={[type.caption, { color: colors.muted, flex: 1 }]}>
+              {view.trainedCount > 0 && view.untrained > 0
+                ? `${view.untrained} muscles not trained${view.current ? ' yet' : ''}`
+                : ''}
             </Text>
-          )}
-          {view.canExpand && (
             <Button
-              label={expanded ? 'Show less' : 'Show more'}
-              icon={expanded ? 'chevronUp' : 'chevronDown'}
+              label="Muscle goals"
+              icon={homeIcons.target}
               variant="link"
-              style={{ alignSelf: 'center' }}
-              onPress={() => setExpanded((value) => !value)}
+              size="small"
+              onPress={() => router.push('/muscle-goals')}
             />
+          </View>
+          {view.canExpand && (
+            // The web's centred toggle, its chevron after the label.
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              hitSlop={6}
+              onPress={() => setExpanded((value) => !value)}
+              style={({ pressed }) => [styles.expand, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={[type.footnote, styles.expandLabel, { color: colors.accentText }]}>
+                {expanded ? 'Show less' : 'Show more'}
+              </Text>
+              <Icon
+                name={expanded ? 'chevronUp' : 'chevronDown'}
+                size={16}
+                color={colors.accentText}
+              />
+            </Pressable>
           )}
         </>
       )}
+      <MuscleContributionSheet
+        muscle={muscle}
+        current={view.current}
+        weekLabel={view.name}
+        goal={muscle ? muscleSetGoal(muscle.muscle_group, goal, goals) : goal}
+        defaultGoal={goal}
+        goals={goals}
+        liveWorkoutId={live.liveWorkoutId}
+        onOpenLive={() => workout?.open()}
+        onClose={() => setSelected(null)}
+      />
     </Card>
   );
 }
@@ -240,7 +308,7 @@ const styles = StyleSheet.create({
   previousSwatch: { borderWidth: 1.5, borderLeftWidth: 0 },
   goalKey: { width: 2, height: 12, borderRadius: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  name: { width: 92 },
+  name: { width: 96, lineHeight: 16 },
   track: { flex: 1, height: 8, justifyContent: 'center' },
   bar: {
     position: 'absolute',
@@ -261,4 +329,13 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   value: { width: 52, alignItems: 'flex-end' },
+  footnote: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  expand: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  expandLabel: { fontWeight: '600' },
 });

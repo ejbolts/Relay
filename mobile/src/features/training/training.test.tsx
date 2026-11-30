@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Alert, I18nManager } from 'react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
 import { DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { apiGet } from '../../data/api';
+import { showMenu } from '../../ui/prompts';
 import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 import { SessionDetailScreen } from './SessionDetailScreen';
 import { TrainingTabScreen } from './TrainingTabScreen';
@@ -37,6 +39,21 @@ const mockWorkout = {
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   Stack: { Screen: () => null },
+}));
+// The account buttons have their own tests; Training only has to show them.
+jest.mock('./TrainingHeaderActions', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { TrainingHeaderActions: () => createElement(Text, null, 'Header actions') };
+});
+jest.mock('expo-screen-orientation', () => ({
+  lockAsync: jest.fn(async () => undefined),
+  unlockAsync: jest.fn(async () => undefined),
+  OrientationLock: { LANDSCAPE: 'landscape' },
+}));
+jest.mock('../../ui/prompts', () => ({
+  ...jest.requireActual<typeof import('../../ui/prompts')>('../../ui/prompts'),
+  showMenu: jest.fn(),
 }));
 jest.mock('../workout/WorkoutProvider', () => ({ useWorkout: () => mockWorkout }));
 jest.mock('../../data/api', () => ({
@@ -85,6 +102,13 @@ const responses: Record<string, unknown> = {
   '/api/exercises': [bench, squat, running],
   '/api/progress': library,
   '/api/progress/bench': benchProgress,
+  '/api/training-blocks': { blocks: [] },
+  '/api/exercises/bench/weight-mapping': {
+    enabled: false,
+    reference_machine_id: null,
+    machines: [],
+  },
+  '/api/sharing/lifts/bench': { entries: [] },
   '/api/cardio': cardio,
   '/api/workouts/w-upper': upper,
 };
@@ -147,6 +171,7 @@ test('Sessions shows the log by week, and a card opens to its sets and repeats t
   await open(<TrainingTabScreen />);
   expect(await screen.findByText('5 workouts logged')).toBeVisible();
   expect(screen.getByRole('header', { name: 'Training' })).toBeVisible();
+  expect(screen.getByText('Header actions')).toBeVisible();
   expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeVisible();
 
   expect(await screen.findByText('This week')).toBeVisible();
@@ -200,6 +225,75 @@ test('a calendar day lists its workouts, and the legend hides a type from the lo
   expect(screen.getByText('2 workouts · 3 sets · 1.8 t')).toBeVisible();
 });
 
+test('the workout in progress marks its day in its type’s colour, and the day resumes it', async () => {
+  mockWorkout.live = {
+    name: 'Legs',
+    startedAt: 0,
+    workoutDate: '2026-11-22',
+    category: 'lower',
+    workoutTypeId: null,
+  } as never;
+  await open(<TrainingTabScreen />);
+  const day = await screen.findByRole('button', {
+    name: `Resume workout in progress for ${prettyDate('2026-11-22')}`,
+  });
+  // Lower body's colour: the tint, the dot and today's outline, as on Home and the web.
+  expect(within(day).getByTestId('live-day')).toHaveStyle({ backgroundColor: '#f59e0b' });
+  expect(within(day).getByTestId('live-day-dot')).toHaveStyle({ backgroundColor: '#f59e0b' });
+  expect(within(day).getByTestId('live-today-ring')).toHaveStyle({ borderColor: '#f59e0b' });
+  await fireEvent.press(day);
+  expect(mockWorkout.open).toHaveBeenCalledTimes(1);
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  // Other days are unchanged.
+  expect(
+    screen.getByRole('button', { name: `View 2 workouts for ${prettyDate('2026-11-21')}` }),
+  ).toBeVisible();
+});
+
+test('a live workout dated in an earlier month with no history there is still reachable', async () => {
+  mockWorkout.live = {
+    name: 'Legs',
+    startedAt: 0,
+    workoutDate: '2026-10-30',
+    category: 'lower',
+    workoutTypeId: null,
+  } as never;
+  // A new account: nothing logged, so only the live workout reaches back to October.
+  jest.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/api/dashboard?on_date=2026-11-22')
+      return { ...dashboard, heatmap: [], history: null } as never;
+    if (path === '/api/workouts/snapshot?start=2026-08-01')
+      return { revision: '1', workouts: [] } as never;
+    if (!(path in responses)) throw new Error(`Unexpected request ${path}`);
+    return responses[path] as never;
+  });
+  await open(<TrainingTabScreen />);
+  const previous = await screen.findByRole('button', { name: 'Previous month' });
+  expect(previous).toBeEnabled();
+  await fireEvent.press(previous);
+  const day = await screen.findByRole('button', {
+    name: `Resume workout in progress for ${prettyDate('2026-10-30')}`,
+  });
+  await fireEvent.press(day);
+  expect(mockWorkout.open).toHaveBeenCalledTimes(1);
+});
+
+test('an empty day ahead opens its plan, and an empty past day offers a workout dated then', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  try {
+    await open(<TrainingTabScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: prettyDate('2026-11-25') }));
+    // The plan reads the split from the dashboard, which loads on its own.
+    expect(await screen.findByText('Nothing planned', {}, { timeout: 5000 })).toBeVisible();
+    expect(alert).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: prettyDate('2026-11-12') }));
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0][1]).toMatch(prettyDate('2026-11-12'));
+  } finally {
+    alert.mockRestore();
+  }
+});
+
 test('going back past the loaded months reads older history', async () => {
   await open(<TrainingTabScreen />);
   await screen.findByText('This week');
@@ -216,6 +310,113 @@ test('going back past the loaded months reads older history', async () => {
     '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
     expect.anything(),
   );
+});
+
+/** A swipe of the measured month pager settling on a page (`x` is the raw scroll offset). */
+async function settleCalendar(x: number) {
+  const list = screen.getByTestId('calendar-months');
+  await fireEvent(list, 'momentumScrollEnd', {
+    nativeEvent: {
+      contentOffset: { x, y: 0 },
+      contentSize: { width: 9 * 300, height: 300 },
+      layoutMeasurement: { width: 300, height: 300 },
+    },
+  });
+}
+
+test('the calendar swipes between months, landing on the month it settles on', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  await open(<TrainingTabScreen />);
+  await screen.findByText('This week');
+  await fireEvent(screen.getByTestId('calendar-pager'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 300 } },
+  });
+  expect(screen.getByTestId('calendar-months')).toBeOnTheScreen();
+  expect(screen.getByRole('header', { name: 'November 2026' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
+
+  // Nine months, March to November: the first page is the oldest.
+  await settleCalendar(0);
+  expect(screen.getByRole('header', { name: 'March 2026' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Previous month' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Next month' })).toBeEnabled();
+  expect(announce).toHaveBeenLastCalledWith('March 2026');
+  expect(
+    await screen.findByRole('button', { name: `View 1 workout for ${prettyDate('2026-03-02')}` }),
+  ).toBeVisible();
+  // Reaching months before the loaded window reads older history.
+  expect(apiGet).toHaveBeenCalledWith(
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
+    expect.anything(),
+  );
+
+  // A day chosen on a page stays chosen after swiping away and back.
+  const day = screen.getByRole('button', {
+    name: `View 1 workout for ${prettyDate('2026-03-02')}`,
+  });
+  await fireEvent.press(day);
+  await settleCalendar(8 * 300);
+  expect(screen.getByRole('header', { name: 'November 2026' })).toBeVisible();
+  await settleCalendar(0);
+  expect(
+    screen.getByRole('button', { name: `View 1 workout for ${prettyDate('2026-03-02')}` }),
+  ).toBeSelected();
+  announce.mockRestore();
+});
+
+test('the calendar hides off-screen months from screen readers while keeping the active month reachable', async () => {
+  await open(<TrainingTabScreen />);
+  await screen.findByText('This week');
+  await fireEvent(screen.getByTestId('calendar-pager'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 300 } },
+  });
+  const list = screen.getByTestId('calendar-months');
+  const novDay = `View 2 workouts for ${prettyDate('2026-11-21')}`;
+  expect(screen.getByRole('button', { name: novDay })).toBeVisible();
+
+  // Off-screen months are marked hidden from accessibility; the active month stays exposed.
+  const pageProps = (item: string) =>
+    list.props.renderItem({ item, index: 0, separators: {} }).props as {
+      accessibilityElementsHidden: boolean;
+      importantForAccessibility: string;
+    };
+  expect(pageProps('2026-11')).toMatchObject({
+    accessibilityElementsHidden: false,
+    importantForAccessibility: 'auto',
+  });
+  expect(pageProps('2026-10')).toMatchObject({
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+  });
+
+  // Moving to October hides the still-mounted November page from screen readers and exposes October.
+  await fireEvent.press(screen.getByRole('button', { name: 'Previous month' }));
+  expect(screen.getByRole('header', { name: 'October 2026' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: novDay })).toBeNull();
+  expect(screen.queryByLabelText(novDay, { includeHiddenElements: true })).toBeNull();
+  expect(pageProps('2026-10')).toMatchObject({
+    accessibilityElementsHidden: false,
+    importantForAccessibility: 'auto',
+  });
+  expect(pageProps('2026-11')).toMatchObject({
+    accessibilityElementsHidden: true,
+    importantForAccessibility: 'no-hide-descendants',
+  });
+});
+
+test('a right-to-left calendar maps its pages from the right', async () => {
+  jest.replaceProperty(I18nManager, 'isRTL', true);
+  await open(<TrainingTabScreen />);
+  await screen.findByText('This week');
+  await fireEvent(screen.getByTestId('calendar-pager'), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 300 } },
+  });
+  // In RTL the oldest month is the rightmost page.
+  await settleCalendar(8 * 300);
+  expect(screen.getByRole('header', { name: 'March 2026' })).toBeVisible();
+  await settleCalendar(0);
+  expect(screen.getByRole('header', { name: 'November 2026' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled();
 });
 
 test('Show earlier weeks skips empty weeks, reading older months to reach the next workout', async () => {
@@ -264,7 +465,7 @@ test('Exercises searches the library and opens an exercise', async () => {
   expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
 });
 
-test('Cardio shows the week, its sessions and zone goals, and logs a session', async () => {
+test('Cardio shows the week, its sessions and zone goals, and opens its editors', async () => {
   await open(<TrainingTabScreen />);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Cardio' }));
   expect(await screen.findByText('Weekly zone goals')).toBeVisible();
@@ -276,6 +477,11 @@ test('Cardio shows the week, its sessions and zone goals, and logs a session', a
   await fireEvent.press(row);
   expect(screen.getByText('385 kcal · ≈ 50 g fat burnt')).toBeVisible();
   expect(screen.getByText('142 bpm avg · 4.8 km')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit metrics' }));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/cardio/metrics/[id]',
+    params: { id: cardio.sessions[0].id },
+  });
   await fireEvent.press(screen.getByRole('button', { name: 'Open workout' }));
   expect(mockRouter.push).toHaveBeenCalledWith({
     pathname: '/training/session/[id]',
@@ -283,12 +489,34 @@ test('Cardio shows the week, its sessions and zone goals, and logs a session', a
   });
 
   await fireEvent.press(screen.getByRole('button', { name: 'Log session' }));
-  expect(mockWorkout.start).toHaveBeenCalledWith({ kind: 'cardio' });
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/log');
+  await fireEvent.press(screen.getByRole('button', { name: 'Import screenshot' }));
+  const [, choices] = jest.mocked(showMenu).mock.calls[0];
+  choices.find(({ label }) => label === 'Take photo')?.onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/cardio/log',
+    params: { import: 'camera' },
+  });
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit zones' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/zones');
 });
 
 test('an exercise shows its progress, personal bests and sessions', async () => {
   await open(<ExerciseDetailScreen exerciseId="bench" />);
-  expect(await screen.findByText('Personal bests')).toBeVisible();
+  expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  // The chart opens full screen in landscape, and turning back is released on Exit.
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'View Bench Press Est. 1RM full screen in landscape' }),
+  );
+  const exit = await screen.findByRole('button', { name: 'Exit full-screen Bench Press Est. 1RM' });
+  expect(jest.requireMock('expo-screen-orientation').lockAsync).toHaveBeenCalledWith('landscape');
+  await fireEvent.press(exit);
+  await waitFor(() =>
+    expect(jest.requireMock('expo-screen-orientation').unlockAsync).toHaveBeenCalled(),
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Exit full-screen Bench Press Est. 1RM' }),
+  ).not.toBeOnTheScreen();
   // Dates follow the device's locale ("21 Nov" or "Nov 21"), as on the web.
   const lastDone = formatLastDone('2026-11-21', '2026-11-22');
   expect(screen.getByText(`Chest · Barbell · 2 sessions · Last done ${lastDone}`)).toBeVisible();
@@ -315,6 +543,8 @@ test('a session opens in full and can be repeated', async () => {
   await open(<SessionDetailScreen workoutId="w-upper" exerciseId="bench" />);
   expect(await screen.findByText('Bench Press')).toBeVisible();
   expect(screen.getByText('Upper body')).toBeVisible();
+  // A set's partial and assisted reps sit under its row; its Reps stay the full reps.
+  expect(screen.getByText('+3 partial · +1 assisted')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Repeat Sample upper session' }));
   expect(mockWorkout.start).toHaveBeenCalledWith(
     expect.objectContaining({ kind: 'template', name: 'Sample upper session' }),

@@ -1,39 +1,41 @@
 import { useId, useState, type FormEvent } from 'react';
 import { PopupDialog } from './PopupDialog';
-import { MAX_LIVE_CLOCK_SECONDS } from './workoutPause';
-
-function wholeNumber(value: string, max: number): number {
-  const parsed = Math.floor(Number(value));
-  return Number.isFinite(parsed) ? Math.min(max, Math.max(0, parsed)) : 0;
-}
+import {
+  workoutTimeBelowSaved,
+  workoutTimeFields,
+  workoutTimeSeconds,
+} from './workoutTimeCorrection';
 
 /**
  * Corrects the live workout clock, for a workout whose timer was started late or left running.
- * The clock keeps counting from the time entered.
+ * The clock keeps counting from the time entered, and a finished workout starts that long before
+ * it ends.
  */
 export function WorkoutTimeEditor({
   elapsedSeconds,
+  savedMinutes = 0,
   onSave,
   onClose,
 }: {
+  /** The whole workout's training time so far, including minutes saved before a resume. */
   elapsedSeconds: number;
-  /** The corrected training time so far, in seconds. */
+  /** Minutes a resumed workout already saved: the total can't go below them. */
+  savedMinutes?: number;
+  /** The corrected training time so far, in seconds, for the whole workout. */
   onSave: (seconds: number) => void;
   onClose: () => void;
 }) {
-  const startingMinutes = Math.floor(Math.min(elapsedSeconds, MAX_LIVE_CLOCK_SECONDS) / 60);
-  const [hours, setHours] = useState(String(Math.floor(startingMinutes / 60)));
-  const [minutes, setMinutes] = useState(String(startingMinutes % 60));
+  const [starting] = useState(() => workoutTimeFields(elapsedSeconds));
+  const [hours, setHours] = useState(starting.hours);
+  const [minutes, setMinutes] = useState(starting.minutes);
   const formId = useId();
+  const errorId = useId();
+  const belowSaved = workoutTimeBelowSaved(hours, minutes, savedMinutes);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave(
-      Math.min(
-        MAX_LIVE_CLOCK_SECONDS,
-        wholeNumber(hours, 23) * 3600 + wholeNumber(minutes, 59) * 60,
-      ),
-    );
+    if (belowSaved) return;
+    onSave(workoutTimeSeconds(hours, minutes));
   }
 
   return (
@@ -46,7 +48,12 @@ export function WorkoutTimeEditor({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" form={formId} className="popup-primary-action">
+          <button
+            type="submit"
+            form={formId}
+            className="popup-primary-action"
+            disabled={Boolean(belowSaved)}
+          >
             Set time
           </button>
         </>
@@ -76,9 +83,16 @@ export function WorkoutTimeEditor({
               value={minutes}
               onFocus={(event) => event.target.select()}
               onChange={(event) => setMinutes(event.target.value)}
+              aria-invalid={belowSaved ? true : undefined}
+              aria-describedby={belowSaved ? errorId : undefined}
             />
           </label>
         </div>
+        {belowSaved && (
+          <p id={errorId} className="inline-error workout-time-error" role="alert">
+            {belowSaved}
+          </p>
+        )}
       </form>
     </PopupDialog>
   );

@@ -12,7 +12,7 @@ import {
   plannedMinutes,
   swapPlannedExercise,
 } from './splitEditing';
-import { exerciseMuscles } from './splitTargets';
+import { exerciseMuscleParts, movementRowValue } from './splitTargets';
 import type { Exercise, RoutineMovement } from './types';
 
 /**
@@ -27,6 +27,7 @@ export function RoutineMovementList({
   latest = (exercise) => exercise,
   canAdd = true,
   layout = 'rows',
+  highlight = null,
   onChange,
 }: {
   movements: RoutineMovement[];
@@ -39,6 +40,8 @@ export function RoutineMovementList({
   latest?: (exercise: Exercise) => Exercise;
   canAdd?: boolean;
   layout?: 'rows' | 'cards';
+  /** A weekly volume row (a muscle or cardio): its exercises stand out and the rest fade. */
+  highlight?: string | null;
   onChange: (movements: RoutineMovement[]) => void;
 }) {
   const cards = layout === 'cards';
@@ -58,9 +61,19 @@ export function RoutineMovementList({
         const minutes = plannedMinutes(m);
         const atMinimum = atPlannedMinimum(m);
         const name = m.exercise.name;
+        const credited = latest(m.exercise);
+        const muscles = exerciseMuscleParts(credited, highlight);
+        const hit = !!highlight && movementRowValue({ ...m, exercise: credited }, highlight) > 0;
         return (
           <div
-            className={`routine-exercise-row${cards ? ' routine-exercise-card' : ''}`}
+            className={[
+              'routine-exercise-row',
+              cards && 'routine-exercise-card',
+              hit && 'is-contributor',
+              highlight && !hit && 'is-faded',
+            ]
+              .filter(Boolean)
+              .join(' ')}
             key={`${mi}-${m.exercise_id}`}
           >
             {cards && (
@@ -87,7 +100,11 @@ export function RoutineMovementList({
                   </option>
                 ))}
               </select>
-              <small>{exerciseMuscles(latest(m.exercise))}</small>
+              <small>
+                {muscles.lead && <b className="routine-exercise-lead">{muscles.lead}</b>}
+                {muscles.lead && muscles.rest && ' · '}
+                {muscles.rest}
+              </small>
             </div>
             <ExerciseMuscleHelp exercise={m.exercise} />
             <div className="routine-stepper">

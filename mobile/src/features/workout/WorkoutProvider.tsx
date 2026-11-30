@@ -1,4 +1,4 @@
-import { onlineManager, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
@@ -69,8 +69,10 @@ import type { WorkoutDraftSet } from '../../../../frontend/src/workoutMovements'
 import type { WorkoutPause } from '../../../../frontend/src/workoutPause';
 import { templateDraftMovements } from '../../../../frontend/src/workoutStartMovements';
 import { DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
-import { ApiError, apiGet, apiSend } from '../../data/api';
+import { ApiError, apiGet, apiSend, currentUser } from '../../data/api';
 import { deviceStorage, newId, readJson, writeJson } from '../../data/deviceStorage';
+import { connectLivePresence } from '../../data/livePresence';
+import { getTrainState, subscribeTrainState } from '../train/trainStore';
 import {
   queryKeys,
   refreshTraining,
@@ -83,8 +85,12 @@ import {
   useWorkoutTypes,
 } from '../../data/queries';
 import { useOptionalSession } from '../../session/SessionProvider';
-import { showToast, ToastHost } from '../../ui/Toast';
+import { isToastAccountCurrent, showToast, toastAccountFor, ToastHost } from '../../ui/Toast';
+import { rememberSavedWorkout } from '../review/justSavedWorkouts';
+import { restTimerPreference } from '../settings/devicePreferences';
+import { refreshFriendPresence, socialKeys, updateFriendPresence } from '../social/socialQueries';
 import { FinishedQueueSender, type QueueStatus } from './finishedQueueSender';
+import { sessionBound } from './sessionBound';
 import {
   addSet as addSetRule,
   checkFinish,
@@ -108,6 +114,15 @@ import {
 import { useHistoryBaselines, useWorkoutAutoSave } from './loggerQueries';
 import { forgetOfflineQueries, saveOfflineQueries, seedOfflineQueries } from './offlineQueries';
 import { askForRestAlerts, syncRestAlert } from './restAlerts';
+import { syncRestActivity, useRestActivity } from './restActivity';
+import {
+  holdReminder,
+  onWorkoutReminderOpened,
+  remindAboutRestAlerts,
+  syncInactiveReminder,
+  takeHeldReminder,
+  takeLaunchReminder,
+} from './workoutReminders';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
 import {
   adjustRest as adjustRestRule,
@@ -131,7 +146,8 @@ export type StartChoice =
   | { kind: 'cardio' }
   | {
       kind: 'template';
-      template: SessionTemplate;
+      /** Null starts a planned day that has no exercises to suggest yet, keeping its type. */
+      template: SessionTemplate | null;
       name: string;
       /** A planned day's category and type, when it has them. */
       category?: WorkoutCategory | null;
@@ -159,6 +175,11 @@ export interface LiveWorkout {
   /** A resumed workout's saved minutes, which its clock adds to. */
   previousDurationMinutes: number;
   startedAt: number;
+  /** The day it is logged on: today, or the earlier day it was started for. */
+  workoutDate: string;
+  /** Its workout type, which colours its day on the calendars. */
+  category: WorkoutCategory;
+  workoutTypeId: string | null;
   pause: WorkoutPause;
   loggedSets: number;
 }
@@ -167,9 +188,10 @@ export interface WorkoutApi {
   live: LiveWorkout | null;
   /**
    * Starts a workout and opens the logger. Ignored while one is already live: use `open`. From
-   * another sheet (the Start menu), pass `replace` so the logger takes that sheet's place.
+   * another sheet (the Start menu), pass `replace` so the logger takes that sheet's place. `date`
+   * logs it on an earlier day, as the web does from an empty calendar day; it starts today without.
    */
-  start: (choice: StartChoice, options?: { replace?: boolean }) => void;
+  start: (choice: StartChoice, options?: { replace?: boolean; date?: string }) => void;
   /** Shows the logger for the live workout. Dismissing the logger only minimises it. */
   open: () => void;
   /** The Start tab: the Start menu, or the logger while a workout is live. */
@@ -232,8 +254,15 @@ export interface LoggerApi {
   createExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   /** Changes the live workout; it is stored before the next frame. */
   change: (update: (state: LoggerState) => LoggerState) => void;
-  updateSet: (movementKey: string, setKey: string, update: Partial<WorkoutDraftSet>) => void;
-  addSet: (movementKey: string) => void;
+  /** `workoutBodyweight` (the workout day's weigh-in) stamps a newly logged strength set. */
+  updateSet: (
+    movementKey: string,
+    setKey: string,
+    update: Partial<WorkoutDraftSet>,
+    workoutBodyweight?: number | null,
+  ) => void;
+  /** Adds a set at the end, or at `position` (the "+" between sets). */
+  addSet: (movementKey: string, position?: number) => void;
   chooseType: (type: WorkoutType) => void;
   togglePause: () => void;
   startRest: (seconds: number) => void;
@@ -261,6 +290,11 @@ export function useWorkout() {
   const workout = useContext(WorkoutContext);
   if (!workout) throw new Error('useWorkout needs a WorkoutProvider');
   return workout;
+}
+
+/** The workout engine, or null outside a WorkoutProvider (as useLogger is). */
+export function useOptionalWorkout() {
+  return useContext(WorkoutContext);
 }
 
 /** The engine behind the logger sheet; null while signed out. */
@@ -299,6 +333,12 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (signedOut) forgetOfflineQueries();
+  }, [signedOut]);
+  // Confirmed signed out, as when the app opens after the session ended: an iPhone rest Live
+  // Activity left from the last account goes. While the session is still loading it stays, so a
+  // restored rest can carry it on.
+  useEffect(() => {
+    if (signedOut) void syncRestActivity(null);
   }, [signedOut]);
 
   const idle = useMemo<WorkoutApi>(
@@ -406,6 +446,20 @@ function sameIds(left: Exercise[], right: Exercise[]) {
 }
 
 // Memoised: its parent re-renders whenever the engine publishes, which must not loop back.
+/**
+ * Asks the server whether this sign-in still holds. A 401 lands in the query cache, where the
+ * session provider sees it and shows the sign-in form; the account's waiting work stays queued.
+ */
+function checkSession(client: QueryClient, userId: string) {
+  void client
+    .fetchQuery({
+      queryKey: ['live-session-check', userId],
+      queryFn: ({ signal }) => currentUser(signal),
+      retry: false,
+    })
+    .catch(() => undefined);
+}
+
 const WorkoutEngine = memo(function WorkoutEngine({
   user,
   publish,
@@ -504,8 +558,18 @@ const WorkoutEngine = memo(function WorkoutEngine({
     setRest(next);
   }, []);
 
+  // Turning Settings › Rest timer off ends a countdown in progress, as on the web.
+  useEffect(
+    () =>
+      restTimerPreference.subscribe(() => {
+        if (!restTimerPreference.get()) commitRest(NO_REST);
+      }),
+    [commitRest],
+  );
+
   // Every stored change reaches the other devices shortly after, as the web's sync does.
   const syncRef = useRef<ActiveWorkoutSynchronizer | null>(null);
+  const presenceRef = useRef<ReturnType<typeof connectLivePresence> | null>(null);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const scheduleSync = useCallback(() => {
     clearTimeout(syncTimer.current);
@@ -528,7 +592,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
         const stored = writeActiveWorkoutDraft(loggerToDraft(next, Date.now()), deviceStorage);
         if (!stored && !storageWarned.current) {
           storageWarned.current = true;
-          showToast('Could not store this workout on the phone. Keep the app open.');
+          showToast('Could not store this workout on the phone. Keep the app open.', undefined, {
+            variant: 'error',
+          });
         }
         writeJson(DRAFT_OWNER_KEY, user.id);
         rememberExercises(next);
@@ -576,6 +642,49 @@ const WorkoutEngine = memo(function WorkoutEngine({
     );
   }, [rest, weightUnit]);
   useEffect(() => () => void syncRestAlert(NO_REST, null), []);
+  // On iPhone the rest also shows on the Lock Screen and in the Dynamic Island.
+  useRestActivity(rest, logger, weightUnit, waiting !== null);
+
+  // "Still working out?" follows the live workout's last activity; tapping it opens the logger.
+  // It is cancelled when the workout is finished or discarded (no logger) and on sign-out.
+  const lastActiveAt = logger?.lastActiveAt ?? null;
+  const liveStartedAt = logger?.startedAt ?? null;
+  useEffect(() => {
+    void syncInactiveReminder(lastActiveAt, liveStartedAt);
+  }, [lastActiveAt, liveStartedAt]);
+  useEffect(() => () => void syncInactiveReminder(null), []);
+  const openFromReminder = useCallback(
+    (startedAt: number | null) => {
+      const live = loggerRef.current;
+      if (!live || (startedAt !== null && startedAt !== live.startedAt)) return false;
+      router.push('/workout');
+      return true;
+    },
+    [router],
+  );
+  // A reminder tapped before its workout has loaded here (such as one started on the web) waits
+  // for it, for this account only.
+  useEffect(
+    () =>
+      onWorkoutReminderOpened((startedAt) => {
+        if (!openFromReminder(startedAt)) holdReminder(startedAt);
+      }),
+    [openFromReminder],
+  );
+  // A tap that cold-launched Relay came before the listener: take it once the workout is back.
+  useEffect(() => {
+    if (liveStartedAt === null) return;
+    let active = true;
+    void takeLaunchReminder().then((startedAt) => {
+      if (!active) return;
+      if (startedAt !== undefined) holdReminder(startedAt);
+      const held = takeHeldReminder(liveStartedAt);
+      if (held !== undefined) openFromReminder(held);
+    });
+    return () => {
+      active = false;
+    };
+  }, [liveStartedAt, openFromReminder]);
 
   // Finished workouts send until the server confirms them, retrying when the connection or the
   // app comes back.
@@ -584,19 +693,38 @@ const WorkoutEngine = memo(function WorkoutEngine({
   const finishedSessionRef = useRef<string | null>(null);
   const reviewRef = useRef<(key: string) => void>(() => undefined);
   useEffect(() => {
+    // The queue belongs to this signed-in session; its late toasts never show for another one.
+    // Taken from the engine's own user, as the toast hosts may not have caught up with a sign-in
+    // that has only just happened.
+    const account = toastAccountFor(user.id);
+    // Each save goes with this session's own token: never with none (a sign-out deletes the
+    // token before the session ends) or another account's. A session that has ended here leaves
+    // the workout queued for its account, as a connection failure would, rather than refused.
+    const session = sessionBound({ onEnded: () => checkSession(client, user.id) });
     const sender = new FinishedQueueSender({
       storage: deviceStorage,
       userId: user.id,
       send: (item: FinishedWorkout) =>
-        item.pendingSave.workoutId
-          ? apiSend<TrackedWorkout>(
-              `/api/workouts/${encodeURIComponent(item.pendingSave.workoutId)}`,
-              'PUT',
-              item.pendingSave.payload,
-            )
-          : apiSend<TrackedWorkout>('/api/workouts', 'POST', item.pendingSave.payload),
+        session.send((token) =>
+          item.pendingSave.workoutId
+            ? apiSend<TrackedWorkout>(
+                `/api/workouts/${encodeURIComponent(item.pendingSave.workoutId)}`,
+                'PUT',
+                item.pendingSave.payload,
+                undefined,
+                token,
+              )
+            : apiSend<TrackedWorkout>(
+                '/api/workouts',
+                'POST',
+                item.pendingSave.payload,
+                undefined,
+                token,
+              ),
+        ),
       online: () => onlineManager.isOnline(),
       describe: (error) => ({
+        // A session that ended here has no status: it waits, never a refused save.
         status: error instanceof ApiError ? error.status : undefined,
         outdated: error instanceof ApiError && error.status === 426,
         message: error instanceof Error ? error.message : 'Relay could not save this workout.',
@@ -604,6 +732,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
           error instanceof ApiError && error.status === 409 && error.code === 'workout_conflict',
       }),
       onSaved: (workout, item, remaining) => {
+        // Counted in the weekly review until the refreshed dashboard includes it.
+        rememberSavedWorkout(client, user.id, workout.id, item);
         if (remaining === 0) void refreshTraining(client);
         // The queue no longer owns this session's shared copy.
         void syncRef.current?.sync();
@@ -613,7 +743,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
             : current,
         );
         // Finished a while ago (offline): say it reached the server.
-        if (Date.now() - item.pendingSave.finishedAt > 10_000) showToast('Workout saved');
+        if (Date.now() - item.pendingSave.finishedAt > 10_000)
+          showToast('Workout saved', undefined, { account });
         apiGet<PersonalRecord[]>(
           `/api/personal-records?workout_id=${encodeURIComponent(workout.id)}&include_blocks=true&include_fresh_start=true`,
         )
@@ -631,10 +762,11 @@ const WorkoutEngine = memo(function WorkoutEngine({
           const item = readFinishedWorkouts(deviceStorage).find(
             (entry) => finishedWorkoutKey(entry) === key,
           );
-          showToast(`${item?.pendingSave.payload.name ?? 'A workout'} wasn't saved`, {
-            label: 'Review',
-            run: () => reviewRef.current(key),
-          });
+          showToast(
+            `${item?.pendingSave.payload.name ?? 'A workout'} wasn't saved`,
+            { label: 'Review', run: () => reviewRef.current(key) },
+            { account, variant: 'warning' },
+          );
         }
         refusalsSeen.current = next.refusals;
         setQueue(next);
@@ -669,6 +801,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
 
   const startRest = useCallback(
     (seconds: number, movementKey: string | null = null) => {
+      // Settings › Rest timer off: logged sets start no countdown, as on the web.
+      if (!restTimerPreference.get()) return;
       void askForRestAlerts();
       commitRest(startRestRule(seconds, movementKey, Date.now(), newId()));
       // A rest started while paused waits for the workout to resume.
@@ -679,12 +813,19 @@ const WorkoutEngine = memo(function WorkoutEngine({
   );
 
   const updateSet = useCallback(
-    (movementKey: string, setKey: string, update: Partial<WorkoutDraftSet>) => {
+    (
+      movementKey: string,
+      setKey: string,
+      update: Partial<WorkoutDraftSet>,
+      workoutBodyweight: number | null = null,
+    ) => {
       const current = loggerRef.current;
       if (!current) return;
+      // A logged set keeps the day's bodyweight, as on the web, so its ratio doesn't move when
+      // a weigh-in is later edited; a set that already has one keeps its own.
       const result = updateSetRule(current, movementKey, setKey, update, {
         addedByHand: addedSetKeys.current.has(setKey),
-        workoutBodyweight: null,
+        workoutBodyweight,
       });
       const wasPaused = current.pause.pausedAt !== null;
       commit(withActivity(result.state, Date.now()));
@@ -705,10 +846,10 @@ const WorkoutEngine = memo(function WorkoutEngine({
   );
 
   const addSet = useCallback(
-    (movementKey: string) => {
+    (movementKey: string, position?: number) => {
       const current = loggerRef.current;
       if (!current) return;
-      const { state, setKey } = addSetRule(current, movementKey, context);
+      const { state, setKey } = addSetRule(current, movementKey, context, position);
       if (setKey) addedSetKeys.current.add(setKey);
       commit(withActivity(state, Date.now()));
     },
@@ -752,9 +893,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
   const open = useCallback(() => router.push('/workout'), [router]);
 
   const start = useCallback(
-    (choice: StartChoice, options?: { replace?: boolean }) => {
+    (choice: StartChoice, options?: { replace?: boolean; date?: string }) => {
       if (!loggerRef.current) {
-        const date = localDate();
+        const date = options?.date ?? localDate();
         let template: SessionTemplate | null = null;
         let startCategory: WorkoutCategory | null = null;
         let startType: WorkoutType | null = null;
@@ -794,6 +935,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
           ),
         );
         commitRest(NO_REST);
+        // As on the web, starting a workout asks to turn rest alerts on while they are off.
+        void remindAboutRestAlerts();
       }
       if (options?.replace) router.replace('/workout');
       else router.push('/workout');
@@ -936,6 +1079,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
   const checkInactive = useCallback(() => {
     const current = loggerRef.current;
     if (!current || promptOpen.current || !isInactive(current, Date.now())) return;
+    // Train together: never over a partner's logger; asked again on return to your own.
+    if (getTrainState().loggingFor) return;
     promptOpen.current = true;
     const close = () => {
       promptOpen.current = false;
@@ -1016,6 +1161,14 @@ const WorkoutEngine = memo(function WorkoutEngine({
   useLayoutEffect(() => {
     askAgain.current = checkInactive;
   }, [checkInactive]);
+  // Train together: back from logging for a partner, ask what was held back.
+  useEffect(
+    () =>
+      subscribeTrainState(() => {
+        if (!getTrainState().loggingFor) askAgain.current();
+      }),
+    [],
+  );
   useEffect(() => {
     if (!logger) return;
     checkInactive();
@@ -1040,7 +1193,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
         if (previous) {
           commitRest(NO_REST);
           addedSetKeys.current.clear();
-          showToast('Workout ended on another device');
+          showToast('Workout ended on another device', undefined, { variant: 'warning' });
         }
         return;
       }
@@ -1113,15 +1266,24 @@ const WorkoutEngine = memo(function WorkoutEngine({
       (saved.base!.draft === null || isActiveWorkoutDraft(saved.base!.draft))
         ? saved.base!
         : null;
+    // The shared copy is read and written for this session only, as the finished queue is: a
+    // reply after a sign-out or another sign-in never lands in this account's workout.
+    const session = sessionBound({ onEnded: () => checkSession(client, user.id) });
     const sync = new ActiveWorkoutSynchronizer(
       {
-        read: async () => snapshotOf(await apiGet<unknown>('/api/active-workout')),
+        read: async () =>
+          snapshotOf(await session.read(() => apiGet<unknown>('/api/active-workout'))),
         put: async (change) => {
           const autoSave = autoSaveRef.current(change.draft);
-          const result = await apiSend<unknown>('/api/active-workout', 'PUT', {
-            ...change,
-            ...(autoSave && { autoSave }),
-          });
+          const result = await session.send((token) =>
+            apiSend<unknown>(
+              '/api/active-workout',
+              'PUT',
+              { ...change, ...(autoSave && { autoSave }) },
+              undefined,
+              token,
+            ),
+          );
           return {
             ...snapshotOf(result),
             conflict: Boolean((result as { conflict?: boolean }).conflict),
@@ -1147,7 +1309,21 @@ const WorkoutEngine = memo(function WorkoutEngine({
     );
     syncRef.current = sync;
     void sync.sync();
-    // Without the web's live connection, the phone checks the shared copy every 15 s while open.
+    const presence = connectLivePresence({
+      readWorkout: () => readActiveWorkoutDraft(deviceStorage),
+      onOpen: () => {
+        void sync.sync();
+        refreshFriendPresence(client);
+      },
+      onActiveWorkout: () => void sync.sync(),
+      onFriendPresence: (event) => updateFriendPresence(client, event),
+      // The bell refreshes at once, as the web's does, instead of on its next check.
+      onNotifications: () => void client.invalidateQueries({ queryKey: socialKeys.notifications }),
+      // The session provider observes 401s in the query cache.
+      onSignedOut: () => checkSession(client, user.id),
+    });
+    presenceRef.current = presence;
+    // Keep pulling periodically in case the socket is down or silently drops an event.
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void sync.sync();
     }, 15_000);
@@ -1158,6 +1334,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
       if (online) void sync.sync();
     });
     return () => {
+      presence.stop();
+      presenceRef.current = null;
       sync.stop();
       syncRef.current = null;
       clearInterval(timer);
@@ -1165,7 +1343,10 @@ const WorkoutEngine = memo(function WorkoutEngine({
       app?.remove();
       net();
     };
-  }, [user.id]);
+  }, [client, user.id]);
+  useEffect(() => {
+    presenceRef.current?.report();
+  }, [logger, waiting]);
   const resolveSync = useCallback((useLocal: boolean) => {
     void syncRef.current?.resolve(useLocal);
   }, []);
@@ -1203,7 +1384,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
   const review = useCallback(
     (key: string) => {
       if (loggerRef.current) {
-        showToast('Finish your current workout to review this one.');
+        showToast('Finish your current workout to review this one.', undefined, {
+          variant: 'warning',
+        });
         return;
       }
       const item = readFinishedWorkouts(deviceStorage).find(
@@ -1213,12 +1396,18 @@ const WorkoutEngine = memo(function WorkoutEngine({
       const draft = reviewedFinishedWorkout(item, Date.now());
       const state = loggerFromDraft(draft, allExercises);
       if (!state) {
-        showToast('This workout can only be reviewed on the web for now.');
+        showToast('This workout can only be reviewed on the web for now.', undefined, {
+          variant: 'warning',
+        });
         return;
       }
       // Stored as the live workout before it leaves the queue, so it is never lost in between.
       if (!writeActiveWorkoutDraft(draft, deviceStorage)) {
-        showToast('Could not open the workout for review. Free some storage and try again.');
+        showToast(
+          'Could not open the workout for review. Free some storage and try again.',
+          undefined,
+          { variant: 'error' },
+        );
         return;
       }
       removeFinishedWorkout(key, deviceStorage);
@@ -1240,36 +1429,46 @@ const WorkoutEngine = memo(function WorkoutEngine({
     senderRef.current?.forget(key);
   }, []);
 
-  const keepMine = useCallback((key: string) => {
-    const item = readFinishedWorkouts(deviceStorage).find(
-      (entry) => finishedWorkoutKey(entry) === key,
-    );
-    const workoutId = item?.pendingSave.workoutId;
-    if (!item || !workoutId) return;
-    apiGet<TrackedWorkout>(`/api/workouts/${encodeURIComponent(workoutId)}`)
-      .then((latest) => {
-        if (!addFinishedWorkout(rebasedFinishedWorkout(item, latest.revision), deviceStorage))
-          throw new Error('Could not store the workout on the phone. Free some storage.');
-        senderRef.current?.forget(key);
-        senderRef.current?.wake();
-      })
-      .catch((reason) =>
-        showToast(
-          reason instanceof ApiError && reason.status === 404
-            ? 'This workout was deleted on another device.'
-            : reason instanceof Error
-              ? reason.message
-              : 'Could not check the latest version. Try again.',
-        ),
+  const keepMine = useCallback(
+    (key: string) => {
+      const item = readFinishedWorkouts(deviceStorage).find(
+        (entry) => finishedWorkoutKey(entry) === key,
       );
-  }, []);
+      const workoutId = item?.pendingSave.workoutId;
+      if (!item || !workoutId) return;
+      const account = toastAccountFor(user.id);
+      apiGet<TrackedWorkout>(`/api/workouts/${encodeURIComponent(workoutId)}`)
+        .then((latest) => {
+          // Signed out or switched account meanwhile: this phone no longer holds that save.
+          if (!isToastAccountCurrent(account)) return;
+          if (!addFinishedWorkout(rebasedFinishedWorkout(item, latest.revision), deviceStorage))
+            throw new Error('Could not store the workout on the phone. Free some storage.');
+          senderRef.current?.forget(key);
+          senderRef.current?.wake();
+        })
+        .catch((reason) =>
+          showToast(
+            reason instanceof ApiError && reason.status === 404
+              ? 'This workout was deleted on another device.'
+              : reason instanceof Error
+                ? reason.message
+                : 'Could not check the latest version. Try again.',
+            undefined,
+            { account, variant: 'error' },
+          ),
+        );
+    },
+    [user.id],
+  );
 
   const resume = useCallback(
     (workout: TrackedWorkout) => {
       const current = loggerRef.current;
       if (current) {
         if (current.resumingWorkoutId !== workout.id)
-          showToast('Finish your current workout to resume this one.');
+          showToast('Finish your current workout to resume this one.', undefined, {
+            variant: 'warning',
+          });
         router.push('/workout');
         return;
       }
@@ -1293,6 +1492,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
             resumedWorkoutId: logger.resumingWorkoutId,
             previousDurationMinutes: logger.previousDurationMinutes,
             startedAt: logger.startedAt,
+            workoutDate: logger.workoutDate,
+            category: logger.category,
+            workoutTypeId: logger.workoutTypeId,
             pause: logger.pause,
             loggedSets,
           }

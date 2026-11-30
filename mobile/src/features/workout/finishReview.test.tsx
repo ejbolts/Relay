@@ -14,6 +14,7 @@ import { showMenu } from '../../ui/prompts';
 import { StartSheet } from './StartSheet';
 import { pushDay, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
+import { EMPTY_TRAIN_STATE, setTrainState } from '../train/trainStore';
 import { WorkoutSheet } from './WorkoutSheet';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
@@ -33,6 +34,13 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => ({
   __esModule: true,
   default: ({ children }: { children: ReactNode }) => children,
 }));
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual<typeof import('react-native-gesture-handler')>(
+    'react-native-gesture-handler',
+  ),
+  usePanGesture: (config: unknown) => config,
+  GestureDetector: ({ children }: { children: ReactNode }) => children,
+}));
 jest.mock('./restAlerts', () => ({
   askForRestAlerts: jest.fn(async () => undefined),
   syncRestAlert: jest.fn(async () => undefined),
@@ -45,6 +53,7 @@ jest.mock('../../ui/prompts', () => ({
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
+  serverOrigin: () => 'https://relay.test',
   apiOrigin: 'https://relay.test',
   currentUser: jest.fn(),
   apiSend: jest.fn(),
@@ -199,6 +208,23 @@ test('a workout left running asks to be saved at its last activity, resumed or d
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0].duration_minutes).toBe(Math.round((lastActivity - nine) / 60_000));
+});
+
+test('train together: the prompt waits while you log for a partner, and asks once you return', async () => {
+  await openLogger();
+  await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
+  now = nine + 4 * 60 * 60_000;
+  await act(async () => setTrainState({ loggingFor: 'partner' }));
+  // Your own logger stays mounted (hidden) under the partner's: a change in it makes the engine
+  // check, as its timer would. Held back while you log for the partner.
+  await fireEvent.changeText(
+    screen.getByLabelText(/^Repetitions for set 2/, { includeHiddenElements: true }),
+    '7',
+  );
+  expect(alerts.filter((alert) => alert.title === 'Unfinished workout')).toHaveLength(0);
+  await act(async () => setTrainState({ loggingFor: null }));
+  expect(alerts.filter((alert) => alert.title === 'Unfinished workout')).toHaveLength(1);
+  setTrainState(EMPTY_TRAIN_STATE);
 });
 
 test('discarding from the prompt asks first; keeping the workout asks again', async () => {

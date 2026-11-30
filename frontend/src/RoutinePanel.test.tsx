@@ -407,7 +407,11 @@ it('charts planned weekly sets per muscle and updates them as sets change', asyn
   expect(document.querySelector('.routine-day-toggle small')?.textContent).toBe('No exercises');
 });
 
-it('marks the days that train a selected muscle', async () => {
+it("opens a muscle's goal and exercises, and highlights them in the split", async () => {
+  // Without motion the sheet closes at once and the reveal doesn't wait for the day to open.
+  document.documentElement.setAttribute('data-reduce-motion', '');
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
   const routine = structuredClone(original);
   routine.days[1] = {
     workout_type_id: 'lower',
@@ -427,22 +431,65 @@ it('marks the days that train a selected muscle', async () => {
     ],
   };
   vi.mocked(api.routines.list).mockResolvedValue([routine]);
-  await mount(true);
-  await click('Edit split');
-  const quads = [...document.querySelectorAll<HTMLButtonElement>('.split-volume-row')].find((row) =>
-    row.textContent?.startsWith('Quads:'),
-  )!;
-  expect(quads.querySelector('.sr-only')?.textContent).toBe(
-    'Quads: 7 of 10 sets a week, nearly there',
-  );
-  await act(async () => quads.click());
-  expect(quads.getAttribute('aria-pressed')).toBe('true');
-  const days = [...document.querySelectorAll('.routine-day')];
-  expect(days[0].className).toContain('is-dim');
-  expect(days[1].className).not.toContain('is-dim');
-  expect(days[1].querySelector('.routine-day-hit')?.textContent).toBe('+2 sets');
-  await act(async () => quads.click());
-  expect(document.querySelector('.routine-day.is-dim')).toBeNull();
+  try {
+    await mount(true);
+    await click('Edit split');
+    const quads = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('.split-volume-row')].find((item) =>
+        item.textContent?.startsWith('Quads:'),
+      )!;
+    expect(quads().querySelector('.sr-only')?.textContent).toBe(
+      'Quads: 7 of 10 sets a week, nearly there',
+    );
+    await act(async () => quads().click());
+    const sheet = () => document.querySelector<HTMLDialogElement>('dialog.split-muscle-sheet');
+    expect(sheet()?.querySelector('h2')?.textContent).toBe('Quads');
+    expect(sheet()!.querySelector('.split-muscle-total')?.textContent).toBe(
+      '7/ 10 sets a week3 short',
+    );
+    const items = () => [...sheet()!.querySelectorAll('.split-muscle-list li')];
+    expect(items()).toHaveLength(1);
+    expect(items()[0].querySelector('strong')?.textContent).toBe('Squat');
+    expect(items()[0].querySelector('small')?.textContent).toBe('Day 2 · Lower body');
+    expect(items()[0].querySelector('.split-muscle-share')?.textContent).toBe('+7, 7 sets a week');
+
+    // Its stepper changes the split, and the sheet and chart follow.
+    await act(async () =>
+      sheet()!
+        .querySelector<HTMLButtonElement>('[aria-label="One more set of Squat on day 2"]')!
+        .click(),
+    );
+    expect(items()[0].querySelector('output')?.textContent).toBe('3');
+    expect(sheet()!.querySelector('.split-muscle-gap')?.textContent).toBe('On target');
+    expect(quads().querySelector('.sr-only')?.textContent).toBe(
+      'Quads: 10.5 of 10 sets a week, on target',
+    );
+
+    // Show in split opens the day with the exercise highlighted and the other day faded.
+    await click('Show in split');
+    expect(sheet()).toBeNull();
+    expect(quads().getAttribute('aria-current')).toBe('true');
+    const days = [...document.querySelectorAll('.routine-day')];
+    expect(days[1].className).toContain('is-open');
+    expect(days[0].className).toContain('is-dim');
+    expect(days[1].querySelector('.routine-day-hit')?.textContent).toBe('+3 sets');
+    const squat = days[1].querySelector('.routine-exercise-row.is-contributor');
+    expect(squat?.querySelector('.routine-exercise-lead')?.textContent).toBe('Quads');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(scrolled.mock.contexts[0]).toBe(squat);
+
+    // Tapping the row again reopens it; closing it clears the highlight.
+    await act(async () => quads().click());
+    await click('Close Quads');
+    expect(sheet()).toBeNull();
+    expect(document.querySelector('.routine-day.is-dim')).toBeNull();
+    expect(document.querySelector('.routine-exercise-row.is-contributor')).toBeNull();
+    expect(quads().hasAttribute('aria-current')).toBe(false);
+  } finally {
+    document.documentElement.removeAttribute('data-reduce-motion');
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
 });
 
 it("explains each exercise's set credits and charts partial-set changes made there", async () => {
@@ -531,4 +578,30 @@ it('shows each planned set as a block, with muscles on request', async () => {
   expect(host.querySelector('.routine-exercise-label small')).toBeNull();
   await click('Muscles');
   expect(host.querySelector('.routine-exercise-label small')?.textContent).toBe('Chest');
+});
+
+it('mixes workout types on a day and saves them with it', async () => {
+  await mount(true);
+  await click('Edit split');
+  await click('Add a workout type to day 1');
+  const extra = () =>
+    document.querySelector<HTMLSelectElement>('[aria-label="Day 1 workout type 2"]');
+  // The new type is the first one the day doesn't have; the main type isn't offered again.
+  expect(extra()?.value).toBe('lower');
+  expect([...extra()!.options].map((option) => option.value)).not.toContain('upper');
+  await input('[aria-label="Day 1 workout type 2"]', 'cardio');
+  expect(document.querySelector('.routine-day-toggle strong')?.textContent).toBe(
+    'Day 1 · Upper body + Cardio',
+  );
+  await save();
+  expect(vi.mocked(api.routines.save).mock.calls[0][0].days[0].extra_workout_type_ids).toEqual([
+    'cardio',
+  ]);
+  // Saving closes the editor; the saved split reopens with its mixed day.
+  await click('Edit split');
+  expect(extra()?.value).toBe('cardio');
+  await click('Remove Cardio from day 1');
+  expect(extra()).toBeNull();
+  await save();
+  expect(vi.mocked(api.routines.save).mock.calls[1][0].days[0].extra_workout_type_ids).toEqual([]);
 });

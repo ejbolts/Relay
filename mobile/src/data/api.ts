@@ -1,12 +1,15 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import type { User } from '../../../frontend/src/types';
 import {
   finishSignOut,
-  forgetSessionToken,
-  pendingSignOut,
+  forgetSessionTokenIf,
+  pendingSignOuts,
   saveSessionToken,
   sessionToken,
   startSignOut,
 } from './session';
+import { reportRequestOutcome } from './requestOutcome';
 
 export const apiOrigin = process.env.EXPO_PUBLIC_RELAY_API_ORIGIN?.trim();
 
@@ -19,12 +22,28 @@ export class ApiError extends Error {
     message: string,
     /** The server's error code, such as `invalid_password` or `sharing_required`, when it sent one. */
     readonly code?: string,
+    /**
+     * A 401 for a session that is no longer this phone's: another account signed in while the
+     * request was on its way. It says nothing about the session saved now. A refusal when nothing
+     * is saved is not stale: that session has ended.
+     */
+    readonly staleSession = false,
+    /** Train together's `train_not_friends`: the member to add as a friend first. */
+    readonly member?: { user_id: string; name: string },
   ) {
     super(message);
   }
 }
 
-function serverOrigin() {
+/** The `member` an error body names (train together's `train_not_friends`), when well formed. */
+function errorMember(value: unknown): { user_id: string; name: string } | undefined {
+  const member = value as { user_id?: unknown; name?: unknown } | null | undefined;
+  return member && typeof member.user_id === 'string' && typeof member.name === 'string'
+    ? { user_id: member.user_id, name: member.name }
+    : undefined;
+}
+
+export function serverOrigin() {
   const origin = new URL(apiOrigin!);
   const loopback = __DEV__ && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
   if (
@@ -40,9 +59,23 @@ function serverOrigin() {
   return origin.origin;
 }
 
+export function clientVersionHeaders(): Record<string, string> {
+  const config = Constants.expoConfig;
+  const version = config?.version;
+  const compatibility: unknown = config?.extra?.relayCompatibilityVersion;
+  return {
+    // Set by app.config.js from the Relay release at bundle time.
+    ...(typeof compatibility === 'string' && { 'X-Relay-Version': compatibility }),
+    ...((Platform.OS === 'ios' || Platform.OS === 'android') &&
+      version && { 'X-Relay-Client': `${Platform.OS}/${version}` }),
+  };
+}
+
 /**
  * Sends the saved session as a bearer header. Cookies are never sent or kept, so the session is
  * exactly the token in secure storage. `token` overrides it: null for none, or a given token.
+ * The saved session is the one at the moment of the call: when it changes before the request
+ * goes out, the request is never sent and rejects with `SessionChanged`.
  */
 export async function request<T>(
   path: string,
@@ -64,6 +97,7 @@ export async function request<T>(
       ...init,
       headers: {
         ...(init.headers as Record<string, string> | undefined),
+        ...clientVersionHeaders(),
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       },
       credentials: 'omit',
@@ -71,19 +105,29 @@ export async function request<T>(
     });
   } catch (error) {
     if (caller?.aborted) throw error;
+    reportRequestOutcome({ kind: 'unreachable' });
     throw new Error(UNREACHABLE);
   } finally {
     clearTimeout(timer);
     caller?.removeEventListener('abort', cancel);
   }
+  reportRequestOutcome({ kind: 'answered', status: response.status });
   if (!response.ok) {
     // The session ended on the server (signed out elsewhere, password changed or expired).
-    if (response.status === 401 && token === undefined && bearer) await forgetSessionToken();
+    // Only while it is still the saved one: a late refusal of a previous account's token mustn't
+    // delete the account that signed in since.
+    const stale =
+      response.status === 401 &&
+      token === undefined &&
+      !!bearer &&
+      (await forgetSessionTokenIf(origin, bearer)) === 'other';
     const body = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
       body?.error?.message ?? 'Relay could not complete this request.',
       typeof body?.error?.code === 'string' ? body.error.code : undefined,
+      stale,
+      errorMember(body?.error?.member),
     );
   }
   return response.status === 204 ? (undefined as T) : response.json();
@@ -91,29 +135,53 @@ export async function request<T>(
 
 async function sendPendingSignOut(origin: string) {
   try {
-    const token = await pendingSignOut(origin);
-    if (!token) return;
-    try {
-      await request<void>('/api/auth/logout-session', { method: 'POST' }, token);
-    } catch (error) {
-      // A server error or no connection leaves it for next time; a 401 means it already ended.
-      if (!(error instanceof ApiError) || error.status >= 500) return;
+    // Each signed-out session is ended in turn; that also removes its phone alerts.
+    for (const { id, token } of await pendingSignOuts(origin)) {
+      try {
+        await request<void>('/api/auth/logout-session', { method: 'POST' }, token);
+      } catch (error) {
+        // Kept unless the server ended it or says it had already ended (401); no connection, a
+        // server error or any other refusal is tried again on the next reconnect or return.
+        if (!(error instanceof ApiError && error.status === 401)) return;
+      }
+      await finishSignOut(id);
     }
-    await finishSignOut();
   } catch {
-    // Secure storage was unavailable; the next launch tries again.
+    // Secure storage was unavailable; the next attempt tries again.
   }
 }
 
 let ending: Promise<void> | undefined;
+let again = false;
 
 /**
- * Ends a sign-out the server has not confirmed yet. Never throws: it retries next launch. The
- * screen checks the session on opening and on becoming active, so one attempt runs at a time.
+ * Ends sign-outs the server has not confirmed yet. Never throws. One attempt runs at a time; a
+ * reconnect, return or new sign-out during it runs one more pass after it, so none is lost.
  */
 function endPendingSignOut(origin: string) {
-  ending ??= sendPendingSignOut(origin).finally(() => (ending = undefined));
+  if (ending) {
+    again = true;
+    return ending;
+  }
+  ending = (async () => {
+    do {
+      again = false;
+      await sendPendingSignOut(origin);
+    } while (again);
+  })().finally(() => (ending = undefined));
   return ending;
+}
+
+/**
+ * Retries sign-outs the server hasn't confirmed, such as when the connection or the app comes
+ * back, even while signed out: until then the server can still alert this phone for them.
+ */
+export function retryPendingSignOut(): Promise<void> {
+  try {
+    return endPendingSignOut(serverOrigin());
+  } catch {
+    return Promise.resolve();
+  }
 }
 
 export async function currentUser(signal: AbortSignal) {
@@ -139,10 +207,27 @@ export async function signIn(username: string, password: string) {
   return user;
 }
 
-/** Signs out on this phone at once, even offline; the server session ends now or next launch. */
+/**
+ * Signs out on this phone at once, even offline: the server session ends now or once the app can
+ * reach it. Only if the sign-out can't be saved on the phone must the server end it first.
+ */
 export async function signOut() {
   const origin = serverOrigin();
-  if (await startSignOut(origin)) await endPendingSignOut(origin);
+  const { token, journaled } = await startSignOut(origin);
+  if (!token) return;
+  if (journaled) {
+    await endPendingSignOut(origin);
+    return;
+  }
+  // The sign-out couldn't be saved, so the server must end the session now; until it does, this
+  // phone stays signed in rather than lose the only way to end it.
+  try {
+    await request<void>('/api/auth/logout-session', { method: 'POST' }, token);
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401))
+      throw new Error("Couldn't sign out. Check your connection, then try again.");
+  }
+  await forgetSessionTokenIf(origin, token);
 }
 
 /** A signed-in GET, for queries. */
@@ -154,11 +239,16 @@ export const apiSend = <T>(
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body?: unknown,
   signal?: AbortSignal,
+  token?: string | null,
 ) =>
-  request<T>(path, {
-    method,
-    signal,
-    ...(body === undefined
-      ? {}
-      : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
+  request<T>(
+    path,
+    {
+      method,
+      signal,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    },
+    token,
+  );

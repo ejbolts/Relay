@@ -1,4 +1,5 @@
 import type { BodySizeLog } from './bodySizes';
+import type { TrainedWith } from './trainTogether';
 export type SessionStatus =
   | 'draft'
   | 'uploading'
@@ -134,6 +135,8 @@ export interface Exercise {
   partial_sets_enabled?: boolean;
   partial_sets_default?: boolean;
   partial_set_weeks?: { week_start: string; enabled: boolean }[];
+  /** The logger offers partial and assisted reps on this exercise's sets (see extraReps.ts). */
+  extra_reps_enabled?: boolean;
 }
 
 export interface MuscleSetCreditInput {
@@ -182,7 +185,10 @@ export interface TrackedSet {
   machine_photo_id?: string | null;
   id: string;
   order_index: number;
+  /** Full reps. Partial and assisted reps are counted beside them, never in them. */
   reps: number | null;
+  partial_reps?: number | null;
+  assisted_reps?: number | null;
   weight_kg: number | null;
   rpe: number | null;
   rest_seconds: number | null;
@@ -242,6 +248,10 @@ export interface TrackedWorkout {
   movements: TrackedMovement[];
   /** Absent from data saved before workouts could carry photos. */
   photos?: WorkoutPhoto[];
+  /** Train together: who it was trained with, as the viewer may see them. Absent from older servers. */
+  trained_with?: TrainedWith[];
+  /** Everyone it was trained with, including people the viewer cannot see. */
+  trained_with_count?: number;
 }
 
 export interface WorkoutCacheRevision {
@@ -255,6 +265,8 @@ export interface WorkoutSnapshot extends WorkoutCacheRevision {
 export interface WorkoutSetInput {
   machine_photo_id?: string | null;
   reps: number | null;
+  partial_reps?: number | null;
+  assisted_reps?: number | null;
   weight_kg: number | null;
   rpe: number | null;
   rest_seconds: number | null;
@@ -374,9 +386,20 @@ export interface WorkoutRecommendation {
   routine_day?: RoutineDay | null;
   /** On a split's rest day: the next training day, which starting a workout then trains. */
   next_training_day?: WorkoutRecommendation | null;
+  /** A mixed split day's other workout types; the workout starts as `workout_type`. */
+  extra_workout_types?: WorkoutType[];
 }
 
 export type SplitProgression = 'calendar' | 'workouts';
+
+/**
+ * A day of a split: its workout type, or null for rest. A mixed day plans more types, such as
+ * Upper body + Cardio; servers before mixed days omit `extra_workout_type_ids`.
+ */
+export interface SplitStep {
+  workout_type_id: string | null;
+  extra_workout_type_ids?: string[];
+}
 
 export interface TrainingSplit {
   name: string;
@@ -384,14 +407,14 @@ export interface TrainingSplit {
   start_date: string;
   /** Splits follow logged workouts unless set to calendar, which pins each day to a date. */
   progression?: SplitProgression;
-  steps: { workout_type_id: string | null }[];
+  steps: SplitStep[];
   routine_id?: string | null;
   /** Where a workout-following split stands, from the server's replay of logged workouts. */
   next_step?: number | null;
   rest_saved?: boolean;
   next_date?: string | null;
   /** Past days whose planned workout was not done, from the server's replay (last year only). */
-  missed_days?: { workout_date: string; workout_type_id: string }[];
+  missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
   /** The latest skip: from this date the split stands at this step. */
   shift?: SplitShift | null;
 }
@@ -420,6 +443,10 @@ export interface RepRange {
 export interface RoutineDay {
   workout_type_id: string | null;
   workout_type: WorkoutType | null;
+  /** A mixed day's other workout types, in order; absent from servers before mixed days. */
+  extra_workout_type_ids?: string[];
+  /** Those types resolved by the server, for a friend's split whose types you don't have. */
+  extra_workout_types?: WorkoutType[];
   movements: {
     exercise_id: string;
     exercise: Exercise;
@@ -1078,6 +1105,8 @@ export interface ClientVersionUsage {
   users: number;
   sessions: number;
   last_seen_at: string;
+  /** Native builds within this compatibility release. Older servers omit the breakdown. */
+  native_clients?: { client: string; sessions: number }[];
 }
 
 export interface AuthConfig {
@@ -1276,7 +1305,11 @@ export interface LiftRanking {
   best: LiftBest;
 }
 
-export type WorkoutReactionKind = 'like' | 'love' | 'strong' | 'fire' | 'clap' | 'trophy' | 'run';
+/**
+ * A saved reaction: one of the original names ('like', 'love', 'strong', 'fire', 'clap',
+ * 'trophy', 'run') or any single emoji. See `reactionEmoji` in friendFeedData.
+ */
+export type WorkoutReactionKind = string;
 
 export interface WorkoutReactions {
   counts: Array<{ reaction: WorkoutReactionKind; count: number }>;

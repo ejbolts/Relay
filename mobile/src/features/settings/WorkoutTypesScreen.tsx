@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { WorkoutType } from '../../../../frontend/src/types';
@@ -22,8 +23,8 @@ type Colouring = { kind: 'existing'; type: WorkoutType } | { kind: 'new'; name: 
  * web: add, recolour and remove (removed types can be restored); custom types can be renamed.
  */
 export function WorkoutTypesScreen() {
+  const router = useRouter();
   const types = useWorkoutTypes();
-  const { colors } = useTheme();
   const actions = useWorkoutTypeActions();
   const [error, setError] = useState<string | null>(null);
   const [colouring, setColouring] = useState<Colouring | null>(null);
@@ -83,7 +84,11 @@ export function WorkoutTypesScreen() {
     setError(null);
     actions.remove.mutate(type, {
       onSuccess: () =>
-        showToast(`${type.name} removed`, { label: 'Undo', run: () => restore(type) }),
+        showToast(
+          `${type.name} removed`,
+          { label: 'Undo', run: () => restore(type) },
+          { duration: 'important' },
+        ),
       onError: fail,
     });
   }
@@ -105,6 +110,11 @@ export function WorkoutTypesScreen() {
   function typeMenu(type: WorkoutType) {
     setError(null);
     showMenu(type.name, [
+      {
+        label: 'Edit exercises',
+        onPress: () =>
+          router.push({ pathname: '/settings/type-exercises', params: { id: type.id } }),
+      },
       { label: 'Change colour', onPress: () => setColouring({ kind: 'existing', type }) },
       ...(type.is_custom ? [{ label: 'Rename', onPress: () => rename(type) }] : []),
       { label: 'Remove', destructive: true, onPress: () => remove(type) },
@@ -121,7 +131,6 @@ export function WorkoutTypesScreen() {
           <Row
             label="Add workout type"
             icon="plus"
-            iconTint={colors.accent}
             chevron={false}
             disabled={busy}
             onPress={addType}

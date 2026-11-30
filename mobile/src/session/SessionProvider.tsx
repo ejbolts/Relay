@@ -14,10 +14,13 @@ import type { User } from '../../../frontend/src/types';
 import {
   ApiError,
   currentUser,
+  retryPendingSignOut,
   signIn as requestSignIn,
   signOut as requestSignOut,
 } from '../data/api';
-import { forgetCachedUser, offlineUser, rememberUser } from './cachedUser';
+import { forgetSessionToken } from '../data/session';
+import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
+import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
 
 type Status =
   | { kind: 'loading' }
@@ -30,6 +33,7 @@ interface Session {
   status: Status;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  accountDeleted: () => Promise<void>;
   retry: () => void;
   /** The server's newer copy of the signed-in account, such as after a profile edit. */
   updateUser: (user: User) => void;
@@ -55,7 +59,10 @@ export function useUser(): User {
   return status.user;
 }
 
-const signedOutError = (error: unknown) => error instanceof ApiError && error.status === 401;
+// A refusal of a session that has already ended here (an old account's late request) leaves the
+// session signed in now alone.
+const signedOutError = (error: unknown) =>
+  error instanceof ApiError && error.status === 401 && !error.staleSession;
 // A request that never reached the server fails with a plain error; an answer is an ApiError.
 const unreachable = (error: unknown) => !(error instanceof ApiError);
 
@@ -64,11 +71,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const signedIn = useRef(false);
+  const generation = useRef(0);
   useEffect(() => {
     signedIn.current = status.kind === 'signed-in';
   }, [status]);
 
   const endSession = useCallback(() => {
+    generation.current += 1;
+    nextSessionEpoch();
+    signedIn.current = false;
     forgetCachedUser();
     setStatus({ kind: 'signed-out' });
     client.clear();
@@ -109,8 +120,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const recheck = useCallback(async () => {
     if (!signedIn.current || checking.current) return;
     checking.current = true;
+    const startedIn = generation.current;
     try {
       const user = await currentUser(new AbortController().signal);
+      if (generation.current !== startedIn) return;
       rememberUser(user);
       setStatus((current) =>
         current.kind === 'signed-in' &&
@@ -120,7 +133,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           : { kind: 'signed-in', user },
       );
     } catch (error) {
-      if (signedOutError(error) && signedIn.current) endSession();
+      if (signedOutError(error) && generation.current === startedIn && signedIn.current)
+        endSession();
     } finally {
       checking.current = false;
     }
@@ -128,11 +142,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // The app feeds onlineManager from NetInfo (src/data/queryClient.ts).
+    // Sign-outs the server hasn't confirmed are retried even while signed out, so an earlier
+    // account's alerts stop reaching this phone without waiting for the next launch.
     const net = onlineManager.subscribe((online) => {
-      if (online) void recheck();
+      if (!online) return;
+      void retryPendingSignOut();
+      void recheck();
     });
     const app = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void recheck();
+      if (state !== 'active') return;
+      void retryPendingSignOut();
+      void recheck();
     });
     return () => {
       net();
@@ -153,7 +173,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (username: string, password: string) => {
-      const user = await requestSignIn(username, password);
+      const user = publicUser(await requestSignIn(username, password));
+      generation.current += 1;
+      nextSessionEpoch();
       client.clear();
       rememberUser(user);
       setStatus({ kind: 'signed-in', user });
@@ -161,11 +183,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [client],
   );
   const signOut = useCallback(async () => {
+    await runBeforeSignOut();
     await requestSignOut();
-    forgetCachedUser();
-    client.clear();
-    setStatus({ kind: 'signed-out' });
-  }, [client]);
+    endSession();
+  }, [endSession]);
+  const accountDeleted = useCallback(async () => {
+    endSession();
+    await forgetSessionToken().catch(() => undefined);
+  }, [endSession]);
   const retry = useCallback(() => {
     setStatus({ kind: 'loading' });
     setAttempt((value) => value + 1);
@@ -177,8 +202,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, signIn, signOut, retry, updateUser }),
-    [status, signIn, signOut, retry, updateUser],
+    () => ({ status, signIn, signOut, retry, updateUser, accountDeleted }),
+    [status, signIn, signOut, retry, updateUser, accountDeleted],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

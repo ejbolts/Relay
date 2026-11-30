@@ -3,20 +3,28 @@ import type {
   FriendConnections,
   FriendFeed,
   FriendStatus,
+  LiftComparisons,
+  NotificationReadReference,
   SharedProfile,
   SharedProfileSummary,
+  Routine,
+  SharedWorkoutFilterOptions,
+  SharedWorkoutFilters,
   SharedWorkoutKind,
   SharedWorkoutPage,
   SharingChoices,
+  SharingNotifications,
   SharingSettings,
   SuggestedProfilePage,
   Timeline,
   WorkoutComment,
+  WorkoutPhoto,
   WorkoutReactionKind,
   WorkoutReactionPage,
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError, apiGet, apiSend } from '../../data/api';
+import { uploadFile } from '../../data/uploadFile';
 
 // The sharing endpoints the web's `api.sharing` uses, for Social and profiles.
 
@@ -41,11 +49,13 @@ export const socialApi = {
     apiGet<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`, signal),
   profile: (userId: string, signal?: AbortSignal) =>
     apiGet<SharedProfile>(`/api/sharing/profiles/${id(userId)}`, signal),
+  lifts: (userId: string, signal?: AbortSignal) =>
+    apiGet<LiftComparisons>(`/api/sharing/profiles/${id(userId)}/lifts`, signal),
   workouts: (
     userId: string,
     offset: number,
     limit: number,
-    filters: { kind?: SharedWorkoutKind; start_date?: string; end_date?: string } = {},
+    filters: Partial<SharedWorkoutFilters> & { kind?: SharedWorkoutKind } = {},
     signal?: AbortSignal,
   ) =>
     apiGet<SharedWorkoutPage>(
@@ -56,6 +66,15 @@ export const socialApi = {
       })}`,
       signal,
     ),
+  /** The exercises, machines and workout types a profile's history can be filtered by. */
+  workoutFilters: (userId: string, signal?: AbortSignal) =>
+    apiGet<SharedWorkoutFilterOptions>(
+      `/api/sharing/profiles/${id(userId)}/workout-filters`,
+      signal,
+    ),
+  /** The splits a member shows on their profile. */
+  splits: (userId: string, signal?: AbortSignal) =>
+    apiGet<Routine[]>(`/api/routines/profile/${id(userId)}`, signal),
   /** Sends a friend request, or accepts theirs when they already asked you. */
   addFriend: (userId: string) =>
     apiSend<{ status: FriendStatus }>(`/api/sharing/friends/${id(userId)}`, 'POST'),
@@ -94,7 +113,23 @@ export const socialApi = {
       reaction ? 'PUT' : 'DELETE',
       reaction ? { reaction } : undefined,
     ),
+  notifications: (signal?: AbortSignal) =>
+    apiGet<SharingNotifications>('/api/sharing/notifications', signal),
+  markNotificationsRead: (items: NotificationReadReference[]) =>
+    apiSend<void>('/api/sharing/notifications/read', 'POST', { items }),
+  /** Adds a photo picked on the phone to your own saved workout. */
+  addWorkoutPhoto: (workoutId: string, file: { uri: string; name: string; type: string }) =>
+    uploadFile<WorkoutPhoto>(`/api/workouts/${id(workoutId)}/photos`, 'POST', file, {
+      failure: 'Relay could not add this photo.',
+    }),
+  removeWorkoutPhoto: (photoId: string) =>
+    apiSend<void>(`/api/workout-photos/${id(photoId)}`, 'DELETE'),
 };
+
+/** A request that never reached the server fails with a plain error; an answer is an ApiError. */
+export function connectionFailed(error: unknown) {
+  return !(error instanceof ApiError);
+}
 
 /** The server refuses Social to a private profile until it is shared. */
 export function sharingRequired(error: unknown) {
@@ -103,4 +138,17 @@ export function sharingRequired(error: unknown) {
 
 export function notFound(error: unknown) {
   return error instanceof ApiError && error.status === 404;
+}
+
+/**
+ * The server refused a member's data: they share with friends only, their profile is no longer
+ * shared, or your own profile is private.
+ */
+export function accessRevoked(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    ((error.status === 403 && error.code === 'friend_required') ||
+      (error.status === 404 && error.code === 'profile_not_found') ||
+      error.code === 'sharing_required')
+  );
 }

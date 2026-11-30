@@ -31,6 +31,7 @@ import type { BodyGoalKind, BodyHistoryPeriod } from './bodyMeasurementHistory';
 import { BodyHistoryGoalDivider, BodyHistoryWeightChange } from './BodyHistoryWeightChange';
 import { useGoalRemoval } from './useGoalRemoval';
 import { Toast } from './Toast';
+import { bodyHistoryPeriodLabel } from './bodyTrend';
 import { DEFAULT_BODY_TREND_PREFERENCE, type BodyTrendPreference } from './bodyTrendPreference';
 import { PopupDialog } from './PopupDialog';
 import { useSlidingIndicator } from './motionHooks';
@@ -44,6 +45,7 @@ import { localDate } from './utils';
 import { dateRangeForDates, TIME_RANGE_OPTIONS } from './dateRanges';
 import { HISTORY_PAGE_SIZE, RANGE_LABELS, prettyDate } from './appShared';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
+import { crossesNewYear } from './chartYears';
 import { WeighInDialog } from './WeighInDialog';
 import './bodyScreen.css';
 
@@ -550,8 +552,8 @@ export function BodyCompositionScreen({
         {(
           [
             ['daily', 'Daily'],
-            ['week', `${trendStatistic === 'average' ? 'Avg' : 'Median'} Week`],
-            ['month', `${trendStatistic === 'average' ? 'Avg' : 'Median'} Monthly`],
+            ['week', bodyHistoryPeriodLabel('week', trendStatistic)],
+            ['month', bodyHistoryPeriodLabel('month', trendStatistic)],
           ] as const
         ).map(([view, label]) => (
           <button
@@ -850,6 +852,15 @@ function BodyTrendChart({
     ],
   );
   const showFat = series === 'fat' && hasBodyFat;
+  // Year lines are offered once the chart reaches across a 1 January.
+  const trendCrossesNewYear = crossesNewYear(
+    showFat
+      ? fatPoints.map((point) => point.date)
+      : [
+          ...dailyPoints.map((point) => point.date),
+          ...(goalPath ? [goalPath.startDate, goalPath.endDate] : []),
+        ],
+  );
   const bodyRangeIndicatorRef = useSlidingIndicator<HTMLDivElement>(displayRange);
   const bodySeriesIndicatorRef = useSlidingIndicator<HTMLDivElement>(showFat);
 
@@ -904,8 +915,12 @@ function BodyTrendChart({
           </div>
         )}
       </div>
-      <LandscapeChartFrame title={showFat ? 'Body fat trend' : 'Bodyweight trend'} controls={null}>
-        {(expanded) =>
+      <LandscapeChartFrame
+        title={showFat ? 'Body fat trend' : 'Bodyweight trend'}
+        controls={null}
+        yearLines={trendCrossesNewYear}
+      >
+        {(expanded, _close, showYearLines) =>
           showFat ? (
             <TrendChart
               points={fatPoints}
@@ -915,6 +930,7 @@ function BodyTrendChart({
               height={200}
               fillHeight={expanded}
               pinchZoom={pinchZoom}
+              yearLines={showYearLines}
             />
           ) : (
             <TrendChart
@@ -928,6 +944,7 @@ function BodyTrendChart({
               height={200}
               fillHeight={expanded}
               pinchZoom={pinchZoom}
+              yearLines={showYearLines}
             />
           )
         }

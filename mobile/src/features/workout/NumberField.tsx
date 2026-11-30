@@ -1,12 +1,21 @@
-import { forwardRef, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, TextInput, type KeyboardTypeOptions } from 'react-native';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
+import { Keyboard, Platform, StyleSheet, TextInput, type KeyboardTypeOptions } from 'react-native';
 import { decimalNumberOrNull } from '../../../../frontend/src/utils';
 import { useTheme } from '../../ui/theme';
 
 /**
  * A number entry for a set: it keeps exactly what is typed (such as "82." on the way to "82.5")
  * and reports the parsed value on every keystroke, so the stored workout always has it. A value
- * changed from outside (a suggestion moving on) replaces the text.
+ * changed from outside (a suggestion moving on) replaces the text. An empty field shows a dash,
+ * as the web's empty set input shows nothing: never last time's value, which could be read as
+ * still being there.
  */
 export const NumberField = forwardRef<
   ComponentRef<typeof TextInput>,
@@ -36,9 +45,24 @@ export const NumberField = forwardRef<
   },
   ref,
 ) {
-  const { colors, type, radius } = useTheme();
+  const { colors, type, radius, scheme } = useTheme();
+  const [focused, setFocused] = useState(false);
   const [text, setText] = useState(() => format(value));
   const latest = useRef(value);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useImperativeHandle(ref, () => input.current!, []);
+  // Android's Back hides the keyboard but leaves the field focused, with its outline and caret
+  // on a logged set's row: hiding the keyboard ends the edit, as it does on iOS. A hide that
+  // arrives just as this field takes focus belongs to the hand-off from the field before it
+  // (Done moving on, or a tap from one keyboard type to another), so it is left alone.
+  const focusedAt = useRef(0);
+  useEffect(() => {
+    if (!focused || Platform.OS !== 'android') return;
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      if (Date.now() - focusedAt.current >= FOCUS_HAND_OFF_MS) input.current?.blur();
+    });
+    return () => hidden.remove();
+  }, [focused]);
   useEffect(() => {
     if (value === latest.current) return;
     latest.current = value;
@@ -46,7 +70,7 @@ export const NumberField = forwardRef<
   }, [value, format]);
   return (
     <TextInput
-      ref={ref}
+      ref={input}
       value={text}
       onChangeText={(next) => {
         setText(next);
@@ -59,7 +83,15 @@ export const NumberField = forwardRef<
       returnKeyType="done"
       selectTextOnFocus
       placeholder="–"
-      placeholderTextColor={colors.muted}
+      placeholderTextColor={`${colors.muted}8C`}
+      selectionColor={colors.accent}
+      cursorColor={colors.accent}
+      keyboardAppearance={scheme}
+      onFocus={() => {
+        focusedAt.current = Date.now();
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
       accessibilityLabel={suggested ? `${label}, suggested value` : label}
       style={[
         type.body,
@@ -67,21 +99,29 @@ export const NumberField = forwardRef<
         styles.field,
         {
           borderRadius: radius.sm,
-          backgroundColor: done ? 'transparent' : colors.surface2,
+          // The web's set input: a raised field with a strong outline, accent while typing; a
+          // logged set reads as plain numbers on its green row.
+          backgroundColor: done && !focused ? 'transparent' : colors.surface2,
+          borderColor: focused ? colors.accent : done ? 'transparent' : colors.lineStrong,
           color: suggested && !done ? colors.muted : colors.text,
-          fontWeight: done ? '600' : '500',
+          fontWeight: '600',
         },
       ]}
     />
   );
 });
 
+/** How soon after a field takes focus a keyboard hide still belongs to the field before it. */
+export const FOCUS_HAND_OFF_MS = 400;
+
 const styles = StyleSheet.create({
   field: {
     flex: 1,
     minWidth: 52,
-    height: 40,
+    height: 38,
+    borderWidth: 1,
     paddingHorizontal: 6,
+    fontSize: 15,
     textAlign: 'center',
   },
 });

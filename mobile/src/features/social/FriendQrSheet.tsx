@@ -1,20 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import {
   friendInviteIdFromScan,
   friendInviteLink,
 } from '../../../../frontend/src/friendInviteLink';
-import { apiOrigin } from '../../data/api';
+import { trainInviteTokenFromScan } from '../../../../frontend/src/trainTogether';
+import { ApiError, apiOrigin } from '../../data/api';
 import { useUser } from '../../session/SessionProvider';
+import { requestTrainJoin } from '../train/trainLinks';
 import { Button } from '../../ui/components';
+import { Segmented } from '../../ui/controls';
+import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
 import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
-import { Segmented } from '../training/parts';
 import { Avatar } from './Avatar';
 import { socialIcons } from './icons';
 import { QrCode } from './QrCode';
@@ -48,10 +50,15 @@ export function FriendQrSheet({
   const user = useUser();
   const [mode, setMode] = useState<Mode>('code');
   const choices = useSharingChoices();
-  // Older servers have no registration code to add to the link.
+  // Older servers have no registration code to add to the link (they answer 404). Anything else,
+  // such as no connection, stays a failure, and the link goes out without a code.
   const invite = useQuery({
     queryKey: ['social', 'friend-invite'],
-    queryFn: () => socialApi.friendInvite().catch(() => ({ invite_code: null })),
+    queryFn: () =>
+      socialApi.friendInvite().catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 404) return { invite_code: null };
+        throw error;
+      }),
     enabled: visible,
   });
   const url = friendInviteLink(user.id, serverOrigin(), invite.data?.invite_code);
@@ -85,6 +92,11 @@ export function FriendQrSheet({
               onClose();
               onScanned(id);
             }}
+            // A train-together code joins, as its link would.
+            onTrainInvite={(token) => {
+              onClose();
+              requestTrainJoin(token);
+            }}
           />
         )
       ) : shareable === 'private' ? (
@@ -106,7 +118,16 @@ export function FriendQrSheet({
         </View>
       ) : (
         <View style={{ gap: 16 }}>
-          <View style={[styles.card, { backgroundColor: '#fff', borderRadius: radius.card }]}>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: '#fff',
+                borderColor: colors.line,
+                borderRadius: radius.card,
+              },
+            ]}
+          >
             <View style={styles.code}>
               {shareable === 'shared' ? (
                 <QrCode
@@ -120,7 +141,7 @@ export function FriendQrSheet({
             </View>
             <View style={styles.person}>
               <Avatar person={user} size={40} />
-              <View style={{ flex: 1 }}>
+              <View style={{ flexShrink: 1 }}>
                 <Text style={[type.headline, { color: '#14181c' }]} numberOfLines={1}>
                   {user.display_name}
                 </Text>
@@ -134,6 +155,7 @@ export function FriendQrSheet({
             label="Share link"
             icon={socialIcons.share}
             variant="secondary"
+            block
             disabled={shareable !== 'shared'}
             onPress={() => void share()}
           />
@@ -145,8 +167,22 @@ export function FriendQrSheet({
 
 type Notice = 'not-friend-code' | 'own-code' | null;
 
-/** Scans a friend's code with the camera without leaving Relay. */
-function QrScanner({ userId, onScanned }: { userId: string; onScanned: (id: string) => void }) {
+/**
+ * Scans a friend's code with the camera without leaving Relay. With `onTrainInvite`, a
+ * train-together code goes there too; scanning resumes when its promise settles.
+ */
+export function QrScanner({
+  userId,
+  onScanned,
+  onTrainInvite,
+  footer,
+}: {
+  userId: string;
+  onScanned: (id: string) => void;
+  onTrainInvite?: (token: string) => void | Promise<void>;
+  /** Shown under the camera, such as why a code could not be used. */
+  footer?: ReactNode;
+}) {
   const { colors, type, radius } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [notice, setNotice] = useState<Notice>(null);
@@ -155,18 +191,30 @@ function QrScanner({ userId, onScanned }: { userId: string; onScanned: (id: stri
 
   function scanned({ data }: BarcodeScanningResult) {
     if (done.current) return;
+    const train = onTrainInvite ? trainInviteTokenFromScan(data) : null;
+    if (train) {
+      // The same code again is ignored until another is scanned, so a refusal isn't retried.
+      if (lastNotice.current === data) return;
+      lastNotice.current = data;
+      done.current = true;
+      setNotice(null);
+      void Promise.resolve(onTrainInvite?.(train)).finally(() => {
+        done.current = false;
+      });
+      return;
+    }
     const id = friendInviteIdFromScan(data);
     const next: Notice = !id ? 'not-friend-code' : id === userId ? 'own-code' : null;
     if (id && !next) {
       done.current = true;
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      haptics.success();
       onScanned(id);
       return;
     }
     // The camera reports the same code many times a second; say so once.
     if (lastNotice.current === data) return;
     lastNotice.current = data;
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    haptics.warning();
     setNotice(next);
   }
 
@@ -213,15 +261,16 @@ function QrScanner({ userId, onScanned }: { userId: string; onScanned: (id: stri
             ? 'That’s your own code.'
             : ''}
       </Text>
+      {footer}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   private: { alignItems: 'center', gap: 14, paddingVertical: 24 },
-  card: { padding: 20, gap: 16, alignItems: 'center' },
+  card: { padding: 20, gap: 16, alignItems: 'center', borderWidth: 1 },
   code: { width: 232, height: 232, alignItems: 'center', justifyContent: 'center' },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: '100%' },
   frame: { aspectRatio: 1, width: '100%' },
   problem: { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24 },
   guide: {

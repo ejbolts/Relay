@@ -84,7 +84,7 @@
 .split-volume-row > .split-volume-value {
   grid-area: value;
 }
-.routine-editor .split-volume-row[aria-pressed='true'] {
+.routine-editor .split-volume-row[aria-current='true'] {
   background: var(--p-surface-3);
 }
 .split-volume-name {
@@ -176,4 +176,139 @@
   .split-volume-fill {
     transition: none;
   }
+}
+
+/* A volume row's sheet: the planned total against the goal and the exercises that make it up. */
+.split-muscle-body {
+  padding: 0 var(--popup-pad) 1rem;
+}
+.split-muscle-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.split-muscle-total strong {
+  color: var(--p-ink);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.split-muscle-total > span {
+  color: var(--p-ink-2);
+  font-size: 0.875rem;
+}
+.split-muscle-total > .split-muscle-gap {
+  align-self: center;
+  margin-left: auto;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.split-muscle-gap.is-met {
+  background: color-mix(in srgb, var(--p-good) 16%, transparent);
+  color: var(--p-good);
+}
+.split-muscle-gap.is-close {
+  background: var(--p-gold-soft);
+  color: var(--p-gold);
+}
+.split-muscle-gap.is-under {
+  background: color-mix(in srgb, var(--p-danger) 16%, transparent);
+  color: var(--p-danger);
+}
+.split-volume-track.split-muscle-track {
+  display: block;
+  height: 10px;
+  margin-bottom: 1.25rem;
+  border-radius: 5px;
+}
+.split-muscle-track .split-volume-fill {
+  border-radius: 5px;
+}
+.split-muscle-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.split-muscle-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-top: 1px solid var(--p-line);
+  padding: 0.625rem 0;
+}
+.split-muscle-exercise {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.125rem;
+}
+.split-muscle-exercise strong {
+  color: var(--p-ink);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.split-muscle-exercise small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+}
+.split-muscle-exercise small i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+.split-muscle-share {
+  color: var(--p-accent-text);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.split-muscle-stepper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 12px;
+  background: var(--p-surface-2);
+}
+.split-muscle-sheet .split-muscle-stepper button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--p-ink);
+  touch-action: manipulation;
+}
+.split-muscle-sheet .split-muscle-stepper button:disabled {
+  color: var(--p-muted);
+  opacity: 0.5;
+}
+.split-muscle-stepper .pulse-icon {
+  width: 1rem;
+  height: 1rem;
+}
+.split-muscle-stepper output {
+  min-width: 2rem;
+  color: var(--p-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.split-muscle-empty {
+  margin: 0;
+  color: var(--p-muted);
+  font-size: 0.875rem;
 }

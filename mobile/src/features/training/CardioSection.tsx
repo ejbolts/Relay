@@ -1,15 +1,19 @@
-import * as Haptics from 'expo-haptics';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { prettyDate } from '../../../../frontend/src/appShared';
+import { hasCardioMetrics } from '../../../../frontend/src/cardioForm';
 import {
   CARDIO_HISTORY_FILTERS,
   CARDIO_HISTORY_WEEKS_PER_PAGE,
+  cardioDeletion,
   cardioSessionContextLabel,
+  cardioSessionsPerWorkout,
   cardioSessionEnergy,
   cardioSessionPerformance,
   filterCardioHistory,
+  type CardioDeletion,
   type CardioHistoryFilter,
 } from '../../../../frontend/src/cardioHistory';
 import {
@@ -22,14 +26,21 @@ import {
 import { weekStartDayFrom } from '../../../../frontend/src/trainingSummary';
 import type { CardioOverview, CardioSession } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { useWeightUnit } from '../../data/queries';
-import { Button, Card, CardHeader } from '../../ui/components';
+import { refreshTraining, useWeightUnit } from '../../data/queries';
+import { Button, Card, CardHeader, errorMessage } from '../../ui/components';
+import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
-import { useWorkout } from '../workout/WorkoutProvider';
+import { showToast } from '../../ui/Toast';
+import { CardioAllStats } from '../cardio/CardioAllStats';
+import { deleteCardioEntry } from '../cardio/cardioData';
+import { openCardioImportMenu } from '../cardio/cardioScreenshotImport';
+import { CardioShareSheet } from '../cardio/CardioShareSheet';
+import { chartNeutral } from './contrast';
 import { trainingIcons } from './icons';
 import { Chip, Divider, MoreButton, Note, Segmented } from './parts';
 import { useCardioOverview } from './trainingQueries';
+import { haptics } from '../../ui/haptics';
 
 const shortDay = (value: string) =>
   new Date(`${value}T12:00:00`).toLocaleDateString(undefined, {
@@ -40,7 +51,25 @@ const shortDay = (value: string) =>
 /** Cardio: the weekly trend, the session history and the weekly zone goals, as on the web. */
 export function CardioSection() {
   const overview = useCardioOverview();
-  const workout = useWorkout();
+  const router = useRouter();
+  const openingMenu = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  if (waitingForNetwork(overview))
+    return (
+      <Note
+        action={
+          <Button label="Try again" variant="secondary" onPress={() => void overview.refetch()} />
+        }
+      >
+        {OFFLINE_MESSAGE}
+      </Note>
+    );
   if (overview.isPending) return <Note>Loading cardio…</Note>;
   if (overview.isError)
     return (
@@ -52,9 +81,36 @@ export function CardioSection() {
         Could not load cardio.
       </Note>
     );
+  async function openImport() {
+    if (openingMenu.current) return;
+    openingMenu.current = true;
+    try {
+      await openCardioImportMenu(
+        (source) => router.push({ pathname: '/cardio/log', params: { import: source } }),
+        () => mounted.current,
+      );
+    } finally {
+      openingMenu.current = false;
+    }
+  }
   return (
     <View style={{ gap: 20 }}>
-      <Button label="Log session" icon="cardio" onPress={() => workout.start({ kind: 'cardio' })} />
+      {/* The web's two actions, side by side: log by hand, or read a watch screenshot. */}
+      <View style={styles.actions}>
+        <Button
+          label="Log session"
+          icon="plus"
+          style={styles.action}
+          onPress={() => router.push('/cardio/log')}
+        />
+        <Button
+          label="Import screenshot"
+          variant="secondary"
+          icon={{ sf: 'camera', md: 'photo-camera' }}
+          style={styles.action}
+          onPress={() => void openImport()}
+        />
+      </View>
       <CardioTrend overview={overview.data} />
       <CardioHistory overview={overview.data} />
       <ZoneGoals overview={overview.data} />
@@ -63,7 +119,7 @@ export function CardioSection() {
 }
 
 function CardioTrend({ overview }: { overview: CardioOverview }) {
-  const { colors, radius, type } = useTheme();
+  const { colors, type } = useTheme();
   const [metricKey, setMetricKey] = useState<CardioTrendMetricKey>('time');
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
   const [distanceKey, setDistanceKey] = useState<string | null>(null);
@@ -76,6 +132,8 @@ function CardioTrend({ overview }: { overview: CardioOverview }) {
     distanceKey,
   );
   const { selected, metric, value, difference, maximum } = view;
+  // The web's grey bars, darkened where needed to keep 3:1 on the card.
+  const neutral = chartNeutral(colors);
   return (
     <Card accessibilityLabel="Weekly cardio trend">
       <Segmented
@@ -102,9 +160,11 @@ function CardioTrend({ overview }: { overview: CardioOverview }) {
         </ScrollView>
       )}
       <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
-        <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-          {selected.start === overview.current_week.week_start ? 'This week' : 'Week'} ·{' '}
-          {shortDay(selected.start)} – {shortDay(selected.end)}
+        <Text style={[type.caption, styles.kicker, { color: colors.muted }]}>
+          {(
+            `${selected.start === overview.current_week.week_start ? 'This week' : 'Week'} · ` +
+            `${shortDay(selected.start)} – ${shortDay(selected.end)}`
+          ).toUpperCase()}
         </Text>
         <Text style={[type.largeTitle, type.number, { color: colors.text }]}>
           {value === null ? '—' : formatCardioAmount(value)}
@@ -134,24 +194,28 @@ function CardioTrend({ overview }: { overview: CardioOverview }) {
               accessibilityLabel={`Week of ${shortDay(week.start)}: ${amount === null ? 'not logged' : `${formatCardioAmount(amount)} ${metric.unit}`}`}
               accessibilityState={{ selected: active }}
               onPress={() => {
-                void Haptics.selectionAsync();
+                haptics.selection();
                 setSelectedStart(week.start);
               }}
               style={styles.barColumn}
             >
-              <View
-                style={[
-                  styles.track,
-                  { backgroundColor: colors.surface2, borderRadius: radius.sm },
-                ]}
-              >
+              {/* The web's bars: grey weeks and the chosen one in accent, on a baseline. */}
+              <View style={[styles.track, { borderBottomColor: colors.line }]}>
                 <View
-                  style={{
-                    height: `${Math.max(3, ((amount ?? 0) / maximum) * 100)}%`,
-                    borderRadius: radius.sm,
-                    backgroundColor:
-                      amount === null ? colors.deemph : active ? colors.accent : colors.accentSoft,
-                  }}
+                  style={[
+                    styles.bar,
+                    amount === null
+                      ? {
+                          height: '4%',
+                          borderWidth: 1,
+                          borderStyle: 'dashed',
+                          borderColor: colors.muted,
+                        }
+                      : {
+                          height: `${Math.max(3, (amount / maximum) * 100)}%`,
+                          backgroundColor: active ? colors.accent : neutral,
+                        },
+                  ]}
                 />
               </View>
               <Text
@@ -181,14 +245,15 @@ function CardioTrend({ overview }: { overview: CardioOverview }) {
           }
         />
       </View>
+      <CardioAllStats periods={overview.energy_periods} weekEnd={overview.current_week.week_end} />
     </Card>
   );
 }
 
 function WeekStat({ label, value }: { label: string; value: string }) {
-  const { colors, type } = useTheme();
+  const { colors, radius, type } = useTheme();
   return (
-    <View style={{ flex: 1, gap: 2 }}>
+    <View style={[styles.weekStat, { backgroundColor: colors.surface2, borderRadius: radius.md }]}>
       <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>
         {label}
       </Text>
@@ -204,7 +269,32 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
   const [filter, setFilter] = useState<CardioHistoryFilter>('all');
   const [weeks, setWeeks] = useState(CARDIO_HISTORY_WEEKS_PER_PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<CardioSession | null>(null);
+  const client = useQueryClient();
   const sessions = filterCardioHistory(overview.sessions, filter);
+  // Deleting a session deletes its workout only when that is all the workout holds.
+  const perWorkout = cardioSessionsPerWorkout(overview.sessions);
+  const remove = (session: CardioSession, deletion: CardioDeletion) =>
+    Alert.alert(
+      'Delete session?',
+      `Delete ${session.activity_type} on ${prettyDate(session.session_date)}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete session',
+          style: 'destructive',
+          onPress: () =>
+            void deleteCardioEntry(deletion).then(
+              () => {
+                setOpenId(null);
+                void refreshTraining(client);
+                showToast('Session deleted');
+              },
+              (reason) => showToast(errorMessage(reason), undefined, { variant: 'error' }),
+            ),
+        },
+      ],
+    );
   const groups = groupCardioHistory(sessions, weekStartDayFrom(overview.current_week.week_start));
   return (
     <Card accessibilityLabel="Cardio history">
@@ -236,6 +326,11 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
                 session={session}
                 open={openId === session.id}
                 onToggle={() => setOpenId(openId === session.id ? null : session.id)}
+                onShare={() => setSharing(session)}
+                onDelete={(() => {
+                  const deletion = cardioDeletion(session, perWorkout);
+                  return deletion ? () => remove(session, deletion) : undefined;
+                })()}
               />
             </View>
           ))}
@@ -247,6 +342,7 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
           onPress={() => setWeeks(weeks + CARDIO_HISTORY_WEEKS_PER_PAGE)}
         />
       )}
+      {sharing && <CardioShareSheet session={sharing} onClose={() => setSharing(null)} />}
     </Card>
   );
 }
@@ -255,10 +351,15 @@ function CardioRow({
   session,
   open,
   onToggle,
+  onShare,
+  onDelete,
 }: {
   session: CardioSession;
   open: boolean;
   onToggle: () => void;
+  onShare: () => void;
+  /** Absent for a session inside a workout, which is removed in that workout. */
+  onDelete?: () => void;
 }) {
   const { colors, type } = useTheme();
   const unit = useWeightUnit();
@@ -271,7 +372,7 @@ function CardioRow({
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${session.activity_type}, ${prettyDate(session.session_date)}, ${session.duration_minutes} minutes`}
         onPress={() => {
-          void Haptics.selectionAsync();
+          haptics.selection();
           onToggle();
         }}
         style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
@@ -300,19 +401,44 @@ function CardioRow({
           <Text style={[type.footnote, { color: colors.secondary }]}>
             {cardioSessionPerformance(session)}
           </Text>
-          {!!linked && (
+          <View style={styles.rowActions}>
+            <Button label="Share card" variant="link" onPress={onShare} />
             <Button
-              label="Open workout"
+              label={hasCardioMetrics(session) ? 'Edit metrics' : 'Log metrics'}
               variant="link"
               onPress={() =>
-                router.push({
-                  pathname: '/training/session/[id]',
-                  params: { id: linked },
-                })
+                router.push({ pathname: '/cardio/metrics/[id]', params: { id: session.id } })
               }
-              style={{ alignSelf: 'flex-start' }}
             />
-          )}
+            <Button
+              label="Edit"
+              variant="link"
+              accessibilityLabel={
+                linked
+                  ? `Edit ${session.activity_type} on ${session.session_date} in its workout`
+                  : undefined
+              }
+              // A session inside a workout is edited there, as on the web.
+              onPress={() =>
+                linked
+                  ? router.push({ pathname: '/edit-workout/[id]', params: { id: linked } })
+                  : router.push({ pathname: '/cardio/edit/[id]', params: { id: session.id } })
+              }
+            />
+            {!!linked && (
+              <Button
+                label="Open workout"
+                variant="link"
+                onPress={() =>
+                  router.push({
+                    pathname: '/training/session/[id]',
+                    params: { id: linked },
+                  })
+                }
+              />
+            )}
+            {onDelete && <Button label="Delete" variant="link" onPress={onDelete} />}
+          </View>
         </View>
       )}
     </View>
@@ -321,12 +447,18 @@ function CardioRow({
 
 function ZoneGoals({ overview }: { overview: CardioOverview }) {
   const { colors, radius, type } = useTheme();
+  const router = useRouter();
   const zones = overview.cardio_preferences?.heart_rate_zones ?? [];
   const zonesSet = zones.length > 0;
   const goals = overview.goal_weeks ?? [{ zone: 2, ...overview.current_week }];
   return (
     <Card accessibilityLabel="Weekly zone goals">
-      <CardHeader title="Weekly zone goals" />
+      <CardHeader
+        title="Weekly zone goals"
+        action={
+          <Button label="Edit zones" variant="link" onPress={() => router.push('/cardio/zones')} />
+        }
+      />
       {goals.map((goal, index) => {
         const range = zones.find((item) => item.zone === goal.zone);
         const share = zonesSet
@@ -392,15 +524,21 @@ function ZoneGoals({ overview }: { overview: CardioOverview }) {
 }
 
 const styles = StyleSheet.create({
-  bars: { flexDirection: 'row', gap: 6, height: 120, alignItems: 'flex-end' },
-  barColumn: { flex: 1, alignItems: 'center', gap: 4, height: '100%' },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1, paddingHorizontal: 10 },
+  kicker: { fontWeight: '600', letterSpacing: 0.6 },
+  bars: { flexDirection: 'row', gap: 4, height: 136, alignItems: 'flex-end' },
+  barColumn: { flex: 1, alignItems: 'center', gap: 6, height: '100%' },
   track: {
     flex: 1,
     width: '100%',
+    alignItems: 'center',
     justifyContent: 'flex-end',
-    overflow: 'hidden',
+    borderBottomWidth: 1,
   },
-  weekStats: { flexDirection: 'row', gap: 12 },
+  bar: { width: '65%', borderTopLeftRadius: 5, borderTopRightRadius: 5 },
+  weekStats: { flexDirection: 'row', gap: 8 },
+  weekStat: { flex: 1, gap: 4, paddingHorizontal: 11, paddingVertical: 10 },
   weekHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -416,6 +554,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowDetail: { paddingLeft: 44, paddingBottom: 12, gap: 4 },
+  rowActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2 },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   goalTrack: { height: 6, overflow: 'hidden' },
 });

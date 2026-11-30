@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   groupWorkoutsByWeek,
   addDays,
+  isoLocalDate,
   dayMonth,
   weekGroupLabel,
   weekGroupSummary,
@@ -18,22 +19,38 @@ import {
   historyPageWindow,
 } from '../../../../frontend/src/workoutHistory';
 import { effectiveWorkoutType } from '../../../../frontend/src/workoutTypes';
-import { Button, Card, CardHeader } from '../../ui/components';
+import { calendarDayTarget } from '../../../../frontend/src/plannedDay';
+import { splitCalendarDays } from '../../../../frontend/src/trainingSplit';
+import { useDashboard } from '../../data/queries';
+import { Button, Card, CardHeader, IconButton } from '../../ui/components';
 import { useTheme } from '../../ui/theme';
+import { useCreateWorkoutOn } from '../home/calendarActions';
+import { PlannedDaySheet } from '../home/PlannedDaySheet';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { CalendarDaySheet } from './CalendarDaySheet';
-import { calendarBounds, calendarMonthView, monthOf, shiftMonth } from './calendarModel';
+import { MachineFilterSheet } from './MachineFilterSheet';
+import { machineWorkoutsRoute, type MachineFilter } from './MachinePhotos';
+import {
+  calendarBounds,
+  entriesByMonth,
+  monthOf,
+  monthsBetween,
+  monthViews,
+} from './calendarModel';
 import { Divider, MoreButton, Note } from './parts';
 import { RepeatWorkoutButton } from './RepeatWorkoutButton';
 import { trainingKeys, type useTrainingHistory } from './trainingQueries';
 import { useTrainingContext } from './useTrainingContext';
 import { CalendarLegend, WorkoutCalendar } from './WorkoutCalendar';
 import { WorkoutCard, WorkoutDetails } from './WorkoutCard';
+import { useWithoutPendingDeletions } from './workoutDeletion';
 
 type History = ReturnType<typeof useTrainingHistory>;
 
 /** Sessions: the calendar, then the log two weeks at a time, as the web's Training tab. */
-export function SessionsSection({ history }: { history: History }) {
+export function SessionsSection({ history: loaded }: { history: History }) {
+  // A workout deleted while its Undo shows stays out, even if a refresh brings it back.
+  const history = useWithoutPendingDeletions(loaded);
   const { colors, type } = useTheme();
   const router = useRouter();
   const client = useQueryClient();
@@ -43,27 +60,55 @@ export function SessionsSection({ history }: { history: History }) {
   const today = localDate();
   const { workouts, heatmap, summary, historyStart, hasOlder, loadingOlder, olderError } = history;
 
+  // The workout in progress is marked on its day, and tapping that day resumes it, as on the web.
+  // Only the fields the calendar draws: the logger's every edit makes a new live object, which
+  // must not rebuild the month views.
+  const liveDate = workout.live
+    ? (workout.live.workoutDate ?? isoLocalDate(new Date(workout.live.startedAt)))
+    : null;
+  const liveCategory = workout.live?.category ?? null;
+  const liveTypeId = workout.live?.workoutTypeId ?? null;
+  const live = useMemo(
+    () => (liveDate ? { date: liveDate, category: liveCategory, workoutTypeId: liveTypeId } : null),
+    [liveDate, liveCategory, liveTypeId],
+  );
   // The calendar pages month by month, from the oldest workout to this month.
-  const bounds = calendarBounds(today, [summary?.first_workout_date, heatmap[0]?.workout_date]);
+  const bounds = calendarBounds(today, [
+    summary?.first_workout_date,
+    heatmap[0]?.workout_date,
+    live?.date,
+  ]);
   const [month, setMonth] = useState(() => monthOf(today));
   const shownMonth =
     month < bounds.first ? bounds.first : month > bounds.last ? bounds.last : month;
   // Types switched off in the legend leave the calendar, the session list and its totals.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
-  const view = useMemo(
+  // The split's planned days ahead and missed days behind, as the web's calendar shows them.
+  const split = useDashboard().data?.training_split;
+  const splitDays = useMemo(() => splitCalendarDays(split, today, 42), [split, today]);
+  // History is grouped by month once; each month's view is then built at most once.
+  const byMonth = useMemo(() => entriesByMonth(heatmap), [heatmap]);
+  const viewFor = useMemo(
     () =>
-      calendarMonthView({
-        month: shownMonth,
-        entries: heatmap,
-        types,
-        categoryColors,
-        hidden,
-        weekStartDay,
-        today,
-      }),
-    [shownMonth, heatmap, types, categoryColors, hidden, weekStartDay, today],
+      monthViews({ byMonth, types, categoryColors, hidden, weekStartDay, today, splitDays, live }),
+    [byMonth, types, categoryColors, hidden, weekStartDay, today, splitDays, live],
   );
+  const months = useMemo(
+    () => monthsBetween(bounds.first, bounds.last),
+    [bounds.first, bounds.last],
+  );
+  const view = useMemo(() => viewFor(shownMonth), [viewFor, shownMonth]);
   const [selectedDay, setSelectedDay] = useState<HeatmapDay | null>(null);
+  const [plannedDate, setPlannedDate] = useState<string | null>(null);
+  const createOn = useCreateWorkoutOn();
+  // A day opens its workouts, its plan (days ahead, or today with a split) or, on an empty past
+  // day, a new workout dated that day: the web's rule (plannedDay.ts).
+  const pressDay = (date: string, entry: HeatmapDay | undefined) => {
+    const target = calendarDayTarget(date, today, !!entry, !!split?.enabled);
+    if (entry) setSelectedDay(entry);
+    else if (target === 'planned') setPlannedDate(date);
+    else createOn(date);
+  };
 
   // The log counts pages of two weeks, as the web does; earlier pages are added below.
   const [pages, setPages] = useState(1);
@@ -122,6 +167,13 @@ export function SessionsSection({ history }: { history: History }) {
     router.push({ pathname: '/training/exercise/[id]', params: { id } });
   }
 
+  // Filter by machine lists every workout on one machine, as the web's filtered Sessions do.
+  const [machinePicker, setMachinePicker] = useState(false);
+  function filterByMachine(filter: MachineFilter) {
+    setMachinePicker(false);
+    router.push(machineWorkoutsRoute(filter));
+  }
+
   if (history.loading) return <Note>Loading your training…</Note>;
   if (history.error && !workouts.length)
     return (
@@ -138,15 +190,25 @@ export function SessionsSection({ history }: { history: History }) {
   return (
     <View style={{ gap: 20 }}>
       <Card accessibilityLabel="Workout calendar">
-        <CardHeader title="Calendar" />
+        <CardHeader
+          title="Calendar"
+          action={
+            (workouts.length > 0 || hasOlder) && (
+              <IconButton
+                icon="filter"
+                accessibilityLabel="Filter by machine"
+                onPress={() => setMachinePicker(true)}
+              />
+            )
+          }
+        />
         <WorkoutCalendar
-          view={view}
-          canGoBack={shownMonth > bounds.first}
-          canGoForward={shownMonth < bounds.last}
-          onBack={() => setMonth(shiftMonth(shownMonth, -1))}
-          onForward={() => setMonth(shiftMonth(shownMonth, 1))}
-          selectedDate={selectedDay?.workout_date ?? null}
-          onSelectDay={(day) => day.entry && setSelectedDay(day.entry)}
+          months={months}
+          month={shownMonth}
+          viewFor={viewFor}
+          onMonthChange={setMonth}
+          selectedDate={selectedDay?.workout_date ?? plannedDate}
+          onSelectDay={(day) => (day.live ? workout.open() : pressDay(day.date, day.entry))}
           loadingOlder={loadingOlder && `${shownMonth}-01` < historyStart}
           olderError={`${shownMonth}-01` < historyStart ? olderError : null}
           onRetryOlder={history.retryOlder}
@@ -216,6 +278,7 @@ export function SessionsSection({ history }: { history: History }) {
                           bodyweight={context.bodyweightOn(item.workout_date)}
                           unit={unit}
                           onOpenExercise={openExercise}
+                          onFilterMachine={filterByMachine}
                         />
                         <View style={styles.actions}>
                           <RepeatWorkoutButton workout={item} unit={unit} />
@@ -254,6 +317,12 @@ export function SessionsSection({ history }: { history: History }) {
         unit={unit}
         onClose={() => setSelectedDay(null)}
         onOpenWorkout={openWorkout}
+      />
+      <PlannedDaySheet date={plannedDate} onClose={() => setPlannedDate(null)} />
+      <MachineFilterSheet
+        visible={machinePicker}
+        onSelect={filterByMachine}
+        onClose={() => setMachinePicker(false)}
       />
     </View>
   );

@@ -784,6 +784,34 @@
 .routine-day-spacer {
   flex: 1;
 }
+/* A mixed day lists each workout type as its own pill; they wrap before the day's move buttons. */
+.routine-day-types {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 70%;
+}
+.routine-day-extra {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+.routine-editor .routine-day-types .routine-day-type {
+  max-width: 100%;
+}
+.routine-editor .routine-day-extra .routine-day-extra-remove {
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+}
+.routine-editor .routine-day-extra-remove .pulse-icon {
+  width: 12px;
+  height: 12px;
+}
 .routine-editor .routine-day-type {
   width: auto;
   max-width: 60%;
@@ -872,6 +900,35 @@
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* With a weekly volume row chosen, the exercises that train it stand out and the rest fade. */
+.routine-exercise-row {
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+.routine-exercise-row.is-faded {
+  opacity: 0.45;
+}
+.routine-exercise-row.is-contributor {
+  margin-inline: -8px;
+  border-top-color: transparent;
+  border-radius: 10px;
+  padding-inline: 8px;
+  background: var(--p-accent-soft);
+  box-shadow: inset 3px 0 0 var(--p-accent);
+}
+.routine-exercise-row.is-contributor + .routine-exercise-row {
+  border-top-color: transparent;
+}
+.routine-exercise-lead {
+  color: var(--p-accent-text);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .routine-exercise-row {
+    transition: none;
+  }
 }
 .routine-editor .routine-day-body .routine-add-exercise {
   min-height: 36px;
