@@ -128,7 +128,7 @@ describe('BodyFigure', () => {
     expect(host.querySelector('svg')?.getAttribute('data-figure')).toBe('female');
     expect(female).not.toBe(male);
     expect(host.querySelector('.body-figure-hairline')).not.toBeNull();
-    // The female outline has a bun joined on: each edge is masked inside the other shape.
+    // The female outline has hair joined on: each edge is masked inside the other shape.
     const edges = [...host.querySelectorAll('.body-figure-edge')];
     expect(edges).toHaveLength(2);
     expect(host.querySelectorAll('.body-figure-extra')).toHaveLength(1);
@@ -138,7 +138,7 @@ describe('BodyFigure', () => {
     }
     const svg = host.querySelector('svg')!;
     const top = Number(svg.getAttribute('viewBox')!.split(' ')[1]);
-    expect(top).toBeLessThan(-17);
+    expect(top).toBeLessThan(-6);
   });
 });
 
