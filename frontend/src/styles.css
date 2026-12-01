@@ -2165,35 +2165,64 @@ button.metric-card:focus-visible {
 }
 
 .machine-photo-rail {
+  --machine-selection-blue: #2469bf;
   margin-top: 0.7rem;
   padding-bottom: 0.25rem;
 }
 
+/* Saved machines are tick tiles: the whole card ticks the machine, three to a row. */
 .machine-photo-rail > article {
-  width: 5.25rem;
-  flex: 0 0 5.25rem;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  padding: 0.28rem;
-  background: var(--card);
+  position: relative;
+  min-width: 0;
+  flex: 0 0 clamp(5.25rem, calc((100% - 1.1rem) / 3), 7rem);
   scroll-snap-align: start;
 }
 
-.machine-photo-rail > article.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgb(255 99 84 / 12%);
+.machine-photo-rail .machine-tick {
+  width: 100%;
+  display: block;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: transparent;
+  color: var(--p-ink);
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.machine-photo-rail .machine-tick:focus-visible {
+  outline: 0;
 }
 
 .machine-thumbnail {
+  position: relative;
   width: 100%;
-  height: 4.3rem;
+  aspect-ratio: 1;
   display: block;
   overflow: hidden;
-  border: 0;
-  border-radius: 8px;
-  padding: 0;
-  background: #090c0b;
+  border-radius: 10px;
+  background: var(--p-surface-3);
+}
+
+/* The ticked machine's outline, drawn inside the photo so the scrolling rail never clips it. */
+.machine-thumbnail::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid transparent;
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  transition: border-color 150ms ease;
+}
+
+.machine-tick[aria-pressed='true'] .machine-thumbnail::after {
+  border-color: var(--machine-selection-blue);
+}
+
+.machine-tick:focus-visible .machine-thumbnail::after {
+  border-color: var(--p-focus-ring);
+  box-shadow: inset 0 0 0 2px var(--p-focus-ring);
 }
 
 .machine-thumbnail img,
@@ -2204,32 +2233,90 @@ button.metric-card:focus-visible {
   object-fit: cover;
 }
 
-.machine-photo-rail > article > strong {
-  height: 1.7rem;
+.machine-tick-mark {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgb(255 255 255 / 85%);
+  border-radius: 50%;
+  background: rgb(10 14 18 / 45%);
+  color: #fff;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.machine-tick-mark .pulse-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  opacity: 0;
+  stroke-width: 3;
+}
+
+.machine-tick[aria-pressed='true'] .machine-tick-mark {
+  border-color: var(--machine-selection-blue);
+  background: #edf5ff;
+  color: var(--machine-selection-blue);
+}
+
+.machine-tick[aria-pressed='true'] .machine-tick-mark .pulse-icon {
+  opacity: 1;
+}
+
+.machine-photo-rail .machine-tick > strong {
   display: -webkit-box;
-  margin: 0.35rem 0.12rem 0;
+  margin: 0.4rem 0.1rem 0;
   overflow: hidden;
-  font-size: 0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
   line-height: 1.25;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
 }
 
-.machine-pin {
-  width: 100%;
-  margin-top: 0.3rem;
+.machine-photo-rail .machine-expand {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.3rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
   border: 0;
-  border-radius: 7px;
-  padding: 0.4rem 0.15rem;
-  background: #242c29;
-  color: var(--muted-ink);
-  font-size: 0.5rem;
-  font-weight: 850;
+  border-radius: 50%;
+  padding: 0;
+  background: rgb(10 14 18 / 55%);
+  color: #fff;
 }
 
-.selected .machine-pin {
-  background: var(--accent);
-  color: white;
+/* A larger touch target than the drawn button. */
+.machine-photo-rail .machine-expand::after {
+  position: absolute;
+  inset: -0.4rem;
+  content: '';
+}
+
+.machine-photo-rail .machine-expand:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 1px;
+}
+
+.machine-expand .pulse-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+  stroke-width: 2.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .machine-thumbnail::after,
+  .machine-tick-mark {
+    transition: none;
+  }
 }
 
 .machine-photo-error {
