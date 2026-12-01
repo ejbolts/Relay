@@ -494,7 +494,7 @@ import {
 import './relativeStrength.css';
 import './extraReps.css';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
-import { useTrainingBlocks } from './trainingBlocksContext';
+import { useLatestFreshStart, useTrainingBlocks } from './trainingBlocksContext';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
@@ -510,7 +510,12 @@ import {
   type TrainingRead,
   type UnansweredRefresh,
 } from './trainingRefreshRetry';
-import { TIME_RANGE_OPTIONS } from './dateRanges';
+import { dateRangeForDates, TIME_RANGE_OPTIONS } from './dateRanges';
+import {
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from './freshStartView';
 import { exerciseHiddenNotice } from './exerciseEdit';
 import {
   exerciseProgressView,
@@ -8261,6 +8266,8 @@ export function ProgressScreen({
   const [fullProgress, setFullProgress] = useState(!browseFirst || Boolean(initialExerciseId));
   const libraryMode = browseFirst && !fullProgress;
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart();
   const [loadedProgress, setProgress] = useState<ExerciseProgress | null>(null);
   const progress = loadedProgress?.exercise.id === exerciseId ? loadedProgress : null;
   const [progressError, setProgressError] = useState<string | null>(null);
@@ -8463,15 +8470,26 @@ export function ProgressScreen({
     [progress, mapping, machineChoice, tableRecordIds],
   );
   const viewDates = useMemo(() => viewPoints.map((point) => point.workout_date), [viewPoints]);
+  const chooseRange = useCallback((next: BodyTrendRange) => {
+    setOpeningView(false);
+    setDisplayRange(next);
+  }, []);
   const { pinchZoom, pinchStart, selectRange } = useRangePinchZoom(
     viewDates,
     displayRange,
-    setDisplayRange,
+    chooseRange,
   );
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
+  // a chosen training block shows its own dates.
+  const rangeStart = dateRangeForDates(viewDates, displayRange).start_date;
+  const shownFrom =
+    pinchStart ??
+    (openingView && !block ? freshStartOpeningDate(viewDates, rangeStart, freshStart) : rangeStart);
   const inRange = progress
-    ? progressPointsForChart(viewPoints, metric, displayRange, pinchStart)
+    ? progressPointsForChart(viewPoints, metric, displayRange, shownFrom)
     : [];
+  const freshStartLine = freshStartMarker(freshStart, shownFrom);
   const weekly = !browseFirst && metric !== 'volume_kg' && displayRange !== '1m';
   const charted = weekly ? weeklyBestPoints(inRange, (point) => point[metric]) : inRange;
   const latestPoint = inRange.at(-1) ?? null;
@@ -8852,6 +8870,11 @@ export function ProgressScreen({
                         formatValue={formatMetric}
                         pinchZoom={pinchZoom}
                         yearLines={showYearLines}
+                        marker={
+                          freshStartLine
+                            ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL }
+                            : null
+                        }
                         onSelect={
                           browseFirst
                             ? undefined

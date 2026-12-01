@@ -3159,6 +3159,20 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   height: 0.875rem;
 }
 
+/* A dated event, such as the latest fresh start: a dotted accent line with a small label. */
+.pulse-chart-event line {
+  stroke: var(--p-accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 5;
+}
+
+.pulse-chart-event text {
+  fill: var(--p-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
 /* Year lines: a dotted line at each 1 January and a pill per year above the plot. */
 .pulse-chart-year-line {
   stroke: var(--p-ink-2);

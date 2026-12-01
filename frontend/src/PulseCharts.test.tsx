@@ -62,6 +62,35 @@ describe('TrendChart goal path', () => {
   });
 });
 
+describe('TrendChart marker', () => {
+  const points = [
+    { date: '2026-10-08', value: 80 },
+    { date: '2026-11-20', value: 84 },
+  ];
+
+  it('draws a dotted line and label at the marked date, starting the axis there', () => {
+    const markup = renderToStaticMarkup(
+      <TrendChart
+        points={points}
+        label="Est. 1RM"
+        seriesLabel="Est. 1RM"
+        unit="kg"
+        marker={{ date: '2026-10-01', label: 'Fresh start' }}
+      />,
+    );
+    // The fresh start comes before the first session, so the axis starts at the plot's left edge.
+    expect(markup).toMatch(/<g class="pulse-chart-event"><line x1="40" x2="40"/);
+    expect(markup).toContain('>Fresh start</text>');
+  });
+
+  it('draws nothing without a marker', () => {
+    const markup = renderToStaticMarkup(
+      <TrendChart points={points} label="Est. 1RM" seriesLabel="Est. 1RM" unit="kg" />,
+    );
+    expect(markup).not.toContain('pulse-chart-event');
+  });
+});
+
 describe('TrendChart day popup', () => {
   let root: Root;
   let host: HTMLDivElement;
