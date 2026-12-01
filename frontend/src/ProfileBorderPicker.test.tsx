@@ -146,7 +146,7 @@ describe('borderProgressLabel', () => {
     expect(borderProgressLabel({ current: 1544.5, target: 8849, unit: 'm' })).toBe(
       '1,544.5 / 8,849 m',
     );
-    expect(borderProgressLabel({ current: 130, target: 100, unit: '%' })).toBe('100 / 100%');
+    expect(borderProgressLabel({ current: 130, target: 100, unit: 'km' })).toBe('100 / 100 km');
   });
 
   it('fills the bar by a clean percentage', () => {
@@ -362,10 +362,6 @@ describe('limited editions', () => {
     expect(borderTimeLabel(border({ key: 'regular', name: 'Regular' }))).toBeNull();
     expect(borderTimeBadge({ ...christmas, status: 'active', days_left: 12 })).toBe('12d');
     expect(borderTimeBadge(christmas)).toBe('Soon');
-  });
-
-  it('keeps the percent sign against a share of body weight', () => {
-    expect(borderProgressLabel({ current: 20.6, target: 25, unit: '% BW' })).toBe('20.6 / 25% BW');
   });
 
   it('badges a coming event and shows its countdown in the preview', async () => {

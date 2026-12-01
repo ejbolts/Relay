@@ -1,5 +1,5 @@
 import pytest
-from test_profile_borders import borders, set_sex, stats, wear, weigh_in, workout
+from test_profile_borders import borders, set_sex, stats, wear, workout
 
 from app import profile_borders
 
@@ -13,7 +13,7 @@ def backdates_allowed(monkeypatch):
     ("sex", "earned", "progress"),
     [
         ("male", 2, {"current": 18, "target": 25, "unit": "dips"}),
-        ("female", 3, {"current": 9, "target": 10, "unit": "pull-ups"}),
+        ("female", 3, {"current": 18, "target": 28, "unit": "dips"}),
     ],
 )
 def test_rep_tiers(client, sex, earned, progress):
@@ -37,8 +37,8 @@ def test_rep_tiers(client, sex, earned, progress):
         "or 3 dips (women), in one set"
     )
     assert borders(client)["gravity-defier-5"]["requirement"] == (
-        "Do 5 pull-ups or chin-ups with 40% of your body weight added, or 5 dips with 60% "
-        "(men), or 20% and 30% (women)"
+        "Do 40 pull-ups or chin-ups, or 60 dips (men), or 20 pull-ups or chin-ups, "
+        "or 38 dips (women), in one set"
     )
     set_sex(client, sex)
     listed = borders(client)
@@ -49,31 +49,28 @@ def test_rep_tiers(client, sex, earned, progress):
     assert listed["gravity-defier-5"]["rarity"] == "mythic"
 
 
-def test_weighted_tier_reads_body_weight_like_relative_strength(client):
+def test_top_tiers_count_reps_in_one_set_whatever_weight_is_added(client):
     set_sex(client, "male")
-    # No weigh-in yet: the first later one stands in.
-    workout(client, "2025-12-30", "Chin-up", [{"reps": 5, "weight_kg": 16}])
-    weigh_in(client, "2026-01-01", 80)
-    assert stats(client)["bodyweight_added"] == 20
-    weigh_in(client, "2026-01-06", 100)
-    # The latest weigh-in by the day counts, not a nearer later one.
-    workout(
-        client,
-        "2026-01-05",
-        "Chin-up",
-        [{"reps": 4, "weight_kg": 90}, {"reps": 5, "weight_kg": 24}],
-    )
-    workout(client, "2026-01-06", "Dips", [{"reps": 5, "weight_kg": 36}])
-    assert stats(client)["bodyweight_added"] == 30
-    tier = borders(client)["gravity-defier-5"]
-    assert tier["progress"] == {"current": 30, "target": 40, "unit": "% BW"}
-    assert tier["requirement"] == (
-        "Do 5 pull-ups or chin-ups with 40% of your body weight added, or 5 dips with 60%"
-    )
-    assert not tier["unlocked"]
+    # Added weight earns nothing extra, and reps across sets do not add up.
+    workout(client, "2026-01-05", "Pull-up", [{"reps": 12, "weight_kg": 40}])
+    workout(client, "2026-01-06", "Chin-up", [{"reps": 20}, {"reps": 20}])
+    assert stats(client)["bodyweight_reps"] == 20
+    legendary = borders(client)["gravity-defier-4"]
+    assert legendary["requirement"] == "Do 30 pull-ups or chin-ups, or 45 dips, in one set"
+    assert legendary["progress"] == {"current": 20, "target": 30, "unit": "pull-ups"}
+    assert not legendary["unlocked"]
 
-    workout(client, "2026-01-07", "Dips", [{"reps": 5, "weight_kg": 60}])
-    tier = borders(client)["gravity-defier-5"]
-    assert tier["progress"] == {"current": 60, "target": 60, "unit": "% BW"}
-    assert tier["unlocked"]
+    # Either movement earns a tier: 45 dips reach Legendary without 30 pull-ups.
+    workout(client, "2026-01-07", "Dips", [{"reps": 45}])
+    listed = borders(client)
+    assert listed["gravity-defier-4"]["unlocked"]
+    mythic = listed["gravity-defier-5"]
+    assert mythic["requirement"] == "Do 40 pull-ups or chin-ups, or 60 dips, in one set"
+    assert mythic["progress"] == {"current": 45, "target": 60, "unit": "dips"}
+    assert not mythic["unlocked"]
+
+    workout(client, "2026-01-08", "Pull-up", [{"reps": 40}])
+    mythic = borders(client)["gravity-defier-5"]
+    assert mythic["progress"] == {"current": 40, "target": 40, "unit": "pull-ups"}
+    assert mythic["unlocked"]
     assert wear(client, "gravity-defier-5").status_code == 200

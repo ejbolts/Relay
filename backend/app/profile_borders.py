@@ -49,7 +49,6 @@ from .models import (
     WorkoutSet,
 )
 from .profile_sex import Sex
-from .relative_strength import BodyweightHistory
 from .training_metrics import KG_TO_LB, get_setting, preferred_weight_unit, start_of_week
 
 Rarity = Literal["common", "rare", "epic", "legendary", "mythic"]
@@ -85,8 +84,6 @@ class Metric:
     # A weight is kept in kg and shown in the account's own unit.
     weight: bool = False
 
-
-PERCENT_BW = "% BW"
 
 # Pull-ups, chin-ups and dips, by canonical exercise name: Gravity Defier's bodyweight strength.
 BODYWEIGHT_MOVES = {
@@ -130,7 +127,6 @@ METRICS = {
     "squat_kg": Metric("Strength", "Squat {target}", weight=True),
     "deadlift_kg": Metric("Strength", "Deadlift {target}", weight=True),
     "bodyweight_reps": Metric("Bodyweight strength", ""),
-    "bodyweight_added": Metric("Bodyweight strength", "", PERCENT_BW),
     "records_in_workout": Metric("Records", "Set {target} PRs in one workout", "PRs"),
     "records": Metric("Records", "Set {target} PRs", "PRs"),
     "old_rivals": Metric(
@@ -226,13 +222,13 @@ STRENGTH_RARITIES: tuple[Rarity, ...] = ("common", "rare", "epic", "legendary", 
 NUMERALS = ("I", "II", "III", "IV", "V")
 
 
-# Metric, pull-up standards (men, women), and dip standards (men, women).
+# Reps in one set: pull-up or chin-up standards (men, women), then dip standards (men, women).
 GRAVITY_DEFIER = (
-    ("bodyweight_reps", (1, 1), (5, 3)),
-    ("bodyweight_reps", (8, 3), (15, 8)),
-    ("bodyweight_reps", (15, 6), (25, 15)),
-    ("bodyweight_reps", (20, 10), (35, 22)),
-    ("bodyweight_added", (40, 20), (60, 30)),
+    ((1, 1), (5, 3)),
+    ((8, 3), (15, 8)),
+    ((15, 6), (25, 15)),
+    ((30, 15), (45, 28)),
+    ((40, 20), (60, 38)),
 )
 
 
@@ -314,20 +310,19 @@ BORDERS: tuple[Border, ...] = (
         "Deadlift Club",
         ((100, 60), (140, 100), (180, 120), (220, 140), (260, 180)),
     ),
-    # Bodyweight strength, on pull-ups, chin-ups and dips: reps in one set first, then weight
-    # added as a share of the body weight logged nearest the set.
+    # Bodyweight strength: reps in one set of pull-ups or chin-ups, or of dips.
     *(
         Border(
             f"gravity-defier-{index}",
             f"Gravity Defier {NUMERALS[index - 1]}",
             rarity,
-            metric,
+            "bodyweight_reps",
             target,
             family="bodyweight",
             tier=index,
             dip_target=dip_target,
         )
-        for index, (rarity, (metric, target, dip_target)) in enumerate(
+        for index, (rarity, (target, dip_target)) in enumerate(
             zip(STRENGTH_RARITIES, GRAVITY_DEFIER, strict=True), start=1
         )
     ),
@@ -620,8 +615,8 @@ class BorderHistory:
     workouts: list[tuple[date, time | None, int | None, datetime]]
     cardio: list[CardioSession]
     weigh_in_days: list[date]
-    # (day, lift, weight, reps, Gravity Defier movement, weight added as % of body weight)
-    sets: list[tuple[date, str | None, float, int, str | None, float]]
+    # (day, lift, weight, reps, Gravity Defier movement)
+    sets: list[tuple[date, str | None, float, int, str | None]]
     records: list[tuple[date, int]]
     # Each workout's exercises in order, when it has enough of them for The Specialist.
     routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
@@ -728,7 +723,6 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
             Exercise.name,
             WorkoutSet.weight_kg,
             WorkoutSet.reps,
-            WorkoutSet.bodyweight_kg,
         )
         .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
         .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
@@ -745,7 +739,6 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
             WorkoutSet.reps >= 1,
         )
     ).all()
-    body_weights = None
     prepared_sets = []
     lift_for_name = cache(lift_of)
 
@@ -753,23 +746,12 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
     def bodyweight_move(name: str) -> str | None:
         return BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
 
-    for workout_id, day, name, weight, reps, set_body_weight in sets:
+    for workout_id, day, name, weight, reps in sets:
         if workout_id in skipped_workouts:
             continue
         # Assisted sets (negative weight) earn no Gravity Defier reps.
         movement = bodyweight_move(name) if weight is None or weight >= 0 else None
-        added_percent = 0.0
-        if movement and reps >= 5 and weight and weight > 0:
-            if body_weights is None:
-                body_weights = BodyweightHistory(db, user.id)
-            # The body weight saved with the set, else the latest weigh-in by that day, as
-            # relative strength reads it; the nearest later weigh-in only when there is none.
-            body_weight = body_weights.on(day, set_body_weight or None) or body_weights.nearest(day)
-            if body_weight:
-                added_percent = weight / body_weight * 100
-        prepared_sets.append(
-            (day, lift_for_name(name), max(weight or 0, 0), reps, movement, added_percent)
-        )
+        prepared_sets.append((day, lift_for_name(name), max(weight or 0, 0), reps, movement))
 
     records = db.execute(
         select(
@@ -898,15 +880,13 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     lifting_days: set[date] = set()
     best_lift = {lift: 0.0 for lift in LIFT_NAMES}
     bodyweight_reps = {"pull-ups": 0, "dips": 0}
-    bodyweight_added = {"pull-ups": 0.0, "dips": 0.0}
-    for day, lift, weight, reps, movement, added_percent in history.sets:
+    for day, lift, weight, reps, movement in history.sets:
         if day > through:
             continue
         lifting_days.add(day)
         lifted_kg += weight * reps
         if movement:
             bodyweight_reps[movement] = max(bodyweight_reps[movement], reps)
-            bodyweight_added[movement] = max(bodyweight_added[movement], added_percent)
         if lift is not None:
             best_lift[lift] = max(best_lift[lift], weight)
 
@@ -975,8 +955,6 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "deadlift_kg": best_lift["deadlift"],
         "bodyweight_reps": bodyweight_reps["pull-ups"],
         "dip_reps": bodyweight_reps["dips"],
-        "bodyweight_added": bodyweight_added["pull-ups"],
-        "dip_added": bodyweight_added["dips"],
         "records": sum(record_counts),
         "records_in_workout": max(record_counts, default=0),
         "old_rivals": sum(day <= through for day in history.rival_days),
@@ -1041,12 +1019,7 @@ def _pull_ups(count: float) -> str:
     )
 
 
-def _gravity_requirement(border: Border, target: float, dips: float) -> str:
-    if border.metric == "bodyweight_added":
-        return (
-            f"Do 5 pull-ups or chin-ups with {_number(target)}% of your body weight added, "
-            f"or 5 dips with {_number(dips)}%"
-        )
+def _gravity_requirement(target: float, dips: float) -> str:
     return f"Do {_pull_ups(target)}, or {_number(dips)} dips, in one set"
 
 
@@ -1054,12 +1027,6 @@ def _gravity_requirement_by_sex(border: Border) -> str:
     """Both standards in one sentence, for an account that has not set its sex."""
     assert isinstance(border.target, tuple) and border.dip_target is not None
     (men, women), (men_dips, women_dips) = border.target, border.dip_target
-    if border.metric == "bodyweight_added":
-        return (
-            f"Do 5 pull-ups or chin-ups with {_number(men)}% of your body weight added, or 5 "
-            f"dips with {_number(men_dips)}% (men), or {_number(women)}% and "
-            f"{_number(women_dips)}% (women)"
-        )
     return (
         f"Do {_pull_ups(men)}, or {_number(men_dips)} dips (men), or {_pull_ups(women)}, "
         f"or {_number(women_dips)} dips (women), in one set"
@@ -1068,17 +1035,12 @@ def _gravity_requirement_by_sex(border: Border) -> str:
 
 def _gravity_progress(border: Border, stats: Stats, sex: str, target: float) -> BorderProgress:
     assert border.dip_target is not None
-    weighted = border.metric == "bodyweight_added"
     dip_target = border.dip_target[sex == "female"]
     pull_ups = value_of(border, stats)
-    dips = stats.values["dip_added" if weighted else "dip_reps"]
+    dips = stats.values["dip_reps"]
     if dips / dip_target > pull_ups / target:
-        return BorderProgress(
-            current=dips, target=dip_target, unit=PERCENT_BW if weighted else "dips"
-        )
-    return BorderProgress(
-        current=pull_ups, target=target, unit=PERCENT_BW if weighted else "pull-ups"
-    )
+        return BorderProgress(current=dips, target=dip_target, unit="dips")
+    return BorderProgress(current=pull_ups, target=target, unit="pull-ups")
 
 
 def is_unlocked(border: Border, stats: Stats, sex: str | None) -> bool:
@@ -1110,9 +1072,7 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
             read.requirement = _gravity_requirement_by_sex(border)
             read.needs_sex = True
         else:
-            read.requirement = _gravity_requirement(
-                border, target, border.dip_target[sex == "female"]
-            )
+            read.requirement = _gravity_requirement(target, border.dip_target[sex == "female"])
             read.progress = _gravity_progress(border, stats, sex, target)
             read.progress.current = round(read.progress.current, 1)
     elif target is None:
