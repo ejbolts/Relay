@@ -53,6 +53,7 @@ import './setRestControl.css';
 import './setInsertButton.css';
 import './profileSex.css';
 import './profileBorders.css';
+import './profileBadges.css';
 import './liveSession.css';
 import './profilePhotoViewer.css';
 import './homeLayout.css';
