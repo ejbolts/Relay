@@ -66,6 +66,8 @@ An account that has earned a profile border keeps it when that border's requirem
 
 This rule covers requirement changes only. An account that deletes the training that earned a border still loses it.
 
+Badges are kept the same way, and already are: an earned badge is stored in `profile_badge_unlocks` and never removed, so a changed badge requirement reaches only accounts that have not earned it. Do not add code that removes an earned badge.
+
 ## Release versions and announcements
 
 For every application feature, fix, or other user-visible change, keep `frontend/release.json` and the release notes accurate in the same change or pull request before considering the task complete. Its `version` (or `notesVersion` for a silent patch) controls whether users see the release announcement again. Versions identify application releases, not the number of pull requests.
