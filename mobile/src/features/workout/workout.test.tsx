@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { useEffect, type ReactNode } from 'react';
-import { Alert, Text } from 'react-native';
+import { Alert, Platform, Text } from 'react-native';
 import { readFinishedWorkouts } from '../../../../frontend/src/finishedWorkoutQueue';
 import type { TrackedWorkout, WorkoutInput } from '../../../../frontend/src/types';
 import { readActiveWorkoutDraft } from '../../../../frontend/src/workoutDraft';
@@ -11,6 +11,12 @@ import { useUpNext } from '../../data/queries';
 import { SessionProvider } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { restTimerPreference } from '../settings/devicePreferences';
+import {
+  EMPTY_TRAIN_STATE,
+  setTrainActions,
+  setTrainState,
+  trainActions,
+} from '../train/trainStore';
 import { StartSheet } from './StartSheet';
 import { exercises, lastPush, pushDay, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
@@ -179,11 +185,100 @@ test('with the rest timer off, a logged set starts no rest, and turning it off e
   try {
     await act(async () => restTimerPreference.set(false));
     expect(screen.queryByRole('button', { name: 'End rest timer' })).toBeNull();
-    expect(screen.queryByLabelText('Rest timer')).toBeNull();
+    expect(screen.queryByLabelText(/^Rest timer/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Complete set 2' }));
     expect(screen.queryByRole('button', { name: 'End rest timer' })).toBeNull();
   } finally {
     restTimerPreference.set(true);
+  }
+});
+
+test('the workout clock can start a rest or open the Train together invite', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  const openSheet = jest.fn();
+  setTrainActions({ ...trainActions(), openSheet });
+  try {
+    await open(
+      <>
+        <StartSheet />
+        <WorkoutSheet />
+      </>,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Up next: Push day' }));
+    const clock = () => screen.getByRole('button', { name: 'Rest timer and Train together' });
+    const menu = () => within(screen.getByLabelText('Workout clock'));
+    await fireEvent.press(clock());
+    await fireEvent.press(menu().getByRole('button', { name: 'Train together' }));
+    expect(openSheet).toHaveBeenCalledWith('code');
+    expect(screen.queryByRole('button', { name: 'End rest timer' })).toBeNull();
+
+    await fireEvent.press(clock());
+    await fireEvent.press(menu().getByRole('button', { name: '1:30' }));
+    expect(screen.getByRole('button', { name: 'End rest timer' })).toBeVisible();
+    expect(openSheet).toHaveBeenCalledTimes(1);
+  } finally {
+    setTrainActions(null);
+    platform.restore();
+  }
+});
+
+test('shows the linked group count and opens Train together directly when rest timers are off', async () => {
+  const platform = jest.replaceProperty(Platform, 'OS', 'android');
+  const openSheet = jest.fn();
+  setTrainActions({ ...trainActions(), openSheet });
+  setTrainState({
+    ...EMPTY_TRAIN_STATE,
+    read: {
+      ended: null,
+      session: {
+        id: 'ts-1',
+        started_at: '2026-12-01T10:00:00Z',
+        expires_at: '2026-12-01T14:00:00Z',
+        created_by: 'u1',
+        max_members: 4,
+        members: [
+          {
+            user_id: 'u1',
+            username: 'preview',
+            display_name: 'Preview',
+            photo_url: null,
+            is_self: true,
+            joined_at: '2026-12-01T10:00:00Z',
+            workout: null,
+          },
+          {
+            user_id: 'u2',
+            username: 'alex',
+            display_name: 'Alex Morgan',
+            photo_url: null,
+            is_self: false,
+            joined_at: '2026-12-01T10:01:00Z',
+            workout: null,
+          },
+        ],
+      },
+    },
+  });
+  try {
+    await open(
+      <>
+        <StartSheet />
+        <WorkoutSheet />
+      </>,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Up next: Push day' }));
+    expect(
+      screen.getByRole('button', { name: 'Rest timer and Train together, 2 people' }),
+    ).toBeVisible();
+    await act(async () => restTimerPreference.set(false));
+    const direct = screen.getByRole('button', { name: 'Train together, 2 people' });
+    await fireEvent.press(direct);
+    expect(openSheet).toHaveBeenCalledWith('code');
+  } finally {
+    restTimerPreference.set(true);
+    setTrainState(EMPTY_TRAIN_STATE);
+    setTrainActions(null);
+    platform.restore();
   }
 });
 

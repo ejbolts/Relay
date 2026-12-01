@@ -641,6 +641,11 @@ export class PartnerWorkoutSync {
 // Wording both apps share
 
 export const TRAIN_TOGETHER_LABEL = 'Train together';
+
+export function trainTogetherControlLabel(restEnabled: boolean, memberCount: number): string {
+  const label = restEnabled ? `Rest timer and ${TRAIN_TOGETHER_LABEL}` : TRAIN_TOGETHER_LABEL;
+  return memberCount > 1 ? `${label}, ${memberCount} people` : label;
+}
 export const TRAIN_TOGETHER_ENDED = 'Training together ended';
 
 export function loggingForLabel(name: string): string {

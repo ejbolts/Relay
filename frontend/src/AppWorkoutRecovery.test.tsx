@@ -1408,13 +1408,13 @@ describe('rest time controls', () => {
     const restButton = () => container.querySelector('.live-workout-header .live-workout-rest')!;
     expect(container.querySelector('.rest-pill')).toBeNull();
     expect(restButton().classList.contains('is-running')).toBe(false);
-    await choose('Rest timer', '90');
+    await choose('Rest timer and Train together', '90');
     expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:30');
     expect(restButton().classList.contains('is-running')).toBe(true);
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:20');
     // Choosing again restarts the rest at the new length.
-    await choose('Rest timer', '180');
+    await choose('Rest timer and Train together', '180');
     expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('3:00');
     await click('End rest timer');
     expect(container.querySelector('.rest-pill')).toBeNull();
@@ -1435,7 +1435,7 @@ describe('rest time controls', () => {
     // The header's spot beside the menu holds the rest timer instead.
     expect(container.querySelector('.live-workout-header [aria-label="Add exercise"]')).toBeNull();
     expect(
-      container.querySelector('.live-workout-header [aria-label="Rest timer"]'),
+      container.querySelector('.live-workout-header [aria-label="Rest timer and Train together"]'),
     ).not.toBeNull();
     expect(
       container.querySelector('.live-workout-header [aria-label="Finish workout"]'),

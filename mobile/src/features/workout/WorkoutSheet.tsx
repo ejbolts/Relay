@@ -108,7 +108,10 @@ import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
 // Train together (stream M): the deck, entry, pace strip, sheet and logging for a partner.
-import { partners as trainPartners } from '../../../../frontend/src/trainTogether';
+import {
+  TRAIN_TOGETHER_LABEL,
+  trainTogetherControlLabel,
+} from '../../../../frontend/src/trainTogether';
 import { PartnerLogger } from '../train/PartnerLogger';
 import { TrainDeck, TrainEntry } from '../train/TrainDeck';
 import { TrainSheet } from '../train/TrainSheet';
@@ -244,16 +247,21 @@ function LiveLogger({
   state: LoggerState;
   onDockHeight: (height: number) => void;
 }) {
-  // Settings › Rest timer off hides the header's rest button, as on the web.
   const restTimerOn = restTimerPreference.use();
   const router = useRouter();
   const client = useQueryClient();
   const { discard, syncConflict, syncConflictOpen: conflictSheetOpen } = useWorkout();
   const syncConflictOpen = !!syncConflict && conflictSheetOpen;
   const insets = useSafeAreaInsets();
-  const trainInSession = useTrainState((train) => trainPartners(train.read?.session).length > 0);
+  const trainMemberCount = useTrainState((train) => train.read?.session?.members.length ?? 0);
+  const trainInSession = trainMemberCount > 1;
+  const trainInviteAction = {
+    label: TRAIN_TOGETHER_LABEL,
+    onPress: () => trainActions().openSheet('code'),
+  };
   const loggingForPartner = useTrainState((train) => !!train.loggingFor);
   const { colors, type, space, radius } = useTheme();
+  const trainControlLabel = trainTogetherControlLabel(restTimerOn, trainMemberCount);
   // The exercise picker adds exercises, or picks a replacement for the exercise being swapped.
   const [picker, setPicker] = useState<{ swapping: string | null } | null>(null);
   const [swapping, setSwapping] = useState<string | null>(null);
@@ -740,7 +748,6 @@ function LiveLogger({
   }
 
   function openMenu() {
-    const inTrainSession = trainInSession;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
@@ -750,9 +757,9 @@ function LiveLogger({
         onPress: logger.togglePause,
       },
       // Train together: Leave session while in one, otherwise its sheet.
-      inTrainSession
+      trainInSession
         ? { label: 'Leave session', onPress: () => trainActions().leave() }
-        : { label: 'Train together', onPress: () => trainActions().openSheet('code') },
+        : trainInviteAction,
       { label: 'Discard workout', destructive: true, onPress: confirmDiscard },
     ]);
   }
@@ -899,27 +906,60 @@ function LiveLogger({
               </Text>
             </View>
           </View>
-          {restTimerOn && (
-            <MenuButton
-              accessibilityLabel="Rest timer"
-              title="Start a rest"
-              items={restMenuItems({ current: null, onPick: logger.startRest })}
-              trigger={{ sf: 'timer', color: colors.accentText, size: 18 }}
-              width={44}
-              height={44}
-              fill={restRunning ? colors.accentSoft : colors.surface2}
-              cornerRadius={radius.md}
-              style={[
-                styles.square,
-                {
-                  backgroundColor: restRunning ? colors.accentSoft : colors.surface2,
-                  borderColor: restRunning ? `${colors.accent}8C` : colors.lineStrong,
-                },
-              ]}
-            >
-              <Icon name="timer" size={20} color={colors.accentText} />
-            </MenuButton>
-          )}
+          <View>
+            {restTimerOn ? (
+              <MenuButton
+                accessibilityLabel={trainControlLabel}
+                title="Workout clock"
+                items={[
+                  trainInviteAction,
+                  ...restMenuItems({ current: null, onPick: logger.startRest }),
+                ]}
+                trigger={{ sf: 'person.2', color: colors.accentText, size: 18 }}
+                width={44}
+                height={44}
+                fill={restRunning ? colors.accentSoft : colors.surface2}
+                cornerRadius={radius.md}
+                style={[
+                  styles.square,
+                  {
+                    backgroundColor: restRunning ? colors.accentSoft : colors.surface2,
+                    borderColor: restRunning ? `${colors.accent}8C` : colors.lineStrong,
+                  },
+                ]}
+              >
+                <Icon name="social" size={20} color={colors.accentText} />
+              </MenuButton>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={trainControlLabel}
+                onPress={trainInviteAction.onPress}
+                style={({ pressed }) => [
+                  styles.square,
+                  { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Icon name="social" size={20} color={colors.accentText} />
+              </Pressable>
+            )}
+            {trainInSession && (
+              <View
+                pointerEvents="none"
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={[
+                  styles.trainCount,
+                  { backgroundColor: colors.accent, borderColor: colors.surface },
+                ]}
+              >
+                <Text style={[styles.trainCountText, { color: colors.onAccent }]}>
+                  {trainMemberCount}
+                </Text>
+              </View>
+            )}
+          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -1348,6 +1388,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  trainCount: {
+    position: 'absolute',
+    top: -5,
+    right: -5,
+    minWidth: 20,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderRadius: 9,
+  },
+  trainCountText: { fontSize: 10, fontWeight: '800', includeFontPadding: false },
   finish: {
     height: 36,
     paddingHorizontal: 14,

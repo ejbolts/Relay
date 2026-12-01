@@ -5390,10 +5390,8 @@ function WorkoutLogger({
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
           onFinish={openFinishConfirmation}
-          trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
-          onTrainTogether={
-            trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
-          }
+          trainMemberCount={trainTogether?.session?.members.length}
+          onTrainTogether={trainTogether ? onOpenTrainSheet : undefined}
           onLeaveTrainTogether={
             trainTogether && trainTogether.partners.length > 0
               ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))

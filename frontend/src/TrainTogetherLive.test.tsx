@@ -1351,14 +1351,16 @@ describe('LiveWorkoutHeader train together menu items', () => {
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Workout options"]')!.click(),
     );
-    const trainItem = container.querySelector<HTMLButtonElement>('[aria-label="Train together"]')!;
+    const trainItem = container.querySelector<HTMLButtonElement>(
+      '[role="menuitem"][aria-label="Train together"]',
+    )!;
     expect(trainItem).not.toBeNull();
     await act(async () => trainItem.click());
     expect(onTrain).toHaveBeenCalledOnce();
 
     await act(async () =>
       root.render(
-        <LiveWorkoutHeader {...baseProps} trainTogetherActive onLeaveTrainTogether={onLeave} />,
+        <LiveWorkoutHeader {...baseProps} trainMemberCount={2} onLeaveTrainTogether={onLeave} />,
       ),
     );
     expect(container.querySelector('header.has-train-deck')).not.toBeNull();

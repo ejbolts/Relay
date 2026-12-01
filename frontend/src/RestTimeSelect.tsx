@@ -12,6 +12,7 @@ export function RestTimeSelect({
   placeholder,
   customStart = 0,
   onChange,
+  extraAction,
 }: {
   /** The current rest, or null when none is set yet and the select shows `placeholder`. */
   seconds: number | null;
@@ -20,6 +21,7 @@ export function RestTimeSelect({
   /** Where Custom starts when no rest is set. */
   customStart?: number;
   onChange: (seconds: number) => void;
+  extraAction?: { label: string; onSelect: () => void };
 }) {
   const empty = seconds === null;
   const custom = !empty && !REST_OPTIONS.includes(seconds);
@@ -42,6 +44,10 @@ export function RestTimeSelect({
         value={empty ? '' : custom ? 'current-custom' : seconds}
         onChange={(event) => {
           if (event.target.value === '') return;
+          if (event.target.value === 'extra-action') {
+            extraAction?.onSelect();
+            return;
+          }
           if (event.target.value !== 'custom') {
             onChange(Number(event.target.value));
             return;
@@ -59,6 +65,7 @@ export function RestTimeSelect({
             {placeholder}
           </option>
         )}
+        {extraAction && <option value="extra-action">{extraAction.label}</option>}
         {options.map((value) => (
           <option key={value} value={value}>
             {formatSeconds(value)}
