@@ -74,9 +74,6 @@ const GLYPHS = {
   flame: {
     d: 'M12 2.8c.8 3.6 5.4 5.6 5.4 10.4a5.4 5.4 0 0 1-10.8 0c0-2.6 1.6-4.2 2.6-5.2 0 2.2 1 3.2 2.1 3.2-1-3.2.1-6.2.7-8.4z',
   },
-  infinity: {
-    d: 'M12 12c-1.6-2.1-3.1-3.6-5-3.6a3.6 3.6 0 0 0 0 7.2c1.9 0 3.4-1.5 5-3.6zm0 0c1.6 2.1 3.1 3.6 5 3.6a3.6 3.6 0 0 0 0-7.2c-1.9 0-3.4 1.5-5 3.6z',
-  },
   shield: { d: 'M12 3l7 3v5.5c0 4.6-3 8.1-7 9.5-4-1.4-7-4.9-7-9.5V6zM12 8v8M8.5 11.5h7' },
   helmet: { d: 'M5 15a7 7 0 0 1 14 0v4h-3.5v-4h-7v4H5zM12 8V3.5M8 4.5h8' },
   swords: { d: 'M4.5 4.5l10 10M19.5 4.5l-10 10M7 15l2 2M17 15l-2 2M4 20l3.5-3.5M20 20l-3.5-3.5' },
@@ -918,27 +915,6 @@ const clock: Detail = () => (
   </>
 );
 
-/** A gilded dial: the clock's hour marks cast in the trim's gold, for the longest hour count. */
-const dial: Detail = (id, spec) => {
-  const reach = ringWidth(spec) / 2 - 0.6;
-  const hours = radialLines(around(12), RING - reach, RING + reach);
-  return (
-    <>
-      <path
-        d={radialLines(
-          around(60).filter((_, index) => index % 5 !== 0),
-          RING - 1,
-          RING + 1,
-        )}
-        stroke="#cbd5e1"
-        strokeWidth={0.5}
-      />
-      <path d={hours} stroke={OUTLINE} strokeWidth={3.6} />
-      <path d={hours} stroke={`url(#${id}trim)`} strokeWidth={2.2} />
-    </>
-  );
-};
-
 /** Rivets round the ring, for iron. */
 const rivets: Detail = (id) => (
   <>
@@ -1062,30 +1038,20 @@ const palette = (deep: string, base: string, light: string, accent: string, glow
 });
 
 const P = {
-  violet: palette('#2e1065', '#7c3aed', '#ddd6fe', '#c4b5fd', '#a78bfa'),
   ember: palette('#431407', '#ea580c', '#fed7aa', '#fbbf24', '#fb923c'),
   ice: palette('#082f49', '#0ea5e9', '#e0f2fe', '#bae6fd', '#38bdf8'),
-  bronze: palette('#3b1d0a', '#a16207', '#fde68a', '#fcd34d', '#f59e0b'),
-  garnet: palette('#3b0716', '#9f1239', '#ffe4e6', '#fbbf24', '#f43f5e'),
   emerald: palette('#022c22', '#047857', '#d1fae5', '#fde047', '#34d399'),
   ocean: palette('#042f2e', '#0f766e', '#99f6e4', '#5eead4', '#2dd4bf'),
-  bullion: palette('#3d2c03', '#d4a106', '#fffbe0', '#fff3a3', '#facc15'),
   crimson: palette('#3f0a0a', '#dc2626', '#fecaca', '#fca5a5', '#ef4444'),
   cobalt: palette('#0b1b4d', '#2563eb', '#dbeafe', '#93c5fd', '#3b82f6'),
   molten: palette('#0c0a09', '#57534e', '#d6d3d1', '#fb923c', '#f97316'),
-  copper: palette('#3b1405', '#c2410c', '#fed7aa', '#fdba74', '#fb923c'),
   gold: palette('#422006', '#ca8a04', '#fef9c3', '#fde047', '#facc15'),
-  cosmic: palette('#170b3b', '#7c3aed', '#f5f3ff', '#f0abfc', '#c084fc'),
   heart: palette('#4c0519', '#e11d48', '#ffe4e6', '#fb7185', '#f43f5e'),
-  sprout: palette('#052e16', '#16a34a', '#dcfce7', '#86efac', '#4ade80'),
-  sky: palette('#0c1e4a', '#2563eb', '#e0f2fe', '#7dd3fc', '#38bdf8'),
   lime: palette('#1a2e05', '#65a30d', '#ecfccb', '#bef264', '#a3e635'),
   dawn: palette('#3b0764', '#db2777', '#fde68a', '#fdba74', '#fb7185'),
   night: palette('#0b1033', '#3730a3', '#e0e7ff', '#fde68a', '#818cf8'),
   iron: palette('#111827', '#4b5563', '#e5e7eb', '#cbd5e1', '#94a3b8'),
   seasons: palette('#14532d', '#0f766e', '#ecfeff', '#fde047', '#5eead4'),
-  slate: palette('#0f172a', '#334155', '#f1f5f9', '#f87171', '#94a3b8'),
-  tempo: palette('#2a0f1f', '#be185d', '#fce7f3', '#fde68a', '#f472b6'),
   aeon: palette('#0b0f2a', '#1e3a8a', '#e0e7ff', '#fde047', '#93c5fd'),
   void: palette('#1e0636', '#7e22ce', '#f3e8ff', '#e879f9', '#c084fc'),
   magenta: palette('#3b0764', '#c026d3', '#fae8ff', '#fde047', '#e879f9'),
@@ -1132,27 +1098,33 @@ const SQUAT = { palette: P.cobalt, glyph: 'rack', detail: plates, sides: 'hook' 
 const DEADLIFT = { palette: P.molten, glyph: 'bentbar', detail: plates } as const;
 const BODYWEIGHT = { palette: P.void, glyph: 'pullup', detail: facets } as const;
 
+// The other tiered families share one look too: the same colours, sides and ring detail at
+// every tier, grander with each grade. Where the tiers have their own names, each keeps its
+// own emblem.
+const STREAK = { palette: P.emerald, sides: 'laurel' } as const;
+const WORKOUTS = { palette: P.ember, detail: chain } as const;
+const TONNES = { palette: P.ocean, detail: waves } as const;
+const HOURS = { palette: P.aeon, sides: 'crystal', detail: clock } as const;
+const RECORDS = {
+  palette: P.gold,
+  glyph: 'trophy',
+  sides: 'crystal',
+  detail: runesOnRing,
+} as const;
+
 /*
  * Every permanent border, at the grade of its rarity. The server's catalogue is checked against
  * these keys and grades, so a new border needs an entry here.
  */
 const SPECS: Record<string, Spec> = {
-  'first-steps': { grade: 1, palette: P.sky, glyph: 'steps', detail: segments(5), tier: 1 },
-  'seven-straight': { grade: 1, palette: P.sprout, glyph: 'seven', tier: 1 },
-  'locked-in': { grade: 2, palette: P.bronze, glyph: 'lock', sides: 'laurel', tier: 2 },
-  'hundred-days': { grade: 3, palette: P.garnet, glyph: 'flame', sides: 'laurel', tier: 3 },
-  unbreakable: {
-    grade: 3,
-    palette: P.emerald,
-    glyph: 'infinity',
-    sides: 'laurel',
-    detail: rivets,
-    tier: 4,
-  },
-  regular: { grade: 1, palette: P.violet, glyph: 'shield', detail: chain, tier: 2 },
+  'seven-straight': { grade: 1, ...STREAK, glyph: 'seven', tier: 1 },
+  'locked-in': { grade: 2, ...STREAK, glyph: 'lock', tier: 2 },
+  'hundred-days': { grade: 3, ...STREAK, glyph: 'flame', tier: 3 },
+  'first-steps': { grade: 1, ...WORKOUTS, glyph: 'steps', tier: 1 },
+  regular: { grade: 2, ...WORKOUTS, glyph: 'shield', tier: 2 },
   // A hundred workouts is the first big jump, so Centurion wears a crest of bristles too.
-  centurion: { grade: 3, palette: P.ember, glyph: 'helmet', plume: true, tier: 3 },
-  'iron-legion': { grade: 4, palette: P.ice, glyph: 'swords', tier: 4 },
+  centurion: { grade: 3, ...WORKOUTS, glyph: 'helmet', plume: true, tier: 3 },
+  'iron-legion': { grade: 4, palette: P.ice, glyph: 'swords' },
   'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(12) },
   'dawn-patrol': { grade: 2, palette: P.dawn, glyph: 'sunrise', detail: sunrays },
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
@@ -1160,27 +1132,12 @@ const SPECS: Record<string, Spec> = {
   specialist: { grade: 2, palette: P.blueprint, glyph: 'repeat', detail: segments(3) },
   'iron-habit': { grade: 3, palette: P.iron, glyph: 'anvil', detail: rivets },
   'four-seasons': { grade: 3, palette: P.seasons, glyph: 'seasons', detail: colourArcs(SEASONS) },
-  'whale-lifter': { grade: 2, palette: P.ocean, glyph: 'whale', detail: waves, tier: 1 },
-  'million-kilo': { grade: 3, palette: P.bullion, glyph: 'diamond', tier: 2 },
-  'hundred-hours': { grade: 1, palette: P.slate, glyph: 'hourglass', detail: clock, tier: 1 },
-  'time-under-tension': { grade: 2, palette: P.tempo, glyph: 'stopwatch', detail: clock, tier: 2 },
-  'thousand-hours': {
-    grade: 3,
-    palette: P.aeon,
-    glyph: 'clockface',
-    sides: 'crystal',
-    detail: dial,
-    tier: 3,
-  },
-  // The legendary clock that Thousand Hours wore before it became Epic.
-  clockwork: {
-    grade: 4,
-    palette: P.aeon,
-    glyph: 'clockface',
-    sides: 'crystal',
-    detail: clock,
-    tier: 4,
-  },
+  'whale-lifter': { grade: 2, ...TONNES, glyph: 'whale', tier: 1 },
+  'million-kilo': { grade: 3, ...TONNES, glyph: 'diamond', tier: 2 },
+  'hundred-hours': { grade: 1, ...HOURS, glyph: 'hourglass', tier: 1 },
+  'time-under-tension': { grade: 2, ...HOURS, glyph: 'stopwatch', tier: 2 },
+  'thousand-hours': { grade: 3, ...HOURS, glyph: 'clockface', tier: 3 },
+  clockwork: { grade: 4, ...HOURS, glyph: 'clockface', tier: 4 },
   'bench-club-1': { grade: 1, ...BENCH, tier: 1 },
   'bench-club-2': { grade: 2, ...BENCH, tier: 2 },
   'bench-club-3': { grade: 3, ...BENCH, tier: 3 },
@@ -1204,16 +1161,9 @@ const SPECS: Record<string, Spec> = {
   'hat-trick': { grade: 1, palette: P.magenta, glyph: 'stars' },
   // Breaking through a best that held for months.
   'old-rival': { grade: 2, palette: P.rival, glyph: 'ceiling', sides: 'flame', detail: rivets },
-  'record-breaker-1': { grade: 1, palette: P.copper, glyph: 'trophy', tier: 1 },
-  'record-breaker-2': { grade: 2, palette: P.gold, glyph: 'trophy', tier: 2 },
-  'record-breaker-3': {
-    grade: 3,
-    palette: P.cosmic,
-    glyph: 'trophy',
-    sides: 'crystal',
-    detail: runesOnRing,
-    tier: 3,
-  },
+  'record-breaker-1': { grade: 1, ...RECORDS, tier: 1 },
+  'record-breaker-2': { grade: 2, ...RECORDS, tier: 2 },
+  'record-breaker-3': { grade: 3, ...RECORDS, tier: 3 },
   'marathon-month': { grade: 2, palette: P.track, glyph: 'medal', sides: 'laurel', detail: lanes },
   'cardiomaniac-1': { grade: 1, palette: P.heart, glyph: 'heart', detail: heartbeat, tier: 1 },
   'cardiomaniac-2': { grade: 2, palette: P.heart, glyph: 'heart', detail: heartbeat, tier: 2 },

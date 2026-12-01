@@ -120,6 +120,9 @@ def test_long_training_history_uses_cached_in_memory_prefixes(client):
         elapsed = perf_counter() - started
     earned = {item.key: item.unlocked_on for item in read.borders if item.unlocked}
     assert earned["first-steps"] == first + timedelta(days=4)
-    assert earned["unbreakable"] == first + timedelta(days=599)
+    assert earned["hundred-days"] == first + timedelta(days=99)
+    # The 26th week in a row with five training days reaches its fifth day on a Friday.
+    assert earned["iron-legion"] == date(2027, 2, 26)
+    assert "unbreakable" not in earned
     assert all(earned.values())
     print(f"Computed {len(earned)} unlocks in {elapsed:.3f} s")

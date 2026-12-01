@@ -41,7 +41,7 @@ describe('ProfileAvatar', () => {
     const markup = renderToStaticMarkup(
       <ProfileAvatar
         className="profile-avatar"
-        user={{ ...account, profile_photo_url: null, profile_border: 'unbreakable' }}
+        user={{ ...account, profile_photo_url: null, profile_border: 'hundred-days' }}
         animated
       />,
     );
@@ -58,7 +58,7 @@ describe('ProfileAvatar', () => {
         />,
       );
     const keys = ['first-steps', 'regular', 'centurion', 'iron-legion'];
-    keys.push('seven-straight', 'locked-in', 'hundred-days', 'unbreakable');
+    keys.push('seven-straight', 'locked-in', 'hundred-days');
     const looks = keys.map((key) => draw(key).replace(/data-border="[^"]+"/, ''));
     expect(new Set(looks).size).toBe(keys.length);
 
@@ -66,11 +66,45 @@ describe('ProfileAvatar', () => {
     expect(draw('centurion')).toContain('profile-border-aura');
     expect(draw('regular')).not.toContain('profile-border-plume');
     expect(draw('regular')).not.toContain('profile-border-aura');
-    // Unbreakable is epic now: it glows, but without the legendary runes Iron Legion keeps.
-    expect(draw('unbreakable')).toContain('profile-border-aura');
-    expect(draw('unbreakable')).not.toContain('profile-border-runes');
+    // Hundred Days is epic: it glows, but without the legendary runes Iron Legion keeps.
+    expect(draw('hundred-days')).toContain('profile-border-aura');
+    expect(draw('hundred-days')).not.toContain('profile-border-runes');
     expect(draw('iron-legion')).toContain('profile-border-runes');
     expect(draw('seven-straight')).toContain('>7</text>');
+    // Unbreakable was removed, so an account still wearing it shows a plain photo.
+    expect(draw('unbreakable')).not.toContain('profile-border-art');
+  });
+
+  it("draws a family's tiers in one theme: the same ring colours at every tier", () => {
+    // The ring's own gradient, without the ids that differ between drawings.
+    const ring = (key: string) => {
+      const markup = renderToStaticMarkup(
+        <ProfileAvatar
+          className="profile-avatar"
+          user={{ ...account, profile_photo_url: null, profile_border: key }}
+        />,
+      );
+      const gradient = /<linearGradient id="[^"]*body"[^>]*>(.*?)<\/linearGradient>/.exec(markup);
+      expect(gradient, key).not.toBeNull();
+      return gradient![1];
+    };
+    const families = [
+      ['seven-straight', 'locked-in', 'hundred-days'],
+      ['first-steps', 'regular', 'centurion'],
+      ['whale-lifter', 'million-kilo'],
+      ['hundred-hours', 'time-under-tension', 'thousand-hours', 'clockwork'],
+      ['record-breaker-1', 'record-breaker-2', 'record-breaker-3'],
+      ['cardiomaniac-1', 'cardiomaniac-2', 'cardiomaniac-3'],
+      ...['bench-club', 'squat-club', 'deadlift-club', 'gravity-defier'].map((family) =>
+        [1, 2, 3, 4, 5].map((tier) => `${family}-${tier}`),
+      ),
+    ];
+    for (const tiers of families) {
+      expect(new Set(tiers.map(ring)).size, tiers[0]).toBe(1);
+    }
+    // Each family has colours of its own, and Iron Legion stands apart from the Workouts tiers.
+    expect(new Set(families.map(([first]) => ring(first))).size).toBe(families.length);
+    expect(ring('iron-legion')).not.toBe(ring('centurion'));
   });
 
   it('gives each drawing its own gradients, so two borders never share colours', () => {
@@ -138,7 +172,7 @@ describe('ProfileAvatar', () => {
       expect(draw(`${family}-5`)).toContain('class="profile-border-sheen"');
       for (const tier of [4, 3, 2]) expect(draw(`${family}-${tier}`)).not.toContain('sheen');
     }
-    for (const key of ['thousand-hours', 'unbreakable', 'million-kilo']) {
+    for (const key of ['thousand-hours', 'clockwork', 'million-kilo']) {
       expect(draw(key)).not.toContain('sheen');
     }
   });
