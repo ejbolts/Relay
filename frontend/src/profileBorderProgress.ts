@@ -3,11 +3,10 @@ import type { ProfileBorder } from './types';
 const amount = (value: number, places = 1) =>
   value.toLocaleString('en-GB', { maximumFractionDigits: places });
 
-/** "62 / 100 workouts", with a percent sign kept against its number: "20 / 25% BW". */
+/** "62 / 100 workouts": how far the account is, never past the target. */
 export function borderProgressLabel(progress: NonNullable<ProfileBorder['progress']>): string {
   const shown = Math.min(progress.current, progress.target);
-  const gap = progress.unit.startsWith('%') ? '' : ' ';
-  return `${amount(shown)} / ${amount(progress.target)}${gap}${progress.unit}`;
+  return `${amount(shown)} / ${amount(progress.target)} ${progress.unit}`;
 }
 
 /** How long a limited edition has left, or how soon it opens. */
