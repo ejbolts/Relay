@@ -608,7 +608,10 @@ describe('the live deck', () => {
         },
       }),
     );
-    expect(screen.getByRole('button', { name: /^Waiting · 3:\d\d$/ })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: /^Train together, code expires in 3:\d\d$/ }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/^3:\d\d$/)).toBeOnTheScreen();
     await view.unmount();
   });
 

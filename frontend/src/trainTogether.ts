@@ -642,6 +642,13 @@ export class PartnerWorkoutSync {
 
 export const TRAIN_TOGETHER_LABEL = 'Train together';
 export const CANCEL_CODE_LABEL = 'Cancel code';
+
+/** The entry button beside Workout details is an icon, so its name carries a live code's time. */
+export function trainEntryLabel(waitingSeconds: number): string {
+  return waitingSeconds > 0
+    ? `${TRAIN_TOGETHER_LABEL}, code expires in ${inviteCountdownLabel(waitingSeconds)}`
+    : TRAIN_TOGETHER_LABEL;
+}
 export const TRAIN_TOGETHER_ENDED = 'Training together ended';
 
 export function loggingForLabel(name: string): string {

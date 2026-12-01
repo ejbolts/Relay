@@ -19,7 +19,7 @@ import {
   partnerSummary,
   TRAIN_INVITE_SECONDS,
   TRAIN_MAX_MEMBERS,
-  TRAIN_TOGETHER_LABEL,
+  trainEntryLabel,
   type TrainMember,
 } from '../../../../frontend/src/trainTogether';
 import {
@@ -131,8 +131,8 @@ function GroupRow({
 }
 
 /**
- * The entry beside Workout details before anyone has joined: "Train together", or while your
- * code is live, "Waiting · 4:32". Either opens the sheet on your code.
+ * The entry beside Workout details before anyone has joined: the people icon, with your code's
+ * countdown ("4:32") beside it while the code is live. Either opens the sheet on your code.
  */
 export function TrainEntry() {
   const invite = useTrainState((state) => state.invite);
@@ -149,29 +149,27 @@ function WaitingEntry({ expiresAt }: { expiresAt: string }) {
 function EntryPill({ seconds }: { seconds: number }) {
   const { colors, type, radius } = useTheme();
   const waiting = seconds > 0;
-  const label = waiting ? `Waiting · ${inviteCountdownLabel(seconds)}` : TRAIN_TOGETHER_LABEL;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={trainEntryLabel(seconds)}
       onPress={() => {
         haptics.tap();
         trainActions().openSheet('code');
       }}
       style={({ pressed }) => [
         styles.entry,
+        waiting && styles.entryWaiting,
         { backgroundColor: colors.accentSoft, borderRadius: radius.lg },
         pressed && styles.pressed,
       ]}
     >
-      {waiting ? (
-        <View style={[styles.waitDot, { backgroundColor: colors.accent }]} />
-      ) : (
-        <Icon name={trainIcons.together} size={16} color={colors.accentText} />
+      <Icon name={trainIcons.together} size={20} color={colors.accentText} />
+      {waiting && (
+        <Text style={[type.footnote, type.number, styles.entryText, { color: colors.accentText }]}>
+          {inviteCountdownLabel(seconds)}
+        </Text>
       )}
-      <Text style={[type.footnote, type.number, styles.entryText, { color: colors.accentText }]}>
-        {label}
-      </Text>
     </Pressable>
   );
 }
@@ -519,15 +517,17 @@ export function PartnerPace({ exerciseId, unit }: { exerciseId: string; unit: We
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
+  // A 44 pt square icon button, widening only for a live code's countdown.
   entry: {
+    minWidth: 44,
     minHeight: 44,
-    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
   },
+  entryWaiting: { paddingHorizontal: 12 },
   entryText: { fontWeight: '600' },
-  waitDot: { width: 6, height: 6, borderRadius: 3 },
   deck: { borderBottomWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
   single: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 9, rowGap: 8 },
   identity: {

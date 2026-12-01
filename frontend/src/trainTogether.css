@@ -120,8 +120,9 @@
   justify-content: center;
   gap: 0.4375rem;
   flex: none;
+  min-width: 2.75rem;
   min-height: 2.75rem;
-  padding: 0 0.875rem;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--p-accent) 26%, transparent);
   border-radius: 0.875rem;
   background: var(--p-accent-soft);
@@ -142,17 +143,13 @@
   outline-offset: 2px;
 }
 
-.tt-entry-btn .pulse-icon {
-  width: 1rem;
-  height: 1rem;
+.tt-entry-btn.is-waiting {
+  padding: 0 0.75rem;
 }
 
-.tt-waiting-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--p-accent);
-  flex: none;
+.tt-entry-btn .pulse-icon {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 /* ───────── Live Deck (anchored beneath LiveWorkoutHeader) ───────── */
