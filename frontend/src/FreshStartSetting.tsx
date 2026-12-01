@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api } from './api';
+import { CollapsibleSection } from './CollapsibleSection';
 import {
   FRESH_START_KIND_LABELS,
   FRESH_START_KINDS,
@@ -47,7 +48,7 @@ function FreshStartGroup({ kind }: { kind: FreshStartKind }) {
   const freshStarts = [...freshStartsOf(config, kind)].reverse();
   const today = localDate();
   const label = FRESH_START_KIND_LABELS[kind];
-  const titleId = `${kind}-fresh-start-title`;
+  const current = freshStarts[0];
   const [date, setDate] = useState(today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,10 +77,16 @@ function FreshStartGroup({ kind }: { kind: FreshStartKind }) {
   };
 
   return (
-    <div className={`fresh-start-group is-${kind}`} role="group" aria-labelledby={titleId}>
-      <h3 id={titleId} className="section-kicker">
-        {label.toUpperCase()}
-      </h3>
+    <CollapsibleSection
+      className={`fresh-start-group is-${kind}`}
+      title={label}
+      headingLevel={3}
+      headingId={`${kind}-fresh-start-title`}
+      headingClassName="fresh-start-group-title"
+      badge={
+        <span className="fresh-start-summary">{current ? blockDay(current, true) : 'None'}</span>
+      }
+    >
       {freshStarts.length > 0 && (
         <ul className="fresh-start-list" aria-label={`${label} fresh starts`}>
           {freshStarts.map((item, index) => {
@@ -129,6 +136,6 @@ function FreshStartGroup({ kind }: { kind: FreshStartKind }) {
           {error}
         </p>
       )}
-    </div>
+    </CollapsibleSection>
   );
 }

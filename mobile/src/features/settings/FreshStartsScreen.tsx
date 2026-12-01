@@ -15,6 +15,8 @@ import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
 import { queryKeys } from '../../data/queries';
 import { Button, errorMessage, ErrorState, Loading } from '../../ui/components';
+import { Icon } from '../../ui/Icon';
+import { useTheme } from '../../ui/theme';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { promptText } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
@@ -55,7 +57,9 @@ function FreshStartKindSections({
   config: TrainingBlocks;
 }) {
   const client = useQueryClient();
+  const { colors } = useTheme();
   const label = FRESH_START_KIND_LABELS[kind];
+  const [open, setOpen] = useState(false);
   const [date, setDate] = useState(localDate);
   const [error, setError] = useState<string | null>(null);
   const save = useMutation({
@@ -77,6 +81,7 @@ function FreshStartKindSections({
 
   const starts = [...freshStartsOf(config, kind)].reverse();
   const lower = label.toLowerCase();
+  const current = starts[0] ? blockDay(starts[0], true) : 'None';
   function add() {
     const invalid = freshStartDateError(date, localDate(), starts);
     setError(invalid);
@@ -125,23 +130,38 @@ function FreshStartKindSections({
         }
       >
         <Row
-          label="Fresh start date"
-          value={blockDay(date, true)}
-          accessibilityLabel={`${label} fresh start date, ${blockDay(date, true)}`}
-          disabled={save.isPending}
-          onPress={chooseDate}
-        />
-        <Row
-          label="Start fresh"
-          icon="plus"
-          accessibilityLabel={`Start fresh for ${lower}`}
-          disabled={save.isPending}
+          label="Current fresh start"
+          value={current}
+          accessibilityLabel={`${label} fresh starts, current ${current}`}
+          expanded={open}
           chevron={false}
-          onPress={add}
+          accessory={
+            <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} color={colors.muted} />
+          }
+          onPress={() => setOpen(!open)}
         />
+        {open && (
+          <Row
+            label="Fresh start date"
+            value={blockDay(date, true)}
+            accessibilityLabel={`${label} fresh start date, ${blockDay(date, true)}`}
+            disabled={save.isPending}
+            onPress={chooseDate}
+          />
+        )}
+        {open && (
+          <Row
+            label="Start fresh"
+            icon="plus"
+            accessibilityLabel={`Start fresh for ${lower}`}
+            disabled={save.isPending}
+            chevron={false}
+            onPress={add}
+          />
+        )}
       </Section>
-      <SectionError message={error} />
-      {starts.length > 0 && (
+      {open && <SectionError message={error} />}
+      {open && starts.length > 0 && (
         <Section title={`Saved ${lower} fresh starts`}>
           {starts.map((item, index) => (
             <Row

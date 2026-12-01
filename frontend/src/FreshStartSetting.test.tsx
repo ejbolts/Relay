@@ -128,6 +128,28 @@ it('keeps body fresh starts apart from training fresh starts', async () => {
   expect(saved.fresh_starts).toEqual(['2026-01-05']);
 });
 
+it('folds each kind to its current fresh start until opened', async () => {
+  saved = { blocks: [], fresh_starts: ['2026-01-05', '2026-03-01'], body_fresh_starts: [] };
+  await render();
+  const toggle = (kind: FreshStartKind) =>
+    group(kind).querySelector<HTMLButtonElement>('.collapsible-toggle')!;
+  for (const kind of ['training', 'body'] as const) {
+    expect(group(kind).classList).toContain('is-collapsed');
+    expect(toggle(kind).getAttribute('aria-expanded')).toBe('false');
+  }
+  expect(toggle('training').textContent).toBe('Training1 Mar 2026');
+  expect(toggle('body').textContent).toBe('BodyNone');
+
+  await act(async () => toggle('body').click());
+  expect(group('body').classList).not.toContain('is-collapsed');
+  expect(group('training').classList).toContain('is-collapsed');
+
+  // Saving a new latest date updates the folded summary.
+  await typeDate('2026-02-01', 'body');
+  await act(async () => add('body').requestSubmit());
+  expect(toggle('body').textContent).toBe('Body1 Feb 2026');
+});
+
 it('opens body graphs at body fresh starts and exercise graphs at training ones', () => {
   const config = { blocks: [], fresh_starts: ['2026-03-01'], body_fresh_starts: ['2026-05-01'] };
   expect(latestFreshStart(freshStartsOf(config, 'training'), '2026-06-01')).toBe('2026-03-01');
