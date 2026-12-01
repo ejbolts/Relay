@@ -118,12 +118,13 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
     for border in BORDERS:
         if border.family:
             families.setdefault(border.family, []).append(border)
-    assert len(families) == 10
+    assert len(families) == 11
     for family, tiers in families.items():
         assert [border.tier for border in tiers] == list(range(1, len(tiers) + 1)), family
-        # One measure per family, except Gravity Defier: reps first, then weight added.
+        # One measure per family, with two exceptions. Gravity Defier counts reps first, then
+        # weight added, and the Iron tiers count weeks of four training days, then of five.
         metrics = list(dict.fromkeys(border.metric for border in tiers))
-        assert len(metrics) == (2 if family == "bodyweight" else 1), family
+        assert len(metrics) == (2 if family in ("bodyweight", "iron") else 1), family
         for metric in metrics:
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
@@ -648,13 +649,12 @@ def test_four_seasons_counts_months_of_four_training_days(client):
 
 def test_iron_habit_and_iron_legion_count_weeks_of_four_and_five_days(client):
     listed = borders(client)
-    assert listed["iron-habit"]["requirement"] == "Train 4 or more days a week for 16 weeks running"
-    legion = listed["iron-legion"]
+    habit, legion = listed["iron-habit"], listed["iron-legion"]
+    assert habit["requirement"] == "Train 4 or more days a week for 16 weeks running"
     assert legion["requirement"] == "Train 5 or more days a week for 26 weeks running"
-    assert (legion["rarity"], legion["family"], legion["group"]) == (
-        "legendary",
-        None,
-        "Consistency",
-    )
+    # They are two tiers of one family.
+    assert (habit["rarity"], habit["family"], habit["tier"]) == ("epic", "iron", 1)
+    assert (legion["rarity"], legion["family"], legion["tier"]) == ("legendary", "iron", 2)
+    assert habit["group"] == legion["group"] == "Consistency"
     assert legion["progress"] == {"current": 0, "target": 26, "unit": "weeks"}
     assert find_border("unbreakable") is None
