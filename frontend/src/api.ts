@@ -597,6 +597,8 @@ export const api = {
   trainTogether: {
     read: () => request<TrainTogetherRead>('/api/train-together'),
     invite: () => request<TrainInvite>('/api/train-together/invite', { method: 'POST' }),
+    cancelInvite: () =>
+      request<TrainTogetherRead>('/api/train-together/invite', { method: 'DELETE' }),
     join: (token: string) =>
       request<TrainTogetherRead>('/api/train-together/join', {
         method: 'POST',

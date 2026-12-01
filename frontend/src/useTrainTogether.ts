@@ -61,6 +61,8 @@ export interface TrainTogetherController {
   createInvite: () => Promise<TrainInvite | null>;
   join: (token: string) => Promise<TrainTogetherRead | null>;
   leave: () => Promise<void>;
+  /** Stops your code working; a session you're waiting in alone ends with it. */
+  cancelInvite: () => Promise<void>;
   clearInvite: () => void;
   editPartnerWorkout: (
     partnerId: string,
@@ -603,6 +605,29 @@ export function useTrainTogether(
     }
   }, [applyRead]);
 
+  const cancellingRef = useRef(false);
+  const cancelInvite = useCallback(async (): Promise<void> => {
+    const currentUser = activeUserRef.current;
+    if (!currentUser || cancellingRef.current) return;
+    cancellingRef.current = true;
+    // A code still being made must not come back after the cancel.
+    inviteGenRef.current += 1;
+    const gen = generationRef.current;
+    try {
+      const next = await api.trainTogether.cancelInvite();
+      if (generationRef.current !== gen || activeUserRef.current !== currentUser) return;
+      inviteGenRef.current += 1;
+      setInvite(null);
+      const seq = ++readSeqRef.current;
+      applyRead(next, gen, currentUser, seq, { suppressNotice: true });
+    } catch (reason) {
+      if (generationRef.current !== gen || activeUserRef.current !== currentUser) return;
+      throw reason;
+    } finally {
+      cancellingRef.current = false;
+    }
+  }, [applyRead]);
+
   const editPartnerWorkout = useCallback(
     async (
       partnerId: string,
@@ -656,6 +681,7 @@ export function useTrainTogether(
       createInvite,
       join,
       leave,
+      cancelInvite,
       clearInvite,
       editPartnerWorkout,
       retryPartnerSync,
@@ -680,6 +706,7 @@ export function useTrainTogether(
       createInvite,
       join,
       leave,
+      cancelInvite,
       clearInvite,
       editPartnerWorkout,
       retryPartnerSync,

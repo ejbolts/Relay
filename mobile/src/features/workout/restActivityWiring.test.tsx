@@ -183,7 +183,7 @@ test('finishing the workout mid-rest ends the activity', async () => {
   await startRest();
   expect(native.show).toHaveBeenCalled();
   native.end.mockClear();
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await waitFor(() => expect(native.end).toHaveBeenCalled());
 });

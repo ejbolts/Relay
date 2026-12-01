@@ -189,6 +189,7 @@ describe('TrainTogetherSheet', () => {
             onCreateInvite={vi.fn().mockResolvedValue(INVITE)}
             onJoin={vi.fn().mockResolvedValue(undefined)}
             onLeave={onLeave}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={onClose}
           />
         </ToastProvider>,
@@ -215,6 +216,47 @@ describe('TrainTogetherSheet', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('Cancel code stops the code and closes the sheet; a failure keeps it open', async () => {
+    const onCancelInvite = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    const sheet = () => (
+      <ToastProvider>
+        <TrainTogetherSheet
+          user={USER}
+          session={null}
+          partners={[]}
+          palettes={partnerPalettes('blue', 1, false)}
+          invite={INVITE}
+          inviteSeconds={266}
+          creatingInvite={false}
+          joining={false}
+          leaving={false}
+          onCreateInvite={vi.fn().mockResolvedValue(INVITE)}
+          onJoin={vi.fn().mockResolvedValue(undefined)}
+          onLeave={vi.fn().mockResolvedValue(undefined)}
+          onCancelInvite={onCancelInvite}
+          onClose={onClose}
+        />
+      </ToastProvider>
+    );
+    await act(async () => root.render(sheet()));
+    const cancel = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('dialog.train-together-sheet button')].find(
+        (button) => button.textContent === 'Cancel code',
+      )!;
+    // Beside Share link, under the code.
+    expect(cancel().closest('.tt-code-actions')?.textContent).toContain('link');
+    await act(async () => cancel().click());
+    expect(onCancelInvite).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+
+    onCancelInvite.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => cancel().click());
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(document.body.textContent).toContain('Couldn’t cancel the code. Try again.');
+    expect(cancel().disabled).toBe(false);
+  });
+
   it('wires My code / Scan ARIA tabpanels and arrow-key keyboard navigation (finding 22)', async () => {
     await act(async () =>
       root.render(
@@ -232,6 +274,7 @@ describe('TrainTogetherSheet', () => {
             onCreateInvite={vi.fn().mockResolvedValue(INVITE)}
             onJoin={vi.fn().mockResolvedValue(undefined)}
             onLeave={vi.fn().mockResolvedValue(undefined)}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={vi.fn()}
           />
         </ToastProvider>,
@@ -288,6 +331,7 @@ describe('TrainTogetherSheet', () => {
             onCreateInvite={vi.fn().mockResolvedValue(INVITE)}
             onJoin={onJoin}
             onLeave={vi.fn().mockResolvedValue(undefined)}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={vi.fn()}
           />
         </ToastProvider>,
@@ -359,6 +403,7 @@ describe('TrainTogetherSheet', () => {
               await tt.join(token);
             }}
             onLeave={tt.leave}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={vi.fn()}
           />
         </ToastProvider>
@@ -441,6 +486,7 @@ describe('TrainTogetherSheet', () => {
               await tt.join(token);
             }}
             onLeave={tt.leave}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={vi.fn()}
           />
         </ToastProvider>
@@ -574,6 +620,7 @@ describe('TrainTogetherSheet', () => {
                 await tt.join(token);
               }}
               onLeave={tt.leave}
+              onCancelInvite={vi.fn().mockResolvedValue(undefined)}
               onClose={vi.fn()}
             />
           </ToastProvider>
@@ -660,6 +707,7 @@ describe('FriendQrScanner cross-handoff', () => {
             onCreateInvite={vi.fn().mockResolvedValue(INVITE)}
             onJoin={vi.fn().mockResolvedValue(undefined)}
             onLeave={vi.fn().mockResolvedValue(undefined)}
+            onCancelInvite={vi.fn().mockResolvedValue(undefined)}
             onClose={vi.fn()}
           />
         </ToastProvider>,

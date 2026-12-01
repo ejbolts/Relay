@@ -22,6 +22,7 @@ export const trainTogetherKeys = {
 export const trainTogetherApi = {
   read: (signal?: AbortSignal) => apiGet<TrainTogetherRead>('/api/train-together', signal),
   invite: () => apiSend<TrainInvite>('/api/train-together/invite', 'POST'),
+  cancelInvite: () => apiSend<TrainTogetherRead>('/api/train-together/invite', 'DELETE'),
   join: (token: string) =>
     apiSend<TrainTogetherRead>('/api/train-together/join', 'POST', { token }),
   leave: () => apiSend<TrainTogetherRead>('/api/train-together/leave', 'POST'),

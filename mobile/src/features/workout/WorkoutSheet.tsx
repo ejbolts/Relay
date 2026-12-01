@@ -62,12 +62,11 @@ import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { TextField } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
-import { MenuButton } from '../../ui/MenuButton';
 import { PromptHost, promptText, showMenu, type MenuOption } from '../../ui/prompts';
 import { useTheme } from '../../ui/theme';
 import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
-import { restTimerPreference, useReduceMotion } from '../settings/devicePreferences';
+import { useReduceMotion } from '../settings/devicePreferences';
 import { extraRepsOption } from '../exercises/extraRepsSetting';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
@@ -103,7 +102,6 @@ import { SwapSheet } from './SwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
-import { restMenuItems } from './restChoices';
 import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
@@ -244,8 +242,6 @@ function LiveLogger({
   state: LoggerState;
   onDockHeight: (height: number) => void;
 }) {
-  // Settings › Rest timer off hides the header's rest button, as on the web.
-  const restTimerOn = restTimerPreference.use();
   const router = useRouter();
   const client = useQueryClient();
   const { discard, syncConflict, syncConflictOpen: conflictSheetOpen } = useWorkout();
@@ -899,27 +895,6 @@ function LiveLogger({
               </Text>
             </View>
           </View>
-          {restTimerOn && (
-            <MenuButton
-              accessibilityLabel="Rest timer"
-              title="Start a rest"
-              items={restMenuItems({ current: null, onPick: logger.startRest })}
-              trigger={{ sf: 'timer', color: colors.accentText, size: 18 }}
-              width={44}
-              height={44}
-              fill={restRunning ? colors.accentSoft : colors.surface2}
-              cornerRadius={radius.md}
-              style={[
-                styles.square,
-                {
-                  backgroundColor: restRunning ? colors.accentSoft : colors.surface2,
-                  borderColor: restRunning ? `${colors.accent}8C` : colors.lineStrong,
-                },
-              ]}
-            >
-              <Icon name="timer" size={20} color={colors.accentText} />
-            </MenuButton>
-          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -948,7 +923,6 @@ function LiveLogger({
               {
                 backgroundColor: colors.surface2,
                 borderColor: `${colors.good}8C`,
-                borderRadius: radius.sm,
               },
               pressed && styles.pressed,
             ]}
@@ -1026,6 +1000,26 @@ function LiveLogger({
           block
           onPress={() => setPicker({ swapping: null })}
         />
+        {/* Where the last ticked set leaves you, the same Finish as the header's. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Finish workout"
+          onPress={() => {
+            haptics.tap();
+            finish();
+          }}
+          style={({ pressed }) => [
+            styles.finishBottom,
+            {
+              backgroundColor: colors.surface2,
+              borderColor: `${colors.good}8C`,
+              borderRadius: radius.md,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[type.button, { color: colors.good }]}>Finish workout</Text>
+        </Pressable>
       </ScrollView>
       {(restShown || shelf) && (
         <Dock
@@ -1348,8 +1342,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // The same height and corners as the options button beside it.
   finish: {
-    height: 36,
+    height: 44,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  finishBottom: {
+    minHeight: 44,
     paddingHorizontal: 14,
     borderWidth: 1,
     alignItems: 'center',

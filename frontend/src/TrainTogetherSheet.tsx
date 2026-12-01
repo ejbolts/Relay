@@ -7,6 +7,8 @@ import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
 import {
+  CANCEL_CODE_LABEL,
+  cancelCodeFailedNotice,
   friendRequestSentNotice,
   inviteCountdownLabel,
   leaveFailedNotice,
@@ -46,6 +48,7 @@ export function TrainTogetherSheet({
   onCreateInvite,
   onJoin,
   onLeave,
+  onCancelInvite,
   onClose,
 }: {
   user: User;
@@ -61,6 +64,8 @@ export function TrainTogetherSheet({
   onCreateInvite: () => Promise<TrainInvite | null>;
   onJoin: (token: string) => Promise<void>;
   onLeave: () => Promise<boolean | void>;
+  /** Stops your code working; a session you're waiting in alone ends with it. */
+  onCancelInvite: () => Promise<void>;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<SheetTab>(initialTab);
@@ -70,6 +75,7 @@ export function TrainTogetherSheet({
   const [shareError, setShareError] = useState<string | null>(null);
   const [scanProblem, setScanProblem] = useState<ScanProblem | null>(null);
   const [addingFriendId, setAddingFriendId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [addedFriendIds, setAddedFriendIds] = useState<ReadonlySet<string>>(() => new Set());
   const toast = useToast();
   const canShare = typeof navigator.share === 'function';
@@ -95,7 +101,14 @@ export function TrainTogetherSheet({
 
   // Request one invite when My code is showing and no live code is held; never auto-retry errors.
   useEffect(() => {
-    if (tab !== 'code' || sessionFull || activeInvite || inviteError || inFlightInviteRef.current) {
+    if (
+      tab !== 'code' ||
+      sessionFull ||
+      activeInvite ||
+      inviteError ||
+      cancelling ||
+      inFlightInviteRef.current
+    ) {
       return;
     }
     inFlightInviteRef.current = true;
@@ -110,7 +123,16 @@ export function TrainTogetherSheet({
       .finally(() => {
         inFlightInviteRef.current = false;
       });
-  }, [tab, sessionFull, activeInvite, inviteError, inviteAttempt, user.id, session?.id]);
+  }, [
+    tab,
+    sessionFull,
+    activeInvite,
+    inviteError,
+    cancelling,
+    inviteAttempt,
+    user.id,
+    session?.id,
+  ]);
 
   // Keep `creatingInvite` consumed for aria-busy while request is pending.
   const inviteUrl = activeInvite
@@ -178,6 +200,19 @@ export function TrainTogetherSheet({
       });
     } finally {
       setAddingFriendId(null);
+    }
+  }
+
+  async function handleCancelInvite() {
+    if (cancelling) return;
+    setCancelling(true);
+    try {
+      await onCancelInvite();
+      onClose();
+    } catch {
+      toast.show({ message: cancelCodeFailedNotice, variant: 'error' });
+    } finally {
+      if (mountedRef.current) setCancelling(false);
     }
   }
 
@@ -360,15 +395,26 @@ export function TrainTogetherSheet({
                   </span>
                 </div>
               </div>
-              <button
-                type="button"
-                className="pulse-button secondary tt-full-btn"
-                disabled={!inviteUrl}
-                onClick={() => void shareLink()}
-              >
-                <Icon name="link" />
-                <span>{canShare ? 'Share link' : 'Copy link'}</span>
-              </button>
+              <div className="tt-code-actions">
+                <button
+                  type="button"
+                  className="pulse-button secondary tt-full-btn"
+                  disabled={!inviteUrl || cancelling}
+                  onClick={() => void handleCancelInvite()}
+                >
+                  <Icon name="close" />
+                  <span>{CANCEL_CODE_LABEL}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pulse-button secondary tt-full-btn"
+                  disabled={!inviteUrl || cancelling}
+                  onClick={() => void shareLink()}
+                >
+                  <Icon name="link" />
+                  <span>{canShare ? 'Share link' : 'Copy link'}</span>
+                </button>
+              </div>
               {shareError && (
                 <p className="inline-error" role="alert">
                   {shareError}

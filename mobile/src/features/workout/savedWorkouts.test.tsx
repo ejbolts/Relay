@@ -259,7 +259,7 @@ test('Resume reopens a saved workout, and Finish saves over it with its revision
   expect(await screen.findByText('Bench Press')).toBeVisible();
   expect(readActiveWorkoutDraft(deviceStorage)?.resumingWorkoutId).toBe('w1');
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await press('Finish workout?', 'Finish workout');
   // Finishing syncs, queues and saves before the summary shows; under a full parallel run that
   // can take longer than findBy's default second.
@@ -299,7 +299,7 @@ test('a resumed save refused because another device changed it can keep this ver
     </>,
   );
   await act(async () => captured.workout!.resume(saved));
-  await fireEvent.press(await screen.findByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press((await screen.findAllByRole('button', { name: 'Finish workout' }))[0]);
   await press('Finish workout?', 'Finish workout');
   await waitFor(() =>
     expect(captured.workout!.refused).toEqual([expect.objectContaining({ conflict: true })]),

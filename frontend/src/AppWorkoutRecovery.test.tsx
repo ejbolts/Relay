@@ -1401,42 +1401,19 @@ describe('rest time controls', () => {
     expect(readActiveWorkoutDraft()?.notes).toBe(before.notes);
   });
 
-  it('starts a rest of a chosen length from the header timer', async () => {
-    vi.useFakeTimers();
-    writeActiveWorkoutDraft(storedDraft());
-    await mount();
-    const restButton = () => container.querySelector('.live-workout-header .live-workout-rest')!;
-    expect(container.querySelector('.rest-pill')).toBeNull();
-    expect(restButton().classList.contains('is-running')).toBe(false);
-    await choose('Rest timer', '90');
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:30');
-    expect(restButton().classList.contains('is-running')).toBe(true);
-    await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:20');
-    // Choosing again restarts the rest at the new length.
-    await choose('Rest timer', '180');
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('3:00');
-    await click('End rest timer');
-    expect(container.querySelector('.rest-pill')).toBeNull();
-    expect(restButton().classList.contains('is-running')).toBe(false);
-  });
-
-  it('keeps Add exercise after the last movement, with Discard in the header menu', async () => {
+  it('keeps Add exercise and Finish after the last movement, with Discard in the header menu', async () => {
     writeActiveWorkoutDraft(storedDraft());
     await mount();
     const actions = container.querySelector('.live-workout-actions')!;
     const last = [...container.querySelectorAll('.movement-card')].at(-1)!;
     expect(last.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(actions.querySelector('.finish-workout-bottom')).toBeNull();
-    // Throwing the workout away is no longer one slip below Add exercise.
+    // Throwing the workout away is no longer one slip below Add exercise; finishing is.
     expect([...actions.querySelectorAll('button')].map((item) => item.textContent?.trim())).toEqual(
-      ['＋ Add exercise'],
+      ['＋ Add exercise', 'Finish workout'],
     );
-    // The header's spot beside the menu holds the rest timer instead.
     expect(container.querySelector('.live-workout-header [aria-label="Add exercise"]')).toBeNull();
-    expect(
-      container.querySelector('.live-workout-header [aria-label="Rest timer"]'),
-    ).not.toBeNull();
+    expect(container.querySelector('.live-workout-header [aria-label="Rest timer"]')).toBeNull();
     expect(
       container.querySelector('.live-workout-header [aria-label="Finish workout"]'),
     ).not.toBeNull();
@@ -1448,6 +1425,18 @@ describe('rest time controls', () => {
       [...confirm.querySelectorAll('.popup-dialog-actions button')].map((item) => item.textContent),
     ).toEqual(['Keep workout', 'Discard workout']);
     expect(api.createWorkout).not.toHaveBeenCalled();
+  });
+
+  it('finishes from the bottom Finish button as from the header', async () => {
+    writeActiveWorkoutDraft(storedDraft());
+    vi.mocked(api.createWorkout).mockReturnValueOnce(new Promise<TrackedWorkout>(() => {}));
+    await mount();
+    const bottom = container.querySelector<HTMLButtonElement>(
+      '.live-workout-actions .live-workout-finish-bottom',
+    )!;
+    // Every entered set is ticked, so it saves straight away, as the header's Finish does.
+    await act(async () => bottom.click());
+    expect(api.createWorkout).toHaveBeenCalledOnce();
   });
 
   it('collapses details by default and opens the notes from the workout menu', async () => {
