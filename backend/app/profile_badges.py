@@ -13,12 +13,10 @@ only cardio dated inside its run and logged by the day after the run's last day.
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from functools import cache
 from typing import Literal
 
 from pydantic import BaseModel
@@ -28,20 +26,14 @@ from sqlalchemy.orm import Session, aliased
 from .cardio_estimates import is_on_foot
 from .errors import api_error
 from .models import (
-    BodyMeasurement,
     CardioSession,
-    Exercise,
-    ExerciseKind,
     ProfileBadgeUnlock,
     ProfileChallengeRun,
-    SetType,
     TrainingWorkout,
     TrainTogetherMember,
     User,
-    WorkoutMovement,
-    WorkoutSet,
 )
-from .profile_borders import BorderHistory, lift_of, load_border_history
+from .profile_borders import BorderHistory, body_weight_on, load_border_history
 
 BadgeKind = Literal["first", "milestone", "challenge"]
 
@@ -69,8 +61,6 @@ BUDDY_WORKOUTS = {"gym-buddies-10": 10, "gym-buddies-50": 50, "gym-buddies-100":
 
 # One Year Strong: a workout this many days after the first, with this many logged by then.
 YEAR_DAYS, YEAR_WORKOUTS = 365, 50
-# A weigh-in stands for the account's body weight for this many days after it.
-WEIGH_IN_DAYS = 30
 
 # There and Back's first session must be at least this long, in km.
 THERE_AND_BACK_KM = 3.0
@@ -227,69 +217,17 @@ def trained_together(db: Session, user_id: str) -> Together:
     )
 
 
-def bodyweight_bench_days(db: Session, user_id: str, history: BorderHistory) -> list[date]:
+def bodyweight_bench_days(history: BorderHistory) -> list[date]:
     """Days of counted bench press sets at or above the account's body weight that day.
 
-    A set's body weight is the one recorded with it, else the latest weigh-in up to
-    WEIGH_IN_DAYS before it. Imported weigh-ins count as a reference; sample ones do not. A set
+    Body weight is read as Pound for Pound reads it (see profile_borders.body_weight_on): a
+    weight recorded on that day's sets, else the latest weigh-in up to 30 days before. A day
     with neither counts for nothing.
     """
-    # The history's workouts are the counted ones; a workout is known by its day and save time.
-    counted = {(day, saved) for day, _, _, saved in history.workouts}
-    sets = db.execute(
-        select(
-            TrainingWorkout.workout_date,
-            TrainingWorkout.created_at,
-            Exercise.name,
-            WorkoutSet.weight_kg,
-            WorkoutSet.bodyweight_kg,
-        )
-        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
-        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
-        .where(
-            TrainingWorkout.user_id == user_id,
-            TrainingWorkout.is_sample.is_(False),
-            Exercise.kind == ExerciseKind.STRENGTH,
-            WorkoutSet.completed.is_(True),
-            WorkoutSet.warmup.is_(False),
-            WorkoutSet.set_type != SetType.WARMUP,
-            WorkoutSet.failed.is_(False),
-            WorkoutSet.reps >= 1,
-            WorkoutSet.weight_kg > 0,
-        )
-    ).all()
-    lift = cache(lift_of)
-    bench = [
-        (day, weight, recorded)
-        for day, saved, name, weight, recorded in sets
-        if (day, saved) in counted and lift(name) == "bench"
-    ]
-    if not bench:
-        return []
-    weigh_ins = db.execute(
-        select(BodyMeasurement.measurement_date, BodyMeasurement.weight_kg)
-        .where(
-            BodyMeasurement.user_id == user_id,
-            BodyMeasurement.is_sample.is_(False),
-            BodyMeasurement.weight_kg > 0,
-        )
-        .order_by(BodyMeasurement.measurement_date)
-    ).all()
-    weigh_in_days = [day for day, _ in weigh_ins]
-
-    def body_weight(day: date, recorded: float | None) -> float | None:
-        if recorded is not None and recorded > 0:
-            return recorded
-        index = bisect_right(weigh_in_days, day)
-        if index and (day - weigh_in_days[index - 1]).days <= WEIGH_IN_DAYS:
-            return weigh_ins[index - 1][1]
-        return None
-
     return sorted(
         day
-        for day, weight, recorded in bench
-        if (body := body_weight(day, recorded)) is not None and weight >= body
+        for day, lift, weight, _, _ in history.sets
+        if lift == "bench" and (body := body_weight_on(history, day)) and weight >= body
     )
 
 
@@ -473,7 +411,7 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
     history = load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
     together = trained_together(db, user.id)
-    found = history_days(history, together, bodyweight_bench_days(db, user.id, history))
+    found = history_days(history, together, bodyweight_bench_days(history))
     runs = latest_runs(db, user.id)
     progress = {
         key: challenge_progress(history, run)

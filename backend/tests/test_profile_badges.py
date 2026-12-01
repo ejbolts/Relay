@@ -384,7 +384,7 @@ def test_sample_workouts_earn_none_of_the_new_badges(client, other_client):
             days = history_days(
                 history,
                 trained_together(db, user.id),
-                bodyweight_bench_days(db, user.id, history),
+                bodyweight_bench_days(history),
             )
         return set(days)
 
