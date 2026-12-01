@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -129,11 +128,7 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
                 for sex in ("male", "female"):
-                    # A tier may keep the number when it adds a second one to reach as well.
-                    if higher.also is not None and lower.also is None:
-                        assert lower.target_for(sex) <= higher.target_for(sex), family
-                    else:
-                        assert lower.target_for(sex) < higher.target_for(sex), family
+                    assert lower.target_for(sex) < higher.target_for(sex), family
         ranks = [RARITY_ORDER.index(border.rarity) for border in tiers]
         assert ranks == sorted(ranks) and ranks[-1] > ranks[0], family
 
@@ -322,13 +317,24 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     assert numbers["months_trained"] == 1
     assert numbers["workouts"] == 13
     assert numbers["training_hours"] == (50 + 45 + 40 + 60) / 60
-    hours = [find_border(key) for key in ("hundred-hours", "time-under-tension", "thousand-hours")]
+    hours = [
+        find_border(key)
+        for key in ("hundred-hours", "time-under-tension", "thousand-hours", "clockwork")
+    ]
     assert [(border.family, border.tier, border.target) for border in hours] == [
         ("hours", 1, 100),
         ("hours", 2, 600),
         ("hours", 3, 1000),
+        ("hours", 4, 1500),
     ]
-    assert borders(client)["thousand-hours"]["requirement"] == "Train for 1,000 hours in total"
+    listed = borders(client)
+    assert listed["thousand-hours"]["requirement"] == "Train for 1,000 hours in total"
+    assert listed["clockwork"]["requirement"] == "Train for 1,500 hours in total"
+    assert listed["clockwork"]["progress"] == {
+        "current": round(numbers["training_hours"], 1),
+        "target": 1500,
+        "unit": "hours",
+    }
 
 
 def test_cardio_borders_take_the_best_week_and_month(client):
@@ -635,40 +641,3 @@ def test_four_seasons_counts_months_of_four_training_days(client):
     assert borders(client)["four-seasons"]["requirement"] == (
         "Train on 4 or more days a month for 12 months in a row"
     )
-
-
-def test_clockwork_needs_both_its_hours_and_its_workouts(client, monkeypatch):
-    clockwork = find_border("clockwork")
-    assert (clockwork.family, clockwork.tier, clockwork.also) == ("hours", 4, ("workouts", 500))
-    # Scaled down: 4 workouts and 3 hours.
-    monkeypatch.setattr(
-        profile_borders,
-        "BORDERS_BY_KEY",
-        {
-            **profile_borders.BORDERS_BY_KEY,
-            "clockwork": replace(clockwork, target=3, also=("workouts", 4)),
-        },
-    )
-    monkeypatch.setattr(
-        profile_borders,
-        "BORDERS",
-        tuple(profile_borders.BORDERS_BY_KEY[border.key] for border in BORDERS),
-    )
-    first = date(2026, 3, 2)
-    # Two long sessions: the hours are met, the workouts are not.
-    for offset in range(2):
-        workout(client, first + timedelta(days=offset), start_time="06:00", end_time="07:45")
-    listed = borders(client)["clockwork"]
-    assert not listed["unlocked"]
-    assert listed["progress"] == {"current": 2, "target": 4, "unit": "workouts"}
-    # Two short ones: four workouts, still short of the hours on the third.
-    workout(client, first + timedelta(days=2), start_time="06:00", end_time="06:10")
-    assert borders(client)["clockwork"]["progress"] == {
-        "current": 3,
-        "target": 4,
-        "unit": "workouts",
-    }
-    workout(client, first + timedelta(days=3), start_time="06:00", end_time="06:10")
-    listed = borders(client)["clockwork"]
-    assert listed["unlocked"] and listed["unlocked_on"] == str(first + timedelta(days=3))
-    assert listed["requirement"] == "Log 4 workouts and train for 3 hours in total"
