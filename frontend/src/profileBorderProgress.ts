@@ -21,7 +21,8 @@ export function borderProgressLabel(progress: BorderProgress): string {
     return `${clock(Math.max(progress.current, progress.target))} / ${clock(progress.target)}`;
   }
   const shown = Math.min(progress.current, progress.target);
-  return `${amount(shown)} / ${amount(progress.target)} ${progress.unit}`;
+  // The server rounds each measure to its own places; a ratio's target can have two.
+  return `${amount(shown, 2)} / ${amount(progress.target, 2)} ${progress.unit}`;
 }
 
 /** How long a limited edition has left, or how soon it opens. */

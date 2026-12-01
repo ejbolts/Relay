@@ -124,6 +124,9 @@ describe('borderProgressLabel', () => {
       '1,544.5 / 8,849 m',
     );
     expect(borderProgressLabel({ current: 130, target: 100, unit: 'km' })).toBe('100 / 100 km');
+    expect(borderProgressLabel({ current: 3.2, target: 3.75, unit: '× body weight' })).toBe(
+      '3.2 / 3.75 × body weight',
+    );
   });
 
   it('reads a time in minutes and seconds, where less is better', () => {

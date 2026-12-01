@@ -294,8 +294,9 @@ def test_weight_targets_are_shown_in_the_accounts_unit(client):
     workout(client, "2026-01-05", BENCH, [{"weight_kg": 100, "reps": 1}])
 
     bench = borders(client)["bench-club-3"]
-    assert bench["requirement"] == "Bench press 220 lb · 2 plates"
-    assert bench["progress"] == {"current": 220.5, "target": 220, "unit": "lb"}
+    # 100 kg is 220.46 lb: shown as 221, so lifting what it shows earns it.
+    assert bench["requirement"] == "Bench press 221 lb · 2 plates"
+    assert bench["progress"] == {"current": 220.4, "target": 221, "unit": "lb"}
     assert bench["unlocked"] is True
 
 
