@@ -1,10 +1,11 @@
 /* Badges: small medallions collected beside the borders. An earned badge carries its own
-   colours; a locked one takes the theme's, so it sits quietly in light and dark. */
+   colours; a locked one takes the theme's, so it sits quietly in light and dark. The drawing
+   keeps a margin round the medallion for a harder badge's wings, laurels and ribbons. */
 .badge-medal {
   display: block;
   flex: none;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: 2.9rem;
+  height: 2.9rem;
   overflow: visible;
 }
 
@@ -13,7 +14,7 @@
 .profile-badge-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.15rem;
   min-width: 0;
   border-top: 1px solid var(--p-line);
   padding-top: 0.75rem;
@@ -63,8 +64,22 @@
   margin: 0.25rem 1rem 0.25rem;
 }
 
-.badge-medal.is-locked .badge-medal-rim {
+.badge-medal.is-locked .badge-medal-rim,
+.badge-medal.is-locked .badge-medal-trim {
   fill: var(--p-line-strong);
+}
+
+.badge-medal.is-locked .badge-medal-trim {
+  stroke: var(--p-surface);
+}
+
+.badge-medal.is-locked .badge-medal-trim-line {
+  stroke: var(--p-line-strong);
+}
+
+.badge-medal.is-locked .badge-medal-ribbon {
+  fill: var(--p-surface-3);
+  stroke: var(--p-line-strong);
 }
 
 .badge-medal.is-locked .badge-medal-face {
@@ -81,9 +96,8 @@
 }
 
 .badge-preview-art.badge-medal {
-  width: 5.25rem;
-  height: 5.25rem;
-  margin: 0.55rem;
+  width: 6.6rem;
+  height: 6.6rem;
 }
 
 .badge-kind {
@@ -113,15 +127,27 @@
 }
 
 .badge-tile-art.badge-medal {
-  width: 2.7rem;
-  height: 2.7rem;
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+/* The drawing brings its own margin, so its tile needs less of one. */
+.border-tile.badge-tile {
+  gap: 0.2rem;
+  padding-top: 0.4rem;
+}
+
+/* The drawing's margin is empty for a plain badge, so the tile's chips sit in from its corner. */
+.badge-tile .border-tile-timer {
+  top: -0.15rem;
+  right: -0.4rem;
 }
 
 /* A pinned badge's tile carries a gold dot. */
 .badge-tile-pin {
   position: absolute;
-  top: -0.2rem;
-  right: -0.35rem;
+  top: 0.15rem;
+  right: 0.05rem;
   width: 0.75rem;
   height: 0.75rem;
   border: 2px solid var(--p-surface);

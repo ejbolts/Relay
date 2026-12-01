@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { ProfileBadge } from './ProfileBadge';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
 import {
@@ -15,7 +16,7 @@ import {
   togglePinned,
 } from './profileBadges';
 import { createToastRoot, toastText } from './toastTestUtils';
-import type { ChallengeRun, ProfileBadge, ProfileBadges, User } from './types';
+import type { ChallengeRun, ProfileBadge as BadgeData, ProfileBadges, User } from './types';
 
 const user: User = {
   id: 'sample',
@@ -29,7 +30,7 @@ const user: User = {
   profile_badges: [],
 };
 
-const badge = (fields: Partial<ProfileBadge> & Pick<ProfileBadge, 'key' | 'name'>) => ({
+const badge = (fields: Partial<BadgeData> & Pick<BadgeData, 'key' | 'name'>) => ({
   kind: 'first' as const,
   requirement: 'Do the thing',
   pinned: false,
@@ -152,6 +153,40 @@ describe('badge rules', () => {
         (item) => item.key,
       ),
     ).toEqual(['first-5k', 'first-pr']);
+  });
+});
+
+describe('ProfileBadge', () => {
+  const draw = (key: string, locked = false) =>
+    renderToStaticMarkup(<ProfileBadge badge={{ key, kind: 'first' }} locked={locked} />);
+
+  it('trims a badge by how hard it is to earn', () => {
+    // Plain, then silver wings, then gold laurels with a glow.
+    expect(draw('first-pr')).toContain('data-level="1"');
+    expect(draw('first-pr')).not.toMatch(/badge-medal-(wings|laurel|glow)/);
+    expect(draw('first-10k')).toContain('data-level="2"');
+    expect(draw('first-10k')).toContain('badge-medal-wings');
+    expect(draw('first-10k')).not.toContain('badge-medal-laurel');
+    expect(draw('first-half')).toContain('data-level="3"');
+    expect(draw('first-half')).toContain('badge-medal-laurel');
+    expect(draw('first-half')).toContain('badge-medal-glow');
+  });
+
+  it('gives each badge its own scene, and a locked one none', () => {
+    const scene = (key: string) =>
+      /<g class="badge-medal-scene"[^>]*>(.*?)<\/g>/.exec(draw(key))?.[1];
+    const keys = ['first-pr', 'first-5k', 'first-10k', 'first-half', 'trained-together'];
+    expect(new Set(keys.map(scene)).size).toBe(keys.length);
+    expect(keys.map(scene)).not.toContain(undefined);
+    const locked = draw('first-half', true);
+    expect(locked).toContain('is-locked');
+    expect(locked).toContain('badge-medal-laurel');
+    expect(locked).not.toMatch(/badge-medal-(scene|glow|sparkle)/);
+  });
+
+  it('draws a badge it has never seen as a plain one', () => {
+    expect(draw('from-a-newer-server')).toContain('data-level="1"');
+    expect(draw('from-a-newer-server')).toContain('badge-medal-rim');
   });
 });
 
