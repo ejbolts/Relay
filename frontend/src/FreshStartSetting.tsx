@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { api } from './api';
+import {
+  FRESH_START_KIND_LABELS,
+  FRESH_START_KINDS,
+  freshStartsOf,
+  type FreshStartKind,
+} from './freshStartView';
 import { HelpPopup } from './HelpPopup';
 import { Icon } from './Icon';
 import { blockDay } from './trainingBlocks';
@@ -9,11 +15,39 @@ import type { TrainingBlocks } from './types';
 import { localDate } from './utils';
 import './freshStartSetting.css';
 
-/** Account-wide PR baselines that work with or without training blocks. */
+/** Account-wide fresh starts, kept apart for training history and body history. */
 export function FreshStartSetting() {
+  return (
+    <section className="settings-panel panel" aria-labelledby="pr-fresh-start-title">
+      <header>
+        <h2 id="pr-fresh-start-title" className="profile-help-row">
+          Fresh starts{' '}
+          <HelpPopup title="Fresh starts">
+            <p>
+              Lifts from a training fresh start form a new baseline until the next one, so you can
+              earn Fresh start PRs again after a break, an injury or a change of gym. Exercise
+              graphs open at it. All-time PRs still count.
+            </p>
+            <p>
+              Body graphs open at your latest body fresh start, such as the start of a cut or a
+              bulk. No workouts or measurements are changed.
+            </p>
+          </HelpPopup>
+        </h2>
+      </header>
+      {FRESH_START_KINDS.map((kind) => (
+        <FreshStartGroup key={kind} kind={kind} />
+      ))}
+    </section>
+  );
+}
+
+function FreshStartGroup({ kind }: { kind: FreshStartKind }) {
   const { config, changed } = useTrainingBlocks();
-  const freshStarts = [...(config.fresh_starts ?? [])].reverse();
+  const freshStarts = [...freshStartsOf(config, kind)].reverse();
   const today = localDate();
+  const label = FRESH_START_KIND_LABELS[kind];
+  const titleId = `${kind}-fresh-start-title`;
   const [date, setDate] = useState(today);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,39 +72,30 @@ export function FreshStartSetting() {
       setError(error);
       return;
     }
-    void save(api.trainingBlocks.addFreshStart(date), 'Could not add the fresh start.');
+    void save(api.trainingBlocks.addFreshStart(date, kind), 'Could not add the fresh start.');
   };
 
   return (
-    <section className="settings-panel panel" aria-labelledby="pr-fresh-start-title">
-      <header>
-        <h2 id="pr-fresh-start-title" className="profile-help-row">
-          Fresh starts{' '}
-          <HelpPopup title="Fresh starts">
-            <p>
-              Lifts from a fresh start form a new baseline until the next fresh start, so you can
-              earn Fresh start PRs again after a break, an injury or a change of gym. All-time PRs
-              still count, and no workouts are changed.
-            </p>
-          </HelpPopup>
-        </h2>
-      </header>
+    <div className={`fresh-start-group is-${kind}`} role="group" aria-labelledby={titleId}>
+      <h3 id={titleId} className="section-kicker">
+        {label.toUpperCase()}
+      </h3>
       {freshStarts.length > 0 && (
-        <ul className="fresh-start-list" aria-label="Fresh starts">
+        <ul className="fresh-start-list" aria-label={`${label} fresh starts`}>
           {freshStarts.map((item, index) => {
-            const label = blockDay(item, true);
+            const day = blockDay(item, true);
             return (
               <li key={item} className="notification-setting-row">
-                <strong>{label}</strong>
+                <strong>{day}</strong>
                 {index === 0 && <span className="fresh-start-current">Current</span>}
                 <button
                   type="button"
                   className="pulse-button link small icon-only fresh-start-remove"
-                  aria-label={`Remove fresh start on ${label}`}
+                  aria-label={`Remove ${label.toLowerCase()} fresh start on ${day}`}
                   disabled={saving}
                   onClick={() =>
                     void save(
-                      api.trainingBlocks.removeFreshStart(item),
+                      api.trainingBlocks.removeFreshStart(item, kind),
                       'Could not remove the fresh start.',
                     )
                   }
@@ -88,7 +113,7 @@ export function FreshStartSetting() {
           required
           max={today}
           value={date}
-          aria-label="Fresh start date"
+          aria-label={`${label} fresh start date`}
           disabled={saving}
           onChange={(event) => {
             setDate(event.target.value);
@@ -104,6 +129,6 @@ export function FreshStartSetting() {
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }

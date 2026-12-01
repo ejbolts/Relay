@@ -1,6 +1,10 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
-import { latestFreshStart } from '../../../../frontend/src/freshStartView';
+import {
+  freshStartsOf,
+  latestFreshStart,
+  type FreshStartKind,
+} from '../../../../frontend/src/freshStartView';
 import { blockOn } from '../../../../frontend/src/trainingBlocks';
 import type {
   TrainingBlock,
@@ -116,7 +120,7 @@ export function useBlockScope() {
   };
 }
 
-/** The account's latest fresh start on or before today, for graphs to open at and mark. */
-export function useLatestFreshStart(): string | null {
-  return latestFreshStart(useTrainingBlocks().data?.fresh_starts, localDate());
+/** The account's latest fresh start of a kind on or before today, for graphs to open at and mark. */
+export function useLatestFreshStart(kind: FreshStartKind = 'training'): string | null {
+  return latestFreshStart(freshStartsOf(useTrainingBlocks().data, kind), localDate());
 }

@@ -383,20 +383,43 @@ test('requires explicit confirmation and a password before deleting the account'
 });
 
 test('saves a fresh start to the shared account cache', async () => {
-  responses['/api/training-blocks'] = { blocks: [], fresh_starts: [] };
-  const saved = { blocks: [], fresh_starts: ['2026-11-01'] };
+  responses['/api/training-blocks'] = { blocks: [], fresh_starts: [], body_fresh_starts: [] };
+  const saved = { blocks: [], fresh_starts: ['2026-11-01'], body_fresh_starts: [] };
   jest.mocked(apiSend).mockResolvedValueOnce(saved);
   await show(<FreshStartsScreen />);
-  const row = await screen.findByRole('button', { name: /Fresh start date/ });
+  const row = await screen.findByRole('button', { name: /^Training fresh start date/ });
   await fireEvent.press(row);
   await act(async () => jest.mocked(promptText).mock.calls.at(-1)![0].onSubmit('2026-11-01'));
   responses['/api/training-blocks'] = saved;
-  await fireEvent.press(screen.getByRole('button', { name: 'Start fresh' }));
-  await waitFor(() => expect(showToast).toHaveBeenCalledWith('Fresh start saved'));
+  await fireEvent.press(screen.getByRole('button', { name: 'Start fresh for training' }));
+  await waitFor(() => expect(showToast).toHaveBeenCalledWith('Training fresh start saved'));
   expect(apiSend).toHaveBeenCalledWith('/api/training-blocks/fresh-starts', 'POST', {
     start_date: '2026-11-01',
   });
-  expect(screen.getByRole('button', { name: /Remove fresh start.+current/ })).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: /Remove training fresh start.+current/ }),
+  ).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Remove body fresh start/ })).toBeNull();
+});
+
+test('keeps body fresh starts apart from training fresh starts', async () => {
+  responses['/api/training-blocks'] = { blocks: [], fresh_starts: ['2026-11-01'] };
+  const saved = { blocks: [], fresh_starts: ['2026-11-01'], body_fresh_starts: ['2026-11-01'] };
+  jest.mocked(apiSend).mockResolvedValueOnce(saved);
+  await show(<FreshStartsScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: /^Body fresh start date/ }));
+  await act(async () => jest.mocked(promptText).mock.calls.at(-1)![0].onSubmit('2026-11-01'));
+  responses['/api/training-blocks'] = saved;
+  // The training list already has this day; the body list is separate, so it saves.
+  await fireEvent.press(screen.getByRole('button', { name: 'Start fresh for body' }));
+  await waitFor(() => expect(showToast).toHaveBeenCalledWith('Body fresh start saved'));
+  expect(apiSend).toHaveBeenCalledWith('/api/training-blocks/body-fresh-starts', 'POST', {
+    start_date: '2026-11-01',
+  });
+  expect(screen.getByRole('button', { name: /Remove body fresh start.+current/ })).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: /Remove training fresh start.+current/ }),
+  ).toBeVisible();
 });
 
 describe('Settings links', () => {
@@ -660,7 +683,7 @@ describe('offline with nothing saved', () => {
     await expectOfflineUntilOnline(
       jest.mocked(apiGet),
       () => show(<FreshStartsScreen />),
-      () => expect(screen.getByRole('button', { name: 'Start fresh' })).toBeVisible(),
+      () => expect(screen.getByRole('button', { name: 'Start fresh for training' })).toBeVisible(),
     );
   });
 

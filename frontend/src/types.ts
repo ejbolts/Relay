@@ -607,6 +607,8 @@ export interface TrainingBlocks {
    * until the next one.
    */
   fresh_starts?: string[];
+  /** Body fresh starts, oldest first. Body graphs open at the latest; PRs ignore them. */
+  body_fresh_starts?: string[];
 }
 
 /** An exercise's history before the loaded window, condensed by the server. */
