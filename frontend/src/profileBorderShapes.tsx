@@ -1172,6 +1172,15 @@ const SPECS: Record<string, Spec> = {
     detail: dial,
     tier: 3,
   },
+  // The legendary clock that Thousand Hours wore before it became Epic.
+  clockwork: {
+    grade: 4,
+    palette: P.aeon,
+    glyph: 'clockface',
+    sides: 'crystal',
+    detail: clock,
+    tier: 4,
+  },
   'bench-club-1': { grade: 1, ...BENCH, tier: 1 },
   'bench-club-2': { grade: 2, ...BENCH, tier: 2 },
   'bench-club-3': { grade: 3, ...BENCH, tier: 3 },

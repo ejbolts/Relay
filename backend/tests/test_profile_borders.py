@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -128,7 +129,11 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
                 for sex in ("male", "female"):
-                    assert lower.target_for(sex) < higher.target_for(sex), family
+                    # A tier may keep the number when it adds a second one to reach as well.
+                    if higher.also is not None and lower.also is None:
+                        assert lower.target_for(sex) <= higher.target_for(sex), family
+                    else:
+                        assert lower.target_for(sex) < higher.target_for(sex), family
         ranks = [RARITY_ORDER.index(border.rarity) for border in tiers]
         assert ranks == sorted(ranks) and ranks[-1] > ranks[0], family
 
@@ -545,13 +550,18 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
     families = {
         "workouts": ["first-steps", "regular", "centurion", "iron-legion"],
         "streak": ["seven-straight", "locked-in", "hundred-days", "unbreakable"],
-        "hours": ["hundred-hours", "time-under-tension", "thousand-hours"],
+        "hours": ["hundred-hours", "time-under-tension", "thousand-hours", "clockwork"],
     }
     for family, keys in families.items():
         assert [(listed[key]["family"], listed[key]["tier"]) for key in keys] == [
             (family, tier) for tier in range(1, len(keys) + 1)
         ]
-    assert [listed[key]["rarity"] for key in families["hours"]] == ["common", "rare", "epic"]
+    assert [listed[key]["rarity"] for key in families["hours"]] == [
+        "common",
+        "rare",
+        "epic",
+        "legendary",
+    ]
 
 
 def routine(test_client: TestClient, day: date, exercises: list[str]) -> None:
@@ -625,3 +635,40 @@ def test_four_seasons_counts_months_of_four_training_days(client):
     assert borders(client)["four-seasons"]["requirement"] == (
         "Train on 4 or more days a month for 12 months in a row"
     )
+
+
+def test_clockwork_needs_both_its_hours_and_its_workouts(client, monkeypatch):
+    clockwork = find_border("clockwork")
+    assert (clockwork.family, clockwork.tier, clockwork.also) == ("hours", 4, ("workouts", 500))
+    # Scaled down: 4 workouts and 3 hours.
+    monkeypatch.setattr(
+        profile_borders,
+        "BORDERS_BY_KEY",
+        {
+            **profile_borders.BORDERS_BY_KEY,
+            "clockwork": replace(clockwork, target=3, also=("workouts", 4)),
+        },
+    )
+    monkeypatch.setattr(
+        profile_borders,
+        "BORDERS",
+        tuple(profile_borders.BORDERS_BY_KEY[border.key] for border in BORDERS),
+    )
+    first = date(2026, 3, 2)
+    # Two long sessions: the hours are met, the workouts are not.
+    for offset in range(2):
+        workout(client, first + timedelta(days=offset), start_time="06:00", end_time="07:45")
+    listed = borders(client)["clockwork"]
+    assert not listed["unlocked"]
+    assert listed["progress"] == {"current": 2, "target": 4, "unit": "workouts"}
+    # Two short ones: four workouts, still short of the hours on the third.
+    workout(client, first + timedelta(days=2), start_time="06:00", end_time="06:10")
+    assert borders(client)["clockwork"]["progress"] == {
+        "current": 3,
+        "target": 4,
+        "unit": "workouts",
+    }
+    workout(client, first + timedelta(days=3), start_time="06:00", end_time="06:10")
+    listed = borders(client)["clockwork"]
+    assert listed["unlocked"] and listed["unlocked_on"] == str(first + timedelta(days=3))
+    assert listed["requirement"] == "Log 4 workouts and train for 3 hours in total"
