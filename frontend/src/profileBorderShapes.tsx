@@ -1039,7 +1039,6 @@ const palette = (deep: string, base: string, light: string, accent: string, glow
 
 const P = {
   ember: palette('#431407', '#ea580c', '#fed7aa', '#fbbf24', '#fb923c'),
-  ice: palette('#082f49', '#0ea5e9', '#e0f2fe', '#bae6fd', '#38bdf8'),
   emerald: palette('#022c22', '#047857', '#d1fae5', '#fde047', '#34d399'),
   ocean: palette('#042f2e', '#0f766e', '#99f6e4', '#5eead4', '#2dd4bf'),
   crimson: palette('#3f0a0a', '#dc2626', '#fecaca', '#fca5a5', '#ef4444'),
@@ -1105,6 +1104,7 @@ const STREAK = { palette: P.emerald, sides: 'laurel' } as const;
 const WORKOUTS = { palette: P.ember, detail: chain } as const;
 const TONNES = { palette: P.ocean, detail: waves } as const;
 const HOURS = { palette: P.aeon, sides: 'crystal', detail: clock } as const;
+const IRON = { palette: P.iron, detail: rivets } as const;
 const RECORDS = {
   palette: P.gold,
   glyph: 'trophy',
@@ -1124,13 +1124,13 @@ const SPECS: Record<string, Spec> = {
   regular: { grade: 2, ...WORKOUTS, glyph: 'shield', tier: 2 },
   // A hundred workouts is the first big jump, so Centurion wears a crest of bristles too.
   centurion: { grade: 3, ...WORKOUTS, glyph: 'helmet', plume: true, tier: 3 },
-  'iron-legion': { grade: 4, palette: P.ice, glyph: 'swords' },
   'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(12) },
   'dawn-patrol': { grade: 2, palette: P.dawn, glyph: 'sunrise', detail: sunrays },
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
   // The same workout over and over: its exercises, in order, round the ring.
   specialist: { grade: 2, palette: P.blueprint, glyph: 'repeat', detail: segments(3) },
-  'iron-habit': { grade: 3, palette: P.iron, glyph: 'anvil', detail: rivets },
+  'iron-habit': { grade: 3, ...IRON, glyph: 'anvil', tier: 1 },
+  'iron-legion': { grade: 4, ...IRON, glyph: 'swords', tier: 2 },
   'four-seasons': { grade: 3, palette: P.seasons, glyph: 'seasons', detail: colourArcs(SEASONS) },
   'whale-lifter': { grade: 2, ...TONNES, glyph: 'whale', tier: 1 },
   'million-kilo': { grade: 3, ...TONNES, glyph: 'diamond', tier: 2 },

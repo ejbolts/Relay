@@ -90,6 +90,7 @@ describe('ProfileAvatar', () => {
     };
     const families = [
       ['seven-straight', 'locked-in', 'hundred-days'],
+      ['iron-habit', 'iron-legion'],
       ['first-steps', 'regular', 'centurion'],
       ['whale-lifter', 'million-kilo'],
       ['hundred-hours', 'time-under-tension', 'thousand-hours', 'clockwork'],
@@ -102,7 +103,7 @@ describe('ProfileAvatar', () => {
     for (const tiers of families) {
       expect(new Set(tiers.map(ring)).size, tiers[0]).toBe(1);
     }
-    // Each family has colours of its own, and Iron Legion stands apart from the Workouts tiers.
+    // Each family has colours of its own, and the Iron tiers stand apart from the Workouts ones.
     expect(new Set(families.map(([first]) => ring(first))).size).toBe(families.length);
     expect(ring('iron-legion')).not.toBe(ring('centurion'));
   });

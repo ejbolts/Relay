@@ -275,9 +275,10 @@ BORDERS: tuple[Border, ...] = (
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
     Border("night-shift", "Night Shift", "rare", "late_starts", 25),
     Border("specialist", "The Specialist", "rare", "same_workout", 25),
-    Border("iron-habit", "Iron Habit", "epic", "week_streak", 16),
+    # One family on two measures: four training days a week, then five for longer.
+    Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
+    Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
     Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
-    Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26),
     *tiers(
         "tonnes",
         "tonnes",
