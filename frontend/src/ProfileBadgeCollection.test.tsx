@@ -176,12 +176,26 @@ describe('ProfileBadge', () => {
     expect(draw('trained-together')).not.toContain('badge-medal-scene');
     expect(draw('trained-together-10')).toContain('badge-medal-wings');
     expect(draw('trained-together-100')).toContain('badge-medal-laurel');
+    // So does training with the same friend, from bronze at ten.
+    expect(draw('gym-buddies-10')).toContain('data-level="1"');
+    expect(draw('gym-buddies-50')).toContain('badge-medal-wings');
+    expect(draw('gym-buddies-100')).toContain('badge-medal-laurel');
   });
 
   it('gives each badge its own scene, and keeps a locked badge in its colours', () => {
     const scene = (key: string) =>
       /<g class="badge-medal-scene"[^>]*>(.*?)<\/g>/.exec(draw(key))?.[1];
-    const keys = ['first-pr', 'first-5k', 'first-10k', 'first-half', 'trained-together-10'];
+    const keys = [
+      'first-pr',
+      'first-pull-up',
+      'bodyweight-bar',
+      'first-5k',
+      'first-10k',
+      'first-half',
+      'trained-together-10',
+      'gym-buddies-10',
+      'one-year-strong',
+    ];
     expect(new Set(keys.map(scene)).size).toBe(keys.length);
     expect(keys.map(scene)).not.toContain(undefined);
     // A locked badge is the same drawing, marked for its stylesheet to dim.
