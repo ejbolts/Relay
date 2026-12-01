@@ -465,7 +465,9 @@
   font-size: 1.15rem;
 }
 
-.border-tile.is-locked .border-tile-avatar {
+/* A locked border is dimmed, on its tile and in the preview above the list. */
+.border-tile.is-locked .border-tile-avatar,
+.border-preview-avatar.is-locked {
   opacity: 0.5;
 }
 
