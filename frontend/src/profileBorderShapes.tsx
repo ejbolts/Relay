@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { C, around, at, flame, leaf, round, star } from './profileBorderGeometry';
+import { C, around, at, flame, leaf, round, star, xy } from './profileBorderGeometry';
 
 /**
  * How each profile border looks. Every border is a frame in the style of a game rank border:
@@ -14,7 +14,8 @@ import { C, around, at, flame, leaf, round, star } from './profileBorderGeometry
 
 /** 1 common, 2 rare, 3 epic, 4 legendary, 5 mythic. */
 type Grade = 1 | 2 | 3 | 4 | 5;
-type Sides = 'feather' | 'flame' | 'crystal' | 'laurel' | 'hook';
+type Sides =
+  'feather' | 'flame' | 'crystal' | 'laurel' | 'hook' | 'arrow' | 'streak' | 'footprint' | 'scales';
 
 interface Palette {
   deep: string;
@@ -144,6 +145,25 @@ const GLYPHS = {
   },
   mountain: {
     d: 'M2.5 20l6.5-11 4 6.5 2.5-3.5 6 8zM9 9l1.6 3 1.9-1.4M18 4l.6 1.4L20 6l-1.4.6L18 8l-.6-1.4L16 6l1.4-.6z',
+  },
+  range: {
+    d: 'M1.5 20.5L7 12l3 4.5L14.5 6l4 7.5 1.5-2 2.5 9zM12.4 10.8l2.1 1.5 1.6-1.4',
+  },
+  gear: {
+    d: 'M9.9 5.1L10.1 2.4H13.9L14.1 5.1L16.9 6.7L19.4 5.6L21.3 8.8L19 10.4V13.6L21.3 15.2L19.4 18.4L16.9 17.3L14.1 18.9L13.9 21.6H10.1L9.9 18.9L7.1 17.3L4.6 18.4L2.7 15.2L5 13.6V10.4L2.7 8.8L4.6 5.6L7.1 6.7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  },
+  press: {
+    d: 'M2.5 5h19M5 2.5v5M19 2.5v5M7.3 3.5v3M16.7 3.5v3M7 15.5l5-5 5 5M7 20.5l5-5 5 5',
+  },
+  scale: {
+    d: 'M12 4v16.5M8 20.5h8M4 7.5h16M4 7.5L1.5 14M4 7.5L6.5 14M20 7.5L17.5 14M20 7.5l2.5 6.5M1.5 14h5a2.5 2.5 0 0 1-5 0zM17.5 14h5a2.5 2.5 0 0 1-5 0z',
+  },
+  pentagon: {
+    d: 'M12 3l8.6 6.2-3.3 10.1H6.7L3.4 9.2zM12 3v9l8.6-2.8M12 12l5.3 7.3M12 12l-5.3 7.3M12 12L3.4 9.2',
+  },
+  road: { d: 'M9.5 3L4 21M14.5 3L20 21M12 4.5V7M12 10v3M12 16.5v4' },
+  shoe: {
+    d: 'M6 8.5l2.2 1 1.8-1.5 3.2 3.4 5.6 1.6c1.6.5 2.7 1.6 2.7 3V17H6zM6 17h15.5M11 11.6l1.4-1.2M13 13.3l1.4-1.2M1.5 10.5h2.5M1 13.5h3M2 16.5h2',
   },
 } as const satisfies Record<string, { d: string } | { text: string }>;
 
@@ -367,11 +387,213 @@ const FAN: Record<Grade, [number, number, number, number][]> = {
   ],
 };
 
+/**
+ * A point near the ring at `deg`, moved `along` the ring towards the crest (on the right-hand
+ * side) and `out` away from the centre.
+ */
+function onRing(r: number, deg: number) {
+  const angle = ((deg - 90) * Math.PI) / 180;
+  const [x, y] = xy(r, deg);
+  return (along: number, out: number) =>
+    `${round(x + Math.sin(angle) * along + Math.cos(angle) * out)} ${round(y - Math.cos(angle) * along + Math.sin(angle) * out)}`;
+}
+
+/** A notched arrowhead beside the ring, pointing along it towards the crest. */
+function arrowhead(r: number, deg: number, length: number, half: number) {
+  const p = onRing(r, deg);
+  return `M${p(length / 2, 0)}L${p(-length / 2, half)}L${p(-length * 0.08, 0)}L${p(-length / 2, -half)}Z`;
+}
+
+/** Arrowheads climbing each side to the crest, by grade: [angle, size]. */
+const ARROWS: Record<Grade, [number, number][]> = {
+  1: [
+    [101, 1],
+    [81, 1],
+  ],
+  2: [
+    [106, 1],
+    [88, 1.05],
+    [70, 1],
+  ],
+  3: [
+    [112, 1],
+    [95, 1.1],
+    [78, 1.1],
+    [61, 1],
+  ],
+  4: [
+    [116, 1],
+    [100, 1.12],
+    [84, 1.2],
+    [68, 1.12],
+    [52, 1],
+  ],
+  5: [
+    [121, 1],
+    [106, 1.12],
+    [91, 1.22],
+    [76, 1.22],
+    [61, 1.12],
+    [46, 1],
+  ],
+};
+
+/** Speed lines trailing from each side, by grade: [height above the centre, length]. */
+const STREAKS: Record<Grade, [number, number][]> = {
+  1: [
+    [7, 18],
+    [-3, 21],
+  ],
+  2: [
+    [11, 18],
+    [1, 24],
+    [-9, 19],
+  ],
+  3: [
+    [15, 18],
+    [5, 26],
+    [-5, 26],
+    [-15, 18],
+  ],
+  4: [
+    [19, 18],
+    [9.5, 27],
+    [0, 31],
+    [-9.5, 27],
+    [-19, 18],
+  ],
+  5: [
+    [23, 18],
+    [14, 28],
+    [5, 34],
+    [-4, 34],
+    [-13, 28],
+    [-22, 18],
+  ],
+};
+
+/** A speed line tapering away from just outside the ring, `y` above the centre. */
+function streak(y: number, length: number, thickness: number) {
+  const x = C + Math.sqrt(RING * RING - y * y) + 2;
+  const top = C - y;
+  return `M${round(x)} ${round(top - thickness / 2)}L${round(x + length)} ${round(top - length * 0.12)}L${round(x)} ${round(top + thickness / 2)}Z`;
+}
+
+/** One footprint, toes towards the crest: a sole and, just behind it, a heel. */
+function footprint(r: number, deg: number) {
+  const p = onRing(r, deg);
+  const ellipse = (along: number, length: number, width: number) =>
+    `M${p(along + length / 2, 0)}A${length / 2} ${width / 2} ${round(deg)} 0 1 ${p(along - length / 2, 0)}` +
+    `A${length / 2} ${width / 2} ${round(deg)} 0 1 ${p(along + length / 2, 0)}Z`;
+  return ellipse(2.9, 8, 4.8) + ellipse(-4.6, 4.2, 3.9);
+}
+
 /** The right-hand side ornaments; the left is the same drawing mirrored. */
 function sideArt(id: string, spec: Spec): ReactNode {
   const style = spec.sides ?? 'feather';
   const fan = FAN[spec.grade];
   const r0 = RING + 1;
+  const metal = spec.grade >= 3 ? `url(#${id}trim)` : `url(#${id}body)`;
+  if (style === 'arrow') {
+    // Arrowheads climbing to the crest, like a bar driven overhead.
+    const r = RING + 11 + spec.grade * 0.6;
+    return (
+      <>
+        {spec.grade >= 4 && (
+          <path
+            d={ARROWS[spec.grade]
+              .map(([deg, size]) => arrowhead(r, deg + 8 * size, 11 * size, 6.4 * size))
+              .join('')}
+            fill={`url(#${id}body)`}
+            stroke={OUTLINE}
+            strokeWidth={0.7}
+            strokeLinejoin="round"
+          />
+        )}
+        <path
+          d={ARROWS[spec.grade]
+            .map(([deg, size]) => arrowhead(r, deg, 12 * size, 7 * size))
+            .join('')}
+          fill={metal}
+          stroke={OUTLINE}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+      </>
+    );
+  }
+  if (style === 'streak') {
+    const lines = STREAKS[spec.grade];
+    const thickness = 4 + spec.grade * 0.3;
+    return (
+      <>
+        {spec.grade >= 4 && (
+          <path
+            d={lines.map(([y, length]) => streak(y - 4.5, length * 0.75, thickness * 0.7)).join('')}
+            fill={spec.palette.accent}
+            stroke={OUTLINE}
+            strokeWidth={0.5}
+            strokeLinejoin="round"
+          />
+        )}
+        <path
+          d={lines.map(([y, length]) => streak(y, length, thickness)).join('')}
+          fill={metal}
+          stroke={OUTLINE}
+          strokeWidth={0.7}
+          strokeLinejoin="round"
+        />
+      </>
+    );
+  }
+  if (style === 'footprint') {
+    const count = [3, 4, 5, 6, 7][spec.grade - 1];
+    const step = [17, 15.5, 14, 13, 12][spec.grade - 1];
+    const r = RING + 10;
+    return (
+      <path
+        d={Array.from({ length: count }, (_, index) =>
+          footprint(r + (index % 2 ? 2.6 : -2.6), 122 - index * step),
+        ).join('')}
+        fill={spec.palette.light}
+        stroke={OUTLINE}
+        strokeWidth={0.6}
+      />
+    );
+  }
+  if (style === 'scales') {
+    // A balance: a beam out from the ring with a pan hung from its end, the same on both sides.
+    const size = [0.9, 0.95, 1, 1.08, 1.16][spec.grade - 1];
+    const tip = C + 68;
+    const beam = C - 27;
+    const pan = C + 4;
+    const half = 7.5 * size;
+    const chains = `M${tip} ${beam}L${round(tip - half + 1)} ${pan}M${tip} ${beam}L${round(tip + half - 1)} ${pan}`;
+    return (
+      <>
+        <path d={chains} stroke={OUTLINE} strokeWidth={1.6} fill="none" />
+        <path d={chains} stroke={spec.palette.light} strokeWidth={0.6} fill="none" />
+        <path
+          d={`M${C + 46} ${beam - 1.4}H${tip}V${beam + 1.4}H${C + 46}Z`}
+          fill={metal}
+          stroke={OUTLINE}
+          strokeWidth={0.7}
+        />
+        <path
+          d={`M${round(tip - half)} ${pan}Q${tip} ${round(pan + 12 * size)} ${round(tip + half)} ${pan}Z`}
+          fill={metal}
+          stroke={OUTLINE}
+          strokeWidth={0.8}
+          strokeLinejoin="round"
+        />
+        {spec.grade >= 3 ? (
+          gem(id, tip, beam, 1.8 + (spec.grade - 3) * 0.4, 'beam')
+        ) : (
+          <circle cx={tip} cy={beam} r={1.9} fill={metal} stroke={OUTLINE} strokeWidth={0.7} />
+        )}
+      </>
+    );
+  }
   if (style === 'laurel') {
     // Gilded leaves climbing each side towards the crest, denser as the border gets rarer.
     const count = [5, 6, 7, 9, 11][spec.grade - 1];
@@ -747,7 +969,7 @@ function effects(id: string, spec: Spec, layer: 'back' | 'front') {
   }
   return (
     <>
-      {/* Only mythic, tier V of the strength families, has the circling sheen. */}
+      {/* Only mythic borders have the circling sheen. */}
       {spec.grade === 5 && (
         <circle
           className="profile-border-sheen"
@@ -1028,6 +1250,71 @@ const runesOnRing: Detail = (_, spec) => (
   />
 );
 
+/** A road: white edge lines and a dashed centre line. */
+const road: Detail = (_, spec) => {
+  const w = ringWidth(spec);
+  return (
+    <>
+      {[RING - w / 2 + 1.3, RING + w / 2 - 1.3].map((r) => (
+        <circle
+          key={r}
+          cx={C}
+          cy={C}
+          r={r}
+          fill="none"
+          stroke="#ffffff"
+          strokeOpacity={0.7}
+          strokeWidth={0.5}
+        />
+      ))}
+      <circle
+        cx={C}
+        cy={C}
+        r={RING}
+        fill="none"
+        stroke={spec.palette.accent}
+        strokeWidth={1.3}
+        pathLength={120}
+        strokeDasharray="2.6 2.4"
+      />
+    </>
+  );
+};
+
+/** Speed marks slashed across the ring in threes. */
+const slashes: Detail = (_, spec) => {
+  const w = ringWidth(spec);
+  return (
+    <path
+      d={[58, 122, 238, 302]
+        .flatMap((deg) => [-4, 0, 4].map((offset) => deg + offset))
+        .map((deg) => `M${at(RING - w / 2 + 1, deg - 1.6)}L${at(RING + w / 2 - 1, deg + 1.6)}`)
+        .join('')}
+      stroke={spec.palette.light}
+      strokeWidth={1.2}
+      strokeLinecap="round"
+    />
+  );
+};
+
+/** Five segments, one for each muscle group: the crest tops one, a coloured stud each of the rest. */
+const STUDS = ['#ef4444', '#3b82f6', '#22c55e', '#a855f7'];
+const studs: Detail = (id, spec) => (
+  <>
+    {segments(5)(id, spec)}
+    {[72, 144, 216, 288].map((deg, index) => (
+      <path
+        key={deg}
+        d={`M${at(RING + 4.4, deg)}L${at(RING + 1.2, deg + 4.3)}L${at(RING - 3.6, deg + 2.7)}L${at(RING - 3.6, deg - 2.7)}L${at(RING + 1.2, deg - 4.3)}Z`}
+        fill={STUDS[index]}
+        stroke={OUTLINE}
+        strokeWidth={0.7}
+        strokeLinejoin="round"
+      />
+    ))}
+  </>
+);
+
 /* Palettes: deep, base, light, accent, glow. */
 const palette = (deep: string, base: string, light: string, accent: string, glow = accent) => ({
   deep,
@@ -1063,6 +1350,11 @@ const P = {
   winter: palette('#082f49', '#0284c7', '#f0f9ff', '#e0f2fe', '#7dd3fc'),
   blueprint: palette('#0a1a2f', '#0e7490', '#e0f2fe', '#67e8f9', '#22d3ee'),
   rival: palette('#18181b', '#52525b', '#f4f4f5', '#f87171', '#ef4444'),
+  plate: palette('#052e16', '#16a34a', '#dcfce7', '#bbf7d0', '#4ade80'),
+  bronze: palette('#2b1306', '#a8622e', '#fde8d0', '#f6c58a', '#f59e0b'),
+  ivory: palette('#57472c', '#d9cba8', '#fffbeb', '#fde68a', '#fcd34d'),
+  asphalt: palette('#020617', '#334155', '#cbd5e1', '#facc15', '#cbd5e1'),
+  volt: palette('#1f2203', '#d0d816', '#fdffd6', '#f4ff6b', '#e2ec3a'),
 };
 
 const SEASONS = ['#4ade80', '#facc15', '#f97316', '#7dd3fc'];
@@ -1096,6 +1388,10 @@ const BENCH = { palette: P.crimson, glyph: 'bench', detail: plates } as const;
 const SQUAT = { palette: P.cobalt, glyph: 'rack', detail: plates, sides: 'hook' } as const;
 const DEADLIFT = { palette: P.molten, glyph: 'bentbar', detail: plates } as const;
 const BODYWEIGHT = { palette: P.void, glyph: 'pullup', detail: facets } as const;
+// The fourth lift club wears bumper-plate green, with arrowheads climbing to the bar overhead.
+const PRESS = { palette: P.plate, glyph: 'press', detail: plates, sides: 'arrow' } as const;
+// A bodyweight multiple: a balance with a pan hung on each side.
+const POUND = { palette: P.bronze, glyph: 'scale', sides: 'scales' } as const;
 
 // The other tiered families share one look too: the same colours, sides and ring detail at
 // every tier, grander with each grade. Where the tiers have their own names, each keeps its
@@ -1111,6 +1407,12 @@ const RECORDS = {
   sides: 'crystal',
   detail: runesOnRing,
 } as const;
+// Everest's icy shards; Seven Summits, the bigger climb, wears a range of peaks.
+const CLIMB = { palette: P.summit, sides: 'crystal', detail: runesOnRing } as const;
+// A road with footprints walking up each side to the crest.
+const LONG_HAUL = { palette: P.asphalt, glyph: 'road', sides: 'footprint', detail: road } as const;
+// Neon speed: lines streaming off each side and a running shoe on the crest.
+const PACE = { palette: P.volt, glyph: 'shoe', sides: 'streak', detail: slashes } as const;
 
 /*
  * Every permanent border, at the grade of its rarity. The server's catalogue is checked against
@@ -1129,15 +1431,17 @@ const SPECS: Record<string, Spec> = {
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
   // The same workout over and over: its exercises, in order, round the ring.
   specialist: { grade: 2, palette: P.blueprint, glyph: 'repeat', detail: segments(3) },
+  // Every major muscle group in the same week: five parts, a stud for each.
+  'balanced-build': { grade: 2, palette: P.ivory, glyph: 'pentagon', detail: studs },
   'iron-habit': { grade: 3, ...IRON, glyph: 'anvil', tier: 1 },
   'iron-legion': { grade: 4, ...IRON, glyph: 'swords', tier: 2 },
   'four-seasons': { grade: 3, palette: P.seasons, glyph: 'seasons', detail: colourArcs(SEASONS) },
   'whale-lifter': { grade: 2, ...TONNES, glyph: 'whale', tier: 1 },
   'million-kilo': { grade: 3, ...TONNES, glyph: 'diamond', tier: 2 },
-  'hundred-hours': { grade: 1, ...HOURS, glyph: 'hourglass', tier: 1 },
-  'time-under-tension': { grade: 2, ...HOURS, glyph: 'stopwatch', tier: 2 },
-  'thousand-hours': { grade: 3, ...HOURS, glyph: 'clockface', tier: 3 },
-  clockwork: { grade: 4, ...HOURS, glyph: 'clockface', tier: 4 },
+  'on-the-clock': { grade: 1, ...HOURS, glyph: 'hourglass', tier: 1 },
+  'hundred-hours': { grade: 2, ...HOURS, glyph: 'stopwatch', tier: 2 },
+  clockwork: { grade: 3, ...HOURS, glyph: 'gear', tier: 3 },
+  'thousand-hours': { grade: 4, ...HOURS, glyph: 'clockface', tier: 4 },
   'bench-club-1': { grade: 1, ...BENCH, tier: 1 },
   'bench-club-2': { grade: 2, ...BENCH, tier: 2 },
   'bench-club-3': { grade: 3, ...BENCH, tier: 3 },
@@ -1158,6 +1462,14 @@ const SPECS: Record<string, Spec> = {
   'gravity-defier-3': { grade: 3, ...BODYWEIGHT, tier: 3, sides: 'crystal' },
   'gravity-defier-4': { grade: 4, ...BODYWEIGHT, tier: 4, sides: 'crystal' },
   'gravity-defier-5': { grade: 5, ...BODYWEIGHT, tier: 5, sides: 'crystal' },
+  'press-club-1': { grade: 1, ...PRESS, tier: 1 },
+  'press-club-2': { grade: 2, ...PRESS, tier: 2 },
+  'press-club-3': { grade: 3, ...PRESS, tier: 3 },
+  'press-club-4': { grade: 4, ...PRESS, tier: 4 },
+  'press-club-5': { grade: 5, ...PRESS, tier: 5 },
+  'pound-for-pound-1': { grade: 2, ...POUND, tier: 1 },
+  'pound-for-pound-2': { grade: 3, ...POUND, tier: 2 },
+  'pound-for-pound-3': { grade: 4, ...POUND, tier: 3 },
   'hat-trick': { grade: 1, palette: P.magenta, glyph: 'stars' },
   // Breaking through a best that held for months.
   'old-rival': { grade: 2, palette: P.rival, glyph: 'ceiling', sides: 'flame', detail: rivets },
@@ -1176,13 +1488,17 @@ const SPECS: Record<string, Spec> = {
     tier: 3,
   },
   hybrid: { grade: 3, palette: P.forge, glyph: 'bolt', detail: hybrid },
-  everest: {
-    grade: 4,
-    palette: P.summit,
-    glyph: 'mountain',
-    sides: 'crystal',
-    detail: runesOnRing,
-  },
+  everest: { grade: 3, ...CLIMB, glyph: 'mountain', tier: 1 },
+  'seven-summits': { grade: 4, ...CLIMB, glyph: 'range', tier: 2 },
+  'long-haul-1': { grade: 1, ...LONG_HAUL, tier: 1 },
+  'long-haul-2': { grade: 2, ...LONG_HAUL, tier: 2 },
+  'long-haul-3': { grade: 3, ...LONG_HAUL, tier: 3 },
+  'long-haul-4': { grade: 4, ...LONG_HAUL, tier: 4 },
+  'pace-5k-1': { grade: 1, ...PACE, tier: 1 },
+  'pace-5k-2': { grade: 2, ...PACE, tier: 2 },
+  'pace-5k-3': { grade: 3, ...PACE, tier: 3 },
+  'pace-5k-4': { grade: 4, ...PACE, tier: 4 },
+  'pace-5k-5': { grade: 5, ...PACE, tier: 5 },
 };
 
 const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'>> = {
