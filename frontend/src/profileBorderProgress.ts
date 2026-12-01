@@ -3,8 +3,23 @@ import type { ProfileBorder } from './types';
 const amount = (value: number, places = 1) =>
   value.toLocaleString('en-GB', { maximumFractionDigits: places });
 
-/** "62 / 100 workouts": how far the account is, never past the target. */
-export function borderProgressLabel(progress: NonNullable<ProfileBorder['progress']>): string {
+type BorderProgress = NonNullable<ProfileBorder['progress']>;
+
+/** Seconds as minutes and seconds: 1530 reads as "25:30". */
+const clock = (seconds: number) => {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+/**
+ * "62 / 100 workouts": how far the account is, never past the target. A time reads the same
+ * way, "25:00 / 22:00", and "– / 22:00" before a first try.
+ */
+export function borderProgressLabel(progress: BorderProgress): string {
+  if (progress.kind === 'time') {
+    if (progress.current <= 0) return `– / ${clock(progress.target)}`;
+    return `${clock(Math.max(progress.current, progress.target))} / ${clock(progress.target)}`;
+  }
   const shown = Math.min(progress.current, progress.target);
   return `${amount(shown)} / ${amount(progress.target)} ${progress.unit}`;
 }
@@ -28,10 +43,19 @@ export function borderTimeBadge(border: ProfileBorder): string | null {
   return border.status === 'upcoming' ? 'Soon' : null;
 }
 
-/** How full the progress bar is, as a percentage with one decimal. */
-export function borderProgressPercent(progress: NonNullable<ProfileBorder['progress']>): number {
+/**
+ * How full the progress bar is, as a percentage with one decimal. For a time, less is better,
+ * so the bar fills as the time comes down to the target.
+ */
+export function borderProgressPercent(progress: BorderProgress): number {
   if (progress.target <= 0) return 100;
-  return Math.round(Math.min(1, Math.max(0, progress.current / progress.target)) * 1000) / 10;
+  const share =
+    progress.kind === 'time'
+      ? progress.current > 0
+        ? progress.target / progress.current
+        : 0
+      : progress.current / progress.target;
+  return Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10;
 }
 
 /** A single border, or a family's tiers from the easiest. */
