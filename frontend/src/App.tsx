@@ -5985,7 +5985,7 @@ function WorkoutLogger({
           }
         >
           <p>
-            {machineAssignmentError} has multiple machines pinned. Choose a machine beneath each
+            {machineAssignmentError} has multiple machines selected. Choose a machine beneath each
             completed set before finishing the exercise or saving the workout, so its weights and
             progress are recorded against the right machine.
           </p>
@@ -7779,9 +7779,9 @@ function MachinePhotoChooser({
       ? `+${pinnedPhotos.length - 1} more`
       : primaryPinnedPhoto.caption
         ? ''
-        : 'Pinned'
+        : 'Selected'
     : photos.length > 0
-      ? `${photos.length} saved · none pinned`
+      ? `${photos.length} saved · none selected`
       : '';
 
   if (hidden) return null;
@@ -7821,7 +7821,7 @@ function MachinePhotoChooser({
           <strong>{photoTitle}</strong>
           {photoSummary && <small>{photoSummary}</small>}
         </span>
-        {selectedIds.length > 1 && <b>{selectedIds.length} pinned</b>}
+        {selectedIds.length > 1 && <b>{selectedIds.length} selected</b>}
         <span className="machine-photo-chevron" aria-hidden="true">
           <Icon name="chevron-down" />
         </span>
@@ -7914,7 +7914,7 @@ function MachinePhotoChooser({
                           setError(null);
                         }}
                       >
-                        Select
+                        Merge
                       </button>
                     </TipSlot>
                   </div>
@@ -7932,39 +7932,41 @@ function MachinePhotoChooser({
                       <article className={selected ? 'selected' : ''} key={photo.id}>
                         <button
                           type="button"
-                          className="machine-thumbnail"
-                          onClick={() => setExpanded(photo)}
-                          aria-label={`Expand ${photo.caption}`}
-                        >
-                          <img src={photo.thumbnail_url} alt={photo.caption} loading="lazy" />
-                        </button>
-                        <strong title={photo.caption}>{photo.caption}</strong>
-                        {(photo.images?.length ?? 0) > 1 && (
-                          <span className="machine-photo-count">{photo.images!.length} photos</span>
-                        )}
-                        <small
-                          className="machine-last-used"
-                          title={
-                            photo.last_used_date
-                              ? `Last used ${machineDate(photo.last_used_date)}`
-                              : undefined
-                          }
-                        >
-                          {machineUsedShort(photo.last_used_date, today)}
-                        </small>
-                        <button
-                          type="button"
-                          className="machine-pin"
+                          className="machine-tick"
+                          aria-pressed={selected}
                           onClick={() => togglePhoto(photo.id)}
                           disabled={uploading}
                         >
-                          {choosingReplacement
-                            ? selected
-                              ? 'Currently pinned'
-                              : 'Use this machine'
-                            : selected
-                              ? '✓ Pinned'
-                              : 'Pin to sets'}
+                          <span className="machine-thumbnail">
+                            <img src={photo.thumbnail_url} alt="" loading="lazy" />
+                            <span className="machine-tick-mark" aria-hidden="true">
+                              <Icon name="check" />
+                            </span>
+                          </span>
+                          <strong title={photo.caption}>{photo.caption}</strong>
+                          {(photo.images?.length ?? 0) > 1 && (
+                            <span className="machine-photo-count">
+                              {photo.images!.length} photos
+                            </span>
+                          )}
+                          <small
+                            className="machine-last-used"
+                            title={
+                              photo.last_used_date
+                                ? `Last used ${machineDate(photo.last_used_date)}`
+                                : undefined
+                            }
+                          >
+                            {machineUsedShort(photo.last_used_date, today)}
+                          </small>
+                        </button>
+                        <button
+                          type="button"
+                          className="machine-expand"
+                          onClick={() => setExpanded(photo)}
+                          aria-label={`Expand ${photo.caption}`}
+                        >
+                          <Icon name="expand" />
                         </button>
                       </article>
                     );
@@ -7997,7 +7999,7 @@ function MachinePhotoChooser({
                 initialSettings={[]}
                 onChange={() => undefined}
                 onSave={uploadPhoto}
-                saveLabel="Save and pin"
+                saveLabel="Save and select"
                 onCancel={() => setPending(null)}
               />
             </div>

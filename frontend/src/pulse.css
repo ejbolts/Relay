@@ -5969,12 +5969,12 @@ html[data-reduce-motion] ::backdrop {
   font-weight: 650;
 }
 
-.machine-photo-rail > article > .machine-last-used {
+.machine-photo-rail .machine-last-used {
   display: block;
-  margin: 0.15rem 0.12rem 0;
+  margin: 0.15rem 0.1rem 0;
   overflow: hidden;
-  color: var(--muted-ink);
-  font-size: 0.5rem;
+  color: var(--p-muted);
+  font-size: 0.625rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
