@@ -133,6 +133,61 @@ def test_trained_together_needs_a_saved_workout_from_a_shared_session(client, ot
     assert listing(other_client)["trained-together"]["earned_on"] is None
 
 
+def train_together(client, other_client, days: list[date]) -> None:
+    """One shared session a day, each with a saved workout; the first is left and rejoined."""
+    with SessionLocal() as db:
+        for index, day in enumerate(days):
+            session = TrainTogetherSession(
+                created_by=client.user["id"], expires_at=datetime(2030, 1, 1)
+            )
+            saved = TrainingWorkout(
+                user_id=client.user["id"],
+                name="Linked",
+                workout_date=day,
+                category=WorkoutCategory.PUSH,
+            )
+            db.add_all([session, saved])
+            db.flush()
+            members = [(client.user["id"], saved.id), (other_client.user["id"], None)]
+            if index == 0:
+                members.append((client.user["id"], saved.id))
+            db.add_all(
+                TrainTogetherMember(
+                    user_id=user_id,
+                    session_id=session.id,
+                    workout_id=workout_id,
+                    left_at=datetime(2030, 1, 1),
+                )
+                for user_id, workout_id in members
+            )
+        db.commit()
+
+
+def test_trained_together_milestones_count_workouts_and_show_progress(client, other_client):
+    first = date(2026, 5, 1)
+    train_together(client, other_client, [first + timedelta(days=offset) for offset in range(3)])
+    badges = listing(client)
+    assert badges["trained-together"]["earned_on"] == "2026-05-01"
+    assert badges["trained-together"]["progress"] is None
+    ten = badges["trained-together-10"]
+    assert (ten["name"], ten["kind"]) == ("Trained Together ×10", "milestone")
+    assert ten["requirement"] == "Save 10 workouts you trained together with a friend"
+    # The rejoined first workout counts once.
+    assert ten["progress"] == {"label": "Together", "current": 3, "target": 10, "unit": "workouts"}
+    assert ten["earned_on"] is None
+    assert badges["trained-together-100"]["progress"]["target"] == 100
+    assert badges["first-pr"]["progress"] is None
+
+    train_together(
+        client, other_client, [first + timedelta(days=offset) for offset in range(3, 11)]
+    )
+    badges = listing(client)
+    # Earned on the day of the tenth workout, not the eleventh.
+    assert badges["trained-together-10"]["earned_on"] == "2026-05-10"
+    assert badges["trained-together-10"]["progress"] is None
+    assert badges["trained-together-100"]["progress"]["current"] == 11
+
+
 def test_the_long_way_up_counts_only_on_foot_cardio_inside_the_run(client):
     start = date(2026, 6, 1)
     logged_cardio(

@@ -128,6 +128,7 @@ describe('badge rules', () => {
   it('labels kinds, earned days, runs and goals', () => {
     expect(badgeKindLabel({ kind: 'challenge', days: 7 })).toBe('Challenge · 7 days');
     expect(badgeKindLabel({ kind: 'first' })).toBe('First');
+    expect(badgeKindLabel({ kind: 'milestone' })).toBe('Milestone');
     expect(badgeKindLabel({ kind: 'season-pass' })).toBe('Badge');
     expect(badgeEarnedLabel('2026-11-14')).toBe('Earned 14 Nov 2026');
     expect(badgeEarnedLabel(null)).toBeNull();
@@ -170,12 +171,17 @@ describe('ProfileBadge', () => {
     expect(draw('first-half')).toContain('data-level="3"');
     expect(draw('first-half')).toContain('badge-medal-laurel');
     expect(draw('first-half')).toContain('badge-medal-glow');
+    // Training together steps up with the count: plain, then wings, then laurels.
+    expect(draw('trained-together')).toContain('data-level="1"');
+    expect(draw('trained-together')).not.toContain('badge-medal-scene');
+    expect(draw('trained-together-10')).toContain('badge-medal-wings');
+    expect(draw('trained-together-100')).toContain('badge-medal-laurel');
   });
 
   it('gives each badge its own scene, and a locked one none', () => {
     const scene = (key: string) =>
       /<g class="badge-medal-scene"[^>]*>(.*?)<\/g>/.exec(draw(key))?.[1];
-    const keys = ['first-pr', 'first-5k', 'first-10k', 'first-half', 'trained-together'];
+    const keys = ['first-pr', 'first-5k', 'first-10k', 'first-half', 'trained-together-10'];
     expect(new Set(keys.map(scene)).size).toBe(keys.length);
     expect(keys.map(scene)).not.toContain(undefined);
     const locked = draw('first-half', true);
@@ -217,6 +223,30 @@ describe('Badges tab', () => {
     expect(tile('First Half Marathon').getAttribute('aria-label')).toBe(
       'First Half Marathon, locked',
     );
+  });
+
+  it('lists milestones in their own group, with progress while locked', async () => {
+    const together = badge({
+      key: 'trained-together-10',
+      name: 'Trained Together ×10',
+      kind: 'milestone',
+      requirement: 'Save 10 workouts you trained together with a friend',
+      progress: { label: 'Together', current: 3, target: 10, unit: 'workouts' },
+    });
+    await open({ ...loaded, badges: [...loaded.badges, together] }, 'trained-together-10');
+    expect([...dialog().querySelectorAll('.border-group h3')].map((h) => h.textContent)).toEqual([
+      'Challenges',
+      'Firsts',
+      'Milestones',
+    ]);
+    expect(preview().textContent).toContain('Milestone');
+    const bar = preview().querySelector('[role="progressbar"]');
+    expect(bar?.getAttribute('aria-valuetext')).toBe('3 / 10 workouts');
+    expect(preview().querySelector('button')).toBeNull();
+    const line = tile('Trained Together ×10').querySelector<HTMLElement>(
+      '.border-tile-progress > span',
+    );
+    expect(line?.style.width).toBe('30%');
   });
 
   it('pins an earned badge and shows it on the profile', async () => {

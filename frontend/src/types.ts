@@ -961,8 +961,11 @@ export interface User {
   profile_badges?: PinnedBadge[];
 }
 
-/** A first is a one-off moment; a challenge is started by the account and runs for set days. */
-export type BadgeKind = 'first' | 'challenge';
+/**
+ * A first is a one-off moment, a milestone is a count reached, and a challenge is started by the
+ * account and runs for set days.
+ */
+export type BadgeKind = 'first' | 'milestone' | 'challenge';
 
 /** A badge shown on a profile. */
 export interface PinnedBadge {
@@ -1002,6 +1005,8 @@ export interface ProfileBadge {
   earned_on?: string | null;
   pinned: boolean;
   run?: ChallengeRun | null;
+  /** How far a counted badge is, while it is not earned. */
+  progress?: BadgeGoal | null;
 }
 
 export interface ProfileBadges {

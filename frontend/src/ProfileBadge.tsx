@@ -51,6 +51,15 @@ const chequers = Array.from({ length: 24 }, (_, index) => {
   ) : null;
 });
 
+const TOGETHER = {
+  colours: ['#f472b6', '#9d174d'],
+  glyph: {
+    d: 'M8.5 6.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6M16 7.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6M3.5 19c.6-3 2.4-4.5 5-4.5s4.4 1.5 5 4.5M15 14.6c2.6-.3 4.6 1.2 5.2 4.2',
+  },
+} satisfies Pick<Look, 'colours' | 'glyph'>;
+/** Two halves, one for each of you. */
+const TWO_HALVES = <path d="M23 0h17v40H17z" fill="#7c3aed" opacity={0.7} />;
+
 const LOOKS: Record<string, Look> = {
   'first-pr': {
     colours: ['#c084fc', '#6d28d9'],
@@ -89,15 +98,10 @@ const LOOKS: Record<string, Look> = {
     level: 3,
     scene: road(<g fill={INK}>{chequers}</g>),
   },
-  'trained-together': {
-    colours: ['#f472b6', '#9d174d'],
-    glyph: {
-      d: 'M8.5 6.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6M16 7.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6M3.5 19c.6-3 2.4-4.5 5-4.5s4.4 1.5 5 4.5M15 14.6c2.6-.3 4.6 1.2 5.2 4.2',
-    },
-    level: 2,
-    // Two halves, one for each of you.
-    scene: <path d="M23 0h17v40H17z" fill="#7c3aed" opacity={0.7} />,
-  },
+  // The first workout together is plain; ten and a hundred of them step up to silver and gold.
+  'trained-together': { ...TOGETHER, level: 1 },
+  'trained-together-10': { ...TOGETHER, level: 2, scene: TWO_HALVES },
+  'trained-together-100': { ...TOGETHER, level: 3, scene: TWO_HALVES },
   'there-and-back': {
     colours: ['#60a5fa', '#1d4ed8'],
     glyph: { d: 'M5 9h13l-3-3M19 15H6l3 3' },

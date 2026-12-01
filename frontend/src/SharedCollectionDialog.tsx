@@ -5,16 +5,11 @@ import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
 import { ProfileBadge } from './ProfileBadge';
-import { badgeEarnedLabel, badgeKindLabel } from './profileBadges';
+import { BADGE_GROUPS, badgeEarnedLabel, badgeKindLabel } from './profileBadges';
 import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
 import { borderSets, shownTier } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
 import type { ProfileBorder, SharedCollection } from './types';
-
-const BADGE_GROUPS = [
-  ['Challenges', 'challenge'],
-  ['Firsts', 'first'],
-] as const;
 
 /** A member's borders and badges, as a friend sees them: what they earned, and when. */
 export function SharedCollectionDialog({
@@ -218,13 +213,16 @@ export function SharedCollectionDialog({
             </section>
           )}
           <div className="border-groups">
-            {BADGE_GROUPS.map(([group, kind]) => (
-              <section key={group} className="border-group" aria-label={group}>
-                <h3>{group}</h3>
-                <ul>
-                  {data.badges
-                    .filter((item) => (item.kind === 'challenge') === (kind === 'challenge'))
-                    .map((item) => (
+            {BADGE_GROUPS.map(
+              ([group, belongs]) =>
+                [group, data.badges.filter((item) => belongs(item.kind))] as const,
+            )
+              .filter(([, items]) => items.length > 0)
+              .map(([group, items]) => (
+                <section key={group} className="border-group" aria-label={group}>
+                  <h3>{group}</h3>
+                  <ul>
+                    {items.map((item) => (
                       <li key={item.key}>
                         <button
                           type="button"
@@ -244,9 +242,9 @@ export function SharedCollectionDialog({
                         </button>
                       </li>
                     ))}
-                </ul>
-              </section>
-            ))}
+                  </ul>
+                </section>
+              ))}
           </div>
         </>
       )}

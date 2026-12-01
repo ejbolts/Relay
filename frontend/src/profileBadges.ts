@@ -1,11 +1,19 @@
 import { dayMonth } from './trainingSummary';
 import type { BadgeGoal, BadgeKind, ChallengeRun, PinnedBadge, ProfileBadges } from './types';
 
+/** The collection's badge groups, in order. A kind this build doesn't know joins the firsts. */
+export const BADGE_GROUPS: readonly [string, (kind: string) => boolean][] = [
+  ['Challenges', (kind) => kind === 'challenge'],
+  ['Firsts', (kind) => kind !== 'challenge' && kind !== 'milestone'],
+  ['Milestones', (kind) => kind === 'milestone'],
+];
+
 /** Badges a profile shows under the name. */
 export const MAX_PINNED_BADGES = 4;
 
 export const BADGE_KIND_LABELS: Record<BadgeKind, string> = {
   first: 'First',
+  milestone: 'Milestone',
   challenge: 'Challenge',
 };
 

@@ -1,9 +1,10 @@
 """Profile badges: dated moments, collected beside the borders.
 
 A border is an account's standing: always open, tiered, and one is worn at a time. A badge is a
-moment instead: a first (the first PR, the first 5 km) or a timed challenge the account chooses
-to start. A badge is earned or not, carries the day it was earned and is never taken back. Up to
-four earned badges can be pinned under the account's name.
+moment instead: a first (the first PR, the first 5 km), a milestone (the tenth workout trained
+together) or a timed challenge the account chooses to start. A badge is earned or not, carries
+the day it was earned and is never taken back. Up to four earned badges can be pinned under the
+account's name.
 
 Badges count training the way borders do: sample and imported training never counts, and only
 a few backdated entries a week do (see profile_borders.load_border_history). A challenge counts
@@ -18,7 +19,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, aliased
 
 from .cardio_estimates import is_on_foot
@@ -33,7 +34,7 @@ from .models import (
 )
 from .profile_borders import BorderHistory, load_border_history
 
-BadgeKind = Literal["first", "challenge"]
+BadgeKind = Literal["first", "milestone", "challenge"]
 
 # Badges shown under the account's name.
 MAX_PINNED = 4
@@ -52,6 +53,9 @@ class Badge:
 # On-foot distances for the distance firsts, in km.
 FIRST_DISTANCES = {"first-5k": 5.0, "first-10k": 10.0, "first-half": 21.1}
 
+# Workouts trained together that each Trained Together badge takes.
+TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-10": 10, "trained-together-100": 100}
+
 # There and Back's first session must be at least this long, in km.
 THERE_AND_BACK_KM = 3.0
 # The Long Way Up's climb (m) and distance (km), on foot.
@@ -67,6 +71,16 @@ BADGES: tuple[Badge, ...] = (
         "Trained Together",
         "first",
         "Save a workout you trained together with a friend",
+    ),
+    *(
+        Badge(
+            key,
+            f"Trained Together ×{count}",
+            "milestone",
+            f"Save {count} workouts you trained together with a friend",
+        )
+        for key, count in TOGETHER_WORKOUTS.items()
+        if count > 1
     ),
     Badge(
         "there-and-back",
@@ -115,6 +129,8 @@ class BadgeRead(BaseModel):
     pinned: bool = False
     # A challenge's latest run while the badge is not earned yet.
     run: ChallengeRunRead | None = None
+    # How far a counted badge is, while it is not earned yet.
+    progress: BadgeGoal | None = None
 
 
 class BadgesRead(BaseModel):
@@ -138,13 +154,15 @@ def _first_day(days: Iterable[date]) -> date | None:
     return min(days, default=None)
 
 
-def trained_together_day(db: Session, user_id: str) -> date | None:
-    """The day of the account's first saved workout from a session another member joined."""
+def trained_together_days(db: Session, user_id: str) -> list[date]:
+    """The days of the account's saved workouts from sessions another member joined, in order.
+
+    A workout counts once, however many times the account left and rejoined its session.
+    """
     partner = aliased(TrainTogetherMember)
-    return db.scalar(
-        select(func.min(TrainingWorkout.workout_date))
-        .select_from(TrainTogetherMember)
-        .join(TrainingWorkout, TrainingWorkout.id == TrainTogetherMember.workout_id)
+    rows = db.execute(
+        select(TrainingWorkout.id, TrainingWorkout.workout_date)
+        .join(TrainTogetherMember, TrainTogetherMember.workout_id == TrainingWorkout.id)
         .where(
             TrainTogetherMember.user_id == user_id,
             TrainingWorkout.is_sample.is_(False),
@@ -153,11 +171,13 @@ def trained_together_day(db: Session, user_id: str) -> date | None:
                 partner.user_id != user_id,
             ),
         )
+        .distinct()
     )
+    return sorted(day for _, day in rows)
 
 
-def first_days(db: Session, user: User, history: BorderHistory) -> dict[str, date]:
-    """The day each first badge was earned, for the ones the history has earned."""
+def history_days(history: BorderHistory, together: list[date]) -> dict[str, date]:
+    """The day each first or milestone badge was earned, for the ones the history has earned."""
     on_foot = [
         (session.session_date, session.distance_km or 0)
         for session in history.cardio
@@ -169,7 +189,11 @@ def first_days(db: Session, user: User, history: BorderHistory) -> dict[str, dat
             key: _first_day(day for day, km in on_foot if km >= distance)
             for key, distance in FIRST_DISTANCES.items()
         },
-        "trained-together": trained_together_day(db, user.id),
+        # The day of the workout that brought the count up to the badge's number.
+        **{
+            key: together[count - 1] if len(together) >= count else None
+            for key, count in TOGETHER_WORKOUTS.items()
+        },
     }
     return {key: day for key, day in found.items() if day is not None}
 
@@ -292,6 +316,8 @@ class BadgeState:
     earned: dict[str, date]
     runs: dict[str, ProfileChallengeRun]
     progress: dict[str, ChallengeProgress]
+    # Workouts trained together so far.
+    together: int = 0
 
 
 def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeState:
@@ -299,7 +325,8 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
     today = today or date.today()
     history = load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
-    found = first_days(db, user, history)
+    together = trained_together_days(db, user.id)
+    found = history_days(history, together)
     runs = latest_runs(db, user.id)
     progress = {
         key: challenge_progress(history, run)
@@ -315,7 +342,7 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
         )
         db.commit()
         earned = {**earned, **new}
-    return BadgeState(earned, runs, progress)
+    return BadgeState(earned, runs, progress, len(together))
 
 
 def pinned_keys(user: User, earned: dict[str, date]) -> list[str]:
@@ -334,6 +361,14 @@ def _run_read(run: ProfileChallengeRun, result: ChallengeProgress, today: date) 
         goals=result.goals,
         note=result.note,
     )
+
+
+def _count_progress(badge: Badge, state: BadgeState) -> BadgeGoal | None:
+    """Workouts together towards a Trained Together badge that takes more than one."""
+    target = TOGETHER_WORKOUTS.get(badge.key, 1)
+    if target <= 1:
+        return None
+    return BadgeGoal(label="Together", current=state.together, target=target, unit="workouts")
 
 
 def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead:
@@ -355,6 +390,7 @@ def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead
                 earned_on=earned_on,
                 pinned=badge.key in pinned,
                 run=_run_read(run, result, today) if run and result and not earned_on else None,
+                progress=_count_progress(badge, state) if not earned_on else None,
             )
         )
     return BadgesRead(badges=reads, pinned=pinned)

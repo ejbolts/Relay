@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { ProfileBadge } from './ProfileBadge';
 import {
+  BADGE_GROUPS,
   MAX_PINNED_BADGES,
   badgeEarnedLabel,
   badgeGoalLabel,
@@ -15,11 +16,6 @@ import {
 } from './profileBadges';
 import { useToast } from './Toast';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
-
-const GROUPS: [string, (badge: Badge) => boolean][] = [
-  ['Challenges', (badge) => badge.kind === 'challenge'],
-  ['Firsts', (badge) => badge.kind !== 'challenge'],
-];
 
 /** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
 function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
@@ -128,6 +124,22 @@ export function ProfileBadgeCollection({
               </div>
             )}
             {running && run.note && <p className="badge-run-note">{run.note}</p>}
+            {!selected.earned_on && selected.progress && (
+              <div className="border-progress">
+                <span
+                  className="border-progress-track"
+                  role="progressbar"
+                  aria-label={`${selected.name} progress`}
+                  aria-valuemin={0}
+                  aria-valuemax={selected.progress.target}
+                  aria-valuenow={Math.min(selected.progress.current, selected.progress.target)}
+                  aria-valuetext={badgeGoalLabel(selected.progress)}
+                >
+                  <span style={{ width: `${badgeGoalPercent(selected.progress)}%` }} />
+                </span>
+                <small className="num">{badgeGoalLabel(selected.progress)}</small>
+              </div>
+            )}
             {selected.earned_on ? (
               selected.pinned ? (
                 <div className="border-preview-actions">
@@ -191,8 +203,8 @@ export function ProfileBadgeCollection({
         </section>
       )}
       <div className="border-groups">
-        {GROUPS.map(([group, belongs]) => {
-          const badges = data.badges.filter(belongs);
+        {BADGE_GROUPS.map(([group, belongs]) => {
+          const badges = data.badges.filter((badge) => belongs(badge.kind));
           if (!badges.length) return null;
           return (
             <section key={group} className="border-group" aria-label={group}>
@@ -222,6 +234,11 @@ export function ProfileBadgeCollection({
                         {badge.pinned && <span className="badge-tile-pin" aria-hidden="true" />}
                       </span>
                       <span className="border-tile-name">{badge.name}</span>
+                      {!badge.earned_on && badge.progress && (
+                        <span className="border-tile-progress" aria-hidden="true">
+                          <span style={{ width: `${badgeGoalPercent(badge.progress)}%` }} />
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
