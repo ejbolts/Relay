@@ -63,6 +63,8 @@ DAYS_IN_A_TRAINED_MONTH = 4
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a weight PR that beats a best this many days old.
 OLD_RIVAL_DAYS = 90
+# Clockwork's hours have to be spread over at least this many workouts.
+CLOCKWORK_WORKOUTS = 500
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
@@ -182,6 +184,8 @@ class Border:
     # Set for a limited edition: the only dates whose training counts.
     window: Window | None = None
     dip_target: tuple[float, float] | None = None
+    # A second number to reach as well, as (metric, target): the border needs both.
+    also: tuple[str, float] | None = None
 
     @property
     def measure(self) -> Metric:
@@ -286,6 +290,17 @@ BORDERS: tuple[Border, ...] = (
         ("hundred-hours", "Hundred Hours", "common", 100),
         ("time-under-tension", "Time Under Tension", "rare", 600),
         ("thousand-hours", "Thousand Hours", "epic", 1000),
+    ),
+    # Hours spread over many workouts: someone in short sessions keeps going until both are met.
+    Border(
+        "clockwork",
+        "Clockwork",
+        "legendary",
+        "training_hours",
+        1000,
+        family="hours",
+        tier=4,
+        also=("workouts", CLOCKWORK_WORKOUTS),
     ),
     *five_tiers(
         "bench",
@@ -1022,6 +1037,11 @@ def _target_text(border: Border, target: float, unit: str) -> str:
 
 def _requirement(border: Border, target: str) -> str:
     text = border.measure.requirement.format(target=target)
+    if border.also is not None:
+        # "Log 500 workouts and train for 1,000 hours in total"
+        metric, also = border.also
+        first = METRICS[metric].requirement.format(target=_number(also))
+        text = f"{first} and {text[0].lower()}{text[1:]}"
     if not border.note:
         return text
     # A window reads as part of the sentence: "Train on 12 days in December 2026".
@@ -1074,7 +1094,16 @@ def _gravity_progress(border: Border, stats: Stats, sex: str, target: float) -> 
     )
 
 
+def _also_met(border: Border, stats: Stats) -> bool:
+    if border.also is None:
+        return True
+    metric, target = border.also
+    return stats.values[metric] + 1e-9 >= target
+
+
 def is_unlocked(border: Border, stats: Stats, sex: str | None) -> bool:
+    if not _also_met(border, stats):
+        return False
     target = border.target_for(sex)
     if border.dip_target is not None and target is not None and sex is not None:
         progress = _gravity_progress(border, stats, sex, target)
@@ -1124,6 +1153,14 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
             target=round(shown_target) if measure.weight else shown_target,
             unit=unit if measure.weight else measure.unit,
         )
+        # With two targets, progress follows the one that is further from done.
+        if border.also is not None and not read.unlocked:
+            metric, also_target = border.also
+            also_value = stats.values[metric]
+            if also_value / also_target < progress_value / target:
+                read.progress = BorderProgress(
+                    current=round(also_value, 1), target=also_target, unit=METRICS[metric].unit
+                )
     if window := border.window:
         status = window.status(today)
         read.kind = window.kind
