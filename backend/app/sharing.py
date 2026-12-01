@@ -66,7 +66,14 @@ from .models import (
 from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
 from .profile_badges import BADGES, BadgeKind, PinnedBadge, pinned_badges, sync_badges
-from .profile_borders import Rarity, borders_for, worn_border, worn_border_name
+from .profile_borders import (
+    Rarity,
+    borders_for,
+    find_border,
+    requirement_for,
+    worn_border,
+    worn_border_name,
+)
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
@@ -81,7 +88,7 @@ from .tracker_schemas import (
     WorkoutTypeRead,
     Zone2WeekRead,
 )
-from .training_metrics import start_of_week
+from .training_metrics import preferred_weight_unit, start_of_week
 from .training_split import saved_training_split, split_read
 from .training_time import is_cardio_only_workout, past_year_start, training_time_totals
 from .workout_types import workout_type_catalog
@@ -269,6 +276,8 @@ class SharedConsistencyRead(BaseModel):
 
 
 class SharedProfileRead(SharedProfileSummary):
+    # The worn border's challenge, at the member's standard in the viewer's unit; viewable only.
+    profile_border_requirement: str | None = None
     # None when the profile cannot be viewed or does not share that part.
     body_weight: list[SharedBodyMeasurement] | None = None
     # Newest first, without the ankle, which the app no longer shows.
@@ -1061,6 +1070,12 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
     summary.profile_badges = pinned_badges(db, [member], dated=summary.can_view).get(member.id, [])
     if not summary.can_view:
         return SharedProfileRead(**summary.model_dump())
+    worn = find_border(worn_border(member))
+    border_requirement = (
+        requirement_for(worn, known_sex(member.sex), preferred_weight_unit(db, user.id))
+        if worn
+        else None
+    )
     body_weight = (
         [
             SharedBodyMeasurement.model_validate(measurement)
@@ -1076,6 +1091,7 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
     cardio = shared_cardio(db, member.id, sharing)
     return SharedProfileRead(
         **summary.model_dump(),
+        profile_border_requirement=border_requirement,
         body_weight=body_weight,
         body_sizes=shared_body_sizes(db, member.id) if sharing.share_body_sizes else None,
         goals=shared_goals(db, member.id) if sharing.share_goals else None,

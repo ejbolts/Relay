@@ -533,8 +533,20 @@ def test_pins_take_up_to_four_earned_badges(client):
     assert listing(client)["first-pr"]["pinned"] is True
     me = client.get("/api/auth/me").json()
     assert me["profile_badges"] == [
-        {"key": "first-10k", "name": "First 10 km", "kind": "first", "earned_on": "2026-03-10"},
-        {"key": "first-pr", "name": "First PR", "kind": "first", "earned_on": "2026-03-09"},
+        {
+            "key": "first-10k",
+            "name": "First 10 km",
+            "kind": "first",
+            "requirement": "Run or walk 10 km in one session",
+            "earned_on": "2026-03-10",
+        },
+        {
+            "key": "first-pr",
+            "name": "First PR",
+            "kind": "first",
+            "requirement": "Set your first personal record",
+            "earned_on": "2026-03-09",
+        },
     ]
     assert pin().json()["pinned"] == []
     assert client.get("/api/auth/me").json()["profile_badges"] == []
@@ -551,8 +563,16 @@ def test_friends_see_pinned_badges_and_the_collection(client, other_client):
     stranger = profile(other_client, client).json()
     assert stranger["can_view"] is False
     assert stranger["profile_badges"] == [
-        {"key": "first-5k", "name": "First 5 km", "kind": "first", "earned_on": None}
+        {
+            "key": "first-5k",
+            "name": "First 5 km",
+            "kind": "first",
+            "requirement": "Run or walk 5 km in one session",
+            "earned_on": None,
+        }
     ]
+    # The worn border's requirement is for viewers who can see the profile.
+    assert stranger.get("profile_border_requirement") is None
     closed = other_client.get(f"/api/sharing/profiles/{client.user['id']}/collection")
     assert closed.status_code == 403
 

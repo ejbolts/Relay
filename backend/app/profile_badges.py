@@ -166,6 +166,7 @@ class PinnedBadge(BaseModel):
     key: str
     name: str
     kind: BadgeKind
+    requirement: str | None = None
     # Left out where the viewer may not see the profile's details.
     earned_on: date | None = None
 
@@ -499,6 +500,7 @@ def pinned_badges(
                 key=key,
                 name=BADGES_BY_KEY[key].name,
                 kind=BADGES_BY_KEY[key].kind,
+                requirement=BADGES_BY_KEY[key].requirement,
                 earned_on=earned[user.id][key] if dated else None,
             )
             for key in pinned_keys(user, earned.get(user.id, {}))

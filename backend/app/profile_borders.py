@@ -1402,6 +1402,21 @@ def is_unlocked(border: Border, stats: Stats, sex: str | None) -> bool:
     return value + 1e-9 >= target
 
 
+def requirement_for(border: Border, sex: str | None, unit: str) -> str:
+    """The border's challenge in words, at the standard for this sex (both while it is unset),
+    with weights in this unit."""
+    target = border.target_for(sex)
+    if border.dip_target is not None:
+        if target is None or sex is None:
+            return _gravity_requirement_by_sex(border)
+        return _gravity_requirement(target, border.dip_target[sex == "female"])
+    if target is None:
+        assert isinstance(border.target, tuple)
+        male, female = (_target_text(border, value, unit) for value in border.target)
+        return _requirement(border, f"{male} (men) or {female} (women)")
+    return _requirement(border, _target_text(border, target, unit))
+
+
 def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date) -> BorderRead:
     measure = border.measure
     read = BorderRead(
@@ -1409,7 +1424,7 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
         name=border.name,
         group=measure.group,
         rarity=border.rarity,
-        requirement="",
+        requirement=requirement_for(border, sex, unit),
         unlocked=is_unlocked(border, stats, sex),
         family=border.family,
         tier=border.tier,
@@ -1419,20 +1434,14 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     if border.dip_target is not None:
         assert isinstance(border.target, tuple)
         if target is None or sex is None:
-            read.requirement = _gravity_requirement_by_sex(border)
             read.needs_sex = True
         else:
-            read.requirement = _gravity_requirement(target, border.dip_target[sex == "female"])
             read.progress = _gravity_progress(border, stats, sex, target)
             read.progress.current = round(read.progress.current, 1)
     elif target is None:
-        assert isinstance(border.target, tuple)
-        male, female = (_target_text(border, value, unit) for value in border.target)
-        read.requirement = _requirement(border, f"{male} (men) or {female} (women)")
         read.needs_sex = True
     else:
         shown_target = _shown(border, target, unit)
-        read.requirement = _requirement(border, _target_text(border, target, unit))
         progress_value = value_of(border, stats)
         if read.streak is not None and not read.unlocked:
             progress_value = read.streak.current if read.streak.active else 0

@@ -140,33 +140,6 @@
   }
 }
 
-/* The worn border's name on a profile; on your own profile it opens the borders. */
-.profile-summary-copy .profile-border-chip {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2rem;
-  margin-top: 0.35rem;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 999px;
-  padding: 0.25rem 0.75rem 0.25rem 0.55rem;
-  background: var(--p-surface-2);
-  color: var(--p-ink-2);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-
-.profile-summary-copy .profile-border-chip {
-  white-space: nowrap;
-}
-
-.profile-border-chip .pulse-icon {
-  width: 1rem;
-  height: 1rem;
-}
-
 /* Borders dialog: the border being looked at stays put while the list scrolls. */
 .popup-dialog.border-picker {
   width: min(calc(100% - 1.5rem), 560px);
@@ -633,6 +606,36 @@
 /* Room for the crest, wings and rays of the grandest borders. */
 .border-info-avatar.profile-avatar.avatar-bordered {
   margin: 2.5rem 3rem 2.6rem;
+}
+
+/* A friend's photo in their border: it opens the border's details. */
+.profile-border-view {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.profile-border-view:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 4px;
+}
+
+.border-info-requirement {
+  margin: 0 0 0.4rem;
+  color: var(--p-ink);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.badge-info-dialog .border-info .badge-info-art {
+  width: 8rem;
+  height: 8rem;
+  margin: 1rem 0 1.25rem;
 }
 
 .border-info-unlocked {

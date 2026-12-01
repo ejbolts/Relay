@@ -219,8 +219,42 @@ describe('ProfileBadgeRow', () => {
     expect(own).toContain('Collection');
     const closed = renderToStaticMarkup(<ProfileBadgeRow badges={pinned} />);
     expect(closed).not.toContain('Collection');
-    expect(closed).not.toContain('<button');
+    expect(closed).toContain('aria-label="First PR badge"');
     expect(renderToStaticMarkup(<ProfileBadgeRow badges={[]} />)).toBe('');
+  });
+
+  it('opens a tapped badge larger, with its challenge and the day it was earned', async () => {
+    const onOpen = vi.fn();
+    const pinned = [
+      {
+        key: 'first-pr',
+        name: 'First PR',
+        kind: 'first' as const,
+        requirement: 'Set your first personal record',
+        earned_on: '2026-04-02',
+      },
+    ];
+    await act(async () => root.render(<ProfileBadgeRow badges={pinned} onOpen={onOpen} />));
+    const pin = container.querySelector<HTMLButtonElement>('.profile-badge-pin')!;
+    await act(async () => pin.click());
+
+    const card = document.querySelector<HTMLDialogElement>('dialog.badge-info-dialog')!;
+    expect(card.open).toBe(true);
+    expect(card.querySelector('h2')?.textContent).toBe('First PR');
+    expect(card.querySelector('.badge-kind')?.textContent).toBe('First');
+    expect(card.querySelector('.badge-info-art')).not.toBeNull();
+    expect(card.querySelector('.border-info-requirement')?.textContent).toBe(
+      'Set your first personal record',
+    );
+    expect(card.querySelector('.border-info-unlocked')?.textContent).toBe('Earned 2 Apr 2026');
+    // The badge opens its card, not the collection.
+    expect(onOpen).not.toHaveBeenCalled();
+
+    await act(async () => card.querySelector<HTMLButtonElement>('.popup-dialog-close')!.click());
+    expect(document.querySelector('dialog.badge-info-dialog')).toBeNull();
+    // Focus goes back to the badge on the next frame.
+    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve())));
+    expect(document.activeElement).toBe(pin);
   });
 });
 

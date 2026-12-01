@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
 import { borderUnlockedLabel } from './profileBorderLabels';
-import { SharedBorderChip } from './SharedBorderChip';
+import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedProfileScreen } from './SharedProfiles';
 import { clearSharedProfileCache } from './sharedProfileCache';
 import type { ProfileBorder, ProfileBorders, SharedProfile, User } from './types';
@@ -154,22 +154,31 @@ describe('Borders dialog unlock date', () => {
   });
 });
 
-describe('Border chip on a shared profile', () => {
+describe('Border on a shared profile', () => {
   const member = {
     display_name: 'Sample Friend',
     username: '',
     profile_photo_url: null,
     profile_border: 'bench-club-5',
   };
-  const chip = () => container.querySelector<HTMLButtonElement>('button.profile-border-chip')!;
+  const chip = () => container.querySelector<HTMLButtonElement>('button.profile-border-view')!;
   const info = () => document.querySelector<HTMLDialogElement>('dialog.border-info-dialog');
 
-  it('opens the border larger with its rarity and unlock day', async () => {
+  it('opens the border larger with its rarity, challenge and unlock day', async () => {
     await act(async () =>
-      root.render(<SharedBorderChip member={member} name="Bench Club V" unlockedOn="2026-11-12" />),
+      root.render(
+        <SharedBorderAvatar
+          member={member}
+          name="Bench Club V"
+          requirement="Bench press 160 kg"
+          unlockedOn="2026-11-12"
+        />,
+      ),
     );
 
-    expect(chip().textContent).toBe('Border: Bench Club V');
+    // The trigger is the member's photo in their border.
+    expect(chip().getAttribute('aria-label')).toBe('Bench Club V border');
+    expect(chip().querySelector('.profile-avatar svg.profile-border-art')).not.toBeNull();
     expect(chip().getAttribute('aria-haspopup')).toBe('dialog');
     expect(chip().getAttribute('aria-expanded')).toBe('false');
 
@@ -186,18 +195,22 @@ describe('Border chip on a shared profile', () => {
         ?.querySelector('.border-info-avatar svg.profile-border-art')
         ?.getAttribute('data-border'),
     ).toBe('bench-club-5');
+    expect(info()?.querySelector('.border-info-requirement')?.textContent).toBe(
+      'Bench press 160 kg',
+    );
     expect(info()?.querySelector('.border-info-unlocked')?.textContent).toBe(
       'Unlocked 12 Nov 2026',
     );
   });
 
-  it('omits the date line when the day is unknown, and closes back to the chip', async () => {
+  it('omits the lines it has no data for, and closes back to the photo', async () => {
     await act(async () =>
-      root.render(<SharedBorderChip member={member} name="Bench Club V" unlockedOn={null} />),
+      root.render(<SharedBorderAvatar member={member} name="Bench Club V" unlockedOn={null} />),
     );
     await click(chip());
 
     expect(info()?.querySelector('.border-info-unlocked')).toBeNull();
+    expect(info()?.querySelector('.border-info-requirement')).toBeNull();
 
     await click(info()!.querySelector('.popup-dialog-close')!);
 
@@ -207,7 +220,7 @@ describe('Border chip on a shared profile', () => {
 
   it('closes with Escape', async () => {
     await act(async () =>
-      root.render(<SharedBorderChip member={member} name="Bench Club V" unlockedOn={null} />),
+      root.render(<SharedBorderAvatar member={member} name="Bench Club V" unlockedOn={null} />),
     );
     await click(chip());
     await act(async () => info()!.dispatchEvent(new Event('cancel', { cancelable: true })));
@@ -218,7 +231,7 @@ describe('Border chip on a shared profile', () => {
   it('leaves out the rarity of a border this build cannot draw', async () => {
     await act(async () =>
       root.render(
-        <SharedBorderChip
+        <SharedBorderAvatar
           member={{ ...member, profile_border: 'future-border' }}
           name="Future Border"
           unlockedOn="2026-11-12"
@@ -243,6 +256,7 @@ describe('Border chip on a shared profile', () => {
       profile_border: 'bench-club-5',
       profile_border_name: 'Bench Club V',
       profile_border_unlocked_on: '2026-11-12',
+      profile_border_requirement: 'Bench press 160 kg',
       member_since: '2026-10-01T12:00:00Z',
       visibility: 'followers',
       is_you: false,
@@ -269,8 +283,12 @@ describe('Border chip on a shared profile', () => {
       ),
     );
 
-    expect(chip().textContent).toBe('Border: Bench Club V');
+    // No separate button with the border's name: the photo opens it.
+    expect(container.querySelector('.profile-border-chip')).toBeNull();
     await click(chip());
+    expect(info()?.querySelector('.border-info-requirement')?.textContent).toBe(
+      'Bench press 160 kg',
+    );
     expect(info()?.querySelector('.border-info-unlocked')?.textContent).toBe(
       'Unlocked 12 Nov 2026',
     );

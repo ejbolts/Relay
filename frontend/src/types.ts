@@ -972,6 +972,8 @@ export interface PinnedBadge {
   key: string;
   name: string;
   kind: BadgeKind;
+  /** The badge's challenge; missing from older servers. */
+  requirement?: string | null;
   /** Missing where the viewer can't see the profile's details. */
   earned_on?: string | null;
 }
@@ -1261,6 +1263,8 @@ export interface SharedProfileSummary {
   profile_border_name?: string | null;
   /** The day the member unlocked the border they wear; null when unknown. */
   profile_border_unlocked_on?: string | null;
+  /** The worn border's challenge at the member's standard; only for those who can view. */
+  profile_border_requirement?: string | null;
   /** Sent only to those who can view the profile. */
   sex?: Sex | null;
   member_since: string;

@@ -124,12 +124,11 @@ describe('sex on the profile', () => {
     vi.spyOn(api, 'profileBorders').mockResolvedValue(borders);
     vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
     await show({ ...user, profile_border: 'first-steps', profile_border_name: 'First Steps' });
-    const chip = container.querySelector<HTMLButtonElement>('.profile-border-chip')!;
-    expect(chip.textContent).toBe('First Steps');
-    expect(chip.getAttribute('aria-label')).toBe('Borders, wearing First Steps');
+    // The border's name has no button of its own; Collection opens the borders.
+    expect(container.querySelector('.profile-border-chip')).toBeNull();
     expect(container.querySelector('.profile-avatar .profile-border-art')).not.toBeNull();
 
-    await press(chip);
+    await press(container.querySelector<HTMLButtonElement>('.profile-collection-button')!);
     const picker = document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
     await press(button('Set your sex to unlock', picker));
     expect(document.querySelector('dialog.border-picker')).toBeNull();

@@ -250,24 +250,6 @@ export function ProfileIdentity({
           </strong>
           <span>{user.username}</span>
           {joined && <small>Joined {joined}</small>}
-          {!editing && (
-            <button
-              type="button"
-              className="profile-border-chip"
-              aria-haspopup="dialog"
-              aria-label={
-                user.profile_border_name
-                  ? `Borders, wearing ${user.profile_border_name}`
-                  : 'Borders'
-              }
-              onClick={(event) =>
-                setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
-              }
-            >
-              <Icon name="border" />
-              {user.profile_border_name ?? 'Borders'}
-            </button>
-          )}
         </div>
         {!editing && (
           <div className="profile-identity-actions">
@@ -290,7 +272,7 @@ export function ProfileIdentity({
       {!editing && (
         <ProfileBadgeRow
           badges={user.profile_badges ?? []}
-          onOpen={(badge, opener) => setCollection({ tab: 'badges', badge, opener })}
+          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
         />
       )}
       {editing && (

@@ -7,7 +7,7 @@ import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
 import { ProfileAvatar } from './ProfileAvatar';
-import { SharedBorderChip } from './SharedBorderChip';
+import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
@@ -1690,12 +1690,21 @@ export function SharedProfileScreen({
       {ownIdentity ?? (
         <section className="settings-panel panel profile-summary" aria-label="Shared profile">
           <div className="profile-summary-main">
-            <ProfileAvatar
-              className="profile-avatar"
-              user={avatarUser(profile)}
-              viewable
-              animated
-            />
+            {profile.profile_border && profile.profile_border_name ? (
+              <SharedBorderAvatar
+                member={avatarUser(profile)}
+                name={profile.profile_border_name}
+                requirement={profile.profile_border_requirement}
+                unlockedOn={profile.profile_border_unlocked_on}
+              />
+            ) : (
+              <ProfileAvatar
+                className="profile-avatar"
+                user={avatarUser(profile)}
+                viewable
+                animated
+              />
+            )}
             <div className="profile-summary-copy">
               <strong>
                 <span className="profile-name">
@@ -1708,13 +1717,6 @@ export function SharedProfileScreen({
                 <span className="shared-status-chips profile-joined">
                   <small>Joined {memberSince}</small>
                 </span>
-              )}
-              {profile.profile_border && profile.profile_border_name && (
-                <SharedBorderChip
-                  member={avatarUser(profile)}
-                  name={profile.profile_border_name}
-                  unlockedOn={profile.profile_border_unlocked_on}
-                />
               )}
               <ProfileFriendControl
                 profile={profile}
@@ -1730,8 +1732,7 @@ export function SharedProfileScreen({
             badges={profile.profile_badges ?? []}
             onOpen={
               profile.can_view
-                ? (badge, opener) =>
-                    setFriendCollection({ badge, opener, tab: badge ? 'badges' : 'borders' })
+                ? (opener) => setFriendCollection({ badge: null, opener, tab: 'borders' })
                 : undefined
             }
           />
