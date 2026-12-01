@@ -147,6 +147,8 @@ describe('ProfileBorderPicker', () => {
     expect(tile('Centurion').querySelector('.profile-border-art')).not.toBeNull();
     expect(preview().textContent).toContain('Log 5 workouts');
     expect(preview().querySelector('.border-wear')?.textContent).toBe('Wear border');
+    // An earned border is previewed at full strength.
+    expect(dialog().querySelector('.border-preview-avatar.is-locked')).toBeNull();
   });
 
   it('shows progress for a locked border instead of a way to wear it', async () => {
@@ -157,7 +159,10 @@ describe('ProfileBorderPicker', () => {
     const bar = preview().querySelector('[role=progressbar]')!;
     expect(bar.getAttribute('aria-valuetext')).toBe('29 / 100 workouts');
     expect(bar.querySelector('span')?.style.width).toBe('29%');
-    expect(dialog().querySelector('.border-preview-avatar .profile-border-art')).not.toBeNull();
+    // The preview draws the locked border, dimmed like its tile.
+    expect(
+      dialog().querySelector('.border-preview-avatar.is-locked .profile-border-art'),
+    ).not.toBeNull();
   });
 
   it('wears an earned border, confirms it and can take it off again', async () => {

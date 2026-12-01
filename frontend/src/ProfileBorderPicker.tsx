@@ -124,7 +124,9 @@ export function ProfileBorderPicker({
         <>
           <section className="border-preview" aria-label="Selected border">
             <ProfileAvatar
-              className="profile-avatar border-preview-avatar"
+              className={`profile-avatar border-preview-avatar${
+                preview && !preview.unlocked ? ' is-locked' : ''
+              }`}
               user={{ ...user, profile_border: preview?.key ?? null }}
               animated
             />
