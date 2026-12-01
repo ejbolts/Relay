@@ -195,6 +195,10 @@ html[data-reduce-motion] .live-workout-sheet-backdrop {
 
 /* A word, not a tick: ticks belong to sets and exercises. Green, on the standard small shape. */
 .live-workout-toolbar .pulse-button.live-workout-finish {
+  /* The same height and corners as the options button beside it. */
+  height: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
   border-color: color-mix(in srgb, var(--p-good) 55%, transparent);
   color: var(--p-good);
 }

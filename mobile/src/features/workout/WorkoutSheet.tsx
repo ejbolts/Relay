@@ -923,7 +923,6 @@ function LiveLogger({
               {
                 backgroundColor: colors.surface2,
                 borderColor: `${colors.good}8C`,
-                borderRadius: radius.sm,
               },
               pressed && styles.pressed,
             ]}
@@ -1343,10 +1342,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Centred on the 44 pt options button beside it.
+  // The same height and corners as the options button beside it.
   finish: {
-    height: 36,
-    marginTop: 4,
+    height: 44,
+    borderRadius: 12,
     paddingHorizontal: 14,
     borderWidth: 1,
     alignItems: 'center',
