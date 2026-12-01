@@ -26,6 +26,7 @@ def test_never_started_streaks_are_serialized(client):
         ("seven-straight", "days"),
         ("monday-club", "Mondays"),
         ("iron-habit", "weeks"),
+        ("iron-legion", "weeks"),
     ):
         assert listed[key]["streak"] == {
             "unit": unit,
@@ -78,7 +79,8 @@ def test_monday_and_week_streaks_use_their_own_calendar_boundaries(client):
     )
     assert response.status_code == 200
     sunday = date(2026, 2, 1)
-    for offset in (0, 1, 2, 7, 8, 9):
+    # Four training days in each of two weeks.
+    for offset in (0, 1, 2, 3, 7, 8, 9, 10):
         workout(client, sunday + timedelta(days=offset))
 
     monday = read_at(client, sunday + timedelta(days=15))["monday-club"]

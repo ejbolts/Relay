@@ -262,7 +262,8 @@ def test_strength_borders_read_working_sets_of_the_barbell_lifts(client):
     # The barbell lifts say nothing about bodyweight strength.
     assert not any(key.startswith("gravity-defier") for key in earned)
     assert listed["deadlift-club-4"]["requirement"] == "Deadlift 220 kg · 5 plates"
-    assert listed["bench-club-5"]["requirement"] == "Bench press 140 kg · 3 plates"
+    assert listed["bench-club-4"]["requirement"] == "Bench press 130 kg"
+    assert listed["bench-club-5"]["requirement"] == "Bench press 150 kg"
     assert listed["bench-club-5"]["rarity"] == "mythic"
 
 
@@ -299,10 +300,11 @@ def test_a_log_streak_joins_workouts_cardio_and_weigh_ins(client):
 
 def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     monday = date(2025, 1, 6)
-    for week in range(3):
-        for offset in (0, 2, 4):
+    # Five days in the first two weeks and four in the third.
+    for week, days in enumerate(((0, 1, 2, 3, 4), (0, 1, 2, 3, 4), (0, 1, 2, 4))):
+        for offset in days:
             workout(client, monday + timedelta(weeks=week, days=offset))
-    # The fourth week has a Monday session only, which ends the three-a-week run.
+    # The fourth week has a Monday session only, which ends the four-a-week run.
     workout(client, monday + timedelta(weeks=3), start_time="06:10", end_time="07:00")
     workout(client, monday + timedelta(weeks=5), start_time="21:30", end_time="22:15")
     workout(client, monday + timedelta(weeks=5, days=1), start_time="00:20", end_time="01:00")
@@ -311,11 +313,12 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     numbers = stats(client)
     assert numbers["monday_streak"] == 4
     assert numbers["week_streak"] == 3
+    assert numbers["legion_weeks"] == 2
     assert numbers["early_starts"] == 1
     assert numbers["late_starts"] == 2
     # Only January has four or more training days.
     assert numbers["months_trained"] == 1
-    assert numbers["workouts"] == 13
+    assert numbers["workouts"] == 18
     assert numbers["training_hours"] == (50 + 45 + 40 + 60) / 60
     hours = [
         find_border(key)
@@ -554,8 +557,8 @@ def test_only_two_backdated_entries_a_week_count(client, backdates_allowed):
 def test_log_borders_start_their_families_and_hours_climb_from_common(client):
     listed = borders(client)
     families = {
-        "workouts": ["first-steps", "regular", "centurion", "iron-legion"],
-        "streak": ["seven-straight", "locked-in", "hundred-days", "unbreakable"],
+        "workouts": ["first-steps", "regular", "centurion"],
+        "streak": ["seven-straight", "locked-in", "hundred-days"],
         "hours": ["hundred-hours", "time-under-tension", "thousand-hours", "clockwork"],
     }
     for family, keys in families.items():
@@ -641,3 +644,17 @@ def test_four_seasons_counts_months_of_four_training_days(client):
     assert borders(client)["four-seasons"]["requirement"] == (
         "Train on 4 or more days a month for 12 months in a row"
     )
+
+
+def test_iron_habit_and_iron_legion_count_weeks_of_four_and_five_days(client):
+    listed = borders(client)
+    assert listed["iron-habit"]["requirement"] == "Train 4 or more days a week for 16 weeks running"
+    legion = listed["iron-legion"]
+    assert legion["requirement"] == "Train 5 or more days a week for 26 weeks running"
+    assert (legion["rarity"], legion["family"], legion["group"]) == (
+        "legendary",
+        None,
+        "Consistency",
+    )
+    assert legion["progress"] == {"current": 0, "target": 26, "unit": "weeks"}
+    assert find_border("unbreakable") is None

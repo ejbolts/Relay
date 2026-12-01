@@ -63,6 +63,8 @@ DAYS_IN_A_TRAINED_MONTH = 4
 SPECIALIST_EXERCISES = 3
 # Old Rival counts a weight PR that beats a best this many days old.
 OLD_RIVAL_DAYS = 90
+# Training days a week that keep each weekly streak going: Iron Habit's and Iron Legion's.
+WEEK_STREAK_DAYS = {"week_streak": 4, "legion_weeks": 5}
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
@@ -104,9 +106,12 @@ METRICS = {
         "Consistency", "Log a workout, cardio or weigh-in {target} days in a row", "days"
     ),
     "monday_streak": Metric("Consistency", "Train on {target} Mondays in a row", "Mondays"),
-    "week_streak": Metric(
-        "Consistency", "Train 3 or more days a week for {target} weeks running", "weeks"
-    ),
+    **{
+        metric: Metric(
+            "Consistency", f"Train {days} or more days a week for {{target}} weeks running", "weeks"
+        )
+        for metric, days in WEEK_STREAK_DAYS.items()
+    },
     "early_starts": Metric("Consistency", "Start {target} workouts before 7 am", "workouts"),
     "late_starts": Metric("Consistency", "Start {target} workouts after 9 pm", "workouts"),
     "months_trained": Metric(
@@ -258,15 +263,13 @@ BORDERS: tuple[Border, ...] = (
         ("seven-straight", "Seven Straight", "common", 7),
         ("locked-in", "Locked In", "rare", 60),
         ("hundred-days", "Hundred Days", "epic", 100),
-        ("unbreakable", "Unbreakable", "epic", 600),
     ),
     *tiers(
         "workouts",
         "workouts",
         ("first-steps", "First Steps", "common", 5),
-        ("regular", "Regular", "common", 50),
+        ("regular", "Regular", "rare", 50),
         ("centurion", "Centurion", "epic", 100),
-        ("iron-legion", "Iron Legion", "legendary", 500),
     ),
     Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
@@ -274,6 +277,7 @@ BORDERS: tuple[Border, ...] = (
     Border("specialist", "The Specialist", "rare", "same_workout", 25),
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16),
     Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
+    Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26),
     *tiers(
         "tonnes",
         "tonnes",
@@ -293,7 +297,7 @@ BORDERS: tuple[Border, ...] = (
         "bench_kg",
         "bench-club",
         "Bench Club",
-        ((40, 25), (60, 35), (100, 50), (120, 65), (140, 80)),
+        ((40, 25), (60, 35), (100, 50), (130, 65), (150, 80)),
     ),
     *five_tiers(
         "squat",
@@ -941,18 +945,19 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "monday_streak": streak_details(
             (day for day in training_days if day.weekday() == 0), "Mondays", 7, monday
         ),
-        "week_streak": streak_details(
-            (week for week, days in days_per_week.items() if days >= 3),
+    }
+    for metric, needed in WEEK_STREAK_DAYS.items():
+        weeks = streak_details(
+            (week for week, days in days_per_week.items() if days >= needed),
             "weeks",
             7,
             week_of(through) - timedelta(weeks=1),
-        ),
-    }
-    # A run of weeks ends on the last day of its last week, or today while that week is on.
-    weeks = streaks["week_streak"]
-    for end in ("current_end", "best_end"):
-        if (last := getattr(weeks, end)) is not None:
-            setattr(weeks, end, min(last + timedelta(days=6), through))
+        )
+        # A run of weeks ends on the last day of its last week, or today while that week is on.
+        for end in ("current_end", "best_end"):
+            if (last := getattr(weeks, end)) is not None:
+                setattr(weeks, end, min(last + timedelta(days=6), through))
+        streaks[metric] = weeks
     values = {
         "workouts": len(workouts),
         **{metric: streak.best for metric, streak in streaks.items()},
