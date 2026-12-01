@@ -129,7 +129,9 @@ export function SharedCollectionDialog({
           {border && (
             <section className="border-preview" aria-label="Selected border">
               <ProfileAvatar
-                className="profile-avatar border-preview-avatar"
+                className={`profile-avatar border-preview-avatar${
+                  border.unlocked ? '' : ' is-locked'
+                }`}
                 user={{ ...member, profile_border: border.key }}
                 animated
               />
@@ -199,7 +201,7 @@ export function SharedCollectionDialog({
         <>
           {badge && (
             <section className="border-preview badge-preview" aria-label="Selected badge">
-              <ProfileBadge badge={badge} className="badge-preview-art" />
+              <ProfileBadge badge={badge} locked={!badge.earned_on} className="badge-preview-art" />
               <div className="border-preview-copy" aria-live="polite">
                 <p className="border-preview-name">
                   <strong>{badge.name}</strong>

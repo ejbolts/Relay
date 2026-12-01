@@ -228,7 +228,7 @@ describe('Badges tab', () => {
     expect(tile('First Half Marathon').querySelector('.badge-medal.is-locked')).not.toBeNull();
     expect(tile('First Half Marathon').querySelector('.border-tile-badge')).not.toBeNull();
     expect(tile('First PR').querySelector('.is-locked, .border-tile-badge')).toBeNull();
-    // The card above shows the selected badge in full colour.
+    // The card above shows the selected badge at full strength, as it is earned.
     expect(preview().querySelector('.badge-medal.is-locked')).toBeNull();
   });
 
@@ -247,6 +247,8 @@ describe('Badges tab', () => {
       'Milestones',
     ]);
     expect(preview().textContent).toContain('Milestone');
+    // A locked badge's card is dimmed like its tile.
+    expect(preview().querySelector('.badge-preview-art.is-locked')).not.toBeNull();
     const bar = preview().querySelector('[role="progressbar"]');
     expect(bar?.getAttribute('aria-valuetext')).toBe('3 / 10 workouts');
     expect(preview().querySelector('button')).toBeNull();

@@ -7,7 +7,7 @@ import './profileBadges.css';
  * badge is to earn shows in its metal and trim: bronze and plain, then silver with wings and a
  * stud, then gold with laurels, a star, ribbons and a glow.
  *
- * A locked badge is drawn the same and dimmed by its stylesheet, as a locked border's tile is.
+ * A locked badge is drawn the same and dimmed by its stylesheet, as a locked border is.
  * A key this build has never seen still draws, plain with a star, so a newer server's badges
  * are not blank. Drawings use a 52-unit box: the medallion is the middle 40, and the trim uses
  * the margin, so every badge's medallion is the same size.

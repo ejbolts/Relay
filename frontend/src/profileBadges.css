@@ -63,7 +63,7 @@
   margin: 0.25rem 1rem 0.25rem;
 }
 
-/* A locked badge keeps its colours, dimmed like a locked border's tile. */
+/* A locked badge keeps its colours, dimmed like a locked border, on its tile and its card. */
 .badge-medal.is-locked {
   opacity: 0.5;
 }

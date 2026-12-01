@@ -81,8 +81,11 @@ export function ProfileBadgeCollection({
     <>
       {selected && (
         <section className="border-preview badge-preview" aria-label="Selected badge">
-          {/* Shown in full colour even while locked, as a locked border's preview is. */}
-          <ProfileBadge badge={selected} className="badge-preview-art" />
+          <ProfileBadge
+            badge={selected}
+            locked={!selected.earned_on}
+            className="badge-preview-art"
+          />
           <div className="border-preview-copy" aria-live="polite">
             <p className="border-preview-name">
               <strong>{selected.name}</strong>
