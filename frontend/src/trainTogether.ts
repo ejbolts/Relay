@@ -641,6 +641,14 @@ export class PartnerWorkoutSync {
 // Wording both apps share
 
 export const TRAIN_TOGETHER_LABEL = 'Train together';
+export const CANCEL_CODE_LABEL = 'Cancel code';
+
+/** The entry button beside Workout details is an icon, so its name carries a live code's time. */
+export function trainEntryLabel(waitingSeconds: number): string {
+  return waitingSeconds > 0
+    ? `${TRAIN_TOGETHER_LABEL}, code expires in ${inviteCountdownLabel(waitingSeconds)}`
+    : TRAIN_TOGETHER_LABEL;
+}
 export const TRAIN_TOGETHER_ENDED = 'Training together ended';
 
 export function loggingForLabel(name: string): string {
@@ -682,6 +690,7 @@ export function partnerChangeRefusedNotice(message: string | undefined): string 
 }
 
 export const leaveFailedNotice = 'Couldn\u2019t leave the session. Try again.';
+export const cancelCodeFailedNotice = 'Couldn’t cancel the code. Try again.';
 
 export function friendRequestSentNotice(name: string): string {
   return `Friend request sent to ${name}`;

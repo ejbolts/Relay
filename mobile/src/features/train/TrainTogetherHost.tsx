@@ -6,6 +6,7 @@ import {
   memberName,
   friendRequestSentNotice,
   leaveFailedNotice,
+  cancelCodeFailedNotice,
   partnerAccessEndedNotice,
   partnerChangeRefusedNotice,
   partnerConflictNotice,
@@ -125,6 +126,7 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
     // A link code kept on the phone goes with the session that signs out.
     const stopSignOut = registerBeforeSignOut(() => clearPendingTrainInvite());
     let leaving = false;
+    let cancelling = false;
     let inviting = false;
     /** Tokens already sent to join, so the same code is never submitted twice. */
     const submitted = new Set<string>();
@@ -322,6 +324,25 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
           })
           .finally(() => {
             leaving = false;
+          });
+      },
+      cancelInvite() {
+        if (cancelling) return;
+        cancelling = true;
+        void sessionBound()
+          .read(() => trainTogetherApi.cancelInvite())
+          .then((result) => {
+            if (!alive) return;
+            // Your own cancel says nothing, as leaving doesn't.
+            previous.current = result;
+            setTrainState({ invite: null });
+            return adopt(result);
+          })
+          .catch(() => {
+            if (alive) showToast(cancelCodeFailedNotice, undefined, { variant: 'error', account });
+          })
+          .finally(() => {
+            cancelling = false;
           });
       },
       async newInvite() {

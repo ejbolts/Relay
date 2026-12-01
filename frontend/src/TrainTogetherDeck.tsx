@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { useNow } from './presence';
 import {
   inviteCountdownLabel,
+  trainEntryLabel,
   memberName,
   memberShortName,
   partnerSummary,
@@ -52,8 +53,8 @@ function partnerTickerInfo(
 }
 
 /**
- * Entry point beside "Workout details" before a session starts.
- * Shows "Waiting · M:SS" while an invite code is live and no partner has joined yet.
+ * Entry point beside "Workout details" before a session starts: the people icon, with the code's
+ * countdown beside it while an invite code is live and no partner has joined yet.
  */
 export function TrainTogetherEntryButton({
   waitingSeconds,
@@ -67,19 +68,15 @@ export function TrainTogetherEntryButton({
     <button
       type="button"
       className={`tt-entry-btn${waiting ? ' is-waiting' : ''}`}
+      aria-label={trainEntryLabel(waitingSeconds)}
       aria-haspopup="dialog"
       onClick={onClick}
     >
-      {waiting ? (
-        <>
-          <span className="tt-waiting-dot" aria-hidden="true" />
-          <span className="num">Waiting · {inviteCountdownLabel(waitingSeconds)}</span>
-        </>
-      ) : (
-        <>
-          <Icon name="people" />
-          <span>Train together</span>
-        </>
+      <Icon name="people" />
+      {waiting && (
+        <span className="num" aria-hidden="true">
+          {inviteCountdownLabel(waitingSeconds)}
+        </span>
       )}
     </button>
   );
