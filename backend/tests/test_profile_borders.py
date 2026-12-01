@@ -107,7 +107,15 @@ def test_every_border_has_one_key_and_a_known_metric():
     assert len({border.key for border in BORDERS}) == len(BORDERS)
     assert all(border.metric in METRICS for border in BORDERS)
     by_sex = {border.family or border.key for border in BORDERS if isinstance(border.target, tuple)}
-    assert by_sex == {"bench", "squat", "deadlift", "bodyweight"}
+    assert by_sex == {
+        "bench",
+        "squat",
+        "deadlift",
+        "press",
+        "pound-for-pound",
+        "bodyweight",
+        "pace-5k",
+    }
 
 
 RARITY_ORDER = ["common", "rare", "epic", "legendary", "mythic"]
@@ -118,7 +126,7 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
     for border in BORDERS:
         if border.family:
             families.setdefault(border.family, []).append(border)
-    assert len(families) == 11
+    assert len(families) == 16
     for family, tiers in families.items():
         assert [border.tier for border in tiers] == list(range(1, len(tiers) + 1)), family
         # One measure per family, with one exception: the Iron tiers count weeks of four
@@ -129,14 +137,19 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
                 for sex in ("male", "female"):
-                    assert lower.target_for(sex) < higher.target_for(sex), family
+                    easier, harder = lower.target_for(sex), higher.target_for(sex)
+                    # A faster time is the harder target.
+                    if METRICS[metric].time:
+                        easier, harder = harder, easier
+                    assert easier < harder, family
         ranks = [RARITY_ORDER.index(border.rarity) for border in tiers]
         assert ranks == sorted(ranks) and ranks[-1] > ranks[0], family
 
 
-def test_only_strength_reaches_mythic_and_effort_alone_stays_below_legendary():
+def test_only_ability_reaches_mythic_and_effort_alone_stays_below_it():
     mythic = {border.family for border in BORDERS if border.rarity == "mythic"}
-    assert mythic == {"bench", "squat", "deadlift", "bodyweight"}
+    # Strength, and speed over 5 km.
+    assert mythic == {"bench", "squat", "deadlift", "press", "bodyweight", "pace-5k"}
     for family in mythic:
         tiers = [border for border in BORDERS if border.family == family]
         assert [border.rarity for border in tiers] == [
@@ -148,6 +161,9 @@ def test_only_strength_reaches_mythic_and_effort_alone_stays_below_legendary():
         ]
     # A big week of cardio is effort anyone can add, so it looks no rarer than epic.
     assert find_border("cardiomaniac-3").rarity == "epic"
+    # Years of effort reach legendary at most.
+    for key in ("thousand-hours", "long-haul-4", "seven-summits", "iron-legion"):
+        assert find_border(key).rarity == "legendary", key
 
 
 def test_plates_count_twenty_kilo_plates_a_side_on_a_twenty_kilo_bar():
@@ -178,7 +194,7 @@ def test_a_new_account_has_no_progress_because_sample_workouts_never_count(clien
     assert listed["first-steps"]["progress"] == {"current": 0, "target": 5, "unit": "workouts"}
     assert listed["first-steps"]["requirement"] == "Log 5 workouts"
     assert listed["first-steps"]["group"] == "Consistency"
-    assert listed["everest"]["rarity"] == "legendary"
+    assert listed["everest"]["rarity"] == "epic"
 
 
 def test_a_border_is_worn_only_once_it_is_earned(client):
@@ -264,7 +280,7 @@ def test_strength_borders_read_working_sets_of_the_barbell_lifts(client):
     assert not any(key.startswith("gravity-defier") for key in earned)
     assert listed["deadlift-club-4"]["requirement"] == "Deadlift 220 kg · 5 plates"
     assert listed["bench-club-4"]["requirement"] == "Bench press 130 kg"
-    assert listed["bench-club-5"]["requirement"] == "Bench press 150 kg"
+    assert listed["bench-club-5"]["requirement"] == "Bench press 160 kg"
     assert listed["bench-club-5"]["rarity"] == "mythic"
 
 
@@ -322,22 +338,24 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     assert numbers["workouts"] == 18
     assert numbers["training_hours"] == (50 + 45 + 40 + 60) / 60
     hours = [
-        find_border(key)
-        for key in ("hundred-hours", "time-under-tension", "thousand-hours", "clockwork")
+        find_border(key) for key in ("on-the-clock", "hundred-hours", "clockwork", "thousand-hours")
     ]
     assert [(border.family, border.tier, border.target) for border in hours] == [
-        ("hours", 1, 100),
-        ("hours", 2, 600),
-        ("hours", 3, 1000),
-        ("hours", 4, 1500),
+        ("hours", 1, 25),
+        ("hours", 2, 100),
+        ("hours", 3, 300),
+        ("hours", 4, 1000),
     ]
+    assert find_border("time-under-tension") is None
     listed = borders(client)
+    assert listed["clockwork"]["requirement"] == "Train for 300 hours in total"
     assert listed["thousand-hours"]["requirement"] == "Train for 1,000 hours in total"
-    assert listed["clockwork"]["requirement"] == "Train for 1,500 hours in total"
-    assert listed["record-breaker-3"]["requirement"] == "Set 1,000 PRs"
-    assert listed["clockwork"]["progress"] == {
+    assert listed["record-breaker-3"]["requirement"] == (
+        "Set 1,000 PRs, counting one per exercise a workout"
+    )
+    assert listed["thousand-hours"]["progress"] == {
         "current": round(numbers["training_hours"], 1),
-        "target": 1500,
+        "target": 1000,
         "unit": "hours",
     }
 
@@ -349,12 +367,20 @@ def test_cardio_borders_take_the_best_week_and_month(client):
         cardio(client, monday + timedelta(days=offset), 120, distance_km=12)
     cardio(client, monday + timedelta(days=7), 60, distance_km=10, elevation_gain_m=250)
     cardio(client, date(2025, 4, 20), 45, distance_km=5, incline_percent=10)
-    # Marathon Month is on foot, so a long ride adds nothing to it.
-    cardio(client, monday + timedelta(days=9), 90, activity_type="Cycling", distance_km=40)
+    # Distance and climbing count on foot, so a long, hilly ride adds nothing to them.
+    cardio(
+        client,
+        monday + timedelta(days=9),
+        90,
+        activity_type="Cycling",
+        distance_km=40,
+        elevation_gain_m=600,
+    )
 
     numbers = stats(client)
     assert numbers["cardio_week_minutes"] == 360
     assert numbers["cardio_month_km"] == 46
+    assert numbers["on_foot_km"] == 36 + 10 + 5
     assert numbers["hybrid_weeks"] == 1
     # 250 m logged, plus the climb estimated from 5 km at a 10% incline.
     assert numbers["climbed_m"] == 250 + 498
@@ -366,11 +392,17 @@ def test_cardio_borders_take_the_best_week_and_month(client):
     assert listed["marathon-month"]["unlocked"]
     assert listed["marathon-month"]["family"] is None and listed["marathon-month"]["tier"] is None
     assert listed["marathon-month"]["requirement"] == "Run or walk 42.2 km in one calendar month"
-    assert listed["hybrid"]["progress"] == {"current": 1, "target": 10, "unit": "weeks"}
+    assert listed["hybrid"]["progress"] == {"current": 1, "target": 20, "unit": "weeks"}
+    assert listed["hybrid"]["requirement"] == (
+        "Lift on 3 days and do 150 minutes of cardio in the same week, 20 times"
+    )
     assert listed["everest"]["progress"] == {"current": 748, "target": 8849, "unit": "m"}
+    assert listed["everest"]["requirement"] == "Climb 8,849 m on foot in total"
+    assert (listed["seven-summits"]["family"], listed["seven-summits"]["tier"]) == ("climb", 2)
+    assert listed["long-haul-1"]["progress"] == {"current": 51, "target": 100, "unit": "km"}
 
 
-def test_record_borders_count_weight_and_rep_prs_per_workout(client):
+def test_record_borders_count_one_pr_per_exercise_a_workout(client):
     workout(client, "2026-01-05", BENCH, [{"weight_kg": 60, "reps": 5}])
     workout(client, "2026-01-07", SQUAT, [{"weight_kg": 80, "reps": 5}])
     assert stats(client)["records"] == 0
@@ -394,10 +426,34 @@ def test_record_borders_count_weight_and_rep_prs_per_workout(client):
         },
     )
     assert both.status_code == 201, both.text
+    # Bench sets two PRs (more reps at 60 kg, then 65 kg) but counts once, as squat does.
     numbers = stats(client)
-    assert numbers["records"] == 3
-    assert numbers["records_in_workout"] == 3
-    assert borders(client)["hat-trick"]["unlocked"]
+    assert numbers["records"] == 2
+    assert numbers["records_in_workout"] == 2
+    assert not borders(client)["hat-trick"]["unlocked"]
+
+    workout(client, "2026-01-14", DEADLIFT, [{"weight_kg": 100, "reps": 5}])
+    third = client.post(
+        "/api/workouts",
+        json={
+            "name": "Three PRs",
+            "workout_date": "2026-01-21",
+            "category": "full_body",
+            "movements": [
+                {"exercise_id": named(client, name)["id"], "sets": [sets]}
+                for name, sets in (
+                    (BENCH, {"weight_kg": 67.5, "reps": 3}),
+                    (SQUAT, {"weight_kg": 92.5, "reps": 3}),
+                    (DEADLIFT, {"weight_kg": 110, "reps": 5}),
+                )
+            ],
+        },
+    )
+    assert third.status_code == 201, third.text
+    assert stats(client)["records_in_workout"] == 3
+    listed = borders(client)
+    assert listed["hat-trick"]["unlocked"]
+    assert listed["hat-trick"]["requirement"] == "Set PRs on 3 different exercises in one workout"
 
 
 def test_future_workouts_do_not_count_yet(client):
@@ -561,7 +617,7 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
     families = {
         "workouts": ["first-steps", "regular", "centurion"],
         "streak": ["seven-straight", "locked-in", "hundred-days"],
-        "hours": ["hundred-hours", "time-under-tension", "thousand-hours", "clockwork"],
+        "hours": ["on-the-clock", "hundred-hours", "clockwork", "thousand-hours"],
     }
     for family, keys in families.items():
         assert [(listed[key]["family"], listed[key]["tier"]) for key in keys] == [
@@ -594,20 +650,22 @@ def routine(test_client: TestClient, day: date, exercises: list[str]) -> None:
     assert response.status_code == 201, response.text
 
 
-def test_the_specialist_counts_the_same_exercises_in_the_same_order(client):
+def test_the_specialist_counts_the_same_exercises_in_any_order(client):
     first = date(2026, 1, 5)
     for week in range(3):
         routine(client, first + timedelta(weeks=week), [BENCH, SQUAT, DEADLIFT])
-    # The same exercises in another order, and a workout of two exercises, are not the same.
+    # The same exercises in another order are the same workout.
     routine(client, first + timedelta(days=2), [SQUAT, BENCH, DEADLIFT])
+    # Two exercises are too few, and a fourth makes another workout.
     routine(client, first + timedelta(days=3), [BENCH, SQUAT])
+    routine(client, first + timedelta(days=4), [BENCH, SQUAT, DEADLIFT, "Overhead Press"])
 
-    assert stats(client)["same_workout"] == 3
+    assert stats(client)["same_workout"] == 4
     specialist = borders(client)["specialist"]
     assert specialist["requirement"] == (
-        "Log 25 workouts with the same three or more exercises in the same order"
+        "Log 25 workouts with the same three or more exercises, in any order"
     )
-    assert specialist["progress"] == {"current": 3, "target": 25, "unit": "workouts"}
+    assert specialist["progress"] == {"current": 4, "target": 25, "unit": "workouts"}
 
 
 def test_old_rival_beats_a_best_that_stood_for_ninety_days(client):

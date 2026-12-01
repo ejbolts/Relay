@@ -7,9 +7,10 @@ neither does anything brought in by a CSV import: borders are earned by logging 
 logging is fine, but only two backdated entries a week (saved more than two days after their
 date) count towards borders.
 
-Strength borders have a standard for each sex. That is why an account's sex is fixed once it is
-chosen: it decides which standard the account is measured against. Strength is also where the
-rarest look, mythic, lives: effort alone (more minutes, more sessions) tops out lower.
+Strength and speed borders have a standard for each sex. That is why an account's sex is fixed
+once it is chosen: it decides which standard the account is measured against. Ability, lifting
+strength and 5 km speed, is also where the rarest look, mythic, lives: effort alone (more
+minutes, more sessions, more kilometres) tops out lower.
 
 Yearly event borders can only be earned while their window is open:
 training logged after the window closes does not count, but a border earned in time stays earned.
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -29,7 +31,7 @@ from typing import Literal
 from pydantic import BaseModel
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.sqlite import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .cardio_estimates import is_on_foot
 from .exercise_aliases import canonical_exercise_name
@@ -49,7 +51,13 @@ from .models import (
     WorkoutSet,
 )
 from .profile_sex import Sex
-from .training_metrics import KG_TO_LB, get_setting, preferred_weight_unit, start_of_week
+from .training_metrics import (
+    KG_TO_LB,
+    get_setting,
+    muscle_credits,
+    preferred_weight_unit,
+    start_of_week,
+)
 
 Rarity = Literal["common", "rare", "epic", "legendary", "mythic"]
 Status = Literal["active", "upcoming", "ended"]
@@ -64,12 +72,51 @@ SPECIALIST_EXERCISES = 3
 OLD_RIVAL_DAYS = 90
 # Training days a week that keep each weekly streak going: Iron Habit's and Iron Legion's.
 WEEK_STREAK_DAYS = {"week_streak": 4, "legion_weeks": 5}
+# A Hybrid Athlete week: lifting on this many days and this many minutes of cardio.
+HYBRID_LIFTING_DAYS, HYBRID_CARDIO_MINUTES = 3, 150
+# Pound for Pound adds the best bench, squat and deadlift from this many days, and divides by a
+# body weight from a weigh-in this many days old at most (or the set's own).
+TOTAL_DAYS, BODY_WEIGHT_DAYS = 90, 30
+# 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
+# many seconds for 5 km beats the world record, so it is a logging mistake.
+PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
     "bench": {"barbell bench press"},
     "squat": {"back squat"},
     "deadlift": {"deadlift", "conventional deadlift", "sumo deadlift"},
+    "press": {"overhead press", "barbell overhead press", "standing overhead press"},
+}
+# The lifts Pound for Pound adds up.
+TOTAL_LIFTS = ("bench", "squat", "deadlift")
+
+# Balanced Build's five regions, by the muscles an exercise fully trains (its own muscle field
+# for a custom exercise without detailed credits). A muscle can belong to two regions.
+REGIONS = {
+    "chest": {"pectorals", "chest", "upper pectorals", "chest / triceps"},
+    "back": {
+        "lats",
+        "mid / upper back",
+        "upper back",
+        "upper traps",
+        "traps",
+        "spinal erectors",
+        "lower back",
+        "posterior chain",
+    },
+    "legs": {
+        "quadriceps",
+        "quads",
+        "hamstrings",
+        "glutes",
+        "calves",
+        "adductors",
+        "abductors",
+        "posterior chain",
+    },
+    "shoulders": {"front delts", "side delts", "rear deltoids", "rear delts", "shoulders"},
+    "arms": {"biceps", "triceps", "forearms", "chest / triceps"},
 }
 
 
@@ -83,6 +130,10 @@ class Metric:
     unit: str = ""
     # A weight is kept in kg and shown in the account's own unit.
     weight: bool = False
+    # A time is kept in seconds, shown as minutes and seconds, and less is better.
+    time: bool = False
+    # Decimal places the target and progress are shown to.
+    places: int = 1
 
 
 # Pull-ups, chin-ups and dips, by canonical exercise name: Gravity Defier's bodyweight strength.
@@ -120,28 +171,46 @@ METRICS = {
     ),
     "same_workout": Metric(
         "Consistency",
-        "Log {target} workouts with the same three or more exercises in the same order",
+        "Log {target} workouts with the same three or more exercises, in any order",
         "workouts",
+    ),
+    "balanced_weeks": Metric(
+        "Consistency",
+        "Train chest, back, legs, shoulders and arms in the same week, {target} times",
+        "weeks",
     ),
     "tonnes": Metric("Volume", "Lift {target} tonnes in total", "t"),
     "training_hours": Metric("Volume", "Train for {target} hours in total", "hours"),
     "bench_kg": Metric("Strength", "Bench press {target}", weight=True),
     "squat_kg": Metric("Strength", "Squat {target}", weight=True),
     "deadlift_kg": Metric("Strength", "Deadlift {target}", weight=True),
+    "press_kg": Metric("Strength", "Overhead press {target}", weight=True),
+    "total_ratio": Metric(
+        "Strength",
+        "Bench, squat and deadlift a combined {target} × your body weight "
+        f"within {TOTAL_DAYS} days",
+        "× body weight",
+        places=2,
+    ),
     "bodyweight_reps": Metric("Bodyweight strength", ""),
-    "records_in_workout": Metric("Records", "Set {target} PRs in one workout", "PRs"),
-    "records": Metric("Records", "Set {target} PRs", "PRs"),
+    "records_in_workout": Metric(
+        "Records", "Set PRs on {target} different exercises in one workout", "exercises"
+    ),
+    "records": Metric("Records", "Set {target} PRs, counting one per exercise a workout", "PRs"),
     "old_rivals": Metric(
         "Records", f"Beat a weight PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
     ),
     "cardio_month_km": Metric("Cardio", "Run or walk {target} km in one calendar month", "km"),
+    "on_foot_km": Metric("Cardio", "Run or walk {target} km in total", "km"),
     "cardio_week_minutes": Metric("Cardio", "Do {target} minutes of cardio in one week", "min"),
+    "best_5k_seconds": Metric("Cardio", "Run 5 km in {target} or faster", time=True),
     "hybrid_weeks": Metric(
         "Cardio",
-        "Lift on 3 days and do 90 minutes of cardio in the same week, {target} times",
+        f"Lift on {HYBRID_LIFTING_DAYS} days and do {HYBRID_CARDIO_MINUTES} minutes of cardio "
+        "in the same week, {target} times",
         "weeks",
     ),
-    "climbed_m": Metric("Cardio", "Climb {target} m of elevation in total", "m"),
+    "climbed_m": Metric("Cardio", "Climb {target} m on foot in total", "m"),
     # Limited editions: days with a workout or cardio inside the border's window.
     "window_days": Metric("Limited", "Train on {target} days", "days"),
 }
@@ -259,7 +328,7 @@ BORDERS: tuple[Border, ...] = (
         "streak",
         "log_streak",
         ("seven-straight", "Seven Straight", "common", 7),
-        ("locked-in", "Locked In", "rare", 60),
+        ("locked-in", "Locked In", "rare", 30),
         ("hundred-days", "Hundred Days", "epic", 100),
     ),
     *tiers(
@@ -273,6 +342,7 @@ BORDERS: tuple[Border, ...] = (
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
     Border("night-shift", "Night Shift", "rare", "late_starts", 25),
     Border("specialist", "The Specialist", "rare", "same_workout", 25),
+    Border("balanced-build", "Balanced Build", "rare", "balanced_weeks", 16),
     # One family on two measures: four training days a week, then five for longer.
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
     Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
@@ -286,31 +356,46 @@ BORDERS: tuple[Border, ...] = (
     *tiers(
         "hours",
         "training_hours",
-        ("hundred-hours", "Hundred Hours", "common", 100),
-        ("time-under-tension", "Time Under Tension", "rare", 600),
-        ("thousand-hours", "Thousand Hours", "epic", 1000),
-        ("clockwork", "Clockwork", "legendary", 1500),
+        ("on-the-clock", "On the Clock", "common", 25),
+        ("hundred-hours", "Hundred Hours", "rare", 100),
+        ("clockwork", "Clockwork", "epic", 300),
+        ("thousand-hours", "Thousand Hours", "legendary", 1000),
     ),
     *five_tiers(
         "bench",
         "bench_kg",
         "bench-club",
         "Bench Club",
-        ((40, 25), (60, 35), (100, 50), (130, 65), (150, 80)),
+        ((40, 25), (60, 35), (100, 50), (130, 70), (160, 90)),
     ),
     *five_tiers(
         "squat",
         "squat_kg",
         "squat-club",
         "Squat Club",
-        ((60, 40), (100, 60), (140, 90), (180, 120), (220, 140)),
+        ((60, 40), (100, 60), (140, 85), (180, 110), (220, 140)),
     ),
     *five_tiers(
         "deadlift",
         "deadlift_kg",
         "deadlift-club",
         "Deadlift Club",
-        ((100, 60), (140, 100), (180, 120), (220, 140), (260, 180)),
+        ((100, 60), (140, 90), (180, 120), (220, 145), (260, 170)),
+    ),
+    *five_tiers(
+        "press",
+        "press_kg",
+        "press-club",
+        "Press Club",
+        ((30, 20), (50, 27.5), (65, 37.5), (85, 47.5), (100, 57.5)),
+    ),
+    # Lighter lifters' strength: the three lifts against body weight.
+    *tiers(
+        "pound-for-pound",
+        "total_ratio",
+        ("pound-for-pound-1", "Pound for Pound I", "rare", (4, 3)),
+        ("pound-for-pound-2", "Pound for Pound II", "epic", (5, 3.75)),
+        ("pound-for-pound-3", "Pound for Pound III", "legendary", (6, 4.5)),
     ),
     # Bodyweight strength: reps in one set of pull-ups or chin-ups, or of dips.
     *(
@@ -338,6 +423,14 @@ BORDERS: tuple[Border, ...] = (
         ("record-breaker-3", "Record Breaker III", "epic", 1000),
     ),
     Border("marathon-month", "Marathon Month", "rare", "cardio_month_km", 42.2),
+    *tiers(
+        "long-haul",
+        "on_foot_km",
+        ("long-haul-1", "Long Haul I", "common", 100),
+        ("long-haul-2", "Long Haul II", "rare", 500),
+        ("long-haul-3", "Long Haul III", "epic", 1500),
+        ("long-haul-4", "Long Haul IV", "legendary", 3500),
+    ),
     # Minutes alone are effort anyone can put in, so this family stops at epic.
     *tiers(
         "cardio-week",
@@ -346,14 +439,28 @@ BORDERS: tuple[Border, ...] = (
         ("cardiomaniac-2", "Cardiomaniac II", "rare", 360),
         ("cardiomaniac-3", "Cardiomaniac III", "epic", 720),
     ),
-    Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 10),
-    Border("everest", "Everest", "legendary", "climbed_m", 8849),
+    # Speed is ability, like strength, so it reaches mythic. Seconds for 5 km as (men, women).
+    *five_tiers(
+        "pace-5k",
+        "best_5k_seconds",
+        "pace-5k",
+        "5K Pace",
+        ((1920, 2160), (1560, 1800), (1320, 1530), (1140, 1320), (1020, 1170)),
+    ),
+    Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 20),
+    # Everest's height, then the Seven Summits' together, climbed on foot.
+    *tiers(
+        "climb",
+        "climbed_m",
+        ("everest", "Everest", "epic", 8849),
+        ("seven-summits", "Seven Summits", "legendary", 43313),
+    ),
 )
 
 BORDERS_BY_KEY = {border.key: border for border in BORDERS}
 
 # Single lifts, whose targets also read as plates on the bar.
-PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg"}
+PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 
 
 @dataclass(frozen=True)
@@ -442,6 +549,12 @@ class BorderProgress(BaseModel):
     unit: str
 
 
+class TimedProgress(BorderProgress):
+    """Progress to a time: seconds, where less is better. Current is 0 until a first try."""
+
+    kind: Literal["time"] = "time"
+
+
 StreakUnit = Literal["days", "Mondays", "weeks"]
 
 
@@ -465,8 +578,8 @@ class BorderRead(BaseModel):
     requirement: str
     unlocked: bool
     unlocked_on: date | None = None
-    # Missing only for a strength border while the account has not set its sex.
-    progress: BorderProgress | None = None
+    # Missing only for a strength or speed border while the account has not set its sex.
+    progress: TimedProgress | BorderProgress | None = None
     needs_sex: bool = False
     streak: BorderStreak | None = None
     # A tiered border's family and its place in it, from 1; both are None for a single border.
@@ -620,10 +733,19 @@ class BorderHistory:
     # (day, lift, weight, reps, Gravity Defier movement)
     sets: list[tuple[date, str | None, float, int, str | None]]
     records: list[tuple[date, int]]
-    # Each workout's exercises in order, when it has enough of them for The Specialist.
+    # Each workout's exercises, sorted, when it has enough of them for The Specialist.
     routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
     # Days of weight PRs that beat a best at least OLD_RIVAL_DAYS old.
     rival_days: list[date] = field(default_factory=list)
+    # Every weigh-in's (day, kg), oldest first: the body weight Pound for Pound divides by. An
+    # imported weigh-in still says what the account weighed; a sample one does not.
+    body_weights: list[tuple[date, float]] = field(default_factory=list)
+    # The heaviest body weight recorded on a set of the Pound for Pound lifts, by day.
+    set_body_weights: dict[date, float] = field(default_factory=dict)
+    # Balanced Build's regions trained, by day.
+    region_days: list[tuple[date, frozenset[str]]] = field(default_factory=list)
+    # Seconds for 5 km at each on-foot session's average pace, by day; see five_k_times.
+    five_k: list[tuple[date, float]] = field(default_factory=list)
 
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
@@ -722,9 +844,11 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         select(
             TrainingWorkout.id,
             TrainingWorkout.workout_date,
+            Exercise.id,
             Exercise.name,
             WorkoutSet.weight_kg,
             WorkoutSet.reps,
+            WorkoutSet.bodyweight_kg,
         )
         .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
         .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
@@ -748,16 +872,39 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
     def bodyweight_move(name: str) -> str | None:
         return BODYWEIGHT_MOVES.get(canonical_exercise_name(name).casefold())
 
-    for workout_id, day, name, weight, reps in sets:
+    regions_of = exercise_regions(db, user.id)
+    regions_by_day: dict[date, set[str]] = defaultdict(set)
+    set_body_weights: dict[date, float] = {}
+    for workout_id, day, exercise_id, name, weight, reps, body_weight in sets:
         if workout_id in skipped_workouts:
             continue
         # Assisted sets (negative weight) earn no Gravity Defier reps.
         movement = bodyweight_move(name) if weight is None or weight >= 0 else None
-        prepared_sets.append((day, lift_for_name(name), max(weight or 0, 0), reps, movement))
+        lift = lift_for_name(name)
+        prepared_sets.append((day, lift, max(weight or 0, 0), reps, movement))
+        regions_by_day[day] |= regions_of.get(exercise_id, frozenset())
+        if lift in TOTAL_LIFTS and body_weight and body_weight > 0:
+            set_body_weights[day] = max(body_weight, set_body_weights.get(day, 0))
+    body_weights = [
+        (day, weight)
+        for day, weight in db.execute(
+            select(BodyMeasurement.measurement_date, BodyMeasurement.weight_kg)
+            .where(
+                BodyMeasurement.user_id == user.id,
+                BodyMeasurement.is_sample.is_(False),
+                BodyMeasurement.measurement_date <= today,
+                BodyMeasurement.weight_kg > 0,
+            )
+            .order_by(BodyMeasurement.measurement_date, BodyMeasurement.created_at)
+        )
+    ]
 
+    # One PR per exercise a workout, so small steps on one lift can't stack up.
     records = db.execute(
         select(
-            PersonalRecord.workout_id, TrainingWorkout.workout_date, func.count(PersonalRecord.id)
+            PersonalRecord.workout_id,
+            TrainingWorkout.workout_date,
+            func.count(func.distinct(PersonalRecord.exercise_id)),
         )
         .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
         .where(
@@ -809,26 +956,102 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         [(day, count) for workout_id, day, count in records if workout_id not in skipped_workouts],
         workout_routines(movement_rows, skipped_workouts),
         old_rival_days(movement_rows, weight_records, skipped_workouts),
+        body_weights,
+        set_body_weights,
+        [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
+        five_k_times(db, user.id, today, cardio, skipped_workouts),
     )
+
+
+def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
+    """Balanced Build's regions each of the account's exercises trains, by exercise id."""
+    exercises = db.scalars(
+        select(Exercise)
+        .where(Exercise.user_id == user_id, Exercise.kind == ExerciseKind.STRENGTH)
+        .options(selectinload(Exercise.muscle_contributions))
+    )
+    return {
+        exercise.id: frozenset(
+            region
+            for muscle, _ in muscle_credits(exercise, include_partial=False)
+            for region, muscles in REGIONS.items()
+            if muscle.casefold() in muscles
+        )
+        for exercise in exercises
+    }
+
+
+def five_k_times(
+    db: Session,
+    user_id: str,
+    today: date,
+    cardio: list[CardioSession],
+    skipped: set[str],
+) -> list[tuple[date, float]]:
+    """(day, seconds for 5 km) for each on-foot effort of PACE_KM or longer, at its average pace.
+
+    A workout's cardio is read set by set, to the second: a set is one continuous effort, so
+    intervals with rests between them can't add up to a 5 km. Cardio logged on its own has
+    whole minutes. Times faster than FASTEST_5K_SECONDS are mistakes and are left out.
+    """
+    rows = db.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.workout_date,
+            Exercise.name,
+            WorkoutSet.duration_seconds,
+            WorkoutSet.distance_km,
+        )
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(
+            TrainingWorkout.user_id == user_id,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+            Exercise.kind == ExerciseKind.CARDIO,
+            WorkoutSet.completed.is_(True),
+            WorkoutSet.warmup.is_(False),
+            WorkoutSet.set_type != SetType.WARMUP,
+            WorkoutSet.distance_km >= PACE_KM,
+            WorkoutSet.duration_seconds > 0,
+        )
+    ).all()
+    efforts = [
+        (day, seconds, km)
+        for workout_id, day, name, seconds, km in rows
+        if workout_id not in skipped and is_on_foot(name)
+    ]
+    efforts += [
+        (session.session_date, session.duration_minutes * 60, session.distance_km)
+        for session in cardio
+        if session.source_workout_id is None
+        and is_on_foot(session.activity_type)
+        and (session.distance_km or 0) >= PACE_KM
+        and session.duration_minutes > 0
+    ]
+    times = [(day, seconds * PACE_KM / km) for day, seconds, km in efforts]
+    return [(day, seconds) for day, seconds in times if seconds >= FASTEST_5K_SECONDS]
 
 
 def workout_routines(
     rows: Iterable[tuple[str, date, str, str]], skipped: set[str]
 ) -> list[tuple[date, tuple[str, ...]]]:
-    """Each workout's exercises in order, from (workout, day, exercise id, name) rows in order.
+    """Each workout's exercises, from (workout, day, exercise id, name) rows.
 
-    Only workouts long enough for The Specialist are kept.
+    The Specialist matches the same exercises in any order, so they are kept sorted and once
+    each. Only workouts with enough different exercises are kept.
     """
     days: dict[str, date] = {}
-    names: dict[str, list[str]] = defaultdict(list)
+    names: dict[str, set[str]] = defaultdict(set)
     for workout_id, day, _, name in rows:
         if workout_id not in skipped:
             days[workout_id] = day
-            names[workout_id].append(canonical_exercise_name(name).casefold())
+            names[workout_id].add(canonical_exercise_name(name).casefold())
     return [
-        (days[workout_id], tuple(order))
-        for workout_id, order in names.items()
-        if len(order) >= SPECIALIST_EXERCISES
+        (days[workout_id], tuple(sorted(exercises)))
+        for workout_id, exercises in names.items()
+        if len(exercises) >= SPECIALIST_EXERCISES
     ]
 
 
@@ -881,6 +1104,8 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     lifted_kg = 0.0
     lifting_days: set[date] = set()
     best_lift = {lift: 0.0 for lift in LIFT_NAMES}
+    # The heaviest set of each Pound for Pound lift, by day.
+    total_days: dict[date, dict[str, float]] = defaultdict(dict)
     bodyweight_reps = {"pull-ups": 0, "dips": 0}
     for day, lift, weight, reps, movement in history.sets:
         if day > through:
@@ -891,17 +1116,21 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
             bodyweight_reps[movement] = max(bodyweight_reps[movement], reps)
         if lift is not None:
             best_lift[lift] = max(best_lift[lift], weight)
+            if lift in TOTAL_LIFTS:
+                total_days[day][lift] = max(weight, total_days[day].get(lift, 0))
 
     cardio_week_minutes: dict[date, int] = defaultdict(int)
     cardio_month_km: dict[tuple[int, int], float] = defaultdict(float)
-    climbed_m = 0.0
+    climbed_m = on_foot_km = 0.0
     for session in cardio:
         day = session.session_date
         cardio_week_minutes[week_of(day)] += session.duration_minutes or 0
-        # Marathon Month is distance on foot: a 42 km bike ride is a single outing.
+        # Distance and climbing count on foot: a 42 km bike ride is a single outing.
         if is_on_foot(session.activity_type):
             cardio_month_km[(day.year, day.month)] += session.distance_km or 0
-        climbed_m += session.effective_elevation_gain_m or 0
+            on_foot_km += session.distance_km or 0
+            climbed_m += session.effective_elevation_gain_m or 0
+    best_5k = min((seconds for day, seconds in history.five_k if day <= through), default=0.0)
 
     record_counts = [count for day, count in history.records if day <= through]
 
@@ -914,6 +1143,10 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     lifting_days_per_week: dict[date, int] = defaultdict(int)
     for day in lifting_days:
         lifting_days_per_week[week_of(day)] += 1
+    regions_per_week: dict[date, set[str]] = defaultdict(set)
+    for day, regions in history.region_days:
+        if day <= through:
+            regions_per_week[week_of(day)] |= regions
 
     monday = through - timedelta(days=through.weekday())
     if through == monday:
@@ -955,6 +1188,8 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "bench_kg": best_lift["bench"],
         "squat_kg": best_lift["squat"],
         "deadlift_kg": best_lift["deadlift"],
+        "press_kg": best_lift["press"],
+        "total_ratio": best_total_ratio(history, total_days),
         "bodyweight_reps": bodyweight_reps["pull-ups"],
         "dip_reps": bodyweight_reps["dips"],
         "records": sum(record_counts),
@@ -963,15 +1198,54 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "cardio_week_minutes": max(cardio_week_minutes.values(), default=0),
         "cardio_month_km": max(cardio_month_km.values(), default=0.0),
         "climbed_m": climbed_m,
+        "on_foot_km": on_foot_km,
+        "best_5k_seconds": best_5k,
         "hybrid_weeks": sum(
-            days >= 3 and cardio_week_minutes.get(week, 0) >= 90
+            days >= HYBRID_LIFTING_DAYS
+            and cardio_week_minutes.get(week, 0) >= HYBRID_CARDIO_MINUTES
             for week, days in lifting_days_per_week.items()
+        ),
+        "balanced_weeks": sum(
+            len(regions) == len(REGIONS) for regions in regions_per_week.values()
         ),
     }
     activity = [(day, created) for day, _, _, created in workouts] + [
         (session.session_date, session.created_at) for session in cardio
     ]
     return Stats(values, activity, streaks=streaks)
+
+
+def body_weight_on(history: BorderHistory, day: date) -> float | None:
+    """What the account weighed on a lifting day: a weight recorded on that day's sets, else
+    the latest weigh-in from the BODY_WEIGHT_DAYS up to it."""
+    if recorded := history.set_body_weights.get(day):
+        return recorded
+    index = bisect_right(history.body_weights, (day, float("inf")))
+    if index and (day - history.body_weights[index - 1][0]).days <= BODY_WEIGHT_DAYS:
+        return history.body_weights[index - 1][1]
+    return None
+
+
+def best_total_ratio(history: BorderHistory, total_days: dict[date, dict[str, float]]) -> float:
+    """Pound for Pound's best: on each day of the three lifts, the best of each from the
+    TOTAL_DAYS up to it, added up and divided by that day's body weight.
+
+    The window keeps old bests from meeting a much lighter body weight years later.
+    """
+    days = sorted(total_days)
+    best = 0.0
+    for index, day in enumerate(days):
+        start = day - timedelta(days=TOTAL_DAYS - 1)
+        bests: dict[str, float] = {}
+        for earlier in reversed(days[: index + 1]):
+            if earlier < start:
+                break
+            for lift, weight in total_days[earlier].items():
+                bests[lift] = max(weight, bests.get(lift, 0))
+        weight = body_weight_on(history, day)
+        if weight and all(bests.get(lift, 0) > 0 for lift in TOTAL_LIFTS):
+            best = max(best, sum(bests[lift] for lift in TOTAL_LIFTS) / weight)
+    return best
 
 
 def value_of(border: Border, stats: Stats) -> float:
@@ -986,10 +1260,24 @@ def _number(value: float, places: int = 1) -> str:
 
 
 def _shown(border: Border, value: float, unit: str) -> float:
-    """A stored number as the account reads it: weights in its unit, to one decimal."""
+    """A stored number as the account reads it: weights in its unit, times in whole seconds,
+    the rest to the metric's decimal places."""
     if border.measure.weight and unit == "lb":
         value *= KG_TO_LB
-    return round(value, 1)
+    if border.measure.time:
+        return round(value)
+    return round(value, border.measure.places)
+
+
+def _whole_pounds(weight: float, unit: str) -> float:
+    """A target weight as shown: rounded to whole pounds, or as it is in kilograms."""
+    return round(weight) if unit == "lb" else weight
+
+
+def _clock(seconds: float) -> str:
+    """Seconds as minutes and seconds: 1530 reads as 25:30."""
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes}:{rest:02d}"
 
 
 def plates(target_kg: float) -> int | None:
@@ -1000,11 +1288,13 @@ def plates(target_kg: float) -> int | None:
 
 def _target_text(border: Border, target: float, unit: str) -> str:
     if border.measure.weight:
-        # A whole number of the account's unit: 100 kg reads as 220 lb.
-        text = f"{_number(round(_shown(border, target, unit)))} {unit}"
+        # Whole pounds (100 kg reads as 220 lb); kilograms keep a half (27.5 kg).
+        text = f"{_number(_whole_pounds(_shown(border, target, unit), unit))} {unit}"
         count = plates(target) if border.metric in PLATE_LIFTS else None
         return f"{text} · {count} plate{'s' if count > 1 else ''}" if count else text
-    return _number(target)
+    if border.measure.time:
+        return _clock(target)
+    return _number(target, border.measure.places)
 
 
 def _requirement(border: Border, target: str) -> str:
@@ -1050,8 +1340,14 @@ def is_unlocked(border: Border, stats: Stats, sex: str | None) -> bool:
     if border.dip_target is not None and target is not None and sex is not None:
         progress = _gravity_progress(border, stats, sex, target)
         return progress.current + 1e-9 >= progress.target
+    if target is None:
+        return False
+    value = value_of(border, stats)
+    if border.measure.time:
+        # No time yet is 0, which is not fast.
+        return 0 < value <= target + 1e-9
     # A float sum can land a hair under a target it has reached.
-    return target is not None and value_of(border, stats) + 1e-9 >= target
+    return value + 1e-9 >= target
 
 
 def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date) -> BorderRead:
@@ -1088,9 +1384,9 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
         progress_value = value_of(border, stats)
         if read.streak is not None and not read.unlocked:
             progress_value = read.streak.current if read.streak.active else 0
-        read.progress = BorderProgress(
+        read.progress = (TimedProgress if measure.time else BorderProgress)(
             current=_shown(border, progress_value, unit),
-            target=round(shown_target) if measure.weight else shown_target,
+            target=_whole_pounds(shown_target, unit) if measure.weight else shown_target,
             unit=unit if measure.weight else measure.unit,
         )
     if window := border.window:

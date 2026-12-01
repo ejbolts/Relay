@@ -149,6 +149,16 @@ describe('borderProgressLabel', () => {
     expect(borderProgressLabel({ current: 130, target: 100, unit: 'km' })).toBe('100 / 100 km');
   });
 
+  it('reads a time in minutes and seconds, where less is better', () => {
+    const time = (current: number) => ({ current, target: 1320, unit: '', kind: 'time' as const });
+    expect(borderProgressLabel(time(1500))).toBe('25:00 / 22:00');
+    expect(borderProgressLabel(time(1185))).toBe('22:00 / 22:00');
+    expect(borderProgressLabel(time(0))).toBe('– / 22:00');
+    expect(borderProgressPercent(time(1500))).toBe(88);
+    expect(borderProgressPercent(time(1100))).toBe(100);
+    expect(borderProgressPercent(time(0))).toBe(0);
+  });
+
   it('fills the bar by a clean percentage', () => {
     expect(borderProgressPercent({ current: 29, target: 100, unit: 'workouts' })).toBe(29);
     expect(borderProgressPercent({ current: 1, target: 3, unit: 'PRs' })).toBe(33.3);

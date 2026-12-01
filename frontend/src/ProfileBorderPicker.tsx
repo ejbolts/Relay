@@ -268,8 +268,8 @@ export function ProfileBorderPicker({
                       role="progressbar"
                       aria-label={`${preview.name} progress`}
                       aria-valuemin={0}
-                      aria-valuemax={preview.progress.target}
-                      aria-valuenow={Math.min(preview.progress.current, preview.progress.target)}
+                      aria-valuemax={100}
+                      aria-valuenow={borderProgressPercent(preview.progress)}
                       aria-valuetext={borderProgressLabel(preview.progress)}
                     >
                       <span style={{ width: `${borderProgressPercent(preview.progress)}%` }} />

@@ -1065,8 +1065,11 @@ export interface ProfileBorder {
   unlocked: boolean;
   /** The day the account first met the requirement; null while locked or from older servers. */
   unlocked_on?: string | null;
-  /** Missing only for a strength border while the account has not set its sex. */
-  progress: { current: number; target: number; unit: string } | null;
+  /**
+   * Missing only for a strength or speed border while the account has not set its sex. A time
+   * (`kind: 'time'`) is in seconds and less is better; its current is 0 before a first try.
+   */
+  progress: { current: number; target: number; unit: string; kind?: 'time' } | null;
   needs_sex: boolean;
   /** Streak borders only; a locked one's progress counts the current run. */
   streak?: BorderStreak | null;

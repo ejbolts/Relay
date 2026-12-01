@@ -93,12 +93,20 @@ describe('ProfileAvatar', () => {
       ['iron-habit', 'iron-legion'],
       ['first-steps', 'regular', 'centurion'],
       ['whale-lifter', 'million-kilo'],
-      ['hundred-hours', 'time-under-tension', 'thousand-hours', 'clockwork'],
+      ['on-the-clock', 'hundred-hours', 'clockwork', 'thousand-hours'],
       ['record-breaker-1', 'record-breaker-2', 'record-breaker-3'],
       ['cardiomaniac-1', 'cardiomaniac-2', 'cardiomaniac-3'],
-      ...['bench-club', 'squat-club', 'deadlift-club', 'gravity-defier'].map((family) =>
-        [1, 2, 3, 4, 5].map((tier) => `${family}-${tier}`),
-      ),
+      ['everest', 'seven-summits'],
+      ['pound-for-pound-1', 'pound-for-pound-2', 'pound-for-pound-3'],
+      ['long-haul-1', 'long-haul-2', 'long-haul-3', 'long-haul-4'],
+      ...[
+        'bench-club',
+        'squat-club',
+        'deadlift-club',
+        'press-club',
+        'gravity-defier',
+        'pace-5k',
+      ].map((family) => [1, 2, 3, 4, 5].map((tier) => `${family}-${tier}`)),
     ];
     for (const tiers of families) {
       expect(new Set(tiers.map(ring)).size, tiers[0]).toBe(1);
@@ -160,7 +168,7 @@ describe('ProfileAvatar', () => {
     expect(draw('deadlift-club-5')).toContain('>V</text>');
   });
 
-  it('circles a sheen around tier V strength borders only', () => {
+  it('circles a sheen around mythic borders only', () => {
     const draw = (key: string) =>
       renderToStaticMarkup(
         <ProfileAvatar
@@ -169,7 +177,15 @@ describe('ProfileAvatar', () => {
           animated
         />,
       );
-    for (const family of ['bench-club', 'squat-club', 'deadlift-club', 'gravity-defier']) {
+    const families = [
+      'bench-club',
+      'squat-club',
+      'deadlift-club',
+      'press-club',
+      'gravity-defier',
+      'pace-5k',
+    ];
+    for (const family of families) {
       expect(draw(`${family}-5`)).toContain('class="profile-border-sheen"');
       for (const tier of [4, 3, 2]) expect(draw(`${family}-${tier}`)).not.toContain('sheen');
     }
