@@ -1,5 +1,4 @@
-/* Badges: small medallions collected beside the borders. An earned badge carries its own
-   colours; a locked one takes the theme's, so it sits quietly in light and dark. The drawing
+/* Badges: small medallions collected beside the borders, each in its own colours. The drawing
    keeps a margin round the medallion for a harder badge's wings, laurels and ribbons. */
 .badge-medal {
   display: block;
@@ -64,35 +63,9 @@
   margin: 0.25rem 1rem 0.25rem;
 }
 
-.badge-medal.is-locked .badge-medal-rim,
-.badge-medal.is-locked .badge-medal-trim {
-  fill: var(--p-line-strong);
-}
-
-.badge-medal.is-locked .badge-medal-trim {
-  stroke: var(--p-surface);
-}
-
-.badge-medal.is-locked .badge-medal-trim-line {
-  stroke: var(--p-line-strong);
-}
-
-.badge-medal.is-locked .badge-medal-ribbon {
-  fill: var(--p-surface-3);
-  stroke: var(--p-line-strong);
-}
-
-.badge-medal.is-locked .badge-medal-face {
-  fill: var(--p-surface-3);
-}
-
-.badge-medal.is-locked .badge-medal-glyph {
-  stroke: var(--p-muted);
-}
-
-.badge-medal.is-locked text.badge-medal-glyph {
-  fill: var(--p-muted);
-  stroke: none;
+/* A locked badge keeps its colours, dimmed like a locked border's tile. */
+.badge-medal.is-locked {
+  opacity: 0.5;
 }
 
 .badge-preview-art.badge-medal {
@@ -141,6 +114,11 @@
 .badge-tile .border-tile-timer {
   top: -0.15rem;
   right: -0.4rem;
+}
+
+.badge-tile .border-tile-badge {
+  right: 0.05rem;
+  bottom: 0.1rem;
 }
 
 /* A pinned badge's tile carries a gold dot. */

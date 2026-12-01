@@ -81,11 +81,8 @@ export function ProfileBadgeCollection({
     <>
       {selected && (
         <section className="border-preview badge-preview" aria-label="Selected badge">
-          <ProfileBadge
-            badge={selected}
-            locked={!selected.earned_on}
-            className="badge-preview-art"
-          />
+          {/* Shown in full colour even while locked, as a locked border's preview is. */}
+          <ProfileBadge badge={selected} className="badge-preview-art" />
           <div className="border-preview-copy" aria-live="polite">
             <p className="border-preview-name">
               <strong>{selected.name}</strong>
@@ -232,6 +229,11 @@ export function ProfileBadgeCollection({
                           <span className="border-tile-timer">{badge.run.days_left}d</span>
                         )}
                         {badge.pinned && <span className="badge-tile-pin" aria-hidden="true" />}
+                        {!badge.earned_on && (
+                          <span className="border-tile-badge">
+                            <Icon name="lock" />
+                          </span>
+                        )}
                       </span>
                       <span className="border-tile-name">{badge.name}</span>
                       {!badge.earned_on && badge.progress && (

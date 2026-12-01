@@ -7,6 +7,7 @@ import './profileBadges.css';
  * badge is to earn shows in its metal and trim: bronze and plain, then silver with wings and a
  * stud, then gold with laurels, a star, ribbons and a glow.
  *
+ * A locked badge is drawn the same and dimmed by its stylesheet, as a locked border's tile is.
  * A key this build has never seen still draws, plain with a star, so a newer server's badges
  * are not blank. Drawings use a 52-unit box: the medallion is the middle 40, and the trim uses
  * the margin, so every badge's medallion is the same size.
@@ -143,7 +144,6 @@ const METALS: Record<Level, [string, string]> = {
   2: ['#ffffff', '#7d8a99'],
   3: ['#fff7d6', '#b98a1c'],
 };
-const LOCKED_METAL: [string, string] = ['#353a47', '#23262f'];
 const OUTLINE = '#0b0d11';
 
 const SHAPES = {
@@ -206,6 +206,7 @@ export function ProfileBadge({
   className = '',
 }: {
   badge: { key: string; kind: string };
+  /** Dims the badge: it is listed but not earned yet. */
   locked?: boolean;
   className?: string;
 }) {
@@ -214,8 +215,7 @@ export function ProfileBadge({
   const { level } = look;
   const shape = SHAPES[badge.kind === 'challenge' ? 'challenge' : 'first'];
   const [x, y] = shape.glyphAt;
-  const ink = locked ? '#4b5263' : INK;
-  const [light, dark] = locked ? LOCKED_METAL : METALS[level];
+  const [light, dark] = METALS[level];
   const metal = `url(#${id}rim)`;
   const mirrored = (art: ReactNode) => (
     <>
@@ -244,13 +244,13 @@ export function ProfileBadge({
           <stop offset="1" stopColor={dark} />
         </linearGradient>
         <linearGradient id={`${id}face`} x1="0" y1="0" x2="0.35" y2="1">
-          <stop offset="0" stopColor={locked ? '#1d2028' : look.colours[0]} />
-          <stop offset="1" stopColor={locked ? '#15171d' : look.colours[1]} />
+          <stop offset="0" stopColor={look.colours[0]} />
+          <stop offset="1" stopColor={look.colours[1]} />
         </linearGradient>
         <clipPath id={`${id}clip`}>
           <path d={shape.face} />
         </clipPath>
-        {level === 3 && !locked && (
+        {level === 3 && (
           <radialGradient id={`${id}glow`}>
             <stop offset="0.45" stopColor={look.colours[0]} stopOpacity={0.6} />
             <stop offset="1" stopColor={look.colours[0]} stopOpacity={0} />
@@ -259,14 +259,12 @@ export function ProfileBadge({
       </defs>
       {level === 3 && (
         <>
-          {!locked && (
-            <circle className="badge-medal-glow" cx={C} cy={C} r={26} fill={`url(#${id}glow)`} />
-          )}
+          <circle className="badge-medal-glow" cx={C} cy={C} r={26} fill={`url(#${id}glow)`} />
           {mirrored(
             <path
               className="badge-medal-ribbon"
               d={RIBBON}
-              fill={locked ? '#1d2028' : look.colours[1]}
+              fill={look.colours[1]}
               stroke={OUTLINE}
               strokeWidth={0.5}
               strokeLinejoin="round"
@@ -307,12 +305,12 @@ export function ProfileBadge({
       <g transform="translate(6 6)">
         <path className="badge-medal-rim" d={shape.rim} fill={metal} />
         <path className="badge-medal-face" d={shape.face} fill={`url(#${id}face)`} />
-        {look.scene && !locked && (
+        {look.scene && (
           <g className="badge-medal-scene" clipPath={`url(#${id}clip)`}>
             {look.scene}
           </g>
         )}
-        {level >= 2 && !locked && (
+        {level >= 2 && (
           <path
             className="badge-medal-bevel"
             d={shape.face}
@@ -329,7 +327,7 @@ export function ProfileBadge({
             d={look.glyph.d}
             transform={`translate(${x} ${y}) scale(0.75)`}
             fill="none"
-            stroke={ink}
+            stroke={INK}
             strokeWidth={2.4}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -341,7 +339,7 @@ export function ProfileBadge({
             y={look.scene ? 16.6 : y + 9}
             textAnchor="middle"
             dominantBaseline="central"
-            fill={ink}
+            fill={INK}
             fontSize={look.glyph.text.length > 2 ? 9.5 : 11}
             fontWeight={800}
             fontFamily="inherit"
@@ -370,13 +368,11 @@ export function ProfileBadge({
             strokeWidth={0.45}
             strokeLinejoin="round"
           />
-          {!locked && (
-            <path
-              className="badge-medal-sparkle"
-              d={sparkle(6.2, 12, 2.4) + sparkle(46.4, 39.6, 1.9)}
-              fill={INK}
-            />
-          )}
+          <path
+            className="badge-medal-sparkle"
+            d={sparkle(6.2, 12, 2.4) + sparkle(46.4, 39.6, 1.9)}
+            fill={INK}
+          />
         </>
       )}
     </svg>

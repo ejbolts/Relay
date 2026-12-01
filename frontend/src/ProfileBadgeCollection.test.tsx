@@ -178,16 +178,17 @@ describe('ProfileBadge', () => {
     expect(draw('trained-together-100')).toContain('badge-medal-laurel');
   });
 
-  it('gives each badge its own scene, and a locked one none', () => {
+  it('gives each badge its own scene, and keeps a locked badge in its colours', () => {
     const scene = (key: string) =>
       /<g class="badge-medal-scene"[^>]*>(.*?)<\/g>/.exec(draw(key))?.[1];
     const keys = ['first-pr', 'first-5k', 'first-10k', 'first-half', 'trained-together-10'];
     expect(new Set(keys.map(scene)).size).toBe(keys.length);
     expect(keys.map(scene)).not.toContain(undefined);
+    // A locked badge is the same drawing, marked for its stylesheet to dim.
+    const ids = (markup: string) => markup.replace(/bd[A-Za-z0-9]+(rim|face|clip|glow)/g, '$1');
     const locked = draw('first-half', true);
-    expect(locked).toContain('is-locked');
-    expect(locked).toContain('badge-medal-laurel');
-    expect(locked).not.toMatch(/badge-medal-(scene|glow|sparkle)/);
+    expect(locked).toContain('class="badge-medal is-locked"');
+    expect(ids(locked).replace(' is-locked', '')).toBe(ids(draw('first-half')));
   });
 
   it('draws a badge it has never seen as a plain one', () => {
@@ -223,6 +224,12 @@ describe('Badges tab', () => {
     expect(tile('First Half Marathon').getAttribute('aria-label')).toBe(
       'First Half Marathon, locked',
     );
+    // Locked tiles are dimmed and carry a lock, as locked borders do; earned ones don't.
+    expect(tile('First Half Marathon').querySelector('.badge-medal.is-locked')).not.toBeNull();
+    expect(tile('First Half Marathon').querySelector('.border-tile-badge')).not.toBeNull();
+    expect(tile('First PR').querySelector('.is-locked, .border-tile-badge')).toBeNull();
+    // The card above shows the selected badge in full colour.
+    expect(preview().querySelector('.badge-medal.is-locked')).toBeNull();
   });
 
   it('lists milestones in their own group, with progress while locked', async () => {

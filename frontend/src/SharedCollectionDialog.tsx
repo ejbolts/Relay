@@ -199,7 +199,7 @@ export function SharedCollectionDialog({
         <>
           {badge && (
             <section className="border-preview badge-preview" aria-label="Selected badge">
-              <ProfileBadge badge={badge} locked={!badge.earned_on} className="badge-preview-art" />
+              <ProfileBadge badge={badge} className="badge-preview-art" />
               <div className="border-preview-copy" aria-live="polite">
                 <p className="border-preview-name">
                   <strong>{badge.name}</strong>
@@ -237,6 +237,11 @@ export function SharedCollectionDialog({
                               locked={!item.earned_on}
                               className="badge-tile-art"
                             />
+                            {!item.earned_on && (
+                              <span className="border-tile-badge">
+                                <Icon name="lock" />
+                              </span>
+                            )}
                           </span>
                           <span className="border-tile-name">{item.name}</span>
                         </button>
