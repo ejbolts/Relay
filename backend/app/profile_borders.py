@@ -333,7 +333,7 @@ BORDERS: tuple[Border, ...] = (
         "records",
         ("record-breaker-1", "Record Breaker I", "common", 50),
         ("record-breaker-2", "Record Breaker II", "rare", 300),
-        ("record-breaker-3", "Record Breaker III", "epic", 1200),
+        ("record-breaker-3", "Record Breaker III", "epic", 1000),
     ),
     Border("marathon-month", "Marathon Month", "rare", "cardio_month_km", 42.2),
     # Minutes alone are effort anyone can put in, so this family stops at epic.

@@ -334,6 +334,7 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     listed = borders(client)
     assert listed["thousand-hours"]["requirement"] == "Train for 1,000 hours in total"
     assert listed["clockwork"]["requirement"] == "Train for 1,500 hours in total"
+    assert listed["record-breaker-3"]["requirement"] == "Set 1,000 PRs"
     assert listed["clockwork"]["progress"] == {
         "current": round(numbers["training_hours"], 1),
         "target": 1500,
