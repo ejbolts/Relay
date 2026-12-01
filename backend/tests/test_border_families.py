@@ -88,25 +88,26 @@ def test_pound_for_pound_divides_a_ninety_day_total_by_a_recent_body_weight(clie
     )
 
 
-def test_pound_for_pound_needs_its_lifts_close_together_and_a_recent_weigh_in(client):
+def test_pound_for_pound_needs_its_lifts_within_90_days_and_a_recent_body_weight(client):
     set_sex(client, "male")
-    weigh_in(client, "2026-01-01", 80)
-    # The bench is 91 days before the deadlift, so no 90 days hold all three.
+    # The deadlift's set records a body weight, so only the window can stop the total. The
+    # bench is 90 days before it, one day too many for the 90 days to hold all three lifts.
     workout(client, "2026-01-02", BENCH, [{"weight_kg": 100, "reps": 1}])
     workout(client, "2026-03-01", SQUAT, [{"weight_kg": 140, "reps": 1}])
-    workout(client, "2026-04-02", DEADLIFT, [{"weight_kg": 180, "reps": 1}])
+    deadlift = {"weight_kg": 180, "reps": 1, "bodyweight_kg": 80}
+    workout(client, "2026-04-02", DEADLIFT, [deadlift])
     assert stats(client)["total_ratio"] == 0
+    # A bench 89 days before it is inside the window.
+    workout(client, "2026-01-03", BENCH, [{"weight_kg": 100, "reps": 1}])
+    assert stats(client)["total_ratio"] == 420 / 80
 
-    # Within 90 days of both, but the only weigh-in is now months old.
-    workout(client, "2026-04-03", BENCH, [{"weight_kg": 100, "reps": 1}])
-    assert stats(client)["total_ratio"] == 0
-
-    # A weight recorded on the day's own set counts, as does a weigh-in from the last 30 days.
-    workout(client, "2026-04-04", BENCH, [{"weight_kg": 90, "reps": 1, "bodyweight_kg": 84}])
-    assert stats(client)["total_ratio"] == 420 / 84
-    weigh_in(client, "2026-03-10", 70)
-    workout(client, "2026-04-09", SQUAT, [{"weight_kg": 100, "reps": 1}])
-    assert stats(client)["total_ratio"] == 420 / 70
+    # With no body weight on the day's sets, a weigh-in 33 days old doesn't count...
+    weigh_in(client, "2026-03-01", 70)
+    workout(client, "2026-04-03", BENCH, [{"weight_kg": 105, "reps": 1}])
+    assert stats(client)["total_ratio"] == 420 / 80
+    # ...and one from the last 30 days does, beside the 90 days' best of each lift.
+    weigh_in(client, "2026-03-04", 70)
+    assert stats(client)["total_ratio"] == (105 + 140 + 180) / 70
 
 
 def test_balanced_build_counts_weeks_that_train_all_five_regions(client):
@@ -127,11 +128,20 @@ def test_balanced_build_counts_weeks_that_train_all_five_regions(client):
     session(client, monday + timedelta(weeks=1, days=2), [(PRESS, [{"weight_kg": 40, "reps": 5}])])
 
     assert stats(client)["balanced_weeks"] == 1
+    # A custom exercise's own muscle field counts by its plain name.
+    curl = client.post(
+        "/api/exercises",
+        json={"name": "Band Curl Sample", "category": "pull", "muscle_group": "Bicep"},
+    )
+    assert curl.status_code == 201, curl.text
+    curls = [("Band Curl Sample", [{"weight_kg": 20, "reps": 12}])]
+    session(client, monday + timedelta(weeks=1, days=4), curls)
+    assert stats(client)["balanced_weeks"] == 2
     build = borders(client)["balanced-build"]
     assert build["requirement"] == (
         "Train chest, back, legs, shoulders and arms in the same week, 16 times"
     )
-    assert build["progress"] == {"current": 1, "target": 16, "unit": "weeks"}
+    assert build["progress"] == {"current": 2, "target": 16, "unit": "weeks"}
     assert build["rarity"] == "rare"
 
 
@@ -197,6 +207,12 @@ def test_5k_pace_reads_the_fastest_5_km_or_longer_on_foot(client, other_client):
     # A longer run counts at its average pace; a run in a workout counts to the second.
     cardio(client, "2026-03-09", 45, distance_km=10)
     assert stats(client)["best_5k_seconds"] == 45 * 60 / 2
+    # A fraction of a second over the target rounds up: 10 km in 44:01 is 22:00.5 for 5 km.
+    workout(client, "2026-03-10", "Running", [{"distance_km": 10, "duration_seconds": 2641}])
+    assert stats(client)["best_5k_seconds"] == 1321
+    listed = borders(client)
+    assert not listed["pace-5k-3"]["unlocked"]
+    assert listed["pace-5k-3"]["progress"]["current"] == 1321
     workout(client, "2026-03-11", "Running", [{"distance_km": 5, "duration_seconds": 1319}])
     assert stats(client)["best_5k_seconds"] == 1319
     listed = borders(client)

@@ -26,6 +26,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
+from math import ceil, floor
 from typing import Literal
 
 from pydantic import BaseModel
@@ -92,31 +93,70 @@ LIFT_NAMES = {
 TOTAL_LIFTS = ("bench", "squat", "deadlift")
 
 # Balanced Build's five regions, by the muscles an exercise fully trains (its own muscle field
-# for a custom exercise without detailed credits). A muscle can belong to two regions.
+# for a custom exercise without detailed credits, so the plain names people type count too). A
+# muscle can belong to two regions.
 REGIONS = {
-    "chest": {"pectorals", "chest", "upper pectorals", "chest / triceps"},
+    "chest": {
+        "chest",
+        "pectorals",
+        "pectoral",
+        "pecs",
+        "pec",
+        "upper pectorals",
+        "chest / triceps",
+    },
     "back": {
+        "back",
         "lats",
+        "lat",
         "mid / upper back",
         "upper back",
+        "lower back",
         "upper traps",
         "traps",
+        "trap",
+        "rhomboids",
         "spinal erectors",
-        "lower back",
         "posterior chain",
     },
     "legs": {
+        "legs",
+        "leg",
         "quadriceps",
         "quads",
+        "quad",
         "hamstrings",
+        "hamstring",
         "glutes",
+        "glute",
         "calves",
+        "calf",
         "adductors",
         "abductors",
         "posterior chain",
     },
-    "shoulders": {"front delts", "side delts", "rear deltoids", "rear delts", "shoulders"},
-    "arms": {"biceps", "triceps", "forearms", "chest / triceps"},
+    "shoulders": {
+        "shoulders",
+        "shoulder",
+        "delts",
+        "delt",
+        "deltoids",
+        "front delts",
+        "side delts",
+        "rear deltoids",
+        "rear delts",
+    },
+    "arms": {
+        "arms",
+        "arm",
+        "biceps",
+        "bicep",
+        "triceps",
+        "tricep",
+        "forearms",
+        "forearm",
+        "chest / triceps",
+    },
 }
 
 
@@ -1030,7 +1070,8 @@ def five_k_times(
         and (session.distance_km or 0) >= PACE_KM
         and session.duration_minutes > 0
     ]
-    times = [(day, seconds * PACE_KM / km) for day, seconds, km in efforts]
+    # Whole seconds, rounded up: a time shown as the target has reached it.
+    times = [(day, ceil(seconds * PACE_KM / km - 1e-9)) for day, seconds, km in efforts]
     return [(day, seconds) for day, seconds in times if seconds >= FASTEST_5K_SECONDS]
 
 
@@ -1270,8 +1311,19 @@ def _shown(border: Border, value: float, unit: str) -> float:
 
 
 def _whole_pounds(weight: float, unit: str) -> float:
-    """A target weight as shown: rounded to whole pounds, or as it is in kilograms."""
-    return round(weight) if unit == "lb" else weight
+    """A target weight as shown: whole pounds rounded up, so lifting what it shows reaches it,
+    or as it is in kilograms."""
+    return ceil(round(weight, 1)) if unit == "lb" else weight
+
+
+def _progress_shown(border: Border, value: float, unit: str) -> float:
+    """Progress as the account reads it, never rounded up to a target it has not reached."""
+    if border.measure.weight and unit == "lb":
+        value *= KG_TO_LB
+    if border.measure.time:
+        return ceil(value - 1e-9)
+    scale = 10**border.measure.places
+    return floor(value * scale + 1e-9) / scale
 
 
 def _clock(seconds: float) -> str:
@@ -1385,7 +1437,7 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
         if read.streak is not None and not read.unlocked:
             progress_value = read.streak.current if read.streak.active else 0
         read.progress = (TimedProgress if measure.time else BorderProgress)(
-            current=_shown(border, progress_value, unit),
+            current=_progress_shown(border, progress_value, unit),
             target=_whole_pounds(shown_target, unit) if measure.weight else shown_target,
             unit=unit if measure.weight else measure.unit,
         )
