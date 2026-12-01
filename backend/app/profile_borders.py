@@ -105,7 +105,9 @@ METRICS = {
     "monday_streak": Metric("Consistency", "Train on {target} Mondays in a row", "Mondays"),
     **{
         metric: Metric(
-            "Consistency", f"Train {days} or more days a week for {{target}} weeks running", "weeks"
+            "Consistency",
+            f"Work out {days} or more days a week for {{target}} weeks running",
+            "weeks",
         )
         for metric, days in WEEK_STREAK_DAYS.items()
     },
