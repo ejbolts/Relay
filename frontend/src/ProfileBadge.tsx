@@ -61,6 +61,42 @@ const TOGETHER = {
 /** Two halves, one for each of you. */
 const TWO_HALVES = <path d="M23 0h17v40H17z" fill="#7c3aed" opacity={0.7} />;
 
+/** Two of you meeting in a fist bump: the same friend, workout after workout. */
+const BUDDIES = {
+  colours: ['#38bdf8', '#0c4a6e'],
+  glyph: {
+    d: 'M6 6.4a.8.8 0 1 0 0 1.6.8.8 0 1 0 0-1.6M18 6.4a.8.8 0 1 0 0 1.6.8.8 0 1 0 0-1.6M6 11v5.5l-2.2 4.5M6 16.5l2.2 4.5M18 11v5.5l-2.2 4.5M18 16.5l2.2 4.5M3.2 15.5 6 12.5h4.8M20.8 15.5 18 12.5h-4.8',
+  },
+  // The gym floor under you both, and the bump's spark.
+  scene: (
+    <>
+      <rect x={0} y={26.9} width={40} height={13.1} fill="#000000" opacity={0.28} />
+      <path
+        d="M20 17.4v-2.8M18.9 17.7l-.7-2.1M21.1 17.7l.7-2.1"
+        stroke="#fef08a"
+        strokeWidth={0.9}
+        strokeLinecap="round"
+      />
+    </>
+  ),
+} satisfies Pick<Look, 'colours' | 'glyph' | 'scene'>;
+
+/** Twelve months round the face, the last one lit. */
+const YEAR_RING = Array.from({ length: 12 }, (_, index) => {
+  const angle = (index * 30 * Math.PI) / 180;
+  const last = index === 0;
+  return (
+    <circle
+      key={index}
+      cx={Math.round((20 + 11.4 * Math.sin(angle)) * 100) / 100}
+      cy={Math.round((20 - 11.4 * Math.cos(angle)) * 100) / 100}
+      r={last ? 1.7 : 1.05}
+      fill={last ? '#fef3c7' : INK}
+      opacity={last ? 1 : 0.45}
+    />
+  );
+});
+
 const LOOKS: Record<string, Look> = {
   'first-pr': {
     colours: ['#c084fc', '#6d28d9'],
@@ -74,6 +110,38 @@ const LOOKS: Record<string, Look> = {
         strokeWidth={2.6}
         opacity={0.16}
       />
+    ),
+  },
+  'first-pull-up': {
+    colours: ['#f87171', '#991b1b'],
+    // Hanging from the bar, arms up to it.
+    glyph: {
+      d: 'M2 4h20M5 4l4 8M19 4l-4 8M12 7.3a.7.7 0 1 0 0 1.4.7.7 0 1 0 0-1.4M9 12h6M12 12v5l-2 4.5M12 17l2 4.5',
+    },
+    level: 1,
+    // The rig the bar spans.
+    scene: (
+      <path d="M8.2 40V13.9h23.6V40" fill="none" stroke="#000000" strokeWidth={2.4} opacity={0.3} />
+    ),
+  },
+  'bodyweight-bar': {
+    colours: ['#818cf8', '#312e81'],
+    // A loaded bar.
+    glyph: { d: 'M1.5 12h21M5 7v10M19 7v10M7.6 8.8v6.4M16.4 8.8v6.4' },
+    level: 2,
+    // The scales it matches.
+    scene: (
+      <>
+        <rect x={12.6} y={25.4} width={14.8} height={6} rx={1.6} fill="#000000" opacity={0.32} />
+        <path
+          d="M17.2 30a2.8 2.8 0 0 1 5.6 0M20 30l1.5-1.9"
+          fill="none"
+          stroke={INK}
+          strokeWidth={0.8}
+          strokeLinecap="round"
+          opacity={0.85}
+        />
+      </>
     ),
   },
   'first-5k': {
@@ -103,6 +171,17 @@ const LOOKS: Record<string, Look> = {
   'trained-together': { ...TOGETHER, level: 1 },
   'trained-together-10': { ...TOGETHER, level: 2, scene: TWO_HALVES },
   'trained-together-100': { ...TOGETHER, level: 3, scene: TWO_HALVES },
+  // With the same friend: bronze at ten workouts, silver at fifty, gold at a hundred.
+  'gym-buddies-10': { ...BUDDIES, level: 1 },
+  'gym-buddies-50': { ...BUDDIES, level: 2 },
+  'gym-buddies-100': { ...BUDDIES, level: 3 },
+  'one-year-strong': {
+    colours: ['#facc15', '#a16207'],
+    // A calendar page on day one.
+    glyph: { d: 'M4 6h16v14H4zM4 10h16M8.5 4v4M15.5 4v4M11 13.7l1.6-1.2v5.3' },
+    level: 2,
+    scene: YEAR_RING,
+  },
   'there-and-back': {
     colours: ['#60a5fa', '#1d4ed8'],
     glyph: { d: 'M5 9h13l-3-3M19 15H6l3 3' },

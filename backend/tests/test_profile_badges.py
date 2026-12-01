@@ -7,14 +7,16 @@ from pathlib import Path
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from conftest import make_user
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text
-from test_profile_borders import cardio, workout
+from sqlalchemy import create_engine, inspect, text, update
+from test_profile_borders import cardio, weigh_in, workout
 from test_sharing import befriend, profile, share
 
 from app import profile_borders
 from app.database import SessionLocal
 from app.models import (
+    BodyMeasurement,
     CardioSession,
     ProfileBadgeUnlock,
     ProfileChallengeRun,
@@ -24,7 +26,15 @@ from app.models import (
     User,
     WorkoutCategory,
 )
-from app.profile_badges import BADGES, badges_for, start_challenge, stop_challenge
+from app.profile_badges import (
+    BADGES,
+    badges_for,
+    bodyweight_bench_days,
+    history_days,
+    start_challenge,
+    stop_challenge,
+    trained_together,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -186,6 +196,210 @@ def test_trained_together_milestones_count_workouts_and_show_progress(client, ot
     assert badges["trained-together-10"]["earned_on"] == "2026-05-10"
     assert badges["trained-together-10"]["progress"] is None
     assert badges["trained-together-100"]["progress"]["current"] == 11
+
+
+def test_first_pull_up_needs_an_unassisted_rep(client):
+    assisted = {"name": "Assisted Pull-up", "category": "pull", "muscle_group": "Lats"}
+    assert client.post("/api/exercises", json=assisted).status_code == 201
+    workout(client, "2026-02-01", "Assisted Pull-up", [{"weight_kg": 30, "reps": 8}])
+    # Reps done only with help, and a warm-up, are not a pull-up; neither is a dip.
+    workout(
+        client,
+        "2026-02-02",
+        "Pull-up",
+        [{"reps": 0, "assisted_reps": 5}, {"reps": 3, "set_type": "warmup"}],
+    )
+    workout(client, "2026-02-03", "Dips", [{"reps": 10}])
+    badge = listing(client)["first-pull-up"]
+    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("First Pull-up", "first", None)
+    assert badge["requirement"] == "Do a pull-up or chin-up, with no assistance"
+
+    workout(client, "2026-02-05", "Chin-up", [{"reps": 2}])
+    workout(client, "2026-02-09", "Pull-up", [{"reps": 5}])
+    assert listing(client)["first-pull-up"]["earned_on"] == "2026-02-05"
+
+
+def test_bodyweight_bar_needs_a_bench_at_body_weight_known_that_day(client, other_client):
+    weigh_in(client, "2026-01-01", 80)
+    workout(client, "2026-01-20", sets=[{"weight_kg": 75, "reps": 5}])
+    # Thirty-five days after the last weigh-in, body weight is not known.
+    workout(client, "2026-02-05", sets=[{"weight_kg": 85, "reps": 3}])
+    # A sample weigh-in is no reference.
+    weigh_in(client, "2026-02-08", 60)
+    with SessionLocal() as db:
+        db.execute(
+            update(BodyMeasurement)
+            .where(BodyMeasurement.measurement_date == date(2026, 2, 8))
+            .values(is_sample=True)
+        )
+        db.commit()
+    workout(client, "2026-02-10", sets=[{"weight_kg": 70, "reps": 3}])
+    weigh_in(client, "2026-02-14", 85)
+    # The body weight recorded with a set comes before the weigh-in.
+    workout(client, "2026-02-15", sets=[{"weight_kg": 90, "reps": 2, "bodyweight_kg": 95}])
+    # Other benches and warm-ups don't count.
+    workout(client, "2026-02-16", "Dumbbell Bench Press", [{"weight_kg": 100, "reps": 5}])
+    workout(client, "2026-02-17", sets=[{"weight_kg": 100, "reps": 5, "set_type": "warmup"}])
+    badge = listing(client)["bodyweight-bar"]
+    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("Bodyweight Bar", "first", None)
+    assert badge["requirement"] == "Bench press your own body weight"
+
+    # Thirty days after the 85 kg weigh-in, it still stands.
+    workout(client, "2026-03-16", sets=[{"weight_kg": 85, "reps": 1}])
+    workout(client, "2026-03-20", sets=[{"weight_kg": 100, "reps": 1}])
+    assert listing(client)["bodyweight-bar"]["earned_on"] == "2026-03-16"
+
+    # A set's own body weight is enough without any weigh-in.
+    workout(
+        other_client, "2026-04-02", sets=[{"weight_kg": 72.5, "reps": 1, "bodyweight_kg": 72.5}]
+    )
+    assert listing(other_client)["bodyweight-bar"]["earned_on"] == "2026-04-02"
+
+
+def logged_workouts(test_client: TestClient, days: list[date]) -> None:
+    """Workouts saved on their own day."""
+    with SessionLocal() as db:
+        db.add_all(
+            TrainingWorkout(
+                user_id=test_client.user["id"],
+                name="Logged",
+                workout_date=day,
+                category=WorkoutCategory.PUSH,
+                created_at=datetime.combine(day, datetime.min.time()) + timedelta(hours=19),
+            )
+            for day in days
+        )
+        db.commit()
+
+
+def test_one_year_strong_needs_a_year_and_fifty_workouts(client, other_client):
+    first = date(2025, 1, 6)
+    # Forty-nine workouts, then the fiftieth a day short of a year after the first.
+    logged_workouts(client, [first + timedelta(days=3 * n) for n in range(49)])
+    logged_workouts(client, [first + timedelta(days=364)])
+    badge = listing(client)["one-year-strong"]
+    assert (badge["name"], badge["kind"], badge["earned_on"]) == (
+        "One Year Strong",
+        "milestone",
+        None,
+    )
+    assert badge["requirement"] == (
+        "Log a workout a year or more after your first, with 50 workouts logged"
+    )
+    logged_workouts(client, [first + timedelta(days=365), first + timedelta(days=400)])
+    assert listing(client)["one-year-strong"]["earned_on"] == str(first + timedelta(days=365))
+
+    # Well over a year, but 49 workouts, two of them on one day; the next makes 50.
+    later = [first + timedelta(days=500 + n) for n in range(47)]
+    logged_workouts(other_client, [first, later[0], *later])
+    assert listing(other_client)["one-year-strong"]["earned_on"] is None
+    logged_workouts(other_client, [first + timedelta(days=560)])
+    assert listing(other_client)["one-year-strong"]["earned_on"] == str(first + timedelta(days=560))
+
+
+def train_with(client, friends: list[str], days: list[date]) -> None:
+    """One shared session a day with the friends, each with a workout the account saved.
+
+    Everyone leaves and rejoins once, which must not count the workout twice.
+    """
+    with SessionLocal() as db:
+        for day in days:
+            session = TrainTogetherSession(
+                created_by=client.user["id"], expires_at=datetime(2030, 1, 1)
+            )
+            saved = TrainingWorkout(
+                user_id=client.user["id"],
+                name="Linked",
+                workout_date=day,
+                category=WorkoutCategory.PUSH,
+            )
+            db.add_all([session, saved])
+            db.flush()
+            db.add_all(
+                TrainTogetherMember(
+                    user_id=user_id,
+                    session_id=session.id,
+                    workout_id=saved.id if user_id == client.user["id"] else None,
+                    left_at=datetime(2030, 1, 1),
+                )
+                for user_id in [client.user["id"], *friends] * 2
+            )
+        db.commit()
+
+
+def test_gym_buddies_count_workouts_with_the_same_friend(client, other_client):
+    friend, third = other_client.user["id"], make_user("third")
+    first = date(2026, 7, 1)
+    days = [first + timedelta(days=offset) for offset in range(20)]
+    # Six workouts with each of two friends: twelve together, but six with either.
+    train_with(client, [friend], days[:6])
+    train_with(client, [third], days[6:12])
+    badges = listing(client)
+    assert badges["trained-together-10"]["earned_on"] == str(days[9])
+    ten = badges["gym-buddies-10"]
+    assert (ten["name"], ten["kind"], ten["earned_on"]) == ("Gym Buddies ×10", "milestone", None)
+    assert ten["requirement"] == "Save 10 workouts you trained together with the same friend"
+    # The best friend's count, without saying who it is.
+    assert ten["progress"] == {
+        "label": "Same friend",
+        "current": 6,
+        "target": 10,
+        "unit": "workouts",
+    }
+
+    # A workout with both friends counts once for each of them: nine and nine.
+    train_with(client, [friend, third], days[12:15])
+    assert listing(client)["gym-buddies-10"]["progress"]["current"] == 9
+    train_with(client, [third], days[15:17])
+    badges = listing(client)
+    # Earned with the workout that took one friend's count to ten.
+    assert badges["gym-buddies-10"]["earned_on"] == str(days[15])
+    assert badges["gym-buddies-10"]["progress"] is None
+    assert badges["gym-buddies-50"]["progress"] == {
+        "label": "Same friend",
+        "current": 11,
+        "target": 50,
+        "unit": "workouts",
+    }
+    assert badges["gym-buddies-100"]["earned_on"] is None
+    assert badges["trained-together-100"]["progress"]["current"] == 17
+    # The friend saved none of these workouts.
+    assert listing(other_client)["gym-buddies-10"]["progress"]["current"] == 0
+
+
+def test_sample_workouts_earn_none_of_the_new_badges(client, other_client):
+    weigh_in(client, "2026-01-01", 80)
+    workout(client, "2026-01-05", "Pull-up", [{"reps": 5}])
+    workout(client, "2026-01-06", sets=[{"weight_kg": 100, "reps": 1}])
+    logged_workouts(client, [date(2025, 1, 6) + timedelta(days=8 * n) for n in range(60)])
+    train_with(
+        client, [other_client.user["id"]], [date(2026, 8, 1) + timedelta(days=n) for n in range(10)]
+    )
+    new = {"first-pull-up", "bodyweight-bar", "one-year-strong", "gym-buddies-10"}
+
+    def found() -> set[str]:
+        with SessionLocal() as db:
+            user = db.get(User, client.user["id"])
+            history = profile_borders.load_border_history(db, user, date.today())
+            days = history_days(
+                history,
+                trained_together(db, user.id),
+                bodyweight_bench_days(db, user.id, history),
+            )
+        return set(days)
+
+    assert new <= found()
+    with SessionLocal() as db:
+        db.execute(
+            update(TrainingWorkout)
+            .where(TrainingWorkout.user_id == client.user["id"])
+            .values(is_sample=True)
+        )
+        db.commit()
+    assert not new & found()
+    badges = listing(client)
+    assert not any(badges[key]["earned_on"] for key in new)
+    assert badges["gym-buddies-10"]["progress"]["current"] == 0
 
 
 def test_the_long_way_up_counts_only_on_foot_cardio_inside_the_run(client):

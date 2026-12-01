@@ -13,26 +13,35 @@ only cardio dated inside its run and logged by the day after the run's last day.
 
 from __future__ import annotations
 
+from bisect import bisect_right
+from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from functools import cache
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import exists, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from .cardio_estimates import is_on_foot
 from .errors import api_error
 from .models import (
+    BodyMeasurement,
     CardioSession,
+    Exercise,
+    ExerciseKind,
     ProfileBadgeUnlock,
     ProfileChallengeRun,
+    SetType,
     TrainingWorkout,
     TrainTogetherMember,
     User,
+    WorkoutMovement,
+    WorkoutSet,
 )
-from .profile_borders import BorderHistory, load_border_history
+from .profile_borders import BorderHistory, lift_of, load_border_history
 
 BadgeKind = Literal["first", "milestone", "challenge"]
 
@@ -55,6 +64,13 @@ FIRST_DISTANCES = {"first-5k": 5.0, "first-10k": 10.0, "first-half": 21.1}
 
 # Workouts trained together that each Trained Together badge takes.
 TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-10": 10, "trained-together-100": 100}
+# Workouts trained together with the same friend that each Gym Buddies badge takes.
+BUDDY_WORKOUTS = {"gym-buddies-10": 10, "gym-buddies-50": 50, "gym-buddies-100": 100}
+
+# One Year Strong: a workout this many days after the first, with this many logged by then.
+YEAR_DAYS, YEAR_WORKOUTS = 365, 50
+# A weigh-in stands for the account's body weight for this many days after it.
+WEIGH_IN_DAYS = 30
 
 # There and Back's first session must be at least this long, in km.
 THERE_AND_BACK_KM = 3.0
@@ -63,6 +79,8 @@ LONG_WAY_UP_M, LONG_WAY_UP_KM = 300, 10.0
 
 BADGES: tuple[Badge, ...] = (
     Badge("first-pr", "First PR", "first", "Set your first personal record"),
+    Badge("first-pull-up", "First Pull-up", "first", "Do a pull-up or chin-up, with no assistance"),
+    Badge("bodyweight-bar", "Bodyweight Bar", "first", "Bench press your own body weight"),
     Badge("first-5k", "First 5 km", "first", "Run or walk 5 km in one session"),
     Badge("first-10k", "First 10 km", "first", "Run or walk 10 km in one session"),
     Badge("first-half", "First Half Marathon", "first", "Run or walk 21.1 km in one session"),
@@ -81,6 +99,21 @@ BADGES: tuple[Badge, ...] = (
         )
         for key, count in TOGETHER_WORKOUTS.items()
         if count > 1
+    ),
+    *(
+        Badge(
+            key,
+            f"Gym Buddies ×{count}",
+            "milestone",
+            f"Save {count} workouts you trained together with the same friend",
+        )
+        for key, count in BUDDY_WORKOUTS.items()
+    ),
+    Badge(
+        "one-year-strong",
+        "One Year Strong",
+        "milestone",
+        "Log a workout a year or more after your first, with 50 workouts logged",
     ),
     Badge(
         "there-and-back",
@@ -154,29 +187,128 @@ def _first_day(days: Iterable[date]) -> date | None:
     return min(days, default=None)
 
 
-def trained_together_days(db: Session, user_id: str) -> list[date]:
-    """The days of the account's saved workouts from sessions another member joined, in order.
+@dataclass
+class Together:
+    """The account's saved workouts from Train Together sessions another member joined."""
 
-    A workout counts once, however many times the account left and rejoined its session.
+    # Each workout's day, in order.
+    days: list[date] = field(default_factory=list)
+    # The same, for each friend who was a member of the workout's session.
+    with_friend: dict[str, list[date]] = field(default_factory=dict)
+
+    def most_with_one_friend(self) -> int:
+        return max(map(len, self.with_friend.values()), default=0)
+
+
+def trained_together(db: Session, user_id: str) -> Together:
+    """The account's saved workouts trained together, overall and with each friend.
+
+    A workout counts once overall and once for each friend, however many times either of them
+    left and rejoined its session.
     """
     partner = aliased(TrainTogetherMember)
     rows = db.execute(
-        select(TrainingWorkout.id, TrainingWorkout.workout_date)
+        select(TrainingWorkout.id, TrainingWorkout.workout_date, partner.user_id)
         .join(TrainTogetherMember, TrainTogetherMember.workout_id == TrainingWorkout.id)
+        .join(partner, partner.session_id == TrainTogetherMember.session_id)
         .where(
             TrainTogetherMember.user_id == user_id,
             TrainingWorkout.is_sample.is_(False),
-            exists().where(
-                partner.session_id == TrainTogetherMember.session_id,
-                partner.user_id != user_id,
-            ),
+            partner.user_id != user_id,
         )
         .distinct()
+    ).all()
+    workouts = {workout_id: day for workout_id, day, _ in rows}
+    with_friend: dict[str, list[date]] = defaultdict(list)
+    for _, day, friend in rows:
+        with_friend[friend].append(day)
+    return Together(
+        sorted(workouts.values()), {friend: sorted(days) for friend, days in with_friend.items()}
     )
-    return sorted(day for _, day in rows)
 
 
-def history_days(history: BorderHistory, together: list[date]) -> dict[str, date]:
+def bodyweight_bench_days(db: Session, user_id: str, history: BorderHistory) -> list[date]:
+    """Days of counted bench press sets at or above the account's body weight that day.
+
+    A set's body weight is the one recorded with it, else the latest weigh-in up to
+    WEIGH_IN_DAYS before it. Imported weigh-ins count as a reference; sample ones do not. A set
+    with neither counts for nothing.
+    """
+    # The history's workouts are the counted ones; a workout is known by its day and save time.
+    counted = {(day, saved) for day, _, _, saved in history.workouts}
+    sets = db.execute(
+        select(
+            TrainingWorkout.workout_date,
+            TrainingWorkout.created_at,
+            Exercise.name,
+            WorkoutSet.weight_kg,
+            WorkoutSet.bodyweight_kg,
+        )
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(
+            TrainingWorkout.user_id == user_id,
+            TrainingWorkout.is_sample.is_(False),
+            Exercise.kind == ExerciseKind.STRENGTH,
+            WorkoutSet.completed.is_(True),
+            WorkoutSet.warmup.is_(False),
+            WorkoutSet.set_type != SetType.WARMUP,
+            WorkoutSet.failed.is_(False),
+            WorkoutSet.reps >= 1,
+            WorkoutSet.weight_kg > 0,
+        )
+    ).all()
+    lift = cache(lift_of)
+    bench = [
+        (day, weight, recorded)
+        for day, saved, name, weight, recorded in sets
+        if (day, saved) in counted and lift(name) == "bench"
+    ]
+    if not bench:
+        return []
+    weigh_ins = db.execute(
+        select(BodyMeasurement.measurement_date, BodyMeasurement.weight_kg)
+        .where(
+            BodyMeasurement.user_id == user_id,
+            BodyMeasurement.is_sample.is_(False),
+            BodyMeasurement.weight_kg > 0,
+        )
+        .order_by(BodyMeasurement.measurement_date)
+    ).all()
+    weigh_in_days = [day for day, _ in weigh_ins]
+
+    def body_weight(day: date, recorded: float | None) -> float | None:
+        if recorded is not None and recorded > 0:
+            return recorded
+        index = bisect_right(weigh_in_days, day)
+        if index and (day - weigh_in_days[index - 1]).days <= WEIGH_IN_DAYS:
+            return weigh_ins[index - 1][1]
+        return None
+
+    return sorted(
+        day
+        for day, weight, recorded in bench
+        if (body := body_weight(day, recorded)) is not None and weight >= body
+    )
+
+
+def one_year_strong_day(workout_days: Iterable[date]) -> date | None:
+    """The first workout day a year or more after the first, with YEAR_WORKOUTS logged by then."""
+    days = sorted(workout_days)
+    return next(
+        (
+            day
+            for count, day in enumerate(days, 1)
+            if count >= YEAR_WORKOUTS and day >= days[0] + timedelta(days=YEAR_DAYS)
+        ),
+        None,
+    )
+
+
+def history_days(
+    history: BorderHistory, together: Together, bodyweight_bench: Iterable[date] = ()
+) -> dict[str, date]:
     """The day each first or milestone badge was earned, for the ones the history has earned."""
     on_foot = [
         (session.session_date, session.distance_km or 0)
@@ -185,15 +317,28 @@ def history_days(history: BorderHistory, together: list[date]) -> dict[str, date
     ]
     found = {
         "first-pr": _first_day(day for day, _ in history.records),
+        # Assisted sets carry no movement.
+        "first-pull-up": _first_day(
+            day for day, _, _, _, movement in history.sets if movement == "pull-ups"
+        ),
+        "bodyweight-bar": _first_day(bodyweight_bench),
         **{
             key: _first_day(day for day, km in on_foot if km >= distance)
             for key, distance in FIRST_DISTANCES.items()
         },
         # The day of the workout that brought the count up to the badge's number.
         **{
-            key: together[count - 1] if len(together) >= count else None
+            key: together.days[count - 1] if len(together.days) >= count else None
             for key, count in TOGETHER_WORKOUTS.items()
         },
+        # The same with one friend: whichever friend's count got there first.
+        **{
+            key: _first_day(
+                days[count - 1] for days in together.with_friend.values() if len(days) >= count
+            )
+            for key, count in BUDDY_WORKOUTS.items()
+        },
+        "one-year-strong": one_year_strong_day(day for day, *_ in history.workouts),
     }
     return {key: day for key, day in found.items() if day is not None}
 
@@ -318,6 +463,8 @@ class BadgeState:
     progress: dict[str, ChallengeProgress]
     # Workouts trained together so far.
     together: int = 0
+    # Workouts trained together with the friend the account has trained with most.
+    with_one_friend: int = 0
 
 
 def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeState:
@@ -325,8 +472,8 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
     today = today or date.today()
     history = load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
-    together = trained_together_days(db, user.id)
-    found = history_days(history, together)
+    together = trained_together(db, user.id)
+    found = history_days(history, together, bodyweight_bench_days(db, user.id, history))
     runs = latest_runs(db, user.id)
     progress = {
         key: challenge_progress(history, run)
@@ -342,7 +489,7 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
         )
         db.commit()
         earned = {**earned, **new}
-    return BadgeState(earned, runs, progress, len(together))
+    return BadgeState(earned, runs, progress, len(together.days), together.most_with_one_friend())
 
 
 def pinned_keys(user: User, earned: dict[str, date]) -> list[str]:
@@ -364,7 +511,13 @@ def _run_read(run: ProfileChallengeRun, result: ChallengeProgress, today: date) 
 
 
 def _count_progress(badge: Badge, state: BadgeState) -> BadgeGoal | None:
-    """Workouts together towards a Trained Together badge that takes more than one."""
+    """Workouts together towards a Trained Together badge that takes more than one, or towards
+    a Gym Buddies badge with the friend trained with most, without saying who that is."""
+    if badge.key in BUDDY_WORKOUTS:
+        target = BUDDY_WORKOUTS[badge.key]
+        return BadgeGoal(
+            label="Same friend", current=state.with_one_friend, target=target, unit="workouts"
+        )
     target = TOGETHER_WORKOUTS.get(badge.key, 1)
     if target <= 1:
         return None
