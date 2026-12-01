@@ -30,7 +30,6 @@ async function render(active = true) {
           onRename={noop}
           onAddNote={noop}
           onTogglePause={noop}
-          onStartRest={noop}
           onDiscard={noop}
           onFinish={noop}
         />

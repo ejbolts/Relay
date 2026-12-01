@@ -12,7 +12,6 @@ const actions = {
   onAdjustTime: vi.fn(),
   onAddNote: vi.fn(),
   onTogglePause: vi.fn(),
-  onStartRest: vi.fn(),
   onDiscard: vi.fn(),
   onFinish: vi.fn(),
 };
@@ -31,7 +30,7 @@ afterEach(async () => {
   container.remove();
   vi.unstubAllGlobals();
 });
-async function render(paused = false, onTrainTogether?: () => void) {
+async function render(paused = false) {
   await act(async () =>
     root.render(
       <LiveWorkoutHeader
@@ -40,7 +39,6 @@ async function render(paused = false, onTrainTogether?: () => void) {
         loggedSets={2}
         paused={paused}
         menuButtonRef={menuButtonRef}
-        onTrainTogether={onTrainTogether}
         {...actions}
       />,
     ),
@@ -57,55 +55,6 @@ async function key(element: HTMLElement, key: string) {
     element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })),
   );
 }
-
-it('opens Train together from the clock without starting a rest, and can reopen it', async () => {
-  const onTrainTogether = vi.fn();
-  await render(false, onTrainTogether);
-  const clock = container.querySelector<HTMLSelectElement>(
-    'select[aria-label="Rest timer and Train together"]',
-  )!;
-  const invite = [...clock.options].find((option) => option.textContent === 'Train together')!;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    await act(async () => {
-      clock.value = invite.value;
-      clock.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(clock.value).toBe('');
-  }
-  expect(onTrainTogether).toHaveBeenCalledTimes(2);
-  expect(actions.onStartRest).not.toHaveBeenCalled();
-
-  await act(async () => {
-    clock.value = '90';
-    clock.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(actions.onStartRest).toHaveBeenCalledWith(90);
-  expect(onTrainTogether).toHaveBeenCalledTimes(2);
-});
-
-it('shows the linked group count and opens Train together with rest timers off', async () => {
-  const onTrainTogether = vi.fn();
-  await act(async () =>
-    root.render(
-      <LiveWorkoutHeader
-        name="Lower body workout"
-        durationLabel="Live 12:48"
-        loggedSets={2}
-        paused={false}
-        menuButtonRef={menuButtonRef}
-        {...actions}
-        onStartRest={undefined}
-        onTrainTogether={onTrainTogether}
-        trainMemberCount={2}
-      />,
-    ),
-  );
-  const invite = button('Train together, 2 people');
-  expect(invite.querySelector('.live-workout-train-count')?.textContent).toBe('2');
-  expect(invite.querySelector('select')).toBeNull();
-  await click('Train together, 2 people');
-  expect(onTrainTogether).toHaveBeenCalledOnce();
-});
 it('shows a compact title, live time and set count with secondary actions in the menu', async () => {
   expect(header().textContent).toContain('Lower body workout');
   expect(header().textContent).toContain('Live 12:48');
@@ -310,62 +259,12 @@ it('finishes from a labelled button and minimises from the handle', async () => 
   expect(actions.onMinimise).toHaveBeenCalledOnce();
 });
 
-it('starts a rest from the same system menu of rest times as the rest pill between sets', async () => {
+it('keeps only the options menu and Finish beside the title', () => {
   expect(button('Add exercise')).toBeNull();
-  const select = container.querySelector<HTMLSelectElement>(
-    '.live-workout-rest select[aria-label="Rest timer"]',
-  )!;
-  expect(select.value).toBe('');
-  expect([...select.options].map((option) => option.textContent)).toEqual([
-    'Rest',
-    '0:30',
-    '1:00',
-    '1:30',
-    '2:00',
-    '2:30',
-    '3:00',
-    '3:30',
-    '4:00',
-    'Custom...',
-  ]);
-  await act(async () => {
-    select.value = '90';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect(actions.onStartRest).toHaveBeenCalledWith(90);
-  // It goes back to its icon, ready for the next rest.
-  expect(select.value).toBe('');
-  expect(container.querySelector('.live-workout-rest.is-running')).toBeNull();
-  await act(async () =>
-    root.render(
-      <LiveWorkoutHeader
-        name="Lower body workout"
-        durationLabel="Live 12:48"
-        loggedSets={2}
-        paused={false}
-        menuButtonRef={menuButtonRef}
-        restRunning
-        {...actions}
-      />,
-    ),
-  );
-  expect(container.querySelector('.live-workout-rest.is-running')).not.toBeNull();
-});
-
-it('leaves out the timer button when rest timers are turned off', async () => {
-  await act(async () =>
-    root.render(
-      <LiveWorkoutHeader
-        name="Lower body workout"
-        durationLabel="Live 12:48"
-        loggedSets={2}
-        paused={false}
-        menuButtonRef={menuButtonRef}
-        {...actions}
-        onStartRest={undefined}
-      />,
-    ),
-  );
   expect(container.querySelector('.live-workout-rest')).toBeNull();
-  expect(button('Workout options')).not.toBeNull();
+  expect(
+    [...container.querySelectorAll('.live-workout-toolbar > button')].map((item) =>
+      item.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Workout options', 'Finish workout']);
 });

@@ -8,11 +8,9 @@ import {
   type RefObject,
 } from 'react';
 import { Icon, type IconName } from './Icon';
-import { RestTimeSelect } from './RestTimeSelect';
 import { WorkoutHeaderMeta } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
-import { TRAIN_TOGETHER_LABEL, trainTogetherControlLabel } from './trainTogether';
 import './liveWorkout.css';
 
 /** A workout type offered in the menu, with the colour its days are drawn in. */
@@ -40,13 +38,11 @@ export function LiveWorkoutHeader({
   typesLoading = false,
   onChooseType,
   onTogglePause,
-  onStartRest,
-  restRunning = false,
   onDiscard,
   discardLabel = 'Discard workout',
   onFinish,
   saving = false,
-  trainMemberCount = 0,
+  trainTogetherActive = false,
   onTrainTogether,
   onLeaveTrainTogether,
   deck,
@@ -68,17 +64,14 @@ export function LiveWorkoutHeader({
   /** Switches the workout to another type; left out to keep the type off the menu. */
   onChooseType?: (id: string) => void;
   onTogglePause: () => void;
-  /** Starts a rest of the chosen length; left out when rest timers are turned off. */
-  onStartRest?: (seconds: number) => void;
-  restRunning?: boolean;
   /** Throwing the workout away sits last in the menu, away from the everyday actions. */
   onDiscard: () => void;
   discardLabel?: string;
   onFinish: () => void;
   saving?: boolean;
-  /** The people in the linked workout, including the current user. */
-  trainMemberCount?: number;
-  /** Opens the Train together sheet. */
+  /** Removes the bottom border while the Train together link hairline and Live Deck sit below. */
+  trainTogetherActive?: boolean;
+  /** Opens the Train together sheet from the options menu before a session starts. */
   onTrainTogether?: () => void;
   /** Leaves the active Train together session from the options menu, without confirmation. */
   onLeaveTrainTogether?: () => void;
@@ -147,20 +140,6 @@ export function LiveWorkoutHeader({
   }, [open]);
 
   const selectedType = workoutTypes.find((type) => type.id === selectedTypeId);
-  const trainingTogether = trainMemberCount > 1;
-  const clockLabel = onTrainTogether
-    ? trainTogetherControlLabel(Boolean(onStartRest), trainMemberCount)
-    : 'Rest timer';
-  const clockFace = (
-    <>
-      <Icon name={onTrainTogether ? 'people' : 'timer'} />
-      {trainingTogether && (
-        <span className="live-workout-train-count" aria-hidden="true">
-          {trainMemberCount}
-        </span>
-      )}
-    </>
-  );
   const actions: Array<{
     label: string;
     icon: IconName;
@@ -203,7 +182,7 @@ export function LiveWorkoutHeader({
           },
         ]
       : onTrainTogether
-        ? [{ label: TRAIN_TOGETHER_LABEL, icon: 'people' as const, run: onTrainTogether }]
+        ? [{ label: 'Train together', icon: 'people' as const, run: onTrainTogether }]
         : []),
     { label: discardLabel, icon: 'trash', run: onDiscard, danger: true },
   ];
@@ -211,7 +190,7 @@ export function LiveWorkoutHeader({
   return (
     <header
       ref={root}
-      className={`overlay-screen-header live-workout-header${trainingTogether ? ' has-train-deck' : ''}`}
+      className={`overlay-screen-header live-workout-header${trainTogetherActive ? ' has-train-deck' : ''}`}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
           event.preventDefault();
@@ -252,38 +231,6 @@ export function LiveWorkoutHeader({
             </span>
           </div>
         </div>
-        {onStartRest ? (
-          // Keep the system menu for rest times and the invitation.
-          <label
-            className={`live-workout-rest${restRunning ? ' is-running' : ''}`}
-            title={clockLabel}
-          >
-            {clockFace}
-            <RestTimeSelect
-              seconds={null}
-              label={clockLabel}
-              placeholder="Rest"
-              customStart={120}
-              extraAction={
-                onTrainTogether
-                  ? { label: TRAIN_TOGETHER_LABEL, onSelect: onTrainTogether }
-                  : undefined
-              }
-              onChange={(seconds) => {
-                if (seconds > 0) onStartRest(seconds);
-              }}
-            />
-          </label>
-        ) : onTrainTogether ? (
-          <button
-            type="button"
-            className="live-workout-rest"
-            aria-label={clockLabel}
-            onClick={onTrainTogether}
-          >
-            {clockFace}
-          </button>
-        ) : null}
         <button
           ref={menuButtonRef}
           type="button"

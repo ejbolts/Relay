@@ -62,12 +62,11 @@ import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { TextField } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
-import { MenuButton } from '../../ui/MenuButton';
 import { PromptHost, promptText, showMenu, type MenuOption } from '../../ui/prompts';
 import { useTheme } from '../../ui/theme';
 import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
-import { restTimerPreference, useReduceMotion } from '../settings/devicePreferences';
+import { useReduceMotion } from '../settings/devicePreferences';
 import { extraRepsOption } from '../exercises/extraRepsSetting';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
@@ -103,15 +102,11 @@ import { SwapSheet } from './SwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
-import { restMenuItems } from './restChoices';
 import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
 // Train together (stream M): the deck, entry, pace strip, sheet and logging for a partner.
-import {
-  TRAIN_TOGETHER_LABEL,
-  trainTogetherControlLabel,
-} from '../../../../frontend/src/trainTogether';
+import { partners as trainPartners } from '../../../../frontend/src/trainTogether';
 import { PartnerLogger } from '../train/PartnerLogger';
 import { TrainDeck, TrainEntry } from '../train/TrainDeck';
 import { TrainSheet } from '../train/TrainSheet';
@@ -247,21 +242,14 @@ function LiveLogger({
   state: LoggerState;
   onDockHeight: (height: number) => void;
 }) {
-  const restTimerOn = restTimerPreference.use();
   const router = useRouter();
   const client = useQueryClient();
   const { discard, syncConflict, syncConflictOpen: conflictSheetOpen } = useWorkout();
   const syncConflictOpen = !!syncConflict && conflictSheetOpen;
   const insets = useSafeAreaInsets();
-  const trainMemberCount = useTrainState((train) => train.read?.session?.members.length ?? 0);
-  const trainInSession = trainMemberCount > 1;
-  const trainInviteAction = {
-    label: TRAIN_TOGETHER_LABEL,
-    onPress: () => trainActions().openSheet('code'),
-  };
+  const trainInSession = useTrainState((train) => trainPartners(train.read?.session).length > 0);
   const loggingForPartner = useTrainState((train) => !!train.loggingFor);
   const { colors, type, space, radius } = useTheme();
-  const trainControlLabel = trainTogetherControlLabel(restTimerOn, trainMemberCount);
   // The exercise picker adds exercises, or picks a replacement for the exercise being swapped.
   const [picker, setPicker] = useState<{ swapping: string | null } | null>(null);
   const [swapping, setSwapping] = useState<string | null>(null);
@@ -748,6 +736,7 @@ function LiveLogger({
   }
 
   function openMenu() {
+    const inTrainSession = trainInSession;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
@@ -757,9 +746,9 @@ function LiveLogger({
         onPress: logger.togglePause,
       },
       // Train together: Leave session while in one, otherwise its sheet.
-      trainInSession
+      inTrainSession
         ? { label: 'Leave session', onPress: () => trainActions().leave() }
-        : trainInviteAction,
+        : { label: 'Train together', onPress: () => trainActions().openSheet('code') },
       { label: 'Discard workout', destructive: true, onPress: confirmDiscard },
     ]);
   }
@@ -906,60 +895,6 @@ function LiveLogger({
               </Text>
             </View>
           </View>
-          <View>
-            {restTimerOn ? (
-              <MenuButton
-                accessibilityLabel={trainControlLabel}
-                title="Workout clock"
-                items={[
-                  trainInviteAction,
-                  ...restMenuItems({ current: null, onPick: logger.startRest }),
-                ]}
-                trigger={{ sf: 'person.2', color: colors.accentText, size: 18 }}
-                width={44}
-                height={44}
-                fill={restRunning ? colors.accentSoft : colors.surface2}
-                cornerRadius={radius.md}
-                style={[
-                  styles.square,
-                  {
-                    backgroundColor: restRunning ? colors.accentSoft : colors.surface2,
-                    borderColor: restRunning ? `${colors.accent}8C` : colors.lineStrong,
-                  },
-                ]}
-              >
-                <Icon name="social" size={20} color={colors.accentText} />
-              </MenuButton>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={trainControlLabel}
-                onPress={trainInviteAction.onPress}
-                style={({ pressed }) => [
-                  styles.square,
-                  { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Icon name="social" size={20} color={colors.accentText} />
-              </Pressable>
-            )}
-            {trainInSession && (
-              <View
-                pointerEvents="none"
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={[
-                  styles.trainCount,
-                  { backgroundColor: colors.accent, borderColor: colors.surface },
-                ]}
-              >
-                <Text style={[styles.trainCountText, { color: colors.onAccent }]}>
-                  {trainMemberCount}
-                </Text>
-              </View>
-            )}
-          </View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -1066,6 +1001,26 @@ function LiveLogger({
           block
           onPress={() => setPicker({ swapping: null })}
         />
+        {/* Where the last ticked set leaves you, the same Finish as the header's. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Finish workout"
+          onPress={() => {
+            haptics.tap();
+            finish();
+          }}
+          style={({ pressed }) => [
+            styles.finishBottom,
+            {
+              backgroundColor: colors.surface2,
+              borderColor: `${colors.good}8C`,
+              borderRadius: radius.md,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[type.button, { color: colors.good }]}>Finish workout</Text>
+        </Pressable>
       </ScrollView>
       {(restShown || shelf) && (
         <Dock
@@ -1388,20 +1343,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  trainCount: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    minWidth: 20,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderRadius: 9,
-  },
-  trainCountText: { fontSize: 10, fontWeight: '800', includeFontPadding: false },
+  // Centred on the 44 pt options button beside it.
   finish: {
     height: 36,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  finishBottom: {
+    minHeight: 44,
     paddingHorizontal: 14,
     borderWidth: 1,
     alignItems: 'center',

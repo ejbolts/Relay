@@ -3517,6 +3517,7 @@ function AppContent() {
               completeTrainJoin(joined);
             }}
             onLeave={leaveTrainSession}
+            onCancelInvite={trainTogether.cancelInvite}
             onClose={() => setTrainSheetOpen(false)}
           />
         )}
@@ -5384,14 +5385,14 @@ function WorkoutLogger({
           typesLoading={workoutTypes.loading}
           onChooseType={readOnly ? undefined : chooseWorkoutType}
           onTogglePause={toggleWorkoutPause}
-          onStartRest={restTimerEnabled ? startRestTimer : undefined}
-          restRunning={restActive}
           onDiscard={() => setDeleteConfirmationOpen(true)}
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
           onFinish={openFinishConfirmation}
-          trainMemberCount={trainTogether?.session?.members.length}
-          onTrainTogether={trainTogether ? onOpenTrainSheet : undefined}
+          trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
+          onTrainTogether={
+            trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
+          }
           onLeaveTrainTogether={
             trainTogether && trainTogether.partners.length > 0
               ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))
@@ -5905,13 +5906,24 @@ function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
-          {initialWorkout && (
+          {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
               {saving ? 'Saving…' : 'Save workout'}
+            </button>
+          ) : (
+            // Where the last ticked set leaves you, the same Finish as the header's.
+            <button
+              className="pulse-button block live-workout-finish-bottom"
+              type="button"
+              disabled={saving}
+              aria-busy={saving}
+              onClick={openFinishConfirmation}
+            >
+              Finish workout
             </button>
           )}
         </div>

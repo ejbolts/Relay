@@ -1071,6 +1071,12 @@
   gap: 0.5rem;
 }
 
+.tt-code-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.625rem;
+}
+
 .tt-full-btn .pulse-icon {
   width: 1.05rem;
   height: 1.05rem;

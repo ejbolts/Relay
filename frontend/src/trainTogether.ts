@@ -641,11 +641,7 @@ export class PartnerWorkoutSync {
 // Wording both apps share
 
 export const TRAIN_TOGETHER_LABEL = 'Train together';
-
-export function trainTogetherControlLabel(restEnabled: boolean, memberCount: number): string {
-  const label = restEnabled ? `Rest timer and ${TRAIN_TOGETHER_LABEL}` : TRAIN_TOGETHER_LABEL;
-  return memberCount > 1 ? `${label}, ${memberCount} people` : label;
-}
+export const CANCEL_CODE_LABEL = 'Cancel code';
 export const TRAIN_TOGETHER_ENDED = 'Training together ended';
 
 export function loggingForLabel(name: string): string {
@@ -687,6 +683,7 @@ export function partnerChangeRefusedNotice(message: string | undefined): string 
 }
 
 export const leaveFailedNotice = 'Couldn\u2019t leave the session. Try again.';
+export const cancelCodeFailedNotice = 'Couldn’t cancel the code. Try again.';
 
 export function friendRequestSentNotice(name: string): string {
   return `Friend request sent to ${name}`;
