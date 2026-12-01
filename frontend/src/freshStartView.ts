@@ -1,3 +1,5 @@
+import type { TrainingBlock } from './types';
+
 // Where a graph opens after a fresh start. Plain functions with no React or browser APIs: the web
 // and the native app (mobile/) both import them, so every graph opens by one rule.
 
@@ -14,16 +16,14 @@ export function latestFreshStart(
 
 /**
  * The first date a graph shows in its opening view: its usual first date (undefined for all of
- * its history), or the latest fresh start when that is later, so a graph never opens on data from
- * before it. A fresh start with none of the graph's dates on or after it leaves the usual view.
+ * its history), or the latest fresh start when that is later, even before the next entry is logged.
  */
 export function freshStartOpeningDate(
-  dates: readonly string[],
   usualStart: string | undefined,
   freshStart: string | null,
 ): string | undefined {
   if (!freshStart || (usualStart && usualStart >= freshStart)) return usualStart;
-  return dates.some((date) => date >= freshStart) ? freshStart : usualStart;
+  return freshStart;
 }
 
 /**
@@ -33,7 +33,14 @@ export function freshStartOpeningDate(
 export function freshStartMarker(
   freshStart: string | null,
   firstDate: string | undefined,
+  block?: Pick<TrainingBlock, 'start_date' | 'end_date'> | null,
 ): string | null {
+  if (
+    block &&
+    freshStart &&
+    (freshStart < block.start_date || (block.end_date && freshStart >= block.end_date))
+  )
+    return null;
   return freshStart && (!firstDate || freshStart >= firstDate) ? freshStart : null;
 }
 

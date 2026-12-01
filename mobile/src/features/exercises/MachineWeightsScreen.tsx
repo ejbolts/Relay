@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Stack, useRouter } from "expo-router";
-import { useMemo, useRef, useState, type ComponentRef } from "react";
+import { useQueryClient } from '@tanstack/react-query';
+import { Stack, useRouter } from 'expo-router';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
   Image,
@@ -13,7 +13,7 @@ import {
   Text,
   TextInput,
   View,
-} from "react-native";
+} from 'react-native';
 import {
   pairFactor,
   progressViewPoints,
@@ -21,7 +21,7 @@ import {
   recommendedReferenceId,
   suggestFactors,
   withReference,
-} from "../../../../frontend/src/machineWeights";
+} from '../../../../frontend/src/machineWeights';
 import {
   BLANK_PAIR,
   baseWeight,
@@ -39,63 +39,46 @@ import {
   toggledNormalise,
   withSuggestions,
   type PairText,
-} from "../../../../frontend/src/machineWeightsForm";
+} from '../../../../frontend/src/machineWeightsForm';
 import {
   normaliseCoachSteps,
   normaliseFirstStep,
   normaliseStepAfterToggle,
-} from "../../../../frontend/src/setupGuideCoach";
+} from '../../../../frontend/src/setupGuideCoach';
 import type {
   ExerciseProgress,
   MachineWeight,
   WeightMapping,
-} from "../../../../frontend/src/types";
-import { localDate } from "../../../../frontend/src/utils";
-import {
-  weightFromKg,
-  type WeightUnit,
-} from "../../../../frontend/src/weightUnits";
-import { useAuthorisedImage } from "../../data/authorisedImage";
-import { useWeightUnit } from "../../data/queries";
-import {
-  Button,
-  Card,
-  ErrorState,
-  errorMessage,
-  Loading,
-} from "../../ui/components";
-import { Icon } from "../../ui/Icon";
-import { showToast } from "../../ui/Toast";
-import { useTheme } from "../../ui/theme";
-import { HeaderTextButton } from "../blocks/parts";
-import { ProgressChart, type ChartPoint } from "../training/ProgressChart";
-import {
-  FRESH_START_MARKER_LABEL,
-  freshStartMarker,
-  freshStartOpeningDate,
-} from "../../../../frontend/src/freshStartView";
-import { useLatestFreshStart } from "../blocks/blockQueries";
-import {
-  useScopedExerciseProgress,
-  useWeightMapping,
-  saveWeightMapping,
-} from "./exerciseQueries";
-import { FactorSlider } from "./FactorSlider";
-import { haptics } from "../../ui/haptics";
-import { CoachSpacer, CoachTarget, GuideCoach } from "../guides/GuideCoach";
+} from '../../../../frontend/src/types';
+import { localDate } from '../../../../frontend/src/utils';
+import { weightFromKg, type WeightUnit } from '../../../../frontend/src/weightUnits';
+import { useAuthorisedImage } from '../../data/authorisedImage';
+import { useWeightUnit } from '../../data/queries';
+import { Button, Card, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { Icon } from '../../ui/Icon';
+import { showToast } from '../../ui/Toast';
+import { useTheme } from '../../ui/theme';
+import { HeaderTextButton } from '../blocks/parts';
+import { ProgressChart, type ChartPoint } from '../training/ProgressChart';
+import { FRESH_START_MARKER_LABEL } from '../../../../frontend/src/freshStartView';
+import { useLatestFreshStart } from '../blocks/blockQueries';
+import { useScopedExerciseProgress, useWeightMapping, saveWeightMapping } from './exerciseQueries';
+import { FactorSlider } from './FactorSlider';
+import { haptics } from '../../ui/haptics';
+import { CoachSpacer, CoachTarget, GuideCoach } from '../guides/GuideCoach';
 import {
   exitSetupGuide,
   finishSetupGuide,
   setupGuideTicket,
   useExitGuideOnLeave,
   useSetupGuide,
-} from "../guides/setupGuides";
+} from '../guides/setupGuides';
 
 const HELP = [
-  "All machines shows every session in the reference machine’s weights. Each pair shows what your weight on a machine equals on the reference. Drag the slider, or change either weight, and watch the preview.",
-  "Suggested matches compare the est. 1RM from each session’s weight and reps with the reference machine’s trend around that date. A machine with too few sessions near the reference’s gets an estimate instead, with a wider likely range.",
-  "Sessions without a machine count as the reference. Logged sets and History keep the weights you entered.",
-].join("\n\n");
+  'All machines shows every session in the reference machine’s weights. Each pair shows what your weight on a machine equals on the reference. Drag the slider, or change either weight, and watch the preview.',
+  'Suggested matches compare the est. 1RM from each session’s weight and reps with the reference machine’s trend around that date. A machine with too few sessions near the reference’s gets an estimate instead, with a wider likely range.',
+  'Sessions without a machine count as the reference. Logged sets and History keep the weights you entered.',
+].join('\n\n');
 
 /**
  * Choose a reference machine and how each other machine's weights compare with it, so the
@@ -109,7 +92,7 @@ export function MachineWeightsScreen({ exerciseId }: { exerciseId: string }) {
   const failed = progress.error ?? mapping.error;
   return (
     <>
-      <Stack.Screen options={{ title: "Machine weights" }} />
+      <Stack.Screen options={{ title: 'Machine weights' }} />
       {progress.data && mapping.data ? (
         <MachineWeightsEditor
           exerciseId={exerciseId}
@@ -120,9 +103,7 @@ export function MachineWeightsScreen({ exerciseId }: { exerciseId: string }) {
       ) : failed ? (
         <ErrorState
           message={errorMessage(failed)}
-          onRetry={() =>
-            void Promise.all([progress.refetch(), mapping.refetch()])
-          }
+          onRetry={() => void Promise.all([progress.refetch(), mapping.refetch()])}
         />
       ) : (
         <Loading label="Loading machine weights" />
@@ -148,57 +129,39 @@ function MachineWeightsEditor({
   const [draft, setDraft] = useState(mapping);
   const [texts, setTexts] = useState(() => {
     const initial = pairTexts(mapping, unit);
-    return mapping.enabled
-      ? withSuggestions(initial, mapping, progress, unit)
-      : initial;
+    return mapping.enabled ? withSuggestions(initial, mapping, progress, unit) : initial;
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // The machine weights guide coaches this screen, as the web's.
-  const guide = useSetupGuide("normalise");
-  const [guideStep, setGuideStep] = useState(() =>
-    normaliseFirstStep(mapping.enabled),
-  );
+  const guide = useSetupGuide('normalise');
+  const [guideStep, setGuideStep] = useState(() => normaliseFirstStep(mapping.enabled));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  useExitGuideOnLeave("normalise");
+  useExitGuideOnLeave('normalise');
   const { reference, tree, ordered } = machineWeightsLayout(draft);
-  const recent = useMemo(
-    () => recentSessionCounts(progress, localDate()),
-    [progress],
-  );
+  const recent = useMemo(() => recentSessionCounts(progress, localDate()), [progress]);
   const recommendedId = recommendedReferenceId(draft, recent);
   const suggestions = useMemo(
     () => suggestFactors(progress, draft.reference_machine_id),
     [progress, draft.reference_machine_id],
   );
-  const live = useMemo(
-    () => liveMapping(draft, texts, unit),
-    [draft, texts, unit],
-  );
+  const live = useMemo(() => liveMapping(draft, texts, unit), [draft, texts, unit]);
   const showPreview = tree && progress.points.length > 1;
   // The preview opens at the latest fresh start, marked with a dotted line.
   const freshStart = useLatestFreshStart();
-  const previewFrom = freshStartOpeningDate(
-    progress.points.map((point) => point.workout_date),
-    undefined,
-    freshStart,
-  );
   const preview: ChartPoint[] = showPreview
-    ? progressViewPoints(progress, live, "all")
-        .filter((point) => !previewFrom || point.workout_date >= previewFrom)
+    ? progressViewPoints(progress, live, 'all')
+        .filter((point) => !freshStart || point.workout_date >= freshStart)
         .map((point) => ({
           date: point.workout_date,
           value: weightFromKg(point.estimated_1rm, unit),
           id: point.workout_id,
-          detail: "est. 1RM",
+          detail: 'est. 1RM',
         }))
     : [];
-  const previewFreshStart = freshStartMarker(freshStart, previewFrom);
 
-  const firstSpoke = ordered.find(
-    (machine) => machine.id !== draft.reference_machine_id,
-  )?.id;
+  const firstSpoke = ordered.find((machine) => machine.id !== draft.reference_machine_id)?.id;
   const coachSteps = normaliseCoachSteps({
     exerciseName: progress.exercise.name,
     enabled: draft.enabled,
@@ -221,9 +184,7 @@ function MachineWeightsEditor({
     setTexts((current) => {
       const text = current[machineId];
       const settled = text && pairSettled(text);
-      return !settled || settled === text
-        ? current
-        : { ...current, [machineId]: settled };
+      return !settled || settled === text ? current : { ...current, [machineId]: settled };
     });
   }
 
@@ -239,10 +200,8 @@ function MachineWeightsEditor({
   function toggle() {
     const next = toggledNormalise(draft, recommendedId);
     setDraft(next);
-    if (guide)
-      setGuideStep((step) => normaliseStepAfterToggle(step, next.enabled));
-    if (next.enabled)
-      setTexts((current) => withSuggestions(current, next, progress, unit));
+    if (guide) setGuideStep((step) => normaliseStepAfterToggle(step, next.enabled));
+    if (next.enabled) setTexts((current) => withSuggestions(current, next, progress, unit));
   }
 
   async function save() {
@@ -250,14 +209,14 @@ function MachineWeightsEditor({
     setErrors(parsed.errors);
     if (!parsed.mapping || saving) return;
     // Only the guide running when the save starts can be finished by it.
-    const ticket = setupGuideTicket("normalise");
+    const ticket = setupGuideTicket('normalise');
     setSaving(true);
     setSaveError(null);
     try {
       const saved = await saveWeightMapping(client, exerciseId, parsed.mapping);
       if (saved.enabled) finishSetupGuide(ticket);
       haptics.success();
-      showToast("Machine weights saved");
+      showToast('Machine weights saved');
       router.back();
     } catch (reason) {
       setSaveError(errorMessage(reason));
@@ -268,7 +227,7 @@ function MachineWeightsEditor({
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <Stack.Screen
         options={{
@@ -295,38 +254,19 @@ function MachineWeightsEditor({
           paddingBottom: space.xxl * 2,
         }}
       >
-        <Text style={[type.footnote, { color: colors.secondary }]}>
-          {progress.exercise.name}
-        </Text>
-        <View
-          style={[
-            styles.toggle,
-            { backgroundColor: colors.surface, borderRadius: radius.lg },
-          ]}
-        >
-          <Text
-            style={[
-              type.body,
-              { color: colors.text, fontWeight: "600", flex: 1 },
-            ]}
-          >
+        <Text style={[type.footnote, { color: colors.secondary }]}>{progress.exercise.name}</Text>
+        <View style={[styles.toggle, { backgroundColor: colors.surface, borderRadius: radius.lg }]}>
+          <Text style={[type.body, { color: colors.text, fontWeight: '600', flex: 1 }]}>
             Normalise weights
           </Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="About normalising weights"
             hitSlop={8}
-            onPress={() => Alert.alert("Normalise weights", HELP)}
+            onPress={() => Alert.alert('Normalise weights', HELP)}
             style={[styles.help, { borderColor: colors.lineStrong }]}
           >
-            <Text
-              style={[
-                type.caption,
-                { color: colors.secondary, fontWeight: "700" },
-              ]}
-            >
-              ?
-            </Text>
+            <Text style={[type.caption, { color: colors.secondary, fontWeight: '700' }]}>?</Text>
           </Pressable>
           <CoachTarget id="normalise.switch" radius={16}>
             <Switch
@@ -339,12 +279,7 @@ function MachineWeightsEditor({
         </View>
         {showPreview && reference && (
           <Card accessibilityLabel="Preview">
-            <Text
-              style={[
-                type.footnote,
-                { color: colors.secondary, fontWeight: "600" },
-              ]}
-            >
+            <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
               Preview · All machines ≈
             </Text>
             <ProgressChart
@@ -353,30 +288,22 @@ function MachineWeightsEditor({
               unit={unit}
               height={140}
               markRecords={false}
-              formatValue={(value) =>
-                Number(value.toFixed(1)).toLocaleString("en-GB")
-              }
-              marker={
-                previewFreshStart
-                  ? { date: previewFreshStart, label: FRESH_START_MARKER_LABEL }
-                  : null
-              }
+              formatValue={(value) => Number(value.toFixed(1)).toLocaleString('en-GB')}
+              marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
             />
           </Card>
         )}
         {ordered.map((machine) => {
           const isReference = tree && machine.id === draft.reference_machine_id;
           const text = texts[machine.id] ?? BLANK_PAIR;
-          const liveMachine = live.machines.find(
-            (item) => item.id === machine.id,
-          )!;
+          const liveMachine = live.machines.find((item) => item.id === machine.id)!;
           const factor = pairFactor(liveMachine);
           const suggestion = suggestions.get(machine.id);
           const base = baseWeight(progress, machine.id, unit);
           // The coach points at the reference machine, then the first machine matched to it.
           const coachTarget = isReference
-            ? "normalise.reference"
-            : tree && machine.id === firstSpoke && "normalise.match";
+            ? 'normalise.reference'
+            : tree && machine.id === firstSpoke && 'normalise.match';
           return (
             <CoachTarget key={machine.id} id={coachTarget} radius={20}>
               <Card accessibilityLabel={machine.caption}>
@@ -384,33 +311,19 @@ function MachineWeightsEditor({
                   <MachineThumb machine={machine} />
                   <View style={{ flex: 1, gap: 2 }}>
                     {isReference && (
-                      <Text
-                        style={[
-                          type.caption,
-                          { color: colors.gold, fontWeight: "700" },
-                        ]}
-                      >
+                      <Text style={[type.caption, { color: colors.gold, fontWeight: '700' }]}>
                         ★ Reference
                       </Text>
                     )}
-                    <Text
-                      style={[type.headline, { color: colors.text }]}
-                      numberOfLines={1}
-                    >
+                    <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>
                       {machine.caption}
                     </Text>
                     <Text style={[type.caption, { color: colors.secondary }]}>
-                      {machine.workout_count}{" "}
-                      {machine.workout_count === 1 ? "workout" : "workouts"} ·{" "}
-                      {recent.get(machine.id) ?? 0} in 3 months
+                      {machine.workout_count} {machine.workout_count === 1 ? 'workout' : 'workouts'}{' '}
+                      · {recent.get(machine.id) ?? 0} in 3 months
                     </Text>
                     {tree && !isReference && machine.id === recommendedId && (
-                      <Text
-                        style={[
-                          type.caption,
-                          { color: colors.accentText, fontWeight: "600" },
-                        ]}
-                      >
+                      <Text style={[type.caption, { color: colors.accentText, fontWeight: '600' }]}>
                         Recommended reference
                       </Text>
                     )}
@@ -434,16 +347,11 @@ function MachineWeightsEditor({
                         label={`Weight on ${machine.caption}`}
                         invalid={!!errors[machine.id]}
                         onChange={(value) =>
-                          setPair(
-                            machine.id,
-                            pairWithMachineWeight(text, value),
-                          )
+                          setPair(machine.id, pairWithMachineWeight(text, value))
                         }
                         onBlur={() => settleMachineWeight(machine.id)}
                       />
-                      <Text style={[type.title, { color: colors.muted }]}>
-                        =
-                      </Text>
+                      <Text style={[type.title, { color: colors.muted }]}>=</Text>
                       <WeightBox
                         caption={`★ ${reference.caption}`}
                         value={text.reference}
@@ -451,10 +359,7 @@ function MachineWeightsEditor({
                         label={`Matching weight on ${reference.caption} for ${machine.caption}`}
                         invalid={!!errors[machine.id]}
                         onChange={(value) =>
-                          setPair(
-                            machine.id,
-                            pairWithReferenceWeight(text, value),
-                          )
+                          setPair(machine.id, pairWithReferenceWeight(text, value))
                         }
                       />
                     </View>
@@ -462,15 +367,13 @@ function MachineWeightsEditor({
                       <FactorSlider
                         value={factor}
                         label={`Conversion for ${machine.caption}`}
-                        onChange={(next) =>
-                          setPair(machine.id, pairForFactor(text, next, base))
-                        }
+                        onChange={(next) => setPair(machine.id, pairForFactor(text, next, base))}
                       />
                       <Text
                         style={[
                           type.callout,
                           type.number,
-                          { color: colors.text, fontWeight: "700" },
+                          { color: colors.text, fontWeight: '700' },
                         ]}
                       >
                         ×{factor.toFixed(2)}
@@ -478,26 +381,16 @@ function MachineWeightsEditor({
                     </View>
                     {suggestion && (
                       <View style={styles.suggestion}>
-                        <Text
-                          style={[
-                            type.footnote,
-                            { color: colors.secondary, flex: 1 },
-                          ]}
-                        >
-                          {suggestionLabel(suggestion)} ×
-                          {suggestion.factor.toFixed(2)} ·{" "}
-                          {sessionCount(suggestion.sessions)} ·{" "}
+                        <Text style={[type.footnote, { color: colors.secondary, flex: 1 }]}>
+                          {suggestionLabel(suggestion)} ×{suggestion.factor.toFixed(2)} ·{' '}
+                          {sessionCount(suggestion.sessions)} ·{' '}
                           <Text
                             style={{
-                              color: inLikelyRange(factor, suggestion)
-                                ? colors.good
-                                : colors.gold,
-                              fontWeight: "600",
+                              color: inLikelyRange(factor, suggestion) ? colors.good : colors.gold,
+                              fontWeight: '600',
                             }}
                           >
-                            {inLikelyRange(factor, suggestion)
-                              ? "In range"
-                              : "Outside range"}
+                            {inLikelyRange(factor, suggestion) ? 'In range' : 'Outside range'}
                           </Text>
                         </Text>
                         {Math.abs(factor - suggestion.factor) >= 0.005 && (
@@ -506,10 +399,7 @@ function MachineWeightsEditor({
                             variant="link"
                             accessibilityLabel={`Use ${suggestionLabel(suggestion).toLowerCase()} ×${suggestion.factor.toFixed(2)} for ${machine.caption}`}
                             onPress={() =>
-                              setPair(
-                                machine.id,
-                                pairForFactor(text, suggestion.factor, base),
-                              )
+                              setPair(machine.id, pairForFactor(text, suggestion.factor, base))
                             }
                           />
                         )}
@@ -530,10 +420,7 @@ function MachineWeightsEditor({
           );
         })}
         {!!saveError && (
-          <Text
-            accessibilityRole="alert"
-            style={[type.callout, { color: colors.danger }]}
-          >
+          <Text accessibilityRole="alert" style={[type.callout, { color: colors.danger }]}>
             {saveError}
           </Text>
         )}
@@ -547,7 +434,7 @@ function MachineWeightsEditor({
           scroll={scroll}
           onNext={() => setGuideStep(guideStep + 1)}
           onBack={guideStep > 0 ? () => setGuideStep(guideStep - 1) : undefined}
-          onExit={() => exitSetupGuide("normalise")}
+          onExit={() => exitSetupGuide('normalise')}
         />
       )}
     </KeyboardAvoidingView>
@@ -560,11 +447,7 @@ function MachineThumb({ machine }: { machine: MachineWeight }) {
   return (
     <View style={[styles.thumb, { backgroundColor: colors.surface2 }]}>
       {uri ? (
-        <Image
-          source={{ uri }}
-          style={styles.thumbImage}
-          accessibilityIgnoresInvertColors
-        />
+        <Image source={{ uri }} style={styles.thumbImage} accessibilityIgnoresInvertColors />
       ) : (
         <Icon name="dumbbell" size={18} color={colors.muted} />
       )}
@@ -598,7 +481,7 @@ function WeightBox({
           {
             backgroundColor: colors.surface2,
             borderRadius: radius.md,
-            borderColor: invalid ? colors.danger : "transparent",
+            borderColor: invalid ? colors.danger : 'transparent',
           },
         ]}
       >
@@ -609,18 +492,11 @@ function WeightBox({
           onBlur={onBlur}
           keyboardType="decimal-pad"
           selectTextOnFocus
-          style={[
-            type.headline,
-            type.number,
-            { color: colors.text, flex: 1, paddingVertical: 8 },
-          ]}
+          style={[type.headline, type.number, { color: colors.text, flex: 1, paddingVertical: 8 }]}
         />
         <Text style={[type.footnote, { color: colors.muted }]}>{unit}</Text>
       </View>
-      <Text
-        style={[type.caption, { color: colors.secondary }]}
-        numberOfLines={1}
-      >
+      <Text style={[type.caption, { color: colors.secondary }]} numberOfLines={1}>
         {caption}
       </Text>
     </View>
@@ -629,8 +505,8 @@ function WeightBox({
 
 const styles = StyleSheet.create({
   toggle: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
     minHeight: 56,
@@ -640,27 +516,27 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  machine: { flexDirection: "row", alignItems: "center", gap: 12 },
+  machine: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: {
     width: 48,
     height: 48,
     borderRadius: 10,
-    overflow: "hidden",
-    alignItems: "center",
-    justifyContent: "center",
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   thumbImage: { width: 48, height: 48 },
-  equation: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  equation: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   box: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
     borderWidth: 1,
   },
-  slider: { flexDirection: "row", alignItems: "center", gap: 12 },
-  suggestion: { flexDirection: "row", alignItems: "center", gap: 8 },
+  slider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { useState } from 'react';
+import { Text, View } from 'react-native';
 import Svg, {
   Circle,
   Defs,
@@ -8,20 +8,16 @@ import Svg, {
   Path,
   Stop,
   Text as SvgText,
-} from "react-native-svg";
-import {
-  niceTicks,
-  parseLocalDate,
-  shortDate,
-} from "../../../../frontend/src/trainingSummary";
-import { useTheme } from "../../ui/theme";
+} from 'react-native-svg';
+import { niceTicks, parseLocalDate, shortDate } from '../../../../frontend/src/trainingSummary';
+import { useTheme } from '../../ui/theme';
 import {
   chartYearMarks,
   usePickedYear,
   YEAR_PILL_SPACE,
   YearLinesSvg,
   YearPills,
-} from "../body/ChartYearMarks";
+} from '../body/ChartYearMarks';
 
 export interface ChartPoint {
   date: string;
@@ -32,20 +28,7 @@ export interface ChartPoint {
 }
 
 const PAD = { top: 12, right: 12, bottom: 24, left: 40 };
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** A dated event marked with a dotted vertical line and a label, e.g. the latest fresh start. */
 export interface ChartMarker {
@@ -81,8 +64,7 @@ export function chartModel(
   // The year pills sit above the plot, so it starts lower while they show.
   const top = years.length ? YEAR_PILL_SPACE : PAD.top;
   const plotHeight = height - top - PAD.bottom;
-  const y = (value: number) =>
-    top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
+  const y = (value: number) => top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
   const coords = points.map((point, index) => ({
     x: x(times[index]),
     y: y(point.value),
@@ -116,18 +98,14 @@ export function chartModel(
     baseline: y(yMin),
     top,
     years,
-    marker:
-      marker && markerTime !== null
-        ? { x: x(markerTime), label: marker.label }
-        : null,
+    marker: marker && markerTime !== null ? { x: x(markerTime), label: marker.label } : null,
   };
 }
 
 /** Index of the point nearest to `x`, for tapping or dragging along the chart. */
 export function nearestPoint(coords: { x: number }[], x: number) {
   return coords.reduce(
-    (best, point, index) =>
-      Math.abs(point.x - x) < Math.abs(coords[best].x - x) ? index : best,
+    (best, point, index) => (Math.abs(point.x - x) < Math.abs(coords[best].x - x) ? index : best),
     0,
   );
 }
@@ -158,16 +136,14 @@ export function ProgressChart({
   const [selected, setSelected] = useState<number | null>(null);
   const [pickedYear, setPickedYear] = usePickedYear(yearLines);
   const model = chartModel(points, width, height, yearLines, marker);
-  const pickedMark =
-    model?.years.find((item) => item.year === pickedYear) ?? null;
-  const active =
-    selected !== null && selected < points.length ? selected : null;
+  const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
+  const active = selected !== null && selected < points.length ? selected : null;
   const select = (x: number) => {
     if (model) setSelected(nearestPoint(model.coords, x));
   };
   const line = model?.coords
-    .map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`)
-    .join(" ");
+    .map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`)
+    .join(' ');
   const area =
     model && model.coords.length > 1
       ? `${line} L ${model.coords.at(-1)!.x} ${model.baseline} L ${model.coords[0].x} ${model.baseline} Z`
@@ -175,13 +151,10 @@ export function ProgressChart({
   const shown = active !== null ? points[active] : points.at(-1);
   return (
     <View style={{ gap: 6 }}>
-      <Text
-        style={[type.footnote, type.number, { color: colors.secondary }]}
-        numberOfLines={1}
-      >
+      <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
         {shown
           ? `${shortDate(shown.date)} · ${formatValue(shown.value)} ${unit} · ${shown.detail}`
-          : " "}
+          : ' '}
       </Text>
       <View
         accessibilityRole="image"
@@ -233,11 +206,7 @@ export function ProgressChart({
                 fontSize={10}
                 fill={colors.muted}
                 textAnchor={
-                  index === 0
-                    ? "start"
-                    : index === model.dates.length - 1
-                      ? "end"
-                      : "middle"
+                  index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle'
                 }
               >
                 {date.label}
@@ -269,18 +238,13 @@ export function ProgressChart({
               />
             )}
             {model.coords.map((point, index) =>
-              (markRecords && model.records.has(index)) ||
-              index === model.coords.length - 1 ? (
+              (markRecords && model.records.has(index)) || index === model.coords.length - 1 ? (
                 <Circle
                   key={index}
                   cx={point.x}
                   cy={point.y}
                   r={markRecords && model.records.has(index) ? 3.5 : 4}
-                  fill={
-                    markRecords && model.records.has(index)
-                      ? colors.gold
-                      : colors.accent
-                  }
+                  fill={markRecords && model.records.has(index) ? colors.gold : colors.accent}
                   stroke={colors.surface}
                   strokeWidth={1.5}
                 />
@@ -357,7 +321,7 @@ export function MarkerLineSvg({
         fontSize={10.5}
         fontWeight="600"
         fill={colors.accentText}
-        textAnchor={right ? "end" : "start"}
+        textAnchor={right ? 'end' : 'start'}
       >
         {marker.label}
       </SvgText>

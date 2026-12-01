@@ -8485,11 +8485,11 @@ export function ProgressScreen({
   const rangeStart = dateRangeForDates(viewDates, displayRange).start_date;
   const shownFrom =
     pinchStart ??
-    (openingView && !block ? freshStartOpeningDate(viewDates, rangeStart, freshStart) : rangeStart);
+    (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
   const inRange = progress
     ? progressPointsForChart(viewPoints, metric, displayRange, shownFrom)
     : [];
-  const freshStartLine = freshStartMarker(freshStart, shownFrom);
+  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && displayRange !== '1m';
   const charted = weekly ? weeklyBestPoints(inRange, (point) => point[metric]) : inRange;
   const latestPoint = inRange.at(-1) ?? null;

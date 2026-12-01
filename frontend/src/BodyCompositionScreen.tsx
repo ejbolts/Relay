@@ -788,7 +788,7 @@ function BodyTrendChart({
   const shownFrom = pinching
     ? pinchStart
     : openingView
-      ? freshStartOpeningDate(measurementDates, rangeStart, freshStart)
+      ? freshStartOpeningDate(rangeStart, freshStart)
       : rangeStart;
   const ordered = (
     shownFrom ? measurements.filter((item) => item.measurement_date >= shownFrom) : measurements

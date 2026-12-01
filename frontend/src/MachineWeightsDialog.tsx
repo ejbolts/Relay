@@ -41,11 +41,7 @@ import {
 } from './setupGuideCoach';
 import { exitGuide, finishGuide, useActiveGuide } from './setupGuides';
 import { TrendChart, type TrendPoint } from './PulseCharts';
-import {
-  FRESH_START_MARKER_LABEL,
-  freshStartMarker,
-  freshStartOpeningDate,
-} from './freshStartView';
+import { FRESH_START_MARKER_LABEL } from './freshStartView';
 import { useLatestFreshStart } from './trainingBlocksContext';
 import type { ExerciseProgress, MachineWeight, WeightMapping } from './types';
 import { weightFromKg, type WeightUnit } from './weightUnits';
@@ -137,37 +133,31 @@ function MachineWeightsEditor({
   const showPreview = tree && progress.points.length > 1;
   // The preview opens at the latest fresh start, marked with a dotted line.
   const freshStart = useLatestFreshStart();
-  const previewFrom = freshStartOpeningDate(
-    progress.points.map((point) => point.workout_date),
-    undefined,
-    freshStart,
-  );
   const previewPoints = useMemo<TrendPoint[]>(
     () =>
       showPreview
         ? progressViewPoints(progress, live, 'all')
-            .filter((point) => !previewFrom || point.workout_date >= previewFrom)
+            .filter((point) => !freshStart || point.workout_date >= freshStart)
             .map((point) => ({
               date: point.workout_date,
               value: weightFromKg(point.estimated_1rm, weightUnit),
               id: point.workout_id,
             }))
         : [],
-    [showPreview, progress, live, weightUnit, previewFrom],
+    [showPreview, progress, live, weightUnit, freshStart],
   );
   const loggedPoints = useMemo<TrendPoint[]>(
     () =>
       showPreview
         ? progress.points
-            .filter((point) => !previewFrom || point.workout_date >= previewFrom)
+            .filter((point) => !freshStart || point.workout_date >= freshStart)
             .map((point) => ({
               date: point.workout_date,
               value: weightFromKg(point.estimated_1rm, weightUnit),
             }))
         : [],
-    [showPreview, progress, weightUnit, previewFrom],
+    [showPreview, progress, weightUnit, freshStart],
   );
-  const previewFreshStart = freshStartMarker(freshStart, previewFrom);
 
   /** The draft with each machine's typed pair, or null after marking invalid pairs. */
   function parsedDraft(): WeightMapping | null {
@@ -319,11 +309,7 @@ function MachineWeightsEditor({
               unit={weightUnit}
               area={false}
               height={130}
-              marker={
-                previewFreshStart
-                  ? { date: previewFreshStart, label: FRESH_START_MARKER_LABEL }
-                  : null
-              }
+              marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
             />
           </PreviewDrawer>
         )}
