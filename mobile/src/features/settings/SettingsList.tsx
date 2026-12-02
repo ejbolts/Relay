@@ -159,6 +159,7 @@ export function Row({
   busy,
   accessibilityLabel,
   accessory,
+  expanded,
   style,
 }: RowBase & {
   subtitle?: string | null;
@@ -172,6 +173,8 @@ export function Row({
   accessibilityLabel?: string;
   /** A control on the right, in place of the value. */
   accessory?: ReactNode;
+  /** Set when the row folds content open and closed. */
+  expanded?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors, type } = useTheme();
@@ -229,7 +232,11 @@ export function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
-      accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
+      accessibilityState={{
+        disabled: !!disabled || !!busy,
+        busy: !!busy,
+        ...(expanded !== undefined && { expanded }),
+      }}
       disabled={disabled || busy}
       onPress={onPress}
       style={({ pressed }) => [

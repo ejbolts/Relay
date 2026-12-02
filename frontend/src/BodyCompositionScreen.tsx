@@ -767,7 +767,7 @@ function BodyTrendChart({
   const weightUnit = useWeightUnit();
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
   const [openingView, setOpeningView] = useState(true);
-  const freshStart = useLatestFreshStart();
+  const freshStart = useLatestFreshStart('body');
   // Weight and body fat use different units, so they are separate views rather than two y-axes.
   const [series, setSeries] = useState<'weight' | 'fat'>('weight');
   const measurementDates = useMemo(

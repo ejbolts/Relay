@@ -81,7 +81,8 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     group: 'training',
     title: 'Fresh starts',
     page: 'settings',
-    keywords: 'personal records pr prs reset baseline restart new start injury break gym',
+    keywords:
+      'personal records pr prs reset baseline restart new start injury break gym body graphs cut bulk measurements',
     selector: '#pr-fresh-start-title',
     requiresAccount: true,
   },

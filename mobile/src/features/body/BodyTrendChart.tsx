@@ -149,7 +149,7 @@ export function BodyTrendChart({
   const unit = useWeightUnit();
   const [range, setRange] = useState<BodyTrendRange>('3m');
   const [openingView, setOpeningView] = useState(true);
-  const freshStart = useLatestFreshStart();
+  const freshStart = useLatestFreshStart('body');
   const [series, setSeries] = useState<'weight' | 'fat'>('weight');
   const [selected, setSelected] = useState<number | null>(null);
   const hasBodyFat = measurements.some((item) => item.body_fat_pct !== null);

@@ -1,6 +1,7 @@
 """Account-owned date boundaries. Workouts and lifetime records are never moved or reset.
 
-Besides the blocks, the account can keep fresh-start dates: PR baselines outside blocks.
+Besides the blocks, the account can keep fresh-start dates: training fresh starts are PR
+baselines outside blocks, and body fresh starts are where body graphs open.
 """
 
 from __future__ import annotations
@@ -60,6 +61,9 @@ class TrainingBlocks(BaseModel):
     # Account-wide PR baselines that work with or without blocks. Each fresh start's records
     # compare with workouts from its date until the next fresh start; all-time records stay.
     fresh_starts: list[date] = Field(default_factory=list)
+    # Body graphs open at the latest one. Kept apart from the training fresh starts above, so a
+    # new body phase never resets PR baselines and a training break never hides body history.
+    body_fresh_starts: list[date] = Field(default_factory=list)
 
 
 class TrainingBlockRead(TrainingBlock):
@@ -73,10 +77,11 @@ class TrainingBlocksRead(BaseModel):
     earlier_workout_count: int = 0
     history_start: date | None = None
     fresh_starts: list[date] = Field(default_factory=list)
+    body_fresh_starts: list[date] = Field(default_factory=list)
 
 
 class FreshStartInput(BaseModel):
-    """A day PR baselines start again."""
+    """A day PR baselines, or body graphs, start again."""
 
     start_date: date
 
@@ -88,7 +93,11 @@ def training_blocks(db: Session, user_id: str) -> TrainingBlocks:
     blocks = sorted(config.blocks, key=lambda block: block.start_date)
     for index, block in enumerate(blocks):
         block.end_date = blocks[index + 1].start_date if index + 1 < len(blocks) else None
-    return TrainingBlocks(blocks=blocks, fresh_starts=sorted(set(config.fresh_starts)))
+    return TrainingBlocks(
+        blocks=blocks,
+        fresh_starts=sorted(set(config.fresh_starts)),
+        body_fresh_starts=sorted(set(config.body_fresh_starts)),
+    )
 
 
 def block_on(config: TrainingBlocks, day: date) -> TrainingBlock | None:
@@ -119,6 +128,7 @@ def with_counts(db: Session, user_id: str, config: TrainingBlocks) -> TrainingBl
         earlier_workout_count=counts[0],
         history_start=min((day for day, _ in rows), default=None),
         fresh_starts=config.fresh_starts,
+        body_fresh_starts=config.body_fresh_starts,
     )
 
 
@@ -155,27 +165,53 @@ def create_block(payload: BlockInput, db: DbSession, user: CurrentUser) -> Train
     return save_blocks(db, user.id, config)
 
 
+def add_start(starts: list[date], day: date) -> None:
+    if day > date.today():
+        raise HTTPException(422, "A fresh start cannot be in the future.")
+    if day in starts:
+        raise HTTPException(422, "A fresh start already begins on that date.")
+    if len(starts) >= 100:
+        raise HTTPException(422, "You can save up to 100 fresh starts.")
+    starts.append(day)
+
+
+def remove_start(starts: list[date], day: date) -> None:
+    if day not in starts:
+        raise HTTPException(404, "Fresh start was not found.")
+    starts.remove(day)
+
+
 @router.post("/fresh-starts", response_model=TrainingBlocksRead, status_code=201)
 def add_fresh_start(
     payload: FreshStartInput, db: DbSession, user: CurrentUser
 ) -> TrainingBlocksRead:
-    if payload.start_date > date.today():
-        raise HTTPException(422, "A fresh start cannot be in the future.")
     config = training_blocks(db, user.id)
-    if payload.start_date in config.fresh_starts:
-        raise HTTPException(422, "A fresh start already begins on that date.")
-    if len(config.fresh_starts) >= 100:
-        raise HTTPException(422, "You can save up to 100 fresh starts.")
-    config.fresh_starts.append(payload.start_date)
+    add_start(config.fresh_starts, payload.start_date)
     return save_blocks(db, user.id, config)
 
 
 @router.delete("/fresh-starts/{start_date}", response_model=TrainingBlocksRead)
 def remove_fresh_start(start_date: date, db: DbSession, user: CurrentUser) -> TrainingBlocksRead:
     config = training_blocks(db, user.id)
-    if start_date not in config.fresh_starts:
-        raise HTTPException(404, "Fresh start was not found.")
-    config.fresh_starts.remove(start_date)
+    remove_start(config.fresh_starts, start_date)
+    return save_blocks(db, user.id, config)
+
+
+@router.post("/body-fresh-starts", response_model=TrainingBlocksRead, status_code=201)
+def add_body_fresh_start(
+    payload: FreshStartInput, db: DbSession, user: CurrentUser
+) -> TrainingBlocksRead:
+    config = training_blocks(db, user.id)
+    add_start(config.body_fresh_starts, payload.start_date)
+    return save_blocks(db, user.id, config)
+
+
+@router.delete("/body-fresh-starts/{start_date}", response_model=TrainingBlocksRead)
+def remove_body_fresh_start(
+    start_date: date, db: DbSession, user: CurrentUser
+) -> TrainingBlocksRead:
+    config = training_blocks(db, user.id)
+    remove_start(config.body_fresh_starts, start_date)
     return save_blocks(db, user.id, config)
 
 
