@@ -20,7 +20,7 @@ import { socialApi } from '../social/socialApi';
 import { WorkoutCard } from '../training/WorkoutCard';
 import { PartnerLogger } from './PartnerLogger';
 import { PartnerPace, TrainDeck, TrainEntry } from './TrainDeck';
-import { TrainedWithPill } from './TrainedWithPill';
+import { TrainedWithFaces, TrainedWithPill } from './TrainedWithPill';
 import {
   clearPendingTrainInvite,
   pendingTrainInvite,
@@ -816,6 +816,35 @@ describe('saved workouts', () => {
       { wrapper: Providers },
     );
     expect(screen.queryByText(/^with /)).toBeNull();
+    await view.unmount();
+  });
+
+  it('shows just the faces on a feed card, read out as who it was trained with', async () => {
+    const view = await render(<TrainedWithFaces workout={workout([person('maya', 'Maya')], 1)} />, {
+      wrapper: Providers,
+    });
+    expect(screen.getByRole('image', { name: 'Trained with Maya' })).toBeOnTheScreen();
+    expect(screen.queryByText(/with/)).toBeNull();
+    await view.unmount();
+  });
+
+  it('stacks up to three faces on a feed card and counts the rest', async () => {
+    const people = ['Sam', 'Priya', 'Dev', 'Kai'].map((name) => person(name.toLowerCase(), name));
+    const view = await render(<TrainedWithFaces workout={workout(people, 5)} />, {
+      wrapper: Providers,
+    });
+    expect(
+      screen.getByRole('image', { name: 'Trained with Sam, Priya, Dev, Kai & 1 other' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('+2', { includeHiddenElements: true })).toBeTruthy();
+    await view.unmount();
+  });
+
+  it('shows no faces for a workout trained alone', async () => {
+    const view = await render(<TrainedWithFaces workout={workout([], 0)} />, {
+      wrapper: Providers,
+    });
+    expect(screen.queryByRole('image')).toBeNull();
     await view.unmount();
   });
 });
