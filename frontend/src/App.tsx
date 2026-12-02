@@ -165,7 +165,7 @@ import {
   MachineFilterPicker,
   type MachineFilter,
 } from './MachineHistoryFilter';
-import { machineDate, machineUsedShort, timeSince } from './machineHistory';
+import { lastDoneShort, machineDate, machineUsedShort } from './machineHistory';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
 import { usePresenceConnection } from './presence';
@@ -7092,9 +7092,9 @@ function MovementCard({
           </p>
           {!cardio && history[0] && (
             <p className="movement-last-session">
-              Last done{' '}
+              <span className="sr-only">Last done </span>
               <time dateTime={history[0].workoutDate}>
-                {timeSince(history[0].workoutDate, localDate())}
+                {lastDoneShort(history[0].workoutDate, localDate())}
               </time>
             </p>
           )}
