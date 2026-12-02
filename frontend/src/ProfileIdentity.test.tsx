@@ -131,14 +131,29 @@ function stubCardHeights() {
 }
 
 describe('profile viewing and editing', () => {
-  it('opens the saved photo for viewing while leaving photo editing behind Edit profile', async () => {
+  it('opens the borders from the photo, where the photo opens for viewing', async () => {
+    vi.spyOn(api, 'profileBorders').mockResolvedValue({ selected: null, sex: null, borders: [] });
+    vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('.profile-photo-view')!.click(),
+      container.querySelector<HTMLButtonElement>('.profile-border-view')!.click(),
     );
-    expect(document.querySelector('dialog img')?.getAttribute('src')).toBe('/sample-photo.png');
-    await act(async () => document.querySelector<HTMLButtonElement>('dialog button')!.click());
+    const collection = document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
+    expect(collection.open).toBe(true);
+    expect(collection.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
+      'Borders',
+    );
+    // The photo in the collection's preview opens full screen.
+    await act(async () =>
+      collection.querySelector<HTMLButtonElement>('.profile-photo-view')!.click(),
+    );
+    expect(document.querySelector('dialog.profile-photo-viewer img')?.getAttribute('src')).toBe(
+      '/sample-photo.png',
+    );
+  });
+
+  it('leaves photo editing behind Edit profile', async () => {
     await act(async () => button('Edit profile').click());
-    expect(container.querySelector('.profile-photo-view')).toBeNull();
+    expect(container.querySelector('.profile-border-view')).toBeNull();
     expect(container.querySelector('.profile-photo-edit')).not.toBeNull();
   });
 

@@ -215,6 +215,7 @@ export function ProfileBorderPicker({
                 preview && !preview.unlocked ? ' is-locked' : ''
               }`}
               user={{ ...user, profile_border: preview?.key ?? null }}
+              viewable
               animated
             />
             {preview && (

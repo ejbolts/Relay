@@ -238,7 +238,20 @@ export function ProfileIdentity({
             <Icon name="edit" />
           </button>
         ) : (
-          <ProfileAvatar className="profile-avatar" user={user} viewable animated />
+          // The photo opens the borders; the photo there opens full screen.
+          <button
+            type="button"
+            className="profile-border-view"
+            aria-haspopup="dialog"
+            aria-label={
+              user.profile_border_name ? `Borders, wearing ${user.profile_border_name}` : 'Borders'
+            }
+            onClick={(event) =>
+              setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
+            }
+          >
+            <ProfileAvatar className="profile-avatar" user={user} animated />
+          </button>
         )}
         <div className="profile-summary-copy">
           <strong>

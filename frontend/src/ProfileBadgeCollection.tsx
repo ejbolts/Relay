@@ -231,7 +231,11 @@ export function ProfileBadgeCollection({
                         {badge.run?.status === 'active' && (
                           <span className="border-tile-timer">{badge.run.days_left}d</span>
                         )}
-                        {badge.pinned && <span className="badge-tile-pin" aria-hidden="true" />}
+                        {badge.pinned && (
+                          <span className="badge-tile-pin" aria-hidden="true">
+                            <Icon name="pin" />
+                          </span>
+                        )}
                         {!badge.earned_on && (
                           <span className="border-tile-badge">
                             <Icon name="lock" />
