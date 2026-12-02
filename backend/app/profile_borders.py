@@ -78,6 +78,8 @@ HYBRID_LIFTING_DAYS, HYBRID_CARDIO_MINUTES = 3, 150
 # Pound for Pound adds the best bench, squat and deadlift from this many days, and divides by a
 # body weight from a weigh-in this many days old at most (or the set's own).
 TOTAL_DAYS, BODY_WEIGHT_DAYS = 90, 30
+# Everest and Seven Summits count climbing on foot inside a window of this many days.
+CLIMB_WINDOWS = {"climb_90_m": (90, "90 days"), "climb_365_m": (365, "a year")}
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
@@ -220,7 +222,7 @@ METRICS = {
         "weeks",
     ),
     "tonnes": Metric("Volume", "Lift {target} tonnes in total", "t"),
-    "training_hours": Metric("Volume", "Train for {target} hours in total", "hours"),
+    "training_hours": Metric("Volume", "Log {target} training hours", "hours"),
     "bench_kg": Metric("Strength", "Bench press {target}", weight=True),
     "squat_kg": Metric("Strength", "Squat {target}", weight=True),
     "deadlift_kg": Metric("Strength", "Deadlift {target}", weight=True),
@@ -250,7 +252,10 @@ METRICS = {
         "in the same week, {target} times",
         "weeks",
     ),
-    "climbed_m": Metric("Cardio", "Climb {target} m on foot in total", "m"),
+    **{
+        metric: Metric("Cardio", f"Climb {{target}} m on foot within {span}", "m")
+        for metric, (_, span) in CLIMB_WINDOWS.items()
+    },
     # Limited editions: days with a workout or cardio inside the border's window.
     "window_days": Metric("Limited", "Train on {target} days", "days"),
 }
@@ -488,12 +493,10 @@ BORDERS: tuple[Border, ...] = (
         ((1920, 2160), (1560, 1800), (1320, 1530), (1140, 1320), (1020, 1170)),
     ),
     Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 20),
-    # Everest's height, then the Seven Summits' together, climbed on foot.
-    *tiers(
-        "climb",
-        "climbed_m",
-        ("everest", "Everest", "epic", 8849),
-        ("seven-summits", "Seven Summits", "legendary", 43313),
+    # Everest's height within 90 days, then the Seven Summits' together within a year, on foot.
+    Border("everest", "Everest", "epic", "climb_90_m", 8849, family="climb", tier=1),
+    Border(
+        "seven-summits", "Seven Summits", "legendary", "climb_365_m", 43313, family="climb", tier=2
     ),
 )
 
@@ -1162,7 +1165,8 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
 
     cardio_week_minutes: dict[date, int] = defaultdict(int)
     cardio_month_km: dict[tuple[int, int], float] = defaultdict(float)
-    climbed_m = on_foot_km = 0.0
+    on_foot_km = 0.0
+    climbs: list[tuple[date, float]] = []
     for session in cardio:
         day = session.session_date
         cardio_week_minutes[week_of(day)] += session.duration_minutes or 0
@@ -1170,7 +1174,7 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         if is_on_foot(session.activity_type):
             cardio_month_km[(day.year, day.month)] += session.distance_km or 0
             on_foot_km += session.distance_km or 0
-            climbed_m += session.effective_elevation_gain_m or 0
+            climbs.append((day, session.effective_elevation_gain_m or 0))
     best_5k = min((seconds for day, seconds in history.five_k if day <= through), default=0.0)
 
     record_counts = [count for day, count in history.records if day <= through]
@@ -1238,7 +1242,7 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         "old_rivals": sum(day <= through for day in history.rival_days),
         "cardio_week_minutes": max(cardio_week_minutes.values(), default=0),
         "cardio_month_km": max(cardio_month_km.values(), default=0.0),
-        "climbed_m": climbed_m,
+        **{metric: best_window_total(climbs, days) for metric, (days, _) in CLIMB_WINDOWS.items()},
         "on_foot_km": on_foot_km,
         "best_5k_seconds": best_5k,
         "hybrid_weeks": sum(
@@ -1254,6 +1258,20 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         (session.session_date, session.created_at) for session in cardio
     ]
     return Stats(values, activity, streaks=streaks)
+
+
+def best_window_total(entries: list[tuple[date, float]], days: int) -> float:
+    """The most the (day, amount) entries add up to inside any run of this many days."""
+    entries = sorted(entries)
+    best = total = 0.0
+    start = 0
+    for day, amount in entries:
+        total += amount
+        while (day - entries[start][0]).days >= days:
+            total -= entries[start][1]
+            start += 1
+        best = max(best, total)
+    return best
 
 
 def body_weight_on(history: BorderHistory, day: date) -> float | None:

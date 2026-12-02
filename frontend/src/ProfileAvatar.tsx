@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ProfileBorderArt } from './ProfileBorderArt';
-import { hasProfileBorderArt } from './profileBorderShapes';
+import { hasProfileBorderArt, profileBorderGrade } from './profileBorderShapes';
 import { profileInitial } from './profileDisplay';
 import { PopupDialog } from './PopupDialog';
 import type { User } from './types';
@@ -34,7 +34,14 @@ export function ProfileAvatar({
   const url = user.profile_photo_url ?? null;
   const showPhoto = url !== null && url !== failedUrl;
   const border = hasProfileBorderArt(user.profile_border) ? user.profile_border : null;
-  const classes = [className, showPhoto && 'has-photo', border && 'avatar-bordered'];
+  // The art's grade sets how far a frame reaches, so layouts can make room for it.
+  const grade = border ? profileBorderGrade(border) : null;
+  const classes = [
+    className,
+    showPhoto && 'has-photo',
+    border && 'avatar-bordered',
+    grade && `avatar-grade-${grade}`,
+  ];
   const avatar = (
     <span className={classes.filter(Boolean).join(' ')} aria-hidden="true">
       {showPhoto ? (
