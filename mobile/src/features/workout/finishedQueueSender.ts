@@ -72,7 +72,7 @@ export class FinishedQueueSender {
   constructor(private deps: SenderDependencies) {
     this.setTimer = deps.setTimer ?? ((run, ms) => setTimeout(run, ms));
     this.clearTimer = deps.clearTimer ?? ((timer) => clearTimeout(timer));
-    // Another account's finished workouts never send from this one.
+    // Another account's finished workouts never send from this one: they wait for their own.
     keepFinishedWorkoutsFor(deps.userId, deps.storage);
   }
 
