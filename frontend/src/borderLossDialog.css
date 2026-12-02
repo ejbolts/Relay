@@ -86,12 +86,11 @@
   color: #fff;
 }
 
-/* A badge is drawn as its medal, about the size of a framed photo. */
-.border-loss-badge {
-  display: block;
-  width: 6.5rem;
-  height: 6.5rem;
-  overflow: visible;
+/* A badge is drawn as its medal, about the size of a framed photo. Two classes outrank the
+   medal's own size, whose sheet loads later. */
+.border-loss-badge.badge-medal {
+  width: 7rem;
+  height: 7rem;
 }
 
 .border-loss-item.is-badge .border-loss-art {
@@ -165,5 +164,10 @@
     width: 4.5rem;
     height: 4.5rem;
     font-size: 1.75rem;
+  }
+
+  .border-loss-badge.badge-medal {
+    width: 6.25rem;
+    height: 6.25rem;
   }
 }
