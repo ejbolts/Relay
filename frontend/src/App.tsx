@@ -123,7 +123,8 @@ import {
   withWorkout,
 } from './historyWindow';
 import { InlineConfirmButton } from './InlineConfirmButton';
-import { useBorderImpactWarning } from './useBorderImpact';
+import { BorderLossDialog } from './BorderLossDialog';
+import { useBorderImpact } from './useBorderImpact';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { PopupDialog } from './PopupDialog';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
@@ -6013,6 +6014,7 @@ function WorkoutLogger({
           editing={Boolean(initialWorkout)}
           resuming={Boolean(resumedWorkoutId)}
           workoutId={initialWorkout?.id}
+          returnFocus={deleteButtonRef}
           onCancel={() => {
             setDeleteConfirmationOpen(false);
             window.requestAnimationFrame(() => deleteButtonRef.current?.focus());
@@ -6229,6 +6231,7 @@ function WorkoutCloseDialog({
   editing,
   resuming,
   workoutId = null,
+  returnFocus,
   onCancel,
   onConfirm,
 }: {
@@ -6236,10 +6239,23 @@ function WorkoutCloseDialog({
   resuming: boolean;
   /** The saved workout being edited, whose deletion may cost borders. */
   workoutId?: string | null;
+  /** The button that opened it, focused again when the border popup takes its place. */
+  returnFocus?: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const borderWarning = useBorderImpactWarning(editing ? workoutId : null);
+  const lostBorders = useBorderImpact(editing ? workoutId : null);
+  // Borders the delete would take away are shown full screen, in place of this short dialog.
+  if (editing && lostBorders?.length) {
+    return (
+      <BorderLossDialog
+        borders={lostBorders}
+        returnFocus={returnFocus}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
+    );
+  }
   return (
     <PopupDialog
       title={
@@ -6275,7 +6291,6 @@ function WorkoutCloseDialog({
             ? 'Changes made since resuming will be lost. The saved workout will stay in History.'
             : 'Your active workout, sets, and notes will be permanently removed. This cannot be undone.'}
       </p>
-      {borderWarning && <p className="workout-delete-warning">{borderWarning}</p>}
     </PopupDialog>
   );
 }
@@ -10554,7 +10569,10 @@ function HistoryWorkoutCard({
   const viewerId = useUserSession().user?.id ?? null;
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const deleteWarning = useBorderImpactWarning(confirmingDelete ? workout.id : null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const lostBorders = useBorderImpact(confirmingDelete ? workout.id : null);
+  // Once the check finds borders at stake, a popup shows them in place of the inline confirm.
+  const borderLoss = confirmingDelete && lostBorders?.length ? lostBorders : null;
   const [photos, setPhotos] = useWorkoutPhotos(workout);
   // Resume continues today's session; an older workout is changed with Edit.
   const resumable = !activeWorkout && canResumeWorkout(workout);
@@ -10802,11 +10820,23 @@ function HistoryWorkoutCard({
                 className="delete-workout pulse-button danger-soft small"
                 label="Delete"
                 confirmLabel="Confirm delete"
-                confirmationMessage={deleteWarning ?? undefined}
+                confirming={confirmingDelete && !borderLoss}
+                buttonRef={deleteButtonRef}
                 onConfirmingChange={setConfirmingDelete}
                 onConfirm={onDelete}
               />
             </div>
+          )}
+          {borderLoss && onDelete && (
+            <BorderLossDialog
+              borders={borderLoss}
+              returnFocus={deleteButtonRef}
+              onCancel={() => setConfirmingDelete(false)}
+              onConfirm={() => {
+                setConfirmingDelete(false);
+                onDelete();
+              }}
+            />
           )}
           {shareOpen && (
             <WorkoutShareCard

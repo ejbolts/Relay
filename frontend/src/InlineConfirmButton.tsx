@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type Ref } from 'react';
 
 /**
  * A destructive button that asks again in place. `className` styles the first button only; the
@@ -14,6 +14,8 @@ export function InlineConfirmButton({
   disabled = false,
   onConfirm,
   onConfirmingChange,
+  confirming: confirmingProp,
+  buttonRef,
 }: {
   label: string;
   confirmLabel?: string;
@@ -26,8 +28,16 @@ export function InlineConfirmButton({
   onConfirm: () => void | Promise<void>;
   /** Told when the confirm step opens and closes, to read what it should say. */
   onConfirmingChange?: (confirming: boolean) => void;
+  /**
+   * Whether the confirm step shows, when the parent decides, for instance to confirm in a popup
+   * instead. The parent then follows `onConfirmingChange`.
+   */
+  confirming?: boolean;
+  /** The first button, the one the confirm step opens from. */
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
-  const [confirming, setConfirmingState] = useState(false);
+  const [ownConfirming, setConfirmingState] = useState(false);
+  const confirming = confirmingProp ?? ownConfirming;
   function setConfirming(next: boolean) {
     setConfirmingState(next);
     onConfirmingChange?.(next);
@@ -39,6 +49,7 @@ export function InlineConfirmButton({
   if (!confirming) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         className={className}
         disabled={disabled}

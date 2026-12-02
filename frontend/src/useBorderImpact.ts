@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
-import { borderImpactWarning } from './borderImpact';
+import { lostBorders, type LostBorder } from './borderImpact';
 import { isPendingWorkoutId } from './pendingWorkoutPreview';
 
 /**
- * The warning for a workout's delete confirmation, read while `workoutId` is set (while the
+ * The borders deleting a workout would take away, read while `workoutId` is set (while its delete
  * confirmation is open). It stays null until the server answers, and when it can't: the
- * confirmation never waits on it.
+ * confirmation never waits on it. An answer is kept, so asking again shows it straight away while
+ * it is read again.
  */
-export function useBorderImpactWarning(workoutId: string | null): string | null {
-  const [read, setRead] = useState<{ workoutId: string; warning: string | null } | null>(null);
+export function useBorderImpact(workoutId: string | null): LostBorder[] | null {
+  const [read, setRead] = useState<{ workoutId: string; borders: LostBorder[] } | null>(null);
 
   useEffect(() => {
     // A workout the server hasn't confirmed yet has no history to cost.
@@ -17,7 +18,7 @@ export function useBorderImpactWarning(workoutId: string | null): string | null 
     let current = true;
     api.workoutBorderImpact(workoutId).then(
       (impact) => {
-        if (current) setRead({ workoutId, warning: borderImpactWarning(impact) });
+        if (current) setRead({ workoutId, borders: lostBorders(impact) });
       },
       () => undefined,
     );
@@ -26,5 +27,5 @@ export function useBorderImpactWarning(workoutId: string | null): string | null 
     };
   }, [workoutId]);
 
-  return workoutId && read?.workoutId === workoutId ? read.warning : null;
+  return workoutId && read?.workoutId === workoutId ? read.borders : null;
 }

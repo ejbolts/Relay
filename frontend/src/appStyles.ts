@@ -34,6 +34,7 @@ import './calendarDay.css';
 import './historySetTable.css';
 import './restAlertReminder.css';
 import './appDialogs.css';
+import './borderLossDialog.css';
 import './createExercise.css';
 import './exerciseMachinePicker.css';
 import './exercisePicker.css';

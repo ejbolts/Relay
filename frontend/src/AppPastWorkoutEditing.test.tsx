@@ -336,36 +336,112 @@ describe('past workout actions', () => {
 
 describe('borders a delete would cost', () => {
   const lost = (...names: string[]) => ({
-    borders: names.map((name) => ({ key: name, name, rarity: 'rare' as const, worn: false })),
+    borders: names.map((name, index) => ({
+      key: name,
+      name,
+      rarity: 'rare' as const,
+      worn: index === 0,
+    })),
   });
-  const warning = () => container.querySelector('.workout-actions .inline-confirmation-message');
+  const popup = () => document.querySelector<HTMLDialogElement>('dialog.border-loss-dialog');
+  const shownBorders = () =>
+    [...(popup()?.querySelectorAll('.border-loss-item') ?? [])].map((item) => ({
+      name: item.querySelector('.border-loss-name')?.childNodes[0]?.textContent,
+      rarity: item.querySelector('.border-rarity')?.textContent,
+      worn: item.querySelector('.border-loss-worn') !== null,
+    }));
+  const inlineConfirm = () => container.querySelector('.workout-actions .inline-confirmation');
+  const deleteButton = () => container.querySelector<HTMLButtonElement>('.delete-workout');
 
-  it('names them in the confirmation, read when it opens', async () => {
+  it('shows them in a full-screen popup instead of the inline confirm, read when Delete is tapped', async () => {
     vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In', 'Bench Club V'));
     await openCard();
     expect(api.workoutBorderImpact).not.toHaveBeenCalled();
 
     await act(async () => button('Delete', container).click());
 
-    await vi.waitFor(() =>
-      expect(warning()?.textContent).toBe(
-        'Deleting this workout removes these borders: Locked In, Bench Club V.',
-      ),
-    );
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
     expect(api.workoutBorderImpact).toHaveBeenCalledExactlyOnceWith('saved-workout');
-    expect(
-      container
-        .querySelector('.workout-actions .inline-confirmation')
-        ?.getAttribute('aria-describedby'),
-    ).toBe(warning()?.id);
+    expect(popup()?.querySelector('h2')?.textContent).toBe('Delete this workout?');
+    expect(popup()?.querySelector('.border-loss-message')?.textContent).toBe(
+      "You'll lose these 2 borders.",
+    );
+    expect(shownBorders()).toEqual([
+      { name: 'Locked In', rarity: 'Rare', worn: true },
+      { name: 'Bench Club V', rarity: 'Rare', worn: false },
+    ]);
+    expect(inlineConfirm()).toBeNull();
+    expect(deleteButton()).not.toBeNull();
+    expect(container.querySelector('.workout-delete-warning')).toBeNull();
   });
 
-  it('says nothing when no border would be lost, or when the check fails', async () => {
+  it('swaps the inline confirm for the popup when the answer comes after it opened', async () => {
+    let answer: (impact: ReturnType<typeof lost>) => void = () => undefined;
+    vi.mocked(api.workoutBorderImpact).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    await openCard();
+    await act(async () => button('Delete', container).click());
+    expect(button('Confirm delete', container)).toBeDefined();
+    expect(popup()).toBeNull();
+
+    await act(async () => answer(lost('Locked In')));
+
+    expect(popup()).not.toBeNull();
+    expect(inlineConfirm()).toBeNull();
+    expect(popup()?.querySelector('.border-loss-message')?.textContent).toBe(
+      "You'll lose this border.",
+    );
+  });
+
+  it('deletes from the popup the way the inline confirm does, with an Undo', async () => {
+    vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In'));
+    await openCard();
+    await act(async () => button('Delete', container).click());
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    await act(async () => button('Delete workout', popup()!).click());
+
+    expect(popup()).toBeNull();
+    expect(container.querySelector('.history-card')).toBeNull();
+    expect(toast()?.textContent).toContain('Workout deleted');
+    await act(async () => vi.advanceTimersByTime(TOAST_MS.important));
+    expect(api.deleteWorkout).toHaveBeenCalledExactlyOnceWith('saved-workout');
+  });
+
+  it('keeps the workout with Keep workout or Escape, back on its Delete button', async () => {
+    vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In'));
+    await openCard();
+    await act(async () => button('Delete', container).click());
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+
+    await act(async () => button('Keep workout', popup()!).click());
+    expect(popup()).toBeNull();
+    expect(inlineConfirm()).toBeNull();
+    expect(document.activeElement).toBe(deleteButton());
+
+    // Asking again shows the answer it already has while it is read again.
+    await act(async () => deleteButton()!.click());
+    expect(popup()).not.toBeNull();
+    await act(async () => {
+      popup()!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    await settle();
+    expect(popup()).toBeNull();
+    expect(inlineConfirm()).toBeNull();
+    expect(api.deleteWorkout).not.toHaveBeenCalled();
+    expect(container.querySelector('.history-card.open')).not.toBeNull();
+  });
+
+  it('keeps the inline confirm when no border would be lost, or when the check fails', async () => {
     await openCard();
     await act(async () => button('Delete', container).click());
     await settle();
     expect(api.workoutBorderImpact).toHaveBeenCalledOnce();
-    expect(warning()).toBeNull();
+    expect(popup()).toBeNull();
+    expect(inlineConfirm()).not.toBeNull();
+    expect(inlineConfirm()?.querySelector('.inline-confirmation-message')).toBeNull();
     await act(async () => button('Cancel', container).click());
 
     vi.mocked(api.workoutBorderImpact).mockRejectedValueOnce(
@@ -374,26 +450,56 @@ describe('borders a delete would cost', () => {
     await act(async () => button('Delete', container).click());
     await settle();
     expect(api.workoutBorderImpact).toHaveBeenCalledTimes(2);
-    expect(warning()).toBeNull();
+    expect(popup()).toBeNull();
     // The delete never waits on the check.
     expect(button('Confirm delete', container).disabled).toBe(false);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => button('Confirm delete', container).click());
+    expect(container.querySelector('.history-card')).toBeNull();
+    await act(async () => vi.advanceTimersByTime(TOAST_MS.important));
+    expect(api.deleteWorkout).toHaveBeenCalledExactlyOnceWith('saved-workout');
   });
 
-  it("warns in the editor's delete dialog too", async () => {
+  it("shows them in the editor's delete popup too, in place of the short dialog", async () => {
     vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In'));
+    await editSavedWorkout();
+    const headerDelete = container.querySelector<HTMLButtonElement>(
+      '.overlay-header-actions [aria-label="Delete workout"]',
+    )!;
+    await act(async () => headerDelete.click());
+
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    expect(api.workoutBorderImpact).toHaveBeenCalledWith('saved-workout');
+    expect(document.querySelector('.workout-discard-dialog')).toBeNull();
+    expect(document.querySelector('.workout-delete-warning')).toBeNull();
+    expect(shownBorders()).toEqual([{ name: 'Locked In', rarity: 'Rare', worn: true }]);
+
+    await act(async () => button('Keep workout', popup()!).click());
+    expect(popup()).toBeNull();
+    expect(document.activeElement).toBe(headerDelete);
+    expect(container.querySelector('.logger-screen')).not.toBeNull();
+
+    await act(async () => headerDelete.click());
+    expect(popup()).not.toBeNull();
+    await act(async () => button('Delete workout', popup()!).click());
+    await settle();
+    expect(popup()).toBeNull();
+    expect(container.querySelector('.logger-screen')).toBeNull();
+    expect(toast()?.textContent).toContain('Workout deleted');
+  });
+
+  it("keeps the editor's short dialog when the check fails", async () => {
+    vi.mocked(api.workoutBorderImpact).mockRejectedValue(new Error('Could not reach the server.'));
     await editSavedWorkout();
     await act(async () =>
       container
         .querySelector<HTMLButtonElement>('.overlay-header-actions [aria-label="Delete workout"]')!
         .click(),
     );
-
-    const dialog = () => document.querySelector('.workout-discard-dialog');
-    await vi.waitFor(() =>
-      expect(dialog()?.querySelector('.workout-delete-warning')?.textContent).toBe(
-        'Deleting this workout removes your Locked In border.',
-      ),
-    );
-    expect(api.workoutBorderImpact).toHaveBeenCalledWith('saved-workout');
+    await settle();
+    expect(popup()).toBeNull();
+    const dialog = document.querySelector('.workout-discard-dialog')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Delete this saved workout?');
+    expect(button('Delete workout', dialog).disabled).toBe(false);
   });
 });

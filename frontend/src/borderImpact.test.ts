@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { borderImpactWarning } from './borderImpact';
+import { borderImpactWarning, lostBorders } from './borderImpact';
 import type { WorkoutBorderImpact } from './types';
 
 const lost = (...names: string[]): WorkoutBorderImpact => ({
@@ -7,15 +7,13 @@ const lost = (...names: string[]): WorkoutBorderImpact => ({
 });
 
 describe('borderImpactWarning', () => {
-  it('names the one border deleting would take away', () => {
-    expect(borderImpactWarning(lost('Locked In'))).toBe(
-      'Deleting this workout removes your Locked In border.',
-    );
+  it('says the one border deleting would take away will be lost', () => {
+    expect(borderImpactWarning(lost('Locked In'))).toBe("You'll lose this border.");
   });
 
-  it('lists several in the order they came', () => {
+  it('counts several, which the confirmation shows by name', () => {
     expect(borderImpactWarning(lost('Locked In', 'Bench Club V'))).toBe(
-      'Deleting this workout removes these borders: Locked In, Bench Club V.',
+      "You'll lose these 2 borders.",
     );
   });
 
@@ -23,5 +21,19 @@ describe('borderImpactWarning', () => {
     expect(borderImpactWarning(lost())).toBeNull();
     expect(borderImpactWarning(null)).toBeNull();
     expect(borderImpactWarning(undefined)).toBeNull();
+  });
+});
+
+describe('lostBorders', () => {
+  it('keeps the order they came in', () => {
+    expect(lostBorders(lost('Locked In', 'Bench Club V')).map((border) => border.name)).toEqual([
+      'Locked In',
+      'Bench Club V',
+    ]);
+  });
+
+  it('is empty when the answer is missing', () => {
+    expect(lostBorders(null)).toEqual([]);
+    expect(lostBorders(undefined)).toEqual([]);
   });
 });
