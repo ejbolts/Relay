@@ -31,7 +31,8 @@ describe('ProfileAvatar', () => {
         user={{ ...account, profile_photo_url: '/photo.webp', profile_border: 'centurion' }}
       />,
     );
-    expect(markup).toContain('class="profile-avatar has-photo avatar-bordered"');
+    // The grade lets a layout make room for how far the frame reaches.
+    expect(markup).toContain('class="profile-avatar has-photo avatar-bordered avatar-grade-3"');
     expect(markup).toContain('class="profile-border-art" viewBox="-10 -10 140 140"');
     expect(markup).toContain('data-border="centurion"');
     expect(markup).not.toContain('is-animated');
