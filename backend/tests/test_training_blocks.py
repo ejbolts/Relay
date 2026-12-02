@@ -453,6 +453,29 @@ def test_fresh_starts_are_validated_and_private(client, other_client):
     assert other_client.delete("/api/training-blocks/fresh-starts/2026-06-01").status_code == 404
 
 
+def test_body_fresh_starts_are_kept_apart_from_training_fresh_starts(client, other_client):
+    log(client, 100, "2026-05-01")
+    saved = client.post("/api/training-blocks/body-fresh-starts", json={"start_date": "2026-06-01"})
+    assert saved.status_code == 201
+    assert (saved.json()["fresh_starts"], saved.json()["body_fresh_starts"]) == ([], ["2026-06-01"])
+    # A body fresh start never resets PR baselines: 90 kg after 80 kg is no record.
+    log(client, 80, "2026-06-02")
+    improved, _ = log(client, 90, "2026-06-03")
+    assert fresh_records(client, improved) == []
+    # Each list keeps its own dates, and saving one or a block keeps the other.
+    assert add_fresh_start(client, "2026-06-01").status_code == 201
+    assert block(client, "Strength", "2026-06-04")
+    config = client.get("/api/training-blocks").json()
+    assert (config["fresh_starts"], config["body_fresh_starts"]) == (["2026-06-01"], ["2026-06-01"])
+    path = "/api/training-blocks/body-fresh-starts"
+    assert client.post(path, json={"start_date": "2026-06-01"}).status_code == 422
+    assert client.post(path, json={"start_date": "2999-01-01"}).status_code == 422
+    assert other_client.delete(f"{path}/2026-06-01").status_code == 404
+    removed = client.delete(f"{path}/2026-06-01").json()
+    assert (removed["fresh_starts"], removed["body_fresh_starts"]) == (["2026-06-01"], [])
+    assert client.delete(f"{path}/2026-06-01").status_code == 404
+
+
 def test_block_summary_counts_each_pr_set_once(client):
     current = block(client, "Strength", "2026-06-01")
     client.post("/api/body-measurements", json={"measurement_date": "2026-06-01", "weight_kg": 80})

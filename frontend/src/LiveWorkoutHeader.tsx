@@ -8,7 +8,6 @@ import {
   type RefObject,
 } from 'react';
 import { Icon, type IconName } from './Icon';
-import { RestTimeSelect } from './RestTimeSelect';
 import { WorkoutHeaderMeta } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
@@ -39,8 +38,6 @@ export function LiveWorkoutHeader({
   typesLoading = false,
   onChooseType,
   onTogglePause,
-  onStartRest,
-  restRunning = false,
   onDiscard,
   discardLabel = 'Discard workout',
   onFinish,
@@ -67,9 +64,6 @@ export function LiveWorkoutHeader({
   /** Switches the workout to another type; left out to keep the type off the menu. */
   onChooseType?: (id: string) => void;
   onTogglePause: () => void;
-  /** Starts a rest of the chosen length; left out when rest timers are turned off. */
-  onStartRest?: (seconds: number) => void;
-  restRunning?: boolean;
   /** Throwing the workout away sits last in the menu, away from the everyday actions. */
   onDiscard: () => void;
   discardLabel?: string;
@@ -237,25 +231,6 @@ export function LiveWorkoutHeader({
             </span>
           </div>
         </div>
-        {onStartRest && (
-          // The button is drawn under a transparent select, so a tap opens the same system menu of
-          // rest times as the rest pill between sets.
-          <label
-            className={`live-workout-rest${restRunning ? ' is-running' : ''}`}
-            title="Rest timer"
-          >
-            <Icon name="timer" />
-            <RestTimeSelect
-              seconds={null}
-              label="Rest timer"
-              placeholder="Rest"
-              customStart={120}
-              onChange={(seconds) => {
-                if (seconds > 0) onStartRest(seconds);
-              }}
-            />
-          </label>
-        )}
         <button
           ref={menuButtonRef}
           type="button"

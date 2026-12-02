@@ -63,3 +63,27 @@
   color: var(--p-danger, #f08a7e);
   font-size: 0.75rem;
 }
+
+.fresh-start-group + .fresh-start-group {
+  margin-top: 1rem;
+  border-top: 1px solid var(--p-line-strong, #303638);
+  padding-top: 1rem;
+}
+
+.fresh-start-group-title {
+  margin: 0 0 0.75rem;
+  color: var(--p-ink, var(--ink));
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.fresh-start-group.is-collapsed .fresh-start-group-title {
+  margin-bottom: 0;
+}
+
+.fresh-start-summary {
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

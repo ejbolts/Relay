@@ -219,7 +219,7 @@ describe('correcting the workout time', () => {
     expect(stored.durationOverrideMinutes).toBeNull();
 
     await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
-    await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].duration_minutes).toBe(45);
     // It ends when it was finished, and the corrected 45 minutes move its start back.
@@ -262,7 +262,7 @@ describe('correcting the workout time', () => {
       await screen.findByRole('button', { name: /^Correct workout time, Live 50:0\d$/ }),
     ).toBeVisible();
     await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
-    await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
     await waitFor(() => expect(saved).toHaveLength(1));
     // 50 in all, not 35 + 50.
     expect(saved[0].duration_minutes).toBe(50);

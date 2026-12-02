@@ -176,6 +176,8 @@ test('with the rest timer off, a logged set starts no rest, and turning it off e
   expect(await screen.findByText('Bench Press')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
   expect(screen.getByRole('button', { name: 'End rest timer' })).toBeVisible();
+  // The header has no rest button: rests start from logged sets.
+  expect(screen.queryByLabelText('Rest timer')).toBeNull();
   try {
     await act(async () => restTimerPreference.set(false));
     expect(screen.queryByRole('button', { name: 'End rest timer' })).toBeNull();
@@ -212,7 +214,10 @@ test('logs Up next, starts the rest, and finishes into a saved summary', async (
     completed: true,
   });
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  // The bottom Finish, under Add exercise, does what the header's does.
+  const finishButtons = screen.getAllByRole('button', { name: 'Finish workout' });
+  expect(finishButtons).toHaveLength(2);
+  await fireEvent.press(finishButtons[1]);
   expect(Alert.alert).toHaveBeenCalledWith(
     'Finish workout?',
     '1 of 2 sets ticked',
@@ -258,7 +263,7 @@ test('a workout survives the app closing, finishes offline and saves once back o
   expect(await screen.findByText('Bench Press')).toBeVisible();
   expect(screen.getByLabelText(/Repetitions for set 1/).props.value).toBe('9');
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await waitFor(() => expect(screen.getByText('Waiting to sync')).toBeVisible());
   expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
@@ -289,7 +294,7 @@ test('a workout saved after the app was offline says so to its own account', asy
   await act(async () => start({ kind: 'up-next' }));
   expect(await screen.findByText('Bench Press')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await waitFor(() => expect(screen.getByText('Waiting to sync')).toBeVisible());
 
   // Back online a while later: the save reaches the server and the toast says so.

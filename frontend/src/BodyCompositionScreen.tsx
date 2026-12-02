@@ -8,11 +8,13 @@ import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, weightFromKg } from './weightUnits';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
+import { clipBodyWeightGoalPath, trailingWeekAverageKg } from './bodyTrend';
 import {
-  clipBodyWeightGoalPath,
-  filterMeasurementsByRange,
-  trailingWeekAverageKg,
-} from './bodyTrend';
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from './freshStartView';
+import { useLatestFreshStart } from './trainingBlocksContext';
 import { checkInEditPayload } from './bodyCheckInForm';
 import { bodyGoalPayload, bodyGoalProgressPercent } from './bodyGoalForm';
 import { useRangePinchZoom } from './rangePinchZoom';
@@ -764,28 +766,39 @@ function BodyTrendChart({
 }) {
   const weightUnit = useWeightUnit();
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart('body');
   // Weight and body fat use different units, so they are separate views rather than two y-axes.
   const [series, setSeries] = useState<'weight' | 'fat'>('weight');
   const measurementDates = useMemo(
     () => measurements.map((item) => item.measurement_date),
     [measurements],
   );
+  const chooseRange = useCallback((next: BodyTrendRange) => {
+    setOpeningView(false);
+    setDisplayRange(next);
+  }, []);
   const { pinchZoom, pinching, pinchStart, selectRange } = useRangePinchZoom(
     measurementDates,
     displayRange,
-    setDisplayRange,
+    chooseRange,
   );
+  // Until a range is chosen, the chart opens at the latest fresh start when that is more recent.
+  const rangeStart = dateRangeForDates(measurementDates, displayRange).start_date;
+  const shownFrom = pinching
+    ? pinchStart
+    : openingView
+      ? freshStartOpeningDate(rangeStart, freshStart)
+      : rangeStart;
   const ordered = (
-    pinching
-      ? measurements.filter((item) => item.measurement_date >= pinchStart!)
-      : filterMeasurementsByRange(measurements, displayRange)
+    shownFrom ? measurements.filter((item) => item.measurement_date >= shownFrom) : measurements
   )
     .slice()
     .reverse();
   const hasBodyFat = measurements.some((item) => item.body_fat_pct !== null);
-  const selectedDateRange = pinching
-    ? { start_date: pinchStart }
-    : dateRangeForDates(measurementDates, displayRange);
+  const selectedDateRange = { start_date: shownFrom };
+  const freshStartLine = freshStartMarker(freshStart, shownFrom);
+  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
   const activeGoal = goals.find((goal) => goal.active) ?? null;
   // Clip only the start: a future target date extends the chart so the goal line reaches it.
   const clippedGoal = activeGoal
@@ -803,7 +816,7 @@ function BodyTrendChart({
       }),
     // ordered is derived from measurements and the range.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, displayRange, pinchStart, weightUnit],
+    [measurements, shownFrom, weightUnit],
   );
   const dailyPoints = useMemo<TrendPoint[]>(
     () =>
@@ -812,7 +825,7 @@ function BodyTrendChart({
         value: weightFromKg(item.weight_kg, weightUnit),
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, displayRange, pinchStart, weightUnit],
+    [measurements, shownFrom, weightUnit],
   );
   const fatPoints = useMemo<TrendPoint[]>(
     () =>
@@ -820,7 +833,7 @@ function BodyTrendChart({
         .filter((item) => item.body_fat_pct !== null)
         .map((item) => ({ date: item.measurement_date, value: item.body_fat_pct! })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, displayRange, pinchStart, weightUnit],
+    [measurements, shownFrom, weightUnit],
   );
   const goalPath = useMemo<GoalPath | null>(
     () =>
@@ -931,6 +944,7 @@ function BodyTrendChart({
               fillHeight={expanded}
               pinchZoom={pinchZoom}
               yearLines={showYearLines}
+              marker={marker}
             />
           ) : (
             <TrendChart
@@ -945,6 +959,7 @@ function BodyTrendChart({
               fillHeight={expanded}
               pinchZoom={pinchZoom}
               yearLines={showYearLines}
+              marker={marker}
             />
           )
         }

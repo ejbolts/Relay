@@ -159,6 +159,13 @@ function button(label: string, scope: ParentNode = document): HTMLButtonElement 
   return match as HTMLButtonElement;
 }
 
+/** The card button that ticks a saved machine on or off. */
+function tick(scope: ParentNode = document): HTMLButtonElement {
+  const match = scope.querySelector<HTMLButtonElement>('.machine-tick');
+  if (!match) throw new Error('No machine tick button');
+  return match;
+}
+
 async function click(target: HTMLElement) {
   await act(async () => target.click());
 }
@@ -411,6 +418,28 @@ describe('saving and pinning a machine photo while logging', () => {
     expect(rail.getAttribute('tabindex')).toBe('0');
   });
 
+  it('ticks a saved machine from its card, and opens its photo without ticking it', async () => {
+    await act(async () => root.render(<App />));
+    const card = () => container.querySelector<HTMLElement>('.machine-photo-rail article')!;
+    const chosen = () => readActiveWorkoutDraft()?.movements[0].machinePhotoIds;
+    expect(card().querySelectorAll('button')).toHaveLength(2);
+    expect(card().textContent).not.toMatch(/pin/i);
+    expect(tick(card()).getAttribute('aria-pressed')).toBe('false');
+
+    await click(button(`Expand ${homeGym.caption}`, card()));
+    expect(container.querySelector('.photo-detail')).not.toBeNull();
+    expect(chosen()).toEqual([]);
+
+    await click(tick(card()));
+    expect(tick(card()).getAttribute('aria-pressed')).toBe('true');
+    expect(card().classList.contains('selected')).toBe(true);
+    expect(chosen()).toEqual([homeGym.id]);
+
+    await click(tick(card()));
+    expect(tick(card()).getAttribute('aria-pressed')).toBe('false');
+    expect(chosen()).toEqual([]);
+  });
+
   it('confirms a saved machine name, restarts the timeout and allows early dismissal', async () => {
     vi.useFakeTimers();
     onTestFinished(() => {
@@ -508,7 +537,7 @@ describe('saving and pinning a machine photo while logging', () => {
     vi.mocked(api.deleteMachinePhoto).mockResolvedValue(undefined);
     await act(async () => root.render(<App />));
     for (const card of container.querySelectorAll('.machine-photo-rail article')) {
-      await click(button('Pin to sets', card));
+      await click(tick(card));
     }
     const before = readActiveWorkoutDraft()!;
     await click(button(`Expand ${homeGym.caption}`));
@@ -559,11 +588,11 @@ describe('saving and pinning a machine photo while logging', () => {
     };
     expect(lastSession()).toBe('2026-10-14');
 
-    await click(button('Pin to sets', rail()[1]));
+    await click(tick(rail()[1]));
     expect(lastSession()).toBe('2025-10-12');
     expect(suggestion()).toEqual({ key: 'suggested', weight_kg: 180, reps: 10 });
 
-    await click(button('Pin to sets', rail()[0]));
+    await click(tick(rail()[0]));
     expect(lastSession()).toBe('2026-10-14');
     expect(suggestion()).toEqual({ key: 'suggested', weight_kg: 140, reps: 10 });
   });
@@ -573,7 +602,7 @@ describe('saving and pinning a machine photo while logging', () => {
       .mockRejectedValueOnce(new Error('Could not delete the photo. Try again.'))
       .mockResolvedValueOnce(undefined);
     await act(async () => root.render(<App />));
-    await click(button('Pin to sets'));
+    await click(tick());
     await click(button(`Expand ${homeGym.caption}`));
     await click(button('Delete'));
     await click(button('Delete photo'));
@@ -631,7 +660,7 @@ describe('saving and pinning a machine photo while logging', () => {
     // The latest machine is named in the row's title; the line under it counts the rest.
     expect(summary.querySelector('strong')?.textContent).toBe('Home gym Hammer press');
     expect(summary.querySelector('small')?.textContent).toBe('+1 more');
-    expect(summary.textContent).toContain('2 pinned');
+    expect(summary.textContent).toContain('2 selected');
   });
 
   it('blocks finishing until each contributing set has a machine, and recovers assignments', async () => {
@@ -654,7 +683,7 @@ describe('saving and pinning a machine photo while logging', () => {
     const finish = () => button('Finish Leg Press');
     await click(finish());
     expect(document.querySelector('dialog[open]')?.textContent).toContain(
-      'multiple machines pinned',
+      'multiple machines selected',
     );
     expect(readActiveWorkoutDraft()?.movements[0].isComplete).toBe(false);
     expect(readActiveWorkoutDraft()?.movements[0].sets[1].completed).toBe(false);
@@ -664,7 +693,7 @@ describe('saving and pinning a machine photo while logging', () => {
     expect(document.querySelector('.workout-finish-dialog')).toBeNull();
     expect(save).not.toHaveBeenCalled();
     expect(document.querySelector('dialog[open]')?.textContent).toContain(
-      'multiple machines pinned',
+      'multiple machines selected',
     );
     await click(button('Choose machines'));
     const selects = container.querySelectorAll<HTMLSelectElement>('.set-machine-select');
@@ -709,11 +738,11 @@ describe('saving and pinning a machine photo while logging', () => {
     await act(async () => root.render(<App />));
     await click(container.querySelector<HTMLElement>('.movement-card > header')!);
     const picker = container.querySelector<HTMLElement>('.machine-photo-picker')!;
-    await click(button('Pin to sets', picker.querySelectorAll('article')[1]));
+    await click(tick(picker.querySelectorAll('article')[1]));
     expect(readActiveWorkoutDraft()?.movements[0].isComplete).toBe(false);
     await click(button('Finish Leg Press'));
     expect(document.querySelector('dialog[open]')?.textContent).toContain(
-      'multiple machines pinned',
+      'multiple machines selected',
     );
     await click(button('Choose machines'));
     const select = container.querySelector<HTMLSelectElement>('.set-machine-select')!;
@@ -721,7 +750,7 @@ describe('saving and pinning a machine photo while logging', () => {
       select.value = travelGym.id;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await click(button('✓ Pinned', picker.querySelectorAll('article')[1]));
+    await click(tick(picker.querySelectorAll('article')[1]));
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].machine_photo_id).toBeNull();
     expect(container.querySelector('.set-machine-select')).toBeNull();
   });
@@ -770,7 +799,7 @@ describe('saving and pinning a machine photo while logging', () => {
     await act(async () => root.render(<App />));
     const { picker, file } = await stageNewPhoto();
 
-    await click(button('Save and pin', picker));
+    await click(button('Save and select', picker));
     expect(picker.textContent).toContain('Enter the machine name before saving the photo.');
     expect(api.uploadMachinePhoto).not.toHaveBeenCalled();
 
@@ -778,7 +807,7 @@ describe('saving and pinning a machine photo while logging', () => {
       picker.querySelector<HTMLInputElement>('input[placeholder="Machine name"]')!,
       '  Travel gym Cybex press ',
     );
-    await click(button('Save and pin', picker));
+    await click(button('Save and select', picker));
 
     expect(api.uploadMachinePhoto).toHaveBeenCalledWith(
       legPress.id,
@@ -795,7 +824,7 @@ describe('saving and pinning a machine photo while logging', () => {
     expect(picker.querySelector('.machine-photo-summary strong')?.textContent).toBe(
       'Travel gym Cybex press',
     );
-    expect(picker.querySelector('.machine-photo-summary')?.textContent).not.toContain('pinned');
+    expect(picker.querySelector('.machine-photo-summary')?.textContent).not.toContain('selected');
     expect(picker.querySelector('.machine-photo-summary small')).toBeNull();
     expect(readActiveWorkoutDraft()?.movements[0].machinePhotoIds).toEqual([created.id]);
   });
@@ -808,7 +837,7 @@ describe('saving and pinning a machine photo while logging', () => {
       picker.querySelector<HTMLInputElement>('input[placeholder="Machine name"]')!,
       'Cybex',
     );
-    await click(button('Save and pin', picker));
+    await click(button('Save and select', picker));
 
     expect(picker.textContent).toContain('Photo storage is full.');
     expect(picker.querySelector('.photo-inline-editor')).not.toBeNull();
@@ -826,7 +855,7 @@ describe('saving and pinning a machine photo while logging', () => {
     await click(button('+ Add', form));
     await type(form.querySelector<HTMLInputElement>('[aria-label="Setting 2 name"]')!, 'Backrest');
     await type(form.querySelector<HTMLInputElement>('[aria-label="Backrest value"]')!, '2');
-    await click(button('Save and pin', form));
+    await click(button('Save and select', form));
     const settings = [
       { name: 'Seat', value: '5' },
       { name: 'Backrest', value: '2' },
@@ -846,11 +875,11 @@ describe('saving and pinning a machine photo while logging', () => {
     const form = picker.querySelector<HTMLElement>('.photo-inline-editor')!;
     await type(form.querySelector<HTMLInputElement>('[aria-label="Machine name"]')!, 'Cybex');
     await type(form.querySelector<HTMLInputElement>('[aria-label="Setting 1 name"]')!, 'Seat');
-    await click(button('Save and pin', form));
+    await click(button('Save and select', form));
     expect(form.textContent).toContain('Enter a setting name and value.');
     expect(api.uploadMachinePhoto).not.toHaveBeenCalled();
     await type(form.querySelector<HTMLInputElement>('[aria-label="Seat value"]')!, '5');
-    await click(button('Save and pin', form));
+    await click(button('Save and select', form));
     expect(form.querySelector<HTMLInputElement>('[aria-label="Seat value"]')?.value).toBe('5');
     expect(form.textContent).toContain('Photo storage is full.');
     expect(readActiveWorkoutDraft()?.movements[0].machinePhotoIds).toEqual([]);
@@ -873,12 +902,12 @@ describe('saving and pinning a machine photo while logging', () => {
     expect(api.getMachineSettings).not.toHaveBeenCalled();
     expect(readActiveWorkoutDraft()?.movements[0].machineSettings).toBeUndefined();
     const picker = container.querySelector<HTMLElement>('.machine-photo-picker')!;
-    await click(button('Pin to sets', picker.querySelector('article')!));
+    await click(tick(picker.querySelector('article')!));
     expect(picker.querySelector('.machine-settings')).toBeNull();
     expect(readActiveWorkoutDraft()?.movements[0].machineSettings).toEqual([
       { name: 'Seat', value: '5' },
     ]);
-    await click(button('Pin to sets', picker.querySelectorAll('article')[1]));
+    await click(tick(picker.querySelectorAll('article')[1]));
     expect(picker.querySelector('.machine-settings')).toBeNull();
     expect(readActiveWorkoutDraft()?.movements[0].machineSettings).toEqual([
       { name: 'Seat', value: '2' },
@@ -915,7 +944,7 @@ describe('saving and pinning a machine photo while logging', () => {
     });
     await act(async () => root.render(<App />));
     const picker = container.querySelector<HTMLElement>('.machine-photo-picker')!;
-    await click(button('Select', picker));
+    await click(button('Merge', picker));
     const tiles = picker.querySelectorAll<HTMLButtonElement>('.machine-merge-grid button');
     await click(tiles[0]);
     await click(tiles[1]);

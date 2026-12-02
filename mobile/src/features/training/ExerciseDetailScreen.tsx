@@ -3,7 +3,16 @@ import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { prettyDate, RANGE_LABELS } from '../../../../frontend/src/appShared';
-import { TIME_RANGE_OPTIONS, type TimeRange } from '../../../../frontend/src/dateRanges';
+import {
+  dateRangeForDates,
+  TIME_RANGE_OPTIONS,
+  type TimeRange,
+} from '../../../../frontend/src/dateRanges';
+import {
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from '../../../../frontend/src/freshStartView';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
 import {
   exerciseProgressView,
@@ -30,7 +39,7 @@ import { useExercises, usePersonalRecords, useWeightUnit } from '../../data/quer
 import { Button, Card, CardHeader, IconButton, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
-import { useBlockScope } from '../blocks/blockQueries';
+import { useBlockScope, useLatestFreshStart } from '../blocks/blockQueries';
 import { BlockScopeChip } from '../blocks/BlockScopeChip';
 import { ExerciseOptionsMenu } from '../exercises/ExerciseOptionsMenu';
 import { useScopedExerciseProgress, useWeightMapping } from '../exercises/exerciseQueries';
@@ -68,6 +77,8 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const allRecords = usePersonalRecords().data;
   const [metric, setMetric] = useState<ProgressMetric>('estimated_1rm');
   const [range, setRange] = useState<TimeRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart();
   const [machine, setMachine] = useState<MachineView>('all');
   const [shownSessions, setShownSessions] = useState(SESSION_PAGE);
   // Only a pull shows the spinner; refreshes after a change happen quietly.
@@ -95,7 +106,15 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const { points, approx, referenceMachine } = view;
 
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
-  const inRange = progressPointsForChart(points, metric, range);
+  // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
+  // a chosen training block shows its own dates.
+  const pointDates = points.map((point) => point.workout_date);
+  const rangeStart = dateRangeForDates(pointDates, range).start_date;
+  const shownFrom =
+    openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+  const inRange = progressPointsForChart(points, metric, range, shownFrom);
+  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
+  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
   const latest = inRange.at(-1) ?? null;
   const first = inRange[0] ?? null;
   const change = latest && first && latest !== first ? latest[metric] - first[metric] : null;
@@ -137,6 +156,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const chooseRange = (next: TimeRange) => {
     // Progress scoped to a block can't show more than the block, so a longer range shows all time.
     if (block && rangeOutgrowsBlock(next, block, today)) blocks.select('all');
+    setOpeningView(false);
     setRange(next);
   };
   const scopeChip = block ? (
@@ -301,6 +321,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 unit={unit}
                 markRecords={metric !== 'volume_kg'}
                 formatValue={formatMetric}
+                marker={marker}
               />
             </Card>
             {/* The web's 2 × 2 grid of bests, divided by hairlines in one card. */}
@@ -322,7 +343,12 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                   detail={bestEstimate ? shortDate(bestEstimate.workout_date) : 'Epley'}
                 />
               </View>
-              <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
+              <View
+                style={{
+                  height: StyleSheet.hairlineWidth,
+                  backgroundColor: colors.line,
+                }}
+              />
               <View style={styles.bestsRow}>
                 <Best
                   label="Best session volume"
@@ -464,6 +490,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
               markRecords={metric !== 'volume_kg'}
               formatValue={formatMetric}
               yearLines={showYearLines}
+              marker={marker}
             />
           )}
         </LandscapeChartView>

@@ -172,7 +172,7 @@ def test_migration_preserves_accounts_and_children_and_assigns_unique_usernames(
             load_migration("0061_password_reset_requests").upgrade()
             load_migration("0062_profile_sex").upgrade()
             load_migration("0064_username_reminder_requests").upgrade()
-            load_migration("0069_profile_borders").upgrade()
+            load_migration("0070_profile_borders").upgrade()
         columns = {column["name"] for column in inspect(connection).get_columns("users")}
         assert "username" in columns and "email" not in columns
         assert "profile_photo_filename" in columns

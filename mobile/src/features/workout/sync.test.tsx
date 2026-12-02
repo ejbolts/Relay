@@ -304,7 +304,7 @@ test('finishing consumes the shared copy it agreed with, exactly once', async ()
   server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
   await openApp();
   expect(await screen.findByText('Bench Press')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(saved[0]).toMatchObject({
@@ -328,7 +328,7 @@ test('a finish waiting through a real sign-out is sent once after signing back i
   expect(await screen.findByText('Bench Press')).toBeVisible();
   // Finished offline, so it waits on the phone.
   await act(async () => onlineManager.setOnline(false));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   expect(readFinishedWorkouts(deviceStorage)).toHaveLength(1);
 
@@ -359,7 +359,7 @@ test('a finish made in the sign-out gap waits instead of being refused', async (
   expect(await screen.findByText('Bench Press')).toBeVisible();
   // Signing out deletes the saved sign-in before the session ends here.
   jest.mocked(sessionToken).mockResolvedValue(null);
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await reconnect();
   // Nothing goes out with no sign-in, and the workout isn't held as a refused save.
@@ -384,7 +384,7 @@ test("the session's refusal shows the sign-in form, and the workout waits for it
   });
   const checks = jest.mocked(currentUser).mock.calls.length;
   jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   // The engine asks the server about this sign-in, and the app goes to the sign-in form.
   await waitFor(() => expect(captured.session!.status.kind).toBe('signed-out'));
   expect(jest.mocked(currentUser).mock.calls.length).toBeGreaterThan(checks);
@@ -431,7 +431,7 @@ test('finishing names the set and the field that is out of range, before anythin
   server = { revision: 3, draft, refuseNextEdit: false };
   await openApp();
   expect(await screen.findByText('Bench Press')).toBeVisible();
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(Alert.alert).toHaveBeenCalledWith(
     "Can't finish yet",
     'Bench Press, set 1: average heart rate (1132 bpm) must be a whole number between 20 and 250 bpm.',
@@ -453,7 +453,7 @@ test('a finish whose sync the server refuses says why', async () => {
     return accept(path, method, body);
   });
   await fireEvent.changeText(screen.getByLabelText('Repetitions for set 1'), '9');
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await waitFor(() =>
     expect(Alert.alert).toHaveBeenCalledWith(
       "Can't finish yet",

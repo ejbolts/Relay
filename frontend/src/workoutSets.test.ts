@@ -44,6 +44,18 @@ describe('new workout sets', () => {
     expect(createWorkoutSet('cardio', undefined, true, 150).rest_seconds).toBeNull();
   });
 
+  it('keeps a warm-up flagged only by `warmup` as a warm-up', () => {
+    const olderWarmup = { ...previousSet, set_type: 'normal' as const, warmup: true };
+    expect(createSuggestedWorkoutSet('strength', olderWarmup)).toMatchObject({
+      set_type: 'warmup',
+      warmup: true,
+    });
+    expect(createWorkoutSet('strength', olderWarmup, false).set_type).toBe('warmup');
+    expect(createWorkoutSet('strength', { ...previousSet, set_type: 'drop' }, false)).toMatchObject(
+      { set_type: 'drop', warmup: false },
+    );
+  });
+
   it('keeps the matching previous rest for a suggested set, including no rest', () => {
     expect(
       createSuggestedWorkoutSet('strength', { ...previousSet, rest_seconds: 120 }).rest_seconds,

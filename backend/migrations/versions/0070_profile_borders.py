@@ -1,13 +1,10 @@
-"""Store the earned profile border each account wears.
-
-It also joins the two 0068 migrations, which both follow 0067, back into one line.
-"""
+"""Store the earned profile border each account wears."""
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0069_profile_borders"
-down_revision = ("0068_partial_assisted_reps", "0068_train_together")
+revision = "0070_profile_borders"
+down_revision = "0069_merge_0068_heads"
 branch_labels = None
 depends_on = None
 

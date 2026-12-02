@@ -160,7 +160,7 @@ test('a workout with only warm-ups logged names them before it finishes', async 
   const options = jest.mocked(showMenu).mock.calls[0][1];
   await act(async () => options.find((item) => item.label === 'Warm-up')!.onPress());
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
 
   // It doubles as the confirmation: no separate "1 of 2 sets ticked" question.
   expect(lastAlert('No working sets').message).toBe('Bench Press: W 80 kg × 8');
@@ -168,7 +168,7 @@ test('a workout with only warm-ups logged names them before it finishes', async 
   await press('No working sets', 'Keep working out');
   expect(screen.queryByText('Workout complete')).toBeNull();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await press('No working sets', 'Finish anyway');
   expect(await screen.findByText('Workout complete')).toBeVisible();
 });
@@ -247,7 +247,7 @@ test('a save the server refuses can be reviewed, changed and sent again, once', 
     .mockRejectedValueOnce(new ApiError(422, 'Choose a machine for every set of Bench Press.'));
   const captured = await openLogger(<StartSheet />);
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await press('Finish workout?', 'Finish workout');
   expect(await screen.findByText('Workout complete')).toBeVisible();
 
@@ -269,7 +269,7 @@ test('a save the server refuses can be reviewed, changed and sent again, once', 
   expect(reopened.movements[0].sets[0]).toMatchObject({ weight_kg: 80, completed: true });
 
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 2' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   expect(await screen.findByText('Workout complete')).toBeVisible();
   await waitFor(() => expect(saved).toHaveLength(1));
   expect(apiSend).toHaveBeenCalledTimes(2);
@@ -282,7 +282,7 @@ test('a refused save can be discarded after asking', async () => {
   jest.mocked(apiSend).mockRejectedValueOnce(new ApiError(422, 'Not valid.'));
   const captured = await openLogger();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
   await press('Finish workout?', 'Finish workout');
   await waitFor(() => expect(captured.workout!.refused).toHaveLength(1));
   await fireEvent.press(screen.getByRole('button', { name: 'Discard Push workout' }));

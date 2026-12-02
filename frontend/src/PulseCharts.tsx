@@ -77,6 +77,8 @@ export interface TrendChartProps {
    * year started and ended. Nothing is drawn while the chart stays inside one year.
    */
   yearLines?: boolean;
+  /** A dated event marked with a dotted vertical line and a label, e.g. the latest fresh start. */
+  marker?: { date: string; label: string } | null;
 }
 
 export interface GoalPath {
@@ -111,6 +113,7 @@ export function TrendChart({
   onSelect,
   pinchZoom,
   yearLines = false,
+  marker = null,
 }: TrendChartProps) {
   const { ref, width, height: measuredHeight } = useElementSize<HTMLDivElement>(340, compactHeight);
   const height = fillHeight ? measuredHeight : compactHeight;
@@ -152,15 +155,16 @@ export function TrendChart({
     const goalTimes = goalPath
       ? [parseLocalDate(goalPath.startDate).getTime(), parseLocalDate(goalPath.endDate).getTime()]
       : [];
-    const tMin = Math.min(...times, ...backgroundTimes, ...goalTimes);
-    const tMax = Math.max(...times, ...backgroundTimes, ...goalTimes);
+    const markerTimes = marker ? [parseLocalDate(marker.date).getTime()] : [];
+    const tMin = Math.min(...times, ...backgroundTimes, ...goalTimes, ...markerTimes);
+    const tMax = Math.max(...times, ...backgroundTimes, ...goalTimes, ...markerTimes);
     const span = Math.max(tMax - tMin, 1);
     const years = yearLines ? chartYears(tMin, tMax) : [];
     const top = years.length ? YEAR_PILL_SPACE : pad.top;
     const plotWidth = Math.max(width - pad.left - pad.right, 10);
     const plotHeight = height - top - pad.bottom;
     const x = (time: number) =>
-      points.length === 1 && !backgroundPoints.length && !goalPath
+      points.length === 1 && !backgroundPoints.length && !goalPath && !marker
         ? pad.left + plotWidth / 2
         : pad.left + ((time - tMin) / span) * plotWidth;
     const y = (value: number) => top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
@@ -204,6 +208,7 @@ export function TrendChart({
       goalLine,
       top,
       years: years.map((item) => ({ year: item.year, x0: x(item.start), x1: x(item.end) })),
+      markerLine: marker ? { x: x(markerTimes[0]), label: marker.label } : null,
     };
     // pad is a constant literal; width/height drive the layout.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,6 +222,9 @@ export function TrendChart({
     markRecords,
     recordDirection,
     yearLines,
+    // Compared by value, so an inline marker object does not lay the chart out again.
+    marker?.date,
+    marker?.label,
   ]);
 
   useEffect(() => {
@@ -322,7 +330,19 @@ export function TrendChart({
     );
   }
 
-  const { coords, records, ticks, y, xTicks, baseline, background, goalLine, top, years } = model;
+  const {
+    coords,
+    records,
+    ticks,
+    y,
+    xTicks,
+    baseline,
+    background,
+    goalLine,
+    top,
+    years,
+    markerLine,
+  } = model;
   const line = coords
     .map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`)
     .join('');
@@ -459,6 +479,18 @@ export function TrendChart({
             y2={baseline}
           />
         ))}
+        {markerLine && (
+          <g className="pulse-chart-event">
+            <line x1={markerLine.x} x2={markerLine.x} y1={top} y2={baseline} />
+            <text
+              x={markerLine.x > width / 2 ? markerLine.x - 5 : markerLine.x + 5}
+              y={top + 10}
+              textAnchor={markerLine.x > width / 2 ? 'end' : 'start'}
+            >
+              {markerLine.label}
+            </text>
+          </g>
+        )}
         {goal !== null && (
           <g className="pulse-chart-goal">
             <line x1={pad.left} x2={width - pad.right} y1={y(goal)} y2={y(goal)} />

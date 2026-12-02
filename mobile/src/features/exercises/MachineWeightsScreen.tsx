@@ -60,6 +60,8 @@ import { showToast } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { HeaderTextButton } from '../blocks/parts';
 import { ProgressChart, type ChartPoint } from '../training/ProgressChart';
+import { FRESH_START_MARKER_LABEL } from '../../../../frontend/src/freshStartView';
+import { useLatestFreshStart } from '../blocks/blockQueries';
 import { useScopedExerciseProgress, useWeightMapping, saveWeightMapping } from './exerciseQueries';
 import { FactorSlider } from './FactorSlider';
 import { haptics } from '../../ui/haptics';
@@ -146,13 +148,17 @@ function MachineWeightsEditor({
   );
   const live = useMemo(() => liveMapping(draft, texts, unit), [draft, texts, unit]);
   const showPreview = tree && progress.points.length > 1;
+  // The preview opens at the latest fresh start, marked with a dotted line.
+  const freshStart = useLatestFreshStart();
   const preview: ChartPoint[] = showPreview
-    ? progressViewPoints(progress, live, 'all').map((point) => ({
-        date: point.workout_date,
-        value: weightFromKg(point.estimated_1rm, unit),
-        id: point.workout_id,
-        detail: 'est. 1RM',
-      }))
+    ? progressViewPoints(progress, live, 'all')
+        .filter((point) => !freshStart || point.workout_date >= freshStart)
+        .map((point) => ({
+          date: point.workout_date,
+          value: weightFromKg(point.estimated_1rm, unit),
+          id: point.workout_id,
+          detail: 'est. 1RM',
+        }))
     : [];
 
   const firstSpoke = ordered.find((machine) => machine.id !== draft.reference_machine_id)?.id;
@@ -242,7 +248,11 @@ function MachineWeightsEditor({
         style={{ flex: 1, backgroundColor: colors.page }}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 2 }}
+        contentContainerStyle={{
+          padding: space.lg,
+          gap: space.lg,
+          paddingBottom: space.xxl * 2,
+        }}
       >
         <Text style={[type.footnote, { color: colors.secondary }]}>{progress.exercise.name}</Text>
         <View style={[styles.toggle, { backgroundColor: colors.surface, borderRadius: radius.lg }]}>
@@ -279,6 +289,7 @@ function MachineWeightsEditor({
               height={140}
               markRecords={false}
               formatValue={(value) => Number(value.toFixed(1)).toLocaleString('en-GB')}
+              marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
             />
           </Card>
         )}

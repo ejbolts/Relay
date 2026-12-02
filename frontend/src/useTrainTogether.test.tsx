@@ -796,4 +796,28 @@ describe('useTrainTogether', () => {
     expect(latest.invite).toBeNull();
     expect(latest.inviteSeconds).toBe(0);
   });
+
+  it('cancels a live code: the code and its countdown go, and the session stays', async () => {
+    vi.spyOn(api.trainTogether, 'read').mockResolvedValue({ session: makeSession(), ended: null });
+    vi.spyOn(api.trainTogether, 'invite').mockResolvedValueOnce({
+      token: 'CancelledCodeToken123456',
+      expires_at: new Date(Date.now() + 300_000).toISOString(),
+      session_id: 'sess-1',
+    });
+    const cancel = vi
+      .spyOn(api.trainTogether, 'cancelInvite')
+      .mockResolvedValueOnce({ session: makeSession(), ended: null });
+
+    await act(async () => root.render(<Harness userId="u-self" />));
+    await act(async () => void (await latest.createInvite()));
+    expect(latest.inviteSeconds).toBeGreaterThan(0);
+
+    await act(async () => latest.cancelInvite());
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(latest.invite).toBeNull();
+    expect(latest.inviteSeconds).toBe(0);
+    expect(latest.session?.members).toHaveLength(2);
+    expect(notices).toEqual([]);
+  });
 });

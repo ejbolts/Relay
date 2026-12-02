@@ -162,19 +162,23 @@ afterEach(async () => {
 });
 
 describe('TrainTogetherEntryButton and Live Deck', () => {
-  it('switches entry pill between Train together and Waiting · M:SS', async () => {
+  it('shows the entry as the people icon, with the countdown beside it while a code is live', async () => {
     const onClick = vi.fn();
     await act(async () =>
       root.render(<TrainTogetherEntryButton waitingSeconds={0} onClick={onClick} />),
     );
-    expect(container.textContent).toBe('Train together');
-    await act(async () => container.querySelector('button')!.click());
+    const entry = () => container.querySelector('button')!;
+    expect(entry().getAttribute('aria-label')).toBe('Train together');
+    expect(entry().textContent).toBe('');
+    expect(entry().querySelector('svg')).not.toBeNull();
+    await act(async () => entry().click());
     expect(onClick).toHaveBeenCalledOnce();
 
     await act(async () =>
       root.render(<TrainTogetherEntryButton waitingSeconds={272} onClick={onClick} />),
     );
-    expect(container.textContent).toContain('Waiting · 4:32');
+    expect(entry().getAttribute('aria-label')).toBe('Train together, code expires in 4:32');
+    expect(entry().textContent).toBe('4:32');
   });
 
   it('renders 1-partner Live Deck with full title and short Log button, hides Log without workout, and scales to 3 partners', async () => {
