@@ -233,7 +233,7 @@ describe('Collection unlock links', () => {
       root.render(
         <SharedCollectionDialog
           memberId="friend"
-          member={{ display_name: 'Sample Friend', profile_photo_url: null }}
+          member={{ display_name: 'Sample Friend', username: '', profile_photo_url: null }}
           initialTab="borders"
           onClose={() => {}}
         />,
