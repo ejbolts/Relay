@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PopupDialog } from './PopupDialog';
@@ -137,6 +137,40 @@ describe('PopupDialog focus', () => {
     await act(async () => cancel.click());
     expect(document.activeElement).toBe(opener());
     expect(opener().hasAttribute('data-quiet-focus')).toBe(false);
+  });
+
+  it('gives focus to returnFocus when it replaced the step that opened it', async () => {
+    function Replacing() {
+      const [open, setOpen] = useState(true);
+      const target = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button ref={target} type="button">
+            Delete
+          </button>
+          {open && (
+            <PopupDialog
+              title="Delete this workout?"
+              returnFocus={target}
+              onClose={() => undefined}
+            >
+              <button type="button" onClick={() => setOpen(false)}>
+                Keep workout
+              </button>
+            </PopupDialog>
+          )}
+        </>
+      );
+    }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await act(async () => root.render(<Replacing />));
+    const keep = Array.from(document.querySelectorAll('dialog button')).find(
+      (button) => button.textContent === 'Keep workout',
+    ) as HTMLButtonElement;
+    keep.focus();
+    await act(async () => keep.click());
+    expect(document.querySelector('dialog')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Delete');
   });
 
   it('leaves focus alone when something else took it while closing', async () => {
