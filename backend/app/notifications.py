@@ -16,7 +16,13 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .expo_delivery import INACTIVE_WORKOUT_ALERT, ExpoAlert, LocalReminder, expo_dispatcher
+from .expo_delivery import (
+    INACTIVE_WORKOUT_ALERT,
+    ExpoAlert,
+    LocalReminder,
+    collapse_id_for,
+    expo_dispatcher,
+)
 from .models import ActiveWorkoutReminder, ActiveWorkoutSync, PushSubscription, User
 from .push_security import MAX_PUSH_SUBSCRIPTIONS, PushSession, validate_push_endpoint
 
@@ -100,6 +106,7 @@ def send_push_notification(
                 ttl_seconds=ttl_seconds,
                 dedupe_key=dedupe_key,
                 expires_at_ms=native_expires_at_ms,
+                collapse_id=collapse_id_for(tag),
             ),
         )
     return _send_web_push(
