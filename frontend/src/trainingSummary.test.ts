@@ -272,7 +272,7 @@ describe('training summary helpers', () => {
     const kgAgain = sessionTemplateFor(workouts, 'pull', '2026-10-06', 'kg');
 
     expect(kg?.exercises[0].summary).toBe('157.5 kg × 5');
-    expect(pounds?.exercises[0].summary).toBe('347.23 lb × 5');
+    expect(pounds?.exercises[0].summary).toBe('347.2 lb × 5');
     expect(pounds?.exercises[0].topSet?.weight_kg).toBe(157.5);
     expect(pounds?.sourceWorkout).toBe(kg?.sourceWorkout);
     expect(kgAgain?.exercises.map((item) => item.summary)).toEqual(

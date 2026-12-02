@@ -8,7 +8,8 @@ export const KCAL_PER_KG_FAT_EQUIVALENT = 7700;
 export function fatEnergyEquivalent(calories: number, unit: WeightUnit = 'kg'): string {
   if (unit === 'lb') {
     const kg = calories / KCAL_PER_KG_FAT_EQUIVALENT;
-    return kg > 0 && weightFromKg(kg, unit) < 0.01 ? '<0.01 lb' : formatWeight(kg, unit);
+    // Usually under a tenth of a pound, so it keeps hundredths where other weights show tenths.
+    return kg > 0 && weightFromKg(kg, unit) < 0.01 ? '<0.01 lb' : formatWeight(kg, unit, 2);
   }
   const grams = (calories / KCAL_PER_KG_FAT_EQUIVALENT) * 1000;
   if (grams > 0 && grams < 1) return '<1 g';

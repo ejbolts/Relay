@@ -43,7 +43,7 @@ describe('record labels', () => {
       'All-time Volume PR for this weight · 9 reps @ 80 kg · at 82 kg BW',
     );
     expect(completionRecordDetail({ ...record, scope: 'block' }, 'lb')).toBe(
-      'Block Volume PR for this weight · 9 reps @ 176.37 lb',
+      'Block Volume PR for this weight · 9 reps @ 176.4 lb',
     );
   });
 

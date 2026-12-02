@@ -584,7 +584,7 @@ describe('personal record toast lines', () => {
     expect(kg.detail).toContain('1.25× BW');
     expect(kg.detail).toContain('at 80 kg BW');
     const [lb] = prToastLines([entry], 'lb');
-    expect(lb.detail).toContain('8 reps at 220.46 lb');
+    expect(lb.detail).toContain('8 reps at 220.5 lb');
     expect(lb.detail).not.toContain(' kg');
   });
 });

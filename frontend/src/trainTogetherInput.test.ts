@@ -14,8 +14,8 @@ describe("reading a partner's set input", () => {
     expect(partnerWeightInput('82,5', 'kg', null)).toEqual({ kind: 'value', value: 82.5 });
     const lb = partnerWeightInput('200', 'lb', null);
     expect(lb.kind === 'value' && lb.value).toBeCloseTo(90.718, 2);
-    // 80 kg shows as 176.37 lb; leaving it as shown keeps exactly 80 kg.
-    expect(partnerWeightInput('176.37', 'lb', 80)).toEqual({ kind: 'value', value: 80 });
+    // 80 kg shows as 176.4 lb; leaving it as shown keeps exactly 80 kg.
+    expect(partnerWeightInput('176.4', 'lb', 80)).toEqual({ kind: 'value', value: 80 });
     expect(partnerWeightInput('', 'kg', 80)).toEqual({ kind: 'empty' });
     for (const text of ['-5', 'heavy', '10001'])
       expect(partnerWeightInput(text, 'kg', null)).toEqual({ kind: 'invalid' });
