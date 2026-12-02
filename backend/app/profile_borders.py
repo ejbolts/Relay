@@ -632,6 +632,8 @@ class BorderRead(BaseModel):
     ends_on: date | None = None
     # Days left including today while open, or days until it opens while upcoming.
     days_left: int | None = None
+    # The counted workout saved last on the unlock day, when one was; see last_workout_by_day.
+    unlocked_workout_id: str | None = None
 
 
 class BordersRead(BaseModel):
@@ -786,6 +788,8 @@ class BorderHistory:
     region_days: list[tuple[date, frozenset[str]]] = field(default_factory=list)
     # Seconds for 5 km at each on-foot session's average pace, by day; see five_k_times.
     five_k: list[tuple[date, float]] = field(default_factory=list)
+    # Each counted workout's (day, saved, id): the workouts an unlock can link to.
+    counted_workouts: list[tuple[date, datetime, str]] = field(default_factory=list)
 
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
@@ -798,9 +802,21 @@ class BorderHistory:
         )
 
 
-def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
+def load_border_history(
+    db: Session,
+    user: User,
+    today: date,
+    without: str | None = None,
+    records: RecordRows | None = None,
+) -> BorderHistory:
+    """The account's history to `today`, as borders and badges count it.
+
+    `without` reads it as if that workout were deleted, and `records` replaces the stored
+    personal records with ones worked out for that (see border_impact).
+    """
     imported_workouts, imported_measurements = imported_ids(db, user.id)
     week_start = get_setting(db, user.id, "week_start", "monday")
+    excluded = imported_workouts | ({without} if without else set())
 
     def week_of(day: date) -> date:
         return start_of_week(day, week_start)
@@ -820,7 +836,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
                 TrainingWorkout.workout_date <= today,
             )
         )
-        if row.id not in imported_workouts
+        if row.id not in excluded
     ]
     all_cardio = db.scalars(
         select(CardioSession)
@@ -860,9 +876,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         ],
         week_of,
     )
-    skipped_workouts = imported_workouts | {
-        row.id for row in workout_rows if f"w{row.id}" not in counted
-    }
+    skipped_workouts = excluded | {row.id for row in workout_rows if f"w{row.id}" not in counted}
     workouts = [
         (row.workout_date, row.start_time, row.duration_minutes, row.created_at)
         for row in workout_rows
@@ -939,25 +953,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
     ]
 
-    # One PR per exercise a workout, so small steps on one lift can't stack up.
-    records = db.execute(
-        select(
-            PersonalRecord.workout_id,
-            TrainingWorkout.workout_date,
-            func.count(func.distinct(PersonalRecord.exercise_id)),
-        )
-        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
-        .where(
-            PersonalRecord.user_id == user.id,
-            PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(
-                [PersonalRecordType.WEIGHT, PersonalRecordType.REPS_AT_WEIGHT]
-            ),
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-        )
-        .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
-    ).all()
+    record_counts, weight_records = records or personal_record_rows(db, user.id, today)
     completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
     movement_rows = db.execute(
         select(
@@ -976,31 +972,83 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
         .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
     ).all()
-    weight_records = db.execute(
-        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
-        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
-        .where(
-            PersonalRecord.user_id == user.id,
-            PersonalRecord.value > 0,
-            PersonalRecord.record_type == PersonalRecordType.WEIGHT,
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-        )
-    ).all()
+    if without:
+        # A deleted workout no longer dates an exercise's first log or best.
+        movement_rows = [row for row in movement_rows if row[0] != without]
+        weight_records = [row for row in weight_records if row[1] != without]
     return BorderHistory(
         week_of,
         workouts,
         cardio,
         weigh_in_days,
         prepared_sets,
-        [(day, count) for workout_id, day, count in records if workout_id not in skipped_workouts],
+        [
+            (day, count)
+            for workout_id, day, count in record_counts
+            if workout_id not in skipped_workouts
+        ],
         workout_routines(movement_rows, skipped_workouts),
         old_rival_days(movement_rows, weight_records, skipped_workouts),
         body_weights,
         set_body_weights,
         [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
         five_k_times(db, user.id, today, cardio, skipped_workouts),
+        [
+            (row.workout_date, row.created_at, row.id)
+            for row in workout_rows
+            if row.id not in skipped_workouts
+        ],
     )
+
+
+# Stored weight and rep PRs, as load_border_history reads them: (workout id, day, exercises with
+# a PR) for each workout, and (exercise id, workout id, day) for each weight PR.
+RecordRows = tuple[list[tuple[str, date, int]], list[tuple[str, str, date]]]
+
+
+def personal_record_rows(db: Session, user_id: str, today: date) -> RecordRows:
+    # One PR per exercise a workout, so small steps on one lift can't stack up.
+    counts = db.execute(
+        select(
+            PersonalRecord.workout_id,
+            TrainingWorkout.workout_date,
+            func.count(func.distinct(PersonalRecord.exercise_id)),
+        )
+        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
+        .where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.value > 0,
+            PersonalRecord.record_type.in_(
+                [PersonalRecordType.WEIGHT, PersonalRecordType.REPS_AT_WEIGHT]
+            ),
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+        )
+        .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
+    ).all()
+    weights = db.execute(
+        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
+        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
+        .where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.value > 0,
+            PersonalRecord.record_type == PersonalRecordType.WEIGHT,
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+        )
+    ).all()
+    return [tuple(row) for row in counts], [tuple(row) for row in weights]
+
+
+def last_workout_by_day(history: BorderHistory) -> dict[date, str]:
+    """The counted workout saved last on each day.
+
+    An unlock is dated by the day its requirement was met, which was by the end of that day, so
+    it links to the day's last counted workout. A day with none (cardio logged on its own, or a
+    weigh-in) links to nothing.
+    """
+    ordered = sorted(history.counted_workouts, key=lambda row: (row[0], _naive_utc(row[1]), row[2]))
+    return {day: workout_id for day, _, workout_id in ordered}
 
 
 def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
@@ -1553,8 +1601,11 @@ def borders_for(
         history,
         [border for border, read in zip(catalogue, reads, strict=True) if read.unlocked],
     )
+    workout_on = last_workout_by_day(history)
     for border, read in zip(catalogue, reads, strict=True):
         read.unlocked_on = dates.get(border.key)
+        if read.unlocked_on is not None:
+            read.unlocked_workout_id = workout_on.get(read.unlocked_on)
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":

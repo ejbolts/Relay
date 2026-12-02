@@ -296,6 +296,36 @@
   font-weight: 600;
 }
 
+/* Beside the unlock date: opens the workout that earned it. */
+.unlock-workout-link {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.45rem 0 -0.45rem 0.15rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  color: var(--p-accent-text, var(--p-accent));
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.unlock-workout-link:hover {
+  background: var(--p-surface-3);
+}
+
+.unlock-workout-link:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 1px;
+}
+
+.unlock-workout-link .pulse-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
 .border-progress {
   display: grid;
   gap: 0.3rem;

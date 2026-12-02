@@ -29,6 +29,7 @@ vi.mock('./api', async (importOriginal) => {
       updateWorkout: vi.fn(),
       deleteWorkout: vi.fn(),
       getWorkout: vi.fn(),
+      workoutBorderImpact: vi.fn(),
     },
     revisionAfterSave: vi.fn(() => null),
   };
@@ -168,6 +169,7 @@ beforeEach(() => {
   vi.mocked(api.listBodyMeasurements).mockResolvedValue([]);
   vi.mocked(api.listPersonalRecords).mockResolvedValue([]);
   vi.mocked(api.deleteWorkout).mockResolvedValue(undefined);
+  vi.mocked(api.workoutBorderImpact).mockResolvedValue({ borders: [] });
   vi.mocked(readDashboardCache).mockResolvedValue(null);
   vi.mocked(writeDashboardCache).mockResolvedValue(undefined);
   container = document.createElement('div');
@@ -329,5 +331,69 @@ describe('past workout actions', () => {
     expect(toastElement()?.dataset.variant).toBe('error');
     expect(toastElement()?.getAttribute('role')).toBe('alert');
     expect(container.querySelector('.history-card')).not.toBeNull();
+  });
+});
+
+describe('borders a delete would cost', () => {
+  const lost = (...names: string[]) => ({
+    borders: names.map((name) => ({ key: name, name, rarity: 'rare' as const, worn: false })),
+  });
+  const warning = () => container.querySelector('.workout-actions .inline-confirmation-message');
+
+  it('names them in the confirmation, read when it opens', async () => {
+    vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In', 'Bench Club V'));
+    await openCard();
+    expect(api.workoutBorderImpact).not.toHaveBeenCalled();
+
+    await act(async () => button('Delete', container).click());
+
+    await vi.waitFor(() =>
+      expect(warning()?.textContent).toBe(
+        'Deleting this workout removes these borders: Locked In, Bench Club V.',
+      ),
+    );
+    expect(api.workoutBorderImpact).toHaveBeenCalledExactlyOnceWith('saved-workout');
+    expect(
+      container
+        .querySelector('.workout-actions .inline-confirmation')
+        ?.getAttribute('aria-describedby'),
+    ).toBe(warning()?.id);
+  });
+
+  it('says nothing when no border would be lost, or when the check fails', async () => {
+    await openCard();
+    await act(async () => button('Delete', container).click());
+    await settle();
+    expect(api.workoutBorderImpact).toHaveBeenCalledOnce();
+    expect(warning()).toBeNull();
+    await act(async () => button('Cancel', container).click());
+
+    vi.mocked(api.workoutBorderImpact).mockRejectedValueOnce(
+      new Error('Could not reach the server.'),
+    );
+    await act(async () => button('Delete', container).click());
+    await settle();
+    expect(api.workoutBorderImpact).toHaveBeenCalledTimes(2);
+    expect(warning()).toBeNull();
+    // The delete never waits on the check.
+    expect(button('Confirm delete', container).disabled).toBe(false);
+  });
+
+  it("warns in the editor's delete dialog too", async () => {
+    vi.mocked(api.workoutBorderImpact).mockResolvedValue(lost('Locked In'));
+    await editSavedWorkout();
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('.overlay-header-actions [aria-label="Delete workout"]')!
+        .click(),
+    );
+
+    const dialog = () => document.querySelector('.workout-discard-dialog');
+    await vi.waitFor(() =>
+      expect(dialog()?.querySelector('.workout-delete-warning')?.textContent).toBe(
+        'Deleting this workout removes your Locked In border.',
+      ),
+    );
+    expect(api.workoutBorderImpact).toHaveBeenCalledWith('saved-workout');
   });
 });

@@ -34,7 +34,12 @@ from .models import (
     TrainTogetherMember,
     User,
 )
-from .profile_borders import BorderHistory, body_weight_on, load_border_history
+from .profile_borders import (
+    BorderHistory,
+    body_weight_on,
+    last_workout_by_day,
+    load_border_history,
+)
 
 BadgeKind = Literal["first", "milestone", "challenge"]
 
@@ -150,6 +155,8 @@ class BadgeRead(BaseModel):
     requirement: str
     days: int | None = None
     earned_on: date | None = None
+    # The counted workout saved last on the day it was earned, when there was one.
+    earned_workout_id: str | None = None
     pinned: bool = False
     # A challenge's latest run while the badge is not earned yet.
     run: ChallengeRunRead | None = None
@@ -478,7 +485,9 @@ def _count_progress(badge: Badge, state: BadgeState) -> BadgeGoal | None:
 
 def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead:
     today = today or date.today()
-    state = sync_badges(db, user, today)
+    history = load_border_history(db, user, today)
+    state = sync_badges(db, user, today, history)
+    workout_on = last_workout_by_day(history)
     pinned = pinned_keys(user, state.earned)
     reads = []
     for badge in BADGES:
@@ -493,6 +502,7 @@ def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead
                 requirement=badge.requirement,
                 days=badge.days,
                 earned_on=earned_on,
+                earned_workout_id=workout_on.get(earned_on) if earned_on else None,
                 pinned=badge.key in pinned,
                 run=_run_read(run, result, today) if run and result and not earned_on else None,
                 progress=_count_progress(badge, state) if not earned_on else None,

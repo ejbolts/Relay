@@ -120,8 +120,10 @@ import {
   keepLoadedBefore,
   olderHistoryWindow,
   prependOlderDays,
+  withWorkout,
 } from './historyWindow';
 import { InlineConfirmButton } from './InlineConfirmButton';
+import { useBorderImpactWarning } from './useBorderImpact';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { PopupDialog } from './PopupDialog';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
@@ -538,6 +540,7 @@ import { CardioScreen } from './CardioScreen';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { onWorkoutFocusRequested } from './workoutFocus';
+import { onSavedWorkoutRequested, type SavedWorkoutRequest } from './savedWorkoutRequest';
 import {
   friendRequestSentNotice,
   leaveFailedNotice,
@@ -2660,16 +2663,37 @@ function AppContent() {
       ) {
         throw new Error('That exercise has changed. Refresh Home and try again.');
       }
-      setWorkouts((current) =>
-        [workout, ...current.filter((item) => item.id !== workout.id)].sort(
-          (left, right) =>
-            right.workout_date.localeCompare(left.workout_date) ||
-            right.created_at.localeCompare(left.created_at),
-        ),
-      );
+      setWorkouts((current) => withWorkout(current, workout));
     }
     openSavedWorkout(contribution.workout_id, contribution.exercise_id, contribution.movement_id);
   }
+
+  /** Opens a workout another screen asked for (an unlock's link), loading it when it is older. */
+  async function openRequestedWorkout({ workoutId, workoutDate }: SavedWorkoutRequest) {
+    if (!workouts.some((workout) => workout.id === workoutId)) {
+      try {
+        const snapshot = await api.listOlderHistory(workoutDate, workoutDate);
+        const workout = snapshot.workouts.find((item) => item.id === workoutId);
+        if (!workout) throw new Error('That workout is no longer available.');
+        setWorkouts((current) => withWorkout(current, workout));
+      } catch (reason) {
+        showToast({
+          message: reason instanceof Error ? reason.message : 'Could not open that workout.',
+          variant: 'error',
+        });
+        return;
+      }
+    }
+    openSavedWorkout(workoutId, null);
+  }
+
+  const openRequestedWorkoutRef = useRef(openRequestedWorkout);
+  openRequestedWorkoutRef.current = openRequestedWorkout;
+  // The collection's unlock links open the workout that earned the border or badge.
+  useEffect(
+    () => onSavedWorkoutRequested((request) => void openRequestedWorkoutRef.current(request)),
+    [],
+  );
 
   function accountHeaderActions(active: boolean) {
     return user ? (
@@ -5973,6 +5997,7 @@ function WorkoutLogger({
         <WorkoutCloseDialog
           editing={Boolean(initialWorkout)}
           resuming={Boolean(resumedWorkoutId)}
+          workoutId={initialWorkout?.id}
           onCancel={() => {
             setDeleteConfirmationOpen(false);
             window.requestAnimationFrame(() => deleteButtonRef.current?.focus());
@@ -6188,14 +6213,18 @@ function DismissibleInlineError({
 function WorkoutCloseDialog({
   editing,
   resuming,
+  workoutId = null,
   onCancel,
   onConfirm,
 }: {
   editing: boolean;
   resuming: boolean;
+  /** The saved workout being edited, whose deletion may cost borders. */
+  workoutId?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const borderWarning = useBorderImpactWarning(editing ? workoutId : null);
   return (
     <PopupDialog
       title={
@@ -6231,6 +6260,7 @@ function WorkoutCloseDialog({
             ? 'Changes made since resuming will be lost. The saved workout will stay in History.'
             : 'Your active workout, sets, and notes will be permanently removed. This cannot be undone.'}
       </p>
+      {borderWarning && <p className="workout-delete-warning">{borderWarning}</p>}
     </PopupDialog>
   );
 }
@@ -10488,6 +10518,8 @@ function HistoryWorkoutCard({
   const weightUnit = useWeightUnit();
   const viewerId = useUserSession().user?.id ?? null;
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteWarning = useBorderImpactWarning(confirmingDelete ? workout.id : null);
   const [photos, setPhotos] = useWorkoutPhotos(workout);
   // Resume continues today's session; an older workout is changed with Edit.
   const resumable = !activeWorkout && canResumeWorkout(workout);
@@ -10735,6 +10767,8 @@ function HistoryWorkoutCard({
                 className="delete-workout pulse-button danger-soft small"
                 label="Delete"
                 confirmLabel="Confirm delete"
+                confirmationMessage={deleteWarning ?? undefined}
+                onConfirmingChange={setConfirmingDelete}
                 onConfirm={onDelete}
               />
             </div>

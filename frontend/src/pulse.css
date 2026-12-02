@@ -2356,7 +2356,17 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 .history-screen .workout-actions .inline-confirmation {
   flex: 1 1 100%;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+/* The borders deleting would cost, on a line of its own above the buttons. */
+.history-screen .workout-actions .inline-confirmation-message {
+  flex-basis: 100%;
+  color: var(--p-danger);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .history-screen .workout-actions .inline-confirmation > button {

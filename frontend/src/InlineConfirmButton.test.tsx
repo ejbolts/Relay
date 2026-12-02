@@ -70,4 +70,25 @@ describe('InlineConfirmButton', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(button('Disable account')).toBeTruthy();
   });
+
+  it('says when the confirm step opens and closes', async () => {
+    const onConfirmingChange = vi.fn();
+    await act(async () =>
+      root.render(
+        <InlineConfirmButton
+          label="Delete"
+          onConfirm={vi.fn()}
+          onConfirmingChange={onConfirmingChange}
+        />,
+      ),
+    );
+
+    await click(button('Delete'));
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(true);
+    await click(button('Cancel'));
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(false);
+    await click(button('Delete'));
+    await click(button('Confirm delete'));
+    expect(onConfirmingChange.mock.calls.map(([open]) => open)).toEqual([true, false, true, false]);
+  });
 });

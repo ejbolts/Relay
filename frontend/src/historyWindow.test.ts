@@ -6,6 +6,7 @@ import {
   keepLoadedBefore,
   olderHistoryWindow,
   prependOlderDays,
+  withWorkout,
 } from './historyWindow';
 import type { HeatmapDay, TrackedWorkout } from './types';
 import { addDays, weekStartFor } from './trainingSummary';
@@ -71,6 +72,24 @@ describe('history windows', () => {
         [day('2026-04-30'), day('2026-05-01')],
       ).map((item) => item.workout_date),
     ).toEqual(['2026-04-30', '2026-05-01', '2026-06-01']);
+  });
+
+  it('adds one older workout in date order, replacing a stale copy', () => {
+    const saved = (id: string, workout_date: string, created_at: string) =>
+      ({ id, workout_date, created_at }) as TrackedWorkout;
+    const loaded = [
+      saved('a', '2026-06-01', '2026-06-01T10:00:00Z'),
+      saved('b', '2026-05-01', '2026-05-01T10:00:00Z'),
+    ];
+    expect(
+      withWorkout(loaded, saved('old', '2025-11-03', '2025-11-03T09:00:00Z')).map(
+        (item) => item.id,
+      ),
+    ).toEqual(['a', 'b', 'old']);
+    const fresh = saved('b', '2026-05-01', '2026-05-01T10:00:00Z');
+    const merged = withWorkout(loaded, fresh);
+    expect(merged.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(merged[1]).toBe(fresh);
   });
 
   it('keeps only what loaded beyond a refresh window', () => {

@@ -17,7 +17,9 @@ import {
   shownTier,
 } from './profileBorderProgress';
 import { streakLines } from './profileBorderStreak';
+import { requestSavedWorkout } from './savedWorkoutRequest';
 import type { ProfileBadges, ProfileBorders, User } from './types';
+import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
 
@@ -105,6 +107,12 @@ export function ProfileBorderPicker({
     onSaved({ ...user, profile_badges: pinnedBadges(next) });
   }
 
+  /** Opens the workout that unlocked a border or earned a badge, in History. */
+  function openWorkout(workoutId: string, workoutDate: string) {
+    requestSavedWorkout({ workoutId, workoutDate });
+    onClose();
+  }
+
   const groups = useMemo(() => borderSets(data?.borders ?? []), [data]);
   const unlocked = data?.borders.filter((border) => border.unlocked).length ?? 0;
   const earnedBadges = badges?.badges.filter((badge) => badge.earned_on).length ?? 0;
@@ -114,6 +122,10 @@ export function ProfileBorderPicker({
     ['badges', badges ? `Badges ${earnedBadges}/${badges.badges.length}` : 'Badges'],
   ];
   const preview = data?.borders.find((border) => border.key === previewKey) ?? null;
+  const unlockWorkout =
+    preview?.unlocked && preview.unlocked_workout_id && preview.unlocked_on
+      ? { id: preview.unlocked_workout_id, day: preview.unlocked_on }
+      : null;
   const previewTiers = preview?.family
     ? (data?.borders ?? [])
         .filter((border) => border.family === preview.family)
@@ -167,6 +179,7 @@ export function ProfileBorderPicker({
             data={badges}
             initialKey={initialBadge}
             onChange={badgesChanged}
+            onOpenWorkout={openWorkout}
           />
         ) : (
           <div className="border-picker-loading">
@@ -255,6 +268,12 @@ export function ProfileBorderPicker({
                 {preview.unlocked && borderUnlockedLabel(preview.unlocked_on) && (
                   <p className="border-preview-unlocked">
                     {borderUnlockedLabel(preview.unlocked_on)}
+                    {unlockWorkout && (
+                      <UnlockWorkoutButton
+                        label={`Open the workout that unlocked ${preview.name}`}
+                        onOpen={() => openWorkout(unlockWorkout.id, unlockWorkout.day)}
+                      />
+                    )}
                   </p>
                 )}
                 {preview.needs_sex ? (
