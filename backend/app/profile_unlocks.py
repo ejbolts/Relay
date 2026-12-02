@@ -5,8 +5,8 @@ profile_badges.sync_badges). Each row is celebrated once: the app reads what is 
 and marks it seen as it shows it. Only unlocks dated on or after the account's celebrations day
 count, so nothing earned before celebrations existed, or before the account was made, is replayed.
 
-A border whose training is deleted loses its row, so earning it again is celebrated again.
-Earned badges are never taken back, so each is celebrated once.
+A border or badge whose training is deleted loses its row, so earning it again is celebrated
+again.
 """
 
 from __future__ import annotations

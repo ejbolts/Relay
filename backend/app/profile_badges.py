@@ -2,10 +2,15 @@
 
 A border is an account's standing: always open, tiered, and one is worn at a time. A badge is a
 moment instead: the first PR, the first 5 km, the tenth workout with the same friend, or a timed
-challenge the account chooses to start. A badge is earned or not, carries the day it was earned
-and is never taken back. Like the border families, most badges come in three tiers (bronze,
-silver and gold), each its own badge to earn. Up to four earned badges can be pinned under the
-account's name; a pinned badge shows its family's best tier earned.
+challenge the account chooses to start. A badge is earned or not and carries the day it was
+earned. Like the border families, most badges come in three tiers (bronze, silver and gold),
+each its own badge to earn. Up to four earned badges can be pinned under the account's name; a
+pinned badge shows its family's best tier earned.
+
+Badges are kept the way borders are: each read checks the stored badges against the history, so
+deleting the training that earned a badge takes it away (the app warns first; see border_impact),
+while one still earned keeps the day it was first earned. A challenge tier is checked against the
+run that earned it, which is why a run that reached a tier can't be stopped: it runs to its end.
 
 Badges count training the way borders do: sample and imported training never counts, and only
 a few backdated entries a week do (see profile_borders.load_border_history). A challenge counts
@@ -21,7 +26,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -233,6 +238,8 @@ class ChallengeRunRead(BaseModel):
     status: Literal["active", "ended"]
     # Including today while the run is on; 0 once it has ended.
     days_left: int
+    # Tiers this run has reached; a run that reached one can't be stopped.
+    tiers_reached: int = 0
     goals: list[BadgeGoal] = []
     # What to do next, when goals alone don't say it.
     note: str | None = None
@@ -293,14 +300,14 @@ class Together:
         return max(map(len, self.with_friend.values()), default=0)
 
 
-def trained_together(db: Session, user_id: str) -> Together:
+def trained_together(db: Session, user_id: str, without: str | None = None) -> Together:
     """The account's saved workouts trained together, overall and with each friend.
 
     A workout counts once overall and once for each friend, however many times either of them
-    left and rejoined its session.
+    left and rejoined its session. `without` leaves one workout out, as if it were deleted.
     """
     partner = aliased(TrainTogetherMember)
-    rows = db.execute(
+    query = (
         select(TrainingWorkout.id, TrainingWorkout.workout_date, partner.user_id)
         .join(TrainTogetherMember, TrainTogetherMember.workout_id == TrainingWorkout.id)
         .join(partner, partner.session_id == TrainTogetherMember.session_id)
@@ -310,7 +317,10 @@ def trained_together(db: Session, user_id: str) -> Together:
             partner.user_id != user_id,
         )
         .distinct()
-    ).all()
+    )
+    if without:
+        query = query.where(TrainingWorkout.id != without)
+    rows = db.execute(query).all()
     workouts = {workout_id: day for workout_id, day, _ in rows}
     with_friend: dict[str, list[date]] = defaultdict(list)
     for _, day, friend in rows:
@@ -484,16 +494,62 @@ def challenge_progress(
     return CHALLENGES[run.badge_key](history, run, CHALLENGE_FAMILIES[run.badge_key], sex)
 
 
-def latest_runs(db: Session, user_id: str) -> dict[str, ProfileChallengeRun]:
-    """Each challenge's latest run, by family."""
-    runs: dict[str, ProfileChallengeRun] = {}
+def challenge_runs(db: Session, user_id: str) -> dict[str, list[ProfileChallengeRun]]:
+    """Every run of each challenge, oldest first, by family."""
+    runs: dict[str, list[ProfileChallengeRun]] = defaultdict(list)
     for run in db.scalars(
         select(ProfileChallengeRun)
         .where(ProfileChallengeRun.user_id == user_id)
         .order_by(ProfileChallengeRun.started_on, ProfileChallengeRun.created_at)
     ):
-        runs[run.badge_key] = run
+        runs[run.badge_key].append(run)
     return runs
+
+
+def latest_runs(db: Session, user_id: str) -> dict[str, ProfileChallengeRun]:
+    """Each challenge's latest run, by family."""
+    return {family: runs[-1] for family, runs in challenge_runs(db, user_id).items()}
+
+
+@dataclass
+class FoundBadges:
+    """Every badge the history earns, with the challenge runs it read."""
+
+    # The day each badge was first earned.
+    days: dict[str, date]
+    together: Together
+    # Each challenge's latest run, its tiers' progress, and how many tiers it has reached.
+    runs: dict[str, ProfileChallengeRun]
+    progress: dict[str, ChallengeProgress]
+    reached: dict[str, int]
+
+
+def found_badges(
+    db: Session, user: User, history: BorderHistory, without: str | None = None
+) -> FoundBadges:
+    """Every badge the account's history earns: the badges along the way from the history, and
+    each challenge tier from whichever of its runs reached it first.
+
+    `history` and `without` read it as if a workout were deleted (see border_impact).
+    """
+    together = trained_together(db, user.id, without)
+    days = history_days(history, together, bodyweight_bench_days(history))
+    runs: dict[str, ProfileChallengeRun] = {}
+    progress: dict[str, ChallengeProgress] = {}
+    reached: dict[str, int] = {}
+    for family, family_runs in challenge_runs(db, user.id).items():
+        if family not in CHALLENGES:
+            continue
+        for run in family_runs:
+            results = challenge_progress(history, run, user.sex)
+            for key, result in results.items():
+                if result.done and (key not in days or result.done < days[key]):
+                    days[key] = result.done
+        # The loop ends on the latest run, which is the one shown.
+        runs[family] = run
+        progress.update(results)
+        reached[family] = sum(1 for result in results.values() if result.done)
+    return FoundBadges(days, together, runs, progress, reached)
 
 
 # Reading and saving.
@@ -518,30 +574,32 @@ class BadgeState:
     together: int = 0
     # Workouts trained together with the friend the account has trained with most.
     with_one_friend: int = 0
+    # Tiers each challenge's latest run has reached, by family.
+    reached: dict[str, int] = field(default_factory=dict)
 
 
 def sync_badges(
     db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
 ) -> BadgeState:
-    """Record every badge the account has newly earned, and read its challenge runs.
+    """Record every badge the account has newly earned, drop any its history no longer earns,
+    and read its challenge runs.
 
-    A caller that already loaded the account's history to `today` can pass it in.
+    A badge still earned keeps the day it was first recorded; one lost and earned again records
+    a new day (and is celebrated again). A caller that already loaded the account's history to
+    `today` can pass it in.
     """
     today = today or date.today()
     history = history or load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
-    together = trained_together(db, user.id)
-    found = history_days(history, together, bodyweight_bench_days(history))
-    runs = latest_runs(db, user.id)
-    progress = {
-        key: result
-        for family, run in runs.items()
-        if family in CHALLENGES
-        for key, result in challenge_progress(history, run, user.sex).items()
-        if key not in earned
-    }
-    found.update({key: result.done for key, result in progress.items() if result.done})
-    new = {key: day for key, day in found.items() if key not in earned}
+    found = found_badges(db, user, history)
+    lost = [key for key in earned if key not in found.days]
+    if lost:
+        db.execute(
+            delete(ProfileBadgeUnlock).where(
+                ProfileBadgeUnlock.user_id == user.id, ProfileBadgeUnlock.badge_key.in_(lost)
+            )
+        )
+    new = {key: day for key, day in found.days.items() if key not in earned}
     if new:
         # Two devices can read at once; the first to record a badge keeps its row.
         db.execute(
@@ -554,9 +612,17 @@ def sync_badges(
             )
             .on_conflict_do_nothing(index_elements=["user_id", "badge_key"])
         )
+    if lost or new:
         db.commit()
         earned = earned_days(db, [user.id]).get(user.id, {})
-    return BadgeState(earned, runs, progress, len(together.days), together.most_with_one_friend())
+    return BadgeState(
+        earned,
+        found.runs,
+        {key: result for key, result in found.progress.items() if key not in earned},
+        len(found.together.days),
+        found.together.most_with_one_friend(),
+        found.reached,
+    )
 
 
 def shown_tier(key: str, earned: dict[str, date]) -> str:
@@ -576,13 +642,16 @@ def pinned_keys(user: User, earned: dict[str, date]) -> list[str]:
     return shown[:MAX_PINNED]
 
 
-def _run_read(run: ProfileChallengeRun, result: ChallengeProgress, today: date) -> ChallengeRunRead:
+def _run_read(
+    run: ProfileChallengeRun, result: ChallengeProgress, today: date, reached: int
+) -> ChallengeRunRead:
     active = today <= run.ends_on
     return ChallengeRunRead(
         started_on=run.started_on,
         ends_on=run.ends_on,
         status="active" if active else "ended",
         days_left=(run.ends_on - today).days + 1 if active else 0,
+        tiers_reached=reached,
         goals=result.goals,
         note=result.note,
     )
@@ -625,7 +694,9 @@ def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead
                 earned_on=earned_on,
                 earned_workout_id=workout_on.get(earned_on) if earned_on else None,
                 pinned=badge.key in pinned,
-                run=_run_read(run, result, today) if run and result and not earned_on else None,
+                run=_run_read(run, result, today, state.reached.get(run.badge_key, 0))
+                if run and result and not earned_on
+                else None,
                 progress=_count_progress(badge, state) if not earned_on else None,
             )
         )
@@ -703,12 +774,18 @@ def start_challenge(db: Session, user: User, key: str, today: date | None = None
 
 
 def stop_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
-    """Give up a running challenge; it can be started again from day one."""
+    """Give up a running challenge; it can be started again from day one. A run that has
+    reached a tier runs to its end instead, as the tier is checked against it."""
     today = today or date.today()
     badge = _badge(key)
     run = latest_runs(db, user.id).get(badge.family or badge.key)
     if run is None or run.ends_on < today:
         raise api_error(404, "challenge_not_running", "This challenge is not running.")
+    history = load_border_history(db, user, today)
+    if any(result.done for result in challenge_progress(history, run, user.sex).values()):
+        raise api_error(
+            409, "challenge_tier_reached", "This run has reached a tier, so it runs to its end."
+        )
     earned = sync_badges(db, user, today).earned
     if all(tier.key in earned for tier in family_of(badge)):
         raise api_error(409, "badge_earned", "You have already earned every tier of this badge.")

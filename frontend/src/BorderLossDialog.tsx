@@ -1,8 +1,9 @@
 import { useId, type RefObject } from 'react';
-import { borderImpactWarning, type LostBorder } from './borderImpact';
+import { borderImpactWarning, type LostBadge, type LostBorder } from './borderImpact';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
+import { ProfileBadge, badgeLevel } from './ProfileBadge';
 import { RARITY_LABELS } from './profileBorderLabels';
 import { useUserSession } from './userContext';
 import './borderLossDialog.css';
@@ -15,18 +16,24 @@ const NO_USER: AvatarUser = {
   profile_border: null,
 };
 
+const METALS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' } as const;
+
 /**
- * Confirms deleting a workout that is holding up borders the account has. Most people know their
- * borders by sight rather than by name, so each is shown around the account's own photo.
+ * Confirms deleting a workout that is holding up borders or badges the account has. Most people
+ * know them by sight rather than by name, so each border is shown around the account's own photo
+ * and each badge as its medal.
  */
 export function BorderLossDialog({
   borders,
+  badges = [],
   returnFocus,
   onCancel,
   onConfirm,
 }: {
   /** The borders the delete would take away, in the order the app lists them. */
   borders: LostBorder[];
+  /** The badges it would take away, after the borders. */
+  badges?: LostBadge[];
   /** The control to focus again on closing, when the step this replaced opened from it. */
   returnFocus?: RefObject<HTMLElement | null>;
   onCancel: () => void;
@@ -60,7 +67,7 @@ export function BorderLossDialog({
     >
       <div className="border-loss-body">
         <p className="border-loss-message" id={messageId}>
-          {borderImpactWarning({ borders })}
+          {borderImpactWarning({ borders, badges })}
         </p>
         <ul className="border-loss-grid">
           {borders.map((border) => (
@@ -83,6 +90,23 @@ export function BorderLossDialog({
               <span className={`border-rarity ${border.rarity}`}>
                 {RARITY_LABELS[border.rarity] ?? border.rarity}
               </span>
+            </li>
+          ))}
+          {badges.map((badge) => (
+            <li key={badge.key} className="border-loss-item is-badge">
+              <span className="border-loss-art">
+                <ProfileBadge badge={badge} className="border-loss-badge" />
+                {badge.pinned && (
+                  <span className="border-loss-pinned" aria-hidden="true">
+                    <Icon name="pin" />
+                  </span>
+                )}
+              </span>
+              <span className="border-loss-name">
+                {badge.name}
+                {badge.pinned && <span className="sr-only">, pinned</span>}
+              </span>
+              <span className="badge-kind">{METALS[badgeLevel(badge.key)]} badge</span>
             </li>
           ))}
         </ul>

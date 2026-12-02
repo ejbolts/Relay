@@ -124,6 +124,7 @@ import {
 } from './historyWindow';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { BorderLossDialog } from './BorderLossDialog';
+import { hasLoss } from './borderImpact';
 import { useBorderImpact } from './useBorderImpact';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { PopupDialog } from './PopupDialog';
@@ -6244,12 +6245,13 @@ function WorkoutCloseDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const lostBorders = useBorderImpact(editing ? workoutId : null);
-  // Borders the delete would take away are shown full screen, in place of this short dialog.
-  if (editing && lostBorders?.length) {
+  const loss = useBorderImpact(editing ? workoutId : null);
+  // Borders and badges the delete would take away are shown full screen, in place of this dialog.
+  if (editing && loss && hasLoss(loss)) {
     return (
       <BorderLossDialog
-        borders={lostBorders}
+        borders={loss.borders}
+        badges={loss.badges}
         returnFocus={returnFocus}
         onCancel={onCancel}
         onConfirm={onConfirm}
@@ -10570,9 +10572,9 @@ function HistoryWorkoutCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const lostBorders = useBorderImpact(confirmingDelete ? workout.id : null);
-  // Once the check finds borders at stake, a popup shows them in place of the inline confirm.
-  const borderLoss = confirmingDelete && lostBorders?.length ? lostBorders : null;
+  const loss = useBorderImpact(confirmingDelete ? workout.id : null);
+  // Once the check finds borders or badges at stake, a popup shows them in place of the confirm.
+  const borderLoss = confirmingDelete && loss && hasLoss(loss) ? loss : null;
   const [photos, setPhotos] = useWorkoutPhotos(workout);
   // Resume continues today's session; an older workout is changed with Edit.
   const resumable = !activeWorkout && canResumeWorkout(workout);
@@ -10829,7 +10831,8 @@ function HistoryWorkoutCard({
           )}
           {borderLoss && onDelete && (
             <BorderLossDialog
-              borders={borderLoss}
+              borders={borderLoss.borders}
+              badges={borderLoss.badges}
               returnFocus={deleteButtonRef}
               onCancel={() => setConfirmingDelete(false)}
               onConfirm={() => {

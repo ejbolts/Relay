@@ -86,7 +86,36 @@
   color: #fff;
 }
 
-.border-loss-worn .pulse-icon {
+/* A badge is drawn as its medal, about the size of a framed photo. */
+.border-loss-badge {
+  display: block;
+  width: 6.5rem;
+  height: 6.5rem;
+  overflow: visible;
+}
+
+.border-loss-item.is-badge .border-loss-art {
+  margin: 1rem 1.25rem 0.85rem;
+}
+
+/* A pinned badge, marked as the Collection marks it. */
+.border-loss-pinned {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -0.2rem;
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border: 2px solid var(--p-surface-2);
+  border-radius: 50%;
+  background: var(--p-gold);
+  color: var(--p-on-gold, #ffffff);
+}
+
+.border-loss-worn .pulse-icon,
+.border-loss-pinned .pulse-icon {
   width: 0.85rem;
   height: 0.85rem;
   stroke-width: 2.4;

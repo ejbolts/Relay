@@ -119,13 +119,26 @@ def test_firsts_are_dated_by_the_first_session_that_earns_them(client):
     assert badges["first-pr"]["family"] is None
 
 
-def test_a_badge_stays_earned_when_its_session_is_deleted(client):
+def test_a_badge_goes_with_the_training_that_earned_it(client):
     cardio(client, "2026-03-10", 32, distance_km=5.2)
+    cardio(client, "2026-03-20", 35, distance_km=5.5)
     assert listing(client)["first-5k"]["earned_on"] == "2026-03-10"
-    with SessionLocal() as db:
-        db.query(CardioSession).delete()
-        db.commit()
+
+    def delete_cardio(day: str) -> None:
+        with SessionLocal() as db:
+            db.query(CardioSession).filter(
+                CardioSession.session_date == date.fromisoformat(day)
+            ).delete()
+            db.commit()
+
+    # Still earned by the later run, it keeps the day it was first earned.
+    delete_cardio("2026-03-10")
     assert listing(client)["first-5k"]["earned_on"] == "2026-03-10"
+    # With no 5 km left, it is lost; earned again, it has the new day.
+    delete_cardio("2026-03-20")
+    assert listing(client)["first-5k"]["earned_on"] is None
+    cardio(client, "2026-04-02", 33, distance_km=5.1)
+    assert listing(client)["first-5k"]["earned_on"] == "2026-04-02"
 
 
 def test_trained_together_needs_a_saved_workout_from_a_shared_session(client, other_client):
@@ -511,6 +524,36 @@ def test_there_and_back_reads_a_workout_set_to_the_second(client):
     assert badges["there-and-back-2"]["earned_on"] == str(today)
     assert badges["there-and-back-3"]["earned_on"] is None
     assert badges["there-and-back-3"]["run"]["status"] == "active"
+
+
+def test_a_challenge_tier_stays_with_the_run_that_reached_it(client):
+    start = date(2026, 6, 1)
+    start_at(client, "there-and-back", start)
+    logged_cardio(client, start + timedelta(days=1), "Run", 20, distance_km=3)
+    # A later run doesn't hide the tier an earlier one reached.
+    start_at(client, "there-and-back", start + timedelta(days=10))
+    later = read_at(client, start + timedelta(days=11))
+    assert later["there-and-back"]["earned_on"] == str(start + timedelta(days=1))
+    assert later["there-and-back-2"]["run"]["started_on"] == str(start + timedelta(days=10))
+    assert later["there-and-back-2"]["run"]["tiers_reached"] == 0
+
+    # Deleting the run that reached it takes the tier away.
+    with SessionLocal() as db:
+        db.query(CardioSession).delete()
+        db.commit()
+    assert read_at(client, start + timedelta(days=11))["there-and-back"]["earned_on"] is None
+
+
+def test_a_run_that_reached_a_tier_runs_to_its_end(client):
+    client.post("/api/profile/badges/there-and-back/run")
+    cardio(client, date.today(), 20, distance_km=3)
+    badges = listing(client)
+    assert badges["there-and-back"]["earned_on"] == str(date.today())
+    assert badges["there-and-back-2"]["run"]["tiers_reached"] == 1
+    refused = client.delete("/api/profile/badges/there-and-back-2/run")
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "challenge_tier_reached"
+    assert listing(client)["there-and-back"]["earned_on"] == str(date.today())
 
 
 def test_a_run_ends_after_its_days_and_can_be_started_again(client):

@@ -999,6 +999,8 @@ export interface ChallengeRun {
   status: 'active' | 'ended';
   /** Including today while active; 0 once ended. */
   days_left: number;
+  /** Tiers this run has reached; a run that reached one runs to its end. */
+  tiers_reached?: number;
   goals: BadgeGoal[];
   /** What to do next, when the goals alone don't say. */
   note?: string | null;
@@ -1132,6 +1134,15 @@ export interface ProfileBorders {
 /** The borders deleting a workout would take away, in the order the collection lists them. */
 export interface WorkoutBorderImpact {
   borders: { key: string; name: string; rarity: BorderRarity; worn: boolean }[];
+  /** Missing from older servers. */
+  badges?: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    family?: string | null;
+    tier?: number | null;
+    pinned: boolean;
+  }[];
 }
 
 /** Who may upload workout videos: nobody, administrators only, or every account. */

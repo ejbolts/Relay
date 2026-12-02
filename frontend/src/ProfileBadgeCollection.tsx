@@ -96,6 +96,8 @@ export function ProfileBadgeCollection({
 
   const run = selectedSet ? setRun(selectedSet) : null;
   const running = run?.status === 'active';
+  // A run that reached a tier holds that tier up, so it runs to its end.
+  const stoppable = running && !run?.tiers_reached;
   const setPinned = selectedSet ? pinnedInSet(selectedSet, data.pinned) !== null : false;
   const setDone = selectedSet?.every((badge) => badge.earned_on) ?? false;
   const earnedWorkoutId = selected?.earned_workout_id;
@@ -229,30 +231,32 @@ export function ProfileBadgeCollection({
               ))}
             {selected.kind === 'challenge' &&
               !setDone &&
-              (running ? (
-                <InlineConfirmButton
-                  label="Stop challenge"
-                  confirmLabel="Stop"
-                  workingLabel="Stopping…"
-                  confirmationMessage="This run's progress is lost."
-                  className="text-link"
-                  disabled={saving}
-                  onConfirm={() => save(() => api.stopChallenge(selected.key), 'Challenge stopped')}
-                />
-              ) : (
-                !selected.earned_on && (
-                  <button
-                    type="button"
-                    className="profile-primary border-wear"
-                    disabled={saving}
-                    onClick={() =>
-                      void save(() => api.startChallenge(selected.key), 'Challenge started')
-                    }
-                  >
-                    {saving ? 'Starting…' : run ? 'Start again' : 'Start challenge'}
-                  </button>
-                )
-              ))}
+              (running
+                ? stoppable && (
+                    <InlineConfirmButton
+                      label="Stop challenge"
+                      confirmLabel="Stop"
+                      workingLabel="Stopping…"
+                      confirmationMessage="This run's progress is lost."
+                      className="text-link"
+                      disabled={saving}
+                      onConfirm={() =>
+                        save(() => api.stopChallenge(selected.key), 'Challenge stopped')
+                      }
+                    />
+                  )
+                : !selected.earned_on && (
+                    <button
+                      type="button"
+                      className="profile-primary border-wear"
+                      disabled={saving}
+                      onClick={() =>
+                        void save(() => api.startChallenge(selected.key), 'Challenge started')
+                      }
+                    >
+                      {saving ? 'Starting…' : run ? 'Start again' : 'Start challenge'}
+                    </button>
+                  ))}
             {error && (
               <p className="inline-error" role="alert">
                 {error}

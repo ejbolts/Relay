@@ -363,7 +363,8 @@ class ProfileBorderUnlock(Base):
 
 
 class ProfileBadgeUnlock(Base):
-    """The day an account earned a badge. Badges are moments, so a row is never taken back."""
+    """The day an account earned a badge, kept while its history still earns it; see
+    profile_badges."""
 
     __tablename__ = "profile_badge_unlocks"
 

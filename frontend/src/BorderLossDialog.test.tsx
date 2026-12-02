@@ -129,6 +129,39 @@ describe('BorderLossDialog', () => {
     }
   });
 
+  it('shows each badge as its medal after the borders, with its metal and pin', async () => {
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <BorderLossDialog
+            borders={borders.slice(0, 1)}
+            badges={[
+              { key: 'first-half', name: 'First Half Marathon', kind: 'badge', pinned: true },
+              { key: 'first-pull-up', name: 'First Pull-up', kind: 'badge', pinned: false },
+            ]}
+            onCancel={onCancel}
+            onConfirm={onConfirm}
+          />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(dialog()?.querySelector('.border-loss-message')?.textContent).toBe(
+      "You'll lose 1 border and 2 badges.",
+    );
+    const badges = [...dialog()!.querySelectorAll('.border-loss-item.is-badge')];
+    expect(badges.map((item) => item.querySelector('.border-loss-name')?.textContent)).toEqual([
+      'First Half Marathon, pinned',
+      'First Pull-up',
+    ]);
+    expect(badges.map((item) => item.querySelector('.badge-kind')?.textContent)).toEqual([
+      'Gold badge',
+      'Bronze badge',
+    ]);
+    expect(badges[0].querySelector('.badge-medal')).not.toBeNull();
+    expect(badges[0].querySelector('.border-loss-pinned')).not.toBeNull();
+    expect(badges[1].querySelector('.border-loss-pinned')).toBeNull();
+  });
+
   it('marks the border you wear', async () => {
     await open();
     const [worn, other] = items();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { borderImpactWarning, lostBorders } from './borderImpact';
+import { borderImpactWarning, hasLoss, lostBorders, workoutLoss } from './borderImpact';
 import type { WorkoutBorderImpact } from './types';
 
 const lost = (...names: string[]): WorkoutBorderImpact => ({
@@ -15,6 +15,23 @@ describe('borderImpactWarning', () => {
     expect(borderImpactWarning(lost('Locked In', 'Bench Club V'))).toBe(
       "You'll lose these 2 borders.",
     );
+  });
+
+  it('counts badges, and borders and badges together', () => {
+    const badge = (name: string) => ({ key: name, name, kind: 'badge' as const, pinned: false });
+    expect(borderImpactWarning({ borders: [], badges: [badge('First 5 km')] })).toBe(
+      "You'll lose this badge.",
+    );
+    expect(borderImpactWarning({ borders: [], badges: [badge('A'), badge('B')] })).toBe(
+      "You'll lose these 2 badges.",
+    );
+    expect(borderImpactWarning({ ...lost('Locked In'), badges: [badge('A'), badge('B')] })).toBe(
+      "You'll lose 1 border and 2 badges.",
+    );
+    expect(hasLoss({ borders: [], badges: [badge('A')] })).toBe(true);
+    expect(hasLoss({ borders: [], badges: [] })).toBe(false);
+    // An older server sends no badges.
+    expect(workoutLoss(lost('Locked In')).badges).toEqual([]);
   });
 
   it('says nothing when the workout costs no border, or the answer is missing', () => {

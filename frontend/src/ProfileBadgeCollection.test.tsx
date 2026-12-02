@@ -452,6 +452,32 @@ describe('Badges tab', () => {
     expect(button('Start challenge')).toBeTruthy();
   });
 
+  it('lets a run that reached a tier run to its end, without Stop', async () => {
+    const reached = { ...running, tiers_reached: 1 };
+    const data = {
+      ...loaded,
+      badges: loaded.badges.map((item) =>
+        item.key === 'long-way-up'
+          ? { ...item, earned_on: '2026-11-29' }
+          : item.family === 'long-way-up'
+            ? { ...item, run: reached }
+            : item,
+      ),
+    };
+    await open(data, 'long-way-up-2');
+    expect(preview().textContent).toContain('4 days left');
+    expect(
+      [...dialog().querySelectorAll('button')].find(
+        (item) => item.textContent === 'Stop challenge',
+      ),
+    ).toBeUndefined();
+    expect(
+      [...dialog().querySelectorAll('button')].find(
+        (item) => item.textContent === 'Start challenge',
+      ),
+    ).toBeUndefined();
+  });
+
   it('counts hours on the last day of a run', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 11, 4, 19, 0));

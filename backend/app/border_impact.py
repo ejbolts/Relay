@@ -1,9 +1,9 @@
-"""What deleting a workout would cost: the borders that would no longer be earned without it.
+"""What deleting a workout would cost: the borders and badges no longer earned without it.
 
-Borders are worked out from the account's whole history each time they are read, so deleting a
-workout takes away any border its training was holding up: a lift reached only in it, or a
-streak, count or total that drops below its target without it. The app warns before the delete.
-Badges are never taken back, so they cost nothing.
+Borders and badges are checked against the account's whole history each time they are read, so
+deleting a workout takes away any its training was holding up: a lift reached only in it, a
+first that happened only in it, or a streak, count or total that drops below its target without
+it. The app warns before the delete.
 
 The account's history is read twice, as it is and as if the workout were gone. Deleting a workout
 rebuilds the personal records too (a later workout can become a PR, or stop being one), so when
@@ -28,6 +28,7 @@ from .models import (
     User,
     WorkoutMovement,
 )
+from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
 from .profile_borders import (
     BORDERS,
     Border,
@@ -59,9 +60,20 @@ class LostBorder(BaseModel):
     worn: bool = False
 
 
+class LostBadge(BaseModel):
+    key: str
+    name: str
+    kind: BadgeKind
+    family: str | None = None
+    tier: int | None = None
+    # Pinned under the account's name.
+    pinned: bool = False
+
+
 class BorderImpactRead(BaseModel):
-    # In the order the app lists borders.
+    # Each in the order the app lists them.
     borders: list[LostBorder]
+    badges: list[LostBadge] = []
 
 
 def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today: date) -> set[str]:
@@ -139,15 +151,17 @@ def records_without(
 def border_impact(
     db: Session, user: User, workout: TrainingWorkout, today: date | None = None
 ) -> BorderImpactRead:
-    """The borders the account has now and would not have once this workout is deleted."""
+    """The borders and badges the account has now and would not have once this workout is
+    deleted."""
     today = today or date.today()
     # A workout dated after today counts for nothing yet and comes after every record.
     if workout.workout_date > today:
         return BorderImpactRead(borders=[])
     catalogue = (*limited_borders(today), *BORDERS)
-    now = load_border_history(db, user, today).stats_on(today)
-    held = held_borders(catalogue, now, user, today)
-    if not held:
+    before = load_border_history(db, user, today)
+    held = held_borders(catalogue, before.stats_on(today), user, today)
+    badges = found_badges(db, user, before).days
+    if not held and not badges:
         return BorderImpactRead(borders=[])
     exercises = {
         movement.exercise_id
@@ -155,12 +169,15 @@ def border_impact(
         if movement.exercise.kind == ExerciseKind.STRENGTH
     }
     records = None
-    if exercises and any(
-        border.metric in RECORD_METRICS for border in catalogue if border.key in held
+    if exercises and (
+        "first-pr" in badges
+        or any(border.metric in RECORD_METRICS for border in catalogue if border.key in held)
     ):
         records = records_without(db, user.id, workout, exercises, today)
     after = load_border_history(db, user, today, without=workout.id, records=records)
     kept = held_borders(catalogue, after.stats_on(today), user, today)
+    kept_badges = found_badges(db, user, after, without=workout.id).days
+    pinned = set(pinned_keys(user, badges))
     return BorderImpactRead(
         borders=[
             LostBorder(
@@ -171,5 +188,17 @@ def border_impact(
             )
             for border in catalogue
             if border.key in held - kept
-        ]
+        ],
+        badges=[
+            LostBadge(
+                key=badge.key,
+                name=badge.name,
+                kind=badge.kind,
+                family=badge.family,
+                tier=badge.tier,
+                pinned=badge.key in pinned,
+            )
+            for badge in BADGES
+            if badge.key in badges and badge.key not in kept_badges
+        ],
     )

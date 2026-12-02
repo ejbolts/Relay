@@ -153,8 +153,40 @@ def test_deleting_a_workout_that_drops_a_total_below_its_target_costs_the_border
     response = client.get(f"/api/workouts/{ids[0]}/border-impact")
     assert response.status_code == 200, response.text
     assert response.json() == {
-        "borders": [{"key": "first-steps", "name": "First Steps", "rarity": "common", "worn": True}]
+        "borders": [
+            {"key": "first-steps", "name": "First Steps", "rarity": "common", "worn": True}
+        ],
+        "badges": [],
     }
+
+
+def test_deleting_the_workout_behind_a_badge_costs_the_badge(client):
+    first = workout(client, START, "Pull-up", [{"reps": 3}])["id"]
+    second = workout(client, START + timedelta(days=2), "Pull-up", [{"reps": 5}])["id"]
+    assert (
+        client.put("/api/profile/badges/pins", json={"badges": ["first-pull-up"]}).status_code
+        == 200
+    )
+
+    # Another pull-up day still earns First Pull-up, so deleting either costs nothing alone.
+    response = client.get(f"/api/workouts/{first}/border-impact")
+    assert [badge["key"] for badge in response.json()["badges"]] == []
+    client.delete(f"/api/workouts/{first}")
+    response = client.get(f"/api/workouts/{second}/border-impact")
+    assert response.json()["badges"] == [
+        {
+            "key": "first-pull-up",
+            "name": "First Pull-up",
+            "kind": "badge",
+            "family": None,
+            "tier": None,
+            "pinned": True,
+        }
+    ]
+    # Deleting it takes the badge, and its pin, away.
+    client.delete(f"/api/workouts/{second}")
+    assert listing(client)["first-pull-up"]["earned_on"] is None
+    assert client.get("/api/auth/me").json()["profile_badges"] == []
 
 
 def test_nothing_is_lost_while_another_workout_still_qualifies(client):

@@ -375,6 +375,23 @@ describe('borders a delete would cost', () => {
     expect(container.querySelector('.workout-delete-warning')).toBeNull();
   });
 
+  it('shows the popup for badges alone too', async () => {
+    vi.mocked(api.workoutBorderImpact).mockResolvedValue({
+      borders: [],
+      badges: [{ key: 'first-5k', name: 'First 5 km', kind: 'badge', pinned: false }],
+    });
+    await openCard();
+    await act(async () => button('Delete', container).click());
+    await vi.waitFor(() => expect(popup()).not.toBeNull());
+    expect(popup()?.querySelector('.border-loss-message')?.textContent).toBe(
+      "You'll lose this badge.",
+    );
+    expect(
+      popup()?.querySelector('.border-loss-item.is-badge .border-loss-name')?.textContent,
+    ).toBe('First 5 km');
+    expect(inlineConfirm()).toBeNull();
+  });
+
   it('swaps the inline confirm for the popup when the answer comes after it opened', async () => {
     let answer: (impact: ReturnType<typeof lost>) => void = () => undefined;
     vi.mocked(api.workoutBorderImpact).mockReturnValue(
