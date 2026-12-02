@@ -5,7 +5,13 @@ import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
 import { ProfileBadge } from './ProfileBadge';
-import { BADGE_GROUPS, badgeEarnedLabel, badgeKindLabel } from './profileBadges';
+import {
+  BADGE_GROUPS,
+  badgeEarnedLabel,
+  badgeKindLabel,
+  badgeSets,
+  shownBadgeTier,
+} from './profileBadges';
 import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
 import { borderSets, shownTier } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
@@ -46,10 +52,13 @@ export function SharedCollectionDialog({
             loaded.borders[0]?.key ??
             null,
         );
+        const earnedSet = badgeSets(loaded.badges).find((set) =>
+          set.some((badge) => badge.earned_on),
+        );
         setBadgeKey(
           (previous) =>
             loaded.badges.find((badge) => badge.key === previous)?.key ??
-            loaded.badges.find((badge) => badge.earned_on)?.key ??
+            (earnedSet ? shownBadgeTier(earnedSet).key : null) ??
             loaded.badges[0]?.key ??
             null,
         );
@@ -75,6 +84,7 @@ export function SharedCollectionDialog({
     [data],
   );
   const groups = useMemo(() => borderSets(borders), [borders]);
+  const badgeFamilies = useMemo(() => badgeSets(data?.badges ?? []), [data]);
   const unlocked = borders.filter((border) => border.unlocked).length;
   const earned = data?.badges.filter((badge) => badge.earned_on).length ?? 0;
   const border = borders.find((item) => item.key === borderKey) ?? null;
@@ -217,38 +227,51 @@ export function SharedCollectionDialog({
           <div className="border-groups">
             {BADGE_GROUPS.map(
               ([group, belongs]) =>
-                [group, data.badges.filter((item) => belongs(item.kind))] as const,
+                [group, badgeFamilies.filter((set) => belongs(set[0].kind))] as const,
             )
-              .filter(([, items]) => items.length > 0)
-              .map(([group, items]) => (
+              .filter(([, sets]) => sets.length > 0)
+              .map(([group, sets]) => (
                 <section key={group} className="border-group" aria-label={group}>
                   <h3>{group}</h3>
                   <ul>
-                    {items.map((item) => (
-                      <li key={item.key}>
-                        <button
-                          type="button"
-                          className={`border-tile badge-tile${item.earned_on ? '' : ' is-locked'}`}
-                          aria-pressed={item.key === badgeKey}
-                          aria-label={`${item.name}, ${item.earned_on ? 'earned' : 'locked'}`}
-                          onClick={() => setBadgeKey(item.key)}
-                        >
-                          <span className="border-tile-art">
-                            <ProfileBadge
-                              badge={item}
-                              locked={!item.earned_on}
-                              className="badge-tile-art"
-                            />
-                            {!item.earned_on && (
-                              <span className="border-tile-badge">
-                                <Icon name="lock" />
+                    {sets.map((set) => {
+                      const item = shownBadgeTier(set);
+                      return (
+                        <li key={item.family ?? item.key}>
+                          <button
+                            type="button"
+                            className={`border-tile badge-tile${item.earned_on ? '' : ' is-locked'}`}
+                            aria-pressed={set.some((tier) => tier.key === badgeKey)}
+                            aria-label={`${item.name}, ${item.earned_on ? 'earned' : 'locked'}`}
+                            onClick={() => setBadgeKey(item.key)}
+                          >
+                            <span className="border-tile-art">
+                              <ProfileBadge
+                                badge={item}
+                                locked={!item.earned_on}
+                                className="badge-tile-art"
+                              />
+                              {!item.earned_on && (
+                                <span className="border-tile-badge">
+                                  <Icon name="lock" />
+                                </span>
+                              )}
+                            </span>
+                            <span className="border-tile-name">{item.name}</span>
+                            {set.length > 1 && (
+                              <span className="border-tile-pips" aria-hidden="true">
+                                {set.map((tier) => (
+                                  <i
+                                    key={tier.key}
+                                    className={tier.earned_on ? 'is-earned' : undefined}
+                                  />
+                                ))}
                               </span>
                             )}
-                          </span>
-                          <span className="border-tile-name">{item.name}</span>
-                        </button>
-                      </li>
-                    ))}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               ))}

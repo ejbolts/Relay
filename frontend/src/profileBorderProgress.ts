@@ -1,3 +1,4 @@
+import { timeLeftLabel, timeLeftShort } from './timeLeft';
 import type { ProfileBorder } from './types';
 
 const amount = (value: number, places = 1) =>
@@ -25,11 +26,11 @@ export function borderProgressLabel(progress: BorderProgress): string {
   return `${amount(shown, 2)} / ${amount(progress.target, 2)} ${progress.unit}`;
 }
 
-/** How long a limited edition has left, or how soon it opens. */
-export function borderTimeLabel(border: ProfileBorder): string | null {
+/** How long a limited edition has left (hours on its last day), or how soon it opens. */
+export function borderTimeLabel(border: ProfileBorder, now: Date = new Date()): string | null {
   const days = border.days_left;
   if (border.status === 'active' && days != null) {
-    return days === 1 ? 'Last day' : `${days} days left`;
+    return timeLeftLabel(border.ends_on, days, now);
   }
   if (border.status === 'upcoming' && days != null) {
     return days === 1 ? 'Starts tomorrow' : `Starts in ${days} days`;
@@ -38,9 +39,11 @@ export function borderTimeLabel(border: ProfileBorder): string | null {
   return null;
 }
 
-/** The same, short enough for a tile: "43d" while open, "Soon" before it opens. */
-export function borderTimeBadge(border: ProfileBorder): string | null {
-  if (border.status === 'active' && border.days_left != null) return `${border.days_left}d`;
+/** The same, short enough for a tile: "43d", then "5h", while open, "Soon" before it opens. */
+export function borderTimeBadge(border: ProfileBorder, now: Date = new Date()): string | null {
+  if (border.status === 'active' && border.days_left != null) {
+    return timeLeftShort(border.ends_on, border.days_left, now);
+  }
   return border.status === 'upcoming' ? 'Soon' : null;
 }
 

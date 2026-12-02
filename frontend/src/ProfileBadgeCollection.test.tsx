@@ -10,9 +10,14 @@ import { ProfileBorderPicker } from './ProfileBorderPicker';
 import {
   badgeEarnedLabel,
   badgeGoalLabel,
+  badgeGoalPercent,
   badgeKindLabel,
+  badgeSets,
   challengeRunLabel,
+  challengeRunShort,
   pinnedBadges,
+  pinnedInSet,
+  shownBadgeTier,
   togglePinned,
 } from './profileBadges';
 import { createToastRoot, toastText } from './toastTestUtils';
@@ -30,8 +35,8 @@ const user: User = {
   profile_badges: [],
 };
 
-const badge = (fields: Partial<BadgeData> & Pick<BadgeData, 'key' | 'name'>) => ({
-  kind: 'first' as const,
+const badge = (fields: Partial<BadgeData> & Pick<BadgeData, 'key' | 'name'>): BadgeData => ({
+  kind: 'badge',
   requirement: 'Do the thing',
   pinned: false,
   ...fields,
@@ -48,19 +53,29 @@ const running: ChallengeRun = {
   ],
 };
 
+const climb = (tier: number, metres: number) =>
+  badge({
+    key: tier === 1 ? 'long-way-up' : `long-way-up-${tier}`,
+    name: `The Long Way Up ${['I', 'II', 'III'][tier - 1]}`,
+    kind: 'challenge',
+    days: 7,
+    family: 'long-way-up',
+    tier,
+    requirement: `Climb ${metres} m on foot`,
+  });
+const distance = (key: string, name: string, tier: number, earned_on?: string) =>
+  badge({ key, name, family: 'distance', tier, earned_on, requirement: `Run ${name}` });
+
 const loaded: ProfileBadges = {
   pinned: [],
   badges: [
-    badge({
-      key: 'long-way-up',
-      name: 'The Long Way Up',
-      kind: 'challenge',
-      days: 7,
-      requirement: 'Climb 300 m and cover 10 km on foot',
-    }),
+    climb(1, 300),
+    climb(2, 800),
+    climb(3, 2000),
     badge({ key: 'first-pr', name: 'First PR', earned_on: '2026-04-02' }),
-    badge({ key: 'first-5k', name: 'First 5 km', earned_on: '2026-03-10' }),
-    badge({ key: 'first-half', name: 'First Half Marathon' }),
+    distance('first-5k', 'First 5 km', 1, '2026-03-10'),
+    distance('first-10k', 'First 10 km', 2),
+    distance('first-half', 'First Half Marathon', 3),
   ],
 };
 
@@ -127,18 +142,56 @@ afterEach(() => {
 describe('badge rules', () => {
   it('labels kinds, earned days, runs and goals', () => {
     expect(badgeKindLabel({ kind: 'challenge', days: 7 })).toBe('Challenge · 7 days');
-    expect(badgeKindLabel({ kind: 'first' })).toBe('First');
-    expect(badgeKindLabel({ kind: 'milestone' })).toBe('Milestone');
+    expect(badgeKindLabel({ kind: 'badge' })).toBe('Badge');
     expect(badgeKindLabel({ kind: 'season-pass' })).toBe('Badge');
     expect(badgeEarnedLabel('2026-11-14')).toBe('Earned 14 Nov 2026');
     expect(badgeEarnedLabel(null)).toBeNull();
     expect(challengeRunLabel(running)).toBe('4 days left');
-    expect(challengeRunLabel({ ...running, days_left: 1 })).toBe('Last day');
+    expect(challengeRunShort(running)).toBe('4d');
     expect(challengeRunLabel({ ...running, status: 'ended', days_left: 0 })).toBe('Ended 4 Dec');
     expect(badgeGoalLabel(running.goals[0])).toBe('120 / 300 m');
     expect(badgeGoalLabel({ label: 'Distance', current: 12.25, target: 10, unit: 'km' })).toBe(
       '10 / 10 km',
     );
+  });
+
+  it('counts the last day of a run in hours, then its last hour in minutes', () => {
+    const lastDay = { ...running, days_left: 1 };
+    // The run ends at midnight after 4 December, on the phone's clock.
+    expect(challengeRunLabel(lastDay, new Date(2026, 11, 4, 19, 0))).toBe('5 hours left');
+    expect(challengeRunShort(lastDay, new Date(2026, 11, 4, 19, 0))).toBe('5h');
+    expect(challengeRunLabel(lastDay, new Date(2026, 11, 4, 22, 59))).toBe('1 hour left');
+    expect(challengeRunLabel(lastDay, new Date(2026, 11, 4, 23, 18))).toBe('42 minutes left');
+    expect(challengeRunShort(lastDay, new Date(2026, 11, 4, 23, 59, 30))).toBe('1m');
+    // A phone a day behind the server never shows more than a day on the last one.
+    expect(challengeRunLabel(lastDay, new Date(2026, 11, 3, 12, 0))).toBe('1 day left');
+  });
+
+  it('reads a time goal as a time to beat', () => {
+    const best = {
+      label: 'Best 3 km',
+      current: 1294,
+      target: 1260,
+      unit: '',
+      kind: 'time' as const,
+    };
+    expect(badgeGoalLabel(best)).toBe('21:34 / 21:00');
+    expect(badgeGoalPercent(best)).toBe(97.4);
+    expect(badgeGoalLabel({ ...best, current: 1200 })).toBe('21:00 / 21:00');
+    expect(badgeGoalPercent({ ...best, current: 1200 })).toBe(100);
+  });
+
+  it('gathers badge families, easiest tier first, and shows each at its best tier earned', () => {
+    const sets = badgeSets([...loaded.badges].reverse());
+    expect(sets.map((set) => set.map((item) => item.key))).toEqual([
+      ['first-5k', 'first-10k', 'first-half'],
+      ['first-pr'],
+      ['long-way-up', 'long-way-up-2', 'long-way-up-3'],
+    ]);
+    expect(shownBadgeTier(sets[0]).key).toBe('first-5k');
+    expect(shownBadgeTier(sets[2]).key).toBe('long-way-up');
+    expect(pinnedInSet(sets[0], ['first-pr', 'first-10k'])).toBe('first-10k');
+    expect(pinnedInSet(sets[2], ['first-pr'])).toBeNull();
   });
 
   it('pins up to four badges and unpins any', () => {
@@ -159,7 +212,7 @@ describe('badge rules', () => {
 
 describe('ProfileBadge', () => {
   const draw = (key: string, locked = false) =>
-    renderToStaticMarkup(<ProfileBadge badge={{ key, kind: 'first' }} locked={locked} />);
+    renderToStaticMarkup(<ProfileBadge badge={{ key, kind: 'badge' }} locked={locked} />);
 
   it('trims a badge by how hard it is to earn', () => {
     // Plain, then silver wings, then gold laurels with a glow.
@@ -174,12 +227,18 @@ describe('ProfileBadge', () => {
     // Training together steps up with the count: plain, then wings, then laurels.
     expect(draw('trained-together')).toContain('data-level="1"');
     expect(draw('trained-together')).not.toContain('badge-medal-scene');
-    expect(draw('trained-together-10')).toContain('badge-medal-wings');
-    expect(draw('trained-together-100')).toContain('badge-medal-laurel');
+    expect(draw('trained-together-25')).toContain('badge-medal-wings');
+    expect(draw('trained-together-150')).toContain('badge-medal-laurel');
     // So does training with the same friend, from bronze at ten.
     expect(draw('gym-buddies-10')).toContain('data-level="1"');
     expect(draw('gym-buddies-50')).toContain('badge-medal-wings');
     expect(draw('gym-buddies-100')).toContain('badge-medal-laurel');
+    // Each challenge's tiers are bronze, silver and gold, from The Long Way Up I in bronze.
+    for (const family of ['there-and-back', 'long-way-up']) {
+      expect(draw(family)).toContain('data-level="1"');
+      expect(draw(`${family}-2`)).toContain('data-level="2"');
+      expect(draw(`${family}-3`)).toContain('data-level="3"');
+    }
   });
 
   it('gives each badge its own scene, and keeps a locked badge in its colours', () => {
@@ -192,7 +251,7 @@ describe('ProfileBadge', () => {
       'first-5k',
       'first-10k',
       'first-half',
-      'trained-together-10',
+      'trained-together-25',
       'gym-buddies-10',
       'one-year-strong',
     ];
@@ -213,7 +272,7 @@ describe('ProfileBadge', () => {
 
 describe('ProfileBadgeRow', () => {
   it('shows pinned badges and the Collection button, or nothing to show', () => {
-    const pinned = [{ key: 'first-pr', name: 'First PR', kind: 'first' as const }];
+    const pinned = [{ key: 'first-pr', name: 'First PR', kind: 'badge' as const }];
     const own = renderToStaticMarkup(<ProfileBadgeRow badges={pinned} onOpen={() => undefined} />);
     expect(own).toContain('aria-label="First PR badge"');
     expect(own).toContain('Collection');
@@ -229,7 +288,7 @@ describe('ProfileBadgeRow', () => {
       {
         key: 'first-pr',
         name: 'First PR',
-        kind: 'first' as const,
+        kind: 'badge' as const,
         requirement: 'Set your first personal record',
         earned_on: '2026-04-02',
       },
@@ -241,7 +300,7 @@ describe('ProfileBadgeRow', () => {
     const card = document.querySelector<HTMLDialogElement>('dialog.badge-info-dialog')!;
     expect(card.open).toBe(true);
     expect(card.querySelector('h2')?.textContent).toBe('First PR');
-    expect(card.querySelector('.badge-kind')?.textContent).toBe('First');
+    expect(card.querySelector('.badge-kind')?.textContent).toBe('Badge');
     expect(card.querySelector('.badge-info-art')).not.toBeNull();
     expect(card.querySelector('.border-info-requirement')?.textContent).toBe(
       'Set your first personal record',
@@ -259,66 +318,95 @@ describe('ProfileBadgeRow', () => {
 });
 
 describe('Badges tab', () => {
-  it('groups challenges and firsts and starts on an earned badge', async () => {
+  it('groups challenges and badges, one tile a family, and starts on an earned badge', async () => {
     await open();
     const selected = dialog().querySelector('[role="tab"][aria-selected="true"]');
-    expect(selected?.textContent).toBe('Badges 2/4');
+    expect(selected?.textContent).toBe('Badges 2/7');
     expect([...dialog().querySelectorAll('.border-group h3')].map((h) => h.textContent)).toEqual([
       'Challenges',
-      'Firsts',
+      'Badges',
     ]);
+    expect(dialog().querySelectorAll('.badge-tile')).toHaveLength(3);
     expect(preview().textContent).toContain('First PR');
     expect(preview().textContent).toContain('Earned 2 Apr 2026');
-    expect(tile('First Half Marathon').getAttribute('aria-label')).toBe(
-      'First Half Marathon, locked',
+    // A family's tile shows its best tier earned, with a pip for each tier.
+    const runs = tile('First 5 km');
+    expect(runs.getAttribute('aria-label')).toBe('First 5 km, earned, 1 of 3 tiers earned');
+    expect([...runs.querySelectorAll('.border-tile-pips i')].map((pip) => pip.className)).toEqual([
+      'is-earned',
+      '',
+      '',
+    ]);
+    expect(tile('The Long Way Up I').getAttribute('aria-label')).toBe(
+      'The Long Way Up I, locked, 0 of 3 tiers earned',
     );
     // Locked tiles are dimmed and carry a lock, as locked borders do; earned ones don't.
-    expect(tile('First Half Marathon').querySelector('.badge-medal.is-locked')).not.toBeNull();
-    expect(tile('First Half Marathon').querySelector('.border-tile-badge')).not.toBeNull();
+    expect(tile('The Long Way Up I').querySelector('.badge-medal.is-locked')).not.toBeNull();
+    expect(tile('The Long Way Up I').querySelector('.border-tile-badge')).not.toBeNull();
     expect(tile('First PR').querySelector('.is-locked, .border-tile-badge')).toBeNull();
+    expect(tile('First PR').querySelector('.border-tile-pips')).toBeNull();
     // The card above shows the selected badge at full strength, as it is earned.
     expect(preview().querySelector('.badge-medal.is-locked')).toBeNull();
   });
 
-  it('lists milestones in their own group, with progress while locked', async () => {
-    const together = badge({
-      key: 'trained-together-10',
-      name: 'Trained Together ×10',
-      kind: 'milestone',
-      requirement: 'Save 10 workouts you trained together with a friend',
-      progress: { label: 'Together', current: 3, target: 10, unit: 'workouts' },
-    });
-    await open({ ...loaded, badges: [...loaded.badges, together] }, 'trained-together-10');
-    expect([...dialog().querySelectorAll('.border-group h3')].map((h) => h.textContent)).toEqual([
-      'Challenges',
-      'Firsts',
-      'Milestones',
+  it('shows each tier of a family from the tier buttons', async () => {
+    await open(loaded, 'first-5k');
+    const tiers = [...preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')];
+    expect(tiers.map((item) => item.getAttribute('aria-label'))).toEqual([
+      'Tier 1, earned',
+      'Tier 2, locked',
+      'Tier 3, locked',
     ]);
-    expect(preview().textContent).toContain('Milestone');
+    expect(tiers[0].getAttribute('aria-pressed')).toBe('true');
+    await press(tiers[2]);
+    expect(preview().querySelector('strong')?.textContent).toBe('First Half Marathon');
+    expect(preview().textContent).toContain('Run First Half Marathon');
+    expect(preview().querySelector('.badge-preview-art.is-locked')).not.toBeNull();
+    // The tile still shows the family's best tier earned.
+    expect(tile('First 5 km').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows how far a counted badge is while locked', async () => {
+    const buddies = badge({
+      key: 'gym-buddies-10',
+      name: 'Gym Buddies ×10',
+      family: 'gym-buddies',
+      tier: 1,
+      requirement: 'Save 10 workouts you trained together with the same friend',
+      progress: { label: 'Same friend', current: 3, target: 10, unit: 'workouts' },
+    });
+    await open({ ...loaded, badges: [...loaded.badges, buddies] }, 'gym-buddies-10');
+    expect(preview().textContent).toContain('Badge');
     // A locked badge's card is dimmed like its tile.
     expect(preview().querySelector('.badge-preview-art.is-locked')).not.toBeNull();
     const bar = preview().querySelector('[role="progressbar"]');
     expect(bar?.getAttribute('aria-valuetext')).toBe('3 / 10 workouts');
-    expect(preview().querySelector('button')).toBeNull();
-    const line = tile('Trained Together ×10').querySelector<HTMLElement>(
-      '.border-tile-progress > span',
-    );
+    expect(preview().querySelector('.border-preview-actions, .border-wear')).toBeNull();
+    const line = tile('Gym Buddies ×10').querySelector<HTMLElement>('.border-tile-progress > span');
     expect(line?.style.width).toBe('30%');
   });
 
-  it('pins an earned badge and shows it on the profile', async () => {
-    await open();
-    const saved = { ...loaded, pinned: ['first-pr'] };
+  it('pins a family and shows it on the profile', async () => {
+    await open(loaded, 'first-5k');
+    const saved = { ...loaded, pinned: ['first-5k'] };
     saved.badges = saved.badges.map((item) =>
-      item.key === 'first-pr' ? { ...item, pinned: true } : item,
+      item.key === 'first-5k' ? { ...item, pinned: true } : item,
     );
     const pin = vi.spyOn(api, 'pinProfileBadges').mockResolvedValue(saved);
     await press(button('Pin to profile'));
-    expect(pin).toHaveBeenCalledWith(['first-pr']);
+    expect(pin).toHaveBeenCalledWith(['first-5k']);
     expect(toastText()).toBe('Badge pinned');
-    expect(document.querySelector('[data-testid="pins"]')?.textContent).toBe('first-pr');
+    expect(document.querySelector('[data-testid="pins"]')?.textContent).toBe('first-5k');
     expect(preview().textContent).toContain('Pinned');
-    expect(tile('First PR').getAttribute('aria-label')).toBe('First PR, pinned');
+    expect(tile('First 5 km').getAttribute('aria-label')).toBe(
+      'First 5 km, pinned, 1 of 3 tiers earned',
+    );
+    expect(tile('First 5 km').querySelector('.badge-tile-pin')).not.toBeNull();
+
+    const unpin = vi.spyOn(api, 'pinProfileBadges').mockResolvedValue(loaded);
+    await press(button('Unpin'));
+    expect(unpin).toHaveBeenLastCalledWith([]);
+    expect(toastText()).toBe('Badge unpinned');
   });
 
   it('says when four badges are pinned already', async () => {
@@ -331,13 +419,13 @@ describe('Badges tab', () => {
     expect(pin.disabled).toBe(true);
   });
 
-  it('starts a challenge, shows its countdown and goals, and stops it', async () => {
+  it('starts a challenge for every tier, shows its countdown and goals, and stops it', async () => {
     await open(loaded, 'long-way-up');
     expect(preview().textContent).toContain('Challenge · 7 days');
     const started = {
       ...loaded,
       badges: loaded.badges.map((item) =>
-        item.key === 'long-way-up' ? { ...item, run: running } : item,
+        item.family === 'long-way-up' ? { ...item, run: running } : item,
       ),
     };
     const start = vi.spyOn(api, 'startChallenge').mockResolvedValue(started);
@@ -350,20 +438,44 @@ describe('Badges tab', () => {
       '120 / 300 m',
       '4.5 / 10 km',
     ]);
-    expect(tile('The Long Way Up').querySelector('.border-tile-timer')?.textContent).toBe('4d');
+    expect(tile('The Long Way Up I').querySelector('.border-tile-timer')?.textContent).toBe('4d');
+    // Every tier's card shows the same run, with its own goals.
+    const tiers = [...preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')];
+    await press(tiers[1]);
+    expect(preview().textContent).toContain('4 days left');
+    expect(button('Stop challenge')).toBeTruthy();
 
     const stop = vi.spyOn(api, 'stopChallenge').mockResolvedValue(loaded);
     await press(button('Stop challenge'));
     await press(button('Stop'));
-    expect(stop).toHaveBeenCalledWith('long-way-up');
+    expect(stop).toHaveBeenCalledWith('long-way-up-2');
     expect(button('Start challenge')).toBeTruthy();
+  });
+
+  it('counts hours on the last day of a run', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 4, 19, 0));
+    try {
+      const lastDay = { ...running, days_left: 1 };
+      const started = {
+        ...loaded,
+        badges: loaded.badges.map((item) =>
+          item.family === 'long-way-up' ? { ...item, run: lastDay } : item,
+        ),
+      };
+      await open(started, 'long-way-up');
+      expect(preview().textContent).toContain('5 hours left');
+      expect(tile('The Long Way Up I').querySelector('.border-tile-timer')?.textContent).toBe('5h');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('offers a fresh start after a run ended', async () => {
     const ended = {
       ...loaded,
       badges: loaded.badges.map((item) =>
-        item.key === 'long-way-up'
+        item.family === 'long-way-up'
           ? { ...item, run: { ...running, status: 'ended' as const, days_left: 0 } }
           : item,
       ),

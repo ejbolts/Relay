@@ -964,10 +964,10 @@ export interface User {
 }
 
 /**
- * A first is a one-off moment, a milestone is a count reached, and a challenge is started by the
- * account and runs for set days.
+ * A challenge is started by the account and runs for set days; every other badge is earned along
+ * the way.
  */
-export type BadgeKind = 'first' | 'milestone' | 'challenge';
+export type BadgeKind = 'badge' | 'challenge';
 
 /** A badge shown on a profile. */
 export interface PinnedBadge {
@@ -976,6 +976,9 @@ export interface PinnedBadge {
   kind: BadgeKind;
   /** The badge's challenge; missing from older servers. */
   requirement?: string | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
   /** Missing where the viewer can't see the profile's details. */
   earned_on?: string | null;
 }
@@ -985,6 +988,8 @@ export interface BadgeGoal {
   current: number;
   target: number;
   unit: string;
+  /** "time" for seconds, where less is better. */
+  kind?: 'time' | null;
 }
 
 /** A challenge's latest attempt, while its badge is not earned. */
@@ -1006,6 +1011,9 @@ export interface ProfileBadge {
   requirement: string;
   /** Challenges only: how many days a run lasts. */
   days?: number | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
   earned_on?: string | null;
   /** Your own counted workout saved last on the day it was earned; absent for friends. */
   earned_workout_id?: string | null;
@@ -1038,6 +1046,8 @@ export interface SharedCollection {
     name: string;
     kind: BadgeKind;
     requirement: string;
+    family?: string | null;
+    tier?: number | null;
     earned_on?: string | null;
   }[];
 }
@@ -1053,6 +1063,7 @@ export interface ProfileUnlock {
   unlocked_on: string;
   /** Borders only. */
   rarity?: BorderRarity | null;
+  /** Tiered borders and badges. */
   family?: string | null;
   tier?: number | null;
   /** Badges only. */

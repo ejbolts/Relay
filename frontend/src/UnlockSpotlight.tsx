@@ -189,7 +189,7 @@ export function UnlockSpotlight({
               />
             ) : (
               <ProfileBadge
-                badge={{ key: unlock.key, kind: unlock.badge_kind ?? 'first' }}
+                badge={{ key: unlock.key, kind: unlock.badge_kind ?? 'badge' }}
                 className="unlock-badge"
               />
             )}

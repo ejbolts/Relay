@@ -35,8 +35,8 @@ export const MAX_CELEBRATIONS = 5;
 
 /**
  * The order to celebrate new unlocks in: rarest first, borders before badges of the same grade,
- * then the newest. A family celebrates only its highest new tier (Bench Club V stands for the
- * four below it).
+ * then the newest. A family, of borders or of badges, celebrates only its highest new tier
+ * (Bench Club V stands for the four below it).
  */
 export function celebrationQueue(
   unlocks: ProfileUnlock[],
@@ -50,10 +50,11 @@ export function celebrationQueue(
   const families = new Map<string, ProfileUnlock[]>();
   const items: Celebration[] = [];
   for (const unlock of unlocks) {
-    if (unlock.kind === 'border' && unlock.family) {
-      const tiers = families.get(unlock.family) ?? [];
+    if (unlock.family) {
+      const id = `${unlock.kind}:${unlock.family}`;
+      const tiers = families.get(id) ?? [];
       tiers.push(unlock);
-      families.set(unlock.family, tiers);
+      families.set(id, tiers);
     } else {
       items.push({ unlock, grade: gradeOf(unlock), also: [] });
     }

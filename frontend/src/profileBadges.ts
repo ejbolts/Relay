@@ -1,26 +1,47 @@
+import { timeLeftLabel, timeLeftShort } from './timeLeft';
 import { dayMonth } from './trainingSummary';
 import type { BadgeGoal, BadgeKind, ChallengeRun, PinnedBadge, ProfileBadges } from './types';
 
-/** The collection's badge groups, in order. A kind this build doesn't know joins the firsts. */
+/** The collection's badge groups, in order. A kind this build doesn't know joins the badges. */
 export const BADGE_GROUPS: readonly [string, (kind: string) => boolean][] = [
   ['Challenges', (kind) => kind === 'challenge'],
-  ['Firsts', (kind) => kind !== 'challenge' && kind !== 'milestone'],
-  ['Milestones', (kind) => kind === 'milestone'],
+  ['Badges', (kind) => kind !== 'challenge'],
 ];
 
 /** Badges a profile shows under the name. */
 export const MAX_PINNED_BADGES = 4;
 
 export const BADGE_KIND_LABELS: Record<BadgeKind, string> = {
-  first: 'First',
-  milestone: 'Milestone',
+  badge: 'Badge',
   challenge: 'Challenge',
 };
 
-/** "Challenge · 7 days" or "First"; an unknown kind from a newer server reads as "Badge". */
+/** "Challenge · 7 days" or "Badge"; an unknown kind from a newer server reads as "Badge". */
 export function badgeKindLabel(badge: { kind: string; days?: number | null }): string {
   const label = BADGE_KIND_LABELS[badge.kind as BadgeKind] ?? 'Badge';
   return badge.days ? `${label} · ${badge.days} days` : label;
+}
+
+type Tiered = { key: string; family?: string | null; tier?: number | null };
+
+/**
+ * Badges as their families, each easiest tier first, in the order the families first appear. A
+ * badge without a family is a family of one.
+ */
+export function badgeSets<T extends Tiered>(badges: readonly T[]): T[][] {
+  const sets = new Map<string, T[]>();
+  for (const badge of badges) {
+    const id = badge.family ? `family:${badge.family}` : `badge:${badge.key}`;
+    const set = sets.get(id) ?? [];
+    set.push(badge);
+    sets.set(id, set);
+  }
+  return [...sets.values()].map((set) => [...set].sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0)));
+}
+
+/** The tier a family's tile shows: its best tier earned, else its first. */
+export function shownBadgeTier<T extends { earned_on?: string | null }>(set: readonly T[]): T {
+  return [...set].reverse().find((badge) => badge.earned_on) ?? set[0];
 }
 
 function shortDate(day?: string | null): string | null {
@@ -37,26 +58,45 @@ export function badgeEarnedLabel(day?: string | null): string | null {
   return shown ? `Earned ${shown}` : null;
 }
 
-/** "5 days left", "Last day", or when an unfinished run ended. */
-export function challengeRunLabel(run: ChallengeRun): string {
-  if (run.status === 'active') {
-    return run.days_left <= 1 ? 'Last day' : `${run.days_left} days left`;
-  }
+/** "5 days left", "5 hours left" on the last day, or when an unfinished run ended. */
+export function challengeRunLabel(run: ChallengeRun, now: Date = new Date()): string {
+  if (run.status === 'active') return timeLeftLabel(run.ends_on, run.days_left, now);
   return `Ended ${dayMonth(run.ends_on)}`;
+}
+
+/** A running challenge's tile chip: "5d", then "5h" and "42m". */
+export function challengeRunShort(run: ChallengeRun, now: Date = new Date()): string {
+  return timeLeftShort(run.ends_on, run.days_left, now);
 }
 
 const amount = (value: number) =>
   Number.isInteger(value) ? value.toLocaleString('en-AU') : value.toFixed(1);
 
-/** "120 / 300 m" */
+/** Seconds as minutes and seconds: 1294 reads as "21:34". */
+const clock = (seconds: number) => {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+/** "120 / 300 m", or for a time "21:34 / 21:00", never better than the target. */
 export function badgeGoalLabel(goal: BadgeGoal): string {
+  if (goal.kind === 'time') {
+    return `${clock(Math.max(goal.current, goal.target))} / ${clock(goal.target)}`;
+  }
   const unit = goal.unit ? ` ${goal.unit}` : '';
   return `${amount(Math.min(goal.current, goal.target))} / ${amount(goal.target)}${unit}`;
 }
 
+/** How full a goal's bar is; for a time, less is better, so it fills as the time comes down. */
 export function badgeGoalPercent(goal: BadgeGoal): number {
   if (goal.target <= 0) return 100;
-  return Math.round(Math.min(1, Math.max(0, goal.current / goal.target)) * 1000) / 10;
+  const share =
+    goal.kind === 'time'
+      ? goal.current > 0
+        ? goal.target / goal.current
+        : 0
+      : goal.current / goal.target;
+  return Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10;
 }
 
 /** The pin list with `key` added or removed; null when adding would pass the limit. */
@@ -65,12 +105,27 @@ export function togglePinned(pinned: readonly string[], key: string): string[] |
   return pinned.length >= MAX_PINNED_BADGES ? null : [...pinned, key];
 }
 
+/** The pinned key in a family, if one of its tiers is pinned. */
+export function pinnedInSet(set: readonly { key: string }[], pinned: readonly string[]) {
+  return set.find((badge) => pinned.includes(badge.key))?.key ?? null;
+}
+
 /** The profile row's badges, in pin order, from the account's full list. */
 export function pinnedBadges(data: ProfileBadges): PinnedBadge[] {
   return data.pinned.flatMap((key) => {
     const badge = data.badges.find((item) => item.key === key && item.earned_on);
     return badge
-      ? [{ key: badge.key, name: badge.name, kind: badge.kind, earned_on: badge.earned_on }]
+      ? [
+          {
+            key: badge.key,
+            name: badge.name,
+            kind: badge.kind,
+            requirement: badge.requirement,
+            family: badge.family ?? null,
+            tier: badge.tier ?? null,
+            earned_on: badge.earned_on,
+          },
+        ]
       : [];
   });
 }

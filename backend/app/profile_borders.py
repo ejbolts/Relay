@@ -83,6 +83,8 @@ CLIMB_WINDOWS = {"climb_90_m": (90, "90 days"), "climb_365_m": (365, "a year")}
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
+# The shortest on-foot effort kept for timing: There and Back's 3 km (see profile_badges).
+EFFORT_KM = 3.0
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
@@ -793,6 +795,9 @@ class BorderHistory:
     five_k: list[tuple[date, float]] = field(default_factory=list)
     # Each counted workout's (day, saved, id): the workouts an unlock can link to.
     counted_workouts: list[tuple[date, datetime, str]] = field(default_factory=list)
+    # Each timed on-foot effort of EFFORT_KM or longer as (day, seconds, km, saved); see
+    # foot_efforts.
+    efforts: list[tuple[date, float, float, datetime]] = field(default_factory=list)
 
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
@@ -957,6 +962,7 @@ def load_border_history(
     ]
 
     record_counts, weight_records = records or personal_record_rows(db, user.id, today)
+    efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
     completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
     movement_rows = db.execute(
         select(
@@ -995,12 +1001,13 @@ def load_border_history(
         body_weights,
         set_body_weights,
         [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
-        five_k_times(db, user.id, today, cardio, skipped_workouts),
+        five_k_times(efforts),
         [
             (row.workout_date, row.created_at, row.id)
             for row in workout_rows
             if row.id not in skipped_workouts
         ],
+        efforts,
     )
 
 
@@ -1072,23 +1079,25 @@ def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
     }
 
 
-def five_k_times(
+def foot_efforts(
     db: Session,
     user_id: str,
     today: date,
     cardio: list[CardioSession],
     skipped: set[str],
-) -> list[tuple[date, float]]:
-    """(day, seconds for 5 km) for each on-foot effort of PACE_KM or longer, at its average pace.
+) -> list[tuple[date, float, float, datetime]]:
+    """(day, seconds, km, saved) for each timed on-foot effort of EFFORT_KM or longer.
 
     A workout's cardio is read set by set, to the second: a set is one continuous effort, so
-    intervals with rests between them can't add up to a 5 km. Cardio logged on its own has
-    whole minutes. Times faster than FASTEST_5K_SECONDS are mistakes and are left out.
+    intervals with rests between them can't add up to one long effort. Cardio logged on its own
+    has whole minutes. Saved is when the workout or session was saved, for challenges that only
+    count what was logged in time.
     """
     rows = db.execute(
         select(
             TrainingWorkout.id,
             TrainingWorkout.workout_date,
+            TrainingWorkout.created_at,
             Exercise.name,
             WorkoutSet.duration_seconds,
             WorkoutSet.distance_km,
@@ -1104,25 +1113,49 @@ def five_k_times(
             WorkoutSet.completed.is_(True),
             WorkoutSet.warmup.is_(False),
             WorkoutSet.set_type != SetType.WARMUP,
-            WorkoutSet.distance_km >= PACE_KM,
+            WorkoutSet.distance_km >= EFFORT_KM,
             WorkoutSet.duration_seconds > 0,
         )
     ).all()
     efforts = [
-        (day, seconds, km)
-        for workout_id, day, name, seconds, km in rows
+        (day, float(seconds), km, saved)
+        for workout_id, day, saved, name, seconds, km in rows
         if workout_id not in skipped and is_on_foot(name)
     ]
     efforts += [
-        (session.session_date, session.duration_minutes * 60, session.distance_km)
+        (
+            session.session_date,
+            float(session.duration_minutes * 60),
+            session.distance_km,
+            session.created_at,
+        )
         for session in cardio
         if session.source_workout_id is None
         and is_on_foot(session.activity_type)
-        and (session.distance_km or 0) >= PACE_KM
+        and (session.distance_km or 0) >= EFFORT_KM
         and session.duration_minutes > 0
     ]
-    # Whole seconds, rounded up: a time shown as the target has reached it.
-    times = [(day, ceil(seconds * PACE_KM / km - 1e-9)) for day, seconds, km in efforts]
+    return sorted(efforts, key=lambda effort: (effort[0], effort[1]))
+
+
+def effort_seconds(seconds: float, km: float, over_km: float) -> int:
+    """Whole seconds for `over_km` at an effort's average pace, rounded up: a time shown as the
+    target has reached it."""
+    return ceil(seconds * over_km / km - 1e-9)
+
+
+def five_k_times(
+    efforts: Iterable[tuple[date, float, float, datetime]],
+) -> list[tuple[date, float]]:
+    """(day, seconds for 5 km) for each on-foot effort of PACE_KM or longer, at its average pace.
+
+    Times faster than FASTEST_5K_SECONDS are mistakes and are left out.
+    """
+    times = [
+        (day, effort_seconds(seconds, km, PACE_KM))
+        for day, seconds, km, _ in efforts
+        if km >= PACE_KM
+    ]
     return [(day, seconds) for day, seconds in times if seconds >= FASTEST_5K_SECONDS]
 
 

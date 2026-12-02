@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { Icon } from './Icon';
@@ -11,28 +11,41 @@ import {
   badgeGoalLabel,
   badgeGoalPercent,
   badgeKindLabel,
+  badgeSets,
   challengeRunLabel,
+  challengeRunShort,
+  pinnedInSet,
+  shownBadgeTier,
   togglePinned,
 } from './profileBadges';
 import { useToast } from './Toast';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
+const NUMERALS = ['I', 'II', 'III'];
+const numeral = (tier: number) => NUMERALS[tier - 1] ?? String(tier);
+
 /** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
 function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
   const keys = data.badges.map((badge) => badge.key);
   if (wanted && keys.includes(wanted)) return wanted;
+  const earned = badgeSets(data.badges).find((set) => set.some((badge) => badge.earned_on));
   return (
     data.pinned.find((key) => keys.includes(key)) ??
-    data.badges.find((badge) => badge.earned_on)?.key ??
+    (earned ? shownBadgeTier(earned).key : null) ??
     keys[0] ??
     null
   );
 }
 
-function badgeState(badge: Badge): string {
-  if (badge.earned_on) return badge.pinned ? 'pinned' : 'earned';
-  return badge.run?.status === 'active' ? 'running' : 'locked';
+/** A family's challenge run, while one of its tiers is still to earn. */
+function setRun(set: Badge[]) {
+  return set.find((badge) => !badge.earned_on && badge.run)?.run ?? null;
+}
+
+function tileState(set: Badge[], pinned: readonly string[]): string {
+  if (set.some((badge) => badge.earned_on)) return pinnedInSet(set, pinned) ? 'pinned' : 'earned';
+  return setRun(set)?.status === 'active' ? 'running' : 'locked';
 }
 
 /** The Badges side of the collection: pin earned badges and start challenges. */
@@ -52,7 +65,9 @@ export function ProfileBadgeCollection({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
-  const selected = data.badges.find((badge) => badge.key === selectedKey) ?? null;
+  const sets = useMemo(() => badgeSets(data.badges), [data.badges]);
+  const selectedSet = sets.find((set) => set.some((badge) => badge.key === selectedKey)) ?? null;
+  const selected = selectedSet?.find((badge) => badge.key === selectedKey) ?? null;
   const pinnedFull = data.pinned.length >= MAX_PINNED_BADGES;
 
   async function save(action: () => Promise<ProfileBadges>, done: string) {
@@ -69,27 +84,32 @@ export function ProfileBadgeCollection({
     }
   }
 
-  function togglePin(badge: Badge) {
-    const next = togglePinned(data.pinned, badge.key);
+  /** Pins the family (it shows its best tier earned), or unpins whichever tier is pinned. */
+  function togglePin(set: Badge[], badge: Badge) {
+    const pinnedKey = pinnedInSet(set, data.pinned);
+    const next = pinnedKey
+      ? data.pinned.filter((key) => key !== pinnedKey)
+      : togglePinned(data.pinned, badge.key);
     if (!next) return;
-    void save(
-      () => api.pinProfileBadges(next),
-      next.includes(badge.key) ? 'Badge pinned' : 'Badge unpinned',
-    );
+    void save(() => api.pinProfileBadges(next), pinnedKey ? 'Badge unpinned' : 'Badge pinned');
   }
 
-  const run = selected?.run ?? null;
+  const run = selectedSet ? setRun(selectedSet) : null;
   const running = run?.status === 'active';
+  const setPinned = selectedSet ? pinnedInSet(selectedSet, data.pinned) !== null : false;
+  const setDone = selectedSet?.every((badge) => badge.earned_on) ?? false;
   const earnedWorkoutId = selected?.earned_workout_id;
   const earnedOn = selected?.earned_on;
   const earnedWorkout =
     onOpenWorkout && earnedWorkoutId && earnedOn
       ? () => onOpenWorkout(earnedWorkoutId, earnedOn)
       : null;
+  // The selected tier's own goals, while it is still to earn in a running challenge.
+  const goals = running && selected && !selected.earned_on ? (selected.run?.goals ?? []) : [];
 
   return (
     <>
-      {selected && (
+      {selected && selectedSet && (
         <section className="border-preview badge-preview" aria-label="Selected badge">
           <ProfileBadge
             badge={selected}
@@ -101,6 +121,26 @@ export function ProfileBadgeCollection({
               <strong>{selected.name}</strong>
               <span className="badge-kind">{badgeKindLabel(selected)}</span>
             </p>
+            {selectedSet.length > 1 && (
+              <div className="border-tiers" role="group" aria-label="Tiers">
+                {selectedSet.map((tier) => (
+                  <button
+                    key={tier.key}
+                    type="button"
+                    className={tier.earned_on ? 'is-earned' : undefined}
+                    aria-pressed={tier.key === selected.key}
+                    aria-label={`Tier ${tier.tier}, ${tier.earned_on ? 'earned' : 'locked'}`}
+                    onClick={() => {
+                      setSelectedKey(tier.key);
+                      setError(null);
+                    }}
+                  >
+                    {numeral(tier.tier ?? 1)}
+                    {!tier.earned_on && <Icon name="lock" />}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="border-preview-requirement">{selected.requirement}</p>
             {selected.earned_on && (
               <p className="border-preview-unlocked">
@@ -113,15 +153,15 @@ export function ProfileBadgeCollection({
                 )}
               </p>
             )}
-            {run && (
+            {run && !setDone && (
               <p className={`border-preview-timer${running ? '' : ' ended'}`}>
                 <Icon name="timer" />
                 {challengeRunLabel(run)}
               </p>
             )}
-            {running && run.goals.length > 0 && (
+            {goals.length > 0 && (
               <div className="border-progress badge-goals">
-                {run.goals.map((goal) => (
+                {goals.map((goal) => (
                   <div key={goal.label} className="badge-goal">
                     <small className="num">
                       {goal.label} · {badgeGoalLabel(goal)}
@@ -131,8 +171,8 @@ export function ProfileBadgeCollection({
                       role="progressbar"
                       aria-label={`${selected.name}: ${goal.label}`}
                       aria-valuemin={0}
-                      aria-valuemax={goal.target}
-                      aria-valuenow={Math.min(goal.current, goal.target)}
+                      aria-valuemax={100}
+                      aria-valuenow={badgeGoalPercent(goal)}
                       aria-valuetext={badgeGoalLabel(goal)}
                     >
                       <span style={{ width: `${badgeGoalPercent(goal)}%` }} />
@@ -141,7 +181,6 @@ export function ProfileBadgeCollection({
                 ))}
               </div>
             )}
-            {running && run.note && <p className="badge-run-note">{run.note}</p>}
             {!selected.earned_on && selected.progress && (
               <div className="border-progress">
                 <span
@@ -158,8 +197,8 @@ export function ProfileBadgeCollection({
                 <small className="num">{badgeGoalLabel(selected.progress)}</small>
               </div>
             )}
-            {selected.earned_on ? (
-              selected.pinned ? (
+            {selected.earned_on &&
+              (setPinned ? (
                 <div className="border-preview-actions">
                   <span className="border-wearing">
                     <Icon name="check" />
@@ -169,7 +208,7 @@ export function ProfileBadgeCollection({
                     type="button"
                     className="text-link"
                     disabled={saving}
-                    onClick={() => togglePin(selected)}
+                    onClick={() => togglePin(selectedSet, selected)}
                   >
                     Unpin
                   </button>
@@ -179,7 +218,7 @@ export function ProfileBadgeCollection({
                   type="button"
                   className="profile-primary border-wear"
                   disabled={saving || pinnedFull}
-                  onClick={() => togglePin(selected)}
+                  onClick={() => togglePin(selectedSet, selected)}
                 >
                   {pinnedFull
                     ? `${MAX_PINNED_BADGES} of ${MAX_PINNED_BADGES} pinned`
@@ -187,9 +226,10 @@ export function ProfileBadgeCollection({
                       ? 'Saving…'
                       : 'Pin to profile'}
                 </button>
-              )
-            ) : selected.kind === 'challenge' ? (
-              running ? (
+              ))}
+            {selected.kind === 'challenge' &&
+              !setDone &&
+              (running ? (
                 <InlineConfirmButton
                   label="Stop challenge"
                   confirmLabel="Stop"
@@ -200,18 +240,19 @@ export function ProfileBadgeCollection({
                   onConfirm={() => save(() => api.stopChallenge(selected.key), 'Challenge stopped')}
                 />
               ) : (
-                <button
-                  type="button"
-                  className="profile-primary border-wear"
-                  disabled={saving}
-                  onClick={() =>
-                    void save(() => api.startChallenge(selected.key), 'Challenge started')
-                  }
-                >
-                  {saving ? 'Starting…' : run ? 'Start again' : 'Start challenge'}
-                </button>
-              )
-            ) : null}
+                !selected.earned_on && (
+                  <button
+                    type="button"
+                    className="profile-primary border-wear"
+                    disabled={saving}
+                    onClick={() =>
+                      void save(() => api.startChallenge(selected.key), 'Challenge started')
+                    }
+                  >
+                    {saving ? 'Starting…' : run ? 'Start again' : 'Start challenge'}
+                  </button>
+                )
+              ))}
             {error && (
               <p className="inline-error" role="alert">
                 {error}
@@ -222,53 +263,73 @@ export function ProfileBadgeCollection({
       )}
       <div className="border-groups">
         {BADGE_GROUPS.map(([group, belongs]) => {
-          const badges = data.badges.filter((badge) => belongs(badge.kind));
-          if (!badges.length) return null;
+          const groupSets = sets.filter((set) => belongs(set[0].kind));
+          if (!groupSets.length) return null;
           return (
             <section key={group} className="border-group" aria-label={group}>
               <h3>{group}</h3>
               <ul>
-                {badges.map((badge) => (
-                  <li key={badge.key}>
-                    <button
-                      type="button"
-                      className={`border-tile badge-tile${badge.earned_on ? '' : ' is-locked'}`}
-                      aria-pressed={badge.key === selectedKey}
-                      aria-label={`${badge.name}, ${badgeState(badge)}`}
-                      onClick={() => {
-                        setSelectedKey(badge.key);
-                        setError(null);
-                      }}
-                    >
-                      <span className="border-tile-art">
-                        <ProfileBadge
-                          badge={badge}
-                          locked={!badge.earned_on}
-                          className="badge-tile-art"
-                        />
-                        {badge.run?.status === 'active' && (
-                          <span className="border-tile-timer">{badge.run.days_left}d</span>
-                        )}
-                        {badge.pinned && (
-                          <span className="badge-tile-pin" aria-hidden="true">
-                            <Icon name="pin" />
-                          </span>
-                        )}
-                        {!badge.earned_on && (
-                          <span className="border-tile-badge">
-                            <Icon name="lock" />
-                          </span>
-                        )}
-                      </span>
-                      <span className="border-tile-name">{badge.name}</span>
-                      {!badge.earned_on && badge.progress && (
-                        <span className="border-tile-progress" aria-hidden="true">
-                          <span style={{ width: `${badgeGoalPercent(badge.progress)}%` }} />
+                {groupSets.map((set) => {
+                  const badge = shownBadgeTier(set);
+                  const earned = set.filter((tier) => tier.earned_on).length;
+                  const tierRun = setRun(set);
+                  const state = tileState(set, data.pinned);
+                  return (
+                    <li key={badge.family ?? badge.key}>
+                      <button
+                        type="button"
+                        className={`border-tile badge-tile${earned ? '' : ' is-locked'}`}
+                        aria-pressed={set.some((tier) => tier.key === selectedKey)}
+                        aria-label={
+                          set.length > 1
+                            ? `${badge.name}, ${state}, ${earned} of ${set.length} tiers earned`
+                            : `${badge.name}, ${state}`
+                        }
+                        onClick={() => {
+                          setSelectedKey(badge.key);
+                          setError(null);
+                        }}
+                      >
+                        <span className="border-tile-art">
+                          <ProfileBadge
+                            badge={badge}
+                            locked={!badge.earned_on}
+                            className="badge-tile-art"
+                          />
+                          {tierRun?.status === 'active' && (
+                            <span className="border-tile-timer">{challengeRunShort(tierRun)}</span>
+                          )}
+                          {pinnedInSet(set, data.pinned) && (
+                            <span className="badge-tile-pin" aria-hidden="true">
+                              <Icon name="pin" />
+                            </span>
+                          )}
+                          {!earned && (
+                            <span className="border-tile-badge">
+                              <Icon name="lock" />
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
+                        <span className="border-tile-name">{badge.name}</span>
+                        {set.length > 1 && (
+                          <span className="border-tile-pips" aria-hidden="true">
+                            {set.map((tier) => (
+                              <i
+                                key={tier.key}
+                                className={tier.earned_on ? 'is-earned' : undefined}
+                              />
+                            ))}
+                          </span>
+                        )}
+                        {!earned && badge.progress && (
+                          <span className="border-tile-progress" aria-hidden="true">
+                            <span style={{ width: `${badgeGoalPercent(badge.progress)}%` }} />
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           );

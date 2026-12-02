@@ -10,7 +10,7 @@ from alembic.operations import Operations
 from conftest import make_user
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text, update
-from test_profile_borders import cardio, weigh_in, workout
+from test_profile_borders import cardio, set_sex, weigh_in, workout
 from test_sharing import befriend, profile, share
 
 from app import profile_borders
@@ -28,6 +28,7 @@ from app.models import (
 )
 from app.profile_badges import (
     BADGES,
+    FAMILIES,
     badges_for,
     bodyweight_bench_days,
     history_days,
@@ -78,6 +79,26 @@ def logged_cardio(test_client: TestClient, day: date, activity: str, minutes: in
 def test_every_badge_has_one_key_and_challenges_have_a_length():
     assert len({badge.key for badge in BADGES}) == len(BADGES)
     assert all((badge.kind == "challenge") == (badge.days is not None) for badge in BADGES)
+    assert {badge.kind for badge in BADGES} == {"badge", "challenge"}
+
+
+def test_badge_families_have_three_tiers_of_one_kind():
+    assert set(FAMILIES) == {
+        "distance",
+        "trained-together",
+        "gym-buddies",
+        "there-and-back",
+        "long-way-up",
+    }
+    for tiers in FAMILIES.values():
+        assert [badge.tier for badge in tiers] == [1, 2, 3]
+        assert len({badge.kind for badge in tiers}) == 1
+    # A challenge's run is kept under its family, which is also its first tier's key.
+    assert [badge.key for badge in FAMILIES["long-way-up"]] == [
+        "long-way-up",
+        "long-way-up-2",
+        "long-way-up-3",
+    ]
 
 
 def test_firsts_are_dated_by_the_first_session_that_earns_them(client):
@@ -93,7 +114,9 @@ def test_firsts_are_dated_by_the_first_session_that_earns_them(client):
     assert badges["first-5k"]["earned_on"] == "2026-03-10"
     assert badges["first-10k"]["earned_on"] == "2026-04-12"
     assert badges["first-half"]["earned_on"] is None
-    assert badges["first-pr"]["kind"] == "first" and badges["first-pr"]["run"] is None
+    assert badges["first-pr"]["kind"] == "badge" and badges["first-pr"]["run"] is None
+    assert (badges["first-10k"]["family"], badges["first-10k"]["tier"]) == ("distance", 2)
+    assert badges["first-pr"]["family"] is None
 
 
 def test_a_badge_stays_earned_when_its_session_is_deleted(client):
@@ -179,23 +202,29 @@ def test_trained_together_milestones_count_workouts_and_show_progress(client, ot
     badges = listing(client)
     assert badges["trained-together"]["earned_on"] == "2026-05-01"
     assert badges["trained-together"]["progress"] is None
-    ten = badges["trained-together-10"]
-    assert (ten["name"], ten["kind"]) == ("Trained Together ×10", "milestone")
-    assert ten["requirement"] == "Save 10 workouts you trained together with a friend"
+    second = badges["trained-together-25"]
+    assert (second["name"], second["kind"], second["tier"]) == ("Trained Together ×25", "badge", 2)
+    assert second["requirement"] == "Save 25 workouts you trained together with a friend"
     # The rejoined first workout counts once.
-    assert ten["progress"] == {"label": "Together", "current": 3, "target": 10, "unit": "workouts"}
-    assert ten["earned_on"] is None
-    assert badges["trained-together-100"]["progress"]["target"] == 100
+    assert second["progress"] == {
+        "label": "Together",
+        "current": 3,
+        "target": 25,
+        "unit": "workouts",
+        "kind": None,
+    }
+    assert second["earned_on"] is None
+    assert badges["trained-together-150"]["progress"]["target"] == 150
     assert badges["first-pr"]["progress"] is None
 
     train_together(
-        client, other_client, [first + timedelta(days=offset) for offset in range(3, 11)]
+        client, other_client, [first + timedelta(days=offset) for offset in range(3, 26)]
     )
     badges = listing(client)
-    # Earned on the day of the tenth workout, not the eleventh.
-    assert badges["trained-together-10"]["earned_on"] == "2026-05-10"
-    assert badges["trained-together-10"]["progress"] is None
-    assert badges["trained-together-100"]["progress"]["current"] == 11
+    # Earned on the day of the 25th workout, not the 26th.
+    assert badges["trained-together-25"]["earned_on"] == "2026-05-25"
+    assert badges["trained-together-25"]["progress"] is None
+    assert badges["trained-together-150"]["progress"]["current"] == 26
 
 
 def test_first_pull_up_needs_an_unassisted_rep(client):
@@ -211,7 +240,7 @@ def test_first_pull_up_needs_an_unassisted_rep(client):
     )
     workout(client, "2026-02-03", "Dips", [{"reps": 10}])
     badge = listing(client)["first-pull-up"]
-    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("First Pull-up", "first", None)
+    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("First Pull-up", "badge", None)
     assert badge["requirement"] == "Do a pull-up or chin-up, with no assistance"
 
     workout(client, "2026-02-05", "Chin-up", [{"reps": 2}])
@@ -241,7 +270,7 @@ def test_bodyweight_bar_needs_a_bench_at_body_weight_known_that_day(client, othe
     workout(client, "2026-02-16", "Dumbbell Bench Press", [{"weight_kg": 100, "reps": 5}])
     workout(client, "2026-02-17", sets=[{"weight_kg": 100, "reps": 5, "set_type": "warmup"}])
     badge = listing(client)["bodyweight-bar"]
-    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("Bodyweight Bar", "first", None)
+    assert (badge["name"], badge["kind"], badge["earned_on"]) == ("Bodyweight Bar", "badge", None)
     assert badge["requirement"] == "Bench press your own body weight"
 
     # Thirty days after the 85 kg weigh-in, it still stands.
@@ -280,7 +309,7 @@ def test_one_year_strong_needs_a_year_and_fifty_workouts(client, other_client):
     badge = listing(client)["one-year-strong"]
     assert (badge["name"], badge["kind"], badge["earned_on"]) == (
         "One Year Strong",
-        "milestone",
+        "badge",
         None,
     )
     assert badge["requirement"] == (
@@ -335,9 +364,9 @@ def test_gym_buddies_count_workouts_with_the_same_friend(client, other_client):
     train_with(client, [friend], days[:6])
     train_with(client, [third], days[6:12])
     badges = listing(client)
-    assert badges["trained-together-10"]["earned_on"] == str(days[9])
+    assert badges["trained-together-25"]["progress"]["current"] == 12
     ten = badges["gym-buddies-10"]
-    assert (ten["name"], ten["kind"], ten["earned_on"]) == ("Gym Buddies ×10", "milestone", None)
+    assert (ten["name"], ten["kind"], ten["earned_on"]) == ("Gym Buddies ×10", "badge", None)
     assert ten["requirement"] == "Save 10 workouts you trained together with the same friend"
     # The best friend's count, without saying who it is.
     assert ten["progress"] == {
@@ -345,6 +374,7 @@ def test_gym_buddies_count_workouts_with_the_same_friend(client, other_client):
         "current": 6,
         "target": 10,
         "unit": "workouts",
+        "kind": None,
     }
 
     # A workout with both friends counts once for each of them: nine and nine.
@@ -360,9 +390,10 @@ def test_gym_buddies_count_workouts_with_the_same_friend(client, other_client):
         "current": 11,
         "target": 50,
         "unit": "workouts",
+        "kind": None,
     }
     assert badges["gym-buddies-100"]["earned_on"] is None
-    assert badges["trained-together-100"]["progress"]["current"] == 17
+    assert badges["trained-together-150"]["progress"]["current"] == 17
     # The friend saved none of these workouts.
     assert listing(other_client)["gym-buddies-10"]["progress"]["current"] == 0
 
@@ -413,39 +444,73 @@ def test_the_long_way_up_counts_only_on_foot_cardio_inside_the_run(client):
         client, start + timedelta(days=1), "Cycling", 60, distance_km=25, elevation_gain_m=300
     )
 
-    run = read_at(client, start + timedelta(days=1))["long-way-up"]["run"]
+    badges = read_at(client, start + timedelta(days=1))
+    run = badges["long-way-up"]["run"]
     assert run["status"] == "active" and run["days_left"] == 6
     assert run["ends_on"] == str(start + timedelta(days=6))
     assert run["goals"] == [
-        {"label": "Climb", "current": 200, "target": 300, "unit": "m"},
-        {"label": "Distance", "current": 6.0, "target": 10.0, "unit": "km"},
+        {"label": "Climb", "current": 200, "target": 300, "unit": "m", "kind": None},
+        {"label": "Distance", "current": 6.0, "target": 10.0, "unit": "km", "kind": None},
     ]
+    # The same run counts for every tier, each with its own targets.
+    assert [goal["target"] for goal in badges["long-way-up-3"]["run"]["goals"]] == [2000, 40]
+    assert badges["long-way-up-2"]["requirement"] == (
+        "Climb 800 m and cover 25 km on foot, over any number of walks, hikes or runs"
+    )
 
     logged_cardio(
         client, start + timedelta(days=3), "Walking", 60, distance_km=4.5, elevation_gain_m=120
     )
-    badge = read_at(client, start + timedelta(days=4))["long-way-up"]
-    assert badge["earned_on"] == str(start + timedelta(days=3))
-    assert badge["run"] is None
+    badges = read_at(client, start + timedelta(days=4))
+    assert badges["long-way-up"]["earned_on"] == str(start + timedelta(days=3))
+    assert badges["long-way-up"]["run"] is None
+    # Tier II is still to earn, in the same run.
+    assert badges["long-way-up-2"]["earned_on"] is None
+    assert badges["long-way-up-2"]["run"]["goals"][0]["current"] == 320
 
 
-def test_there_and_back_beats_a_session_on_a_later_day(client):
+def test_there_and_back_times_3_km_on_foot_inside_the_run(client, other_client):
+    assert listing(client)["there-and-back"]["requirement"] == (
+        "Run or walk 3 km in 21:00 (men) or 24:00 (women) or faster"
+    )
+    set_sex(other_client, "female")
+    hers = listing(other_client)
+    assert hers["there-and-back"]["requirement"] == "Run or walk 3 km in 24:00 or faster"
+    assert hers["there-and-back-3"]["requirement"] == "Run or walk 3 km in 17:30 or faster"
+
     start = date(2026, 6, 1)
     start_at(client, "there-and-back", start)
-    assert read_at(client, start)["there-and-back"]["run"]["note"] == (
-        "Log 3 km or more to set your target"
-    )
-    logged_cardio(client, start, "Run", 20, distance_km=3.2)
-    # Faster the same day, and faster on a bike, don't count.
-    logged_cardio(client, start, "Run", 18, distance_km=3.2)
+    run = read_at(client, start)["there-and-back"]["run"]
+    assert (run["goals"], run["note"]) == ([], None)
+    # 3.2 km in 23 minutes is 21:34 for 3 km; a faster ride and an impossible time don't count.
+    logged_cardio(client, start, "Run", 23, distance_km=3.2)
     logged_cardio(client, start + timedelta(days=1), "Cycling", 9, distance_km=3.5)
-    run = read_at(client, start + timedelta(days=1))["there-and-back"]["run"]
-    assert run["note"] == "Target: Cycling 3.5 km in under 9 min, on a later day"
+    logged_cardio(client, start + timedelta(days=1), "Run", 5, distance_km=3)
+    badges = read_at(client, start + timedelta(days=1))
+    assert badges["there-and-back"]["run"]["goals"] == [
+        {"label": "Best 3 km", "current": 1294, "target": 1260, "unit": "", "kind": "time"}
+    ]
+    assert badges["there-and-back"]["earned_on"] is None
+    assert badges["there-and-back-2"]["run"]["goals"][0]["target"] == 1080
 
-    logged_cardio(client, start + timedelta(days=2), "Run", 19, distance_km=3.2)
-    assert read_at(client, start + timedelta(days=2))["there-and-back"]["earned_on"] == str(
-        start + timedelta(days=2)
-    )
+    # Without a sex the men's time stands: 3 km in 20 minutes earns tier I only.
+    logged_cardio(client, start + timedelta(days=2), "Walk", 20, distance_km=3)
+    badges = read_at(client, start + timedelta(days=2))
+    assert badges["there-and-back"]["earned_on"] == str(start + timedelta(days=2))
+    assert badges["there-and-back-2"]["earned_on"] is None
+    assert badges["there-and-back-2"]["run"]["goals"][0]["current"] == 1200
+
+
+def test_there_and_back_reads_a_workout_set_to_the_second(client):
+    today = date.today()
+    start_at(client, "there-and-back", today)
+    # 17:59 for 3 km earns tiers I and II in one go, and leaves III to go.
+    workout(client, str(today), "Running", [{"distance_km": 3, "duration_seconds": 1079}])
+    badges = listing(client)
+    assert badges["there-and-back"]["earned_on"] == str(today)
+    assert badges["there-and-back-2"]["earned_on"] == str(today)
+    assert badges["there-and-back-3"]["earned_on"] is None
+    assert badges["there-and-back-3"]["run"]["status"] == "active"
 
 
 def test_a_run_ends_after_its_days_and_can_be_started_again(client):
@@ -493,12 +558,20 @@ def test_challenge_routes_start_refuse_and_stop(client):
     assert {item["key"]: item for item in stopped.json()["badges"]}["long-way-up"]["run"] is None
     assert client.delete("/api/profile/badges/long-way-up/run").status_code == 404
 
-    # Completed today, so it cannot be started again.
-    client.post("/api/profile/badges/long-way-up/run")
+    # Any tier starts the family's run.
+    assert client.post("/api/profile/badges/long-way-up-2/run").status_code == 200
     cardio(client, date.today(), 150, activity_type="Hiking", distance_km=11, elevation_gain_m=320)
-    assert listing(client)["long-way-up"]["earned_on"] == str(date.today())
+    badges = listing(client)
+    assert badges["long-way-up"]["earned_on"] == str(date.today())
+    assert badges["long-way-up-2"]["run"]["status"] == "active"
+    again = client.post("/api/profile/badges/long-way-up/run")
+    assert again.json()["error"]["code"] == "challenge_running"
+    # Every tier done today, so it cannot be started again.
+    cardio(client, date.today(), 600, activity_type="Hiking", distance_km=30, elevation_gain_m=1700)
+    assert all(listing(client)[key]["earned_on"] for key in ("long-way-up-2", "long-way-up-3"))
     assert (
-        client.post("/api/profile/badges/long-way-up/run").json()["error"]["code"] == "badge_earned"
+        client.post("/api/profile/badges/long-way-up-3/run").json()["error"]["code"]
+        == "badge_earned"
     )
 
 
@@ -536,18 +609,25 @@ def test_pins_take_up_to_four_earned_badges(client):
         {
             "key": "first-10k",
             "name": "First 10 km",
-            "kind": "first",
+            "kind": "badge",
             "requirement": "Run or walk 10 km in one session",
+            "family": "distance",
+            "tier": 2,
             "earned_on": "2026-03-10",
         },
         {
             "key": "first-pr",
             "name": "First PR",
-            "kind": "first",
+            "kind": "badge",
             "requirement": "Set your first personal record",
+            "family": None,
+            "tier": None,
             "earned_on": "2026-03-09",
         },
     ]
+    # A pinned tier shows as its family's best tier earned, once.
+    assert pin("first-5k", "first-pr").json()["pinned"] == ["first-10k", "first-pr"]
+    assert pin("first-5k", "first-10k").json()["pinned"] == ["first-10k"]
     assert pin().json()["pinned"] == []
     assert client.get("/api/auth/me").json()["profile_badges"] == []
 
@@ -566,8 +646,10 @@ def test_friends_see_pinned_badges_and_the_collection(client, other_client):
         {
             "key": "first-5k",
             "name": "First 5 km",
-            "kind": "first",
+            "kind": "badge",
             "requirement": "Run or walk 5 km in one session",
+            "family": "distance",
+            "tier": 1,
             "earned_on": None,
         }
     ]
@@ -586,6 +668,10 @@ def test_friends_see_pinned_badges_and_the_collection(client, other_client):
     assert badges["first-5k"]["earned_on"] == "2026-03-10"
     assert (
         badges["long-way-up"]["kind"] == "challenge" and badges["long-way-up"]["earned_on"] is None
+    )
+    assert (badges["long-way-up-3"]["family"], badges["long-way-up-3"]["tier"]) == (
+        "long-way-up",
+        3,
     )
     borders = {item["key"]: item for item in body["borders"]}
     assert borders["seven-straight"]["unlocked"] is False

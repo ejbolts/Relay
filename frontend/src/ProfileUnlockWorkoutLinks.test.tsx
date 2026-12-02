@@ -57,7 +57,7 @@ const badges: ProfileBadges = {
     {
       key: 'first-pr',
       name: 'First PR',
-      kind: 'first',
+      kind: 'badge',
       requirement: 'Set your first personal record',
       earned_on: '2026-08-04',
       earned_workout_id: 'workout-2',
@@ -66,7 +66,7 @@ const badges: ProfileBadges = {
     {
       key: 'first-5k',
       name: 'First 5 km',
-      kind: 'first',
+      kind: 'badge',
       requirement: 'Run or walk 5 km in one session',
       earned_on: '2026-08-09',
       earned_workout_id: null,
@@ -223,7 +223,7 @@ describe('Collection unlock links', () => {
         {
           key: 'first-pr',
           name: 'First PR',
-          kind: 'first',
+          kind: 'badge',
           requirement: 'Set your first personal record',
           earned_on: '2026-08-04',
         },

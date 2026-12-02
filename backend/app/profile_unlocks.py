@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .models import ProfileBadgeUnlock, ProfileBorderUnlock, User
-from .profile_badges import BADGES_BY_KEY, BadgeKind, sync_badges
+from .profile_badges import BADGES_BY_KEY, BadgeKind, requirement_for, sync_badges
 from .profile_borders import Rarity, borders_for, load_border_history
 
 # Only unlocks from this many days back are celebrated: one earned long ago, say in an app
@@ -35,9 +35,10 @@ class UnlockRead(BaseModel):
     unlocked_on: date
     # Borders only.
     rarity: Rarity | None = None
+    # Tiered borders and badges: the family and the tier in it.
     family: str | None = None
     tier: int | None = None
-    # Badges only: first, milestone or challenge.
+    # Badges only: a badge or a challenge.
     badge_kind: BadgeKind | None = None
 
 
@@ -109,8 +110,10 @@ def new_unlocks(db: Session, user: User, today: date | None = None) -> UnlocksRe
                     kind="badge",
                     key=key,
                     name=badge.name,
-                    requirement=badge.requirement,
+                    requirement=requirement_for(badge, user.sex),
                     unlocked_on=earned_on,
+                    family=badge.family,
+                    tier=badge.tier,
                     badge_kind=badge.kind,
                 )
             )

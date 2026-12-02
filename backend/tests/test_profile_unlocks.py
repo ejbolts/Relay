@@ -74,7 +74,8 @@ def test_new_borders_and_badges_are_listed_until_they_are_seen(client):
         "badge_kind": None,
     }
     assert listed["first-pr"]["kind"] == "badge"
-    assert listed["first-pr"]["badge_kind"] == "first"
+    assert listed["first-pr"]["badge_kind"] == "badge"
+    assert listed["first-pr"]["family"] is None
     assert listed["first-pr"]["requirement"] == "Set your first personal record"
 
     borders = [key for key, item in listed.items() if item["kind"] == "border"]

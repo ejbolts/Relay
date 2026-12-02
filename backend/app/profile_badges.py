@@ -1,10 +1,11 @@
 """Profile badges: dated moments, collected beside the borders.
 
 A border is an account's standing: always open, tiered, and one is worn at a time. A badge is a
-moment instead: a first (the first PR, the first 5 km), a milestone (the tenth workout trained
-together) or a timed challenge the account chooses to start. A badge is earned or not, carries
-the day it was earned and is never taken back. Up to four earned badges can be pinned under the
-account's name.
+moment instead: the first PR, the first 5 km, the tenth workout with the same friend, or a timed
+challenge the account chooses to start. A badge is earned or not, carries the day it was earned
+and is never taken back. Like the border families, most badges come in three tiers (bronze,
+silver and gold), each its own badge to earn. Up to four earned badges can be pinned under the
+account's name; a pinned badge shows its family's best tier earned.
 
 Badges count training the way borders do: sample and imported training never counts, and only
 a few backdated entries a week do (see profile_borders.load_border_history). A challenge counts
@@ -37,11 +38,14 @@ from .models import (
 from .profile_borders import (
     BorderHistory,
     body_weight_on,
+    effort_seconds,
     last_workout_by_day,
     load_border_history,
 )
 
-BadgeKind = Literal["first", "milestone", "challenge"]
+# A challenge is started by the account and runs for set days; every other badge is earned
+# along the way.
+BadgeKind = Literal["badge", "challenge"]
 
 # Badges shown under the account's name.
 MAX_PINNED = 4
@@ -55,79 +59,163 @@ class Badge:
     requirement: str
     # Challenges only: how many days a run lasts, from the day it starts.
     days: int | None = None
+    # Tiered badges share a family; tier 1 is the first to earn, in bronze, then silver and gold.
+    family: str | None = None
+    tier: int | None = None
+    # (men, women) seconds where the standard depends on sex; see requirement_for.
+    seconds: tuple[int, int] | None = None
 
 
-# On-foot distances for the distance firsts, in km.
+# On-foot distances for the distance badges, in km.
 FIRST_DISTANCES = {"first-5k": 5.0, "first-10k": 10.0, "first-half": 21.1}
 
-# Workouts trained together that each Trained Together badge takes.
-TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-10": 10, "trained-together-100": 100}
+# Workouts trained together that each Trained Together badge takes. Its tiers sit between the
+# Gym Buddies ones, so someone who always trains with the same friend earns them one at a time.
+TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-25": 25, "trained-together-150": 150}
 # Workouts trained together with the same friend that each Gym Buddies badge takes.
 BUDDY_WORKOUTS = {"gym-buddies-10": 10, "gym-buddies-50": 50, "gym-buddies-100": 100}
 
 # One Year Strong: a workout this many days after the first, with this many logged by then.
 YEAR_DAYS, YEAR_WORKOUTS = 365, 50
 
-# There and Back's first session must be at least this long, in km.
+# There and Back: 3 km on foot in one go, by these times in seconds as (men, women). A longer
+# effort counts at its average pace. Anything faster than FASTEST_KM_SECONDS a km is a mistake.
 THERE_AND_BACK_KM = 3.0
-# The Long Way Up's climb (m) and distance (km), on foot.
-LONG_WAY_UP_M, LONG_WAY_UP_KM = 300, 10.0
+THERE_AND_BACK_SECONDS = {
+    "there-and-back": (21 * 60, 24 * 60),
+    "there-and-back-2": (18 * 60, 20 * 60 + 30),
+    "there-and-back-3": (15 * 60, 17 * 60 + 30),
+}
+FASTEST_KM_SECONDS = 150
+# The Long Way Up: climb (m) and distance (km) on foot over the run, for each tier.
+LONG_WAY_UP = {
+    "long-way-up": (300, 10.0),
+    "long-way-up-2": (800, 25.0),
+    "long-way-up-3": (2000, 40.0),
+}
+CHALLENGE_DAYS = 7
+
+NUMERALS = ("I", "II", "III")
+
+
+def _clock(seconds: int) -> str:
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
 
 BADGES: tuple[Badge, ...] = (
-    Badge("first-pr", "First PR", "first", "Set your first personal record"),
-    Badge("first-pull-up", "First Pull-up", "first", "Do a pull-up or chin-up, with no assistance"),
-    Badge("bodyweight-bar", "Bodyweight Bar", "first", "Bench press your own body weight"),
-    Badge("first-5k", "First 5 km", "first", "Run or walk 5 km in one session"),
-    Badge("first-10k", "First 10 km", "first", "Run or walk 10 km in one session"),
-    Badge("first-half", "First Half Marathon", "first", "Run or walk 21.1 km in one session"),
-    Badge(
-        "trained-together",
-        "Trained Together",
-        "first",
-        "Save a workout you trained together with a friend",
+    *(
+        Badge(
+            key,
+            f"There and Back {NUMERALS[tier - 1]}",
+            "challenge",
+            f"Run or walk 3 km in {_clock(men)} (men) or {_clock(women)} (women) or faster",
+            days=CHALLENGE_DAYS,
+            family="there-and-back",
+            tier=tier,
+            seconds=(men, women),
+        )
+        for tier, (key, (men, women)) in enumerate(THERE_AND_BACK_SECONDS.items(), 1)
     ),
     *(
         Badge(
             key,
-            f"Trained Together ×{count}",
-            "milestone",
-            f"Save {count} workouts you trained together with a friend",
+            f"The Long Way Up {NUMERALS[tier - 1]}",
+            "challenge",
+            f"Climb {climb:,} m and cover {km:g} km on foot, over any number of walks, hikes or"
+            " runs",
+            days=CHALLENGE_DAYS,
+            family="long-way-up",
+            tier=tier,
         )
-        for key, count in TOGETHER_WORKOUTS.items()
-        if count > 1
+        for tier, (key, (climb, km)) in enumerate(LONG_WAY_UP.items(), 1)
+    ),
+    Badge("first-pr", "First PR", "badge", "Set your first personal record"),
+    Badge("first-pull-up", "First Pull-up", "badge", "Do a pull-up or chin-up, with no assistance"),
+    Badge("bodyweight-bar", "Bodyweight Bar", "badge", "Bench press your own body weight"),
+    *(
+        Badge(
+            key,
+            name,
+            "badge",
+            f"Run or walk {FIRST_DISTANCES[key]:g} km in one session",
+            family="distance",
+            tier=tier,
+        )
+        for tier, (key, name) in enumerate(
+            {
+                "first-5k": "First 5 km",
+                "first-10k": "First 10 km",
+                "first-half": "First Half Marathon",
+            }.items(),
+            1,
+        )
+    ),
+    *(
+        Badge(
+            key,
+            "Trained Together" if count == 1 else f"Trained Together ×{count}",
+            "badge",
+            "Save a workout you trained together with a friend"
+            if count == 1
+            else f"Save {count} workouts you trained together with a friend",
+            family="trained-together",
+            tier=tier,
+        )
+        for tier, (key, count) in enumerate(TOGETHER_WORKOUTS.items(), 1)
     ),
     *(
         Badge(
             key,
             f"Gym Buddies ×{count}",
-            "milestone",
+            "badge",
             f"Save {count} workouts you trained together with the same friend",
+            family="gym-buddies",
+            tier=tier,
         )
-        for key, count in BUDDY_WORKOUTS.items()
+        for tier, (key, count) in enumerate(BUDDY_WORKOUTS.items(), 1)
     ),
     Badge(
         "one-year-strong",
         "One Year Strong",
-        "milestone",
+        "badge",
         "Log a workout a year or more after your first, with 50 workouts logged",
-    ),
-    Badge(
-        "there-and-back",
-        "There and Back",
-        "challenge",
-        "Log 3 km or more, then cover at least that distance in less time on a later day, in the"
-        " same activity",
-        days=7,
-    ),
-    Badge(
-        "long-way-up",
-        "The Long Way Up",
-        "challenge",
-        "Climb 300 m and cover 10 km on foot, over any number of walks, hikes or runs",
-        days=7,
     ),
 )
 BADGES_BY_KEY = {badge.key: badge for badge in BADGES}
+
+
+def _families() -> dict[str, list[Badge]]:
+    families: dict[str, list[Badge]] = defaultdict(list)
+    for badge in BADGES:
+        if badge.family:
+            families[badge.family].append(badge)
+    return dict(families)
+
+
+# Each family's badges, easiest first.
+FAMILIES = _families()
+# A challenge's tiers share one run, kept under the family's name.
+CHALLENGE_FAMILIES = {
+    family: tiers for family, tiers in FAMILIES.items() if tiers[0].kind == "challenge"
+}
+
+
+def family_of(badge: Badge) -> list[Badge]:
+    return FAMILIES[badge.family] if badge.family else [badge]
+
+
+def requirement_for(badge: Badge, sex: str | None) -> str:
+    """The badge's requirement at the account's standard, or both standards when it has none."""
+    if badge.seconds is None or sex not in ("male", "female"):
+        return badge.requirement
+    return f"Run or walk 3 km in {_clock(badge.seconds[sex == 'female'])} or faster"
+
+
+def target_seconds(badge: Badge, sex: str | None) -> int:
+    """A timed badge's target: the women's for a woman, else the men's, which never makes it
+    easier for an account that hasn't said."""
+    assert badge.seconds is not None
+    return badge.seconds[sex == "female"]
 
 
 class BadgeGoal(BaseModel):
@@ -135,6 +223,8 @@ class BadgeGoal(BaseModel):
     current: float
     target: float
     unit: str = ""
+    # "time" for seconds, where less is better; amounts otherwise.
+    kind: Literal["time"] | None = None
 
 
 class ChallengeRunRead(BaseModel):
@@ -154,6 +244,8 @@ class BadgeRead(BaseModel):
     kind: BadgeKind
     requirement: str
     days: int | None = None
+    family: str | None = None
+    tier: int | None = None
     earned_on: date | None = None
     # The counted workout saved last on the day it was earned, when there was one.
     earned_workout_id: str | None = None
@@ -175,11 +267,13 @@ class PinnedBadge(BaseModel):
     name: str
     kind: BadgeKind
     requirement: str | None = None
+    family: str | None = None
+    tier: int | None = None
     # Left out where the viewer may not see the profile's details.
     earned_on: date | None = None
 
 
-# Firsts.
+# Badges earned along the way.
 
 
 def _first_day(days: Iterable[date]) -> date | None:
@@ -256,7 +350,7 @@ def one_year_strong_day(workout_days: Iterable[date]) -> date | None:
 def history_days(
     history: BorderHistory, together: Together, bodyweight_bench: Iterable[date] = ()
 ) -> dict[str, date]:
-    """The day each first or milestone badge was earned, for the ones the history has earned."""
+    """The day each badge other than a challenge was earned, for the ones the history has."""
     on_foot = [
         (session.session_date, session.distance_km or 0)
         for session in history.cardio
@@ -297,63 +391,71 @@ def history_days(
 class ChallengeProgress:
     goals: list[BadgeGoal]
     note: str | None
-    # The day the challenge was completed, if it was.
+    # The day the challenge tier was completed, if it was.
     done: date | None
 
 
-def _km(value: float) -> str:
-    return f"{value:.1f}".rstrip("0").rstrip(".")
+def _deadline(run: ProfileChallengeRun) -> datetime:
+    # Training dated inside the run counts when it was logged by the day after the run's last.
+    return datetime.combine(run.ends_on + timedelta(days=2), time())
 
 
-def there_and_back(sessions: list[CardioSession]) -> ChallengeProgress:
-    """A session of 3 km or more, then at least that distance in less time on a later day."""
-    timed = sorted(
-        (s for s in sessions if (s.distance_km or 0) > 0 and s.duration_minutes),
-        key=lambda s: (s.session_date, _naive(s.created_at)),
-    )
-    # Any earlier session can be beaten; the latest is the one to suggest.
-    target = next((s for s in reversed(timed) if s.distance_km >= THERE_AND_BACK_KM), None)
-    done = _first_day(
-        later.session_date
-        for earlier in timed
-        if earlier.distance_km >= THERE_AND_BACK_KM
-        for later in timed
-        if later.session_date > earlier.session_date
-        and later.activity_type.casefold() == earlier.activity_type.casefold()
-        and later.distance_km >= earlier.distance_km
-        and later.duration_minutes < earlier.duration_minutes
-    )
-    if done:
-        note = None
-    elif target:
-        note = (
-            f"Target: {target.activity_type} {_km(target.distance_km)} km in under"
-            f" {target.duration_minutes} min, on a later day"
-        )
-    else:
-        note = f"Log {_km(THERE_AND_BACK_KM)} km or more to set your target"
-    return ChallengeProgress([], note, done)
-
-
-def long_way_up(sessions: list[CardioSession]) -> ChallengeProgress:
-    """300 m of climbing and 10 km of distance, on foot, over the run."""
-    climbed = distance = 0.0
-    done = None
-    for session in sorted(sessions, key=lambda s: s.session_date):
-        if not is_on_foot(session.activity_type):
-            continue
-        climbed += session.effective_elevation_gain_m or 0
-        distance += session.distance_km or 0
-        if done is None and climbed >= LONG_WAY_UP_M and distance >= LONG_WAY_UP_KM:
-            done = session.session_date
-    goals = [
-        BadgeGoal(label="Climb", current=round(climbed), target=LONG_WAY_UP_M, unit="m"),
-        BadgeGoal(label="Distance", current=round(distance, 1), target=LONG_WAY_UP_KM, unit="km"),
+def there_and_back(
+    history: BorderHistory, run: ProfileChallengeRun, tiers: list[Badge], sex: str | None
+) -> dict[str, ChallengeProgress]:
+    """3 km on foot in one go inside the run, by each tier's time; a longer effort counts at its
+    average pace."""
+    deadline = _deadline(run)
+    times = [
+        (day, effort_seconds(seconds, km, THERE_AND_BACK_KM))
+        for day, seconds, km, saved in history.efforts
+        if run.started_on <= day <= run.ends_on and _naive(saved) < deadline
     ]
-    return ChallengeProgress(goals, None, done)
+    times = [(day, s) for day, s in times if s >= FASTEST_KM_SECONDS * THERE_AND_BACK_KM]
+    best = min((s for _, s in times), default=None)
+    progress = {}
+    for badge in tiers:
+        target = target_seconds(badge, sex)
+        goals = (
+            [BadgeGoal(label="Best 3 km", current=best, target=target, kind="time")]
+            if best is not None
+            else []
+        )
+        progress[badge.key] = ChallengeProgress(
+            goals, None, _first_day(day for day, s in times if s <= target)
+        )
+    return progress
 
 
-CHALLENGES: dict[str, Callable[[list[CardioSession]], ChallengeProgress]] = {
+def long_way_up(
+    history: BorderHistory, run: ProfileChallengeRun, tiers: list[Badge], sex: str | None
+) -> dict[str, ChallengeProgress]:
+    """Each tier's climb and distance, on foot, over the run."""
+    climbed = distance = 0.0
+    totals: list[tuple[date, float, float]] = []
+    for session in sorted(run_sessions(history, run), key=lambda s: s.session_date):
+        if is_on_foot(session.activity_type):
+            climbed += session.effective_elevation_gain_m or 0
+            distance += session.distance_km or 0
+            totals.append((session.session_date, climbed, distance))
+    progress = {}
+    for badge in tiers:
+        climb_target, km_target = LONG_WAY_UP[badge.key]
+        goals = [
+            BadgeGoal(label="Climb", current=round(climbed), target=climb_target, unit="m"),
+            BadgeGoal(label="Distance", current=round(distance, 1), target=km_target, unit="km"),
+        ]
+        done = next(
+            (day for day, up, far in totals if up >= climb_target and far >= km_target), None
+        )
+        progress[badge.key] = ChallengeProgress(goals, None, done)
+    return progress
+
+
+ChallengeRule = Callable[
+    [BorderHistory, ProfileChallengeRun, list[Badge], str | None], dict[str, ChallengeProgress]
+]
+CHALLENGES: dict[str, ChallengeRule] = {
     "there-and-back": there_and_back,
     "long-way-up": long_way_up,
 }
@@ -361,7 +463,7 @@ CHALLENGES: dict[str, Callable[[list[CardioSession]], ChallengeProgress]] = {
 
 def run_sessions(history: BorderHistory, run: ProfileChallengeRun) -> list[CardioSession]:
     """Cardio dated inside the run and logged by the day after its last day."""
-    deadline = datetime.combine(run.ends_on + timedelta(days=2), time())
+    deadline = _deadline(run)
     return [
         session
         for session in history.cardio
@@ -375,11 +477,15 @@ def _naive(moment: datetime) -> datetime:
     return moment if moment.tzinfo is None else moment.astimezone(UTC).replace(tzinfo=None)
 
 
-def challenge_progress(history: BorderHistory, run: ProfileChallengeRun) -> ChallengeProgress:
-    return CHALLENGES[run.badge_key](run_sessions(history, run))
+def challenge_progress(
+    history: BorderHistory, run: ProfileChallengeRun, sex: str | None
+) -> dict[str, ChallengeProgress]:
+    """Each of the run's challenge tiers, by key."""
+    return CHALLENGES[run.badge_key](history, run, CHALLENGE_FAMILIES[run.badge_key], sex)
 
 
 def latest_runs(db: Session, user_id: str) -> dict[str, ProfileChallengeRun]:
+    """Each challenge's latest run, by family."""
     runs: dict[str, ProfileChallengeRun] = {}
     for run in db.scalars(
         select(ProfileChallengeRun)
@@ -428,9 +534,11 @@ def sync_badges(
     found = history_days(history, together, bodyweight_bench_days(history))
     runs = latest_runs(db, user.id)
     progress = {
-        key: challenge_progress(history, run)
-        for key, run in runs.items()
-        if key not in earned and key in CHALLENGES
+        key: result
+        for family, run in runs.items()
+        if family in CHALLENGES
+        for key, result in challenge_progress(history, run, user.sex).items()
+        if key not in earned
     }
     found.update({key: result.done for key, result in progress.items() if result.done})
     new = {key: day for key, day in found.items() if key not in earned}
@@ -451,10 +559,21 @@ def sync_badges(
     return BadgeState(earned, runs, progress, len(together.days), together.most_with_one_friend())
 
 
+def shown_tier(key: str, earned: dict[str, date]) -> str:
+    """The best tier earned in the badge's family; a badge without one stands for itself."""
+    family = family_of(BADGES_BY_KEY[key])
+    return next((badge.key for badge in reversed(family) if badge.key in earned), key)
+
+
 def pinned_keys(user: User, earned: dict[str, date]) -> list[str]:
-    """The account's pinned badges that it still has, in order."""
+    """The account's pinned badges that it still has, in order, each as its family's best tier
+    earned (a pinned tier I shows as tier II once that is earned)."""
     keys = user.profile_badges if isinstance(user.profile_badges, list) else []
-    return [key for key in keys if key in earned][:MAX_PINNED]
+    shown: list[str] = []
+    for key in keys:
+        if key in earned and key in BADGES_BY_KEY and (top := shown_tier(key, earned)) not in shown:
+            shown.append(top)
+    return shown[:MAX_PINNED]
 
 
 def _run_read(run: ProfileChallengeRun, result: ChallengeProgress, today: date) -> ChallengeRunRead:
@@ -492,15 +611,17 @@ def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead
     reads = []
     for badge in BADGES:
         earned_on = state.earned.get(badge.key)
-        run = state.runs.get(badge.key)
+        run = state.runs.get(badge.family or badge.key)
         result = state.progress.get(badge.key)
         reads.append(
             BadgeRead(
                 key=badge.key,
                 name=badge.name,
                 kind=badge.kind,
-                requirement=badge.requirement,
+                requirement=requirement_for(badge, user.sex),
                 days=badge.days,
+                family=badge.family,
+                tier=badge.tier,
                 earned_on=earned_on,
                 earned_workout_id=workout_on.get(earned_on) if earned_on else None,
                 pinned=badge.key in pinned,
@@ -523,7 +644,9 @@ def pinned_badges(
                 key=key,
                 name=BADGES_BY_KEY[key].name,
                 kind=BADGES_BY_KEY[key].kind,
-                requirement=BADGES_BY_KEY[key].requirement,
+                requirement=requirement_for(BADGES_BY_KEY[key], user.sex),
+                family=BADGES_BY_KEY[key].family,
+                tier=BADGES_BY_KEY[key].tier,
                 earned_on=earned[user.id][key] if dated else None,
             )
             for key in pinned_keys(user, earned.get(user.id, {}))
@@ -559,16 +682,18 @@ def start_challenge(db: Session, user: User, key: str, today: date | None = None
     badge = _badge(key)
     if badge.kind != "challenge" or badge.days is None:
         raise api_error(400, "not_a_challenge", "Only challenges can be started.")
+    # One run counts towards every tier of the challenge.
+    family = badge.family or badge.key
     state = sync_badges(db, user, today)
-    if key in state.earned:
-        raise api_error(409, "badge_earned", "You have already earned this badge.")
-    run = state.runs.get(key)
+    if all(tier.key in state.earned for tier in family_of(badge)):
+        raise api_error(409, "badge_earned", "You have already earned every tier of this badge.")
+    run = state.runs.get(family)
     if run is not None and today <= run.ends_on:
         raise api_error(409, "challenge_running", "This challenge is already running.")
     db.add(
         ProfileChallengeRun(
             user_id=user.id,
-            badge_key=key,
+            badge_key=family,
             started_on=today,
             ends_on=today + timedelta(days=badge.days - 1),
         )
@@ -580,12 +705,13 @@ def start_challenge(db: Session, user: User, key: str, today: date | None = None
 def stop_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
     """Give up a running challenge; it can be started again from day one."""
     today = today or date.today()
-    _badge(key)
-    run = latest_runs(db, user.id).get(key)
+    badge = _badge(key)
+    run = latest_runs(db, user.id).get(badge.family or badge.key)
     if run is None or run.ends_on < today:
         raise api_error(404, "challenge_not_running", "This challenge is not running.")
-    if key in sync_badges(db, user, today).earned:
-        raise api_error(409, "badge_earned", "You have already earned this badge.")
+    earned = sync_badges(db, user, today).earned
+    if all(tier.key in earned for tier in family_of(badge)):
+        raise api_error(409, "badge_earned", "You have already earned every tier of this badge.")
     db.delete(run)
     db.commit()
     return badges_for(db, user, today)

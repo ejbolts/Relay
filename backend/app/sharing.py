@@ -65,7 +65,14 @@ from .models import (
 )
 from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
-from .profile_badges import BADGES, BadgeKind, PinnedBadge, pinned_badges, sync_badges
+from .profile_badges import (
+    BADGES,
+    BadgeKind,
+    PinnedBadge,
+    pinned_badges,
+    sync_badges,
+)
+from .profile_badges import requirement_for as badge_requirement
 from .profile_borders import (
     Rarity,
     borders_for,
@@ -191,6 +198,8 @@ class SharedCollectionBadge(BaseModel):
     name: str
     kind: BadgeKind
     requirement: str
+    family: str | None = None
+    tier: int | None = None
     earned_on: date | None = None
 
 
@@ -1127,7 +1136,9 @@ def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedColl
                 key=badge.key,
                 name=badge.name,
                 kind=badge.kind,
-                requirement=badge.requirement,
+                requirement=badge_requirement(badge, member.sex),
+                family=badge.family,
+                tier=badge.tier,
                 earned_on=earned.get(badge.key),
             )
             for badge in BADGES

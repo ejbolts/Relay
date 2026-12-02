@@ -24,7 +24,7 @@ const badge = (fields: Partial<ProfileUnlock> & Pick<ProfileUnlock, 'key' | 'nam
     kind: 'badge',
     requirement: 'Earn it',
     unlocked_on: '2026-12-01',
-    badge_kind: 'first',
+    badge_kind: 'badge',
     ...fields,
   }) as ProfileUnlock;
 
@@ -99,6 +99,23 @@ describe('the celebration queue', () => {
       badgeGrade,
     );
     expect(alsoUnlockedLabel(queue.items[0])).toBe('Also unlocked: On the Clock');
+  });
+
+  it('celebrates a badge family once at its top tier, apart from borders of the same family', () => {
+    const grade = (key: string): CelebrationGrade => (key.endsWith('-2') ? 2 : 1);
+    const tier = (key: string, name: string, number: number) =>
+      badge({ key, name, family: 'there-and-back', tier: number, badge_kind: 'challenge' });
+    const queue = celebrationQueue(
+      [
+        tier('there-and-back', 'There and Back I', 1),
+        tier('there-and-back-2', 'There and Back II', 2),
+        border({ key: 'shared-1', name: 'Shared I', family: 'there-and-back', tier: 1 }),
+      ],
+      grade,
+    );
+    expect(queue.items.map((item) => item.unlock.key)).toEqual(['there-and-back-2', 'shared-1']);
+    expect(alsoUnlockedLabel(queue.items[0])).toBe('Also unlocked: There and Back I');
+    expect(queue.seen.badges).toEqual(['there-and-back', 'there-and-back-2']);
   });
 });
 
@@ -188,7 +205,7 @@ describe('UnlockSpotlight', () => {
     // Then the badge, at its own grade, with the rest summed up on the last one.
     expect(dialog()?.classList.contains('unlock-grade-1')).toBe(true);
     expect(dialog()?.querySelector('h2')?.textContent).toBe('New badge earned');
-    expect(dialog()?.querySelector('.badge-kind')?.textContent).toBe('First');
+    expect(dialog()?.querySelector('.badge-kind')?.textContent).toBe('Badge');
     expect(dialog()?.querySelector('.unlock-dust')).not.toBeNull();
     expect(dialog()?.textContent).toContain('2 more unlocks in your Collection');
     await press(button('Done')!);

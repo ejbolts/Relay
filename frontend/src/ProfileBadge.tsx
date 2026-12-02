@@ -2,10 +2,11 @@ import { useId, type ReactNode } from 'react';
 import './profileBadges.css';
 
 /**
- * A badge's medallion. Its shape shows the kind (a hexagon for a first, a shield for a
+ * A badge's medallion. Its shape shows the kind (a hexagon for a badge, a shield for a
  * challenge); its colours, its emblem and the scene on its face are the badge's own. How hard a
  * badge is to earn shows in its metal and trim: bronze and plain, then silver with wings and a
- * stud, then gold with laurels, a star, ribbons and a glow.
+ * stud, then gold with laurels, a star, ribbons and a glow. A badge family's three tiers are
+ * bronze, silver and gold.
  *
  * A locked badge is drawn the same and dimmed by its stylesheet, as a locked border is.
  * A key this build has never seen still draws, plain with a star, so a newer server's badges
@@ -97,6 +98,37 @@ const YEAR_RING = Array.from({ length: 12 }, (_, index) => {
   );
 });
 
+const THERE_AND_BACK: Omit<Look, 'level'> = {
+  colours: ['#60a5fa', '#1d4ed8'],
+  glyph: { d: 'M5 9h13l-3-3M19 15H6l3 3' },
+  // The loop out and home again.
+  scene: (
+    <ellipse
+      cx={20}
+      cy={17.6}
+      rx={12.6}
+      ry={9.4}
+      fill="none"
+      stroke={INK}
+      strokeWidth={1}
+      strokeDasharray="2.2 2"
+      opacity={0.45}
+    />
+  ),
+};
+const LONG_WAY_UP: Omit<Look, 'level'> = {
+  colours: ['#34d399', '#047857'],
+  glyph: { d: 'M3 19l6-10 3.5 5L15 10l6 9z' },
+  // A sun over the range the emblem outlines.
+  scene: (
+    <>
+      <circle cx={27.5} cy={10.2} r={3.4} fill="#fef08a" />
+      <path d="M13.25 22.75l4.5-7.5 2.6 3.75 1.9-3 4.5 6.75z" fill="#064e3b" opacity={0.75} />
+      <path d="M6 40L13.5 27l4 5.5L21 28l7 12z" fill="#064e3b" opacity={0.35} />
+    </>
+  ),
+};
+
 const LOOKS: Record<string, Look> = {
   'first-pr': {
     colours: ['#c084fc', '#6d28d9'],
@@ -167,10 +199,10 @@ const LOOKS: Record<string, Look> = {
     level: 3,
     scene: road(<g fill={INK}>{chequers}</g>),
   },
-  // The first workout together is plain; ten and a hundred of them step up to silver and gold.
+  // The first workout together is plain; 25 and 150 of them step up to silver and gold.
   'trained-together': { ...TOGETHER, level: 1 },
-  'trained-together-10': { ...TOGETHER, level: 2, scene: TWO_HALVES },
-  'trained-together-100': { ...TOGETHER, level: 3, scene: TWO_HALVES },
+  'trained-together-25': { ...TOGETHER, level: 2, scene: TWO_HALVES },
+  'trained-together-150': { ...TOGETHER, level: 3, scene: TWO_HALVES },
   // With the same friend: bronze at ten workouts, silver at fifty, gold at a hundred.
   'gym-buddies-10': { ...BUDDIES, level: 1 },
   'gym-buddies-50': { ...BUDDIES, level: 2 },
@@ -182,38 +214,13 @@ const LOOKS: Record<string, Look> = {
     level: 2,
     scene: YEAR_RING,
   },
-  'there-and-back': {
-    colours: ['#60a5fa', '#1d4ed8'],
-    glyph: { d: 'M5 9h13l-3-3M19 15H6l3 3' },
-    level: 2,
-    // The loop out and home again.
-    scene: (
-      <ellipse
-        cx={20}
-        cy={17.6}
-        rx={12.6}
-        ry={9.4}
-        fill="none"
-        stroke={INK}
-        strokeWidth={1}
-        strokeDasharray="2.2 2"
-        opacity={0.45}
-      />
-    ),
-  },
-  'long-way-up': {
-    colours: ['#34d399', '#047857'],
-    glyph: { d: 'M3 19l6-10 3.5 5L15 10l6 9z' },
-    level: 3,
-    // A sun over the range the emblem outlines.
-    scene: (
-      <>
-        <circle cx={27.5} cy={10.2} r={3.4} fill="#fef08a" />
-        <path d="M13.25 22.75l4.5-7.5 2.6 3.75 1.9-3 4.5 6.75z" fill="#064e3b" opacity={0.75} />
-        <path d="M6 40L13.5 27l4 5.5L21 28l7 12z" fill="#064e3b" opacity={0.35} />
-      </>
-    ),
-  },
+  // Bronze, silver and gold: each tier of a challenge is its own badge.
+  'there-and-back': { ...THERE_AND_BACK, level: 1 },
+  'there-and-back-2': { ...THERE_AND_BACK, level: 2 },
+  'there-and-back-3': { ...THERE_AND_BACK, level: 3 },
+  'long-way-up': { ...LONG_WAY_UP, level: 1 },
+  'long-way-up-2': { ...LONG_WAY_UP, level: 2 },
+  'long-way-up-3': { ...LONG_WAY_UP, level: 3 },
 };
 const UNKNOWN: Look = { colours: ['#94a3b8', '#334155'], glyph: { d: STAR }, level: 1 };
 
