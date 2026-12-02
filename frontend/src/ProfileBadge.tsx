@@ -65,8 +65,9 @@ const TWO_HALVES = <path d="M23 0h17v40H17z" fill="#7c3aed" opacity={0.7} />;
 /** Two of you meeting in a fist bump: the same friend, workout after workout. */
 const BUDDIES = {
   colours: ['#38bdf8', '#0c4a6e'],
+  // Two friends meeting in a fist bump.
   glyph: {
-    d: 'M6 6.4a.8.8 0 1 0 0 1.6.8.8 0 1 0 0-1.6M18 6.4a.8.8 0 1 0 0 1.6.8.8 0 1 0 0-1.6M6 11v5.5l-2.2 4.5M6 16.5l2.2 4.5M18 11v5.5l-2.2 4.5M18 16.5l2.2 4.5M3.2 15.5 6 12.5h4.8M20.8 15.5 18 12.5h-4.8',
+    d: 'M4.5 6.3a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0M5.4 10.6L5.4 15.8M3.5 21L5.4 15.8L7.3 21M5.4 10.9L8.1 12L10.4 11.1M9.85 11.1a0.55 0.55 0 1 0 1.1 0a0.55 0.55 0 1 0 -1.1 0M5.4 10.9L2.7 14.8M17.7 6.3a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0M18.6 10.6L18.6 15.8M20.5 21L18.6 15.8L16.7 21M18.6 10.9L15.9 12L13.6 11.1M13.05 11.1a0.55 0.55 0 1 0 1.1 0a0.55 0.55 0 1 0 -1.1 0M18.6 10.9L21.3 14.8',
   },
   // The gym floor under you both, and the bump's spark.
   scene: (
@@ -146,9 +147,9 @@ const LOOKS: Record<string, Look> = {
   },
   'first-pull-up': {
     colours: ['#f87171', '#991b1b'],
-    // Hanging from the bar, arms up to it.
+    // A dead hang: a wide grip on the bar, the head between the arms.
     glyph: {
-      d: 'M2 4h20M5 4l4 8M19 4l-4 8M12 7.3a.7.7 0 1 0 0 1.4.7.7 0 1 0 0-1.4M9 12h6M12 12v5l-2 4.5M12 17l2 4.5',
+      d: 'M2 4H22M4.4 4L9.3 10.9Q10.2 12.3 12 12.3Q13.8 12.3 14.7 10.9L19.6 4M11.1 7.5a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0M12 12.3V16.8M10.5 21.6L12 16.8L13.5 21.6',
     },
     level: 1,
     // The rig the bar spans.
