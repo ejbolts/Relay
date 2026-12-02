@@ -136,6 +136,12 @@
   color: var(--p-on-gold, #ffffff);
 }
 
+/* A running challenge's countdown takes the top right, so its pin moves to the left. */
+.border-tile-timer + .badge-tile-pin {
+  right: auto;
+  left: -0.15rem;
+}
+
 .badge-tile-pin .pulse-icon {
   width: 0.8rem;
   height: 0.8rem;
