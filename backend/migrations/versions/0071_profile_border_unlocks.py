@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0070_profile_border_unlocks"
-down_revision = "0069_profile_borders"
+revision = "0071_profile_border_unlocks"
+down_revision = "0070_profile_borders"
 branch_labels = None
 depends_on = None
 

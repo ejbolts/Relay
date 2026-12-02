@@ -5,8 +5,8 @@ from datetime import date
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0072_unlock_celebrations"
-down_revision = "0071_profile_badges"
+revision = "0073_unlock_celebrations"
+down_revision = "0072_profile_badges"
 branch_labels = None
 depends_on = None
 

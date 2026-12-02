@@ -48,6 +48,8 @@ export interface TrainState {
 export interface TrainActions {
   join: (token: string, from: 'scan' | 'link') => Promise<TrainJoinFailure | null>;
   leave: () => void;
+  /** Stops your code working; a session you're waiting in alone ends with it. */
+  cancelInvite: () => void;
   newInvite: () => Promise<void>;
   openSheet: (tab?: TrainSheetTab) => void;
   closeSheet: () => void;
@@ -104,6 +106,7 @@ export function setTrainActions(next: TrainActions | null) {
 const NO_ACTIONS: TrainActions = {
   join: async () => ({ message: 'Sign in to train together.' }),
   leave: () => undefined,
+  cancelInvite: () => undefined,
   newInvite: async () => undefined,
   openSheet: () => undefined,
   closeSheet: () => undefined,

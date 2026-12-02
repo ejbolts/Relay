@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import {
+  CANCEL_CODE_LABEL,
   inviteCountdownLabel,
   inviteSecondsLeft,
   memberName,
@@ -149,15 +150,30 @@ function MyCode() {
               </View>
             </View>
           </View>
-          <Button
-            label="Share link"
-            icon={trainIcons.share}
-            variant="secondary"
-            block
-            size="large"
-            disabled={!live}
-            onPress={() => void share()}
-          />
+          <View style={styles.codeActions}>
+            <Button
+              label={CANCEL_CODE_LABEL}
+              icon="close"
+              variant="secondary"
+              size="large"
+              disabled={!live}
+              style={styles.codeAction}
+              onPress={() => {
+                // Closed first, so the sheet doesn't make a new code in its place.
+                trainActions().closeSheet();
+                trainActions().cancelInvite();
+              }}
+            />
+            <Button
+              label="Share link"
+              icon={trainIcons.share}
+              variant="secondary"
+              size="large"
+              disabled={!live}
+              style={styles.codeAction}
+              onPress={() => void share()}
+            />
+          </View>
         </>
       )}
       {list.length > 0 && (
@@ -272,6 +288,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   countdownText: { fontWeight: '700' },
+  codeActions: { flexDirection: 'row', gap: 10 },
+  codeAction: { flex: 1 },
   problem: { alignItems: 'center', gap: 14, paddingVertical: 24 },
   partner: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   failure: { alignItems: 'center', gap: 10 },

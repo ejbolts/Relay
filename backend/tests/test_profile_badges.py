@@ -594,11 +594,11 @@ def test_friends_see_pinned_badges_and_the_collection(client, other_client):
 
 
 def test_profile_badges_migration_adds_and_removes_its_tables():
-    path = Path(__file__).resolve().parents[1] / "migrations/versions/0071_profile_badges.py"
+    path = Path(__file__).resolve().parents[1] / "migrations/versions/0072_profile_badges.py"
     spec = importlib.util.spec_from_file_location("profile_badges_migration", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
-    assert migration.down_revision == "0070_profile_border_unlocks"
+    assert migration.down_revision == "0071_profile_border_unlocks"
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         connection.execute(text("PRAGMA foreign_keys=ON"))

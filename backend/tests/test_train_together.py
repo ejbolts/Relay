@@ -195,6 +195,40 @@ def test_a_new_code_cancels_the_previous_one_and_a_code_is_single_use(
     assert used.status_code == 404 and error(used)["code"] == "train_invite_expired"
 
 
+def test_cancelling_a_lone_starters_code_ends_the_waiting_session(client, other_client):
+    friends(client, other_client)
+    token = invite(client)
+    cancelled = client.delete(f"{BASE}/invite")
+    assert cancelled.status_code == 200, cancelled.text
+    body = cancelled.json()
+    assert body["session"] is None
+    # Your own cancel names you, so the app says nothing about it.
+    assert body["ended"]["by_user_id"] == account(client)
+    refused = join(other_client, token)
+    assert refused.status_code == 404 and error(refused)["code"] == "train_invite_expired"
+
+
+def test_cancelling_a_code_mid_session_keeps_the_session_and_other_codes(
+    client, other_client, third_client, fourth_client
+):
+    friends(client, other_client, third_client, fourth_client)
+    link(client, other_client)
+    mine = invite(client)
+    theirs = invite(other_client)
+    cancelled = client.delete(f"{BASE}/invite")
+    assert cancelled.status_code == 200, cancelled.text
+    assert len(cancelled.json()["session"]["members"]) == 2
+    refused = join(third_client, mine)
+    assert refused.status_code == 404 and error(refused)["code"] == "train_invite_expired"
+    assert join(fourth_client, theirs).status_code == 200
+
+
+def test_cancelling_with_no_session_changes_nothing(client):
+    cancelled = client.delete(f"{BASE}/invite")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["session"] is None
+
+
 @pytest.mark.parametrize("token", ["", "short", "x" * 200, "not a token at all!!", "A" * 22])
 def test_unknown_or_malformed_codes_read_as_expired_without_revealing_anything(
     client, other_client, token

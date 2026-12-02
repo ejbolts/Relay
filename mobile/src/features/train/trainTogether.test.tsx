@@ -62,6 +62,7 @@ jest.mock('./trainTogetherApi', () => ({
     invite: jest.fn(),
     join: jest.fn(),
     leave: jest.fn(),
+    cancelInvite: jest.fn(),
     partnerExercises: jest.fn(),
     changePartnerWorkout: jest.fn(),
   },
@@ -258,6 +259,7 @@ function fakeActions(): jest.Mocked<TrainActions> {
       async (_token: string, _from: 'scan' | 'link') => null as TrainJoinFailure | null,
     ),
     leave: jest.fn(),
+    cancelInvite: jest.fn(),
     newInvite: jest.fn(async () => undefined),
     openSheet: jest.fn(),
     closeSheet: jest.fn(),
@@ -313,6 +315,39 @@ describe('the session host', () => {
     await view.unmount();
     // Unmounting (signing out or switching account) empties everything.
     expect(getTrainState()).toEqual(EMPTY_TRAIN_STATE);
+  });
+
+  it('cancelling your code drops it, ends a lone wait quietly, and says so if it fails', async () => {
+    // Waiting alone: a session with only you in it.
+    api.read.mockResolvedValueOnce(withPartners());
+    const view = await render(<TrainTogetherHost userId="me" />, { wrapper: Providers });
+    await waitFor(() => expect(getTrainState().read?.session).not.toBeNull());
+    setTrainState({
+      invite: {
+        token: 'abcdefghijklmnop1234',
+        expires_at: new Date(Date.now() + 266_000).toISOString(),
+        session_id: 'session-1',
+      },
+    });
+    api.cancelInvite.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => trainActions().cancelInvite());
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Couldn\u2019t cancel the code. Try again.', undefined, {
+        variant: 'error',
+        account: 'account:me',
+      }),
+    );
+    expect(getTrainState().invite).not.toBeNull();
+
+    api.cancelInvite.mockResolvedValueOnce({
+      session: null,
+      ended: { session_id: 'session-1', reason: 'left', by_user_id: 'me', by_name: 'Preview' },
+    });
+    await act(async () => trainActions().cancelInvite());
+    await waitFor(() => expect(getTrainState().read?.session).toBeNull());
+    expect(getTrainState().invite).toBeNull();
+    expect(toast).toHaveBeenCalledTimes(1);
+    await view.unmount();
   });
 
   it('says nothing when you leave or finish yourself', async () => {
@@ -476,6 +511,27 @@ describe('the Train together sheet', () => {
     await view.unmount();
   });
 
+  it('Cancel code closes the sheet and stops the code', async () => {
+    const actions = fakeActions();
+    setTrainActions(actions);
+    setTrainState({
+      userId: 'me',
+      read: alone,
+      sheet: { open: true, tab: 'code' },
+      invite: {
+        token: 'abcdefghijklmnop1234',
+        expires_at: new Date(Date.now() + 266_000).toISOString(),
+        session_id: 's',
+      },
+    });
+    const view = await render(<TrainSheet />, { wrapper: Providers });
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel code' }));
+    expect(actions.closeSheet).toHaveBeenCalledTimes(1);
+    expect(actions.cancelInvite).toHaveBeenCalledTimes(1);
+    expect(actions.newInvite).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+
   it('asks for a new code when there is none or it expired', async () => {
     const actions = fakeActions();
     setTrainActions(actions);
@@ -552,7 +608,10 @@ describe('the live deck', () => {
         },
       }),
     );
-    expect(screen.getByRole('button', { name: /^Waiting · 3:\d\d$/ })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: /^Train together, code expires in 3:\d\d$/ }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText(/^3:\d\d$/)).toBeOnTheScreen();
     await view.unmount();
   });
 

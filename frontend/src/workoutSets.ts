@@ -9,9 +9,8 @@ export function createWorkoutSet(
   isFirstSet = previous === undefined,
   defaultRest: number | null = null,
 ): WorkoutSetInput {
-  const setType = isFirstSet
-    ? 'warmup'
-    : (previous?.set_type ?? (previous?.warmup ? 'warmup' : 'normal'));
+  // A set flagged only as a warm-up (older records keep set_type "normal") stays a warm-up.
+  const setType = isFirstSet || previous?.warmup ? 'warmup' : (previous?.set_type ?? 'normal');
 
   return {
     reps: kind === 'strength' ? (previous?.reps ?? null) : null,

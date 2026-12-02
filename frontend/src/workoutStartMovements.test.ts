@@ -176,6 +176,90 @@ describe('live workout start movements', () => {
     expect(movement.sets.every((set) => set.fromPrevious)).toBe(true);
   });
 
+  it("starts a plan without warm-ups with last time's warm-ups", () => {
+    const working = {
+      reps: 8,
+      weight_kg: 80,
+      duration_seconds: null,
+      distance_km: null,
+      rest_seconds: null,
+      set_type: 'normal' as const,
+    };
+    const [movement] = templateDraftMovements(
+      [{ exercise: bench, topSet: null, summary: '2 sets', plannedSets: [working, working] }],
+      {
+        workouts: [lastBench],
+        date: '2026-11-22',
+        weightUnit: 'kg',
+        defaultRest: 120,
+        newKey: keys(),
+      },
+    );
+    expect(movement.sets.map((set) => [set.set_type, set.weight_kg, set.reps])).toEqual([
+      ['warmup', 40, 10],
+      ['normal', 80, 8],
+      ['normal', 80, 7],
+    ]);
+    expect(movement.sets[0]).toMatchObject({ warmup: true, completed: false, fromPrevious: true });
+    expect(new Set(movement.sets.map((set) => set.key)).size).toBe(3);
+  });
+
+  it("keeps a plan's own warm-ups instead of adding last time's", () => {
+    const [movement] = templateDraftMovements(
+      [
+        {
+          exercise: bench,
+          topSet: null,
+          summary: '1 set',
+          plannedSets: [
+            {
+              reps: 12,
+              weight_kg: 20,
+              duration_seconds: null,
+              distance_km: null,
+              rest_seconds: null,
+              set_type: 'warmup',
+            },
+          ],
+        },
+      ],
+      {
+        workouts: [lastBench],
+        date: '2026-11-22',
+        weightUnit: 'kg',
+        defaultRest: 120,
+        newKey: keys(),
+      },
+    );
+    expect(movement.sets.map((set) => [set.set_type, set.weight_kg, set.reps])).toEqual([
+      ['warmup', 20, 12],
+    ]);
+  });
+
+  it('adds no warm-ups to a plan for an exercise never done', () => {
+    const [movement] = templateDraftMovements(
+      [
+        {
+          exercise: bench,
+          topSet: null,
+          summary: '1 set',
+          plannedSets: [
+            {
+              reps: 8,
+              weight_kg: 60,
+              duration_seconds: null,
+              distance_km: null,
+              rest_seconds: null,
+              set_type: 'normal',
+            },
+          ],
+        },
+      ],
+      { workouts: [], date: '2026-11-22', weightUnit: 'kg', defaultRest: 120, newKey: keys() },
+    );
+    expect(movement.sets.map((set) => set.set_type)).toEqual(['normal']);
+  });
+
   it('pre-fills a last-session template from history', () => {
     const [movement] = templateDraftMovements(
       [{ exercise: bench, topSet: null, summary: '80 kg × 8' }],

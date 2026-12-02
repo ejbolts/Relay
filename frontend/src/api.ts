@@ -1,5 +1,6 @@
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
+import { freshStartPath, type FreshStartKind } from './freshStartView';
 import type {
   TrainExercise,
   TrainInvite,
@@ -601,6 +602,8 @@ export const api = {
   trainTogether: {
     read: () => request<TrainTogetherRead>('/api/train-together'),
     invite: () => request<TrainInvite>('/api/train-together/invite', { method: 'POST' }),
+    cancelInvite: () =>
+      request<TrainTogetherRead>('/api/train-together/invite', { method: 'DELETE' }),
     join: (token: string) =>
       request<TrainTogetherRead>('/api/train-together/join', {
         method: 'POST',
@@ -1256,17 +1259,16 @@ export const api = {
       request<TrainingBlocks>(`/api/training-blocks/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       }),
-    addFreshStart: (startDate: string) =>
-      request<TrainingBlocks>('/api/training-blocks/fresh-starts', {
+    addFreshStart: (startDate: string, kind: FreshStartKind = 'training') =>
+      request<TrainingBlocks>(freshStartPath(kind), {
         method: 'POST',
         headers: jsonHeaders,
         body: JSON.stringify({ start_date: startDate }),
       }),
-    removeFreshStart: (startDate: string) =>
-      request<TrainingBlocks>(
-        `/api/training-blocks/fresh-starts/${encodeURIComponent(startDate)}`,
-        { method: 'DELETE' },
-      ),
+    removeFreshStart: (startDate: string, kind: FreshStartKind = 'training') =>
+      request<TrainingBlocks>(`${freshStartPath(kind)}/${encodeURIComponent(startDate)}`, {
+        method: 'DELETE',
+      }),
     summary: (id: string) =>
       request<TrainingBlockSummary>(`/api/training-blocks/${encodeURIComponent(id)}/summary`),
   },

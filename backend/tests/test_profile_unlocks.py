@@ -145,11 +145,11 @@ def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other
 
 
 def test_unlock_celebrations_migration_adds_and_removes_its_columns():
-    path = Path(__file__).resolve().parents[1] / "migrations/versions/0072_unlock_celebrations.py"
+    path = Path(__file__).resolve().parents[1] / "migrations/versions/0073_unlock_celebrations.py"
     spec = importlib.util.spec_from_file_location("unlock_celebrations_migration", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
-    assert migration.down_revision == "0071_profile_badges"
+    assert migration.down_revision == "0072_profile_badges"
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT)"))

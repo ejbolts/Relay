@@ -497,7 +497,7 @@ import {
 import './relativeStrength.css';
 import './extraReps.css';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
-import { useTrainingBlocks } from './trainingBlocksContext';
+import { useLatestFreshStart, useTrainingBlocks } from './trainingBlocksContext';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
@@ -513,7 +513,12 @@ import {
   type TrainingRead,
   type UnansweredRefresh,
 } from './trainingRefreshRetry';
-import { TIME_RANGE_OPTIONS } from './dateRanges';
+import { dateRangeForDates, TIME_RANGE_OPTIONS } from './dateRanges';
+import {
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from './freshStartView';
 import { exerciseHiddenNotice } from './exerciseEdit';
 import {
   exerciseProgressView,
@@ -3564,6 +3569,7 @@ function AppContent() {
               completeTrainJoin(joined);
             }}
             onLeave={leaveTrainSession}
+            onCancelInvite={trainTogether.cancelInvite}
             onClose={() => setTrainSheetOpen(false)}
           />
         )}
@@ -5431,8 +5437,6 @@ function WorkoutLogger({
           typesLoading={workoutTypes.loading}
           onChooseType={readOnly ? undefined : chooseWorkoutType}
           onTogglePause={toggleWorkoutPause}
-          onStartRest={restTimerEnabled ? startRestTimer : undefined}
-          restRunning={restActive}
           onDiscard={() => setDeleteConfirmationOpen(true)}
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
           saving={saving}
@@ -5954,13 +5958,24 @@ function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
-          {initialWorkout && (
+          {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
               {saving ? 'Saving…' : 'Save workout'}
+            </button>
+          ) : (
+            // Where the last ticked set leaves you, the same Finish as the header's.
+            <button
+              className="pulse-button block live-workout-finish-bottom"
+              type="button"
+              disabled={saving}
+              aria-busy={saving}
+              onClick={openFinishConfirmation}
+            >
+              Finish workout
             </button>
           )}
         </div>
@@ -6033,7 +6048,7 @@ function WorkoutLogger({
           }
         >
           <p>
-            {machineAssignmentError} has multiple machines pinned. Choose a machine beneath each
+            {machineAssignmentError} has multiple machines selected. Choose a machine beneath each
             completed set before finishing the exercise or saving the workout, so its weights and
             progress are recorded against the right machine.
           </p>
@@ -7832,9 +7847,9 @@ function MachinePhotoChooser({
       ? `+${pinnedPhotos.length - 1} more`
       : primaryPinnedPhoto.caption
         ? ''
-        : 'Pinned'
+        : 'Selected'
     : photos.length > 0
-      ? `${photos.length} saved · none pinned`
+      ? `${photos.length} saved · none selected`
       : '';
 
   if (hidden) return null;
@@ -7874,7 +7889,7 @@ function MachinePhotoChooser({
           <strong>{photoTitle}</strong>
           {photoSummary && <small>{photoSummary}</small>}
         </span>
-        {selectedIds.length > 1 && <b>{selectedIds.length} pinned</b>}
+        {selectedIds.length > 1 && <b>{selectedIds.length} selected</b>}
         <span className="machine-photo-chevron" aria-hidden="true">
           <Icon name="chevron-down" />
         </span>
@@ -7967,7 +7982,7 @@ function MachinePhotoChooser({
                           setError(null);
                         }}
                       >
-                        Select
+                        Merge
                       </button>
                     </TipSlot>
                   </div>
@@ -7985,39 +8000,41 @@ function MachinePhotoChooser({
                       <article className={selected ? 'selected' : ''} key={photo.id}>
                         <button
                           type="button"
-                          className="machine-thumbnail"
-                          onClick={() => setExpanded(photo)}
-                          aria-label={`Expand ${photo.caption}`}
-                        >
-                          <img src={photo.thumbnail_url} alt={photo.caption} loading="lazy" />
-                        </button>
-                        <strong title={photo.caption}>{photo.caption}</strong>
-                        {(photo.images?.length ?? 0) > 1 && (
-                          <span className="machine-photo-count">{photo.images!.length} photos</span>
-                        )}
-                        <small
-                          className="machine-last-used"
-                          title={
-                            photo.last_used_date
-                              ? `Last used ${machineDate(photo.last_used_date)}`
-                              : undefined
-                          }
-                        >
-                          {machineUsedShort(photo.last_used_date, today)}
-                        </small>
-                        <button
-                          type="button"
-                          className="machine-pin"
+                          className="machine-tick"
+                          aria-pressed={selected}
                           onClick={() => togglePhoto(photo.id)}
                           disabled={uploading}
                         >
-                          {choosingReplacement
-                            ? selected
-                              ? 'Currently pinned'
-                              : 'Use this machine'
-                            : selected
-                              ? '✓ Pinned'
-                              : 'Pin to sets'}
+                          <span className="machine-thumbnail">
+                            <img src={photo.thumbnail_url} alt="" loading="lazy" />
+                            <span className="machine-tick-mark" aria-hidden="true">
+                              <Icon name="check" />
+                            </span>
+                          </span>
+                          <strong title={photo.caption}>{photo.caption}</strong>
+                          {(photo.images?.length ?? 0) > 1 && (
+                            <span className="machine-photo-count">
+                              {photo.images!.length} photos
+                            </span>
+                          )}
+                          <small
+                            className="machine-last-used"
+                            title={
+                              photo.last_used_date
+                                ? `Last used ${machineDate(photo.last_used_date)}`
+                                : undefined
+                            }
+                          >
+                            {machineUsedShort(photo.last_used_date, today)}
+                          </small>
+                        </button>
+                        <button
+                          type="button"
+                          className="machine-expand"
+                          onClick={() => setExpanded(photo)}
+                          aria-label={`Expand ${photo.caption}`}
+                        >
+                          <Icon name="expand" />
                         </button>
                       </article>
                     );
@@ -8050,7 +8067,7 @@ function MachinePhotoChooser({
                 initialSettings={[]}
                 onChange={() => undefined}
                 onSave={uploadPhoto}
-                saveLabel="Save and pin"
+                saveLabel="Save and select"
                 onCancel={() => setPending(null)}
               />
             </div>
@@ -8314,6 +8331,8 @@ export function ProgressScreen({
   const [fullProgress, setFullProgress] = useState(!browseFirst || Boolean(initialExerciseId));
   const libraryMode = browseFirst && !fullProgress;
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart();
   const [loadedProgress, setProgress] = useState<ExerciseProgress | null>(null);
   const progress = loadedProgress?.exercise.id === exerciseId ? loadedProgress : null;
   const [progressError, setProgressError] = useState<string | null>(null);
@@ -8516,15 +8535,26 @@ export function ProgressScreen({
     [progress, mapping, machineChoice, tableRecordIds],
   );
   const viewDates = useMemo(() => viewPoints.map((point) => point.workout_date), [viewPoints]);
+  const chooseRange = useCallback((next: BodyTrendRange) => {
+    setOpeningView(false);
+    setDisplayRange(next);
+  }, []);
   const { pinchZoom, pinchStart, selectRange } = useRangePinchZoom(
     viewDates,
     displayRange,
-    setDisplayRange,
+    chooseRange,
   );
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
+  // a chosen training block shows its own dates.
+  const rangeStart = dateRangeForDates(viewDates, displayRange).start_date;
+  const shownFrom =
+    pinchStart ??
+    (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
   const inRange = progress
-    ? progressPointsForChart(viewPoints, metric, displayRange, pinchStart)
+    ? progressPointsForChart(viewPoints, metric, displayRange, shownFrom)
     : [];
+  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && displayRange !== '1m';
   const charted = weekly ? weeklyBestPoints(inRange, (point) => point[metric]) : inRange;
   const latestPoint = inRange.at(-1) ?? null;
@@ -8905,6 +8935,11 @@ export function ProgressScreen({
                         formatValue={formatMetric}
                         pinchZoom={pinchZoom}
                         yearLines={showYearLines}
+                        marker={
+                          freshStartLine
+                            ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL }
+                            : null
+                        }
                         onSelect={
                           browseFirst
                             ? undefined

@@ -818,6 +818,22 @@ def create_invite(user: CurrentUser, db: Db) -> TrainInviteRead:
     return TrainInviteRead(token=token, expires_at=expires_at, session_id=session.id)
 
 
+@router.delete("/invite", response_model=TrainTogetherRead)
+def cancel_invite(user: CurrentUser, db: Db) -> TrainTogetherRead:
+    """Your unused codes stop working; a starter still waiting alone ends the session."""
+    _write_lock(db)
+    now = utc_now()
+    member, affected = settle(db, user.id, now)
+    if member is not None:
+        if len(_active_members(db, member.session_id)) < 2:
+            affected |= _leave(db, member, "left", now)
+        else:
+            _cancel_invites(db, member.session_id, user.id)
+    db.commit()
+    notify(affected)
+    return read_session(db, user)
+
+
 @router.post("/join", response_model=TrainTogetherRead)
 def join(payload: TrainJoin, user: CurrentUser, db: Db) -> TrainTogetherRead:
     expired = api_error(404, "train_invite_expired", "This code has expired. Ask for a new one.")
