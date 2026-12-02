@@ -280,9 +280,16 @@ the app retries until the server confirms it), signing out everywhere, a passwor
 disabling or deleting the account all stop them. Account-wide alerts (Still working out?,
 auto-save, video ready, admin requests and the test alert) reach the app through
 `https://exp.host/--/api/v2/push/send`; rest timers and the legacy two-hour reminder stay with the
-browser that scheduled them. The app's alerts are sent on background workers with bounded timeouts
-and one retry, so they never delay Web Push or change when a browser's alert is retried, and an
-alert retried for browsers reaches the app once. Text the phone shows names no workout or person.
+browser that scheduled them. The app's alerts are sent on background workers with bounded timeouts,
+so they never delay Web Push or change when a browser's alert is retried, and an alert retried for
+browsers reaches the app once. A request Expo could not take (no connection, a 429 or a server
+error) is tried again after 10, 30 and 90 seconds, then given up; work still waiting is held in
+memory, so a server restart drops it. Expo delivers at least once, so every message carries a
+`collapseId` (and, on Android, the same `tag`): the alert's kind where a later alert should
+replace an earlier one, otherwise the alert's own identifier, so a copy that arrives twice shows
+once. Still working out? and Workout saved use the identifier the app gives its own reminder
+(`relay-workout-inactive`), so the server's copy replaces the phone's own.
+Text the phone shows names no workout or person.
 Android messages use the app's `relay-alerts` channel. Tokens Expo reports as `DeviceNotRegistered`,
 in a ticket or in the receipt checked about 15 minutes later, are removed only while they still
 belong to the same account and sign-in; credential errors are logged. `GYM_EXPO_ACCESS_TOKEN` (or

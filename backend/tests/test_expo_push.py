@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import threading
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -464,6 +465,117 @@ def test_a_failed_expo_request_is_retried_once(client, monkeypatch, dispatcher):
     assert len(attempts) == 2
     dispatcher.run_later_now()
     assert len(attempts) == 2
+    # The repeat is the same alert: a phone that got both would show it once.
+    assert attempts[0][0]["collapseId"] == attempts[1][0]["collapseId"]
+
+
+def test_an_unreachable_expo_is_tried_again_further_apart_and_then_given_up(
+    client, monkeypatch, dispatcher
+):
+    from requests import ConnectionError as RequestsConnectionError
+
+    attempts = 0
+    delays: list[float] = []
+    waiting: list[tuple] = []
+
+    def unreachable(messages, settings):
+        nonlocal attempts
+        attempts += 1
+        raise RequestsConnectionError("offline")
+
+    def later(delay, function, *args):
+        delays.append(delay)
+        waiting.append((function, args))
+
+    monkeypatch.setattr(expo_delivery, "post_expo", unreachable)
+    monkeypatch.setattr(dispatcher, "_later", later)
+    register(client)
+    client.post("/api/notifications/push/test")
+    while waiting:
+        function, args = waiting.pop()
+        function(*args)
+    assert delays == [10.0, 30.0, 90.0]
+    assert attempts == 4
+    assert [row.token for row in tokens()] == [PHONE]
+
+
+@pytest.mark.parametrize(("status", "attempts_expected"), [(400, 1), (429, 2), (503, 2)])
+def test_only_a_request_that_could_succeed_later_is_repeated(
+    client, monkeypatch, dispatcher, status, attempts_expected
+):
+    from requests import HTTPError, Response
+
+    attempts = 0
+
+    def answer(messages, settings):
+        nonlocal attempts
+        attempts += 1
+        if attempts > 1:
+            return [{"status": "ok", "id": "t"}]
+        response = Response()
+        response.status_code = status
+        raise HTTPError(response=response)
+
+    monkeypatch.setattr(expo_delivery, "post_expo", answer)
+    register(client)
+    client.post("/api/notifications/push/test")
+    dispatcher.run_later_now()
+    assert attempts == attempts_expected
+
+
+def test_an_alert_replaces_its_own_repeat_and_nothing_else(client, expo):
+    register(client, platform="android")
+    register(client, TABLET, platform="ios")
+    settings = client.app.state.settings
+    video = {"title": "Workout video ready", "body": "Ready.", "user_id": client.user["id"]}
+    notifications.send_push_notification(SessionLocal, settings, **video)
+    notifications.send_push_notification(SessionLocal, settings, **video)
+    calls, _ = expo
+    first, second = (
+        {message["to"]: message for message in calls[index : index + 2]} for index in (0, 2)
+    )
+    # Each alert has its own identifier, the same on every phone it goes to.
+    assert first[PHONE]["collapseId"] == first[TABLET]["collapseId"]
+    assert first[PHONE]["collapseId"] != second[PHONE]["collapseId"]
+    # Android replaces a shown notification by its tag; iOS by the collapse identifier.
+    assert first[PHONE]["tag"] == first[PHONE]["collapseId"]
+    assert "tag" not in first[TABLET]
+
+
+def test_the_servers_reminder_and_workout_saved_replace_the_phones_own_reminder(client, expo):
+    register(client, local_alerts=[])
+    start_workout(client, idle_minutes=50)
+    client.app.state.workout_reminders.deliver_inactive()
+    notifications.send_push_notification(
+        SessionLocal,
+        client.app.state.settings,
+        title="Workout saved",
+        body="Upper body was saved automatically.",
+        user_id=client.user["id"],
+        tag="inactive-workout",
+    )
+    calls, _ = expo
+    assert [message["title"] for message in calls] == ["Still working out?", "Workout saved"]
+    assert {message["collapseId"] for message in calls} == {"relay-workout-inactive"}
+    # The app schedules its own reminder under this very identifier.
+    app = Path(__file__).parents[2] / "mobile/src/features/workout/workoutReminders.ts"
+    assert f"const INACTIVE_ID = '{expo_delivery.LOCAL_REMINDER_NOTIFICATION}';" in app.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_alerts_of_one_kind_replace_each_other_within_the_length_apns_allows(client, expo):
+    register(client)
+    settings = client.app.state.settings
+    for tag in ("password-reset-0d6c1f5e-3c35-4bb0-9d55-2f1c8d7a8e11", "x" * 80):
+        notifications.send_push_notification(
+            SessionLocal, settings, title="t", body="b", user_id=client.user["id"], tag=tag
+        )
+    calls, _ = expo
+    assert [message["collapseId"] for message in calls] == [
+        "password-reset-0d6c1f5e-3c35-4bb0-9d55-2f1c8d7a8e11",
+        "x" * 64,
+    ]
 
 
 def test_a_token_that_moved_mid_request_is_not_pruned_for_its_new_owner(

@@ -66,7 +66,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 
 - **Built, but needs a development build to confirm.** Expo Go can't run most of these, and this PC can't build iOS:
   - opening friend links from the camera or browser (universal links and App Links, from `RELAY_APP_LINK_HOSTS` and the server's well-known settings). Android's App Links can't match the `#friend=` fragment, so they match the server's whole root address: on a configured Android phone, any link to Relay's web address opens the app, which then reads the fragment itself. Train-together links (`#train=`) are matched and opened the same way, and joined once signed in;
-  - remote push delivery (an EAS project, FCM and APNs credentials, `RELAY_GOOGLE_SERVICES_FILE`);
+  - remote push delivery (an EAS project, FCM and APNs credentials, `RELAY_GOOGLE_SERVICES_FILE`), and that an alert sent twice shows once;
   - the rest timer's Live Activity (its Swift has not been compiled here);
   - YouTube sign-in returning to the app. Google returns to the server over HTTPS, and the server then sends the browser to `relay-mobile://youtube-return`. Expo Go can try it only for a Metro host listed in the server's `GYM_YOUTUBE_APP_DEV_RETURN_HOSTS`, and on the Android emulator Chrome didn't follow that redirect from a plain-HTTP test server;
   - the upload wake lock (Expo Go keeps the screen on anyway).
@@ -74,5 +74,5 @@ What the native app covers compared with the web app, which it will replace. Upd
   See `mobile/README.md` ("Native builds") for the variables and steps.
 
 - **Uploads after the OS stops Relay:** an upload stops if the OS suspends or kills the app, and its session stays on the server where neither app lists it. A follow-up could offer to resume or discard it on launch.
-- **Remote push duplicates** are avoided in normal use, not ruled out: a phone clock far off, a report that never reached the server, several server processes, or Expo's acceptance window can still double an alert, and a server restart can drop a phone's reminder after a browser received its copy.
+- **Remote push duplicates and drops:** every alert carries a collapse identifier, so a copy sent twice (a retry Expo had already taken, a phone clock far off, a reminder report that never reached the server, several server processes) should replace the first on the phone instead of showing beside it, though the phone can still sound twice. Confirm the replacing in a development build, on both platforms. A request Expo can't take is retried for about two minutes; alerts waiting on the server are held in memory, so a restart in that time drops them.
 - **Expo Go:** Android can't receive remote push, and tapping a background rest alert on Android opens Expo Go's own home screen.
