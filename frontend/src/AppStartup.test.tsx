@@ -165,7 +165,7 @@ function renderToday(
 describe('App startup', () => {
   it.each([
     ['kg', '100×6', '100 kg × 6'],
-    ['lb', '220.46×6', '220.46 lb × 6'],
+    ['lb', '220.5×6', '220.5 lb × 6'],
   ] as const)(
     'shows the Home Up next source set in %s while preserving its kg value',
     (unit, expectedSummary, fullSummary) => {

@@ -27,7 +27,7 @@ describe('dated relative strength', () => {
     expect(relativeStrength(100.000001, 80)).toBe(1.25);
     expect(relativeStrength(90, 70)).toBe(1.2857);
     expect(bodyweightContext(100, 80, 'kg')).toBe('1.25× BW · at 80 kg BW');
-    expect(bodyweightContext(100, 80, 'lb')).toBe('1.25× BW · at 176.37 lb BW');
+    expect(bodyweightContext(100, 80, 'lb')).toBe('1.25× BW · at 176.4 lb BW');
     expect(recordDisplayValue({ value: 1.2857, unit: '× BW' }, 'lb')).toBe('1.29× BW');
   });
   it.each([null, 0, -1, NaN, Infinity])(

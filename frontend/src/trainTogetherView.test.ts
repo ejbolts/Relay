@@ -76,7 +76,7 @@ describe('train together view wording', () => {
   it('words a set in the viewer’s unit, and cardio by time and distance', () => {
     const base = { weight_kg: 80, reps: 8, duration_seconds: null, distance_km: null };
     expect(partnerSetLabel(base, 'kg')).toBe('80 kg × 8');
-    expect(partnerSetLabel(base, 'lb')).toBe('176.37 lb × 8');
+    expect(partnerSetLabel(base, 'lb')).toBe('176.4 lb × 8');
     expect(partnerSetLabel({ ...base, weight_kg: null }, 'kg')).toBe('8 reps');
     expect(partnerSetLabel({ ...base, reps: null }, 'kg')).toBe('80 kg');
     expect(
