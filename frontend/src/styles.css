@@ -3802,6 +3802,12 @@ body:has(.popup-dialog[open]) {
   font-size: 0.85rem;
 }
 
+.workout-finish-dialog > p.workout-delete-warning {
+  padding-top: 0.5rem;
+  color: var(--p-danger);
+  font-weight: 600;
+}
+
 .body-trend-default-fields select {
   min-height: 2.2rem;
   border: 1px solid #42494b;

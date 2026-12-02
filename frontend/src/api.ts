@@ -58,6 +58,7 @@ import type {
   TrainingBlocks,
   ProfileBadges,
   ProfileBorders,
+  WorkoutBorderImpact,
   ProfileUnlocks,
   ProfileUpdateInput,
   PushConfig,
@@ -1428,6 +1429,9 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
+  /** The borders deleting this workout would take away, for its delete confirmation. */
+  workoutBorderImpact: (id: string) =>
+    request<WorkoutBorderImpact>(`/api/workouts/${id}/border-impact`),
   uploadWorkoutPhoto: (workoutId: string, file: File) => {
     const form = new FormData();
     form.append('file', file, file.name);

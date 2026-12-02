@@ -13,6 +13,7 @@ export function InlineConfirmButton({
   size = 'small',
   disabled = false,
   onConfirm,
+  onConfirmingChange,
 }: {
   label: string;
   confirmLabel?: string;
@@ -23,8 +24,14 @@ export function InlineConfirmButton({
   size?: 'small' | 'default';
   disabled?: boolean;
   onConfirm: () => void | Promise<void>;
+  /** Told when the confirm step opens and closes, to read what it should say. */
+  onConfirmingChange?: (confirming: boolean) => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirmingState] = useState(false);
+  function setConfirming(next: boolean) {
+    setConfirmingState(next);
+    onConfirmingChange?.(next);
+  }
   const [working, setWorking] = useState(false);
   const messageId = useId();
   const sizeClass = size === 'small' ? ' small' : '';

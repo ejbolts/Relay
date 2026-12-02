@@ -16,6 +16,7 @@ import {
 } from './profileBadges';
 import { useToast } from './Toast';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
+import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 /** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
 function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
@@ -39,10 +40,13 @@ export function ProfileBadgeCollection({
   data,
   initialKey,
   onChange,
+  onOpenWorkout,
 }: {
   data: ProfileBadges;
   initialKey?: string | null;
   onChange: (data: ProfileBadges) => void;
+  /** Opens the workout that earned a badge; given for your own collection. */
+  onOpenWorkout?: (workoutId: string, workoutDate: string) => void;
 }) {
   const [selectedKey, setSelectedKey] = useState(() => startingKey(data, initialKey));
   const [saving, setSaving] = useState(false);
@@ -76,6 +80,12 @@ export function ProfileBadgeCollection({
 
   const run = selected?.run ?? null;
   const running = run?.status === 'active';
+  const earnedWorkoutId = selected?.earned_workout_id;
+  const earnedOn = selected?.earned_on;
+  const earnedWorkout =
+    onOpenWorkout && earnedWorkoutId && earnedOn
+      ? () => onOpenWorkout(earnedWorkoutId, earnedOn)
+      : null;
 
   return (
     <>
@@ -93,7 +103,15 @@ export function ProfileBadgeCollection({
             </p>
             <p className="border-preview-requirement">{selected.requirement}</p>
             {selected.earned_on && (
-              <p className="border-preview-unlocked">{badgeEarnedLabel(selected.earned_on)}</p>
+              <p className="border-preview-unlocked">
+                {badgeEarnedLabel(selected.earned_on)}
+                {earnedWorkout && (
+                  <UnlockWorkoutButton
+                    label={`Open the workout that earned ${selected.name}`}
+                    onOpen={earnedWorkout}
+                  />
+                )}
+              </p>
             )}
             {run && (
               <p className={`border-preview-timer${running ? '' : ' ended'}`}>

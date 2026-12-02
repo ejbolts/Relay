@@ -33,6 +33,7 @@ from .auth import CurrentUser, as_utc, get_current_user
 from .body_measurement_csv import export_body_measurements, import_body_measurements
 from .body_sizes import PREFIX as BODY_SIZES_PREFIX
 from .body_sizes import BodySizeLog
+from .border_impact import BorderImpactRead, border_impact
 from .cardio_energy import cardio_energy_periods
 from .cardio_estimates import attach_body_weights
 from .cardio_ocr import CardioScreenshotError, scan_cardio_screenshot
@@ -3300,6 +3301,12 @@ def replace_workout(
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
     presence_hub.train_together_changed(*trained)
+
+
+@router.get("/workouts/{workout_id}/border-impact", response_model=BorderImpactRead)
+def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> BorderImpactRead:
+    """The borders deleting this workout would take away, for the delete confirmation."""
+    return border_impact(db, user, load_workout(db, user.id, workout_id))
 
 
 @router.delete("/workouts/{workout_id}", status_code=204)

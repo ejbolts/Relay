@@ -1005,6 +1005,8 @@ export interface ProfileBadge {
   /** Challenges only: how many days a run lasts. */
   days?: number | null;
   earned_on?: string | null;
+  /** Your own counted workout saved last on the day it was earned; absent for friends. */
+  earned_workout_id?: string | null;
   pinned: boolean;
   run?: ChallengeRun | null;
   /** How far a counted badge is, while it is not earned. */
@@ -1104,12 +1106,19 @@ export interface ProfileBorder {
   ends_on?: string | null;
   /** Days left including today while open, or days until it opens while upcoming. */
   days_left?: number | null;
+  /** Your own counted workout saved last on the unlock day, when there was one. */
+  unlocked_workout_id?: string | null;
 }
 
 export interface ProfileBorders {
   selected: string | null;
   sex: Sex | null;
   borders: ProfileBorder[];
+}
+
+/** The borders deleting a workout would take away, in the order the collection lists them. */
+export interface WorkoutBorderImpact {
+  borders: { key: string; name: string; rarity: BorderRarity; worn: boolean }[];
 }
 
 /** Who may upload workout videos: nobody, administrators only, or every account. */
