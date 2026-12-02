@@ -19,6 +19,8 @@ from test_profile_borders import (  # backdates_allowed applies to these tests t
     workout,
 )
 
+from app.profile_borders import CLIMB_WINDOWS, best_window_total
+
 PRESS, ROW, CURL = "Overhead Press", "Barbell Row", "Barbell Curl"
 
 
@@ -153,7 +155,7 @@ def test_long_haul_and_the_climbs_count_on_foot_only(client):
 
     numbers = stats(client)
     assert numbers["on_foot_km"] == 22
-    assert numbers["climb_90_m"] == numbers["climb_365_m"] == 1200
+    assert numbers["climb_45_m"] == numbers["climb_180_m"] == 1200
     listed = borders(client)
     assert listed["long-haul-1"]["requirement"] == "Run or walk 100 km in total"
     assert [listed[f"long-haul-{tier}"]["rarity"] for tier in range(1, 5)] == [
@@ -162,27 +164,41 @@ def test_long_haul_and_the_climbs_count_on_foot_only(client):
         "epic",
         "legendary",
     ]
-    assert listed["seven-summits"]["requirement"] == "Climb 43,313 m on foot within a year"
-    assert listed["everest"]["requirement"] == "Climb 8,849 m on foot within 90 days"
+    assert listed["seven-summits"]["requirement"] == "Climb 43,313 m on foot within 180 days"
+    assert listed["everest"]["requirement"] == "Climb 8,849 m on foot within 45 days"
     assert listed["seven-summits"]["progress"] == {"current": 1200, "target": 43313, "unit": "m"}
 
 
 def test_the_climbs_count_inside_their_windows(client):
-    # 5,000 m, then 4,000 m 100 days later: never 8,849 m inside 90 days, but 9,000 m in a year.
+    # 5,000 m, then 4,000 m 100 days later: never 8,849 m inside 45 days, but 9,000 m in 180.
     hike = {"activity_type": "Hiking", "distance_km": 20}
     cardio(client, "2026-01-05", 600, elevation_gain_m=5000, **hike)
     cardio(client, "2026-04-15", 600, elevation_gain_m=4000, **hike)
     numbers = stats(client)
-    assert numbers["climb_90_m"] == 5000
-    assert numbers["climb_365_m"] == 9000
+    assert numbers["climb_45_m"] == 5000
+    assert numbers["climb_180_m"] == 9000
     assert not borders(client)["everest"]["unlocked"]
 
-    # A third climb 30 days after the second brings 90 days to 8,900 m.
+    # A third climb 30 days after the second brings 45 days to 8,900 m.
     cardio(client, "2026-05-15", 600, elevation_gain_m=4900, **hike)
     listed = borders(client)
     assert listed["everest"]["unlocked"]
     assert listed["everest"]["progress"] == {"current": 8900, "target": 8849, "unit": "m"}
     assert listed["seven-summits"]["progress"] == {"current": 13900, "target": 43313, "unit": "m"}
+
+
+def test_seven_summits_always_holds_an_everest():
+    # Seven Summits' window is at most four of Everest's, so its climb always includes Everest.
+    (everest_days, _), (summits_days, _) = CLIMB_WINDOWS.values()
+    assert (everest_days, summits_days) == (45, 180)
+    assert summits_days <= 4 * everest_days
+    start = date(2026, 1, 5)
+    # A steady 241 m a day, like a daily incline walk, and 361 m a day 20 days on, 10 off.
+    steady = [(start + timedelta(days=n), 241.0) for n in range(180)]
+    bursts = [(start + timedelta(days=n), 361.0) for n in range(180) if n % 30 < 20]
+    for climbs in (steady, bursts):
+        assert best_window_total(climbs, summits_days) >= 43313
+        assert best_window_total(climbs, everest_days) >= 8849
 
 
 def test_5k_pace_reads_the_fastest_5_km_or_longer_on_foot(client, other_client):
