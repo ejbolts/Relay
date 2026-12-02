@@ -54,6 +54,7 @@ import './setInsertButton.css';
 import './profileSex.css';
 import './profileBorders.css';
 import './profileBadges.css';
+import './unlockSpotlight.css';
 import './liveSession.css';
 import './profilePhotoViewer.css';
 import './homeLayout.css';

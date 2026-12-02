@@ -1,0 +1,740 @@
+/*
+ * Unlock celebrations: a full-screen moment for a new border or badge. The grade (1 common to
+ * 5 mythic; badges 1 to 3 by metal) picks the entrance. Entrances only hold their starting state
+ * until they begin, so with motion reduced everything simply shows in place. The :root prefix
+ * outranks the light and dark dialog themes: a celebration is always on its own dark stage.
+ */
+:root dialog.popup-dialog.unlock-spotlight {
+  --unlock-tone: #b8b0a8;
+  --p-ink: #f3f5f6;
+  --p-ink-2: #b9c2cc;
+  --p-surface: #0d1117;
+  --p-surface-2: rgb(255 255 255 / 8%);
+  --p-line: transparent;
+  --p-line-strong: rgb(255 255 255 / 18%);
+  /* The dark theme's tokens, so tags and errors keep their contrast in light mode too. */
+  --p-muted: #a8b0b6;
+  --p-gold: #e9b44a;
+  --p-danger: #f47a7a;
+  --p-accent-text: #7fb4f1;
+  --p-accent-soft: rgb(44 116 208 / 20%);
+  color-scheme: dark;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: radial-gradient(
+      circle at 50% 36%,
+      color-mix(in srgb, var(--unlock-tone) 22%, #0b0e13) 0,
+      #06080b 62%
+    )
+    #06080b;
+  box-shadow: none;
+  color: var(--p-ink);
+}
+
+:root dialog.popup-dialog.unlock-spotlight::backdrop {
+  background: #06080b;
+}
+
+:root dialog.popup-dialog.unlock-spotlight.unlock-grade-2 {
+  --unlock-tone: #cfe0f5;
+}
+:root dialog.popup-dialog.unlock-spotlight.unlock-grade-3 {
+  --unlock-tone: #f2b10e;
+}
+:root dialog.popup-dialog.unlock-spotlight.unlock-grade-4 {
+  --unlock-tone: #ffd86b;
+}
+:root dialog.popup-dialog.unlock-spotlight.unlock-grade-5 {
+  --unlock-tone: #e9a8f9;
+}
+
+:root dialog.popup-dialog.unlock-spotlight > header {
+  position: relative;
+  z-index: 3;
+  border: 0;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.5rem;
+  background: transparent;
+}
+
+:root dialog.popup-dialog.unlock-spotlight > header h2 {
+  color: var(--unlock-tone);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+:root dialog.popup-dialog.unlock-spotlight .popup-dialog-close {
+  background: rgb(255 255 255 / 8%);
+  color: var(--p-ink);
+}
+
+:root dialog.popup-dialog.unlock-spotlight > .popup-dialog-actions {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border: 0;
+  padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+  background: transparent;
+}
+
+:root dialog.popup-dialog.unlock-spotlight > .popup-dialog-actions > button {
+  flex: 0 1 auto;
+  width: min(100%, 11rem);
+}
+
+@media (max-width: 480px) {
+  /* The app's phone footer: stacked, the primary action on top, full width up to a limit. */
+  :root dialog.popup-dialog.unlock-spotlight > .popup-dialog-actions > button {
+    width: min(100%, 22rem);
+  }
+}
+
+.unlock-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 1.25rem;
+  min-height: 0;
+  padding: 0 1.25rem;
+  /* A short screen scrolls the text rather than sliding it under the buttons. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.unlock-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 15rem;
+  height: 15rem;
+}
+
+.unlock-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.unlock-fx > *,
+.unlock-orbit > * {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+
+.unlock-art {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.unlock-avatar.profile-avatar {
+  width: 8.5rem;
+  height: 8.5rem;
+  /* The face's soft accent is see-through; an opaque base keeps the effects behind it. */
+  background: linear-gradient(var(--p-accent-soft), var(--p-accent-soft)) #121821;
+  font-size: 3rem;
+}
+
+.unlock-avatar.profile-avatar.has-photo {
+  background: #121821;
+}
+
+.unlock-badge {
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+/* Short screens (a small phone with its browser bars, or landscape): a smaller stage. */
+@media (max-height: 640px) {
+  .unlock-stage {
+    gap: 0.75rem;
+  }
+
+  .unlock-scene {
+    width: min(15rem, 34dvh);
+    height: min(15rem, 34dvh);
+  }
+
+  .unlock-avatar.profile-avatar {
+    width: min(8.5rem, 19dvh);
+    height: min(8.5rem, 19dvh);
+    font-size: min(3rem, 7dvh);
+  }
+
+  .unlock-badge {
+    width: min(9.5rem, 21dvh);
+    height: min(9.5rem, 21dvh);
+  }
+
+  .unlock-copy .unlock-name {
+    font-size: 1.3rem;
+  }
+}
+
+.unlock-copy {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  max-width: 22rem;
+  text-align: center;
+  animation: unlock-rise 0.45s ease-out 0.55s backwards;
+}
+
+.unlock-name {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.unlock-requirement {
+  margin: 0.25rem 0 0;
+  color: var(--p-ink-2);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.unlock-also,
+.unlock-count {
+  margin: 0;
+  color: var(--p-ink-2);
+  font-size: 0.85rem;
+}
+
+.unlock-count {
+  opacity: 0.75;
+}
+
+/* 1 · Common, stamped: the frame drops and lands in a puff of dust. */
+.unlock-grade-1 .unlock-art {
+  animation: unlock-stamp 0.55s cubic-bezier(0.5, 0, 0.75, 0) backwards;
+}
+
+.unlock-dust {
+  width: 13rem;
+  height: 3.25rem;
+  margin: 3.6rem 0 0 -6.5rem;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(226 220 212 / 85%),
+    rgb(184 176 168 / 35%) 60%,
+    transparent
+  );
+  filter: blur(2px);
+  opacity: 0;
+  animation: unlock-dust 0.85s ease-out 0.48s;
+}
+
+/* 2 · Rare, polished: silver ripples spread and a glint crosses the frame. */
+.unlock-grade-2 .unlock-art {
+  animation: unlock-polish 0.7s ease-out backwards;
+}
+
+.unlock-grade-2 .unlock-art::after {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 70%) 50%, transparent 62%);
+  background-size: 260% 100%;
+  content: '';
+  mix-blend-mode: screen;
+  opacity: 0;
+  pointer-events: none;
+  animation: unlock-glint 0.9s ease-in-out 0.65s;
+}
+
+.unlock-ripple {
+  width: 10rem;
+  height: 10rem;
+  margin: -5rem 0 0 -5rem;
+  border: 2px solid var(--unlock-tone);
+  border-radius: 50%;
+  opacity: 0;
+  animation: unlock-ripple 1.2s ease-out 0.3s;
+}
+
+.unlock-ripple-late {
+  animation-delay: 0.6s;
+}
+
+.unlock-twinkle {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: -0.45rem 0 0 -0.45rem;
+  background: #ffffff;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+  transform: translate(var(--x), var(--y)) scale(0);
+  animation: unlock-twinkle 0.9s ease-in-out calc(0.7s + var(--i) * 0.15s) 2;
+}
+
+/* 3 · Epic, golden: rays fan out behind a burst of gold sparks. */
+.unlock-grade-3 .unlock-art {
+  animation: unlock-pop 0.65s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+}
+
+.unlock-grade-3 .border-rarity {
+  animation: unlock-stamp-tag 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) 0.85s backwards;
+}
+
+.unlock-rays {
+  width: 30rem;
+  height: 30rem;
+  margin: -15rem 0 0 -15rem;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--unlock-tone) 55%, transparent) 0deg 6deg,
+    transparent 6deg 22deg
+  );
+  -webkit-mask: radial-gradient(closest-side, #000 20%, transparent);
+  mask: radial-gradient(closest-side, #000 20%, transparent);
+  opacity: 0.5;
+  animation:
+    unlock-fade-in 0.6s ease-out 0.35s backwards,
+    unlock-spin 16s linear infinite;
+}
+
+.unlock-spark {
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: -0.225rem 0 0 -0.225rem;
+  border-radius: 2px;
+  background: var(--unlock-tone);
+  box-shadow: 0 0 8px var(--unlock-tone);
+  opacity: 0;
+  animation: unlock-fly 0.9s ease-out 0.35s;
+}
+
+/* 4 · Legendary, ascension: a beam of light, turning rune rings and rising embers. */
+:root dialog.popup-dialog.unlock-spotlight.unlock-grade-4 {
+  background: radial-gradient(circle at 50% 36%, rgb(255 216 107 / 16%) 0, #040507 60%) #040507;
+}
+
+.unlock-grade-4 .unlock-art {
+  animation: unlock-ascend 0.85s cubic-bezier(0.2, 0.9, 0.3, 1.1) 0.45s backwards;
+}
+
+.unlock-grade-4 .unlock-scene {
+  animation: unlock-shake 0.35s ease-in-out 1.2s;
+}
+
+.unlock-grade-4 .unlock-name {
+  animation: unlock-spacing 0.6s ease-out 1.15s backwards;
+}
+
+.unlock-grade-4 .unlock-copy {
+  animation-delay: 1.05s;
+}
+
+.unlock-beam {
+  top: auto;
+  bottom: 50%;
+  width: 7rem;
+  height: 70dvh;
+  margin-left: -3.5rem;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(255 216 107 / 35%) 55%,
+    rgb(255 248 220 / 80%)
+  );
+  filter: blur(6px);
+  opacity: 0.55;
+  transform-origin: top;
+  animation: unlock-beam 0.6s ease-out backwards;
+}
+
+.unlock-runes {
+  width: 14.5rem;
+  height: 14.5rem;
+  margin: -7.25rem 0 0 -7.25rem;
+  border: 2px dashed color-mix(in srgb, var(--unlock-tone) 70%, transparent);
+  border-radius: 50%;
+  opacity: 0.6;
+  animation:
+    unlock-fade-in 0.6s ease-out 1s backwards,
+    unlock-spin 22s linear infinite;
+}
+
+.unlock-runes-inner {
+  width: 12rem;
+  height: 12rem;
+  margin: -6rem 0 0 -6rem;
+  border-style: dotted;
+  border-width: 3px;
+  animation:
+    unlock-fade-in 0.6s ease-out 1.1s backwards,
+    unlock-spin 16s linear infinite reverse;
+}
+
+.unlock-ember {
+  top: 85%;
+  width: 0.35rem;
+  height: 0.35rem;
+  margin-left: calc(var(--x) * 0.6);
+  border-radius: 50%;
+  background: #ffcf6b;
+  box-shadow: 0 0 6px #ff9f2e;
+  opacity: 0;
+  animation: unlock-ember 2.4s ease-out calc(1s + var(--i) * 0.17s) infinite;
+}
+
+/* 5 · Mythic, prismatic: a flash, a shifting aurora, rainbow shockwaves, orbiting light. */
+.unlock-grade-5 .unlock-art {
+  animation: unlock-spin-in 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s backwards;
+}
+
+.unlock-grade-5 .unlock-name {
+  background: linear-gradient(90deg, #ffffff, #f9a8d4, #a5f3fc, #fde68a, #c4b5fd, #86efac, #ffffff);
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: unlock-holo 4s linear infinite;
+}
+
+.unlock-grade-5 .unlock-copy {
+  animation-delay: 1.25s;
+}
+
+.unlock-flash {
+  position: fixed;
+  inset: 0;
+  top: 0;
+  left: 0;
+  background: #ffffff;
+  opacity: 0;
+  animation: unlock-flash 0.55s ease-out;
+}
+
+.unlock-aurora {
+  width: 34rem;
+  height: 34rem;
+  margin: -17rem 0 0 -17rem;
+  border-radius: 50%;
+  background: conic-gradient(#f9a8d4, #a5f3fc, #fde68a, #c4b5fd, #86efac, #f9a8d4);
+  filter: blur(60px);
+  opacity: 0.4;
+  animation:
+    unlock-fade-in 0.8s ease-out 0.2s backwards,
+    unlock-spin 12s linear infinite,
+    unlock-hue 6s linear infinite;
+}
+
+.unlock-shockwave {
+  width: 9rem;
+  height: 9rem;
+  margin: -4.5rem 0 0 -4.5rem;
+  border: 3px solid #f9a8d4;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #a5f3fc,
+    0 0 0 6px #fde68a,
+    0 0 24px 6px rgb(196 181 253 / 60%);
+  opacity: 0;
+  animation: unlock-shockwave 1.1s ease-out 0.35s;
+}
+
+.unlock-shockwave-late {
+  animation-delay: 0.7s;
+}
+
+.unlock-orbit {
+  inset: 0;
+  top: 0;
+  left: 0;
+  animation:
+    unlock-fade-in 0.6s ease-out 1.2s backwards,
+    unlock-spin 7s linear infinite;
+}
+
+.unlock-orbiter {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin: -0.275rem 0 0 -0.275rem;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 10px 2px #c4b5fd;
+  transform: rotate(calc(var(--i) * 45deg)) translateY(-7.25rem);
+}
+
+.unlock-confetti {
+  width: 0.4rem;
+  height: 0.75rem;
+  margin: -0.375rem 0 0 -0.2rem;
+  border-radius: 1px;
+  background: #f9a8d4;
+  opacity: 0;
+  animation: unlock-confetti 1.6s cubic-bezier(0.15, 0.7, 0.4, 1) 0.4s;
+}
+
+.unlock-confetti:nth-child(5n + 1) {
+  background: #a5f3fc;
+}
+.unlock-confetti:nth-child(5n + 2) {
+  background: #fde68a;
+}
+.unlock-confetti:nth-child(5n + 3) {
+  background: #c4b5fd;
+}
+.unlock-confetti:nth-child(5n + 4) {
+  background: #86efac;
+}
+
+@keyframes unlock-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@keyframes unlock-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes unlock-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes unlock-hue {
+  to {
+    filter: blur(60px) hue-rotate(360deg);
+  }
+}
+
+@keyframes unlock-stamp {
+  0% {
+    opacity: 0;
+    transform: translateY(-4rem) scale(1.15);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(0) scale(1.05, 0.93);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes unlock-dust {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+@keyframes unlock-polish {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.82);
+  }
+}
+
+@keyframes unlock-glint {
+  0% {
+    opacity: 1;
+    background-position: 140% 0;
+  }
+  100% {
+    opacity: 0;
+    background-position: -40% 0;
+  }
+}
+
+@keyframes unlock-ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+@keyframes unlock-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) scale(0) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) scale(1) rotate(45deg);
+  }
+}
+
+@keyframes unlock-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-12deg);
+  }
+}
+
+@keyframes unlock-stamp-tag {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+@keyframes unlock-fly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), var(--y)) rotate(200deg);
+  }
+}
+
+@keyframes unlock-beam {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
+  }
+}
+
+@keyframes unlock-ascend {
+  0% {
+    opacity: 0;
+    transform: translateY(5rem) scale(0.9);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-0.4rem) scale(1.02);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes unlock-shake {
+  25% {
+    transform: translate(-3px, 1px);
+  }
+  50% {
+    transform: translate(3px, -1px);
+  }
+  75% {
+    transform: translate(-2px, 0);
+  }
+}
+
+@keyframes unlock-spacing {
+  from {
+    opacity: 0;
+    letter-spacing: 0.35em;
+  }
+}
+
+@keyframes unlock-ember {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-11rem);
+  }
+}
+
+@keyframes unlock-spin-in {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateY(540deg) scale(0.4);
+  }
+}
+
+@keyframes unlock-holo {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+@keyframes unlock-flash {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes unlock-shockwave {
+  0% {
+    opacity: 1;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes unlock-confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) rotate(320deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 4rem)) rotate(520deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unlock-spotlight .unlock-fx {
+    display: none;
+  }
+
+  .unlock-spotlight :is(.unlock-art, .unlock-copy, .unlock-scene, .unlock-name, .border-rarity) {
+    animation: none;
+  }
+
+  .unlock-spotlight .unlock-art::after {
+    display: none;
+  }
+
+  :root dialog.popup-dialog.unlock-spotlight.unlock-grade-5 .unlock-name {
+    background: none;
+    color: var(--p-ink);
+  }
+}

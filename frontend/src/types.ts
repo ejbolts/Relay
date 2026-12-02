@@ -1040,6 +1040,25 @@ export interface SharedCollection {
 
 export type BorderRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
+/** A border or badge the account earned and has not yet seen celebrated. */
+export interface ProfileUnlock {
+  kind: 'border' | 'badge';
+  key: string;
+  name: string;
+  requirement: string;
+  unlocked_on: string;
+  /** Borders only. */
+  rarity?: BorderRarity | null;
+  family?: string | null;
+  tier?: number | null;
+  /** Badges only. */
+  badge_kind?: BadgeKind | null;
+}
+
+export interface ProfileUnlocks {
+  unlocks: ProfileUnlock[];
+}
+
 /** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
 export interface BorderStreak {
   /** "days", "Mondays" or "weeks"; an unknown unit is shown as sent. */

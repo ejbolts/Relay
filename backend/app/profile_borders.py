@@ -1531,14 +1531,17 @@ def sync_unlock_dates(
     return {key: stored[key] for key in unlocked_keys}
 
 
-def borders_for(db: Session, user: User, today: date | None = None) -> BordersRead:
+def borders_for(
+    db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
+) -> BordersRead:
     """Every border to show the account, in the order the app lists them.
 
     First come events that are open or about to open, then the permanent
     borders. Limited editions whose window has closed are listed only where they were earned.
+    A caller that already loaded the account's history to `today` can pass it in.
     """
     today = today or date.today()
-    history = load_border_history(db, user, today)
+    history = history or load_border_history(db, user, today)
     stats = history.stats_on(today)
     unit = preferred_weight_unit(db, user.id)
     events, permanent, past = [], [], []

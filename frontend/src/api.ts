@@ -58,6 +58,7 @@ import type {
   TrainingBlocks,
   ProfileBadges,
   ProfileBorders,
+  ProfileUnlocks,
   ProfileUpdateInput,
   PushConfig,
   RegisterInput,
@@ -892,6 +893,15 @@ export const api = {
       body: JSON.stringify({ border }),
     }),
   profileBadges: () => request<ProfileBadges>('/api/profile/badges'),
+  /** Borders and badges earned since they were last celebrated. */
+  profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
+  /** Marks unlocks celebrated, so they are not shown again. */
+  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+    request<void>('/api/profile/unlocks/seen', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(seen),
+    }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
     request<ProfileBadges>('/api/profile/badges/pins', {

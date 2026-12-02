@@ -21,6 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, aliased
 
 from .cardio_estimates import is_on_foot
@@ -406,10 +407,15 @@ class BadgeState:
     with_one_friend: int = 0
 
 
-def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeState:
-    """Record every badge the account has newly earned, and read its challenge runs."""
+def sync_badges(
+    db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
+) -> BadgeState:
+    """Record every badge the account has newly earned, and read its challenge runs.
+
+    A caller that already loaded the account's history to `today` can pass it in.
+    """
     today = today or date.today()
-    history = load_border_history(db, user, today)
+    history = history or load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
     together = trained_together(db, user.id)
     found = history_days(history, together, bodyweight_bench_days(history))
@@ -422,12 +428,19 @@ def sync_badges(db: Session, user: User, today: date | None = None) -> BadgeStat
     found.update({key: result.done for key, result in progress.items() if result.done})
     new = {key: day for key, day in found.items() if key not in earned}
     if new:
-        db.add_all(
-            ProfileBadgeUnlock(user_id=user.id, badge_key=key, earned_on=day)
-            for key, day in new.items()
+        # Two devices can read at once; the first to record a badge keeps its row.
+        db.execute(
+            insert(ProfileBadgeUnlock)
+            .values(
+                [
+                    {"user_id": user.id, "badge_key": key, "earned_on": day}
+                    for key, day in new.items()
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=["user_id", "badge_key"])
         )
         db.commit()
-        earned = {**earned, **new}
+        earned = earned_days(db, [user.id]).get(user.id, {})
     return BadgeState(earned, runs, progress, len(together.days), together.most_with_one_friend())
 
 

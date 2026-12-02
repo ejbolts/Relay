@@ -115,6 +115,13 @@ from .profile_borders import (
     worn_border_name,
 )
 from .profile_sex import Sex, known_sex
+from .profile_unlocks import (
+    UnlocksRead,
+    UnlocksSeen,
+    first_celebration_day,
+    mark_seen,
+    new_unlocks,
+)
 from .server_settings import load_runtime_settings
 from .session_events import session_events
 from .storage import remove_session_files
@@ -352,6 +359,7 @@ def create_user(
             display_name=display_name,
             password_hash=password_hash,
             is_admin=first_user or force_admin,
+            celebrations_since=first_celebration_day(),
         )
         db.add(user)
         try:
@@ -748,6 +756,16 @@ def profile_badges(user: CurrentUser, db: DbDependency) -> BadgesRead:
 @profile_router.put("/badges/pins", response_model=BadgesRead)
 def pin_profile_badges(payload: BadgePins, user: CurrentUser, db: DbDependency) -> BadgesRead:
     return pin_badges(db, user, payload.badges)
+
+
+@profile_router.get("/unlocks", response_model=UnlocksRead)
+def profile_unlocks(user: CurrentUser, db: DbDependency) -> UnlocksRead:
+    return new_unlocks(db, user)
+
+
+@profile_router.post("/unlocks/seen", status_code=204)
+def profile_unlocks_seen(payload: UnlocksSeen, user: CurrentUser, db: DbDependency) -> None:
+    mark_seen(db, user, payload)
 
 
 @profile_router.post("/badges/{key}/run", response_model=BadgesRead)

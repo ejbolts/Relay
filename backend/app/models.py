@@ -131,6 +131,9 @@ class User(Base):
     profile_border: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Up to four earned badges shown under the name, in order; see profile_badges.
     profile_badges: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # Unlocks from this day on are celebrated; None means from the day the account was made.
+    # Accounts that existed before celebrations got the day they arrived; see profile_unlocks.
+    celebrations_since: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Set by an admin; a disabled account cannot sign in and has no live sessions.
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Survives sign-out and session expiry, unlike the per-session last_seen_at.
@@ -355,6 +358,8 @@ class ProfileBorderUnlock(Base):
     border_key: Mapped[str] = mapped_column(String(40), primary_key=True)
     unlocked_on: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the app celebrated this unlock; None while it has not been shown.
+    celebrated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProfileBadgeUnlock(Base):
@@ -368,6 +373,8 @@ class ProfileBadgeUnlock(Base):
     badge_key: Mapped[str] = mapped_column(String(40), primary_key=True)
     earned_on: Mapped[date] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the app celebrated this badge; None while it has not been shown.
+    celebrated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProfileChallengeRun(Base):

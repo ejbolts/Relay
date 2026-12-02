@@ -401,6 +401,7 @@ import { FinishedWorkoutCard } from './FinishedWorkoutCard';
 import { hasLikelyDuplicateMachines, multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast, useToastPlacement } from './Toast';
+import { UnlockCelebrations } from './UnlockSpotlight';
 import { TrainingBlockDialog } from './TrainingBlockDialog';
 import {
   buildFinishSummary,
@@ -847,6 +848,9 @@ function AppContent() {
   // Bumped by the ringing bell to open the workout at the next set.
   const [restGoRequest, setRestGoRequest] = useState(0);
   const [liveWorkoutSummary, setLiveWorkoutSummary] = useState<LiveWorkoutSummary | null>(null);
+  // A new border or badge's celebration is open; other prompts and tips wait for it.
+  const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
+  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(reduceMotionPreference);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
@@ -2492,6 +2496,7 @@ function AppContent() {
     // Onboarding waits until a new member has seen the profile their invite opened.
     hasOtherDialog:
       toastActive ||
+      unlockSpotlightOpen ||
       completionRecords.length > 0 ||
       (tab === 'shared-profile' && sharedProfile?.invite === true),
     signingIn,
@@ -2542,6 +2547,7 @@ function AppContent() {
         !homeScreenGuide.open &&
         !home.editing &&
         !toastActive &&
+        !unlockSpotlightOpen &&
         completionRecords.length === 0 &&
         !workoutSaveBlocked &&
         finishedQueue.items.length === 0,
@@ -2564,6 +2570,7 @@ function AppContent() {
     homeScreenGuide.open,
     home.editing,
     toastActive,
+    unlockSpotlightOpen,
     completionRecords.length,
     workoutSaveBlocked,
     finishedQueue.items.length,
@@ -2757,6 +2764,7 @@ function AppContent() {
               setLaunchPrompt((current) => current ?? 'weekly-review');
               appNotices.record({ weekly_review_seen: weekStart });
             }}
+            onOpenChange={setWeeklyReviewOpen}
             dashboard={dashboard}
             muscleWeeks={reviewMuscleWeeks}
             workouts={workouts}
@@ -2774,6 +2782,21 @@ function AppContent() {
           enabled={canNavigateBack}
         />
         <BackgroundActivityBar label={backgroundActivityLabel} />
+        {/* New borders and badges, after a save; a workout's wait until the logger closes. */}
+        <UnlockCelebrations
+          revision={dataRevision}
+          ready={
+            !loading &&
+            !signingIn &&
+            sessionConfirmed &&
+            homeConfirmed &&
+            tab !== 'log' &&
+            !prompt &&
+            !homeGuideShown &&
+            !weeklyReviewOpen
+          }
+          onOpenChange={setUnlockSpotlightOpen}
+        />
         {completionRecords.length > 0 && (
           <Toast
             id={completionRecords.map((record) => record.id).join()}

@@ -217,6 +217,11 @@ const LOOKS: Record<string, Look> = {
 };
 const UNKNOWN: Look = { colours: ['#94a3b8', '#334155'], glyph: { d: STAR }, level: 1 };
 
+/** A badge's metal, 1 bronze to 3 gold: how hard it is to earn, and how grand it looks. */
+export function badgeLevel(key: string): Level {
+  return (LOOKS[key] ?? UNKNOWN).level;
+}
+
 /** Light and dark of each level's metal: bronze, silver, gold. */
 const METALS: Record<Level, [string, string]> = {
   1: ['#f6d2ad', '#8c4a1c'],
