@@ -78,8 +78,11 @@ HYBRID_LIFTING_DAYS, HYBRID_CARDIO_MINUTES = 3, 150
 # Pound for Pound adds the best bench, squat and deadlift from this many days, and divides by a
 # body weight from a weigh-in this many days old at most (or the set's own).
 TOTAL_DAYS, BODY_WEIGHT_DAYS = 90, 30
-# Everest and Seven Summits count climbing on foot inside a window of this many days.
-CLIMB_WINDOWS = {"climb_90_m": (90, "90 days"), "climb_365_m": (365, "a year")}
+# Everest and Seven Summits count climbing on foot inside a window of this many days. Seven
+# Summits' window is at most four of Everest's: any 180 days holding its 43,313 m then have a
+# 45-day stretch with a quarter of that, more than Everest's 8,849 m, so it can't be earned
+# without Everest.
+CLIMB_WINDOWS = {"climb_45_m": (45, "45 days"), "climb_180_m": (180, "180 days")}
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
@@ -495,10 +498,10 @@ BORDERS: tuple[Border, ...] = (
         ((1920, 2160), (1560, 1800), (1320, 1530), (1140, 1320), (1020, 1170)),
     ),
     Border("hybrid", "Hybrid Athlete", "epic", "hybrid_weeks", 20),
-    # Everest's height within 90 days, then the Seven Summits' together within a year, on foot.
-    Border("everest", "Everest", "epic", "climb_90_m", 8849, family="climb", tier=1),
+    # Everest's height within 45 days, then the Seven Summits' together within 180, on foot.
+    Border("everest", "Everest", "epic", "climb_45_m", 8849, family="climb", tier=1),
     Border(
-        "seven-summits", "Seven Summits", "legendary", "climb_365_m", 43313, family="climb", tier=2
+        "seven-summits", "Seven Summits", "legendary", "climb_180_m", 43313, family="climb", tier=2
     ),
 )
 

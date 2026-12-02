@@ -384,7 +384,7 @@ def test_cardio_borders_take_the_best_week_and_month(client):
     assert numbers["on_foot_km"] == 36 + 10 + 5
     assert numbers["hybrid_weeks"] == 1
     # 250 m logged, plus the climb estimated from 5 km at a 10% incline.
-    assert numbers["climb_90_m"] == numbers["climb_365_m"] == 250 + 498
+    assert numbers["climb_45_m"] == numbers["climb_180_m"] == 250 + 498
 
     listed = borders(client)
     assert listed["cardiomaniac-1"]["unlocked"] and listed["cardiomaniac-2"]["unlocked"]
@@ -398,7 +398,7 @@ def test_cardio_borders_take_the_best_week_and_month(client):
         "Lift on 3 days and do 150 minutes of cardio in the same week, 20 times"
     )
     assert listed["everest"]["progress"] == {"current": 748, "target": 8849, "unit": "m"}
-    assert listed["everest"]["requirement"] == "Climb 8,849 m on foot within 90 days"
+    assert listed["everest"]["requirement"] == "Climb 8,849 m on foot within 45 days"
     assert (listed["seven-summits"]["family"], listed["seven-summits"]["tier"]) == ("climb", 2)
     assert listed["long-haul-1"]["progress"] == {"current": 51, "target": 100, "unit": "km"}
 
