@@ -189,6 +189,33 @@ test("another account never sends this one's finished workouts", async () => {
   expect(readFinishedWorkouts(storage)).toHaveLength(0);
 });
 
+test('a workout left unsent is kept while another account uses the phone, and sends when its own account is back', async () => {
+  const storage = new MemoryStorage();
+  const server = new FakeServer();
+  finishWorkout(storage, sessionA, startedAt);
+
+  const other = sender(storage, server, { userId: 'u2' });
+  other.instance.wake();
+  await flush();
+  expect(other.instance.status().waiting).toBe(0);
+  expect(server.requests).toBe(0);
+  other.instance.stop();
+
+  const owner = sender(storage, server);
+  expect(owner.instance.status().waiting).toBe(1);
+  owner.instance.wake();
+  await flush();
+  expect(owner.saved).toEqual(['workout-1']);
+  expect([...server.saved.keys()]).toEqual([sessionA]);
+  expect(readFinishedWorkouts(storage)).toHaveLength(0);
+
+  // Nothing is left behind to send a second time at a later sign-in.
+  const again = sender(storage, server);
+  again.instance.wake();
+  await flush();
+  expect(server.requests).toBe(1);
+});
+
 test('a save the phone could not drop from storage is reported as sent, not waiting', async () => {
   const storage = new MemoryStorage();
   finishWorkout(storage, sessionA, startedAt);

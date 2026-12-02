@@ -16,6 +16,14 @@ import {
 export const FINISHED_WORKOUTS_KEY = 'gym-video-logger.finished-workouts.v1';
 /** Dispatched on `window` when this window changes the finished-workout queue. */
 export const FINISHED_WORKOUTS_CHANGE_EVENT = 'relay:finished-workouts-change';
+/**
+ * Finished workouts of accounts other than the one using this device now, kept until their
+ * account signs in here again. They are set apart from the queue so that nothing reading the
+ * queue can show them to, or send them as, the account signed in.
+ */
+export const HELD_FINISHED_WORKOUTS_KEY = 'gym-video-logger.finished-workouts.held.v1';
+/** The most workouts kept for other accounts; past it the oldest go, so they can't fill storage. */
+export const MAX_HELD_FINISHED_WORKOUTS = 20;
 
 export type FinishedWorkout = ActiveWorkoutDraft & { pendingSave: PendingWorkoutSave };
 
@@ -47,9 +55,9 @@ export function finishedWorkoutKey(item: Pick<FinishedWorkout, 'pendingSave'>): 
   return payload.client_session_id ?? `${workoutId}@${finishedAt}`;
 }
 
-function readStored(storage: DraftStorage): FinishedWorkout[] {
+function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): FinishedWorkout[] {
   try {
-    const parsed = JSON.parse(storage.getItem(FINISHED_WORKOUTS_KEY) ?? 'null') as StoredQueue;
+    const parsed = JSON.parse(storage.getItem(key) ?? 'null') as StoredQueue;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.items)) return [];
     // One damaged entry must not hide the others.
     return parsed.items.filter(isFinishedWorkout);
@@ -58,13 +66,18 @@ function readStored(storage: DraftStorage): FinishedWorkout[] {
   }
 }
 
-function writeStored(storage: DraftStorage, items: FinishedWorkout[], announce: boolean): boolean {
+function writeItems(storage: DraftStorage, key: string, items: FinishedWorkout[]): boolean {
   try {
-    if (items.length) storage.setItem(FINISHED_WORKOUTS_KEY, JSON.stringify({ version: 1, items }));
-    else storage.removeItem(FINISHED_WORKOUTS_KEY);
+    if (items.length) storage.setItem(key, JSON.stringify({ version: 1, items }));
+    else storage.removeItem(key);
   } catch {
     return false;
   }
+  return true;
+}
+
+function writeStored(storage: DraftStorage, items: FinishedWorkout[], announce: boolean): boolean {
+  if (!writeItems(storage, FINISHED_WORKOUTS_KEY, items)) return false;
   if (announce && typeof window !== 'undefined')
     window.dispatchEvent(new Event(FINISHED_WORKOUTS_CHANGE_EVENT));
   return true;
@@ -129,18 +142,62 @@ export function moveLegacyFinishedWorkout(storage?: DraftStorage | null): void {
   if (store.getItem(ACTIVE_WORKOUT_DRAFT_KEY) === serialized) clearActiveWorkoutDraft(storage);
 }
 
-/** Keeps only the finished workouts of the account now using this device. */
+/** One per account and workout, the later copy winning; oldest first. */
+function oneOfEach(items: FinishedWorkout[]): FinishedWorkout[] {
+  const byOwner = new Map<string, FinishedWorkout>();
+  for (const item of items)
+    byOwner.set(`${item.pendingSave.userId} ${finishedWorkoutKey(item)}`, item);
+  return [...byOwner.values()].sort(byFinish);
+}
+
+/**
+ * Leaves the queue holding only the finished workouts of the account now using this device.
+ * Another account's are set aside, never deleted, and come back when that account next signs in
+ * here; this account's own come back now. A workout with no known account can't be claimed by
+ * anyone, so it is dropped, as is one that storage has no room to set aside.
+ */
 export function keepFinishedWorkoutsFor(
   userId: string | null,
   storage?: DraftStorage | null,
 ): void {
   const store = target(storage);
   if (!store) return;
-  const items = readStored(store);
-  const kept = items.filter((item) => item.pendingSave.userId === userId);
-  if (kept.length !== items.length) writeStored(store, kept, storage === undefined);
-  const legacy = readActiveWorkoutDraft(store);
-  if (legacy?.pendingSave && legacy.pendingSave.userId !== userId) clearActiveWorkoutDraft(storage);
+  const queued = readStored(store);
+  const draft = readActiveWorkoutDraft(store);
+  // An older release left its one finished workout inside the active draft.
+  const legacy =
+    draft?.pendingSave && draft.pendingSave.userId !== userId ? (draft as FinishedWorkout) : null;
+  const mine = queued.filter((item) => item.pendingSave.userId === userId);
+  const others = queued.filter((item) => item.pendingSave.userId !== userId);
+  if (legacy) others.push(legacy);
+  const held = readStored(store, HELD_FINISHED_WORKOUTS_KEY);
+  const returning =
+    userId === null ? [] : held.filter((item) => item.pendingSave.userId === userId);
+  const staying = oneOfEach([
+    ...held.filter((item) => item.pendingSave.userId !== userId),
+    ...others.filter((item) => item.pendingSave.userId !== null),
+  ]).slice(-MAX_HELD_FINISHED_WORKOUTS);
+
+  // Set aside before leaving the queue, and returned to the queue before leaving the held ones,
+  // so a write that fails partway never loses a workout that had somewhere to go.
+  if (others.length)
+    writeItems(store, HELD_FINISHED_WORKOUTS_KEY, oneOfEach([...staying, ...returning]));
+  const keys = new Set(mine.map(finishedWorkoutKey));
+  const back = returning.filter((item) => !keys.has(finishedWorkoutKey(item)));
+  const moved =
+    queued.length === mine.length && !back.length
+      ? true
+      : writeStored(store, [...mine, ...back].sort(byFinish), storage === undefined);
+  if (legacy) clearActiveWorkoutDraft(storage);
+  if (returning.length && moved) writeItems(store, HELD_FINISHED_WORKOUTS_KEY, staying);
+}
+
+/**
+ * Sets every account's finished workouts aside, before this device's data is cleared for another
+ * account signing in: they wait for their own account's next sign-in here.
+ */
+export function holdFinishedWorkouts(storage?: DraftStorage | null): void {
+  keepFinishedWorkoutsFor(null, storage);
 }
 
 export function clearFinishedWorkouts(storage?: DraftStorage | null): void {

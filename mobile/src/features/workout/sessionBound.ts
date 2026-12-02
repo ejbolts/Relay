@@ -6,8 +6,8 @@ import { sessionEpoch } from '../../session/sessionEpoch';
  * The session the work belongs to has ended on this phone: signed out (its token is already gone
  * while the sign-out finishes), refused by the server, or replaced by another sign-in. The work
  * stays on the phone for this account's next sign-in here; it is never a refusal of the workout
- * itself. (Another account signing in on this phone first clears it: see
- * keepFinishedWorkoutsFor.)
+ * itself. (While another account is signed in on this phone, a finished workout is set aside,
+ * not sent: see keepFinishedWorkoutsFor.)
  */
 export class SessionEnded extends Error {
   constructor() {
