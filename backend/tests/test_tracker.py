@@ -1204,7 +1204,8 @@ def test_pr_types_warmups_failed_sets_and_unit_conversion(client):
     second_records = client.get(
         "/api/personal-records", params={"workout_id": second.json()["id"]}
     ).json()
-    assert {item["record_type"] for item in second_records} == {"reps_at_weight"}
+    # More reps alone are a relative strength record, which needs a bodyweight.
+    assert second_records == []
 
     payload["workout_date"] = (date.today() + timedelta(days=2)).isoformat()
     payload["movements"][0]["sets"] = [{"reps": 1, "weight_kg": 102.5, "completed": True}]
@@ -1217,7 +1218,7 @@ def test_pr_types_warmups_failed_sets_and_unit_conversion(client):
     assert weight_record["value"] == 226.0
 
 
-def test_estimated_1rm_remains_a_progress_metric_without_awarding_prs(client):
+def test_estimated_1rm_without_a_bodyweight_awards_no_prs(client):
     bench = next(
         item
         for item in client.get("/api/exercises").json()
@@ -1246,10 +1247,8 @@ def test_estimated_1rm_remains_a_progress_metric_without_awarding_prs(client):
 
     assert records_for(first) == []
     assert records_for(lower) == []
-    higher_records = records_for(higher)
-    assert {item["record_type"] for item in higher_records} == {"reps_at_weight"}
-    assert higher_records[0]["value"] == 13
-    assert higher_records[0]["normalized_weight"] == 90.0
+    # A higher estimate is relative strength, compared only once there is a bodyweight.
+    assert records_for(higher) == []
     assert records_for(tied) == []
 
     progress = client.get(f"/api/progress/{bench['id']}").json()

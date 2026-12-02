@@ -38,25 +38,27 @@ def test_relative_strength_uses_dated_bodyweight_and_survives_unit_changes(clien
     client.post("/api/body-measurements", json={"measurement_date": "2026-01-15", "weight_kg": 80})
     workout = log(client, bench["id"], [{"weight_kg": 100, "reps": 8}], "2026-01-15")
     result = records(client, workout)
+    # Estimated 1RM / bodyweight: 100 kg x 8 is 126.67 kg, over 80 kg.
     assert [(row["record_type"], row["value"], row["bodyweight_kg"]) for row in result] == [
-        ("relative_strength", 1.25, 80)
+        ("relative_strength", 1.5833, 80)
     ]
+    assert result[0]["formula"] == "estimated 1RM / bodyweight"
     # A future check-in must never change a historical ratio or bodyweight label.
     client.post("/api/body-measurements", json={"measurement_date": "2026-02-01", "weight_kg": 70})
-    assert records(client, workout)[0]["value"] == 1.25
+    assert records(client, workout)[0]["value"] == 1.5833
     assert records(client, workout)[0]["bodyweight_kg"] == 80
     baseline = client.get("/api/exercise-history-baselines", params={"before": "2026-02-01"}).json()
-    assert (
-        next(row for row in baseline if row["exercise_id"] == bench["id"])["best_relative_strength"]
-        == 1.25
-    )
+    bench_baseline = next(row for row in baseline if row["exercise_id"] == bench["id"])
+    assert bench_baseline["best_strength_for_size"] == 1.5833
+    # Older apps still compare lift / bodyweight against this one.
+    assert bench_baseline["best_relative_strength"] == 1.25
     points = client.get(f"/api/progress/{bench['id']}").json()["points"]
     assert [(point["relative_strength"], point["bodyweight_kg"]) for point in points] == [
         (1, 100),
         (1.25, 80),
     ]
     client.put("/api/training-preferences", json={"preferred_weight_unit": "lb"})
-    assert records(client, workout)[0]["value"] == 1.25
+    assert records(client, workout)[0]["value"] == 1.5833
     assert records(client, workout)[0]["unit"] == "× BW"
     assert client.delete(f"/api/workouts/{workout['id']}").status_code == 204
     assert records(client) == []
@@ -87,7 +89,7 @@ def test_relative_strength_recorded_bodyweight_ties_and_missing_baseline(client)
     )
     relative = [row for row in records(client, better) if row["record_type"] == "relative_strength"]
     assert len(relative) == 1
-    assert relative[0]["value"] == 1.2857
+    assert relative[0]["value"] == 1.6286
     assert relative[0]["bodyweight_kg"] == 70
     assert relative[0]["weight_kg"] == 90
 
@@ -100,7 +102,7 @@ def test_correcting_or_removing_historical_checkin_rebuilds_relative_prs(client)
         "/api/body-measurements", json={"measurement_date": "2026-01-15", "weight_kg": 80}
     ).json()
     workout = log(client, bench["id"], [{"weight_kg": 100, "reps": 8}], "2026-01-15")
-    assert records(client, workout)[0]["value"] == 1.25
+    assert records(client, workout)[0]["value"] == 1.5833
     client.post("/api/body-measurements", json={"measurement_date": "2026-01-15", "weight_kg": 110})
     assert records(client, workout) == []
     client.delete(f"/api/body-measurements/{weight['id']}")
@@ -111,9 +113,10 @@ def test_correcting_or_removing_historical_checkin_rebuilds_relative_prs(client)
     ("weight", "reps", "extra", "expected"),
     [
         (105, 1, {}, ["weight"]),
-        (100, 9, {}, ["reps_at_weight"]),
-        (90, 13, {}, ["reps_at_weight"]),
-        (80, 11, {}, ["reps_at_weight"]),
+        # More reps earn a relative strength record, which needs a bodyweight (see below).
+        (100, 9, {}, []),
+        (90, 13, {}, []),
+        (80, 11, {}, []),
         (100, 8, {}, []),
         (100, 7, {}, []),
         (95, 30, {}, []),  # Higher Epley estimate, first attempt at this weight.
@@ -126,13 +129,14 @@ def test_correcting_or_removing_historical_checkin_rebuilds_relative_prs(client)
         (110, 9, {"warmup": True}, []),
         (110, 9, {"failed": True}, []),
         (110, 9, {"failed": True, "target_reps": 10}, []),
-        (100, 9, {"failed": True, "target_reps": 9}, ["reps_at_weight"]),
-        (80, 11, {"set_type": "drop"}, ["reps_at_weight"]),
+        (105, 9, {"failed": True, "target_reps": 9}, ["weight"]),
+        # A drop set is never a record, however heavy.
+        (110, 5, {"set_type": "drop"}, []),
         (100.04, 9, {}, ["weight"]),
-        (100.000001, 9, {}, ["reps_at_weight"]),
+        (100.000001, 9, {}, []),
     ],
 )
-def test_weight_and_volume_pr_matrix(client, weight, reps, extra, expected):
+def test_weight_pr_matrix(client, weight, reps, extra, expected):
     bench = exercise(client)
     baseline = log(
         client,
@@ -157,7 +161,71 @@ def test_weight_and_volume_pr_matrix(client, weight, reps, extra, expected):
     assert [item["record_type"] for item in records(client, workout)] == expected
 
 
+@pytest.mark.parametrize(
+    ("weight", "reps", "extra", "expected"),
+    [
+        # Baseline best: 100 kg x 8, an estimated 126.67 kg, or 1.2667x a 100 kg bodyweight.
+        (100, 9, {}, ["relative_strength"]),
+        (90, 13, {}, ["relative_strength"]),
+        (95, 30, {}, ["relative_strength"]),
+        (80, 11, {}, []),
+        (100, 8, {}, []),
+        (105, 1, {}, ["weight"]),
+        (110, 6, {}, ["relative_strength", "weight"]),
+        # Epley stops at 30 reps; a longer set has no estimate to compare.
+        (95, 31, {}, []),
+        (100, 9, {"set_type": "drop"}, []),
+        (100, 9, {"warmup": True}, []),
+    ],
+)
+def test_relative_strength_pr_matrix(client, weight, reps, extra, expected):
+    bench = exercise(client)
+    client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 100})
+    baseline = log(
+        client,
+        bench["id"],
+        [
+            {"weight_kg": 100, "reps": 8},
+            {"weight_kg": 90, "reps": 12},
+            {"weight_kg": 80, "reps": 10},
+        ],
+    )
+    assert records(client, baseline) == []
+    workout = log(
+        client,
+        bench["id"],
+        [{"weight_kg": weight, "reps": reps, **extra}, {"weight_kg": 80, "reps": 1}],
+        "2026-01-15",
+    )
+    assert sorted(item["record_type"] for item in records(client, workout)) == expected
+
+
+def test_bodyweight_exercises_lift_the_body_and_added_weight(client):
+    pull_up = exercise(client, "Pull-up")
+    client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 80})
+    log(client, pull_up["id"], [{"weight_kg": 0, "reps": 8}])
+    # The body is the load: one more rep at the same bodyweight is stronger for its size.
+    more = log(client, pull_up["id"], [{"weight_kg": 0, "reps": 9}], "2026-01-08")
+    assert [(row["record_type"], row["value"]) for row in records(client, more)] == [
+        ("relative_strength", 1.3)
+    ]
+    # Added weight counts with the body: (80 + 10) kg x 6 is 108 kg, 1.35x bodyweight.
+    loaded = log(client, pull_up["id"], [{"weight_kg": 10, "reps": 6}], "2026-01-15")
+    assert sorted((row["record_type"], row["value"]) for row in records(client, loaded)) == [
+        ("relative_strength", 1.35),
+        ("weight", 10),
+    ]
+
+
+def test_bodyweight_exercise_reps_need_a_bodyweight(client):
+    push_up = exercise(client, "Push-up")
+    log(client, push_up["id"], [{"weight_kg": 0, "reps": 20}])
+    more = log(client, push_up["id"], [{"weight_kg": 0, "reps": 25}], "2026-01-08")
+    assert records(client, more) == []
+
+
 def test_same_workout_baseline_then_improvements_without_tied_repeats(client):
+    client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 100})
     workout = log(
         client,
         exercise(client)["id"],
@@ -170,8 +238,7 @@ def test_same_workout_baseline_then_improvements_without_tied_repeats(client):
         ],
     )
     result = records(client, workout)
-    assert {item["record_type"] for item in result} == {"weight", "reps_at_weight"}
-    assert len(result) == 2
+    assert sorted(item["record_type"] for item in result) == ["relative_strength", "weight"]
     assert {item["set_id"] for item in result} == {
         workout["movements"][0]["sets"][index]["id"] for index in [1, 3]
     }
@@ -186,6 +253,7 @@ def test_best_reps_per_weight_not_last_set_or_summed_volume(client):
 
 def test_history_rebuild_after_edit_delete_and_backdated_import(client):
     bench = exercise(client)
+    client.post("/api/body-measurements", json={"measurement_date": "2025-11-01", "weight_kg": 100})
     first = log(client, bench["id"], [{"weight_kg": 100, "reps": 8}])
     second = log(client, bench["id"], [{"weight_kg": 100, "reps": 9}], "2026-01-15")
     assert len(records(client, second)) == 1
@@ -215,10 +283,10 @@ def test_display_unit_change_does_not_change_pr_classification(client):
     bench = exercise(client)
     log(client, bench["id"], [{"weight_kg": 100.05, "reps": 8}])
     distinct = log(client, bench["id"], [{"weight_kg": 100.04, "reps": 9}], "2026-01-08")
-    volume = log(client, bench["id"], [{"weight_kg": 100.05, "reps": 9}], "2026-01-15")
+    heavier = log(client, bench["id"], [{"weight_kg": 100.06, "reps": 8}], "2026-01-15")
     assert records(client, distinct) == []
-    assert [item["record_type"] for item in records(client, volume)] == ["reps_at_weight"]
-    assert records(client, volume)[0]["weight_kg"] == 100.05
+    assert [item["record_type"] for item in records(client, heavier)] == ["weight"]
+    assert records(client, heavier)[0]["weight_kg"] == 100.06
     assert (
         client.put(
             "/api/training-preferences",
@@ -227,14 +295,10 @@ def test_display_unit_change_does_not_change_pr_classification(client):
         == 200
     )
     assert records(client, distinct) == []
-    assert [item["record_type"] for item in records(client, volume)] == ["reps_at_weight"]
+    assert [item["record_type"] for item in records(client, heavier)] == ["weight"]
 
 
-def test_bodyweight_volume_and_cardio_records(client):
-    bench = exercise(client)
-    log(client, bench["id"], [{"weight_kg": 0, "reps": 8}])
-    volume = log(client, bench["id"], [{"weight_kg": 0, "reps": 9}], "2026-01-15")
-    assert [item["record_type"] for item in records(client, volume)] == ["reps_at_weight"]
+def test_cardio_records(client):
     cardio = next(item for item in client.get("/api/exercises").json() if item["kind"] == "cardio")
     log(client, cardio["id"], [{"duration_seconds": 600, "distance_km": 1}])
     workout = log(

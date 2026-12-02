@@ -8,6 +8,7 @@ import {
   prBadgeLabel,
   prToastLines,
 } from './workoutPr';
+import { strengthForSize } from './relativeStrength';
 import { createWorkoutSet } from './workoutSets';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import type { Exercise, ExerciseHistoryBaseline, TrackedWorkout, WorkoutSetInput } from './types';
@@ -78,7 +79,8 @@ describe('relative strength PRs', () => {
           exercise_id: bench.id,
           best_weight_kg: 100,
           reps_by_weight: [{ weight_kg: 100, reps: 8 }],
-          best_relative_strength: 1.3,
+          // 100 kg x 8 at 80 kg is 1.5833x; the older best stands.
+          best_strength_for_size: 1.6,
           latest: null,
         },
       ],
@@ -272,21 +274,36 @@ const labels = (
     ?.values() ?? []),
 ];
 
-describe('exercise weight and volume PRs', () => {
+describe('exercise weight and relative strength PRs', () => {
   it.each([
     ['heavier with fewer reps', 105, 1, ['Weight PR']],
-    ['more reps at the heaviest weight', 100, 9, ['Volume PR for this weight']],
-    ['more reps at a lighter known weight', 90, 13, ['Volume PR for this weight']],
-    ['more reps at another known weight', 80, 11, ['Volume PR for this weight']],
+    ['more reps at the heaviest weight', 100, 9, []],
+    ['more reps at a lighter known weight', 90, 13, []],
     ['tied reps and weight', 100, 8, []],
-    ['fewer reps', 100, 7, []],
-    ['new lighter weight with a higher estimated 1RM', 95, 30, []],
-    ['first attempt at a lower weight', 70, 20, []],
     ['zero completed reps at a heavier weight', 110, 0, []],
     ['missing reps', 110, null, []],
     ['missing weight', null, 20, []],
-  ] as const)('%s', (_name, weight, reps, expected) => {
+  ] as const)('without a bodyweight: %s', (_name, weight, reps, expected) => {
     expect(labels([set(weight, reps)])).toEqual(expected.length ? [[...expected]] : []);
+  });
+
+  // The weighed baseline's best is 100 kg x 8: an estimated 126.67 kg, 1.2667x 100 kg.
+  const weighed = (weight: number, reps: number, extra: Partial<WorkoutSetInput> = {}) =>
+    set(weight, reps, { bodyweight_kg: 100, ...extra });
+  const weighedBaseline = history([weighed(100, 8), weighed(90, 12), weighed(80, 10)]);
+  it.each([
+    ['more reps at the heaviest weight', 100, 9, ['Relative strength PR']],
+    ['more reps at a lighter weight', 90, 13, ['Relative strength PR']],
+    ['a lighter weight for many more reps', 95, 30, ['Relative strength PR']],
+    ['more reps that still estimate lower', 80, 11, []],
+    ['tied reps and weight', 100, 8, []],
+    ['heavier and stronger', 110, 6, ['Weight PR', 'Relative strength PR']],
+    ['heavier but weaker for its reps', 105, 1, ['Weight PR']],
+    ['past the 30 reps an estimate covers', 95, 31, []],
+  ] as const)('with a bodyweight: %s', (_name, weight, reps, expected) => {
+    expect(labels([weighed(weight, reps)], [weighedBaseline])).toEqual(
+      expected.length ? [[...expected]] : [],
+    );
   });
 
   it.each([
@@ -295,30 +312,29 @@ describe('exercise weight and volume PRs', () => {
     { warmup: true },
     { failed: true },
     { failed: true, target_reps: 10 },
+    { set_type: 'drop' as const },
   ])('excludes ineligible sets: %o', (extra) => {
-    expect(labels([set(110, 9, extra)])).toEqual([]);
+    expect(labels([weighed(110, 9, extra)], [weighedBaseline])).toEqual([]);
   });
-  it('allows a failed set that met its target and drop sets', () => {
-    expect(labels([set(100, 9, { failed: true, target_reps: 9 })])).toEqual([
-      ['Volume PR for this weight'],
-    ]);
-    expect(labels([set(80, 11, { set_type: 'drop' })])).toEqual([['Volume PR for this weight']]);
+  it('allows a failed set that met its target', () => {
+    expect(labels([set(105, 9, { failed: true, target_reps: 9 })])).toEqual([['Weight PR']]);
   });
   it('establishes a first-exercise baseline without celebrating it', () => {
     expect(labels([set(100, 8)], [])).toEqual([]);
-    expect(labels([set(100, 8), set(100, 9), set(105, 1)], [])).toEqual([
-      ['Volume PR for this weight'],
+    expect(labels([weighed(100, 8), weighed(100, 9), weighed(105, 1)], [])).toEqual([
+      ['Relative strength PR'],
       ['Weight PR'],
     ]);
   });
-  it('uses the best at each weight, rather than the last or total reps', () => {
-    expect(labels([set(100, 8), set(100, 8)], [history([set(100, 10), set(100, 5)])])).toEqual([]);
+  it('uses the best set, rather than the last or total reps', () => {
+    expect(
+      labels([weighed(100, 8), weighed(100, 8)], [history([weighed(100, 10), weighed(100, 5)])]),
+    ).toEqual([]);
   });
   it('does not repeat a PR for a tied later set', () => {
-    expect(labels([set(100, 9), set(100, 9), set(100, 10)])).toEqual([
-      ['Volume PR for this weight'],
-      ['Volume PR for this weight'],
-    ]);
+    expect(labels([weighed(100, 9), weighed(100, 9), weighed(100, 10)], [weighedBaseline])).toEqual(
+      [['Relative strength PR'], ['Relative strength PR']],
+    );
   });
   it('counts completed sets only as the baseline', () => {
     const prior = history([
@@ -336,7 +352,7 @@ describe('exercise weight and volume PRs', () => {
       )?.size,
     ).toBe(0);
     const result = calculateDraftPrs(
-      [draft([set(100, 9)]), draft([set(100, 9)], bench, 'second')],
+      [draft([set(110, 9)]), draft([set(110, 9)], bench, 'second')],
       [baseline],
       null,
       '2026-01-15',
@@ -355,8 +371,8 @@ describe('exercise weight and volume PRs', () => {
     expect(result.get('movement')?.size).toBe(0);
   });
   it('excludes the edited or resumed workout itself', () => {
-    const own = history([set(100, 9)], 'own', '2026-01-15');
-    expect(labels([set(100, 9)], [baseline, own], 'own')).toEqual([['Volume PR for this weight']]);
+    const own = history([set(105, 8)], 'own', '2026-01-15');
+    expect(labels([set(105, 8)], [baseline, own], 'own')).toEqual([['Weight PR']]);
   });
   it('excludes later workouts when logging or editing an earlier date', () => {
     const future = history([set(150, 15)], 'future', '2026-02-01');
@@ -370,13 +386,25 @@ describe('exercise weight and volume PRs', () => {
     };
     expect(labels([set(105, 8)], [baseline, own, later], 'own')).toEqual([['Weight PR']]);
   });
-  it('recognizes bodyweight reps at zero added weight without awarding a zero weight PR', () => {
-    expect(labels([set(0, 8)], [])).toEqual([]);
-    expect(labels([set(0, 9)], [history([set(0, 8)])])).toEqual([['Volume PR for this weight']]);
+  it('treats a bodyweight exercise as lifting the body plus its added weight', () => {
+    const pullUp: Exercise = { ...bench, id: 'pull-up', name: 'Pull-up', equipment: 'Bodyweight' };
+    const pull = (weight: number, reps: number) => set(weight, reps, { bodyweight_kg: 80 });
+    const pullLabels = (sets: WorkoutSetInput[], prior: TrackedWorkout[]) => [
+      ...(calculateDraftPrs([draft(sets, pullUp)], prior, null, '2026-01-15')
+        .get('movement')
+        ?.values() ?? []),
+    ];
+    const eight = history([pull(0, 8)], 'prior', '2026-01-01', pullUp);
+    expect(pullLabels([pull(0, 8)], [])).toEqual([]);
+    expect(pullLabels([pull(0, 9)], [eight])).toEqual([['Relative strength PR']]);
+    // (80 + 10) kg x 6 is 108 kg, beyond 8 bodyweight reps' 101.33 kg.
+    expect(pullLabels([pull(10, 6)], [eight])).toEqual([['Weight PR', 'Relative strength PR']]);
+    // A barbell lift logged at 0 kg has no load to compare.
+    expect(labels([set(0, 9)], [history([set(0, 8)])])).toEqual([]);
   });
   it('keeps close but distinct weights separate and absorbs conversion noise', () => {
     expect(labels([set(100.04, 9)])).toEqual([['Weight PR']]);
-    expect(labels([set(100.000001, 9)])).toEqual([['Volume PR for this weight']]);
+    expect(labels([set(100.000001, 9)])).toEqual([]);
     expect(labels([set(100.04, 9)], [history([set(100.05, 10)])])).toEqual([]);
   });
 
@@ -391,23 +419,22 @@ describe('exercise weight and volume PRs', () => {
             { weight_kg: 100, reps: 10 },
             { weight_kg: 120, reps: 3 },
           ],
+          best_strength_for_size: 1.5,
           latest: null,
         },
       ],
     ]);
-    const withOlder = (sets: WorkoutSetInput[]) => [
-      ...(calculateDraftPrs([draft(sets)], [baseline], null, '2026-01-15', older)
+    const withOlder = (sets: WorkoutSetInput[], workouts = [baseline]) => [
+      ...(calculateDraftPrs([draft(sets)], workouts, null, '2026-01-15', older)
         .get('movement')
         ?.values() ?? []),
     ];
     // Loaded history alone would celebrate these; years-old bests outrank them.
     expect(withOlder([set(105, 1)])).toEqual([]);
-    expect(withOlder([set(100, 9)])).toEqual([]);
-    expect(withOlder([set(100, 11), set(125, 1), set(120, 4)])).toEqual([
-      ['Volume PR for this weight'],
-      ['Weight PR'],
-      ['Volume PR for this weight'],
-    ]);
+    expect(withOlder([weighed(100, 9)], [weighedBaseline])).toEqual([]);
+    expect(withOlder([set(125, 1)])).toEqual([['Weight PR']]);
+    // 100 kg x 20 is an estimated 166.67 kg, 1.6667x bodyweight.
+    expect(withOlder([weighed(100, 20)], [weighedBaseline])).toEqual([['Relative strength PR']]);
     // Loaded workouts still count alongside it.
     expect(withOlder([set(90, 12)])).toEqual([]);
   });
@@ -441,14 +468,20 @@ describe('training-block PR scopes', () => {
           reps_by_weight: [{ weight_kg: 120, reps: 8 }],
           latest: null,
           block_bests: [
-            { block_id: 'block', best_weight_kg: 80, reps_by_weight: [{ weight_kg: 80, reps: 8 }] },
+            {
+              block_id: 'block',
+              best_weight_kg: 80,
+              reps_by_weight: [{ weight_kg: 80, reps: 8 }],
+              best_strength_for_size: 1.2,
+            },
           ],
         },
       ],
     ]);
     expect(scoped([set(85, 8)], [], '2026-01-15', older)).toEqual([['Block weight PR']]);
-    expect(scoped([set(80, 9)], [], '2026-01-15', older)).toEqual([
-      ['Block volume PR for this weight'],
+    // 80 kg x 9 is an estimated 104 kg, 1.3x an 80 kg bodyweight.
+    expect(scoped([set(80, 9, { bodyweight_kg: 80 })], [], '2026-01-15', older)).toEqual([
+      ['Block relative strength PR'],
     ]);
   });
   it('uses the workout date rather than the viewed/current block', () => {
@@ -566,23 +599,35 @@ describe('personal record toast lines', () => {
   it('names the records beaten, then the exercise and set', () => {
     expect(
       prToastLines(
-        [{ exercise: 'Bench Press', labels: ['Weight PR', 'Volume PR'], reps: 9, weightKg: 100 }],
+        [
+          {
+            exercise: 'Bench Press',
+            labels: ['Weight PR', 'Relative strength PR'],
+            reps: 9,
+            weightKg: 100,
+          },
+        ],
         'kg',
       ),
-    ).toEqual([{ title: 'Weight PR + Volume PR', detail: 'Bench Press · 9 reps at 100 kg' }]);
+    ).toEqual([
+      { title: 'Weight PR + Relative strength PR', detail: 'Bench Press · 9 reps at 100 kg' },
+    ]);
   });
 
-  it('adds the bodyweight context of a relative record, in the preferred unit', () => {
+  it('says the estimated 1RM ratio a relative record set, in the preferred unit', () => {
     const entry = {
       exercise: 'Bench Press',
-      labels: ['Relative strength PR'],
+      labels: ['Block relative strength PR'],
       reps: 8,
       weightKg: 100,
       bodyweightKg: 80,
+      strengthForSize: 1.5833,
     };
     const [kg] = prToastLines([entry], 'kg');
-    expect(kg.detail).toContain('1.25× BW');
-    expect(kg.detail).toContain('at 80 kg BW');
+    expect(kg.detail).toBe('Bench Press · 8 reps at 100 kg · Est. 1RM 1.58× BW · at 80 kg BW');
+    // A weight record keeps the lift / bodyweight it is logged with.
+    const [weight] = prToastLines([{ ...entry, labels: ['Weight PR'] }], 'kg');
+    expect(weight.detail).toContain('· 1.25× BW · at 80 kg BW');
     const [lb] = prToastLines([entry], 'lb');
     expect(lb.detail).toContain('8 reps at 220.5 lb');
     expect(lb.detail).not.toContain(' kg');
@@ -598,7 +643,7 @@ describe('celebrating live records', () => {
     const start = initialPrCelebrations([opened], badges(opened));
     expect(newPrCelebrations([opened], badges(opened), start, () => null).entries).toEqual([]);
 
-    const live = draft([set(105, 1), set(100, 9, { completed: false })]);
+    const live = draft([set(105, 1), set(110, 3, { completed: false })]);
     const before = initialPrCelebrations([live], badges(live));
     const ticked = {
       ...live,
@@ -608,10 +653,11 @@ describe('celebrating live records', () => {
     expect(first.entries).toEqual([
       {
         exercise: 'Barbell Bench Press',
-        labels: ['Volume PR for this weight'],
-        reps: 9,
-        weightKg: 100,
+        labels: ['Weight PR'],
+        reps: 3,
+        weightKg: 110,
         bodyweightKg: 80,
+        strengthForSize: strengthForSize(110, 3, 80),
       },
     ]);
     const unticked = { ...ticked, sets: [ticked.sets[0], { ...ticked.sets[1], completed: false }] };
@@ -619,15 +665,25 @@ describe('celebrating live records', () => {
     expect(newPrCelebrations([ticked], badges(ticked), second.next, () => 80).entries).toEqual([]);
   });
 
-  it('names a badge by its broadest scope and identifies all-time records', () => {
-    expect(prBadgeLabel(['Block weight PR', 'All-time volume PR for this weight'])).toBe(
-      'All-time PR',
+  it('names a badge by its broadest scope and what it beat there', () => {
+    expect(prBadgeLabel(['Block weight PR', 'All-time relative strength PR'])).toBe(
+      'All-time strength PR',
     );
-    expect(prBadgeLabel(['Block weight PR', 'Fresh start weight PR'])).toBe('Fresh start PR');
-    expect(prBadgeLabel(['Block weight PR'])).toBe('Block PR');
-    expect(prBadgeLabel(['Weight PR'])).toBe('PR');
+    expect(prBadgeLabel(['Block weight PR', 'Fresh start weight PR'])).toBe(
+      'Fresh start weight PR',
+    );
+    expect(prBadgeLabel(['Block weight PR'])).toBe('Block weight PR');
+    expect(prBadgeLabel(['Block relative strength PR'])).toBe('Block strength PR');
+    // A heavier set usually beats both; weight names it.
+    expect(prBadgeLabel(['All-time weight PR', 'All-time relative strength PR'])).toBe(
+      'All-time weight PR',
+    );
+    expect(prBadgeLabel(['Weight PR'])).toBe('Weight PR');
+    expect(prBadgeLabel(['Relative strength PR'])).toBe('Strength PR');
+    expect(prBadgeLabel(['Fresh start fastest 1 km'])).toBe('Fresh start PR');
+    expect(prBadgeLabel(['Fastest 1 km'])).toBe('PR');
 
-    expect(isAllTimePr(['Block weight PR', 'All-time volume PR for this weight'])).toBe(true);
+    expect(isAllTimePr(['Block weight PR', 'All-time relative strength PR'])).toBe(true);
     expect(isAllTimePr(['Weight PR'])).toBe(true);
     expect(isAllTimePr(['Block weight PR', 'Fresh start weight PR'])).toBe(false);
     expect(isAllTimePr(['Block weight PR'])).toBe(false);

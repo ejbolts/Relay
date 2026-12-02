@@ -34,6 +34,27 @@ export function relativeStrength(
   return Math.round((weight / bodyweight) * 10_000) / 10_000;
 }
 
+/** Whether an exercise lifts the body itself (pull-ups, dips), so its sets log added weight. */
+export function carriesBodyweight(equipment: string | null | undefined): boolean {
+  return (equipment ?? '').replace(/\s/g, '').toLowerCase() === 'bodyweight';
+}
+
+/**
+ * Estimated 1RM / bodyweight: what relative strength records compare, as the server works it out.
+ * Epley for 1-30 reps; other sets have none. A bodyweight exercise lifts the body plus its logged
+ * (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
+ */
+export function strengthForSize(
+  weight: number | null | undefined,
+  reps: number | null | undefined,
+  bodyweight: number | null | undefined,
+  bodyweightExercise = false,
+): number | null {
+  if (weight == null || reps == null || reps < 1 || reps > 30) return null;
+  const load = bodyweightExercise && bodyweight != null ? weight + bodyweight : weight;
+  return relativeStrength(load * (1 + reps / 30), bodyweight);
+}
+
 export function bodyweightContext(
   weight: number | null | undefined,
   bodyweight: number | null | undefined,

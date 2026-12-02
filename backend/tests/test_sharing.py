@@ -44,7 +44,7 @@ def test_relative_records_cannot_reveal_unshared_bodyweight(client, other_client
     relative = next(
         row for row in page["personal_records"] if row["record_type"] == "relative_strength"
     )
-    assert relative["value"] == 1.3125
+    assert relative["value"] == 1.6625
     assert relative["bodyweight_kg"] == 80
 
 
@@ -274,9 +274,9 @@ def detailed_workout(exercise_id: str, photo_id: str, name: str = "Push day") ->
                         "completed": True,
                     },
                     {
-                        # A first set establishes the baseline; improving it earns a Volume PR.
+                        # A first set establishes the baseline; a heavier one earns a Weight PR.
                         "reps": 6,
-                        "weight_kg": 100,
+                        "weight_kg": 105,
                         "bodyweight_kg": 82.5,
                         "completed": True,
                     },
@@ -561,7 +561,7 @@ def test_shared_profile_includes_only_the_chosen_parts(client, other_client):
             select(PersonalRecord).where(
                 PersonalRecord.user_id == owner_id,
                 PersonalRecord.value > 0,
-                PersonalRecord.record_type.in_(["weight", "reps_at_weight"]),
+                PersonalRecord.record_type == "weight",
             )
         ).all()
     assert view["record_count"] == len(records) > 0
@@ -593,9 +593,10 @@ def test_shared_profile_includes_only_the_chosen_parts(client, other_client):
     assert movement["sets"][0]["bodyweight_kg"] is None
     assert movement["sets"][0]["weight_kg"] == 100
     assert {record["workout_id"] for record in page["personal_records"]} == {shared["id"]}
+    # The set's relative strength record stays hidden, with the bodyweight it would reveal.
     [record] = page["personal_records"]
-    assert record["record_type"] == "reps_at_weight"
-    assert record["value"] == 6 and record["weight_kg"] == 100
+    assert record["record_type"] == "weight"
+    assert record["value"] == 105 and record["weight_kg"] == 105
 
     share(client, "public", **EVERYTHING)
     view = profile(other_client, client).json()

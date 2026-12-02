@@ -29,6 +29,29 @@ class BodyweightHistory:
         return self.weights[index - 1] if index else None
 
 
+def carries_bodyweight(equipment: str | None) -> bool:
+    """Whether an exercise lifts the body itself (pull-ups, dips), so its sets log added weight."""
+    return (equipment or "").replace(" ", "").lower() == "bodyweight"
+
+
+def strength_for_size(
+    weight: float | None,
+    reps: int | None,
+    bodyweight: float | None,
+    *,
+    bodyweight_exercise: bool = False,
+) -> float | None:
+    """Estimated 1RM / bodyweight: what relative strength records compare.
+
+    Epley, as everywhere else, for 1-30 reps; other sets have no ratio. A bodyweight exercise
+    lifts the body plus its logged (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
+    """
+    if weight is None or reps is None or reps < 1 or reps > 30:
+        return None
+    load = weight + bodyweight if bodyweight_exercise and bodyweight is not None else weight
+    return relative_strength(load * (1 + reps / 30), bodyweight)
+
+
 def relative_strength(weight: float | None, bodyweight: float | None) -> float | None:
     if weight is None or bodyweight is None or weight <= 0 or bodyweight <= 0:
         return None

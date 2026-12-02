@@ -518,7 +518,10 @@ class CardioBestsRead(BaseModel):
 
 
 class HistoryBestRead(CardioBestsRead):
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # Estimated 1RM / bodyweight, what relative strength records compare.
+    best_strength_for_size: float | None = None
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
 
@@ -537,7 +540,10 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     block_bests: list[BlockHistoryBaselineRead] = Field(default_factory=list)
     # Bests within each fresh start this history reaches, until the next fresh start.
     fresh_start_bests: list[FreshStartBaselineRead] = Field(default_factory=list)
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # Estimated 1RM / bodyweight, what relative strength records compare.
+    best_strength_for_size: float | None = None
     exercise_id: str
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]

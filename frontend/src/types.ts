@@ -622,12 +622,16 @@ export interface CardioBests {
 
 export interface HistoryBest extends CardioBests {
   best_relative_strength?: number | null;
+  /** Estimated 1RM / bodyweight, what relative strength records compare. */
+  best_strength_for_size?: number | null;
   best_weight_kg: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
 }
 
 export interface ExerciseHistoryBaseline extends CardioBests {
   best_relative_strength?: number | null;
+  /** Estimated 1RM / bodyweight, what relative strength records compare. */
+  best_strength_for_size?: number | null;
   block_bests?: Array<HistoryBest & { block_id: string }>;
   /** Bests within each fresh start, until the next one. */
   fresh_start_bests?: Array<HistoryBest & { start_date: string }>;

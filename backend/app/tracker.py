@@ -95,7 +95,12 @@ from .photo_storage import (
 )
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
-from .relative_strength import BodyweightHistory, relative_strength
+from .relative_strength import (
+    BodyweightHistory,
+    carries_bodyweight,
+    relative_strength,
+    strength_for_size,
+)
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -2677,6 +2682,7 @@ def exercise_history_baselines(
             TrainingWorkout.name.label("workout_name"),
             Exercise.kind,
             Exercise.name.label("exercise_name"),
+            Exercise.equipment,
             WorkoutSet.weight_kg,
             WorkoutSet.bodyweight_kg,
             WorkoutSet.reps,
@@ -2704,6 +2710,9 @@ def exercise_history_baselines(
     bodyweights = BodyweightHistory(db, user.id)
     relative_bests = {}
     block_relative_bests = defaultdict(dict)
+    strength_bests: dict[str, float] = {}
+    block_strength_bests: dict[str, dict[str, float]] = defaultdict(dict)
+    fresh_strength_bests: dict[str, dict[date, float]] = defaultdict(dict)
     fresh_weights: dict[str, dict[date, dict[float, int]]] = defaultdict(lambda: defaultdict(dict))
     fresh_relative_bests: dict[str, dict[date, float]] = defaultdict(dict)
     reps_by_weight: dict[str, dict[float, int]] = {}
@@ -2749,11 +2758,18 @@ def exercise_history_baselines(
         # Four decimals absorb unit-conversion noise, as in the client's comparison.
         weight = round(row.weight_kg, 4)
         weights[weight] = max(weights.get(weight, 0), row.reps)
-        ratio = relative_strength(
-            row.weight_kg, bodyweights.on(row.workout_date, row.bodyweight_kg)
+        bodyweight = bodyweights.on(row.workout_date, row.bodyweight_kg)
+        ratio = relative_strength(row.weight_kg, bodyweight)
+        strength = strength_for_size(
+            row.weight_kg,
+            row.reps,
+            bodyweight,
+            bodyweight_exercise=carries_bodyweight(row.equipment),
         )
         if ratio is not None:
             relative_bests[row.exercise_id] = max(relative_bests.get(row.exercise_id, 0), ratio)
+        if strength is not None:
+            strength_bests[row.exercise_id] = max(strength_bests.get(row.exercise_id, 0), strength)
         fresh_start = fresh_start_on(config, row.workout_date)
         if fresh_start:
             fresh = fresh_weights[row.exercise_id][fresh_start]
@@ -2761,11 +2777,17 @@ def exercise_history_baselines(
             if ratio is not None:
                 scoped_relative = fresh_relative_bests[row.exercise_id]
                 scoped_relative[fresh_start] = max(scoped_relative.get(fresh_start, 0), ratio)
+            if strength is not None:
+                scoped_strength = fresh_strength_bests[row.exercise_id]
+                scoped_strength[fresh_start] = max(scoped_strength.get(fresh_start, 0), strength)
         block = block_on(config, row.workout_date)
         if block:
             if ratio is not None:
                 scoped_relative = block_relative_bests[row.exercise_id]
                 scoped_relative[block.id] = max(scoped_relative.get(block.id, 0), ratio)
+            if strength is not None:
+                scoped_strength = block_strength_bests[row.exercise_id]
+                scoped_strength[block.id] = max(scoped_strength.get(block.id, 0), strength)
             scoped = block_weights[row.exercise_id][block.id]
             scoped[weight] = max(scoped.get(weight, 0), row.reps)
 
@@ -2799,6 +2821,7 @@ def exercise_history_baselines(
             **cardio_fields(cardio_bests.get(exercise_id)),
             exercise_id=exercise_id,
             best_relative_strength=relative_bests.get(exercise_id),
+            best_strength_for_size=strength_bests.get(exercise_id),
             best_weight_kg=max(weights) if weights else None,
             reps_by_weight=[
                 WeightRepsRead(weight_kg=weight, reps=reps)
@@ -2810,6 +2833,7 @@ def exercise_history_baselines(
                     **cardio_fields(block_cardio[exercise_id].get(block_id)),
                     block_id=block_id,
                     best_relative_strength=block_relative_bests[exercise_id].get(block_id),
+                    best_strength_for_size=block_strength_bests[exercise_id].get(block_id),
                     best_weight_kg=max(values) if values else None,
                     reps_by_weight=[
                         WeightRepsRead(weight_kg=weight, reps=reps)
@@ -2824,6 +2848,7 @@ def exercise_history_baselines(
                     **cardio_fields(fresh_cardio[exercise_id].get(start)),
                     start_date=start,
                     best_relative_strength=fresh_relative_bests[exercise_id].get(start),
+                    best_strength_for_size=fresh_strength_bests[exercise_id].get(start),
                     best_weight_kg=max(values) if values else None,
                     reps_by_weight=[
                         WeightRepsRead(weight_kg=weight, reps=reps)

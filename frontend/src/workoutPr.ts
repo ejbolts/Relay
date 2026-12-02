@@ -17,7 +17,12 @@ import {
   paceDistances,
   type CardioBestsState,
 } from './cardioRecords';
-import { bodyweightContext, bodyweightOn, relativeStrength } from './relativeStrength';
+import {
+  bodyweightContext,
+  bodyweightOn,
+  carriesBodyweight,
+  strengthForSize,
+} from './relativeStrength';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
 // Compare canonical kilograms, independently of the preferred display unit.
@@ -28,6 +33,8 @@ export function isStrengthPrEligible(item: WorkoutSetInput): boolean {
   return (
     item.completed &&
     item.set_type !== 'warmup' &&
+    // A drop set follows a heavier set to fatigue: lighter by design, never a record.
+    item.set_type !== 'drop' &&
     !item.warmup &&
     item.weight_kg !== null &&
     Number.isFinite(item.weight_kg) &&
@@ -50,13 +57,12 @@ export function calculateDraftPrs(
 ): Map<string, Map<string, string[]>> {
   type State = {
     weight: number;
-    reps: Map<number, number>;
+    /** Best estimated 1RM / bodyweight. */
     relative: number;
     cardio: CardioBestsState;
   };
   const emptyState = (): State => ({
     weight: -1,
-    reps: new Map(),
     relative: -1,
     cardio: cardioBestsFrom(null),
   });
@@ -64,8 +70,7 @@ export function calculateDraftPrs(
   for (const [exerciseId, baseline] of olderHistory ?? []) {
     states.set(exerciseId, {
       weight: baseline.best_weight_kg === null ? -1 : prWeight(baseline.best_weight_kg),
-      relative: baseline.best_relative_strength ?? -1,
-      reps: new Map(baseline.reps_by_weight.map((item) => [prWeight(item.weight_kg), item.reps])),
+      relative: baseline.best_strength_for_size ?? -1,
       cardio: cardioBestsFrom(baseline),
     });
   }
@@ -93,14 +98,15 @@ export function calculateDraftPrs(
       }
       if (movement.exercise.kind !== 'strength') continue;
       const state = states.get(movement.exercise.id) ?? emptyState();
+      const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
       for (const item of movement.sets) {
         if (!isStrengthPrEligible(item)) continue;
-        const weight = prWeight(item.weight_kg!);
-        state.weight = Math.max(state.weight, weight);
-        state.reps.set(weight, Math.max(state.reps.get(weight) ?? 0, item.reps!));
-        const ratio = relativeStrength(
+        state.weight = Math.max(state.weight, prWeight(item.weight_kg!));
+        const ratio = strengthForSize(
           item.weight_kg,
+          item.reps,
           bodyweightOn(measurements, workout.workout_date, item.bodyweight_kg),
+          bodyweightExercise,
         );
         if (ratio !== null) state.relative = Math.max(state.relative, ratio);
       }
@@ -123,24 +129,23 @@ export function calculateDraftPrs(
       result.set(movement.key, badges);
       continue;
     }
+    const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
     for (const item of movement.sets) {
       if (movement.exercise.kind !== 'strength' || !isStrengthPrEligible(item)) continue;
       const weight = prWeight(item.weight_kg!);
       const labels: string[] = [];
       if (state.weight >= 0 && weight > state.weight) labels.push('Weight PR');
-      const previousReps = state.reps.get(weight);
-      if (previousReps !== undefined && item.reps! > previousReps)
-        labels.push('Volume PR for this weight');
-      const ratio = relativeStrength(
+      const ratio = strengthForSize(
         item.weight_kg,
+        item.reps,
         bodyweightOn(measurements, workoutDate, item.bodyweight_kg),
+        bodyweightExercise,
       );
       if (ratio !== null) {
         if (state.relative >= 0 && ratio > state.relative) labels.push('Relative strength PR');
         state.relative = Math.max(state.relative, ratio);
       }
       state.weight = Math.max(state.weight, weight);
-      state.reps.set(weight, Math.max(previousReps ?? 0, item.reps!));
       if (labels.length) badges.set(item.key, labels);
     }
     states.set(movement.exercise.id, state);
@@ -230,7 +235,13 @@ export function calculateScopedDraftPrs(
 
 /** A record set just logged in the live workout, for its celebrate toast. */
 export type PrToastEntry = { exercise: string; labels: string[] } & (
-  | { reps: number; weightKg: number; bodyweightKg?: number | null }
+  | {
+      reps: number;
+      weightKg: number;
+      bodyweightKg?: number | null;
+      /** The set's estimated 1RM / bodyweight, said when it is a relative strength record. */
+      strengthForSize?: number | null;
+    }
   /** A cardio set, described by what it covered, such as “7.2 km in 36:00”. */
   | { summary: string }
 );
@@ -243,10 +254,19 @@ export function prToastLines(entries: PrToastEntry[], weightUnit: WeightUnit) {
       'summary' in entry
         ? [entry.exercise, entry.summary].filter(Boolean).join(' · ')
         : `${entry.exercise} · ${entry.reps} reps at ${formatWeight(entry.weightKg, weightUnit)}` +
-          (entry.bodyweightKg != null
-            ? ` · ${bodyweightContext(entry.weightKg, entry.bodyweightKg, weightUnit)}`
-            : ''),
+          (entry.bodyweightKg == null
+            ? ''
+            : entry.strengthForSize != null && entry.labels.some(isRelativeStrengthLabel)
+              ? ` · ${strengthForSizeContext(entry.strengthForSize, entry.bodyweightKg, weightUnit)}`
+              : ` · ${bodyweightContext(entry.weightKg, entry.bodyweightKg, weightUnit)}`),
   }));
+}
+
+const isRelativeStrengthLabel = (label: string) => /relative strength pr$/i.test(label);
+
+/** What a relative strength record compares: "Est. 1RM 1.80× BW · at 84.6 kg BW". */
+export function strengthForSizeContext(ratio: number, bodyweight: number, unit: WeightUnit) {
+  return `Est. 1RM ${ratio.toFixed(2)}× BW · at ${formatWeight(bodyweight, unit)} BW`;
 }
 
 /** A live workout's record badges: labels by set key, by movement key. */
@@ -325,6 +345,12 @@ export function newPrCelebrations(
               reps: item.reps!,
               weightKg: item.weight_kg!,
               bodyweightKg: bodyweightFor(item.bodyweight_kg),
+              strengthForSize: strengthForSize(
+                item.weight_kg,
+                item.reps,
+                bodyweightFor(item.bodyweight_kg),
+                carriesBodyweight(movement.exercise.equipment),
+              ),
             },
       );
     }
@@ -332,12 +358,23 @@ export function newPrCelebrations(
   return { entries, next: { completedSetKeys, celebrated } };
 }
 
-/** The short badge a record set shows: its broadest scope. */
+/**
+ * The short badge a record set shows: its broadest scope and what it beat there, such as
+ * "Block weight PR" or "All-time strength PR" (relative strength). A heavier set usually beats
+ * both, so weight names it.
+ */
 export function prBadgeLabel(labels: string[]): string {
-  if (labels.some((label) => label.startsWith('All-time'))) return 'All-time PR';
-  if (labels.some((label) => label.startsWith('Fresh start'))) return 'Fresh start PR';
-  if (labels.some((label) => label.startsWith('Block'))) return 'Block PR';
-  return 'PR';
+  const scope = ['All-time', 'Fresh start', 'Block'].find((name) =>
+    labels.some((label) => label.startsWith(name)),
+  );
+  const inScope = scope ? labels.filter((label) => label.startsWith(scope)) : labels;
+  const kind = inScope.some((label) => /weight pr$/i.test(label))
+    ? 'weight'
+    : inScope.some(isRelativeStrengthLabel)
+      ? 'strength'
+      : null;
+  const name = kind ? `${kind} PR` : 'PR';
+  return scope ? `${scope} ${name}` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
 }
 
 /** Whether a live set's records include an all-time PR rather than only a block or fresh-start PR. */
