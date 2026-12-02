@@ -30,7 +30,7 @@ import { WorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
 import { WorkoutComments } from './WorkoutComments';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { WorkoutReactionPeople } from './WorkoutReactionPeople';
-import { TrainedWithPill } from './TrainedWithPill';
+import { TrainedWithFaces } from './TrainedWithPill';
 import { clearWorkoutFocus, useWorkoutFocus, type WorkoutFocus } from './workoutFocus';
 import { FOCUS_HIGHLIGHT_MS, workoutFocusStep } from './workoutFocusRequest';
 import './socialFeed.css';
@@ -175,8 +175,7 @@ function FeedCard({
             </button>
           </div>
         </header>
-        <TrainedWithPill
-          className="is-feed"
+        <TrainedWithFaces
           trainedWith={workout.trained_with}
           trainedWithCount={workout.trained_with_count}
           viewerId={viewerId}

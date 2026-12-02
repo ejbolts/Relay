@@ -726,6 +726,24 @@ export function trainedWithLabel(
 }
 
 /**
+ * The faces on a Social feed card trained together: up to three people the viewer may see, a
+ * count of the rest for a "+2" face, and the name that says it ("Trained with Sam & Priya").
+ * Null for a workout trained alone.
+ */
+export function trainedWithFaces(
+  trainedWith: TrainedWith[] | null | undefined,
+  trainedWithCount: number | null | undefined,
+  viewerId: string | null | undefined,
+): { people: TrainedWith[]; more: number; label: string } | null {
+  const label = trainedWithLabel(trainedWith, trainedWithCount, viewerId);
+  if (!label) return null;
+  const all = trainedWith ?? [];
+  const people = all.slice(0, 3);
+  const more = Math.max(trainedWithCount ?? 0, all.length) - people.length;
+  return { people, more, label: `Trained ${label}` };
+}
+
+/**
  * The one-line notice for what changed between two reads of GET /api/train-together, or null.
  * `previous` is null before the first read, which announces nothing, so reopening the app does
  * not repeat a notice. Each change is reported once, by the read that first shows it.
