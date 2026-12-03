@@ -367,7 +367,7 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-/* A best's set and day, under its score. */
+/* A best's set, then its day, under its score. */
 .pr-detail-dialog .pr-detail-rows dd small {
   display: block;
   margin-top: 0.15rem;

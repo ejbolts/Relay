@@ -204,7 +204,8 @@ test('a set that beats a record shows its badge and is celebrated once', async (
   expect(screen.getByText('107.7 kg')).toBeVisible();
   expect(screen.getByText('Previous best')).toBeVisible();
   expect(screen.getByText('101.3 kg')).toBeVisible();
-  expect(screen.getByText(/^80 kg × 8 · /)).toBeVisible();
+  expect(screen.getByText('80 kg × 8')).toBeVisible();
+  expect(screen.getByText(/ · (\d+ days ago|yesterday)$/)).toBeVisible();
 
   // Unticking and ticking the same set again is not a new record.
   await fireEvent.press(screen.getByRole('button', { name: 'Mark set 1 incomplete' }));

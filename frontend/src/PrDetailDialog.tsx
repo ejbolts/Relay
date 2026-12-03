@@ -14,6 +14,7 @@ export function PrDetailDialog({ detail, onClose }: { detail: PrDetail; onClose:
               <dd>
                 {row.value}
                 {row.detail && <small>{row.detail}</small>}
+                {row.when && <small>{row.when}</small>}
               </dd>
             )}
           </div>

@@ -37,22 +37,27 @@ export function PrDetailSheet({
                       style={[
                         type.body,
                         type.number,
-                        { color: colors.text, fontWeight: '600', textAlign: 'right' },
+                        {
+                          color: colors.text,
+                          fontWeight: '600',
+                          textAlign: 'right',
+                        },
                       ]}
                     >
                       {row.value}
                     </Text>
-                    {!!row.detail && (
+                    {[row.detail, row.when].filter(Boolean).map((line) => (
                       <Text
+                        key={line}
                         style={[
                           type.footnote,
                           type.number,
                           { color: colors.secondary, textAlign: 'right' },
                         ]}
                       >
-                        {row.detail}
+                        {line}
                       </Text>
-                    )}
+                    ))}
                   </View>
                 )}
               </View>

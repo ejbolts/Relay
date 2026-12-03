@@ -568,8 +568,18 @@ describe('PR details', () => {
         { label: 'Estimated 1RM', value: '126.7 kg' },
         { label: 'Bodyweight', value: '80 kg' },
         { label: 'Strength for size', value: '1.58× BW' },
-        { label: 'Rebuild best', value: '1.27× BW', detail: '100 kg × 8 · Sat 10 Jan' },
-        { label: 'All time best', value: '1.81× BW', detail: '100 kg × 8 · Thu 1 Jan' },
+        {
+          label: 'Rebuild best',
+          value: '1.27× BW',
+          detail: '100 kg × 8',
+          when: 'Sat 10 Jan · 5 days ago',
+        },
+        {
+          label: 'All time best',
+          value: '1.81× BW',
+          detail: '100 kg × 8',
+          when: 'Thu 1 Jan · 14 days ago',
+        },
       ],
     });
   });
@@ -581,7 +591,12 @@ describe('PR details', () => {
       rows: [
         { label: 'Estimated 1RM', value: '130 kg' },
         { label: 'Bodyweight', value: 'Not logged' },
-        { label: 'Previous best', value: '126.7 kg', detail: '100 kg × 8 · Thu 1 Jan' },
+        {
+          label: 'Previous best',
+          value: '126.7 kg',
+          detail: '100 kg × 8',
+          when: 'Thu 1 Jan · 14 days ago',
+        },
       ],
     });
   });
@@ -600,7 +615,18 @@ describe('PR details', () => {
     expect(shown?.rows).toContainEqual({
       label: 'Previous best',
       value: '1.27× BW',
-      detail: '0 kg × 8 · today',
+      detail: '0 kg × 8',
+      when: 'Today',
+    });
+  });
+
+  it('says yesterday for a best from the day before', () => {
+    const shown = detail([set(100, 9)], [history([set(100, 8)], 'recent', '2026-01-14')]);
+    expect(shown?.rows).toContainEqual({
+      label: 'Previous best',
+      value: '126.7 kg',
+      detail: '100 kg × 8',
+      when: 'Wed 14 Jan · yesterday',
     });
   });
 

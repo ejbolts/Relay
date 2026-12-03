@@ -25,7 +25,7 @@ import {
   estimatedMax,
   strengthForSize,
 } from './relativeStrength';
-import { shortDate } from './trainingSummary';
+import { daysBetween, shortDate } from './trainingSummary';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
 // Strength records, as the server keeps them (training_metrics.personal_record_events): a set
@@ -415,8 +415,11 @@ export interface PrDetail {
   title: string;
   /** The exercise and set, such as "Leg Extension · 117 kg × 13". */
   subtitle: string;
-  /** Each row's value, with the set and day behind it for a best, such as "90 kg × 10 · Sat 28 Nov". */
-  rows: Array<{ label: string; value: string; detail?: string }>;
+  /**
+   * Each row's value. A best also has the set behind it ("90 kg × 10") and when it was done
+   * ("Sat 28 Nov · 5 days ago").
+   */
+  rows: Array<{ label: string; value: string; detail?: string; when?: string }>;
 }
 
 /**
@@ -480,10 +483,15 @@ export function draftPrDetail(
   const estimate = (kg: number) => formatWeight(kg, unit, 1);
   const score = (best: PrSet) =>
     measure === 'relative' ? `${best.value.toFixed(2)}× BW` : estimate(best.value);
-  const when = (date: string) => (date === workoutDate ? 'today' : shortDate(date));
+  const when = (date: string) => {
+    const days = daysBetween(date, workoutDate);
+    if (days <= 0) return 'Today';
+    return `${shortDate(date)} · ${days === 1 ? 'yesterday' : `${days} days ago`}`;
+  };
   const describe = (best: PrSet) => ({
     value: score(best),
-    detail: `${weight(best.weightKg)} × ${best.reps} · ${when(best.date)}`,
+    detail: `${weight(best.weightKg)} × ${best.reps}`,
+    when: when(best.date),
   });
   const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
   const rows: PrDetail['rows'] = [];

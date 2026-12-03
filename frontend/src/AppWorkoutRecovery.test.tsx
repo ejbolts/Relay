@@ -880,7 +880,7 @@ describe('live PR badges', () => {
       row.querySelector('dd')?.textContent,
     ]);
     expect(rows).toContainEqual(['Estimated 1RM', '106.7 kg']);
-    expect(rows).toContainEqual(['Previous best', '101.3 kg80 kg × 8 · today']);
+    expect(rows).toContainEqual(['Previous best', '101.3 kg80 kg × 8Today']);
     // The badge opens the details only: the set stays folded.
     expect(container.querySelector('[aria-label="Done editing set 2"]')).toBeNull();
 
