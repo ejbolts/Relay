@@ -6,10 +6,11 @@ Rules:
 * A failed set counts toward muscle volume when at least one rep was completed,
   but is PR eligible only when its configured target reps were completed.
 * Primary and secondary muscle contributions default to 1.0 and 0.5.
-* Weight PRs beat the exercise's heaviest completed working set. Relative strength PRs
-  beat its best estimated 1RM / bodyweight ratio, using the set's recorded bodyweight or the
-  latest dated check-in, so extra reps count as well as extra weight. First attempts
-  establish a baseline. Stored reps-at-weight records are no longer created.
+* Strength PRs are relative strength PRs: a better estimated 1RM / bodyweight ratio, using the
+  set's recorded bodyweight or the latest dated check-in, so extra reps count as well as extra
+  weight. A set with no known bodyweight is compared on its estimated 1RM alone and earns an
+  estimated 1RM record. First attempts establish a baseline. Weight and reps-at-weight records
+  are no longer created.
 * PRs compare canonical kilograms rounded to four decimals, independently of
   display units.
 * Cardio exercises earn distance, time and pace records instead; see cardio_records.
@@ -20,7 +21,6 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterator
 from datetime import date, timedelta
-from math import floor
 from typing import NamedTuple
 from uuid import uuid4
 
@@ -48,7 +48,12 @@ from .models import (
     WorkoutMovement,
     WorkoutSet,
 )
-from .relative_strength import BodyweightHistory, carries_bodyweight, strength_for_size
+from .relative_strength import (
+    BodyweightHistory,
+    carries_bodyweight,
+    estimated_max,
+    strength_for_size,
+)
 from .weight_factors import normalising_factors
 
 KG_TO_LB = 2.2046226218
@@ -527,6 +532,9 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
             bodyweight_exercise=carries_bodyweight(event.movement.exercise.equipment),
         )
         return RecordReading(ratio or 0, "× BW", weight, "estimated 1RM / bodyweight")
+    if event.record_type == PersonalRecordType.ESTIMATED_1RM:
+        estimate = estimated_max(item.weight_kg, item.reps) or 0
+        return RecordReading(normalized_weight(estimate, unit), unit, weight, "estimated 1RM")
     if event.record_type == PersonalRecordType.WEIGHT:
         return RecordReading(weight, unit, weight)
     return RecordReading(float(item.reps or 0), "reps", weight)
@@ -553,7 +561,9 @@ def personal_record_events(
     weights are compared in the reference machine's weights, as the progress chart shows them,
     so a heavier-feeling machine does not set or block a record.
     """
-    state: dict[str, dict[str, object]] = defaultdict(lambda: {"weight": -1.0, "relative": -1.0})
+    # Per exercise: the best estimated 1RM / bodyweight, and the best estimated 1RM of any set,
+    # which a set without a known bodyweight must beat.
+    state: dict[str, dict[str, float]] = defaultdict(lambda: {"relative": -1.0, "estimate": -1.0})
     cardio: dict[str, CardioBests] = defaultdict(CardioBests)
     # SQLite returns naive UTC timestamps; newly flushed rows can still carry UTC tzinfo.
     for workout in sorted(
@@ -583,28 +593,30 @@ def personal_record_events(
                     or item.reps <= 0
                 ):
                     continue
-                factor = machine_factor(factors, movement.exercise_id, item)
-                weight = floor(item.weight_kg * factor * 10_000 + 0.5) / 10_000
-                if float(current["weight"]) >= 0 and weight > float(current["weight"]):
-                    yield RecordEvent(workout, movement, item, PersonalRecordType.WEIGHT)
-                current["weight"] = max(float(current["weight"]), weight)
+                load = item.weight_kg * machine_factor(factors, movement.exercise_id, item)
                 bodyweight = (
                     bodyweights.on(workout.workout_date, item.bodyweight_kg)
                     if bodyweights
                     else item.bodyweight_kg
                 )
+                estimate = estimated_max(load, item.reps)
                 ratio = strength_for_size(
-                    item.weight_kg * factor,
+                    load,
                     item.reps,
                     bodyweight,
                     bodyweight_exercise=carries_bodyweight(movement.exercise.equipment),
                 )
                 if ratio is not None:
-                    if float(current["relative"]) >= 0 and ratio > float(current["relative"]):
+                    if current["relative"] >= 0 and ratio > current["relative"]:
                         yield RecordEvent(
                             workout, movement, item, PersonalRecordType.RELATIVE_STRENGTH
                         )
-                    current["relative"] = max(float(current["relative"]), ratio)
+                    current["relative"] = max(current["relative"], ratio)
+                elif bodyweight is None and estimate is not None:
+                    if current["estimate"] >= 0 and estimate > current["estimate"]:
+                        yield RecordEvent(workout, movement, item, PersonalRecordType.ESTIMATED_1RM)
+                if estimate is not None:
+                    current["estimate"] = max(current["estimate"], estimate)
 
 
 def _pr(

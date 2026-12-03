@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   carriesBodyweight,
+  estimatedMax,
   strengthForSize,
   heaviestLoggedSetKey,
   savedWorkoutBodyweight,
@@ -39,6 +40,19 @@ describe('dated relative strength', () => {
       expect(bodyweightContext(100, weight, 'kg')).toBe('');
     },
   );
+});
+
+describe('estimatedMax', () => {
+  it('gives the Epley estimate of 1-30 reps, rounded as the server rounds it', () => {
+    expect(estimatedMax(100, 8)).toBe(126.6667);
+    expect(estimatedMax(100, 1)).toBe(103.3333);
+    expect(estimatedMax(0, 20)).toBe(0);
+    expect(estimatedMax(100, 0)).toBeNull();
+    expect(estimatedMax(100, 31)).toBeNull();
+    expect(estimatedMax(null, 8)).toBeNull();
+    expect(estimatedMax(100, null)).toBeNull();
+    expect(estimatedMax(-5, 8)).toBeNull();
+  });
 });
 
 describe('sharedBodyweight', () => {

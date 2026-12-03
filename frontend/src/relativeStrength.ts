@@ -40,6 +40,19 @@ export function carriesBodyweight(equipment: string | null | undefined): boolean
 }
 
 /**
+ * Epley estimated 1RM of a weight, for 1-30 reps, rounded to four decimals as the server does:
+ * what a set without a known bodyweight is compared on.
+ */
+export function estimatedMax(
+  weight: number | null | undefined,
+  reps: number | null | undefined,
+): number | null {
+  if (weight == null || reps == null || reps < 1 || reps > 30) return null;
+  if (weight < 0 || !Number.isFinite(weight)) return null;
+  return Math.round(weight * (1 + reps / 30) * 10_000) / 10_000;
+}
+
+/**
  * Estimated 1RM / bodyweight: what relative strength records compare, as the server works it out.
  * Epley for 1-30 reps; other sets have none. A bodyweight exercise lifts the body plus its logged
  * (added) weight, so 9 pull-ups beat 8 at the same bodyweight.

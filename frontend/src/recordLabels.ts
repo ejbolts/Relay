@@ -14,13 +14,13 @@ export function recordTypeLabel(record: Pick<PersonalRecord, 'record_type' | 'no
       weight: 'Weight PR',
       relative_strength: 'Relative strength PR',
       reps_at_weight: 'Volume PR for this weight',
-      estimated_1rm: 'estimated 1RM PR',
+      estimated_1rm: 'Estimated 1RM PR',
     }[record.record_type as string] ??
     'PR'
   );
 }
 
-/** One record of a finished workout, such as "All-time Weight PR · 100 kg". */
+/** One record of a finished workout, such as "All time Relative strength PR · 1.92× BW". */
 export function completionRecordDetail(record: PersonalRecord, unit: WeightUnit): string {
   return [
     `${recordScopeLabel(record)} ${recordTypeLabel(record)} · ${recordDisplayValue(record, unit)}`,
@@ -31,9 +31,11 @@ export function completionRecordDetail(record: PersonalRecord, unit: WeightUnit)
   ].join('');
 }
 
-// Home's Recent records name the kind without the estimated-1RM wording, as the web always has.
+// Home's Recent records name each kind. Weight and volume records are no longer created; older
+// ones keep their names.
 const RECORD_LABELS: Partial<Record<PersonalRecord['record_type'], string>> = {
   relative_strength: 'Relative strength PR',
+  estimated_1rm: 'Estimated 1RM PR',
   reps_at_weight: 'Volume PR for this weight',
   weight: 'Weight PR',
 };

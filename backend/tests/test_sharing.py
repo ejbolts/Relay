@@ -31,8 +31,11 @@ def test_relative_records_cannot_reveal_unshared_bodyweight(client, other_client
     log(client, bench["id"], [{"weight_kg": 105, "bodyweight_kg": 80, "reps": 8}], "2026-01-15")
     path = f"/api/sharing/profiles/{client.user['id']}/workouts"
     page = other_client.get(path).json()
-    assert {row["record_type"] for row in page["personal_records"]} == {"weight"}
-    assert all(row["bodyweight_kg"] is None for row in page["personal_records"])
+    # The stronger set's only record is relative strength, which would reveal the bodyweight.
+    assert [row["record_type"] for row in client.get("/api/personal-records").json()] == [
+        "relative_strength"
+    ]
+    assert page["personal_records"] == []
     assert all(
         item["bodyweight_kg"] is None
         for workout in page["workouts"]
@@ -561,7 +564,7 @@ def test_shared_profile_includes_only_the_chosen_parts(client, other_client):
             select(PersonalRecord).where(
                 PersonalRecord.user_id == owner_id,
                 PersonalRecord.value > 0,
-                PersonalRecord.record_type == "weight",
+                PersonalRecord.record_type == "relative_strength",
             )
         ).all()
     assert view["record_count"] == len(records) > 0
@@ -592,13 +595,15 @@ def test_shared_profile_includes_only_the_chosen_parts(client, other_client):
     assert movement["sets"][0]["notes"] is None
     assert movement["sets"][0]["bodyweight_kg"] is None
     assert movement["sets"][0]["weight_kg"] == 100
-    assert {record["workout_id"] for record in page["personal_records"]} == {shared["id"]}
     # The set's relative strength record stays hidden, with the bodyweight it would reveal.
-    [record] = page["personal_records"]
-    assert record["record_type"] == "weight"
-    assert record["value"] == 105 and record["weight_kg"] == 105
+    assert page["personal_records"] == []
 
     share(client, "public", **EVERYTHING)
+    [record] = other_client.get(f"/api/sharing/profiles/{owner_id}/workouts").json()[
+        "personal_records"
+    ]
+    assert record["workout_id"] == shared["id"]
+    assert record["record_type"] == "relative_strength" and record["weight_kg"] == 105
     view = profile(other_client, client).json()
     assert all(view["shares"].values())
     assert view["body_weight"] == [

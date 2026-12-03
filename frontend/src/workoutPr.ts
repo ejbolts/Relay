@@ -1,6 +1,7 @@
 import type {
   ExerciseHistoryBaseline,
   HistoryBest,
+  StrengthBest,
   TrackedWorkout,
   WorkoutSetInput,
   TrainingBlock,
@@ -21,9 +22,15 @@ import {
   bodyweightContext,
   bodyweightOn,
   carriesBodyweight,
+  estimatedMax,
   strengthForSize,
 } from './relativeStrength';
+import { shortDate } from './trainingSummary';
 import { formatWeight, type WeightUnit } from './weightUnits';
+
+// Strength records, as the server keeps them (training_metrics.personal_record_events): a set
+// beats the exercise's best estimated 1RM / bodyweight, or, when no bodyweight is known for it,
+// the best estimated 1RM of any earlier set. First attempts set the baseline; ties never count.
 
 // Compare canonical kilograms, independently of the preferred display unit.
 // Four decimals absorb conversion noise without merging distinct plate weights.
@@ -46,31 +53,114 @@ export function isStrengthPrEligible(item: WorkoutSetInput): boolean {
   );
 }
 
-export function calculateDraftPrs(
+/**
+ * How a strength set is compared: estimated 1RM / bodyweight, or its estimated 1RM alone when
+ * no bodyweight is known for it.
+ */
+export type PrMeasure = 'relative' | 'estimate';
+
+const STRENGTH_LABELS: Record<PrMeasure, string> = {
+  relative: 'Relative strength PR',
+  estimate: 'Estimated 1RM PR',
+};
+
+/** A strength set as a record compares it: its score, what was lifted and when. */
+export interface PrSet {
+  /** Estimated 1RM / bodyweight, or estimated 1RM in kg, by the measure it is compared on. */
+  value: number;
+  /** Estimated 1RM in kg; a bodyweight exercise's includes the body. */
+  estimateKg: number;
+  weightKg: number;
+  reps: number;
+  bodyweightKg: number | null;
+  date: string;
+}
+
+type StrengthBests = { relative: PrSet | null; estimate: PrSet | null };
+
+/** A strength set's place in one run: how it is compared and the best it had to beat. */
+type StrengthCheck = { measure: PrMeasure; set: PrSet; before: PrSet | null };
+type SetRecords = { labels: string[]; strength?: StrengthCheck };
+/** One baseline's records: by set key, by movement key. */
+type RecordRun = Map<string, Map<string, SetRecords>>;
+
+function bestFrom(
+  best: StrengthBest | null | undefined,
+  bodyweightExercise: boolean,
+): PrSet | null {
+  if (!best) return null;
+  const bodyweight = best.bodyweight_kg ?? null;
+  return {
+    value: best.value,
+    estimateKg:
+      estimatedMax(
+        bodyweightExercise && bodyweight != null ? best.weight_kg + bodyweight : best.weight_kg,
+        best.reps,
+      ) ?? 0,
+    weightKg: best.weight_kg,
+    reps: best.reps,
+    bodyweightKg: bodyweight,
+    date: best.workout_date,
+  };
+}
+
+/** A set's scores on both measures; either is null when the set has none. */
+function strengthScores(
+  item: WorkoutSetInput,
+  bodyweight: number | null,
+  bodyweightExercise: boolean,
+  date: string,
+): StrengthBests {
+  const estimate = estimatedMax(item.weight_kg, item.reps);
+  const ratio = strengthForSize(item.weight_kg, item.reps, bodyweight, bodyweightExercise);
+  const lifted = {
+    weightKg: item.weight_kg!,
+    reps: item.reps!,
+    bodyweightKg: bodyweight,
+    date,
+  };
+  const loadEstimate =
+    estimatedMax(
+      bodyweightExercise && bodyweight != null ? item.weight_kg! + bodyweight : item.weight_kg,
+      item.reps,
+    ) ?? 0;
+  return {
+    relative: ratio === null ? null : { ...lifted, value: ratio, estimateKg: loadEstimate },
+    estimate: estimate === null ? null : { ...lifted, value: estimate, estimateKg: loadEstimate },
+  };
+}
+
+/** The better of two sets; a tie keeps the earlier one, which reached it first. */
+function better(best: PrSet | null, candidate: PrSet | null): PrSet | null {
+  if (!candidate) return best;
+  if (!best) return candidate;
+  return candidate.value > best.value ||
+    (candidate.value === best.value && candidate.date < best.date)
+    ? candidate
+    : best;
+}
+
+function draftPrRecords(
   movements: DraftMovement[],
   historicalWorkouts: TrackedWorkout[],
   excludedWorkoutId: string | null,
   workoutDate: string,
-  /** History older than `historicalWorkouts`, condensed per exercise by the server. */
-  olderHistory?: Map<string, ExerciseHistoryBaseline> | null,
-  measurements: BodyMeasurement[] = [],
-): Map<string, Map<string, string[]>> {
-  type State = {
-    weight: number;
-    /** Best estimated 1RM / bodyweight. */
-    relative: number;
-    cardio: CardioBestsState;
-  };
+  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
+  measurements: BodyMeasurement[],
+  bodyweightExercises: Set<string>,
+): RecordRun {
+  type State = StrengthBests & { cardio: CardioBestsState };
   const emptyState = (): State => ({
-    weight: -1,
-    relative: -1,
+    relative: null,
+    estimate: null,
     cardio: cardioBestsFrom(null),
   });
   const states = new Map<string, State>();
   for (const [exerciseId, baseline] of olderHistory ?? []) {
+    const carries = bodyweightExercises.has(exerciseId);
     states.set(exerciseId, {
-      weight: baseline.best_weight_kg === null ? -1 : prWeight(baseline.best_weight_kg),
-      relative: baseline.best_strength_for_size ?? -1,
+      relative: bestFrom(baseline.strength_best, carries),
+      estimate: bestFrom(baseline.estimate_best, carries),
       cardio: cardioBestsFrom(baseline),
     });
   }
@@ -83,7 +173,7 @@ export function calculateDraftPrs(
           (!excluded || workout.created_at < excluded.created_at))),
   );
 
-  // History is the baseline: PR rows alone omit first attempts at each weight.
+  // History is the baseline: PR rows alone omit first attempts.
   for (const workout of priorWorkouts) {
     for (const movement of workout.movements) {
       if (movement.exercise.kind === 'cardio') {
@@ -101,59 +191,182 @@ export function calculateDraftPrs(
       const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
       for (const item of movement.sets) {
         if (!isStrengthPrEligible(item)) continue;
-        state.weight = Math.max(state.weight, prWeight(item.weight_kg!));
-        const ratio = strengthForSize(
-          item.weight_kg,
-          item.reps,
+        const scores = strengthScores(
+          item,
           bodyweightOn(measurements, workout.workout_date, item.bodyweight_kg),
           bodyweightExercise,
+          workout.workout_date,
         );
-        if (ratio !== null) state.relative = Math.max(state.relative, ratio);
+        state.relative = better(state.relative, scores.relative);
+        state.estimate = better(state.estimate, scores.estimate);
       }
       states.set(movement.exercise.id, state);
     }
   }
 
-  const result = new Map<string, Map<string, string[]>>();
+  const result: RecordRun = new Map();
   for (const movement of movements) {
     const state = states.get(movement.exercise.id) ?? emptyState();
-    const badges = new Map<string, string[]>();
+    const records = new Map<string, SetRecords>();
     if (movement.exercise.kind === 'cardio') {
       const distances = paceDistances(movement.exercise.name);
       for (const item of movement.sets) {
         if (!isCardioRecordEligible(item)) continue;
         const hits = addCardioSet(state.cardio, item.duration_seconds, item.distance_km, distances);
-        if (hits.length) badges.set(item.key, hits.map(cardioHitLabel));
+        if (hits.length) records.set(item.key, { labels: hits.map(cardioHitLabel) });
       }
       states.set(movement.exercise.id, state);
-      result.set(movement.key, badges);
+      result.set(movement.key, records);
       continue;
     }
     const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
     for (const item of movement.sets) {
       if (movement.exercise.kind !== 'strength' || !isStrengthPrEligible(item)) continue;
-      const weight = prWeight(item.weight_kg!);
-      const labels: string[] = [];
-      if (state.weight >= 0 && weight > state.weight) labels.push('Weight PR');
-      const ratio = strengthForSize(
-        item.weight_kg,
-        item.reps,
-        bodyweightOn(measurements, workoutDate, item.bodyweight_kg),
-        bodyweightExercise,
-      );
-      if (ratio !== null) {
-        if (state.relative >= 0 && ratio > state.relative) labels.push('Relative strength PR');
-        state.relative = Math.max(state.relative, ratio);
+      const bodyweight = bodyweightOn(measurements, workoutDate, item.bodyweight_kg);
+      const scores = strengthScores(item, bodyweight, bodyweightExercise, workoutDate);
+      // A set with a bodyweight is compared for its size; without one, on its estimate alone.
+      const measure: PrMeasure | null = scores.relative
+        ? 'relative'
+        : bodyweight == null && scores.estimate
+          ? 'estimate'
+          : null;
+      if (measure) {
+        const set = scores[measure]!;
+        const before = state[measure];
+        const beaten = before !== null && set.value > before.value;
+        records.set(item.key, {
+          labels: beaten ? [STRENGTH_LABELS[measure]] : [],
+          strength: { measure, set, before },
+        });
       }
-      state.weight = Math.max(state.weight, weight);
-      if (labels.length) badges.set(item.key, labels);
+      state.relative = better(state.relative, scores.relative);
+      state.estimate = better(state.estimate, scores.estimate);
     }
     states.set(movement.exercise.id, state);
-    result.set(movement.key, badges);
+    result.set(movement.key, records);
   }
   return result;
 }
 
+const labelsOf = (run: RecordRun) =>
+  new Map(
+    [...run].map(([movementKey, records]) => [
+      movementKey,
+      new Map(
+        [...records]
+          .filter(([, record]) => record.labels.length)
+          .map(([setKey, record]) => [setKey, record.labels]),
+      ),
+    ]),
+  );
+
+/** Each logged set's records against everything before it: labels by set key, by movement key. */
+export function calculateDraftPrs(
+  movements: DraftMovement[],
+  historicalWorkouts: TrackedWorkout[],
+  excludedWorkoutId: string | null,
+  workoutDate: string,
+  /** History older than `historicalWorkouts`, condensed per exercise by the server. */
+  olderHistory?: Map<string, ExerciseHistoryBaseline> | null,
+  measurements: BodyMeasurement[] = [],
+): Map<string, Map<string, string[]>> {
+  return labelsOf(
+    draftPrRecords(
+      movements,
+      historicalWorkouts,
+      excludedWorkoutId,
+      workoutDate,
+      olderHistory,
+      measurements,
+      bodyweightExerciseIds(movements, historicalWorkouts),
+    ),
+  );
+}
+
+function bodyweightExerciseIds(movements: DraftMovement[], workouts: TrackedWorkout[]) {
+  const ids = new Set<string>();
+  for (const movement of [...movements, ...workouts.flatMap((workout) => workout.movements)])
+    if (carriesBodyweight(movement.exercise.equipment)) ids.add(movement.exercise.id);
+  return ids;
+}
+
+type Scope = 'all_time' | 'fresh_start' | 'block';
+const SCOPE_PREFIX: Record<Scope, string> = {
+  all_time: 'All time',
+  fresh_start: 'Fresh start',
+  block: 'Block',
+};
+
+/** The runs a live workout's records come from: all time, its fresh start and its block. */
+function scopedRuns(
+  movements: DraftMovement[],
+  historicalWorkouts: TrackedWorkout[],
+  excludedWorkoutId: string | null,
+  workoutDate: string,
+  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
+  blocks: TrainingBlock[],
+  measurements: BodyMeasurement[],
+  freshStarts: string[] = [],
+): Array<{ scope: Scope; name: string | null; run: RecordRun }> {
+  const bodyweightExercises = bodyweightExerciseIds(movements, historicalWorkouts);
+  const since = (
+    start: string | null,
+    end: string | null | undefined,
+    bestOf: ((baseline: ExerciseHistoryBaseline) => HistoryBest | null | undefined) | null,
+  ) => {
+    let older = olderHistory;
+    if (bestOf) {
+      const scopedOlder = new Map<string, ExerciseHistoryBaseline>();
+      for (const [id, baseline] of olderHistory ?? []) {
+        const best = bestOf(baseline);
+        // Fields a scope leaves out (an older server's) must not fall back to all-time bests.
+        if (best)
+          scopedOlder.set(id, { ...baseline, strength_best: null, estimate_best: null, ...best });
+      }
+      older = scopedOlder;
+    }
+    return draftPrRecords(
+      movements,
+      start
+        ? historicalWorkouts.filter(
+            (workout) => workout.workout_date >= start && (!end || workout.workout_date < end),
+          )
+        : historicalWorkouts,
+      excludedWorkoutId,
+      workoutDate,
+      older,
+      measurements,
+      bodyweightExercises,
+    );
+  };
+  const runs: Array<{ scope: Scope; name: string | null; run: RecordRun }> = [
+    { scope: 'all_time', name: null, run: since(null, null, null) },
+  ];
+  const fresh = freshStartOn(freshStarts, workoutDate);
+  if (fresh)
+    runs.push({
+      scope: 'fresh_start',
+      name: null,
+      run: since(fresh.start, fresh.end, (baseline) =>
+        baseline.fresh_start_bests?.find((item) => item.start_date === fresh.start),
+      ),
+    });
+  const block = blockOn(blocks, workoutDate);
+  if (block)
+    runs.push({
+      scope: 'block',
+      name: block.name,
+      run: since(block.start_date, block.end_date, (baseline) =>
+        baseline.block_bests?.find((item) => item.block_id === block.id),
+      ),
+    });
+  return runs;
+}
+
+/**
+ * Each logged set's records, all time and within the current fresh start and training block,
+ * each named once by its broadest scope: "All time relative strength PR", "Block distance PR".
+ */
 export function calculateScopedDraftPrs(
   movements: DraftMovement[],
   historicalWorkouts: TrackedWorkout[],
@@ -164,73 +377,145 @@ export function calculateScopedDraftPrs(
   measurements: BodyMeasurement[] = [],
   /** The account's fresh starts, oldest first; each forms a PR baseline until the next. */
   freshStarts: string[] = [],
-) {
-  const lifetime = calculateDraftPrs(
+): DraftPrBadges {
+  const runs = scopedRuns(
     movements,
     historicalWorkouts,
     excludedWorkoutId,
     workoutDate,
     olderHistory,
+    blocks,
     measurements,
+    freshStarts,
   );
-  const fresh = freshStartOn(freshStarts, workoutDate);
-  if (!blocks.length && !fresh) return lifetime;
-  const block = blockOn(blocks, workoutDate);
-  const since = (
-    start: string,
-    end: string | null | undefined,
-    bestOf: (baseline: ExerciseHistoryBaseline) => HistoryBest | null | undefined,
-  ) => {
-    const scopedOlder = new Map<string, ExerciseHistoryBaseline>();
-    for (const [id, baseline] of olderHistory ?? []) {
-      const best = bestOf(baseline);
-      if (best) scopedOlder.set(id, { ...baseline, ...best });
-    }
-    return calculateDraftPrs(
-      movements,
-      historicalWorkouts.filter(
-        (workout) => workout.workout_date >= start && (!end || workout.workout_date < end),
-      ),
-      excludedWorkoutId,
-      workoutDate,
-      scopedOlder,
-      measurements,
-    );
-  };
-  const none = new Map<string, Map<string, string[]>>();
-  const sinceFresh = fresh
-    ? since(fresh.start, fresh.end, (baseline) =>
-        baseline.fresh_start_bests?.find((item) => item.start_date === fresh.start),
-      )
-    : none;
-  const inBlock = block
-    ? since(block.start_date, block.end_date, (baseline) =>
-        baseline.block_bests?.find((item) => item.block_id === block.id),
-      )
-    : none;
   const lower = (label: string) => `${label.charAt(0).toLowerCase()}${label.slice(1)}`;
-  // Each record is named once, by its broadest scope: all-time, then a fresh start, then block.
   return new Map(
     movements.map((movement) => {
       const badges = new Map<string, string[]>();
       for (const item of movement.sets) {
-        const all = lifetime.get(movement.key)?.get(item.key) ?? [];
-        const freshLabels = (sinceFresh.get(movement.key)?.get(item.key) ?? []).filter(
-          (label) => !all.includes(label),
-        );
-        const blockLabels = (inBlock.get(movement.key)?.get(item.key) ?? []).filter(
-          (label) => !all.includes(label) && !freshLabels.includes(label),
-        );
-        const labels = [
-          ...all.map((label) => `All-time ${lower(label)}`),
-          ...freshLabels.map((label) => `Fresh start ${lower(label)}`),
-          ...blockLabels.map((label) => `Block ${lower(label)}`),
-        ];
+        const named = new Set<string>();
+        const labels: string[] = [];
+        for (const { scope, run } of runs) {
+          for (const label of run.get(movement.key)?.get(item.key)?.labels ?? []) {
+            if (named.has(label)) continue;
+            named.add(label);
+            labels.push(`${SCOPE_PREFIX[scope]} ${lower(label)}`);
+          }
+        }
         if (labels.length) badges.set(item.key, labels);
       }
       return [movement.key, badges];
     }),
   );
+}
+
+/** What a record set's details popup shows. */
+export interface PrDetail {
+  /** The badge's name, such as "All time PR". */
+  title: string;
+  /** The exercise and set, such as "Leg Extension · 117 kg × 13". */
+  subtitle: string;
+  /** Each row's value, with the set and day behind it for a best, such as "90 kg × 10 · Sat 28 Nov". */
+  rows: Array<{ label: string; value: string; detail?: string }>;
+}
+
+/**
+ * The details of one live set's records, for the popup its badge opens: the set's estimated 1RM
+ * and bodyweight, and the best it beat. Null when the set holds no record.
+ */
+export function draftPrDetail(
+  movements: DraftMovement[],
+  historicalWorkouts: TrackedWorkout[],
+  excludedWorkoutId: string | null,
+  workoutDate: string,
+  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
+  blocks: TrainingBlock[],
+  measurements: BodyMeasurement[],
+  freshStarts: string[] | undefined,
+  movementKey: string,
+  setKey: string,
+  unit: WeightUnit,
+): PrDetail | null {
+  const movement = movements.find((item) => item.key === movementKey);
+  const item = movement?.sets.find((set) => set.key === setKey);
+  const labels = calculateScopedDraftPrs(
+    movements,
+    historicalWorkouts,
+    excludedWorkoutId,
+    workoutDate,
+    olderHistory,
+    blocks,
+    measurements,
+    freshStarts,
+  )
+    .get(movementKey)
+    ?.get(setKey);
+  if (!movement || !item || !labels?.length) return null;
+  const title = prBadgeLabel(labels);
+  if (movement.exercise.kind === 'cardio') {
+    return {
+      title,
+      subtitle: `${movement.exercise.name} · ${cardioSetSummary(item.duration_seconds, item.distance_km)}`,
+      rows: labels.map((label) => ({ label, value: '' })),
+    };
+  }
+  const runs = scopedRuns(
+    movements,
+    historicalWorkouts,
+    excludedWorkoutId,
+    workoutDate,
+    olderHistory,
+    blocks,
+    measurements,
+    freshStarts,
+  ).flatMap(({ scope, name, run }) => {
+    const record = run.get(movementKey)?.get(setKey);
+    return record?.strength ? [{ scope, name, record, check: record.strength }] : [];
+  });
+  const check = runs[0]?.check;
+  if (!check) return null;
+  const { set, measure } = check;
+  const weight = (kg: number) => formatWeight(kg, unit);
+  // Estimates read to one decimal: 126.7 kg rather than 126.67 kg.
+  const estimate = (kg: number) => formatWeight(kg, unit, 1);
+  const score = (best: PrSet) =>
+    measure === 'relative' ? `${best.value.toFixed(2)}× BW` : estimate(best.value);
+  const when = (date: string) => (date === workoutDate ? 'today' : shortDate(date));
+  const describe = (best: PrSet) => ({
+    value: score(best),
+    detail: `${weight(best.weightKg)} × ${best.reps} · ${when(best.date)}`,
+  });
+  const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
+  const rows: PrDetail['rows'] = [];
+  if (bodyweightExercise && set.bodyweightKg != null)
+    rows.push({
+      label: 'Load',
+      value: `${weight(set.bodyweightKg)} body + ${weight(set.weightKg)}`,
+    });
+  rows.push({ label: 'Estimated 1RM', value: estimate(set.estimateKg) });
+  rows.push({
+    label: 'Bodyweight',
+    value: set.bodyweightKg == null ? 'Not logged' : weight(set.bodyweightKg),
+  });
+  if (measure === 'relative') rows.push({ label: 'Strength for size', value: score(set) });
+  const beaten = runs.find(({ record }) => record.labels.length);
+  if (beaten?.check.before) {
+    const where =
+      beaten.scope === 'all_time'
+        ? 'Previous best'
+        : beaten.scope === 'fresh_start'
+          ? 'Fresh start best'
+          : `${beaten.name ?? 'Block'} best`;
+    rows.push({ label: where, ...describe(beaten.check.before) });
+  }
+  const allTime = runs.find(({ scope }) => scope === 'all_time');
+  if (beaten && beaten.scope !== 'all_time' && allTime?.check.before)
+    rows.push({ label: 'All time best', ...describe(allTime.check.before) });
+  return {
+    title,
+    subtitle: `${movement.exercise.name} · ${weight(item.weight_kg!)} × ${item.reps}`,
+    rows,
+  };
 }
 
 /** A record set just logged in the live workout, for its celebrate toast. */
@@ -241,6 +526,8 @@ export type PrToastEntry = { exercise: string; labels: string[] } & (
       bodyweightKg?: number | null;
       /** The set's estimated 1RM / bodyweight, said when it is a relative strength record. */
       strengthForSize?: number | null;
+      /** The set's estimated 1RM in kg, said when it is an estimated 1RM record. */
+      estimateKg?: number | null;
     }
   /** A cardio set, described by what it covered, such as “7.2 km in 36:00”. */
   | { summary: string }
@@ -248,21 +535,33 @@ export type PrToastEntry = { exercise: string; labels: string[] } & (
 
 /** The celebrate toast's lines: which records the set beat, then the set itself. */
 export function prToastLines(entries: PrToastEntry[], weightUnit: WeightUnit) {
-  return entries.map((entry) => ({
-    title: entry.labels.join(' + '),
-    detail:
-      'summary' in entry
-        ? [entry.exercise, entry.summary].filter(Boolean).join(' · ')
-        : `${entry.exercise} · ${entry.reps} reps at ${formatWeight(entry.weightKg, weightUnit)}` +
-          (entry.bodyweightKg == null
-            ? ''
-            : entry.strengthForSize != null && entry.labels.some(isRelativeStrengthLabel)
-              ? ` · ${strengthForSizeContext(entry.strengthForSize, entry.bodyweightKg, weightUnit)}`
-              : ` · ${bodyweightContext(entry.weightKg, entry.bodyweightKg, weightUnit)}`),
-  }));
+  return entries.map((entry) => {
+    if ('summary' in entry)
+      return {
+        title: entry.labels.join(' + '),
+        detail: [entry.exercise, entry.summary].filter(Boolean).join(' · '),
+      };
+    const context =
+      entry.strengthForSize != null &&
+      entry.bodyweightKg != null &&
+      entry.labels.some(isRelativeStrengthLabel)
+        ? strengthForSizeContext(entry.strengthForSize, entry.bodyweightKg, weightUnit)
+        : entry.estimateKg != null && entry.labels.some(isEstimateLabel)
+          ? `Est. 1RM ${formatWeight(entry.estimateKg, weightUnit, 1)}`
+          : entry.bodyweightKg != null
+            ? bodyweightContext(entry.weightKg, entry.bodyweightKg, weightUnit)
+            : '';
+    return {
+      title: prBadgeLabel(entry.labels),
+      detail:
+        `${entry.exercise} · ${entry.reps} reps at ${formatWeight(entry.weightKg, weightUnit)}` +
+        (context ? ` · ${context}` : ''),
+    };
+  });
 }
 
 const isRelativeStrengthLabel = (label: string) => /relative strength pr$/i.test(label);
+const isEstimateLabel = (label: string) => /estimated 1rm pr$/i.test(label);
 
 /** What a relative strength record compares: "Est. 1RM 1.80× BW · at 84.6 kg BW". */
 export function strengthForSizeContext(ratio: number, bodyweight: number, unit: WeightUnit) {
@@ -351,6 +650,7 @@ export function newPrCelebrations(
                 bodyweightFor(item.bodyweight_kg),
                 carriesBodyweight(movement.exercise.equipment),
               ),
+              estimateKg: estimatedMax(item.weight_kg, item.reps),
             },
       );
     }
@@ -358,30 +658,15 @@ export function newPrCelebrations(
   return { entries, next: { completedSetKeys, celebrated } };
 }
 
-/**
- * The short badge a record set shows: its broadest scope and what it beat there, such as
- * "Block weight PR" or "All-time strength PR" (relative strength). A heavier set usually beats
- * both, so weight names it.
- */
+const BADGE_SCOPES = Object.values(SCOPE_PREFIX);
+
+/** The short badge a record set shows: its broadest scope, "All time PR" or "Block PR". */
 export function prBadgeLabel(labels: string[]): string {
-  const scope = ['All-time', 'Fresh start', 'Block'].find((name) =>
-    labels.some((label) => label.startsWith(name)),
-  );
-  const inScope = scope ? labels.filter((label) => label.startsWith(scope)) : labels;
-  const kind = inScope.some((label) => /weight pr$/i.test(label))
-    ? 'weight'
-    : inScope.some(isRelativeStrengthLabel)
-      ? 'strength'
-      : null;
-  const name = kind ? `${kind} PR` : 'PR';
-  return scope ? `${scope} ${name}` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  const scope = BADGE_SCOPES.find((name) => labels.some((label) => label.startsWith(name)));
+  return scope ? `${scope} PR` : 'PR';
 }
 
 /** Whether a live set's records include an all-time PR rather than only a block or fresh-start PR. */
 export function isAllTimePr(labels: string[]): boolean {
-  if (labels.length === 0) return false;
-  return (
-    labels.some((label) => label.startsWith('All-time')) ||
-    !labels.some((label) => label.startsWith('Fresh start') || label.startsWith('Block'))
-  );
+  return labels.some((label) => label.startsWith(SCOPE_PREFIX.all_time));
 }

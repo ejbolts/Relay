@@ -52,6 +52,16 @@ def strength_for_size(
     return relative_strength(load * (1 + reps / 30), bodyweight)
 
 
+def estimated_max(weight: float | None, reps: int | None) -> float | None:
+    """Epley estimated 1RM of the logged weight, for 1-30 reps: what a set without a known
+    bodyweight is compared on. Rounded to four decimals, as ratios are."""
+    if weight is None or reps is None or reps < 1 or reps > 30:
+        return None
+    if weight < 0 or not isfinite(weight):
+        return None
+    return floor(weight * (1 + reps / 30) * 10_000 + 0.5) / 10_000
+
+
 def relative_strength(weight: float | None, bodyweight: float | None) -> float | None:
     if weight is None or bodyweight is None or weight <= 0 or bodyweight <= 0:
         return None

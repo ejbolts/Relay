@@ -475,8 +475,10 @@ import {
   upsertWorkoutByRecency,
   weekGroupPage,
 } from './workoutHistory';
+import { PrDetailDialog } from './PrDetailDialog';
 import {
   calculateScopedDraftPrs,
+  draftPrDetail,
   initialPrCelebrations,
   isAllTimePr,
   newPrCelebrations,
@@ -4509,6 +4511,24 @@ function WorkoutLogger({
       measurements,
     ],
   );
+  const [prDetailFor, setPrDetailFor] = useState<{ movementKey: string; setKey: string } | null>(
+    null,
+  );
+  const prDetail = prDetailFor
+    ? draftPrDetail(
+        movements,
+        historicalWorkouts,
+        initialWorkout?.id ?? resumedWorkoutId,
+        workoutDate,
+        olderHistory,
+        trainingBlocks.blocks,
+        measurements,
+        trainingBlocks.fresh_starts,
+        prDetailFor.movementKey,
+        prDetailFor.setKey,
+        weightUnit,
+      )
+    : null;
   const [prConfettiBurst, setPrConfettiBurst] = useState(0);
   const [prToastEntries, setPrToastEntries] = useState<PrToastEntry[]>([]);
   const [prToastId, setPrToastId] = useState(0);
@@ -5750,6 +5770,7 @@ function WorkoutLogger({
               bodyweight={workoutBodyweight}
               number={movementIndex + 1}
               prBadges={prBadges.get(movement.key) ?? new Map()}
+              onShowPr={(setKey) => setPrDetailFor({ movementKey: movement.key, setKey })}
               supersetLabel={supersetLabel(movement.supersetKey)}
               supersetUpNext={!initialWorkout && isSupersetUpNext(movements, movement.key)}
               paceStrip={
@@ -5974,6 +5995,10 @@ function WorkoutLogger({
             onDelete();
           }}
         />
+      )}
+
+      {inForeground && prDetail && (
+        <PrDetailDialog detail={prDetail} onClose={() => setPrDetailFor(null)} />
       )}
 
       {inForeground && machineAssignmentError && (
@@ -6249,6 +6274,7 @@ function MovementCard({
   onMachineSettings,
   onSuggestedSets,
   prBadges,
+  onShowPr,
   supersetLabel,
   supersetUpNext = false,
   onMoveUp,
@@ -6285,6 +6311,8 @@ function MovementCard({
   /** Replace untouched suggested sets with these sets from an earlier session. */
   onSuggestedSets: (previous: TrackedSet[]) => void;
   prBadges: Map<string, string[]>;
+  /** Opens the details of the PR this set earned. */
+  onShowPr: (setKey: string) => void;
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
@@ -6748,23 +6776,44 @@ function MovementCard({
             )
           ) : (
             <>
-              {valueButton(
-                'weight',
-                'Edit weight',
-                'completed-set-weight',
-                <>
+              {prBadges.has(item.key) ? (
+                // The badge is its own button beside the weight, so it can open the PR's details.
+                <div className="completed-set-value completed-set-weight has-pr">
+                  <button
+                    type="button"
+                    className="completed-set-weight-edit"
+                    aria-label={`Edit weight for set ${index + 1}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openSet(item.key, 'weight');
+                    }}
+                  >
+                    <span className="set-weight-value">
+                      {item.weight_kg === null ? '–' : formatWeight(item.weight_kg, weightUnit)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`pr-badge${isAllTimePr(prBadges.get(item.key)!) ? ' is-all-time' : ''}`}
+                    aria-haspopup="dialog"
+                    aria-label={`${prBadgeLabel(prBadges.get(item.key)!)} details for set ${index + 1}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onShowPr(item.key);
+                    }}
+                  >
+                    {prBadgeLabel(prBadges.get(item.key)!)}
+                  </button>
+                </div>
+              ) : (
+                valueButton(
+                  'weight',
+                  'Edit weight',
+                  'completed-set-weight',
                   <span className="set-weight-value">
                     {item.weight_kg === null ? '–' : formatWeight(item.weight_kg, weightUnit)}
-                  </span>
-                  {prBadges.has(item.key) && (
-                    <b
-                      className={`pr-badge${isAllTimePr(prBadges.get(item.key)!) ? ' is-all-time' : ''}`}
-                      title={prBadges.get(item.key)?.join(', ')}
-                    >
-                      {prBadgeLabel(prBadges.get(item.key)!)}
-                    </b>
-                  )}
-                </>,
+                  </span>,
+                )
               )}
               {valueButton('reps', 'Edit repetitions', 'completed-set-reps', item.reps ?? '–')}
             </>
@@ -7039,7 +7088,14 @@ function MovementCard({
         </div>
         {prBadges.has(item.key) && (
           <div className="pr-callout" role="status">
-            🏆 {prBadges.get(item.key)?.join(' · ')}
+            <button
+              type="button"
+              className="pr-callout-button"
+              aria-haspopup="dialog"
+              onClick={() => onShowPr(item.key)}
+            >
+              🏆 {prBadgeLabel(prBadges.get(item.key)!)}
+            </button>
           </div>
         )}
       </div>

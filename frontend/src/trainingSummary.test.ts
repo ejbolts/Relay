@@ -474,10 +474,11 @@ describe('PR counts, workout counts and session list totals', () => {
       pr('e', 'set-4', 'estimated_1rm'),
     ];
 
-    expect(prSetCount(records)).toBe(3);
-    expect(Object.fromEntries(recordCountsByWorkout(records))).toEqual({ w1: 2, w2: 1 });
+    // A set without a known bodyweight earns an estimated 1RM record, which counts too.
+    expect(prSetCount(records)).toBe(4);
+    expect(Object.fromEntries(recordCountsByWorkout(records))).toEqual({ w1: 3, w2: 1 });
     // The set is listed by its weight PR; its ratio PR does not repeat it.
-    expect(recentRecords(records, 10).map((record) => record.id)).toEqual(['a', 'c', 'd']);
+    expect(recentRecords(records, 10).map((record) => record.id)).toEqual(['a', 'c', 'd', 'e']);
   });
 
   it('counts cardio-only workouts as cardio in week headers, without cardio sets', () => {

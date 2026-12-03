@@ -49,7 +49,14 @@ def test_relative_strength_uses_dated_bodyweight_and_survives_unit_changes(clien
     assert records(client, workout)[0]["bodyweight_kg"] == 80
     baseline = client.get("/api/exercise-history-baselines", params={"before": "2026-02-01"}).json()
     bench_baseline = next(row for row in baseline if row["exercise_id"] == bench["id"])
-    assert bench_baseline["best_strength_for_size"] == 1.5833
+    assert bench_baseline["strength_best"] == {
+        "value": 1.5833,
+        "weight_kg": 100,
+        "reps": 8,
+        "bodyweight_kg": 80,
+        "workout_date": "2026-01-15",
+    }
+    assert bench_baseline["estimate_best"]["value"] == 126.6667
     # Older apps still compare lift / bodyweight against this one.
     assert bench_baseline["best_relative_strength"] == 1.25
     points = client.get(f"/api/progress/{bench['id']}").json()["points"]
@@ -112,15 +119,17 @@ def test_correcting_or_removing_historical_checkin_rebuilds_relative_prs(client)
 @pytest.mark.parametrize(
     ("weight", "reps", "extra", "expected"),
     [
-        (105, 1, {}, ["weight"]),
-        # More reps earn a relative strength record, which needs a bodyweight (see below).
-        (100, 9, {}, []),
-        (90, 13, {}, []),
+        # No bodyweight is known, so sets compare estimated 1RM. The best is 100 kg x 8 (126.67).
+        (100, 9, {}, ["estimated_1rm"]),
+        (90, 13, {}, ["estimated_1rm"]),
+        (95, 30, {}, ["estimated_1rm"]),
+        # Heavier is not enough on its own: 105 kg x 1 is an estimated 108.5 kg.
+        (105, 1, {}, []),
         (80, 11, {}, []),
         (100, 8, {}, []),
         (100, 7, {}, []),
-        (95, 30, {}, []),  # Higher Epley estimate, first attempt at this weight.
         (70, 20, {}, []),
+        (95, 31, {}, []),  # Epley stops at 30 reps.
         (110, 0, {}, []),
         (110, None, {}, []),
         (None, 20, {}, []),
@@ -129,14 +138,14 @@ def test_correcting_or_removing_historical_checkin_rebuilds_relative_prs(client)
         (110, 9, {"warmup": True}, []),
         (110, 9, {"failed": True}, []),
         (110, 9, {"failed": True, "target_reps": 10}, []),
-        (105, 9, {"failed": True, "target_reps": 9}, ["weight"]),
+        (105, 9, {"failed": True, "target_reps": 9}, ["estimated_1rm"]),
         # A drop set is never a record, however heavy.
         (110, 5, {"set_type": "drop"}, []),
-        (100.04, 9, {}, ["weight"]),
-        (100.000001, 9, {}, []),
+        (100.04, 8, {}, ["estimated_1rm"]),
+        (100.000001, 8, {}, []),
     ],
 )
-def test_weight_pr_matrix(client, weight, reps, extra, expected):
+def test_estimated_1rm_pr_matrix_without_a_bodyweight(client, weight, reps, extra, expected):
     bench = exercise(client)
     baseline = log(
         client,
@@ -170,8 +179,9 @@ def test_weight_pr_matrix(client, weight, reps, extra, expected):
         (95, 30, {}, ["relative_strength"]),
         (80, 11, {}, []),
         (100, 8, {}, []),
-        (105, 1, {}, ["weight"]),
-        (110, 6, {}, ["relative_strength", "weight"]),
+        # Heavier alone is not a record: 105 kg x 1 is 1.085x bodyweight.
+        (105, 1, {}, []),
+        (110, 6, {}, ["relative_strength"]),
         # Epley stops at 30 reps; a longer set has no estimate to compare.
         (95, 31, {}, []),
         (100, 9, {"set_type": "drop"}, []),
@@ -211,17 +221,52 @@ def test_bodyweight_exercises_lift_the_body_and_added_weight(client):
     ]
     # Added weight counts with the body: (80 + 10) kg x 6 is 108 kg, 1.35x bodyweight.
     loaded = log(client, pull_up["id"], [{"weight_kg": 10, "reps": 6}], "2026-01-15")
-    assert sorted((row["record_type"], row["value"]) for row in records(client, loaded)) == [
-        ("relative_strength", 1.35),
-        ("weight", 10),
+    assert [(row["record_type"], row["value"]) for row in records(client, loaded)] == [
+        ("relative_strength", 1.35)
     ]
 
 
 def test_bodyweight_exercise_reps_need_a_bodyweight(client):
     push_up = exercise(client, "Push-up")
     log(client, push_up["id"], [{"weight_kg": 0, "reps": 20}])
+    # Without a bodyweight only the added weight is known, and 0 kg has no better estimate.
     more = log(client, push_up["id"], [{"weight_kg": 0, "reps": 25}], "2026-01-08")
     assert records(client, more) == []
+    loaded = log(client, push_up["id"], [{"weight_kg": 10, "reps": 10}], "2026-01-15")
+    assert [row["record_type"] for row in records(client, loaded)] == ["estimated_1rm"]
+
+
+def test_sets_without_a_bodyweight_compare_estimated_1rm(client):
+    bench = exercise(client)
+    log(client, bench["id"], [{"weight_kg": 100, "reps": 8}])
+    better = log(client, bench["id"], [{"weight_kg": 100, "reps": 9}], "2026-01-08")
+    [record] = records(client, better)
+    assert (record["record_type"], record["value"], record["unit"], record["weight_kg"]) == (
+        "estimated_1rm",
+        130.0,
+        "kg",
+        100,
+    )
+    assert record["formula"] == "estimated 1RM"
+    baseline = client.get("/api/exercise-history-baselines", params={"before": "2026-02-01"}).json()
+    bench_baseline = next(row for row in baseline if row["exercise_id"] == bench["id"])
+    assert bench_baseline["estimate_best"] == {
+        "value": 130.0,
+        "weight_kg": 100,
+        "reps": 9,
+        "bodyweight_kg": None,
+        "workout_date": "2026-01-08",
+    }
+    assert bench_baseline["strength_best"] is None
+    # The first set with a bodyweight starts the relative strength baseline: no record, however
+    # good its estimate, and no estimated 1RM record either.
+    weighed = log(
+        client, bench["id"], [{"weight_kg": 110, "reps": 9, "bodyweight_kg": 80}], "2026-01-15"
+    )
+    assert records(client, weighed) == []
+    # A later set without a bodyweight must beat the best estimate of every set before it.
+    unweighed = log(client, bench["id"], [{"weight_kg": 105, "reps": 10}], "2026-01-22")
+    assert records(client, unweighed) == []
 
 
 def test_same_workout_baseline_then_improvements_without_tied_repeats(client):
@@ -233,12 +278,12 @@ def test_same_workout_baseline_then_improvements_without_tied_repeats(client):
             {"weight_kg": 100, "reps": 8},
             {"weight_kg": 100, "reps": 9},
             {"weight_kg": 100, "reps": 9},
-            {"weight_kg": 105, "reps": 1},
-            {"weight_kg": 105, "reps": 1},
+            {"weight_kg": 105, "reps": 8},
+            {"weight_kg": 105, "reps": 8},
         ],
     )
     result = records(client, workout)
-    assert sorted(item["record_type"] for item in result) == ["relative_strength", "weight"]
+    assert [item["record_type"] for item in result] == ["relative_strength"] * 2
     assert {item["set_id"] for item in result} == {
         workout["movements"][0]["sets"][index]["id"] for index in [1, 3]
     }
@@ -263,8 +308,8 @@ def test_history_rebuild_after_edit_delete_and_backdated_import(client):
     assert len(records(client, second)) == 1
     assert client.delete(f"/api/workouts/{first['id']}").status_code == 204
     assert records(client) == []  # Remaining first attempt is now the baseline.
-    log(client, bench["id"], [{"weight_kg": 90, "reps": 20}], "2025-12-01")
-    assert [item["record_type"] for item in records(client, second)] == ["weight"]
+    log(client, bench["id"], [{"weight_kg": 90, "reps": 5}], "2025-12-01")
+    assert [item["record_type"] for item in records(client, second)] == ["relative_strength"]
 
 
 def test_prs_are_isolated_by_exercise_and_user(client, other_client):
@@ -282,10 +327,10 @@ def test_prs_are_isolated_by_exercise_and_user(client, other_client):
 def test_display_unit_change_does_not_change_pr_classification(client):
     bench = exercise(client)
     log(client, bench["id"], [{"weight_kg": 100.05, "reps": 8}])
-    distinct = log(client, bench["id"], [{"weight_kg": 100.04, "reps": 9}], "2026-01-08")
+    distinct = log(client, bench["id"], [{"weight_kg": 100.04, "reps": 8}], "2026-01-08")
     heavier = log(client, bench["id"], [{"weight_kg": 100.06, "reps": 8}], "2026-01-15")
     assert records(client, distinct) == []
-    assert [item["record_type"] for item in records(client, heavier)] == ["weight"]
+    assert [item["record_type"] for item in records(client, heavier)] == ["estimated_1rm"]
     assert records(client, heavier)[0]["weight_kg"] == 100.06
     assert (
         client.put(
@@ -295,7 +340,7 @@ def test_display_unit_change_does_not_change_pr_classification(client):
         == 200
     )
     assert records(client, distinct) == []
-    assert [item["record_type"] for item in records(client, heavier)] == ["weight"]
+    assert [item["record_type"] for item in records(client, heavier)] == ["estimated_1rm"]
 
 
 def test_cardio_records(client):
@@ -312,15 +357,13 @@ def test_cardio_records(client):
     }
 
 
-def test_a_set_with_weight_and_relative_prs_counts_once_in_totals(client):
+def test_strength_records_count_in_profile_and_feed_totals(client):
     bench = exercise(client)
     client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 100})
     log(client, bench["id"], [{"weight_kg": 100, "reps": 8}])
     workout = log(client, bench["id"], [{"weight_kg": 110, "reps": 8}], "2026-01-08")
-    assert sorted(row["record_type"] for row in records(client, workout)) == [
-        "relative_strength",
-        "weight",
-    ]
+    # A heavier, stronger set is one relative strength record: weight records are gone.
+    assert [row["record_type"] for row in records(client, workout)] == ["relative_strength"]
 
     own = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
     assert own["record_count"] == 1

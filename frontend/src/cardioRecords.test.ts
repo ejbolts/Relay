@@ -92,15 +92,15 @@ describe('cardio record rules', () => {
 
   it('celebrates a saved session’s records one per line, with their values', () => {
     expect(savedCardioRecordsToast([fiveK, record({ record_type: 'weight' })])).toEqual({
-      message: 'All-time fastest 5 km',
-      lines: [{ title: 'All-time fastest 5 km', detail: 'Running · 25:00' }],
+      message: 'All time fastest 5 km',
+      lines: [{ title: 'All time fastest 5 km', detail: 'Running · 25:00' }],
     });
     expect(
       savedCardioRecordsToast([fiveK, { ...duration, scope: 'fresh_start' }, distance])?.lines,
     ).toEqual([
-      { title: 'All-time distance PR', detail: 'Running · 7.2 km' },
+      { title: 'All time distance PR', detail: 'Running · 7.2 km' },
       { title: 'Fresh start duration PR', detail: 'Running · 36:00' },
-      { title: 'All-time fastest 5 km', detail: 'Running · 25:00' },
+      { title: 'All time fastest 5 km', detail: 'Running · 25:00' },
     ]);
     expect(savedCardioRecordsToast([])).toBeNull();
   });

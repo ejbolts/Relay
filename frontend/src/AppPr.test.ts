@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateDraftPrs,
   calculateScopedDraftPrs,
+  draftPrDetail,
   initialPrCelebrations,
   isAllTimePr,
   newPrCelebrations,
@@ -11,7 +12,13 @@ import {
 import { strengthForSize } from './relativeStrength';
 import { createWorkoutSet } from './workoutSets';
 import type { WorkoutDraftMovement } from './workoutMovements';
-import type { Exercise, ExerciseHistoryBaseline, TrackedWorkout, WorkoutSetInput } from './types';
+import type {
+  Exercise,
+  ExerciseHistoryBaseline,
+  StrengthBest,
+  TrackedWorkout,
+  WorkoutSetInput,
+} from './types';
 
 const bench: Exercise = {
   id: 'bench',
@@ -35,6 +42,14 @@ const set = (
   completed: true,
   ...extra,
 });
+/** A condensed best, as the server sends it: its score and the set that holds it. */
+const best = (
+  value: number,
+  weight_kg: number,
+  reps: number,
+  workout_date = '2025-06-01',
+  bodyweight_kg: number | null = null,
+): StrengthBest => ({ value, weight_kg, reps, bodyweight_kg, workout_date });
 
 describe('relative strength PRs', () => {
   it('rewards a better ratio without requiring a heavier weight or more reps', () => {
@@ -78,9 +93,9 @@ describe('relative strength PRs', () => {
         {
           exercise_id: bench.id,
           best_weight_kg: 100,
-          reps_by_weight: [{ weight_kg: 100, reps: 8 }],
-          // 100 kg x 8 at 80 kg is 1.5833x; the older best stands.
-          best_strength_for_size: 1.6,
+          reps_by_weight: [{ weight_kg: 100, reps: 9 }],
+          // 100 kg x 8 at 80 kg is 1.5833x; the older 100 kg x 9 at 80 kg stands.
+          strength_best: best(1.625, 100, 9, '2025-06-01', 80),
           latest: null,
         },
       ],
@@ -115,7 +130,7 @@ describe('relative strength PRs', () => {
       null,
       blocks,
     );
-    expect([...lifetime.get('movement')!.values()]).toEqual([['All-time relative strength PR']]);
+    expect([...lifetime.get('movement')!.values()]).toEqual([['All time relative strength PR']]);
   });
 });
 
@@ -144,8 +159,8 @@ describe('fresh start PRs', () => {
   ];
 
   it('compares with lifts since the fresh start without training blocks', () => {
-    expect(scoped(95)).toEqual([['Fresh start weight PR']]);
-    expect(scoped(125)).toEqual([['All-time weight PR']]);
+    expect(scoped(95)).toEqual([['Fresh start estimated 1RM PR']]);
+    expect(scoped(125)).toEqual([['All time estimated 1RM PR']]);
     expect(scoped(90)).toEqual([]);
     expect(scoped(95, [], [])).toEqual([]);
     // A workout dated before the fresh start only compares with all history.
@@ -157,22 +172,28 @@ describe('fresh start PRs', () => {
     const both = ['2026-06-01', '2026-08-01'];
     const withAugust = [...periods, history([set(70, 8)], 'august', '2026-08-01')];
     // In August only lifts since 1 Aug count, so 80 kg beats 70 kg despite June's 100 kg.
-    expect(scoped(80, [], both, '2026-08-10', withAugust)).toEqual([['Fresh start weight PR']]);
+    expect(scoped(80, [], both, '2026-08-10', withAugust)).toEqual([
+      ['Fresh start estimated 1RM PR'],
+    ]);
     // Editing a July workout compares with June's fresh start, which excludes August.
-    expect(scoped(105, [], both, '2026-07-10', withAugust)).toEqual([['Fresh start weight PR']]);
+    expect(scoped(105, [], both, '2026-07-10', withAugust)).toEqual([
+      ['Fresh start estimated 1RM PR'],
+    ]);
     expect(scoped(95, [], both, '2026-07-10', withAugust)).toEqual([]);
   });
 
   it('names a record by its broadest scope when a block also applies', () => {
     const lateBlock = [{ id: 'block', name: 'Rebuild', start_date: '2026-06-05', end_date: null }];
-    expect(scoped(95, lateBlock)).toEqual([['Fresh start weight PR']]);
+    expect(scoped(95, lateBlock)).toEqual([['Fresh start estimated 1RM PR']]);
     // The early block's 100 kg stands, but the lift beats everything since the fresh start.
     const earlyBlock = [{ id: 'block', name: 'Rebuild', start_date: '2026-05-01', end_date: null }];
     const withBlockLift = [...workouts, history([set(100, 8)], 'block', '2026-05-02')];
     expect(scoped(95, earlyBlock, ['2026-06-01'], '2026-06-10', withBlockLift)).toEqual([
-      ['Fresh start weight PR'],
+      ['Fresh start estimated 1RM PR'],
     ]);
-    expect(scoped(105, earlyBlock, [], '2026-06-10', withBlockLift)).toEqual([['Block weight PR']]);
+    expect(scoped(105, earlyBlock, [], '2026-06-10', withBlockLift)).toEqual([
+      ['Block estimated 1RM PR'],
+    ]);
   });
 
   it('uses the server-condensed bests since the fresh start', () => {
@@ -183,16 +204,19 @@ describe('fresh start PRs', () => {
           exercise_id: bench.id,
           best_weight_kg: 120,
           reps_by_weight: [{ weight_kg: 120, reps: 8 }],
+          estimate_best: best(152, 120, 8),
           fresh_start_bests: [
             {
               start_date: '2026-03-01',
               best_weight_kg: 110,
               reps_by_weight: [{ weight_kg: 110, reps: 8 }],
+              estimate_best: best(139.3333, 110, 8, '2026-03-02'),
             },
             {
               start_date: '2026-06-01',
               best_weight_kg: 100,
               reps_by_weight: [{ weight_kg: 100, reps: 8 }],
+              estimate_best: best(126.6667, 100, 8, '2026-06-02'),
             },
           ],
           latest: null,
@@ -200,7 +224,9 @@ describe('fresh start PRs', () => {
       ],
     ]);
     const starts = ['2026-03-01', '2026-06-01'];
-    expect(scoped(105, [], starts, '2026-06-10', [], older)).toEqual([['Fresh start weight PR']]);
+    expect(scoped(105, [], starts, '2026-06-10', [], older)).toEqual([
+      ['Fresh start estimated 1RM PR'],
+    ]);
     expect(scoped(100, [], starts, '2026-06-10', [], older)).toEqual([]);
     // March's fresh start has its own bests.
     expect(scoped(105, [], starts, '2026-04-10', [], older)).toEqual([]);
@@ -274,11 +300,13 @@ const labels = (
     ?.values() ?? []),
 ];
 
-describe('exercise weight and relative strength PRs', () => {
+describe('exercise strength PRs', () => {
+  // Without a bodyweight the baseline's best is 100 kg x 8: an estimated 126.67 kg.
   it.each([
-    ['heavier with fewer reps', 105, 1, ['Weight PR']],
-    ['more reps at the heaviest weight', 100, 9, []],
-    ['more reps at a lighter known weight', 90, 13, []],
+    ['heavier but weaker for its reps', 105, 1, []],
+    ['more reps at the heaviest weight', 100, 9, ['Estimated 1RM PR']],
+    ['more reps at a lighter known weight', 90, 13, ['Estimated 1RM PR']],
+    ['more reps that still estimate lower', 80, 11, []],
     ['tied reps and weight', 100, 8, []],
     ['zero completed reps at a heavier weight', 110, 0, []],
     ['missing reps', 110, null, []],
@@ -297,13 +325,21 @@ describe('exercise weight and relative strength PRs', () => {
     ['a lighter weight for many more reps', 95, 30, ['Relative strength PR']],
     ['more reps that still estimate lower', 80, 11, []],
     ['tied reps and weight', 100, 8, []],
-    ['heavier and stronger', 110, 6, ['Weight PR', 'Relative strength PR']],
-    ['heavier but weaker for its reps', 105, 1, ['Weight PR']],
+    ['heavier and stronger', 110, 6, ['Relative strength PR']],
+    ['heavier but weaker for its reps', 105, 1, []],
     ['past the 30 reps an estimate covers', 95, 31, []],
   ] as const)('with a bodyweight: %s', (_name, weight, reps, expected) => {
     expect(labels([weighed(weight, reps)], [weighedBaseline])).toEqual(
       expected.length ? [[...expected]] : [],
     );
+  });
+
+  it('compares a set without a bodyweight with the best estimate of every set before it', () => {
+    // 110 kg x 9 is an estimated 143 kg, logged with a bodyweight: no estimate record, and the
+    // later set without one has to beat it.
+    const mixed = history([weighed(100, 8), weighed(110, 9)]);
+    expect(labels([set(105, 10)], [mixed])).toEqual([]);
+    expect(labels([set(110, 10)], [mixed])).toEqual([['Estimated 1RM PR']]);
   });
 
   it.each([
@@ -317,13 +353,12 @@ describe('exercise weight and relative strength PRs', () => {
     expect(labels([weighed(110, 9, extra)], [weighedBaseline])).toEqual([]);
   });
   it('allows a failed set that met its target', () => {
-    expect(labels([set(105, 9, { failed: true, target_reps: 9 })])).toEqual([['Weight PR']]);
+    expect(labels([set(105, 9, { failed: true, target_reps: 9 })])).toEqual([['Estimated 1RM PR']]);
   });
   it('establishes a first-exercise baseline without celebrating it', () => {
     expect(labels([set(100, 8)], [])).toEqual([]);
     expect(labels([weighed(100, 8), weighed(100, 9), weighed(105, 1)], [])).toEqual([
       ['Relative strength PR'],
-      ['Weight PR'],
     ]);
   });
   it('uses the best set, rather than the last or total reps', () => {
@@ -342,7 +377,7 @@ describe('exercise weight and relative strength PRs', () => {
       set(120, 15, { warmup: true }),
       set(130, 1, { completed: false }),
     ]);
-    expect(labels([set(105, 8)], [prior])).toEqual([['Weight PR']]);
+    expect(labels([set(105, 8)], [prior])).toEqual([['Estimated 1RM PR']]);
   });
   it('keeps exercise IDs independent and shares a baseline across repeated movements', () => {
     const other = { ...bench, id: 'other' };
@@ -360,7 +395,7 @@ describe('exercise weight and relative strength PRs', () => {
     expect(result.get('movement')?.size).toBe(1);
     expect(result.get('second')?.size).toBe(0);
   });
-  it('gives a first cardio set no PR, nor a weight PR from legacy weight fields', () => {
+  it('gives a first cardio set no PR, nor a strength PR from legacy weight fields', () => {
     const cardio = { ...bench, kind: 'cardio' as const };
     const result = calculateDraftPrs(
       [draft([set(150, 20, { duration_seconds: 3600, distance_km: 20 })], cardio)],
@@ -372,11 +407,11 @@ describe('exercise weight and relative strength PRs', () => {
   });
   it('excludes the edited or resumed workout itself', () => {
     const own = history([set(105, 8)], 'own', '2026-01-15');
-    expect(labels([set(105, 8)], [baseline, own], 'own')).toEqual([['Weight PR']]);
+    expect(labels([set(105, 8)], [baseline, own], 'own')).toEqual([['Estimated 1RM PR']]);
   });
   it('excludes later workouts when logging or editing an earlier date', () => {
     const future = history([set(150, 15)], 'future', '2026-02-01');
-    expect(labels([set(105, 8)], [future, baseline])).toEqual([['Weight PR']]);
+    expect(labels([set(105, 8)], [future, baseline])).toEqual([['Estimated 1RM PR']]);
   });
   it('respects same-day creation order when editing', () => {
     const own = history([set(105, 8)], 'own', '2026-01-15');
@@ -384,7 +419,7 @@ describe('exercise weight and relative strength PRs', () => {
       ...history([set(150, 15)], 'later', '2026-01-15'),
       created_at: '2026-01-15T12:00:00Z',
     };
-    expect(labels([set(105, 8)], [baseline, own, later], 'own')).toEqual([['Weight PR']]);
+    expect(labels([set(105, 8)], [baseline, own, later], 'own')).toEqual([['Estimated 1RM PR']]);
   });
   it('treats a bodyweight exercise as lifting the body plus its added weight', () => {
     const pullUp: Exercise = { ...bench, id: 'pull-up', name: 'Pull-up', equipment: 'Bodyweight' };
@@ -398,13 +433,17 @@ describe('exercise weight and relative strength PRs', () => {
     expect(pullLabels([pull(0, 8)], [])).toEqual([]);
     expect(pullLabels([pull(0, 9)], [eight])).toEqual([['Relative strength PR']]);
     // (80 + 10) kg x 6 is 108 kg, beyond 8 bodyweight reps' 101.33 kg.
-    expect(pullLabels([pull(10, 6)], [eight])).toEqual([['Weight PR', 'Relative strength PR']]);
+    expect(pullLabels([pull(10, 6)], [eight])).toEqual([['Relative strength PR']]);
+    // Without a bodyweight only the added weight is known: 0 kg never beats 0 kg.
+    const unweighed = history([set(0, 8)], 'prior', '2026-01-01', pullUp);
+    expect(pullLabels([set(0, 20)], [unweighed])).toEqual([]);
+    expect(pullLabels([set(10, 10)], [unweighed])).toEqual([['Estimated 1RM PR']]);
     // A barbell lift logged at 0 kg has no load to compare.
     expect(labels([set(0, 9)], [history([set(0, 8)])])).toEqual([]);
   });
   it('keeps close but distinct weights separate and absorbs conversion noise', () => {
-    expect(labels([set(100.04, 9)])).toEqual([['Weight PR']]);
-    expect(labels([set(100.000001, 9)])).toEqual([]);
+    expect(labels([set(100.04, 8)])).toEqual([['Estimated 1RM PR']]);
+    expect(labels([set(100.000001, 8)])).toEqual([]);
     expect(labels([set(100.04, 9)], [history([set(100.05, 10)])])).toEqual([]);
   });
 
@@ -419,7 +458,9 @@ describe('exercise weight and relative strength PRs', () => {
             { weight_kg: 100, reps: 10 },
             { weight_kg: 120, reps: 3 },
           ],
-          best_strength_for_size: 1.5,
+          // 100 kg x 10 is an estimated 133.33 kg.
+          estimate_best: best(133.3333, 100, 10),
+          strength_best: best(1.5, 100, 14, '2025-06-01', 112),
           latest: null,
         },
       ],
@@ -430,9 +471,9 @@ describe('exercise weight and relative strength PRs', () => {
         ?.values() ?? []),
     ];
     // Loaded history alone would celebrate these; years-old bests outrank them.
-    expect(withOlder([set(105, 1)])).toEqual([]);
+    expect(withOlder([set(100, 9)])).toEqual([]);
     expect(withOlder([weighed(100, 9)], [weighedBaseline])).toEqual([]);
-    expect(withOlder([set(125, 1)])).toEqual([['Weight PR']]);
+    expect(withOlder([set(130, 1)])).toEqual([['Estimated 1RM PR']]);
     // 100 kg x 20 is an estimated 166.67 kg, 1.6667x bodyweight.
     expect(withOlder([weighed(100, 20)], [weighedBaseline])).toEqual([['Relative strength PR']]);
     // Loaded workouts still count alongside it.
@@ -454,8 +495,8 @@ describe('training-block PR scopes', () => {
   ];
   it('keeps old all-time bests while rewarding improvements within the block', () => {
     const recent = history([set(80, 8)], 'recent', '2026-01-10');
-    expect(scoped([set(90, 8)], [baseline, recent])).toEqual([['Block weight PR']]);
-    expect(scoped([set(105, 8)], [baseline, recent])).toEqual([['All-time weight PR']]);
+    expect(scoped([set(90, 8)], [baseline, recent])).toEqual([['Block estimated 1RM PR']]);
+    expect(scoped([set(105, 8)], [baseline, recent])).toEqual([['All time estimated 1RM PR']]);
     expect(scoped([set(80, 8)], [baseline])).toEqual([]);
   });
   it('uses condensed block history without importing lifetime bests', () => {
@@ -466,26 +507,106 @@ describe('training-block PR scopes', () => {
           exercise_id: bench.id,
           best_weight_kg: 120,
           reps_by_weight: [{ weight_kg: 120, reps: 8 }],
+          estimate_best: best(152, 120, 8),
           latest: null,
           block_bests: [
             {
               block_id: 'block',
               best_weight_kg: 80,
               reps_by_weight: [{ weight_kg: 80, reps: 8 }],
-              best_strength_for_size: 1.2,
+              estimate_best: best(106.6667, 80, 8, '2026-01-11'),
+              strength_best: best(1.2, 80, 8, '2026-01-11', 88.8889),
             },
           ],
         },
       ],
     ]);
-    expect(scoped([set(85, 8)], [], '2026-01-15', older)).toEqual([['Block weight PR']]);
+    expect(scoped([set(85, 8)], [], '2026-01-15', older)).toEqual([['Block estimated 1RM PR']]);
     // 80 kg x 9 is an estimated 104 kg, 1.3x an 80 kg bodyweight.
     expect(scoped([set(80, 9, { bodyweight_kg: 80 })], [], '2026-01-15', older)).toEqual([
       ['Block relative strength PR'],
     ]);
   });
   it('uses the workout date rather than the viewed/current block', () => {
-    expect(scoped([set(105, 8)], [baseline], '2026-01-05')).toEqual([['All-time weight PR']]);
+    expect(scoped([set(105, 8)], [baseline], '2026-01-05')).toEqual([
+      ['All time estimated 1RM PR'],
+    ]);
+  });
+});
+
+describe('PR details', () => {
+  const blocks = [{ id: 'block', name: 'Rebuild', start_date: '2026-01-10', end_date: null }];
+  const detail = (
+    sets: WorkoutSetInput[],
+    workouts: TrackedWorkout[],
+    exercise = bench,
+    setIndex = 0,
+  ) =>
+    draftPrDetail(
+      [draft(sets, exercise)],
+      workouts,
+      null,
+      '2026-01-15',
+      null,
+      blocks,
+      [],
+      [],
+      'movement',
+      `movement-${setIndex}`,
+      'kg',
+    );
+
+  it('shows a block record with the block best it beat and the all-time best', () => {
+    const workouts = [
+      history([set(100, 8, { bodyweight_kg: 70 })]),
+      history([set(100, 8, { bodyweight_kg: 100 })], 'recent', '2026-01-10'),
+    ];
+    expect(detail([set(100, 8, { bodyweight_kg: 80 })], workouts)).toEqual({
+      title: 'Block PR',
+      subtitle: 'Barbell Bench Press · 100 kg × 8',
+      rows: [
+        { label: 'Estimated 1RM', value: '126.7 kg' },
+        { label: 'Bodyweight', value: '80 kg' },
+        { label: 'Strength for size', value: '1.58× BW' },
+        { label: 'Rebuild best', value: '1.27× BW', detail: '100 kg × 8 · Sat 10 Jan' },
+        { label: 'All time best', value: '1.81× BW', detail: '100 kg × 8 · Thu 1 Jan' },
+      ],
+    });
+  });
+
+  it('compares a set without a bodyweight on its estimated 1RM', () => {
+    expect(detail([set(100, 9)], [baseline])).toEqual({
+      title: 'All time PR',
+      subtitle: 'Barbell Bench Press · 100 kg × 9',
+      rows: [
+        { label: 'Estimated 1RM', value: '130 kg' },
+        { label: 'Bodyweight', value: 'Not logged' },
+        { label: 'Previous best', value: '126.7 kg', detail: '100 kg × 8 · Thu 1 Jan' },
+      ],
+    });
+  });
+
+  it('names an earlier set in the same workout as today, and adds the body to its load', () => {
+    const pullUp: Exercise = { ...bench, id: 'pull-up', name: 'Pull-up', equipment: 'Bodyweight' };
+    const pull = (weight: number, reps: number) => set(weight, reps, { bodyweight_kg: 80 });
+    const shown = detail(
+      [pull(0, 8), pull(10, 6)],
+      [history([pull(0, 5)], 'old', '2026-01-01', pullUp)],
+      pullUp,
+      1,
+    );
+    expect(shown?.title).toBe('All time PR');
+    expect(shown?.rows).toContainEqual({ label: 'Load', value: '80 kg body + 10 kg' });
+    expect(shown?.rows).toContainEqual({
+      label: 'Previous best',
+      value: '1.27× BW',
+      detail: '0 kg × 8 · today',
+    });
+  });
+
+  it('has nothing to show for a set without a record', () => {
+    expect(detail([set(90, 8)], [baseline])).toBeNull();
+    expect(detail([set(100, 9)], [baseline], bench, 3)).toBeNull();
   });
 });
 
@@ -596,22 +717,20 @@ describe('personal record toast lines', () => {
     ).toEqual([{ title: 'Distance PR', detail: 'Running · 7.2 km in 36:00' }]);
   });
 
-  it('names the records beaten, then the exercise and set', () => {
+  it('names the badge, then the exercise and set', () => {
     expect(
       prToastLines(
         [
           {
             exercise: 'Bench Press',
-            labels: ['Weight PR', 'Relative strength PR'],
+            labels: ['All time relative strength PR'],
             reps: 9,
             weightKg: 100,
           },
         ],
         'kg',
       ),
-    ).toEqual([
-      { title: 'Weight PR + Relative strength PR', detail: 'Bench Press · 9 reps at 100 kg' },
-    ]);
+    ).toEqual([{ title: 'All time PR', detail: 'Bench Press · 9 reps at 100 kg' }]);
   });
 
   it('says the estimated 1RM ratio a relative record set, in the preferred unit', () => {
@@ -624,13 +743,33 @@ describe('personal record toast lines', () => {
       strengthForSize: 1.5833,
     };
     const [kg] = prToastLines([entry], 'kg');
-    expect(kg.detail).toBe('Bench Press · 8 reps at 100 kg · Est. 1RM 1.58× BW · at 80 kg BW');
-    // A weight record keeps the lift / bodyweight it is logged with.
-    const [weight] = prToastLines([{ ...entry, labels: ['Weight PR'] }], 'kg');
-    expect(weight.detail).toContain('· 1.25× BW · at 80 kg BW');
+    expect(kg).toEqual({
+      title: 'Block PR',
+      detail: 'Bench Press · 8 reps at 100 kg · Est. 1RM 1.58× BW · at 80 kg BW',
+    });
     const [lb] = prToastLines([entry], 'lb');
     expect(lb.detail).toContain('8 reps at 220.5 lb');
     expect(lb.detail).not.toContain(' kg');
+  });
+
+  it('says the estimated 1RM of a set without a bodyweight', () => {
+    const [line] = prToastLines(
+      [
+        {
+          exercise: 'Bench Press',
+          labels: ['All time estimated 1RM PR'],
+          reps: 9,
+          weightKg: 100,
+          bodyweightKg: null,
+          estimateKg: 130,
+        },
+      ],
+      'kg',
+    );
+    expect(line).toEqual({
+      title: 'All time PR',
+      detail: 'Bench Press · 9 reps at 100 kg · Est. 1RM 130 kg',
+    });
   });
 });
 
@@ -639,11 +778,12 @@ describe('celebrating live records', () => {
     calculateDraftPrs([movement], [baseline], null, '2026-01-15');
 
   it('celebrates a record set once, when it is first ticked, and never one it opened with', () => {
-    const opened = draft([set(105, 1)]);
+    const opened = draft([set(100, 9)]);
     const start = initialPrCelebrations([opened], badges(opened));
     expect(newPrCelebrations([opened], badges(opened), start, () => null).entries).toEqual([]);
 
-    const live = draft([set(105, 1), set(110, 3, { completed: false })]);
+    // 110 kg x 6 is an estimated 132 kg, beyond 100 kg x 9's 130 kg.
+    const live = draft([set(100, 9), set(110, 6, { completed: false })]);
     const before = initialPrCelebrations([live], badges(live));
     const ticked = {
       ...live,
@@ -653,11 +793,12 @@ describe('celebrating live records', () => {
     expect(first.entries).toEqual([
       {
         exercise: 'Barbell Bench Press',
-        labels: ['Weight PR'],
-        reps: 3,
+        labels: ['Estimated 1RM PR'],
+        reps: 6,
         weightKg: 110,
         bodyweightKg: 80,
-        strengthForSize: strengthForSize(110, 3, 80),
+        strengthForSize: strengthForSize(110, 6, 80),
+        estimateKg: 132,
       },
     ]);
     const unticked = { ...ticked, sets: [ticked.sets[0], { ...ticked.sets[1], completed: false }] };
@@ -665,28 +806,33 @@ describe('celebrating live records', () => {
     expect(newPrCelebrations([ticked], badges(ticked), second.next, () => 80).entries).toEqual([]);
   });
 
-  it('names a badge by its broadest scope and what it beat there', () => {
-    expect(prBadgeLabel(['Block weight PR', 'All-time relative strength PR'])).toBe(
-      'All-time strength PR',
+  it('names a badge by its broadest scope alone', () => {
+    expect(prBadgeLabel(['Block relative strength PR', 'All time relative strength PR'])).toBe(
+      'All time PR',
     );
-    expect(prBadgeLabel(['Block weight PR', 'Fresh start weight PR'])).toBe(
-      'Fresh start weight PR',
+    expect(prBadgeLabel(['Block estimated 1RM PR', 'Fresh start estimated 1RM PR'])).toBe(
+      'Fresh start PR',
     );
-    expect(prBadgeLabel(['Block weight PR'])).toBe('Block weight PR');
-    expect(prBadgeLabel(['Block relative strength PR'])).toBe('Block strength PR');
-    // A heavier set usually beats both; weight names it.
-    expect(prBadgeLabel(['All-time weight PR', 'All-time relative strength PR'])).toBe(
-      'All-time weight PR',
-    );
-    expect(prBadgeLabel(['Weight PR'])).toBe('Weight PR');
-    expect(prBadgeLabel(['Relative strength PR'])).toBe('Strength PR');
+    expect(prBadgeLabel(['Block relative strength PR'])).toBe('Block PR');
     expect(prBadgeLabel(['Fresh start fastest 1 km'])).toBe('Fresh start PR');
+    expect(prBadgeLabel(['Relative strength PR'])).toBe('PR');
     expect(prBadgeLabel(['Fastest 1 km'])).toBe('PR');
 
-    expect(isAllTimePr(['Block weight PR', 'All-time relative strength PR'])).toBe(true);
-    expect(isAllTimePr(['Weight PR'])).toBe(true);
-    expect(isAllTimePr(['Block weight PR', 'Fresh start weight PR'])).toBe(false);
-    expect(isAllTimePr(['Block weight PR'])).toBe(false);
+    expect(isAllTimePr(['Block relative strength PR', 'All time relative strength PR'])).toBe(true);
+    expect(isAllTimePr(['Block estimated 1RM PR', 'Fresh start estimated 1RM PR'])).toBe(false);
+    expect(isAllTimePr(['Block relative strength PR'])).toBe(false);
     expect(isAllTimePr([])).toBe(false);
+  });
+
+  it('prefixes every live record with its scope, all time included', () => {
+    const result = calculateScopedDraftPrs(
+      [draft([set(100, 9)])],
+      [baseline],
+      null,
+      '2026-01-15',
+      null,
+      [],
+    );
+    expect([...result.get('movement')!.values()]).toEqual([['All time estimated 1RM PR']]);
   });
 });

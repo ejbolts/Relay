@@ -40,6 +40,7 @@ import { setUpdateEffects } from '../../../../frontend/src/workoutSetUpdate';
 import { warmupOnlyMovements, warmupSetLabel } from '../../../../frontend/src/workingSetCheck';
 import {
   calculateScopedDraftPrs,
+  draftPrDetail,
   initialPrCelebrations,
   newPrCelebrations,
   prToastLines,
@@ -96,6 +97,7 @@ import {
   type LoggerState,
 } from './loggerState';
 import { MovementCard, type MovementActions } from './MovementCard';
+import { PrDetailSheet } from './PrDetailSheet';
 import { RestBar } from './RestBar';
 import { MachineSheet } from './MachineSheet';
 import { SwapSheet } from './SwapSheet';
@@ -310,6 +312,29 @@ function LiveLogger({
   );
   const prBadges = useLivePrBadges(logger, state);
   const measurements = useBodyMeasurements().data;
+  const trainingBlocks = useTrainingBlocks().data;
+  // The set whose PR details show. It stays after closing, so the sheet keeps its content while
+  // it slides away.
+  const [recordFor, setRecordFor] = useState<{
+    movementKey: string;
+    setKey: string;
+    open: boolean;
+  } | null>(null);
+  const recordDetail = recordFor
+    ? draftPrDetail(
+        state.movements,
+        logger.history,
+        state.resumingWorkoutId,
+        state.workoutDate,
+        olderHistoryFor(logger.context, state.workoutDate),
+        trainingBlocks?.blocks ?? [],
+        measurements ?? [],
+        trainingBlocks?.fresh_starts ?? [],
+        recordFor.movementKey,
+        recordFor.setKey,
+        logger.weightUnit,
+      )
+    : null;
   const bodyweight = bodyweightOn(measurements ?? [], state.workoutDate);
   const bodyweightRef = useRef(bodyweight);
   useLayoutEffect(() => {
@@ -573,6 +598,7 @@ function LiveLogger({
   const actions = useMemo<MovementActions>(
     () => ({
       revealMovement,
+      showRecord: (movementKey, setKey) => setRecordFor({ movementKey, setKey, open: true }),
       updateSet: (movementKey, setKey, update) => {
         const current = getState();
         const movement = current?.movements.find((item) => item.key === movementKey);
@@ -1084,6 +1110,11 @@ function LiveLogger({
           change((latest) => mergeMachines(latest, mergedId, awayIds))
         }
         onClose={() => setMachinesFor(null)}
+      />
+      <PrDetailSheet
+        detail={recordDetail}
+        visible={!!recordFor?.open && !!recordDetail}
+        onClose={() => setRecordFor((current) => current && { ...current, open: false })}
       />
       <WorkoutTimeSheet
         key={timeEditor.key}

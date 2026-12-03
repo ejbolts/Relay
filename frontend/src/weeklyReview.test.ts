@@ -91,7 +91,8 @@ describe('weeklyReview', () => {
         reviewRecord('g', '2026-10-20'),
       ],
     });
-    expect(review.records.map((record) => record.id).sort()).toEqual(['b', 'd']);
+    // An estimated 1RM record, from a set without a known bodyweight, counts as well.
+    expect(review.records.map((record) => record.id).sort()).toEqual(['b', 'c', 'd']);
     expect(review.previousRecordCount).toBe(2);
   });
 
