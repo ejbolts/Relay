@@ -14,7 +14,12 @@ import {
 } from '../../../../frontend/src/bodyMeasurementHistory';
 import { bodyHistoryPeriodLabel } from '../../../../frontend/src/bodyTrend';
 import type { BodyMeasurement, BodyWeightGoal } from '../../../../frontend/src/types';
-import { formatWeight, weightFromKg, type WeightUnit } from '../../../../frontend/src/weightUnits';
+import {
+  formatWeight,
+  weightDecimals,
+  weightFromKg,
+  type WeightUnit,
+} from '../../../../frontend/src/weightUnits';
 import { useWeightUnit } from '../../data/queries';
 import { Button, Card, EmptyState } from '../../ui/components';
 import { Segmented } from '../../ui/controls';
@@ -142,7 +147,7 @@ export function BodyHistory({
                 weight={formatWeight(measurement.weight_kg, unit)}
                 change={measurement.weight_change}
                 comparison="previous check-in"
-                decimals={2}
+                decimals={weightDecimals(unit)}
                 fixed={false}
                 detail={measurement.is_sample ? 'Sample' : null}
                 notes={measurement.notes}

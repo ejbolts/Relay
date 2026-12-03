@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterMachines,
+  lastDoneShort,
   machineDate,
   machineLastUsedLabel,
   machineUsedShort,
@@ -50,6 +51,12 @@ describe('machine history labels', () => {
     expect(machineLastUsedLabel(null, '2026-10-16')).toBe('Not in a saved workout yet');
     expect(machineUsedShort('2026-10-15', '2026-10-16')).toBe('Used yesterday');
     expect(machineUsedShort(null, '2026-10-16')).toBe('Not used yet');
+  });
+
+  it('starts the short last-done label with a capital', () => {
+    expect(lastDoneShort('2026-10-16', '2026-10-16')).toBe('Today');
+    expect(lastDoneShort('2026-10-15', '2026-10-16')).toBe('Yesterday');
+    expect(lastDoneShort('2026-10-13', '2026-10-16')).toBe('3 days ago');
   });
 });
 

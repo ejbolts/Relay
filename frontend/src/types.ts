@@ -626,14 +626,32 @@ export interface CardioBests {
   best_times?: Array<{ distance_km: number; seconds: number }>;
 }
 
+/** The set holding a strength best, for live PR checks and their details. */
+export interface StrengthBest {
+  /** Estimated 1RM / bodyweight (strength_best), or estimated 1RM in kg (estimate_best). */
+  value: number;
+  weight_kg: number;
+  reps: number;
+  bodyweight_kg?: number | null;
+  workout_date: string;
+}
+
 export interface HistoryBest extends CardioBests {
   best_relative_strength?: number | null;
+  /** The best estimated 1RM / bodyweight, which relative strength records compare. */
+  strength_best?: StrengthBest | null;
+  /** The best estimated 1RM, which a set without a known bodyweight must beat. */
+  estimate_best?: StrengthBest | null;
   best_weight_kg: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
 }
 
 export interface ExerciseHistoryBaseline extends CardioBests {
   best_relative_strength?: number | null;
+  /** The best estimated 1RM / bodyweight, which relative strength records compare. */
+  strength_best?: StrengthBest | null;
+  /** The best estimated 1RM, which a set without a known bodyweight must beat. */
+  estimate_best?: StrengthBest | null;
   block_bests?: Array<HistoryBest & { block_id: string }>;
   /** Bests within each fresh start, until the next one. */
   fresh_start_bests?: Array<HistoryBest & { start_date: string }>;

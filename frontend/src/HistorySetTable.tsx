@@ -157,7 +157,7 @@ export function HistorySetTable({
                         >
                           {records[index].some(isAllTimeRecord) ? (
                             <>
-                              <span className="sr-only">All-time </span>PR
+                              <span className="sr-only">All time </span>PR
                             </>
                           ) : (
                             recordBadgeLabel(records[index])

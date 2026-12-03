@@ -69,8 +69,11 @@ EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
 DAYS_IN_A_TRAINED_MONTH = 4
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
-# Old Rival counts a weight PR that beats a best this many days old.
+# Old Rival counts a PR that beats a best this many days old.
 OLD_RIVAL_DAYS = 90
+# The strength PRs the record borders count: a better estimated 1RM for the account's body
+# weight, or a better estimated 1RM alone when no body weight is known (see training_metrics).
+STRENGTH_RECORDS = (PersonalRecordType.RELATIVE_STRENGTH, PersonalRecordType.ESTIMATED_1RM)
 # Training days a week that keep each weekly streak going: Iron Habit's and Iron Legion's.
 WEEK_STREAK_DAYS = {"week_streak": 4, "legion_weeks": 5}
 # A Hybrid Athlete week: lifting on this many days and this many minutes of cardio.
@@ -243,7 +246,7 @@ METRICS = {
     ),
     "records": Metric("Records", "Set {target} PRs, counting one per exercise a workout", "PRs"),
     "old_rivals": Metric(
-        "Records", f"Beat a weight PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
+        "Records", f"Beat a PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
     ),
     "cardio_month_km": Metric("Cardio", "Run or walk {target} km in one calendar month", "km"),
     "on_foot_km": Metric("Cardio", "Run or walk {target} km in total", "km"),
@@ -781,7 +784,7 @@ class BorderHistory:
     records: list[tuple[date, int]]
     # Each workout's exercises, sorted, when it has enough of them for The Specialist.
     routines: list[tuple[date, tuple[str, ...]]] = field(default_factory=list)
-    # Days of weight PRs that beat a best at least OLD_RIVAL_DAYS old.
+    # Days of PRs that beat a best at least OLD_RIVAL_DAYS old.
     rival_days: list[date] = field(default_factory=list)
     # Every weigh-in's (day, kg), oldest first: the body weight Pound for Pound divides by. An
     # imported weigh-in still says what the account weighed; a sample one does not.
@@ -956,9 +959,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         .where(
             PersonalRecord.user_id == user.id,
             PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(
-                [PersonalRecordType.WEIGHT, PersonalRecordType.REPS_AT_WEIGHT]
-            ),
+            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date <= today,
         )
@@ -982,13 +983,13 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
         .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
     ).all()
-    weight_records = db.execute(
+    strength_records = db.execute(
         select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
         .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
         .where(
             PersonalRecord.user_id == user.id,
             PersonalRecord.value > 0,
-            PersonalRecord.record_type == PersonalRecordType.WEIGHT,
+            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date <= today,
         )
@@ -1001,7 +1002,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         prepared_sets,
         [(day, count) for workout_id, day, count in records if workout_id not in skipped_workouts],
         workout_routines(movement_rows, skipped_workouts),
-        old_rival_days(movement_rows, weight_records, skipped_workouts),
+        old_rival_days(movement_rows, strength_records, skipped_workouts),
         body_weights,
         set_body_weights,
         [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
@@ -1107,9 +1108,9 @@ def old_rival_days(
     records: Iterable[tuple[str, str, date]],
     skipped: set[str],
 ) -> list[date]:
-    """Days of weight PRs that beat a best at least OLD_RIVAL_DAYS old.
+    """Days of PRs that beat a best at least OLD_RIVAL_DAYS old.
 
-    A best dates from the exercise's previous weight PR, or from the first day it was logged when
+    A best dates from the exercise's previous PR, or from the first day it was logged when
     this is its first PR. Imported and backdated workouts still set the best to beat; only the PR
     itself has to be logged in Relay.
     """

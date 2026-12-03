@@ -24,6 +24,7 @@ import { clearBodyMeasurementQueue, reconcileBodyMeasurementQueue } from './body
 import { clearPendingReactions, reconcilePendingReactions } from './pendingReactions';
 import {
   clearFinishedWorkouts,
+  holdFinishedWorkouts,
   keepFinishedWorkoutsFor,
   readFinishedWorkouts,
 } from './finishedWorkoutQueue';
@@ -92,8 +93,9 @@ export function hasUnsyncedWorkout(
  *
  * When a session merely expires, `keepUnsyncedWorkout` keeps finished workouts and queued body
  * check-ins and reactions that have not reached the server yet, and the live workout with the
- * server copy it was last synced against. They sync after the same account signs in again, and
- * are discarded if a different account signs in.
+ * server copy it was last synced against. They sync after the same account signs in again. If a
+ * different account signs in first, the finished workouts are set aside for their own account
+ * (`reconcileSignedInUser`) and the rest is discarded.
  */
 export async function clearUserDeviceData(
   deps: CleanupDeps = browserDeps(),
@@ -127,7 +129,9 @@ export async function clearUserDeviceData(
 /**
  * Called once a user is confirmed (startup, sign-in, or registration). When the account differs
  * from the one that last used this device, or from the one whose session ended here, the
- * previous account's local data is wiped first. Returns true when a wipe happened.
+ * previous account's local data is wiped first, except its finished workouts the server never
+ * got: those are set aside, unseen by this account, and sync when their own account next signs
+ * in here. Returns true when a wipe happened.
  */
 export async function reconcileSignedInUser(
   user: User,
@@ -137,6 +141,7 @@ export async function reconcileSignedInUser(
   const known = endedSessionAccount(deps.storage);
   let wiped = false;
   if (known && known.id !== user.id) {
+    holdFinishedWorkouts(deps.storage);
     await clearUserDeviceData(deps);
     wiped = true;
   } else if (!previous) {

@@ -29,6 +29,12 @@ export function timeSince(value: string, today: string): string {
   return years === 1 ? '1 year ago' : `${years} years ago`;
 }
 
+/** How long ago, standing alone on an exercise card: "Yesterday", "3 days ago". */
+export function lastDoneShort(value: string, today: string): string {
+  const since = timeSince(value, today);
+  return since.charAt(0).toUpperCase() + since.slice(1);
+}
+
 export function machineLastUsedLabel(lastUsed: string | null, today: string): string {
   return lastUsed
     ? `Last used ${machineDate(lastUsed)} · ${timeSince(lastUsed, today)}`

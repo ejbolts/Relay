@@ -18,8 +18,16 @@ export function weightUnitName(unit: WeightUnit): string {
   return unit === 'lb' ? 'pounds' : 'kilograms';
 }
 
+/**
+ * How many decimals a weight shows and is typed with. Kilograms keep hundredths, for 1.25 kg
+ * plates; pounds show tenths, so a weight stored in kilograms reads 132.3 lb, not 132.28 lb.
+ */
+export function weightDecimals(unit: WeightUnit): number {
+  return unit === 'lb' ? 1 : 2;
+}
+
 export function weightInputValue(kg: number | null, unit: WeightUnit): string {
-  return kg === null ? '' : String(Number(weightFromKg(kg, unit).toFixed(2)));
+  return kg === null ? '' : String(Number(weightFromKg(kg, unit).toFixed(weightDecimals(unit))));
 }
 
 /** Unchanged rounded display values must never rewrite the precise stored kg value. */
@@ -36,11 +44,19 @@ export function weightInputKg(
   return weightToKg(parsed, unit);
 }
 
-export function formatWeightNumber(kg: number, unit: WeightUnit, decimals = 2): string {
+export function formatWeightNumber(
+  kg: number,
+  unit: WeightUnit,
+  decimals = weightDecimals(unit),
+): string {
   return Number(weightFromKg(kg, unit).toFixed(decimals)).toLocaleString('en-GB');
 }
 
-export function formatWeight(kg: number, unit: WeightUnit, decimals = 2): string {
+export function formatWeight(
+  kg: number,
+  unit: WeightUnit,
+  decimals = weightDecimals(unit),
+): string {
   return `${formatWeightNumber(kg, unit, decimals)} ${unit}`;
 }
 

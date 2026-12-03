@@ -94,11 +94,11 @@ describe('a saved workout’s sets as a table', () => {
     expect(head.at(-1)).toBe('Record');
     const badges = rows.map((row) => row.querySelector('.pr-badge'));
     expect(badges.map((badge) => badge?.textContent ?? null)).toEqual([
-      'All-time PR',
+      'All time PR',
       null,
       'Block PR',
     ]);
-    expect(badges[0]?.getAttribute('title')).toBe('All-time Weight PR, Block Weight PR');
+    expect(badges[0]?.getAttribute('title')).toBe('All time Weight PR, Block Weight PR');
     expect(badges[0]?.classList.contains('is-all-time')).toBe(true);
     expect(badges[2]?.classList.contains('is-all-time')).toBe(false);
   });

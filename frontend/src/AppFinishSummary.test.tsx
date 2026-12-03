@@ -257,7 +257,7 @@ it('lists the records on the card once the workout has synced, with no toast ove
     ),
   ).toEqual(['Bench press']);
   expect(card()!.querySelector('.finished-workout-records small')?.textContent).toContain(
-    'All-time Weight PR',
+    'All time Weight PR',
   );
   expect(document.querySelector('.toast[data-variant="celebrate"]')).toBeNull();
 });

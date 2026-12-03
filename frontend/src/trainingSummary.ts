@@ -534,10 +534,13 @@ export function weekGroupLabel(weekStart: string, today: string, weekStartDay: n
     : `${dayMonth(weekStart)} – ${dayMonth(end)}`;
 }
 
+// Weight and reps-at-weight records are no longer created, but older servers may still send them.
+// A set without a known bodyweight earns an estimated 1RM record instead of a relative one.
 const COUNTED_RECORD_TYPES: PersonalRecord['record_type'][] = [
   'weight',
   'reps_at_weight',
   'relative_strength',
+  'estimated_1rm',
   'distance',
   'duration',
   'pace',
@@ -550,12 +553,13 @@ const RECORD_TYPE_RANK: Partial<Record<PersonalRecord['record_type'], number>> =
   weight: 0,
   reps_at_weight: 1,
   relative_strength: 2,
-  pace: 3,
-  distance: 4,
-  duration: 5,
+  estimated_1rm: 3,
+  pace: 4,
+  distance: 5,
+  duration: 6,
 };
 
-/** A record counted as a PR: a strength or cardio record, not a legacy estimate. */
+/** A record counted as a PR: a strength or cardio record. */
 export const isCountedRecord = (record: PersonalRecord) =>
   COUNTED_RECORD_TYPES.includes(record.record_type) && record.value > 0;
 
