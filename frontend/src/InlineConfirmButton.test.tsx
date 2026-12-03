@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InlineConfirmButton } from './InlineConfirmButton';
@@ -69,5 +69,56 @@ describe('InlineConfirmButton', () => {
     await click(button('Disable and sign out'));
     expect(onConfirm).toHaveBeenCalledOnce();
     expect(button('Disable account')).toBeTruthy();
+  });
+
+  it('says when the confirm step opens and closes', async () => {
+    const onConfirmingChange = vi.fn();
+    await act(async () =>
+      root.render(
+        <InlineConfirmButton
+          label="Delete"
+          onConfirm={vi.fn()}
+          onConfirmingChange={onConfirmingChange}
+        />,
+      ),
+    );
+
+    await click(button('Delete'));
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(true);
+    await click(button('Cancel'));
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(false);
+    await click(button('Delete'));
+    await click(button('Confirm delete'));
+    expect(onConfirmingChange.mock.calls.map(([open]) => open)).toEqual([true, false, true, false]);
+  });
+
+  it('lets the parent decide whether the confirm step shows', async () => {
+    const onConfirmingChange = vi.fn();
+    const trigger = createRef<HTMLButtonElement>();
+    const render = (confirming: boolean) =>
+      act(async () =>
+        root.render(
+          <InlineConfirmButton
+            label="Delete"
+            confirming={confirming}
+            buttonRef={trigger}
+            onConfirm={vi.fn()}
+            onConfirmingChange={onConfirmingChange}
+          />,
+        ),
+      );
+    await render(false);
+    expect(trigger.current).toBe(button('Delete'));
+
+    await click(button('Delete'));
+    // Asked to open, but the parent keeps it closed, for instance to confirm in a popup instead.
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(true);
+    expect(button('Confirm delete')).toBeUndefined();
+    expect(trigger.current).toBe(button('Delete'));
+
+    await render(true);
+    expect(button('Confirm delete')).toBeDefined();
+    await click(button('Cancel'));
+    expect(onConfirmingChange).toHaveBeenLastCalledWith(false);
   });
 });

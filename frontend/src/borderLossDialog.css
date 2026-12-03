@@ -1,0 +1,173 @@
+/*
+ * The delete confirmation for a workout that is holding up borders: full screen on a phone, a
+ * large centred dialog on a wider screen. The :root prefix outranks the light and dark dialog
+ * themes, which load after this sheet.
+ */
+:root dialog.popup-dialog.border-loss-dialog {
+  width: min(calc(100% - 3rem), 40rem);
+  max-width: none;
+  max-height: calc(100dvh - 3rem);
+}
+
+:root dialog.popup-dialog.border-loss-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.border-loss-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 1.75rem 1.5rem 2rem;
+}
+
+.border-loss-message {
+  margin: 0;
+  color: var(--p-ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.border-loss-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.border-loss-item {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.45rem;
+  width: 11rem;
+  border: 1px solid var(--p-line);
+  border-radius: 20px;
+  padding: 0.5rem 0.5rem 1rem;
+  background: var(--p-surface-2);
+  text-align: center;
+}
+
+/* Room around the photo for the frame: crests, wings and flames reach well past it. */
+.border-loss-art {
+  position: relative;
+  display: grid;
+  margin: 1.6rem 1.9rem 1.35rem;
+}
+
+.border-loss-avatar.profile-avatar {
+  width: 5.25rem;
+  height: 5.25rem;
+  font-size: 2rem;
+}
+
+/* The border the account wears, marked as the Collection marks it. */
+.border-loss-worn {
+  position: absolute;
+  z-index: 1;
+  right: -0.35rem;
+  bottom: -0.3rem;
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border: 2px solid var(--p-surface-2);
+  border-radius: 50%;
+  background: var(--p-good);
+  color: #fff;
+}
+
+/* A badge is drawn as its medal, about the size of a framed photo. Two classes outrank the
+   medal's own size, whose sheet loads later. */
+.border-loss-badge.badge-medal {
+  width: 7rem;
+  height: 7rem;
+}
+
+.border-loss-item.is-badge .border-loss-art {
+  margin: 1rem 1.25rem 0.85rem;
+}
+
+/* A pinned badge, marked as the Collection marks it. */
+.border-loss-pinned {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: -0.2rem;
+  display: grid;
+  width: 1.6rem;
+  height: 1.6rem;
+  place-items: center;
+  border: 2px solid var(--p-surface-2);
+  border-radius: 50%;
+  background: var(--p-gold);
+  color: var(--p-on-gold, #ffffff);
+}
+
+.border-loss-worn .pulse-icon,
+.border-loss-pinned .pulse-icon {
+  width: 0.85rem;
+  height: 0.85rem;
+  stroke-width: 2.4;
+}
+
+.border-loss-name {
+  color: var(--p-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  :root dialog.popup-dialog.border-loss-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  :root dialog.popup-dialog.border-loss-dialog > header {
+    padding-top: calc(1rem + env(safe-area-inset-top));
+  }
+
+  :root dialog.popup-dialog.border-loss-dialog > .popup-dialog-footer {
+    padding-bottom: calc(var(--popup-pad) + env(safe-area-inset-bottom));
+  }
+
+  .border-loss-body {
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  /* Two to a row on a phone. */
+  .border-loss-item {
+    width: min(10rem, calc(50% - 0.375rem));
+  }
+
+  .border-loss-art {
+    margin: 1.4rem 1.6rem 1.2rem;
+  }
+
+  .border-loss-avatar.profile-avatar {
+    width: 4.5rem;
+    height: 4.5rem;
+    font-size: 1.75rem;
+  }
+
+  .border-loss-badge.badge-medal {
+    width: 6.25rem;
+    height: 6.25rem;
+  }
+}

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
   type CSSProperties,
+  type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { backdropDismissHandlers, outsideDialogBox } from './backdropDismiss';
@@ -51,6 +52,7 @@ export function PopupDialog({
   role,
   describedBy,
   dismissOnBackdrop,
+  returnFocus,
   style,
   onClose,
   children,
@@ -77,6 +79,11 @@ export function PopupDialog({
   describedBy?: string;
   /** Whether a tap on the backdrop closes it. Defaults to true, and to false for screens. */
   dismissOnBackdrop?: boolean;
+  /**
+   * Where focus goes back to on closing, when the control that opened the step before this popup
+   * is not the one to return to: an inline confirm or a smaller dialog this popup replaced.
+   */
+  returnFocus?: RefObject<HTMLElement | null>;
   style?: CSSProperties;
   onClose: () => void;
   children: ReactNode;
@@ -87,8 +94,8 @@ export function PopupDialog({
   const [opener] = useState(dialogOpener);
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
-  const latest = useRef({ busy, onClose, onBack });
-  latest.current = { busy, onClose, onBack };
+  const latest = useRef({ busy, onClose, onBack, returnFocus });
+  latest.current = { busy, onClose, onBack, returnFocus };
   const pressStartedOutside = useRef(false);
   const isSheet = variant === 'sheet';
   const isScreen = variant === 'screen';
@@ -128,7 +135,7 @@ export function PopupDialog({
     focusDialogStart(dialog);
     return () => {
       if (dialog.open) dialog.close();
-      restoreDialogOpener(opener, dialog);
+      restoreDialogOpener(latest.current.returnFocus?.current ?? opener, dialog);
     };
   }, [opener]);
 

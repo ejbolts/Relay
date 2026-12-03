@@ -1,0 +1,175 @@
+"""Unlock celebrations: new borders and badges are listed until the app marks them seen."""
+
+from __future__ import annotations
+
+import importlib.util
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, inspect, text, update
+from test_profile_borders import (  # backdates_allowed applies to these tests too
+    BENCH,
+    backdates_allowed,  # noqa: F401
+    set_sex,
+    workout,
+)
+
+from app.database import SessionLocal
+from app.models import User
+
+# History in these tests sits inside the window celebrations look back over.
+START = date.today() - timedelta(days=20)
+
+
+def day(offset: int) -> date:
+    return START + timedelta(days=offset)
+
+
+def celebrate_from(test_client: TestClient, since: date | None) -> None:
+    """Tests log history dated before the account was made, so move its celebrations day."""
+    with SessionLocal() as db:
+        db.execute(
+            update(User).where(User.id == test_client.user["id"]).values(celebrations_since=since)
+        )
+        db.commit()
+
+
+def unlocks(test_client: TestClient) -> list[dict]:
+    response = test_client.get("/api/profile/unlocks")
+    assert response.status_code == 200, response.text
+    return response.json()["unlocks"]
+
+
+def seen(test_client: TestClient, borders: list[str] = (), badges: list[str] = ()):
+    response = test_client.post(
+        "/api/profile/unlocks/seen", json={"borders": list(borders), "badges": list(badges)}
+    )
+    assert response.status_code == 204, response.text
+
+
+def test_new_borders_and_badges_are_listed_until_they_are_seen(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    for offset in range(4):
+        workout(client, day(offset), BENCH, [{"weight_kg": 30, "reps": 5}])
+    assert unlocks(client) == []
+
+    # The fifth workout earns First Steps; a heavier bench earns two Bench Club tiers and a PR.
+    workout(client, day(5), BENCH, [{"weight_kg": 62.5, "reps": 3}])
+    listed = {item["key"]: item for item in unlocks(client)}
+    assert {"first-steps", "bench-club-1", "bench-club-2", "first-pr"} <= set(listed)
+    assert listed["bench-club-2"] == {
+        "kind": "border",
+        "key": "bench-club-2",
+        "name": "Bench Club II",
+        "requirement": "Bench press 60 kg · 1 plate",
+        "unlocked_on": day(5).isoformat(),
+        "rarity": "rare",
+        "family": "bench",
+        "tier": 2,
+        "badge_kind": None,
+    }
+    assert listed["first-pr"]["kind"] == "badge"
+    assert listed["first-pr"]["badge_kind"] == "badge"
+    assert listed["first-pr"]["family"] is None
+    assert listed["first-pr"]["requirement"] == "Set your first personal record"
+
+    borders = [key for key, item in listed.items() if item["kind"] == "border"]
+    badges = [key for key, item in listed.items() if item["kind"] == "badge"]
+    seen(client, borders, badges)
+    assert unlocks(client) == []
+
+    # Something earned later is new again; what was seen stays seen.
+    workout(client, day(7), BENCH, [{"weight_kg": 100, "reps": 1}])
+    assert [item["key"] for item in unlocks(client)] == ["bench-club-3"]
+
+
+@pytest.mark.auth_flow
+def test_a_new_account_celebrates_from_the_day_before_it_was_made(client):
+    with SessionLocal() as db:
+        made = db.get(User, client.user["id"]).celebrations_since
+    # A day early, so a workout dated by a clock a little behind the server's still counts.
+    assert made == date.today() - timedelta(days=1)
+
+
+def test_only_unlocks_from_the_celebrations_day_are_listed(client):
+    # By default only what the account earns from when it was made counts: history logged with
+    # earlier dates (such as late entries) is not replayed.
+    for offset in range(5):
+        workout(client, day(offset))
+    assert unlocks(client) == []
+
+    celebrate_from(client, day(4))
+    assert [item["key"] for item in unlocks(client)] == ["first-steps"]
+    celebrate_from(client, day(5))
+    assert unlocks(client) == []
+    # An account made before celebrations existed falls back to the day it was made.
+    celebrate_from(client, None)
+    assert unlocks(client) == []
+
+
+def test_unlocks_older_than_the_look_back_are_not_celebrated(client):
+    celebrate_from(client, date.today() - timedelta(days=90))
+    for offset in range(5):
+        workout(client, date.today() - timedelta(days=45 - offset))
+    # First Steps came 41 days ago, before the 30 days celebrations look back over.
+    assert unlocks(client) == []
+
+
+def test_a_border_earned_again_is_celebrated_again(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    saved = workout(client, day(0), BENCH, [{"weight_kg": 45, "reps": 1}])
+    assert [item["key"] for item in unlocks(client)] == ["bench-club-1"]
+    seen(client, ["bench-club-1"])
+
+    deleted = client.delete(f"/api/workouts/{saved['id']}")
+    assert deleted.status_code in (200, 204), deleted.text
+    assert unlocks(client) == []
+    workout(client, day(1), BENCH, [{"weight_kg": 45, "reps": 1}])
+    assert [item["key"] for item in unlocks(client)] == ["bench-club-1"]
+
+
+def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other_client):
+    celebrate_from(client, day(-1))
+    for offset in range(5):
+        workout(client, day(offset))
+    # Reading records the unlock rows; another account still can't mark them.
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+    seen(other_client, ["first-steps"], ["first-pr"])
+    seen(client, ["no-such-border"], ["no-such-badge"])
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+
+def test_unlock_celebrations_migration_adds_and_removes_its_columns():
+    path = Path(__file__).resolve().parents[1] / "migrations/versions/0073_unlock_celebrations.py"
+    spec = importlib.util.spec_from_file_location("unlock_celebrations_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.down_revision == "0072_profile_badges"
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT)"))
+        connection.execute(text("INSERT INTO users VALUES ('owner', 'owner')"))
+        for table, key, day in (
+            ("profile_border_unlocks", "border_key", "unlocked_on"),
+            ("profile_badge_unlocks", "badge_key", "earned_on"),
+        ):
+            connection.execute(text(f"CREATE TABLE {table} (user_id TEXT, {key} TEXT, {day} DATE)"))
+        migration.op = Operations(MigrationContext.configure(connection))
+        migration.upgrade()
+        # An account that already exists celebrates only what it unlocks from now on.
+        assert connection.scalar(text("SELECT celebrations_since FROM users")) is not None
+        for table in ("profile_border_unlocks", "profile_badge_unlocks"):
+            columns = {column["name"] for column in inspect(connection).get_columns(table)}
+            assert "celebrated_at" in columns
+        migration.downgrade()
+        columns = {column["name"] for column in inspect(connection).get_columns("users")}
+        assert columns == {"id", "username"}
+        for table in ("profile_border_unlocks", "profile_badge_unlocks"):
+            columns = {column["name"] for column in inspect(connection).get_columns(table)}
+            assert "celebrated_at" not in columns

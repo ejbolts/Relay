@@ -120,8 +120,12 @@ import {
   keepLoadedBefore,
   olderHistoryWindow,
   prependOlderDays,
+  withWorkout,
 } from './historyWindow';
 import { InlineConfirmButton } from './InlineConfirmButton';
+import { BorderLossDialog } from './BorderLossDialog';
+import { hasLoss } from './borderImpact';
+import { useBorderImpact } from './useBorderImpact';
 import { useTrainingDataSync } from './useTrainingDataSync';
 import { PopupDialog } from './PopupDialog';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
@@ -401,6 +405,7 @@ import { FinishedWorkoutCard } from './FinishedWorkoutCard';
 import { hasLikelyDuplicateMachines, multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast, useToastPlacement } from './Toast';
+import { UnlockCelebrations } from './UnlockSpotlight';
 import { TrainingBlockDialog } from './TrainingBlockDialog';
 import {
   buildFinishSummary,
@@ -544,6 +549,7 @@ import { CardioScreen } from './CardioScreen';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { onWorkoutFocusRequested } from './workoutFocus';
+import { onSavedWorkoutRequested, type SavedWorkoutRequest } from './savedWorkoutRequest';
 import {
   friendRequestSentNotice,
   leaveFailedNotice,
@@ -854,6 +860,9 @@ function AppContent() {
   // Bumped by the ringing bell to open the workout at the next set.
   const [restGoRequest, setRestGoRequest] = useState(0);
   const [liveWorkoutSummary, setLiveWorkoutSummary] = useState<LiveWorkoutSummary | null>(null);
+  // A new border or badge's celebration is open; other prompts and tips wait for it.
+  const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
+  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(reduceMotionPreference);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
@@ -2499,6 +2508,7 @@ function AppContent() {
     // Onboarding waits until a new member has seen the profile their invite opened.
     hasOtherDialog:
       toastActive ||
+      unlockSpotlightOpen ||
       completionRecords.length > 0 ||
       (tab === 'shared-profile' && sharedProfile?.invite === true),
     signingIn,
@@ -2549,6 +2559,7 @@ function AppContent() {
         !homeScreenGuide.open &&
         !home.editing &&
         !toastActive &&
+        !unlockSpotlightOpen &&
         completionRecords.length === 0 &&
         !workoutSaveBlocked &&
         finishedQueue.items.length === 0,
@@ -2571,6 +2582,7 @@ function AppContent() {
     homeScreenGuide.open,
     home.editing,
     toastActive,
+    unlockSpotlightOpen,
     completionRecords.length,
     workoutSaveBlocked,
     finishedQueue.items.length,
@@ -2660,16 +2672,37 @@ function AppContent() {
       ) {
         throw new Error('That exercise has changed. Refresh Home and try again.');
       }
-      setWorkouts((current) =>
-        [workout, ...current.filter((item) => item.id !== workout.id)].sort(
-          (left, right) =>
-            right.workout_date.localeCompare(left.workout_date) ||
-            right.created_at.localeCompare(left.created_at),
-        ),
-      );
+      setWorkouts((current) => withWorkout(current, workout));
     }
     openSavedWorkout(contribution.workout_id, contribution.exercise_id, contribution.movement_id);
   }
+
+  /** Opens a workout another screen asked for (an unlock's link), loading it when it is older. */
+  async function openRequestedWorkout({ workoutId, workoutDate }: SavedWorkoutRequest) {
+    if (!workouts.some((workout) => workout.id === workoutId)) {
+      try {
+        const snapshot = await api.listOlderHistory(workoutDate, workoutDate);
+        const workout = snapshot.workouts.find((item) => item.id === workoutId);
+        if (!workout) throw new Error('That workout is no longer available.');
+        setWorkouts((current) => withWorkout(current, workout));
+      } catch (reason) {
+        showToast({
+          message: reason instanceof Error ? reason.message : 'Could not open that workout.',
+          variant: 'error',
+        });
+        return;
+      }
+    }
+    openSavedWorkout(workoutId, null);
+  }
+
+  const openRequestedWorkoutRef = useRef(openRequestedWorkout);
+  openRequestedWorkoutRef.current = openRequestedWorkout;
+  // The collection's unlock links open the workout that earned the border or badge.
+  useEffect(
+    () => onSavedWorkoutRequested((request) => void openRequestedWorkoutRef.current(request)),
+    [],
+  );
 
   function accountHeaderActions(active: boolean) {
     return user ? (
@@ -2764,6 +2797,7 @@ function AppContent() {
               setLaunchPrompt((current) => current ?? 'weekly-review');
               appNotices.record({ weekly_review_seen: weekStart });
             }}
+            onOpenChange={setWeeklyReviewOpen}
             dashboard={dashboard}
             muscleWeeks={reviewMuscleWeeks}
             workouts={workouts}
@@ -2781,6 +2815,21 @@ function AppContent() {
           enabled={canNavigateBack}
         />
         <BackgroundActivityBar label={backgroundActivityLabel} />
+        {/* New borders and badges, after a save; a workout's wait until the logger closes. */}
+        <UnlockCelebrations
+          revision={dataRevision}
+          ready={
+            !loading &&
+            !signingIn &&
+            sessionConfirmed &&
+            homeConfirmed &&
+            tab !== 'log' &&
+            !prompt &&
+            !homeGuideShown &&
+            !weeklyReviewOpen
+          }
+          onOpenChange={setUnlockSpotlightOpen}
+        />
         {completionRecords.length > 0 && (
           <Toast
             id={completionRecords.map((record) => record.id).join()}
@@ -5986,6 +6035,8 @@ function WorkoutLogger({
         <WorkoutCloseDialog
           editing={Boolean(initialWorkout)}
           resuming={Boolean(resumedWorkoutId)}
+          workoutId={initialWorkout?.id}
+          returnFocus={deleteButtonRef}
           onCancel={() => {
             setDeleteConfirmationOpen(false);
             window.requestAnimationFrame(() => deleteButtonRef.current?.focus());
@@ -6205,14 +6256,33 @@ function DismissibleInlineError({
 function WorkoutCloseDialog({
   editing,
   resuming,
+  workoutId = null,
+  returnFocus,
   onCancel,
   onConfirm,
 }: {
   editing: boolean;
   resuming: boolean;
+  /** The saved workout being edited, whose deletion may cost borders. */
+  workoutId?: string | null;
+  /** The button that opened it, focused again when the border popup takes its place. */
+  returnFocus?: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const loss = useBorderImpact(editing ? workoutId : null);
+  // Borders and badges the delete would take away are shown full screen, in place of this dialog.
+  if (editing && loss && hasLoss(loss)) {
+    return (
+      <BorderLossDialog
+        borders={loss.borders}
+        badges={loss.badges}
+        returnFocus={returnFocus}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
+    );
+  }
   return (
     <PopupDialog
       title={
@@ -10556,6 +10626,11 @@ function HistoryWorkoutCard({
   const weightUnit = useWeightUnit();
   const viewerId = useUserSession().user?.id ?? null;
   const [shareOpen, setShareOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+  const loss = useBorderImpact(confirmingDelete ? workout.id : null);
+  // Once the check finds borders or badges at stake, a popup shows them in place of the confirm.
+  const borderLoss = confirmingDelete && loss && hasLoss(loss) ? loss : null;
   const [photos, setPhotos] = useWorkoutPhotos(workout);
   // Resume continues today's session; an older workout is changed with Edit.
   const resumable = !activeWorkout && canResumeWorkout(workout);
@@ -10803,9 +10878,24 @@ function HistoryWorkoutCard({
                 className="delete-workout pulse-button danger-soft small"
                 label="Delete"
                 confirmLabel="Confirm delete"
+                confirming={confirmingDelete && !borderLoss}
+                buttonRef={deleteButtonRef}
+                onConfirmingChange={setConfirmingDelete}
                 onConfirm={onDelete}
               />
             </div>
+          )}
+          {borderLoss && onDelete && (
+            <BorderLossDialog
+              borders={borderLoss.borders}
+              badges={borderLoss.badges}
+              returnFocus={deleteButtonRef}
+              onCancel={() => setConfirmingDelete(false)}
+              onConfirm={() => {
+                setConfirmingDelete(false);
+                onDelete();
+              }}
+            />
           )}
           {shareOpen && (
             <WorkoutShareCard

@@ -182,8 +182,10 @@ def test_register_requires_explicit_login_before_access(anonymous_client):
         "sex",
         "profile_border",
         "profile_border_name",
+        "profile_badges",
     }
     assert body["profile_photo_url"] is None
+    assert body["profile_badges"] == []
     assert body["username"] == "lifter"
     assert body["display_name"] == "Lee Lifter"
     assert body["is_admin"] is True
@@ -1042,6 +1044,8 @@ ACCOUNT_TABLES = {
     "app_feedback",
     "profile_sharing",
     "profile_border_unlocks",
+    "profile_badge_unlocks",
+    "profile_challenge_runs",
     "youtube_connections",
     "youtube_oauth_states",
     # Created only by signed-in accounts (user_id is required), so never legacy data.

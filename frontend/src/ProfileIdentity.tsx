@@ -16,7 +16,8 @@ import { Icon } from './Icon';
 import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
-import { ProfileBorderPicker } from './ProfileBorderPicker';
+import { ProfileBadgeRow } from './ProfileBadgeRow';
+import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -51,8 +52,12 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
-  const [bordersOpen, setBordersOpen] = useState(false);
-  const borderButton = useRef<HTMLButtonElement>(null);
+  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  const [collection, setCollection] = useState<{
+    tab: CollectionTab;
+    badge: string | null;
+    opener: HTMLElement | null;
+  } | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -233,7 +238,20 @@ export function ProfileIdentity({
             <Icon name="edit" />
           </button>
         ) : (
-          <ProfileAvatar className="profile-avatar" user={user} viewable animated />
+          // The photo opens the borders; the photo there opens full screen.
+          <button
+            type="button"
+            className="profile-border-view"
+            aria-haspopup="dialog"
+            aria-label={
+              user.profile_border_name ? `Borders, wearing ${user.profile_border_name}` : 'Borders'
+            }
+            onClick={(event) =>
+              setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
+            }
+          >
+            <ProfileAvatar className="profile-avatar" user={user} animated />
+          </button>
         )}
         <div className="profile-summary-copy">
           <strong>
@@ -245,23 +263,6 @@ export function ProfileIdentity({
           </strong>
           <span>{user.username}</span>
           {joined && <small>Joined {joined}</small>}
-          {!editing && (
-            <button
-              ref={borderButton}
-              type="button"
-              className="profile-border-chip"
-              aria-haspopup="dialog"
-              aria-label={
-                user.profile_border_name
-                  ? `Borders, wearing ${user.profile_border_name}`
-                  : 'Borders'
-              }
-              onClick={() => setBordersOpen(true)}
-            >
-              <Icon name="border" />
-              {user.profile_border_name ?? 'Borders'}
-            </button>
-          )}
         </div>
         {!editing && (
           <div className="profile-identity-actions">
@@ -281,6 +282,12 @@ export function ProfileIdentity({
           </div>
         )}
       </div>
+      {!editing && (
+        <ProfileBadgeRow
+          badges={user.profile_badges ?? []}
+          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
+        />
+      )}
       {editing && (
         <>
           <input
@@ -435,16 +442,19 @@ export function ProfileIdentity({
           </p>
         </PopupDialog>
       )}
-      {bordersOpen && (
+      {collection && (
         <ProfileBorderPicker
           user={user}
           onSaved={onSaved}
+          initialTab={collection.tab}
+          initialBadge={collection.badge}
           onClose={() => {
-            setBordersOpen(false);
-            requestAnimationFrame(() => borderButton.current?.focus());
+            const opener = collection.opener;
+            setCollection(null);
+            requestAnimationFrame(() => opener?.focus());
           }}
           onSetSex={() => {
-            setBordersOpen(false);
+            setCollection(null);
             requestedFocus.current = '.profile-sex-field [role="radio"]';
             edit();
           }}

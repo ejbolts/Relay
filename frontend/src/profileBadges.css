@@ -1,0 +1,149 @@
+/* Badges: small medallions collected beside the borders, each in its own colours. The drawing
+   keeps a margin round the medallion for a harder badge's wings, laurels and ribbons. */
+.badge-medal {
+  display: block;
+  flex: none;
+  width: 2.9rem;
+  height: 2.9rem;
+  overflow: visible;
+}
+
+/* Pinned badges and the Collection button, under the profile's name. The card's grid gap
+   spaces the row from the identity above. */
+.profile-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 0;
+  border-top: 1px solid var(--p-line);
+  padding-top: 0.75rem;
+}
+
+.profile-badge-pin {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: none;
+}
+
+.profile-collection-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex: none;
+  margin-left: auto;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 999px;
+  padding: 0.3rem 0.5rem 0.3rem 0.8rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink-2);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* On a friend's profile the account ID's own rule follows, so the row needs none above it. */
+.profile-badge-row:has(+ .profile-account-id) {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.profile-collection-button .pulse-icon {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* The collection's Borders and Badges switch, which stays put above both lists. */
+.border-picker .collection-tabs {
+  flex-shrink: 0;
+  margin: 0.25rem 1rem 0.25rem;
+}
+
+/* A locked badge keeps its colours, dimmed like a locked border, on its tile and its card. */
+.badge-medal.is-locked {
+  opacity: 0.5;
+}
+
+.badge-preview-art.badge-medal {
+  width: 6.6rem;
+  height: 6.6rem;
+}
+
+.badge-kind {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  color: var(--p-accent-text, var(--p-accent));
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badge-goals {
+  gap: 0.45rem;
+}
+
+.badge-goal {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.badge-run-note {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.badge-tile-art.badge-medal {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+/* The drawing brings its own margin, so its tile needs less of one. */
+.border-tile.badge-tile {
+  gap: 0.2rem;
+  padding-top: 0.4rem;
+}
+
+/* The drawing's margin is empty for a plain badge, so the tile's chips sit in from its corner. */
+.badge-tile .border-tile-timer {
+  top: -0.15rem;
+  right: -0.4rem;
+}
+
+.badge-tile .border-tile-badge {
+  right: 0.05rem;
+  bottom: 0.1rem;
+}
+
+/* A pinned badge's tile carries a pin. */
+.badge-tile-pin {
+  position: absolute;
+  top: 0;
+  right: -0.15rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 2px solid var(--p-surface);
+  border-radius: 50%;
+  background: var(--p-gold);
+  color: var(--p-on-gold, #ffffff);
+}
+
+/* A running challenge's countdown takes the top right, so its pin moves to the left. */
+.border-tile-timer + .badge-tile-pin {
+  right: auto;
+  left: -0.15rem;
+}
+
+.badge-tile-pin .pulse-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+  stroke-width: 2.4;
+}
