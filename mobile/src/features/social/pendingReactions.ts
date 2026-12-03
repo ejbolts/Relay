@@ -1,8 +1,10 @@
 import { onlineManager } from '@tanstack/react-query';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
+import { keepAccountDataFor } from '../../../../frontend/src/heldAccountData';
 import {
   PENDING_REACTION_RETRY_MS,
+  PENDING_REACTIONS_KEY,
   pendingReactionsFor,
   sendPendingReactions,
   withPendingReaction,
@@ -38,9 +40,21 @@ function write(account: string, next: PendingReactions) {
   for (const listener of listeners) listener();
 }
 
+/**
+ * Makes `account` the one whose queue is shown and sent. Another account's waiting reactions are
+ * set aside for its next sign-in on this phone, and this account's own come back.
+ */
+function switchAccount(account: string): boolean {
+  if (owner === account) return false;
+  keepAccountDataFor(deviceStorage, PENDING_REACTIONS_KEY, account);
+  owner = account;
+  cache = null;
+  return true;
+}
+
 /** Keeps the latest choice for a workout and sends it once the connection returns. */
 export function queueReaction(account: string, workoutId: string, reaction: PendingReaction) {
-  owner = account;
+  switchAccount(account);
   write(account, withPendingReaction(items(), workoutId, reaction));
   ensureRetrying();
 }
@@ -112,10 +126,8 @@ export function usePendingReaction(
     latest.current = onSent;
   });
   useEffect(() => {
-    if (owner === account) return;
     // Another account's queue is never shown or sent.
-    owner = account;
-    for (const listener of listeners) listener();
+    if (switchAccount(account)) for (const listener of listeners) listener();
   }, [account]);
   const pending = useSyncExternalStore(subscribe, () =>
     owner === account ? pendingReaction(workoutId) : undefined,

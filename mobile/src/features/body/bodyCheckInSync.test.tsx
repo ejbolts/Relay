@@ -287,7 +287,7 @@ test('shows a refusal error on another tab and Retry sync sends it and refreshes
   await view.unmount();
 });
 
-test('signing out or switching accounts hides the card and drops another account’s queue', async () => {
+test('signing out or switching accounts hides the card and keeps the queue for its own account', async () => {
   function ActiveTab() {
     const session = useOptionalSession()?.status;
     return session?.kind === 'signed-in' ? <HomeScreen /> : null;
@@ -330,15 +330,15 @@ test('signing out or switching accounts hides the card and drops another account
   expect(bodyCheckInStatus().pending).toBe(0);
   expect(screen.queryByLabelText('Check-in sync')).toBeNull();
 
-  // Switching back to Alex does not resurrect the dropped queue.
+  // Alex signs in again: the check-in that was waiting is still there to send.
   mockSession = { kind: 'signed-in', user: userA };
   await view.rerender(
     <Shell>
       <ActiveTab />
     </Shell>,
   );
-  expect(bodyCheckInStatus().pending).toBe(0);
-  expect(screen.queryByLabelText('Check-in sync')).toBeNull();
+  expect(bodyCheckInStatus().pending).toBe(1);
+  expect(await screen.findByText('1 check-in saved on this phone')).toBeVisible();
 
   await view.unmount();
 });
