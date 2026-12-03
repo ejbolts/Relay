@@ -1333,25 +1333,63 @@
   color: var(--p-ink-2);
 }
 
-.tt-with-pill.is-feed {
+/* Social feed: just the faces, plain profile pictures on their own row under the header. */
+
+.tt-with-faces {
   grid-area: 2 / 1 / auto / -1;
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
   margin-top: 0.5rem;
 }
 
-.feed-card > article:has(.tt-with-pill.is-feed) .feed-stats {
+.tt-with-face {
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--p-accent-soft);
+  color: var(--p-accent-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tt-with-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tt-with-face.is-more {
+  background: var(--p-surface-2);
+  color: var(--p-ink-2);
+  font-size: 0.625rem;
+}
+
+/* Overlapping faces stay apart with a cut-out in the card's colour. */
+.tt-with-faces > .tt-with-face + .tt-with-face {
+  margin-left: -0.375rem;
+  box-shadow: 0 0 0 2px var(--p-surface);
+}
+
+.feed-card > article:has(.tt-with-faces) .feed-stats {
   grid-row: 3;
 }
 
-.feed-card > article:has(.tt-with-pill.is-feed) .workout-photos {
+.feed-card > article:has(.tt-with-faces) .workout-photos {
   grid-row: 4;
 }
 
-.feed-card > article:has(.tt-with-pill.is-feed) .workout-photo-error {
+.feed-card > article:has(.tt-with-faces) .workout-photo-error {
   grid-row: 5;
 }
 
-.feed-card > article:has(.tt-with-pill.is-feed) .feed-exercises {
+.feed-card > article:has(.tt-with-faces) .feed-exercises {
   grid-row: 6;
 }
 

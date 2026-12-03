@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { trainedWithLabel } from '../../../../frontend/src/trainTogether';
+import { trainedWithFaces, trainedWithLabel } from '../../../../frontend/src/trainTogether';
 import type { TrackedWorkout } from '../../../../frontend/src/types';
 import * as sessionModule from '../../session/SessionProvider';
 import { useTheme } from '../../ui/theme';
@@ -55,7 +55,60 @@ export function TrainedWithPill({
   );
 }
 
+const FACE = 24;
+
+/**
+ * Just the faces of who a workout was trained with, for Social feed cards: up to three plain
+ * profile pictures overlapping, and "+2" for anyone the viewer can't see. Read out as "Trained
+ * with Maya". Nothing for a workout trained alone.
+ */
+export function TrainedWithFaces({
+  workout,
+}: {
+  workout: Pick<TrackedWorkout, 'trained_with' | 'trained_with_count'>;
+}) {
+  const { colors } = useTheme();
+  const status = useStatus();
+  const viewerId = status?.kind === 'signed-in' ? status.user.id : null;
+  const faces = trainedWithFaces(workout.trained_with, workout.trained_with_count, viewerId);
+  if (!faces) return null;
+  // Overlapping faces stay apart with a cut-out in the card's colour.
+  const ring = (index: number) =>
+    index ? { marginLeft: -8, borderWidth: 2, borderColor: colors.surface } : null;
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={faces.label}
+      style={styles.faceRow}
+    >
+      {faces.people.map((person, index) => (
+        <View key={person.user_id} style={[styles.faceSlot, ring(index)]}>
+          <PartnerAvatar member={person} size={FACE} />
+        </View>
+      ))}
+      {faces.more > 0 && (
+        <View style={[styles.faceSlot, ring(faces.people.length)]}>
+          <View style={[styles.more, { backgroundColor: colors.surface2 }]}>
+            <Text style={[styles.moreText, { color: colors.secondary }]}>+{faces.more}</Text>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  faceRow: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center' },
+  faceSlot: { borderRadius: 999, overflow: 'hidden' },
+  more: {
+    width: FACE,
+    height: FACE,
+    borderRadius: FACE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreText: { fontSize: 10, fontWeight: '700' },
   pill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
