@@ -185,7 +185,7 @@ test('Sessions shows the log by week, and a card opens to its sets and repeats t
   expect(screen.getByText('Bench Press')).toBeVisible();
   expect(screen.getByText('Top 100 kg × 5')).toBeVisible();
   expect(screen.getByLabelText('Warm-up')).toBeVisible();
-  expect(screen.getByLabelText('All-time Weight PR')).toBeVisible();
+  expect(screen.getByLabelText('All time Weight PR')).toBeVisible();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Repeat Sample upper session' }));
   expect(mockWorkout.start).toHaveBeenCalledWith({

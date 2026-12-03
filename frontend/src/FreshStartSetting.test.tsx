@@ -183,10 +183,10 @@ it('finds the fresh start a day belongs to', () => {
 });
 
 it('names records by scope, treating unscoped records as all-time', () => {
-  expect(recordScopeLabel({})).toBe('All-time');
+  expect(recordScopeLabel({})).toBe('All time');
   expect(recordScopeLabel({ scope: 'fresh_start' })).toBe('Fresh start');
   expect(recordScopeLabel({ scope: 'block' })).toBe('Block');
   expect(recordBadgeLabel([{ scope: 'block' }, { scope: 'fresh_start' }])).toBe('Fresh start PR');
-  expect(recordBadgeLabel([{ scope: 'block' }, { scope: 'all_time' }])).toBe('All-time PR');
+  expect(recordBadgeLabel([{ scope: 'block' }, { scope: 'all_time' }])).toBe('All time PR');
   expect(recordBadgeLabel([{ scope: 'block' }])).toBe('Block PR');
 });

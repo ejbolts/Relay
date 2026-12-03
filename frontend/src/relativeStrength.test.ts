@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriesBodyweight,
+  estimatedMax,
+  strengthForSize,
   heaviestLoggedSetKey,
   savedWorkoutBodyweight,
   bodyweightContext,
@@ -37,6 +40,19 @@ describe('dated relative strength', () => {
       expect(bodyweightContext(100, weight, 'kg')).toBe('');
     },
   );
+});
+
+describe('estimatedMax', () => {
+  it('gives the Epley estimate of 1-30 reps, rounded as the server rounds it', () => {
+    expect(estimatedMax(100, 8)).toBe(126.6667);
+    expect(estimatedMax(100, 1)).toBe(103.3333);
+    expect(estimatedMax(0, 20)).toBe(0);
+    expect(estimatedMax(100, 0)).toBeNull();
+    expect(estimatedMax(100, 31)).toBeNull();
+    expect(estimatedMax(null, 8)).toBeNull();
+    expect(estimatedMax(100, null)).toBeNull();
+    expect(estimatedMax(-5, 8)).toBeNull();
+  });
 });
 
 describe('sharedBodyweight', () => {
@@ -84,5 +100,37 @@ describe('savedWorkoutBodyweight', () => {
   it('is null for a workout saved without one, or none at all', () => {
     expect(savedWorkoutBodyweight(workout(null, null))).toBeNull();
     expect(savedWorkoutBodyweight(null)).toBeNull();
+  });
+});
+
+describe('strengthForSize', () => {
+  it('divides the Epley estimated 1RM by bodyweight', () => {
+    // 100 kg x 8 is an estimated 126.67 kg.
+    expect(strengthForSize(100, 8, 80)).toBe(1.5833);
+    expect(strengthForSize(100, 9, 80)).toBeGreaterThan(strengthForSize(100, 8, 80)!);
+  });
+
+  it('has no ratio without a bodyweight, a load, or reps an estimate covers', () => {
+    expect(strengthForSize(100, 8, null)).toBeNull();
+    expect(strengthForSize(0, 8, 80)).toBeNull();
+    expect(strengthForSize(100, 0, 80)).toBeNull();
+    expect(strengthForSize(100, 31, 80)).toBeNull();
+    expect(strengthForSize(null, 8, 80)).toBeNull();
+  });
+
+  it('adds the body to a bodyweight exercise’s logged weight', () => {
+    // (80 + 0) kg x 9 is 104 kg; (80 + 10) kg x 6 is 108 kg.
+    expect(strengthForSize(0, 9, 80, true)).toBe(1.3);
+    expect(strengthForSize(10, 6, 80, true)).toBe(1.35);
+    expect(strengthForSize(0, 9, null, true)).toBeNull();
+  });
+});
+
+describe('carriesBodyweight', () => {
+  it('matches Bodyweight equipment however it is written', () => {
+    expect(carriesBodyweight('Bodyweight')).toBe(true);
+    expect(carriesBodyweight('Body weight')).toBe(true);
+    expect(carriesBodyweight('Barbell')).toBe(false);
+    expect(carriesBodyweight(null)).toBe(false);
   });
 });

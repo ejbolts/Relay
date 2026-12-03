@@ -517,8 +517,24 @@ class CardioBestsRead(BaseModel):
     best_times: list[DistanceTimeRead] = Field(default_factory=list)
 
 
+class StrengthBestRead(BaseModel):
+    """The set holding a strength best: its score and what was lifted, for PR details."""
+
+    # Estimated 1RM / bodyweight (strength_best) or estimated 1RM in kg (estimate_best).
+    value: float
+    weight_kg: float
+    reps: int
+    bodyweight_kg: float | None = None
+    workout_date: date
+
+
 class HistoryBestRead(CardioBestsRead):
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # The best estimated 1RM / bodyweight, which relative strength records compare.
+    strength_best: StrengthBestRead | None = None
+    # The best estimated 1RM, which a set without a known bodyweight must beat.
+    estimate_best: StrengthBestRead | None = None
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
 
@@ -537,7 +553,12 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     block_bests: list[BlockHistoryBaselineRead] = Field(default_factory=list)
     # Bests within each fresh start this history reaches, until the next fresh start.
     fresh_start_bests: list[FreshStartBaselineRead] = Field(default_factory=list)
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # The best estimated 1RM / bodyweight, which relative strength records compare.
+    strength_best: StrengthBestRead | None = None
+    # The best estimated 1RM, which a set without a known bodyweight must beat.
+    estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]

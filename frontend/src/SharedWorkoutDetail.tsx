@@ -33,7 +33,7 @@ export function SharedSetList({
   personalRecords: PersonalRecord[];
   machinePhotos?: MachinePhoto[];
   formatSet: FormatSet;
-  /** Names a record for the badge's tooltip, such as “All-time Weight PR”. */
+  /** Names a record for the badge's tooltip, such as “All time Relative strength PR”. */
   describeRecord?: (record: PersonalRecord) => string;
 }) {
   const weightUnit = useWeightUnit();

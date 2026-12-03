@@ -282,6 +282,7 @@ describe('App startup', () => {
         // The same set's relative-strength PR is the same PR.
         record('relative_strength', 1.2, 'weight-100'),
         record('reps_at_weight', 8),
+        // An estimated 1RM PR, earned by a set without a bodyweight, counts too.
         record('estimated_1rm', 120),
         record('weight', 0),
       ],
@@ -291,7 +292,7 @@ describe('App startup', () => {
     expect(markup).toContain('@sample · since Mar 2025');
     expect(markup).toMatch(/Workouts<\/dt><dd class="num">1,260<\/dd>/);
     expect(markup).toMatch(/Cardio<\/dt><dd class="num">38<\/dd>/);
-    expect(markup).toMatch(/PRs<\/dt><dd class="num">2<\/dd>/);
+    expect(markup).toMatch(/PRs<\/dt><dd class="num">3<\/dd>/);
   });
 
   it('omits the profile section outside the signed-in app', () => {

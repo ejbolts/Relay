@@ -46,7 +46,7 @@ import {
   weightInputValue,
   type WeightUnit,
 } from '../../../../frontend/src/weightUnits';
-import { isAllTimePr } from '../../../../frontend/src/workoutPr';
+import { isAllTimePr, prBadgeLabel } from '../../../../frontend/src/workoutPr';
 import type {
   WorkoutDraftMovement,
   WorkoutDraftSet,
@@ -99,6 +99,8 @@ export interface MovementActions {
   restoreMachines: (movementKey: string, machinePhotoIds: string[]) => void;
   /** Brings the exercise's header back into view, after folding it from the bottom of its card. */
   revealMovement?: (movementKey: string) => void;
+  /** Opens the details of the PR a set earned, from its badge. */
+  showRecord?: (movementKey: string, setKey: string) => void;
 }
 
 const NO_BADGES: ReadonlyMap<string, string[]> = new Map();
@@ -984,6 +986,9 @@ function SetRow({
               item={item}
               number={number}
               records={records}
+              onShowRecord={
+                actions.showRecord ? () => actions.showRecord!(movement.key, item.key) : undefined
+              }
               ratio={ratio}
               machine={
                 machines
@@ -1031,6 +1036,7 @@ function SetDetails({
   item,
   number,
   records,
+  onShowRecord,
   ratio,
   machine,
   onEditNote,
@@ -1038,6 +1044,8 @@ function SetDetails({
   item: WorkoutDraftSet;
   number: number;
   records: string[] | null;
+  /** Opens the record's details popup from its badge. */
+  onShowRecord?: () => void;
   ratio: string | null;
   /** The set's machine when several are pinned; null for a logged set that needs one. */
   machine?: string | null;
@@ -1054,25 +1062,22 @@ function SetDetails({
       {records &&
         (() => {
           const allTime = isAllTimePr(records);
+          const badge = prBadgeLabel(records);
           const pill = (
             <View
-              accessible
-              accessibilityLabel={`Set ${number}: ${records.join(', ')}`}
               style={[styles.record, { backgroundColor: colors.goldSoft, borderRadius: radius.sm }]}
             >
               <Icon name="trophy" size={12} color={colors.gold} />
               <Text
                 style={[type.caption, { color: colors.text, fontWeight: '700', flexShrink: 1 }]}
               >
-                {records.join(' · ')}
+                {badge}
               </Text>
             </View>
           );
-          if (!allTime) return pill;
-          return (
+          const framed = allTime ? (
             <View
               style={{
-                alignSelf: 'flex-start',
                 borderWidth: 1.5,
                 borderColor: colors.allTimeRing,
                 borderRadius: radius.sm + 2,
@@ -1081,6 +1086,22 @@ function SetDetails({
             >
               {pill}
             </View>
+          ) : (
+            pill
+          );
+          return (
+            <Pressable
+              accessible
+              accessibilityRole={onShowRecord ? 'button' : undefined}
+              accessibilityLabel={`Set ${number}: ${badge}`}
+              accessibilityHint={onShowRecord ? 'Shows the record details' : undefined}
+              disabled={!onShowRecord}
+              onPress={onShowRecord}
+              hitSlop={8}
+              style={({ pressed }) => ({ alignSelf: 'flex-start', opacity: pressed ? 0.7 : 1 })}
+            >
+              {framed}
+            </Pressable>
           );
         })()}
       {machine !== undefined && (
