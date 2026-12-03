@@ -24,7 +24,7 @@ import {
   foldedMovementSummary,
   workingSetsDone,
 } from '../../../../frontend/src/movementFold';
-import { timeSince } from '../../../../frontend/src/machineHistory';
+import { lastDoneShort, timeSince } from '../../../../frontend/src/machineHistory';
 import { bodyweightContext, heaviestLoggedSetKey } from '../../../../frontend/src/relativeStrength';
 import { progressionHint, progressionTarget } from '../../../../frontend/src/repProgression';
 import { unusualSetEntryWarning } from '../../../../frontend/src/setEntryConfirmation';
@@ -130,7 +130,7 @@ export const MovementCard = memo(function MovementCard({
   /** Its place in the workout, on the picture's badge. */
   number: number;
   movement: WorkoutDraftMovement;
-  /** The day the exercise was last done, for "Last done yesterday". */
+  /** The day the exercise was last done, shown as "Yesterday" or "3 days ago". */
   lastDone?: string | null;
   /** The bodyweight the workout is logged at, for the heaviest set's "1.03× BW". */
   bodyweight?: number | null;
@@ -311,8 +311,11 @@ export const MovementCard = memo(function MovementCard({
             {name}
           </Text>
           {!cardio && !!lastDone && (
-            <Text style={[type.footnote, { color: colors.secondary }]}>
-              Last done {timeSince(lastDone, localDate())}
+            <Text
+              accessibilityLabel={`Last done ${timeSince(lastDone, localDate())}`}
+              style={[type.footnote, { color: colors.secondary }]}
+            >
+              {lastDoneShort(lastDone, localDate())}
             </Text>
           )}
           {!!movement.swappedFrom && (
