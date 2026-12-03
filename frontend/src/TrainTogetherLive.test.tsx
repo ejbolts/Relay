@@ -334,7 +334,7 @@ describe('TrainTogetherPaceStrip', () => {
         />,
       ),
     );
-    expect(container.textContent).toContain('Sam · 176.37 lb × 8');
+    expect(container.textContent).toContain('Sam · 176.4 lb × 8');
     expect(container.textContent).toContain('Set 1');
 
     // Unmatched exercise renders nothing.

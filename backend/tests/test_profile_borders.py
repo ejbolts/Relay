@@ -427,7 +427,7 @@ def test_record_borders_count_one_pr_per_exercise_a_workout(client):
         },
     )
     assert both.status_code == 201, both.text
-    # Bench sets two PRs (more reps at 60 kg, then 65 kg) but counts once, as squat does.
+    # Bench beats its best twice in the workout but counts once, as squat does.
     numbers = stats(client)
     assert numbers["records"] == 2
     assert numbers["records_in_workout"] == 2
@@ -455,6 +455,21 @@ def test_record_borders_count_one_pr_per_exercise_a_workout(client):
     listed = borders(client)
     assert listed["hat-trick"]["unlocked"]
     assert listed["hat-trick"]["requirement"] == "Set PRs on 3 different exercises in one workout"
+
+
+def test_record_borders_count_the_apps_strength_prs(client, other_client):
+    # With no body weight known, a PR is a better estimated 1RM: more reps count, a lighter
+    # set that estimates lower does not.
+    workout(client, "2026-01-05", sets=[{"weight_kg": 60, "reps": 5}])
+    workout(client, "2026-01-07", sets=[{"weight_kg": 60, "reps": 6}])
+    workout(client, "2026-01-09", sets=[{"weight_kg": 50, "reps": 5}])
+    assert stats(client)["records"] == 1
+
+    # With a weigh-in, a PR is a better estimated 1RM for that body weight, and counts the same.
+    weigh_in(other_client, "2026-01-01", 80)
+    workout(other_client, "2026-01-05", sets=[{"weight_kg": 60, "reps": 5}])
+    workout(other_client, "2026-01-07", sets=[{"weight_kg": 62.5, "reps": 5}])
+    assert stats(other_client)["records"] == 1
 
 
 def test_future_workouts_do_not_count_yet(client):
@@ -701,7 +716,7 @@ def test_old_rival_beats_a_best_that_stood_for_ninety_days(client):
     assert stats(client)["old_rivals"] == 2
     rival = borders(client)["old-rival"]
     assert rival["unlocked"]
-    assert rival["requirement"] == "Beat a weight PR that had stood for 90 days or more"
+    assert rival["requirement"] == "Beat a PR that had stood for 90 days or more"
 
 
 def test_four_seasons_needs_four_training_days_a_month_in_a_row():

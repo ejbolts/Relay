@@ -189,19 +189,29 @@ test('a set that beats a record shows its badge and is celebrated once', async (
     '85',
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  expect(screen.getByLabelText('Set 1: Weight PR')).toBeVisible();
+  // No bodyweight is logged, so 85 kg x 8 beats last time's 80 kg x 8 on estimated 1RM.
+  expect(screen.getByRole('button', { name: 'Set 1: All time PR' })).toBeVisible();
   expect(showToast).toHaveBeenCalledTimes(1);
   expect(jest.mocked(showToast).mock.calls[0][0]).toBe(
-    '🏆 Weight PR\nBench Press · 8 reps at 85 kg',
+    '🏆 All time PR\nBench Press · 8 reps at 85 kg · Est. 1RM 107.7 kg',
   );
   // A record stays as long as the web's celebration.
   expect(jest.mocked(showToast).mock.calls[0][2]).toEqual({ variant: 'celebrate' });
 
+  // The badge opens the record's details.
+  await fireEvent.press(screen.getByRole('button', { name: 'Set 1: All time PR' }));
+  expect(await screen.findByText('Bench Press · 85 kg × 8')).toBeVisible();
+  expect(screen.getByText('107.7 kg')).toBeVisible();
+  expect(screen.getByText('Previous best')).toBeVisible();
+  expect(screen.getByText('101.3 kg')).toBeVisible();
+  expect(screen.getByText('80 kg × 8')).toBeVisible();
+  expect(screen.getByText(/ · (\d+ days ago|yesterday)$/)).toBeVisible();
+
   // Unticking and ticking the same set again is not a new record.
   await fireEvent.press(screen.getByRole('button', { name: 'Mark set 1 incomplete' }));
-  expect(screen.queryByLabelText('Set 1: Weight PR')).toBeNull();
+  expect(screen.queryByLabelText('Set 1: All time PR')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Complete set 1' }));
-  expect(screen.getByLabelText('Set 1: Weight PR')).toBeVisible();
+  expect(screen.getByLabelText('Set 1: All time PR')).toBeVisible();
   expect(showToast).toHaveBeenCalledTimes(1);
 
   // Matching last time's 80 kg × 8 is no record.
@@ -218,6 +228,13 @@ test('older history fills in an exercise the loaded workouts never had', async (
             exercise_id: 'press',
             best_weight_kg: 50,
             reps_by_weight: [{ weight_kg: 50, reps: 6 }],
+            estimate_best: {
+              value: 60,
+              weight_kg: 50,
+              reps: 6,
+              bodyweight_kg: null,
+              workout_date: '2025-03-01',
+            },
             latest: {
               workout_id: 'old',
               workout_date: '2025-03-01',
@@ -269,9 +286,9 @@ test('older history fills in an exercise the loaded workouts never had', async (
   expect(option(menu(0), 'RPE').label).toBe('RPE · 9 last time');
   // Matching the older best is no record; beating it is, though the loaded workouts lack it.
   await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[1]);
-  expect(screen.queryByLabelText('Set 1: Weight PR')).toBeNull();
+  expect(screen.queryByLabelText('Set 1: All time PR')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Mark set 1 incomplete' }));
   await fireEvent.changeText(screen.getAllByLabelText(/^Weight kilograms for set 1/)[1], '52.5');
   await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[1]);
-  expect(screen.getByLabelText('Set 1: Weight PR')).toBeVisible();
+  expect(screen.getByLabelText('Set 1: All time PR')).toBeVisible();
 });

@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { api } from './api';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
-import { formatWeight, weightFromKg } from './weightUnits';
+import { formatWeight, weightDecimals, weightFromKg } from './weightUnits';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
 import { clipBodyWeightGoalPath, trailingWeekAverageKg } from './bodyTrend';
 import {
@@ -620,7 +620,7 @@ export function BodyCompositionScreen({
                       change={measurement.weight_change}
                       comparison="previous check-in"
                       unit={weightUnit}
-                      decimals={2}
+                      decimals={weightDecimals(weightUnit)}
                     />
                   </strong>
                   <small>{measurement.is_sample && 'Sample'}</small>

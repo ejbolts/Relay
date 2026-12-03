@@ -236,8 +236,8 @@ describe('cardio weekly trend screen', () => {
     const toast = toastElement()!;
     expect(toast.dataset.variant).toBe('celebrate');
     expect([...toast.querySelectorAll('.toast-line')].map((line) => line.textContent)).toEqual([
-      'All-time distance PRCycling · 42 km',
-      'All-time fastest 40 kmCycling · 1:20:00',
+      'All time distance PRCycling · 42 km',
+      'All time fastest 40 kmCycling · 1:20:00',
     ]);
     expect(toastButton('Share card')).toBeDefined();
   });

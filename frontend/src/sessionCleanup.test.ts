@@ -18,7 +18,12 @@ import {
   writeActiveWorkoutDraft,
   type ActiveWorkoutDraft,
 } from './workoutDraft';
-import { FINISHED_WORKOUTS_KEY } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  FINISHED_WORKOUTS_KEY,
+  readFinishedWorkouts,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
 import type { User } from './types';
 
 class MemoryStorage implements CleanupStorage {
@@ -106,6 +111,26 @@ describe('finished workouts waiting to sync', () => {
     });
     expect(storage.getItem(FINISHED_WORKOUTS_KEY)).toBeNull();
   });
+
+  it('wait, unseen, for their own account while a different one uses this device', async () => {
+    const storage = new MemoryStorage();
+    const deps = { storage, clearCache: vi.fn().mockResolvedValue(undefined) };
+    storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+    addFinishedWorkout(finishedWorkout('a'), storage);
+
+    // a's session ends elsewhere; b signs in here, then signs out.
+    await clearUserDeviceData(deps, { keepUnsyncedWorkout: true });
+    expect(await reconcileSignedInUser(user('b'), deps)).toBe(true);
+    expect(readFinishedWorkouts(storage)).toEqual([]);
+    expect(hasUnsyncedWorkout(storage)).toBe(false);
+    await clearUserDeviceData(deps);
+
+    await reconcileSignedInUser(user('a'), deps);
+    expect(readFinishedWorkouts(storage).map((item) => item.name)).toEqual([
+      'Sample upper session',
+    ]);
+    expect(hasUnsyncedWorkout(storage)).toBe(true);
+  });
 });
 
 describe('reconcileSignedInUser', () => {
@@ -158,6 +183,36 @@ function liveWorkout(overrides: Partial<ActiveWorkoutDraft> = {}): ActiveWorkout
     notes: '',
     movements: [],
     ...overrides,
+  };
+}
+
+function finishedWorkout(userId: string): FinishedWorkout {
+  const draft = liveWorkout();
+  return {
+    ...draft,
+    pendingSave: {
+      userId,
+      finishedAt: draft.startedAt + 15 * 60_000,
+      workoutId: null,
+      payload: {
+        client_session_id: draft.clientSessionId,
+        name: draft.name,
+        workout_date: draft.workoutDate,
+        category: draft.category,
+        notes: null,
+        duration_minutes: 15,
+        start_time: null,
+        end_time: null,
+        movements: [
+          {
+            exercise_id: 'bench',
+            notes: null,
+            machine_photo_ids: [],
+            sets: [{ reps: 8, weight_kg: 60, completed: true } as never],
+          },
+        ],
+      },
+    },
   };
 }
 

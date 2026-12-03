@@ -645,7 +645,7 @@ describe('the live deck', () => {
       { wrapper: Providers },
     );
     expect(screen.getAllByText(/Set \d/)).toHaveLength(1);
-    expect(screen.getByLabelText('Sam, 176.37 lb × 8, set 1')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Sam, 176.4 lb × 8, set 1')).toBeOnTheScreen();
     await view.unmount();
   });
 });

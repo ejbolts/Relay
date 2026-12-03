@@ -856,6 +856,47 @@ function savedMovement(exercise: Exercise) {
   };
 }
 
+describe('live PR badges', () => {
+  it('names a record set by its scope and opens its details without editing the set', async () => {
+    const draft = storedDraft();
+    const first = draft.movements[0].sets[0];
+    // 80 kg x 10 is an estimated 106.67 kg, beyond 80 kg x 8's 101.33 kg.
+    draft.movements = [
+      { ...draft.movements[0], sets: [first, { ...first, key: 'set-1', reps: 10 }] },
+    ];
+    writeActiveWorkoutDraft(draft);
+    await mount();
+    const badges = container.querySelectorAll<HTMLButtonElement>('button.pr-badge');
+    expect([...badges].map((badge) => badge.textContent)).toEqual(['All time PR']);
+    expect(badges[0].getAttribute('aria-label')).toBe('All time PR details for set 2');
+    expect(container.querySelector('.pr-badge')?.closest('[aria-label^="Edit weight"]')).toBeNull();
+
+    await act(async () => badges[0].click());
+    const dialog = document.querySelector<HTMLElement>('.pr-detail-dialog')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('All time PR');
+    expect(dialog.querySelector('.pr-detail-set')?.textContent).toBe(`${bench.name} · 80 kg × 10`);
+    const rows = [...dialog.querySelectorAll('.pr-detail-rows > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+    expect(rows).toContainEqual(['Estimated 1RM', '106.7 kg']);
+    expect(rows).toContainEqual(['Previous best', '101.3 kg80 kg × 8Today']);
+    // The badge opens the details only: the set stays folded.
+    expect(container.querySelector('[aria-label="Done editing set 2"]')).toBeNull();
+
+    await act(async () =>
+      dialog.querySelector<HTMLButtonElement>('[aria-label="Close All time PR"]')!.click(),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(document.querySelector('.pr-detail-dialog')).toBeNull();
+    // The weight beside the badge still opens the set's weight.
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Edit weight for set 2"]')!.click(),
+    );
+    expect(container.querySelector('[aria-label="Done editing set 2"]')).not.toBeNull();
+  });
+});
+
 describe('saved training splits on Home', () => {
   const custom = {
     id: 'custom-a',

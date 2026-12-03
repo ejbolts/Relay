@@ -20,6 +20,9 @@ const REMINDER_DISMISSED_KEY = 'relay.mobile.rest-alert-reminder-dismissed.v1';
 
 /** As the server's reminder: 45 minutes after the last change to the workout. */
 export const INACTIVE_REMINDER_MS = 45 * 60_000;
+// The server sends its copy of this reminder, and "Workout saved", under the same identifier
+// (LOCAL_REMINDER_NOTIFICATION in backend/app/expo_delivery.py), so they replace this one on
+// the phone instead of showing beside it. A server test fails if the two drift apart.
 const INACTIVE_ID = 'relay-workout-inactive';
 
 async function notificationPermission() {

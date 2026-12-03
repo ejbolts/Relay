@@ -29,7 +29,7 @@ function set(fields: Partial<TrackedSet>): TrackedSet {
 describe('history set results', () => {
   it('reads a lift as weight × reps in the chosen unit', () => {
     expect(setResult(set({ weight_kg: 100, reps: 5 }), 'kg')).toBe('100 kg × 5');
-    expect(setResult(set({ weight_kg: 100, reps: null }), 'lb')).toBe('220.46 lb × –');
+    expect(setResult(set({ weight_kg: 100, reps: null }), 'lb')).toBe('220.5 lb × –');
   });
 
   it('reads a bodyweight set, saved at 0 kg, as its reps', () => {

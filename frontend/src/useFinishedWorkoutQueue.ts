@@ -197,7 +197,7 @@ export function useFinishedWorkoutQueue(
     };
     // Storage changes wait for mount: other components may be listening for them.
     moveLegacyFinishedWorkout();
-    // Another account's finished workouts never send from this one.
+    // Another account's finished workouts never send from this one: they wait for their own.
     keepFinishedWorkoutsFor(userId);
     reload();
     wake();

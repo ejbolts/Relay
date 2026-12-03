@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 from .models import (
     ExerciseKind,
     PersonalRecord,
-    PersonalRecordType,
     TrainingWorkout,
     User,
     WorkoutMovement,
@@ -31,6 +30,7 @@ from .models import (
 from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
 from .profile_borders import (
     BORDERS,
+    STRENGTH_RECORDS,
     Border,
     Rarity,
     RecordRows,
@@ -39,6 +39,7 @@ from .profile_borders import (
     limited_borders,
     load_border_history,
 )
+from .relative_strength import BodyweightHistory
 from .training_metrics import (
     personal_record_events,
     preferred_weight_unit,
@@ -49,7 +50,6 @@ from .weight_factors import normalising_factors
 
 # Border metrics read from personal records.
 RECORD_METRICS = {"records", "records_in_workout", "old_rivals"}
-COUNTED_RECORDS = (PersonalRecordType.WEIGHT, PersonalRecordType.REPS_AT_WEIGHT)
 
 
 class LostBorder(BaseModel):
@@ -90,7 +90,7 @@ def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today:
 def records_without(
     db: Session, user_id: str, workout: TrainingWorkout, exercises: set[str], today: date
 ) -> RecordRows:
-    """The weight and rep PRs as they would be rebuilt after deleting the workout.
+    """The strength PRs as they would be rebuilt after deleting the workout.
 
     Only the workout's own exercises can change: each exercise's records are worked out from its
     own sets in order (see training_metrics.personal_record_events). Every other exercise keeps
@@ -98,6 +98,8 @@ def records_without(
     """
     unit = preferred_weight_unit(db, user_id)
     factors = normalising_factors(db, user_id)
+    # The body weights the stored records were worked out with (see rebuild_personal_records).
+    bodyweights = BodyweightHistory(db, user_id)
     others = db.scalars(
         workout_query(user_id).where(
             TrainingWorkout.id != workout.id,
@@ -106,19 +108,21 @@ def records_without(
             ),
         )
     ).all()
-    # (exercise id, workout id, day, sample, record type) for each counted record.
+    # (exercise id, workout id, day, sample) for each counted record.
     rows = [
         (
             event.movement.exercise_id,
             event.workout.id,
             event.workout.workout_date,
             event.workout.is_sample,
-            event.record_type,
         )
-        for event in personal_record_events(list(others), None, factors)
+        for event in personal_record_events(list(others), bodyweights, factors)
         if event.movement.exercise_id in exercises
-        and event.record_type in COUNTED_RECORDS
-        and record_reading(event, unit, None).value > 0
+        and event.record_type in STRENGTH_RECORDS
+        and record_reading(
+            event, unit, bodyweights.on(event.workout.workout_date, event.item.bodyweight_kg)
+        ).value
+        > 0
     ]
     rows += db.execute(
         select(
@@ -126,26 +130,24 @@ def records_without(
             PersonalRecord.workout_id,
             TrainingWorkout.workout_date,
             TrainingWorkout.is_sample,
-            PersonalRecord.record_type,
         )
         .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
         .where(
             PersonalRecord.user_id == user_id,
             PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(COUNTED_RECORDS),
+            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
             PersonalRecord.exercise_id.not_in(exercises),
         )
     ).all()
     per_workout: dict[tuple[str, date], set[str]] = defaultdict(set)
-    weights: list[tuple[str, str, date]] = []
-    for exercise_id, workout_id, day, sample, record_type in rows:
+    strength: list[tuple[str, str, date]] = []
+    for exercise_id, workout_id, day, sample in rows:
         if sample or day > today:
             continue
         per_workout[(workout_id, day)].add(exercise_id)
-        if record_type == PersonalRecordType.WEIGHT:
-            weights.append((exercise_id, workout_id, day))
+        strength.append((exercise_id, workout_id, day))
     counts = [(workout_id, day, len(ids)) for (workout_id, day), ids in per_workout.items()]
-    return counts, weights
+    return counts, strength
 
 
 def border_impact(

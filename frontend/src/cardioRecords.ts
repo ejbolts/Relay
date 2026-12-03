@@ -163,7 +163,7 @@ const CARDIO_ORDER: Partial<Record<PersonalRecord['record_type'], number>> = {
 
 /**
  * A just-saved cardio session's records for its celebrate toast, one line each with its value,
- * named as the logger names them: “All-time fastest 5 km”. Null when it set none.
+ * named as the logger names them: “All time fastest 5 km”. Null when it set none.
  */
 export function savedCardioRecordsToast(records: PersonalRecord[]) {
   const cardio = records

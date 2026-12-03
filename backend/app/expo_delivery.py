@@ -5,6 +5,11 @@ the outcome of Web Push, the schedulers or other accounts. Each registration is 
 is sent: only tokens whose sign-in is still current are alerted, and a phone that scheduled the
 same "Still working out?" itself is skipped. Tokens Expo reports as unregistered, at once or in a
 later receipt, are removed only while they still belong to the same account and sign-in.
+
+Expo delivers at least once and has no way to make a repeated request safe, so every message
+carries a collapse identifier: a copy that does arrive twice replaces the first on the phone
+instead of showing beside it. A request Expo could not take is tried again a few times, further
+apart each time. Work waiting here is held in memory, so a server restart drops it.
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
+from uuid import uuid4
 
 import requests
 from requests import RequestException
@@ -44,6 +50,14 @@ LOCAL_REMINDER_TOLERANCE_MS = 2 * 60_000
 ANDROID_CHANNEL = "relay-alerts"
 # Connect and read timeouts for each Expo request.
 EXPO_TIMEOUT = (3.05, 10)
+# How long to wait before each further attempt at a request Expo could not take.
+RETRY_DELAYS = (10.0, 30.0, 90.0)
+# The identifier the app gives its own "Still working out?" (INACTIVE_ID in the app's
+# workoutReminders.ts). The server's copy carries it too, so it replaces the phone's own one
+# rather than showing beside it, and "Workout saved" then replaces either.
+LOCAL_REMINDER_NOTIFICATION = "relay-workout-inactive"
+# APNs accepts collapse identifiers of up to 64 bytes.
+MAX_COLLAPSE_ID = 64
 # Errors in a ticket or receipt that mean the server's Expo or provider credentials are wrong.
 CREDENTIAL_ERRORS = {"InvalidCredentials", "MismatchSenderId"}
 
@@ -70,6 +84,15 @@ class ExpoAlert:
     dedupe_key: str | None = None
     # After this (epoch milliseconds) the alert is no longer useful; it also bounds Expo's TTL.
     expires_at_ms: int | None = None
+    # Alerts that share this replace one another on the phone, as a browser's ``tag`` does.
+    collapse_id: str | None = None
+    # This alert's own identity, the same on every attempt at sending it.
+    id: str = field(default_factory=lambda: uuid4().hex)
+
+
+def collapse_id_for(tag: str | None) -> str | None:
+    """The phone's counterpart of a browser alert's ``tag``."""
+    return LOCAL_REMINDER_NOTIFICATION if tag == INACTIVE_WORKOUT_ALERT else tag
 
 
 @dataclass(frozen=True)
@@ -178,6 +201,8 @@ def mark_reminded(
 
 
 def message_for(registration: Registration, alert: ExpoAlert) -> dict:
+    # Without one of its own an alert collapses only with itself: sent twice, it shows once.
+    collapse = (alert.collapse_id or alert.id)[:MAX_COLLAPSE_ID]
     message = {
         "to": registration.token,
         "title": alert.title,
@@ -185,9 +210,13 @@ def message_for(registration: Registration, alert: ExpoAlert) -> dict:
         "data": alert.data,
         "sound": "default",
         "priority": "high",
+        # iOS replaces a notification already shown; Android merges copies still on their way.
+        "collapseId": collapse,
     }
     if registration.platform == "android":
         message["channelId"] = ANDROID_CHANNEL
+        # Android replaces a notification already shown by its tag.
+        message["tag"] = collapse
     ttl = alert.ttl_seconds
     if alert.expires_at_ms is not None:
         # Counted from when the alert was due, not from when this attempt went out.
@@ -237,6 +266,12 @@ def _error(item: dict) -> str | None:
     return (item.get("details") or {}).get("error")
 
 
+def _worth_retrying(error: Exception) -> bool:
+    """A request that never arrived, was asked to slow down, or met a server error."""
+    response = getattr(error, "response", None)
+    return response is None or response.status_code == 429 or response.status_code >= 500
+
+
 def _report(item: dict, where: str) -> None:
     error = _error(item)
     if error in CREDENTIAL_ERRORS:
@@ -262,7 +297,7 @@ class ExpoPushDispatcher:
     """
 
     def __init__(self, *, workers: int = 2, max_queued: int = 500, max_waiting: int = 1000) -> None:
-        self.retry_delay = 10.0
+        self.retry_delays = RETRY_DELAYS
         self.receipt_delay = 15 * 60.0
         self.dedupe_seconds = 60 * 60.0
         # Tests run alerts at once, in the calling thread.
@@ -462,9 +497,21 @@ class ExpoPushDispatcher:
         try:
             tickets = post_expo([message_for(target, alert) for target in targets], settings)
         except (RequestException, ValueError) as error:
+            if not _worth_retrying(error):
+                logger.error("Expo refused a push request (%s)", type(error).__name__)
+                return
             logger.warning("Could not reach Expo's push service (%s)", type(error).__name__)
-            if attempt < 2:
-                self._later(self.retry_delay, self._deliver, session_factory, settings, alert, 2)
+            if attempt <= len(self.retry_delays):
+                # Expo may have taken a request that timed out here. The repeat carries the
+                # same collapse identifier, so the phone shows it once either way.
+                self._later(
+                    self.retry_delays[attempt - 1],
+                    self._deliver,
+                    session_factory,
+                    settings,
+                    alert,
+                    attempt + 1,
+                )
             return
         outcomes = self._handle_tickets(session_factory, settings, targets, tickets)
         if alert.local_reminder is not None:

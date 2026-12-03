@@ -40,10 +40,10 @@ describe('record labels', () => {
 
   it('describes a finished workout record with its weight and bodyweight', () => {
     expect(completionRecordDetail({ ...record, bodyweight_kg: 82 }, 'kg')).toBe(
-      'All-time Volume PR for this weight · 9 reps @ 80 kg · at 82 kg BW',
+      'All time Volume PR for this weight · 9 reps @ 80 kg · at 82 kg BW',
     );
     expect(completionRecordDetail({ ...record, scope: 'block' }, 'lb')).toBe(
-      'Block Volume PR for this weight · 9 reps @ 176.37 lb',
+      'Block Volume PR for this weight · 9 reps @ 176.4 lb',
     );
   });
 
@@ -59,7 +59,9 @@ describe('record labels', () => {
     expect(recordKindLabel(kindRecord({ record_type: 'pace', normalized_weight: 5 }), 'kg')).toBe(
       'Fastest 5 km',
     );
-    expect(recordKindLabel(kindRecord({ record_type: 'estimated_1rm' }), 'kg')).toBe('PR');
+    expect(recordKindLabel(kindRecord({ record_type: 'estimated_1rm' }), 'kg')).toBe(
+      'Estimated 1RM PR',
+    );
   });
 
   it('formats profile totals', () => {

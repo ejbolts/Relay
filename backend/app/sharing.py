@@ -554,11 +554,14 @@ def viewable_member(db: Session, viewer: User, user_id: str) -> tuple[User, Prof
     return member, sharing
 
 
-# Records counted as PRs; a set that earns several of them counts once.
+# Records counted as PRs; a set that earns several of them counts once. Weight and
+# reps-at-weight records are no longer created; an estimated 1RM record is a set without a
+# known bodyweight.
 COUNTED_RECORD_TYPES = (
     PersonalRecordType.WEIGHT,
     PersonalRecordType.REPS_AT_WEIGHT,
     PersonalRecordType.RELATIVE_STRENGTH,
+    PersonalRecordType.ESTIMATED_1RM,
     *CARDIO_RECORD_TYPES,
 )
 

@@ -4,7 +4,10 @@ import {
   clearFinishedWorkouts,
   FINISHED_WORKOUTS_KEY,
   finishedWorkoutKey,
+  HELD_FINISHED_WORKOUTS_KEY,
+  holdFinishedWorkouts,
   keepFinishedWorkoutsFor,
+  MAX_HELD_FINISHED_WORKOUTS,
   moveLegacyFinishedWorkout,
   readFinishedWorkouts,
   removeFinishedWorkout,
@@ -172,7 +175,7 @@ describe('finished workouts waiting to sync', () => {
     expect(storage.getItem(ACTIVE_WORKOUT_DRAFT_KEY)).not.toBeNull();
   });
 
-  it('keeps only the signed-in account’s finished workouts', () => {
+  it('leaves only the signed-in account’s finished workouts in the queue', () => {
     const storage = new MemoryStorage();
     addFinishedWorkout(finished(0), storage);
     addFinishedWorkout(finished(1, { userId: 'other-account' }), storage);
@@ -181,5 +184,113 @@ describe('finished workouts waiting to sync', () => {
     keepFinishedWorkoutsFor('sample-account', storage);
     expect(names(storage)).toEqual(['Workout 0']);
     expect(readActiveWorkoutDraft(storage)).toBeNull();
+  });
+});
+
+describe('another account’s finished workouts', () => {
+  const held = (storage: MemoryStorage) =>
+    (
+      JSON.parse(storage.getItem(HELD_FINISHED_WORKOUTS_KEY) ?? '{"items":[]}') as {
+        items: FinishedWorkout[];
+      }
+    ).items.map((item) => `${item.pendingSave.userId}: ${item.name}`);
+
+  it('are set aside, not deleted, and come back when their account signs in again', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0), storage);
+    addFinishedWorkout(finished(1, { userId: 'other-account' }), storage);
+    // An older release kept its one finished workout inside the active draft.
+    writeActiveWorkoutDraft(finished(2, { userId: 'other-account' }), storage);
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(names(storage)).toEqual(['Workout 0']);
+    expect(held(storage)).toEqual(['other-account: Workout 1', 'other-account: Workout 2']);
+
+    keepFinishedWorkoutsFor('other-account', storage);
+    expect(names(storage)).toEqual(['Workout 1', 'Workout 2']);
+    expect(held(storage)).toEqual(['sample-account: Workout 0']);
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(names(storage)).toEqual(['Workout 0']);
+    expect(held(storage)).toEqual(['other-account: Workout 1', 'other-account: Workout 2']);
+  });
+
+  it('stay set aside while a third account uses the device', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0), storage);
+    keepFinishedWorkoutsFor('other-account', storage);
+    keepFinishedWorkoutsFor('third-account', storage);
+
+    expect(names(storage)).toEqual([]);
+    expect(held(storage)).toEqual(['sample-account: Workout 0']);
+  });
+
+  it('are all set aside before a device is cleared for another account', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0), storage);
+    addFinishedWorkout(finished(1, { userId: 'other-account' }), storage);
+
+    holdFinishedWorkouts(storage);
+    clearFinishedWorkouts(storage);
+
+    expect(names(storage)).toEqual([]);
+    expect(held(storage)).toEqual(['sample-account: Workout 0', 'other-account: Workout 1']);
+  });
+
+  it('never come back twice', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0), storage);
+    keepFinishedWorkoutsFor('other-account', storage);
+    // The same workout is queued again while its set-aside copy is still stored.
+    addFinishedWorkout(finished(0), storage);
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(names(storage)).toEqual(['Workout 0']);
+    expect(held(storage)).toEqual([]);
+  });
+
+  it('are dropped when no account is known to own them', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0, { userId: null }), storage);
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(names(storage)).toEqual([]);
+    expect(storage.getItem(HELD_FINISHED_WORKOUTS_KEY)).toBeNull();
+  });
+
+  it('are dropped rather than left in the queue when storage has no room to set them aside', () => {
+    const storage = new MemoryStorage();
+    addFinishedWorkout(finished(0, { userId: 'other-account' }), storage);
+    storage.full = true;
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    expect(names(storage)).toEqual([]);
+    expect(storage.getItem(HELD_FINISHED_WORKOUTS_KEY)).toBeNull();
+  });
+
+  it('keep the newest when more are set aside than the device keeps', () => {
+    const storage = new MemoryStorage();
+    const total = MAX_HELD_FINISHED_WORKOUTS + 2;
+    const many = Array.from({ length: total }, (_, index) => {
+      const session = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+      const base = finished(0, { userId: 'other-account' });
+      return {
+        ...base,
+        clientSessionId: session,
+        name: `Old ${index}`,
+        pendingSave: {
+          ...base.pendingSave,
+          finishedAt: base.pendingSave.finishedAt + index * 60_000,
+          payload: { ...base.pendingSave.payload, client_session_id: session },
+        },
+      } satisfies FinishedWorkout;
+    });
+    for (const item of many) addFinishedWorkout(item, storage);
+
+    keepFinishedWorkoutsFor('sample-account', storage);
+    const kept = held(storage);
+    expect(kept).toHaveLength(MAX_HELD_FINISHED_WORKOUTS);
+    expect(kept[0]).toBe('other-account: Old 2');
+    expect(kept.at(-1)).toBe(`other-account: Old ${total - 1}`);
   });
 });
