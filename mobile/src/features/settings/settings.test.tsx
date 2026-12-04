@@ -397,8 +397,9 @@ test('saves a fresh start to the shared account cache', async () => {
   expect(apiSend).toHaveBeenCalledWith('/api/training-blocks/fresh-starts', 'POST', {
     start_date: '2026-11-01',
   });
+  // The toast shows as the save lands, a moment before the list draws the new day.
   expect(
-    screen.getByRole('button', { name: /Remove training fresh start.+current/ }),
+    await screen.findByRole('button', { name: /Remove training fresh start.+current/ }),
   ).toBeVisible();
   expect(screen.queryByRole('button', { name: /Remove body fresh start/ })).toBeNull();
 });
@@ -418,7 +419,9 @@ test('keeps body fresh starts apart from training fresh starts', async () => {
   expect(apiSend).toHaveBeenCalledWith('/api/training-blocks/body-fresh-starts', 'POST', {
     start_date: '2026-11-01',
   });
-  expect(screen.getByRole('button', { name: /Remove body fresh start.+current/ })).toBeVisible();
+  expect(
+    await screen.findByRole('button', { name: /Remove body fresh start.+current/ }),
+  ).toBeVisible();
   // Training stays folded to its current date.
   expect(screen.queryByRole('button', { name: /Remove training fresh start/ })).toBeNull();
   expect(
@@ -525,7 +528,7 @@ describe('Workout types', () => {
       name: 'Arms & abs',
     });
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Arms & abs options' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Arms & abs options' }));
     await pickMenu('Remove');
     await waitFor(() =>
       // Hard to redo, so its Undo gets the web's longer time.

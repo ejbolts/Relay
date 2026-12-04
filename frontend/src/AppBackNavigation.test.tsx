@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
+import { browserBack } from './historyTestUtils';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
@@ -100,13 +101,6 @@ async function tap(label: string) {
     (item) => item.textContent?.trim() === label,
   )!;
   await act(async () => button.click());
-}
-
-async function browserBack() {
-  await act(async () => {
-    window.history.back();
-    await new Promise((resolve) => window.setTimeout(resolve, 20));
-  });
 }
 
 const machineFilter = () =>

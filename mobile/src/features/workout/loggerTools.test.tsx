@@ -199,6 +199,32 @@ const menuCall = (title: string) => {
 const MINUTE = 60_000;
 
 describe('correcting the workout time', () => {
+  // The clock reads midday, and only the date is faked. Within 45 minutes after midnight the
+  // corrected start falls on the day before, where a workout saves no clock times, so on the
+  // real clock the first test failed whenever it ran then.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date(2026, 10, 24, 12, 0),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
   test('tapping the clock corrects the time so far, and the finish saves it', async () => {
     await openLogger();
     const clock = screen.getByRole('button', { name: /^Correct workout time, Live 0:0\d$/ });
