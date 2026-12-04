@@ -613,12 +613,7 @@ function PartnerPicker({
       )
     : exercises;
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title={`Add exercise for ${name}`}
-      keyboardShouldPersistTaps="handled"
-    >
+    <Sheet visible={visible} onClose={onClose} title={`Add exercise for ${name}`}>
       <TextField
         value={search}
         onChangeText={setSearch}
