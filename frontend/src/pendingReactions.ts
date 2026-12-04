@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api, isConnectionFailure } from './api';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { browserAccountStorage, type AccountStorage } from './deviceAccount';
+import { holdAccountData, keepAccountDataFor } from './heldAccountData';
 import {
   PENDING_REACTION_RETRY_MS,
   PENDING_REACTIONS_KEY,
@@ -154,8 +155,21 @@ export function clearPendingReactions(storage: AccountStorage | null) {
   for (const listener of listeners) listener();
 }
 
-/** A different account signing in never sends the previous account's reactions. */
+/**
+ * A different account signing in never sends the previous account's reactions: they are set
+ * aside for that account's next sign-in on this device, and this account's own come back.
+ */
 export function reconcilePendingReactions(owner: string, storage: AccountStorage | null) {
-  const saved = readPendingReactionQueue(storage);
-  if (saved && saved.owner !== owner) clearPendingReactions(storage);
+  keepAccountDataFor(storage, PENDING_REACTIONS_KEY, owner);
+  for (const listener of listeners) listener();
+}
+
+/** Sets the waiting reactions aside before the device is cleared for another account. */
+export function holdPendingReactions(storage: AccountStorage | null) {
+  holdAccountData(storage, PENDING_REACTIONS_KEY);
+}
+
+/** Whether reactions chosen on this device still wait to reach the server. */
+export function hasPendingReactions(storage: AccountStorage | null): boolean {
+  return Object.keys(readPendingReactionQueue(storage)?.items ?? {}).length > 0;
 }

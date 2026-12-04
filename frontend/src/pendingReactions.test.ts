@@ -52,14 +52,23 @@ it('sends removals, keeps choices on connection failure and drops refused ones',
   expect(pendingReaction('w2')).toBeUndefined();
 });
 
-it("never shows or sends another account's waiting reactions", async () => {
-  const react = vi.spyOn(api.sharing, 'react');
+it("never shows or sends another account's waiting reactions, and keeps them for that account", async () => {
+  const react = vi.spyOn(api.sharing, 'react').mockResolvedValue({} as never);
   queueReaction('w1', 'fire');
   signIn('B');
   expect(pendingReaction('w1')).toBeUndefined();
   await syncPendingReactions();
   expect(react).not.toHaveBeenCalled();
   reconcilePendingReactions('B', localStorage);
+  expect(pendingReaction('w1')).toBeUndefined();
+  // A reaction B queues must not replace the one A left waiting.
+  queueReaction('w2', 'strong');
   signIn('A');
   expect(pendingReaction('w1')).toBeUndefined();
+
+  reconcilePendingReactions('A', localStorage);
+  expect(pendingReaction('w1')).toBe('fire');
+  expect(pendingReaction('w2')).toBeUndefined();
+  await syncPendingReactions();
+  expect(react).toHaveBeenCalledExactlyOnceWith('w1', 'fire');
 });
