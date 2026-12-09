@@ -349,8 +349,8 @@ GRAVITY_DEFIER = (
     ((1, 1), (5, 3)),
     ((8, 3), (15, 8)),
     ((15, 6), (25, 15)),
-    ((30, 15), (45, 28)),
-    ((40, 20), (60, 38)),
+    ((30, 18), (45, 28)),
+    ((40, 25), (60, 38)),
 )
 
 
@@ -387,7 +387,8 @@ BORDERS: tuple[Border, ...] = (
         "workouts",
         ("first-steps", "First Steps", "common", 5),
         ("regular", "Regular", "rare", 50),
-        ("centurion", "Centurion", "epic", 100),
+        ("centurion", "Centurion", "rare", 100),
+        ("veteran", "Veteran", "epic", 250),
     ),
     Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
@@ -417,7 +418,7 @@ BORDERS: tuple[Border, ...] = (
         "bench_kg",
         "bench-club",
         "Bench Club",
-        ((40, 25), (60, 35), (100, 50), (130, 70), (160, 90)),
+        ((40, 20), (60, 30), (100, 50), (130, 70), (160, 90)),
     ),
     *five_tiers(
         "squat",
@@ -471,9 +472,9 @@ BORDERS: tuple[Border, ...] = (
         "records",
         ("record-breaker-1", "Record Breaker I", "common", 50),
         ("record-breaker-2", "Record Breaker II", "rare", 300),
-        ("record-breaker-3", "Record Breaker III", "epic", 1000),
+        ("record-breaker-3", "Record Breaker III", "legendary", 1000),
     ),
-    Border("marathon-month", "Marathon Month", "rare", "cardio_month_km", 42.2),
+    Border("marathon-month", "Marathon Month", "common", "cardio_month_km", 42.2),
     *tiers(
         "long-haul",
         "on_foot_km",
