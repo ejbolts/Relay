@@ -2,6 +2,55 @@
 
 _Relay was called Gym Logger before version 1.0._
 
+## 1.4.0
+
+10 December 2026
+
+### Borders and badges
+
+![The Collection sheet's Borders tab: Bench Club V, a Mythic border with prismatic wings, a halo and a V banner, worn and unlocked 9 Dec 2026, above the Christmas event and consistency borders with their progress. Isolated sample account.](screenshots/releases/1.4.0-profile-borders.png)
+
+**Profile borders** — Earn game-style borders for your photo, from Common to Mythic, and wear your favourite.
+
+![The Collection sheet's Badges tab: First Half Marathon, a gold 21K medal with laurels, a star and ribbons, pinned, above the Challenges and Badges grids with tier dots and locked badges. Isolated sample account.](screenshots/releases/1.4.0-badges.png)
+
+**Badges** — Collect badges for firsts, milestones and 7-day challenges, and pin four under your name.
+
+- **Collection:** Tap your photo to see every border and badge, how close you are and when you earned each.
+- **Celebrations:** Each new border or badge gets its own celebration, grander the rarer it is.
+- **Friends' collections:** See a friend's borders and badges, and tap their border to see what it took.
+- **Before you delete:** Relay shows which borders and badges deleting a workout would cost.
+- **Train together:** Scan a friend's 5-minute code to link live workouts and log sets for each other; saved workouts show who you trained with.
+- **Reactions:** React with any emoji; long reply threads fold after two.
+- **PRs:** A PR is a stronger estimated 1RM for your bodyweight; tap a PR badge to see what it beat, and All time PRs glow turquoise.
+- **Fresh starts:** Start training or body history afresh after a break; PRs and graphs pick up from that date.
+- **Partial and assisted reps:** Log them beside each set's reps, for the exercises you choose.
+- **Year lines:** In landscape, mark where each year starts on long charts and tap one to see how it went.
+- **Live workout:** Change the type from the ⋯ menu, finish an exercise with its green collapse button and finish the workout from the bottom of the list.
+- **Planned days:** Up next brings last time's reps and warm-ups, and blanks fill from your last session.
+- **Logging:** Notes on any exercise, when you last did each lift, and a forgotten workout ends at your last activity.
+- **Rest and sets:** Choose a Default rest or None, pick a rest from + Rest and swipe anywhere on a set to delete it.
+- **Splits:** Start any planned day from the week strip or calendar, skip Up next with Undo and mix workout types on one day.
+- **Muscle goals:** Edit a goal from Sets per muscle on Home, and tap a muscle in the split editor to see what trains it.
+- **Exercises:** Forgiving search, also when swapping, merge suggestions and editable custom exercises.
+- **Machines:** Normalise any machine from its history with a slider, and select saved equipment with blue ticks.
+- **Past workouts:** A Save button, Undo after deleting and time corrections that end when you finished.
+- **Cardio:** Records for distance, duration and fastest times, zones from your max heart rate and edits from history.
+- **Profiles:** Workouts and Cardio tabs, with reactions and comments on each workout.
+- **Social feed:** Cards list exercises with icons and expand inline; search by @username and undo Remove friend.
+- **Calendar:** Today pulses in its workout's colour, mixed days show each type and friends' calendars show their split.
+- **Notifications:** Weekly review and What's new stay pinned until seen, and new items get a dot.
+- **Pop-ups:** One layout with a bigger close button; sheets flick away and toasts show one at a time, with Undo.
+- **Buttons and lists:** One look per kind of action, red for what can't be undone, and numbered pages everywhere.
+- **Navigation:** Back closes a sheet first, tabs keep their place and tapping the current tab jumps to the top.
+- **Settings:** Units, week start and goals save themselves, pounds show one decimal and Automatic appearance follows your phone.
+- **Body:** Weigh-ins open on today, tap your goal to change it, and the female figure has a new hairstyle.
+- **Sign-in:** Sign out affects only this device, Forgot username? asks your admin, and unsent data waits for your next sign-in.
+- **Opening Relay:** Saved data appears straight away, and signing in applies a waiting update.
+- **Fixes:** Clearer save errors, steadier cardio scans and check-in saves, phone alerts that show once and dated workout exports.
+- **Blocks and Home:** Open-ended blocks say No set date, and Home's block timeline marks today.
+- **Relay app:** The server is ready for the Relay app for iPhone and Android, which matches the web down to offline notices and Undo.
+
 ## 1.3.0
 
 19 November 2026
