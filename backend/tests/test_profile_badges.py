@@ -284,7 +284,9 @@ def test_bodyweight_bar_needs_a_bench_at_body_weight_known_that_day(client, othe
     workout(client, "2026-02-17", sets=[{"weight_kg": 100, "reps": 5, "set_type": "warmup"}])
     badge = listing(client)["bodyweight-bar"]
     assert (badge["name"], badge["kind"], badge["earned_on"]) == ("Bodyweight Bar", "badge", None)
-    assert badge["requirement"] == "Bench press your own body weight"
+    assert badge["requirement"] == (
+        "Bench press your own body weight (men) or 0.7 × your body weight (women)"
+    )
 
     # Thirty days after the 85 kg weigh-in, it still stands.
     workout(client, "2026-03-16", sets=[{"weight_kg": 85, "reps": 1}])
@@ -296,6 +298,24 @@ def test_bodyweight_bar_needs_a_bench_at_body_weight_known_that_day(client, othe
         other_client, "2026-04-02", sets=[{"weight_kg": 72.5, "reps": 1, "bodyweight_kg": 72.5}]
     )
     assert listing(other_client)["bodyweight-bar"]["earned_on"] == "2026-04-02"
+
+
+def test_bodyweight_bar_takes_seven_tenths_of_body_weight_for_women(client, other_client):
+    for lifter in (client, other_client):
+        weigh_in(lifter, "2026-01-01", 70)
+        workout(lifter, "2026-01-05", sets=[{"weight_kg": 48.5, "reps": 3}])
+        workout(lifter, "2026-01-08", sets=[{"weight_kg": 49, "reps": 1}])
+    # With no sex set, an account is held to the men's standard.
+    assert listing(client)["bodyweight-bar"]["earned_on"] is None
+
+    set_sex(client, "female")
+    set_sex(other_client, "male")
+    hers, his = listing(client)["bodyweight-bar"], listing(other_client)["bodyweight-bar"]
+    # 49 kg is 0.7 of 70 kg; 48.5 kg three days earlier fell short.
+    assert hers["requirement"] == "Bench press 0.7 × your body weight"
+    assert hers["earned_on"] == "2026-01-08"
+    assert his["requirement"] == "Bench press your own body weight"
+    assert his["earned_on"] is None
 
 
 def logged_workouts(test_client: TestClient, days: list[date]) -> None:

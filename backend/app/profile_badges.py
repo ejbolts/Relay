@@ -80,6 +80,13 @@ TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-25": 25, "trained-
 # Workouts trained together with the same friend that each Gym Buddies badge takes.
 BUDDY_WORKOUTS = {"gym-buddies-10": 10, "gym-buddies-50": 50, "gym-buddies-100": 100}
 
+# Bodyweight Bar: a bench press of this share of the account's body weight, as (men, women).
+BODYWEIGHT_BAR_SHARE = (1.0, 0.7)
+BODYWEIGHT_BAR_REQUIREMENTS = (
+    "Bench press your own body weight",
+    f"Bench press {BODYWEIGHT_BAR_SHARE[1]:g} × your body weight",
+)
+
 # One Year Strong: a workout this many days after the first, with this many logged by then.
 YEAR_DAYS, YEAR_WORKOUTS = 365, 50
 
@@ -136,7 +143,13 @@ BADGES: tuple[Badge, ...] = (
     ),
     Badge("first-pr", "First PR", "badge", "Set your first personal record"),
     Badge("first-pull-up", "First Pull-up", "badge", "Do a pull-up or chin-up, with no assistance"),
-    Badge("bodyweight-bar", "Bodyweight Bar", "badge", "Bench press your own body weight"),
+    Badge(
+        "bodyweight-bar",
+        "Bodyweight Bar",
+        "badge",
+        f"Bench press your own body weight (men) or {BODYWEIGHT_BAR_SHARE[1]:g} × your body weight"
+        " (women)",
+    ),
     *(
         Badge(
             key,
@@ -211,7 +224,11 @@ def family_of(badge: Badge) -> list[Badge]:
 
 def requirement_for(badge: Badge, sex: str | None) -> str:
     """The badge's requirement at the account's standard, or both standards when it has none."""
-    if badge.seconds is None or sex not in ("male", "female"):
+    if sex not in ("male", "female"):
+        return badge.requirement
+    if badge.key == "bodyweight-bar":
+        return BODYWEIGHT_BAR_REQUIREMENTS[sex == "female"]
+    if badge.seconds is None:
         return badge.requirement
     return f"Run or walk 3 km in {_clock(badge.seconds[sex == 'female'])} or faster"
 
@@ -330,17 +347,21 @@ def trained_together(db: Session, user_id: str, without: str | None = None) -> T
     )
 
 
-def bodyweight_bench_days(history: BorderHistory) -> list[date]:
-    """Days of counted bench press sets at or above the account's body weight that day.
+def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> list[date]:
+    """Days of counted bench press sets at or above the account's body weight that day, or 0.7
+    of it for a woman. An account that hasn't said is held to the men's standard.
 
     Body weight is read as Pound for Pound reads it (see profile_borders.body_weight_on): a
     weight recorded on that day's sets, else the latest weigh-in up to 30 days before. A day
     with neither counts for nothing.
     """
+    share = BODYWEIGHT_BAR_SHARE[sex == "female"]
     return sorted(
         day
         for day, lift, weight, _, _ in history.sets
-        if lift == "bench" and (body := body_weight_on(history, day)) and weight >= body
+        if lift == "bench"
+        and (body := body_weight_on(history, day))
+        and weight + 1e-9 >= body * share
     )
 
 
@@ -533,7 +554,7 @@ def found_badges(
     `history` and `without` read it as if a workout were deleted (see border_impact).
     """
     together = trained_together(db, user.id, without)
-    days = history_days(history, together, bodyweight_bench_days(history))
+    days = history_days(history, together, bodyweight_bench_days(history, user.sex))
     runs: dict[str, ProfileChallengeRun] = {}
     progress: dict[str, ChallengeProgress] = {}
     reached: dict[str, int] = {}

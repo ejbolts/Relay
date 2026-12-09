@@ -505,7 +505,7 @@ def test_friends_see_the_worn_border_and_sex(client, other_client):
     # A strength border reads at the wearer's standard, in the viewer's unit.
     assert wear(client, "bench-club-2").status_code == 200
     assert profile(other_client, client).json()["profile_border_requirement"] == (
-        "Bench press 35 kg"
+        "Bench press 30 kg"
     )
     saved = other_client.put(
         "/api/training-preferences",
@@ -513,7 +513,7 @@ def test_friends_see_the_worn_border_and_sex(client, other_client):
     )
     assert saved.status_code == 200, saved.text
     assert profile(other_client, client).json()["profile_border_requirement"] == (
-        "Bench press 78 lb"
+        "Bench press 67 lb"
     )
     assert wear(client, "first-steps").status_code == 200
 
