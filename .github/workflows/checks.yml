@@ -169,5 +169,4 @@ jobs:
         run: npm run lint
       - name: Run mobile tests
         if: needs.changes.outputs.mobile == 'true'
-        # A timer one test leaves pending would keep Jest open for five more minutes.
-        run: npm test -- --ci --forceExit
+        run: npm test -- --ci

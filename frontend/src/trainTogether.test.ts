@@ -23,6 +23,7 @@ import {
   PartnerWorkoutSync,
   removePartnerMovement,
   removePartnerSet,
+  trainedWithFaces,
   trainedWithLabel,
   trainInviteLink,
   trainInviteTokenFromHash,
@@ -629,6 +630,30 @@ describe('wording', () => {
     expect(trainedWithLabel([sam], 3, 'me')).toBe('with Sam & 2 others');
     expect(trainedWithLabel([], 1, 'me')).toBe('with 1 other');
     expect(trainedWithLabel([], 2, 'me')).toBe('with 2 others');
+  });
+
+  it('picks the faces for a feed card trained together', () => {
+    const person = (id: string) => ({
+      user_id: id,
+      display_name: id.toUpperCase(),
+      username: id,
+      photo_url: null,
+    });
+    expect(trainedWithFaces([], 0, 'me')).toBeNull();
+    expect(trainedWithFaces(undefined, undefined, 'me')).toBeNull();
+    expect(trainedWithFaces([person('sam')], 1, 'me')).toEqual({
+      people: [person('sam')],
+      more: 0,
+      label: 'Trained with SAM',
+    });
+    const four = ['a', 'b', 'c', 'd'].map(person);
+    expect(trainedWithFaces(four, 4, 'me')).toMatchObject({ people: four.slice(0, 3), more: 1 });
+    expect(trainedWithFaces([person('sam')], 3, 'me')).toMatchObject({ more: 2 });
+    expect(trainedWithFaces([], 2, 'me')).toEqual({
+      people: [],
+      more: 2,
+      label: 'Trained with 2 others',
+    });
   });
 
   it('tells a refused partner edit from one worth retrying', () => {

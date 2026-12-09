@@ -42,11 +42,6 @@ export function parseBodyMeasurementQueue(raw: string | null, owner: string): Bo
   return saved.owner === owner ? saved : { owner, changes: [] };
 }
 
-/** Whether a stored queue belongs to another account, so signing in as `owner` drops it. */
-export function bodyMeasurementQueueBelongsElsewhere(raw: string | null, owner: string) {
-  return !!raw && (JSON.parse(raw) as BodyMeasurementQueue).owner !== owner;
-}
-
 /** The server's check-ins with the waiting changes applied, newest first. */
 export function overlayBodyMeasurements(
   rows: BodyMeasurement[],
