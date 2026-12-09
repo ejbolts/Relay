@@ -65,7 +65,22 @@ from .models import (
 )
 from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
-from .profile_borders import worn_border, worn_border_name
+from .profile_badges import (
+    BADGES,
+    BadgeKind,
+    PinnedBadge,
+    pinned_badges,
+    sync_badges,
+)
+from .profile_badges import requirement_for as badge_requirement
+from .profile_borders import (
+    Rarity,
+    borders_for,
+    find_border,
+    requirement_for,
+    worn_border,
+    worn_border_name,
+)
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
@@ -80,7 +95,7 @@ from .tracker_schemas import (
     WorkoutTypeRead,
     Zone2WeekRead,
 )
-from .training_metrics import start_of_week
+from .training_metrics import preferred_weight_unit, start_of_week
 from .training_split import saved_training_split, split_read
 from .training_time import is_cardio_only_workout, past_year_start, training_time_totals
 from .workout_types import workout_type_catalog
@@ -163,6 +178,36 @@ class SharedProfileSummary(BaseModel):
     imported_workout_count: int | None = None
     imported_recent_workout_count: int | None = None
     shares: SharedContent | None = None
+    # Badges pinned under the name, on a single profile only; dated for those who can view it.
+    profile_badges: list[PinnedBadge] | None = None
+
+
+class SharedCollectionBorder(BaseModel):
+    key: str
+    name: str
+    group: str
+    rarity: Rarity
+    family: str | None = None
+    tier: int | None = None
+    unlocked: bool
+    unlocked_on: date | None = None
+
+
+class SharedCollectionBadge(BaseModel):
+    key: str
+    name: str
+    kind: BadgeKind
+    requirement: str
+    family: str | None = None
+    tier: int | None = None
+    earned_on: date | None = None
+
+
+class SharedCollectionRead(BaseModel):
+    """A member's borders and badges, earned or not, without their progress."""
+
+    borders: list[SharedCollectionBorder]
+    badges: list[SharedCollectionBadge]
 
 
 class SuggestedProfileSummary(SharedProfileSummary):
@@ -240,6 +285,8 @@ class SharedConsistencyRead(BaseModel):
 
 
 class SharedProfileRead(SharedProfileSummary):
+    # The worn border's challenge, at the member's standard in the viewer's unit; viewable only.
+    profile_border_requirement: str | None = None
     # None when the profile cannot be viewed or does not share that part.
     body_weight: list[SharedBodyMeasurement] | None = None
     # Newest first, without the ankle, which the app no longer shows.
@@ -1032,8 +1079,15 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
         workout_stats(db, [member.id]).get(member.id),
         worn_unlock_dates(db, [member.id]).get(member.id),
     )
+    summary.profile_badges = pinned_badges(db, [member], dated=summary.can_view).get(member.id, [])
     if not summary.can_view:
         return SharedProfileRead(**summary.model_dump())
+    worn = find_border(worn_border(member))
+    border_requirement = (
+        requirement_for(worn, known_sex(member.sex), preferred_weight_unit(db, user.id))
+        if worn
+        else None
+    )
     body_weight = (
         [
             SharedBodyMeasurement.model_validate(measurement)
@@ -1049,6 +1103,7 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
     cardio = shared_cardio(db, member.id, sharing)
     return SharedProfileRead(
         **summary.model_dump(),
+        profile_border_requirement=border_requirement,
         body_weight=body_weight,
         body_sizes=shared_body_sizes(db, member.id) if sharing.share_body_sizes else None,
         goals=shared_goals(db, member.id) if sharing.share_goals else None,
@@ -1060,6 +1115,37 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
             db, member.id, since=past_year_start(date.today())
         ),
         consistency=shared_consistency(db, member.id),
+    )
+
+
+@sharing_router.get("/profiles/{user_id}/collection", response_model=SharedCollectionRead)
+def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedCollectionRead:
+    member, _ = viewable_member(db, user, user_id)
+    earned = sync_badges(db, member).earned
+    return SharedCollectionRead(
+        borders=[
+            SharedCollectionBorder(
+                **border.model_dump(
+                    include={"key", "name", "group", "rarity", "family", "tier", "unlocked"}
+                ),
+                unlocked_on=border.unlocked_on,
+            )
+            for border in borders_for(db, member).borders
+            # A coming event is still to earn; only past events the member earned are listed.
+            if border.unlocked or border.status != "upcoming"
+        ],
+        badges=[
+            SharedCollectionBadge(
+                key=badge.key,
+                name=badge.name,
+                kind=badge.kind,
+                requirement=badge_requirement(badge, member.sex),
+                family=badge.family,
+                tier=badge.tier,
+                earned_on=earned.get(badge.key),
+            )
+            for badge in BADGES
+        ],
     )
 
 

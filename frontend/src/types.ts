@@ -977,9 +977,122 @@ export interface User {
   /** Key of the earned border worn around the photo; null for the plain photo. */
   profile_border?: string | null;
   profile_border_name?: string | null;
+  /** Earned badges pinned under the name, in order; missing from older servers. */
+  profile_badges?: PinnedBadge[];
+}
+
+/**
+ * A challenge is started by the account and runs for set days; every other badge is earned along
+ * the way.
+ */
+export type BadgeKind = 'badge' | 'challenge';
+
+/** A badge shown on a profile. */
+export interface PinnedBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  /** The badge's challenge; missing from older servers. */
+  requirement?: string | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
+  /** Missing where the viewer can't see the profile's details. */
+  earned_on?: string | null;
+}
+
+export interface BadgeGoal {
+  label: string;
+  current: number;
+  target: number;
+  unit: string;
+  /** "time" for seconds, where less is better. */
+  kind?: 'time' | null;
+}
+
+/** A challenge's latest attempt, while its badge is not earned. */
+export interface ChallengeRun {
+  started_on: string;
+  ends_on: string;
+  status: 'active' | 'ended';
+  /** Including today while active; 0 once ended. */
+  days_left: number;
+  /** Tiers this run has reached; a run that reached one runs to its end. */
+  tiers_reached?: number;
+  goals: BadgeGoal[];
+  /** What to do next, when the goals alone don't say. */
+  note?: string | null;
+}
+
+export interface ProfileBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  requirement: string;
+  /** Challenges only: how many days a run lasts. */
+  days?: number | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
+  earned_on?: string | null;
+  /** Your own counted workout saved last on the day it was earned; absent for friends. */
+  earned_workout_id?: string | null;
+  pinned: boolean;
+  run?: ChallengeRun | null;
+  /** How far a counted badge is, while it is not earned. */
+  progress?: BadgeGoal | null;
+}
+
+export interface ProfileBadges {
+  badges: ProfileBadge[];
+  /** The pinned badges' keys, in the order shown. */
+  pinned: string[];
+}
+
+/** A member's collection as their friends see it: what they earned, not how close they are. */
+export interface SharedCollection {
+  borders: {
+    key: string;
+    name: string;
+    group: string;
+    rarity: BorderRarity;
+    family?: string | null;
+    tier?: number | null;
+    unlocked: boolean;
+    unlocked_on?: string | null;
+  }[];
+  badges: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    requirement: string;
+    family?: string | null;
+    tier?: number | null;
+    earned_on?: string | null;
+  }[];
 }
 
 export type BorderRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
+
+/** A border or badge the account earned and has not yet seen celebrated. */
+export interface ProfileUnlock {
+  kind: 'border' | 'badge';
+  key: string;
+  name: string;
+  requirement: string;
+  unlocked_on: string;
+  /** Borders only. */
+  rarity?: BorderRarity | null;
+  /** Tiered borders and badges. */
+  family?: string | null;
+  tier?: number | null;
+  /** Badges only. */
+  badge_kind?: BadgeKind | null;
+}
+
+export interface ProfileUnlocks {
+  unlocks: ProfileUnlock[];
+}
 
 /** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
 export interface BorderStreak {
@@ -1026,12 +1139,28 @@ export interface ProfileBorder {
   ends_on?: string | null;
   /** Days left including today while open, or days until it opens while upcoming. */
   days_left?: number | null;
+  /** Your own counted workout saved last on the unlock day, when there was one. */
+  unlocked_workout_id?: string | null;
 }
 
 export interface ProfileBorders {
   selected: string | null;
   sex: Sex | null;
   borders: ProfileBorder[];
+}
+
+/** The borders deleting a workout would take away, in the order the collection lists them. */
+export interface WorkoutBorderImpact {
+  borders: { key: string; name: string; rarity: BorderRarity; worn: boolean }[];
+  /** Missing from older servers. */
+  badges?: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    family?: string | null;
+    tier?: number | null;
+    pinned: boolean;
+  }[];
 }
 
 /** Who may upload workout videos: nobody, administrators only, or every account. */
@@ -1204,6 +1333,8 @@ export interface SharedProfileSummary {
   profile_border_name?: string | null;
   /** The day the member unlocked the border they wear; null when unknown. */
   profile_border_unlocked_on?: string | null;
+  /** The worn border's challenge at the member's standard; only for those who can view. */
+  profile_border_requirement?: string | null;
   /** Sent only to those who can view the profile. */
   sex?: Sex | null;
   member_since: string;
@@ -1227,6 +1358,8 @@ export interface SharedProfileSummary {
   /** How many of the strength workouts, and of the workouts in the last 30 days, came from a CSV import. */
   imported_workout_count?: number | null;
   imported_recent_workout_count?: number | null;
+  /** Badges pinned under the name; on a single profile from newer servers only. */
+  profile_badges?: PinnedBadge[] | null;
   shares: {
     notes: boolean;
     body_weight: boolean;

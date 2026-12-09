@@ -53,6 +53,8 @@ ACCOUNT_ROWS: dict[str, str | None] = {
     "user_settings": _OWNED,
     "profile_sharing": _OWNED,
     "profile_border_unlocks": _OWNED,
+    "profile_badge_unlocks": _OWNED,
+    "profile_challenge_runs": _OWNED,
     "sessions": _OWNED,
     "clips": f"session_id IN ({_SESSIONS})",
     "timestamps": f"session_id IN ({_SESSIONS})",

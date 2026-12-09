@@ -1,18 +1,22 @@
 import { useRef, useState } from 'react';
-import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
 import { RARITY_BY_GRADE, RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
 import { profileBorderGrade } from './profileBorderShapes';
 
-/** The border a member wears, on their profile; it opens the border larger with its details. */
-export function SharedBorderChip({
+/**
+ * A member's photo in the border they wear, on their profile. Tapping it opens the border larger
+ * with its rarity, its challenge and the day they earned it; the photo there opens full screen.
+ */
+export function SharedBorderAvatar({
   member,
   name,
+  requirement,
   unlockedOn,
 }: {
   member: AvatarUser;
   name: string;
+  requirement?: string | null;
   unlockedOn?: string | null;
 }) {
   const [open, setOpen] = useState(false);
@@ -27,14 +31,13 @@ export function SharedBorderChip({
       <button
         ref={trigger}
         type="button"
-        className="profile-border-chip"
+        className="profile-border-view"
+        aria-label={`${name} border`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <Icon name="border" />
-        <span className="sr-only">Border: </span>
-        {name}
+        <ProfileAvatar className="profile-avatar" user={member} animated />
       </button>
       {open && (
         <PopupDialog
@@ -49,7 +52,13 @@ export function SharedBorderChip({
           }}
         >
           <div className="border-info">
-            <ProfileAvatar className="profile-avatar border-info-avatar" user={member} animated />
+            <ProfileAvatar
+              className="profile-avatar border-info-avatar"
+              user={member}
+              viewable
+              animated
+            />
+            {requirement && <p className="border-info-requirement">{requirement}</p>}
             {unlocked && <p className="border-info-unlocked">{unlocked}</p>}
           </div>
         </PopupDialog>

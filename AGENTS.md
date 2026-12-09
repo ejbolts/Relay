@@ -53,18 +53,18 @@ Installed apps keep running their loaded release until they are refreshed, so ev
 - Remove or change something older apps send or read in two steps: first ship a release that no longer depends on it, then remove it once **Admin > App versions in use** shows no sign-ins on older releases (including _Not reported_) for the last 30 days. If it cannot wait, raise `MIN_WRITE_CLIENT_VERSION` to the first release that no longer needs it, in the same change, and explain why in the PR. Never set it above the release being deployed.
 - Changing a stored device format (such as the active workout draft) must migrate older data rather than discard it.
 
-## Earned profile borders are kept
+## Earned profile borders and badges are kept
 
-An account that has earned a profile border keeps it when that border's requirement changes later. This applies from the first deployed release that includes borders; before then no account holds one.
+An account that has earned a profile border or badge keeps it when its requirement changes later. This applies from the first deployed release that includes borders (or badges); before then no account holds one.
 
-- **What counts as a change:** anything that could stop a current holder qualifying, such as a higher target, a different measure, a changed men's or women's standard, a changed event window, or a stricter rule for which training counts.
-- **Who is a holder:** an account whose history met the old requirement before the change is deployed, whether or not it has opened its borders since.
-- **Keep holders in the same PR.** Borders are worked out from the account's history each time they are read, and `sync_unlock_dates` in `backend/app/profile_borders.py` deletes a stored unlock that the current requirement no longer grants. Changing a requirement on its own therefore takes the border away. The same PR must leave every holder with the border unlocked, wearable, still worn if they wear it, and showing its original unlock date.
-- **Test it:** add a test with an account that meets the old requirement and not the new one, and check it still has the border after the change.
-- **Everyone else** earns the border under the new requirement.
-- **Say it in the PR:** name the borders whose requirements changed and how holders are kept.
+- **What counts as a change:** anything that could stop a current holder qualifying, such as a higher target, a different measure, a changed men's or women's standard, a changed event or challenge window, or a stricter rule for which training counts.
+- **Who is a holder:** an account whose history met the old requirement before the change is deployed, whether or not it has opened its collection since.
+- **Keep holders in the same PR.** Borders and badges are worked out from the account's history each time they are read. `sync_unlock_dates` in `backend/app/profile_borders.py` deletes a stored border unlock that the current requirement no longer grants, and `sync_badges` in `backend/app/profile_badges.py` does the same for badges (a challenge tier is checked against the run that reached it). Changing a requirement on its own therefore takes it away. The same PR must leave every holder with it earned, still worn or pinned if it was, and showing its original date.
+- **Test it:** add a test with an account that meets the old requirement and not the new one, and check it still has the border or badge after the change.
+- **Everyone else** earns it under the new requirement.
+- **Say it in the PR:** name the borders and badges whose requirements changed and how holders are kept.
 
-This rule covers requirement changes only. An account that deletes the training that earned a border still loses it.
+This rule covers requirement changes only. An account that deletes the training that earned a border or badge still loses it, and the app warns before the delete (`backend/app/border_impact.py`).
 
 ## Release versions and announcements
 

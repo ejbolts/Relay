@@ -89,6 +89,8 @@ CLIMB_WINDOWS = {"climb_45_m": (45, "45 days"), "climb_180_m": (180, "180 days")
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
+# The shortest on-foot effort kept for timing: There and Back's 3 km (see profile_badges).
+EFFORT_KM = 3.0
 
 # The barbell lifts the strength borders read, by canonical exercise name.
 LIFT_NAMES = {
@@ -642,6 +644,8 @@ class BorderRead(BaseModel):
     ends_on: date | None = None
     # Days left including today while open, or days until it opens while upcoming.
     days_left: int | None = None
+    # The counted workout saved last on the unlock day, when one was; see last_workout_by_day.
+    unlocked_workout_id: str | None = None
 
 
 class BordersRead(BaseModel):
@@ -796,6 +800,11 @@ class BorderHistory:
     region_days: list[tuple[date, frozenset[str]]] = field(default_factory=list)
     # Seconds for 5 km at each on-foot session's average pace, by day; see five_k_times.
     five_k: list[tuple[date, float]] = field(default_factory=list)
+    # Each counted workout's (day, saved, id): the workouts an unlock can link to.
+    counted_workouts: list[tuple[date, datetime, str]] = field(default_factory=list)
+    # Each timed on-foot effort of EFFORT_KM or longer as (day, seconds, km, saved); see
+    # foot_efforts.
+    efforts: list[tuple[date, float, float, datetime]] = field(default_factory=list)
 
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
@@ -808,9 +817,21 @@ class BorderHistory:
         )
 
 
-def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
+def load_border_history(
+    db: Session,
+    user: User,
+    today: date,
+    without: str | None = None,
+    records: RecordRows | None = None,
+) -> BorderHistory:
+    """The account's history to `today`, as borders and badges count it.
+
+    `without` reads it as if that workout were deleted, and `records` replaces the stored
+    personal records with ones worked out for that (see border_impact).
+    """
     imported_workouts, imported_measurements = imported_ids(db, user.id)
     week_start = get_setting(db, user.id, "week_start", "monday")
+    excluded = imported_workouts | ({without} if without else set())
 
     def week_of(day: date) -> date:
         return start_of_week(day, week_start)
@@ -830,7 +851,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
                 TrainingWorkout.workout_date <= today,
             )
         )
-        if row.id not in imported_workouts
+        if row.id not in excluded
     ]
     all_cardio = db.scalars(
         select(CardioSession)
@@ -870,9 +891,7 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         ],
         week_of,
     )
-    skipped_workouts = imported_workouts | {
-        row.id for row in workout_rows if f"w{row.id}" not in counted
-    }
+    skipped_workouts = excluded | {row.id for row in workout_rows if f"w{row.id}" not in counted}
     workouts = [
         (row.workout_date, row.start_time, row.duration_minutes, row.created_at)
         for row in workout_rows
@@ -949,23 +968,8 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
     ]
 
-    # One PR per exercise a workout, so small steps on one lift can't stack up.
-    records = db.execute(
-        select(
-            PersonalRecord.workout_id,
-            TrainingWorkout.workout_date,
-            func.count(func.distinct(PersonalRecord.exercise_id)),
-        )
-        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
-        .where(
-            PersonalRecord.user_id == user.id,
-            PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-        )
-        .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
-    ).all()
+    record_counts, strength_records = records or personal_record_rows(db, user.id, today)
+    efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
     completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
     movement_rows = db.execute(
         select(
@@ -984,31 +988,82 @@ def load_border_history(db: Session, user: User, today: date) -> BorderHistory:
         )
         .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
     ).all()
-    strength_records = db.execute(
-        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
-        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
-        .where(
-            PersonalRecord.user_id == user.id,
-            PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
-        )
-    ).all()
+    if without:
+        # A deleted workout no longer dates an exercise's first log or best.
+        movement_rows = [row for row in movement_rows if row[0] != without]
+        strength_records = [row for row in strength_records if row[1] != without]
     return BorderHistory(
         week_of,
         workouts,
         cardio,
         weigh_in_days,
         prepared_sets,
-        [(day, count) for workout_id, day, count in records if workout_id not in skipped_workouts],
+        [
+            (day, count)
+            for workout_id, day, count in record_counts
+            if workout_id not in skipped_workouts
+        ],
         workout_routines(movement_rows, skipped_workouts),
         old_rival_days(movement_rows, strength_records, skipped_workouts),
         body_weights,
         set_body_weights,
         [(day, frozenset(regions)) for day, regions in regions_by_day.items()],
-        five_k_times(db, user.id, today, cardio, skipped_workouts),
+        five_k_times(efforts),
+        [
+            (row.workout_date, row.created_at, row.id)
+            for row in workout_rows
+            if row.id not in skipped_workouts
+        ],
+        efforts,
     )
+
+
+# Stored weight and rep PRs, as load_border_history reads them: (workout id, day, exercises with
+# a PR) for each workout, and (exercise id, workout id, day) for each PR.
+RecordRows = tuple[list[tuple[str, date, int]], list[tuple[str, str, date]]]
+
+
+def personal_record_rows(db: Session, user_id: str, today: date) -> RecordRows:
+    # One PR per exercise a workout, so small steps on one lift can't stack up.
+    counts = db.execute(
+        select(
+            PersonalRecord.workout_id,
+            TrainingWorkout.workout_date,
+            func.count(func.distinct(PersonalRecord.exercise_id)),
+        )
+        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
+        .where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.value > 0,
+            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+        )
+        .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
+    ).all()
+    weights = db.execute(
+        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
+        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
+        .where(
+            PersonalRecord.user_id == user_id,
+            PersonalRecord.value > 0,
+            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
+            TrainingWorkout.is_sample.is_(False),
+            TrainingWorkout.workout_date <= today,
+        )
+    ).all()
+    return [tuple(row) for row in counts], [tuple(row) for row in weights]
+
+
+def last_workout_by_day(history: BorderHistory) -> dict[date, str]:
+    """The counted workout saved last on each day.
+
+    An unlock is dated by the day its requirement was met, which was by the end of that day, so
+    it links to the day's last counted workout. A day with none (cardio logged on its own, or a
+    weigh-in) links to nothing.
+    """
+    ordered = sorted(history.counted_workouts, key=lambda row: (row[0], _naive_utc(row[1]), row[2]))
+    return {day: workout_id for day, _, workout_id in ordered}
 
 
 def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
@@ -1029,23 +1084,25 @@ def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
     }
 
 
-def five_k_times(
+def foot_efforts(
     db: Session,
     user_id: str,
     today: date,
     cardio: list[CardioSession],
     skipped: set[str],
-) -> list[tuple[date, float]]:
-    """(day, seconds for 5 km) for each on-foot effort of PACE_KM or longer, at its average pace.
+) -> list[tuple[date, float, float, datetime]]:
+    """(day, seconds, km, saved) for each timed on-foot effort of EFFORT_KM or longer.
 
     A workout's cardio is read set by set, to the second: a set is one continuous effort, so
-    intervals with rests between them can't add up to a 5 km. Cardio logged on its own has
-    whole minutes. Times faster than FASTEST_5K_SECONDS are mistakes and are left out.
+    intervals with rests between them can't add up to one long effort. Cardio logged on its own
+    has whole minutes. Saved is when the workout or session was saved, for challenges that only
+    count what was logged in time.
     """
     rows = db.execute(
         select(
             TrainingWorkout.id,
             TrainingWorkout.workout_date,
+            TrainingWorkout.created_at,
             Exercise.name,
             WorkoutSet.duration_seconds,
             WorkoutSet.distance_km,
@@ -1061,25 +1118,49 @@ def five_k_times(
             WorkoutSet.completed.is_(True),
             WorkoutSet.warmup.is_(False),
             WorkoutSet.set_type != SetType.WARMUP,
-            WorkoutSet.distance_km >= PACE_KM,
+            WorkoutSet.distance_km >= EFFORT_KM,
             WorkoutSet.duration_seconds > 0,
         )
     ).all()
     efforts = [
-        (day, seconds, km)
-        for workout_id, day, name, seconds, km in rows
+        (day, float(seconds), km, saved)
+        for workout_id, day, saved, name, seconds, km in rows
         if workout_id not in skipped and is_on_foot(name)
     ]
     efforts += [
-        (session.session_date, session.duration_minutes * 60, session.distance_km)
+        (
+            session.session_date,
+            float(session.duration_minutes * 60),
+            session.distance_km,
+            session.created_at,
+        )
         for session in cardio
         if session.source_workout_id is None
         and is_on_foot(session.activity_type)
-        and (session.distance_km or 0) >= PACE_KM
+        and (session.distance_km or 0) >= EFFORT_KM
         and session.duration_minutes > 0
     ]
-    # Whole seconds, rounded up: a time shown as the target has reached it.
-    times = [(day, ceil(seconds * PACE_KM / km - 1e-9)) for day, seconds, km in efforts]
+    return sorted(efforts, key=lambda effort: (effort[0], effort[1]))
+
+
+def effort_seconds(seconds: float, km: float, over_km: float) -> int:
+    """Whole seconds for `over_km` at an effort's average pace, rounded up: a time shown as the
+    target has reached it."""
+    return ceil(seconds * over_km / km - 1e-9)
+
+
+def five_k_times(
+    efforts: Iterable[tuple[date, float, float, datetime]],
+) -> list[tuple[date, float]]:
+    """(day, seconds for 5 km) for each on-foot effort of PACE_KM or longer, at its average pace.
+
+    Times faster than FASTEST_5K_SECONDS are mistakes and are left out.
+    """
+    times = [
+        (day, effort_seconds(seconds, km, PACE_KM))
+        for day, seconds, km, _ in efforts
+        if km >= PACE_KM
+    ]
     return [(day, seconds) for day, seconds in times if seconds >= FASTEST_5K_SECONDS]
 
 
@@ -1425,6 +1506,21 @@ def is_unlocked(border: Border, stats: Stats, sex: str | None) -> bool:
     return value + 1e-9 >= target
 
 
+def requirement_for(border: Border, sex: str | None, unit: str) -> str:
+    """The border's challenge in words, at the standard for this sex (both while it is unset),
+    with weights in this unit."""
+    target = border.target_for(sex)
+    if border.dip_target is not None:
+        if target is None or sex is None:
+            return _gravity_requirement_by_sex(border)
+        return _gravity_requirement(target, border.dip_target[sex == "female"])
+    if target is None:
+        assert isinstance(border.target, tuple)
+        male, female = (_target_text(border, value, unit) for value in border.target)
+        return _requirement(border, f"{male} (men) or {female} (women)")
+    return _requirement(border, _target_text(border, target, unit))
+
+
 def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date) -> BorderRead:
     measure = border.measure
     read = BorderRead(
@@ -1432,7 +1528,7 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
         name=border.name,
         group=measure.group,
         rarity=border.rarity,
-        requirement="",
+        requirement=requirement_for(border, sex, unit),
         unlocked=is_unlocked(border, stats, sex),
         family=border.family,
         tier=border.tier,
@@ -1442,20 +1538,14 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     if border.dip_target is not None:
         assert isinstance(border.target, tuple)
         if target is None or sex is None:
-            read.requirement = _gravity_requirement_by_sex(border)
             read.needs_sex = True
         else:
-            read.requirement = _gravity_requirement(target, border.dip_target[sex == "female"])
             read.progress = _gravity_progress(border, stats, sex, target)
             read.progress.current = round(read.progress.current, 1)
     elif target is None:
-        assert isinstance(border.target, tuple)
-        male, female = (_target_text(border, value, unit) for value in border.target)
-        read.requirement = _requirement(border, f"{male} (men) or {female} (women)")
         read.needs_sex = True
     else:
         shown_target = _shown(border, target, unit)
-        read.requirement = _requirement(border, _target_text(border, target, unit))
         progress_value = value_of(border, stats)
         if read.streak is not None and not read.unlocked:
             progress_value = read.streak.current if read.streak.active else 0
@@ -1545,14 +1635,17 @@ def sync_unlock_dates(
     return {key: stored[key] for key in unlocked_keys}
 
 
-def borders_for(db: Session, user: User, today: date | None = None) -> BordersRead:
+def borders_for(
+    db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
+) -> BordersRead:
     """Every border to show the account, in the order the app lists them.
 
     First come events that are open or about to open, then the permanent
     borders. Limited editions whose window has closed are listed only where they were earned.
+    A caller that already loaded the account's history to `today` can pass it in.
     """
     today = today or date.today()
-    history = load_border_history(db, user, today)
+    history = history or load_border_history(db, user, today)
     stats = history.stats_on(today)
     unit = preferred_weight_unit(db, user.id)
     events, permanent, past = [], [], []
@@ -1564,8 +1657,11 @@ def borders_for(db: Session, user: User, today: date | None = None) -> BordersRe
         history,
         [border for border, read in zip(catalogue, reads, strict=True) if read.unlocked],
     )
+    workout_on = last_workout_by_day(history)
     for border, read in zip(catalogue, reads, strict=True):
         read.unlocked_on = dates.get(border.key)
+        if read.unlocked_on is not None:
+            read.unlocked_workout_id = workout_on.get(read.unlocked_on)
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":

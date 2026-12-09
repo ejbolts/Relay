@@ -52,6 +52,15 @@ export function appendOlderWorkouts(
   return [...loaded, ...older.filter((workout) => !ids.has(workout.id))];
 }
 
+/** Adds one workout to the loaded ones, replacing a copy of it, newest first. */
+export function withWorkout(loaded: TrackedWorkout[], workout: TrackedWorkout): TrackedWorkout[] {
+  return [workout, ...loaded.filter((item) => item.id !== workout.id)].sort(
+    (left, right) =>
+      right.workout_date.localeCompare(left.workout_date) ||
+      right.created_at.localeCompare(left.created_at),
+  );
+}
+
 /** Prepends older calendar days, oldest first, without duplicating a loaded day. */
 export function prependOlderDays(loaded: HeatmapDay[], older: HeatmapDay[]): HeatmapDay[] {
   const dates = new Set(loaded.map((day) => day.workout_date));

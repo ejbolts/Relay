@@ -57,13 +57,17 @@ import type {
   TrainingBlockInput,
   TrainingBlockSummary,
   TrainingBlocks,
+  ProfileBadges,
   ProfileBorders,
+  WorkoutBorderImpact,
+  ProfileUnlocks,
   ProfileUpdateInput,
   PushConfig,
   RegisterInput,
   ServerSettings,
   ServerSettingsUpdate,
   ServerStatus,
+  SharedCollection,
   SharedProfile,
   SharedProfileSummary,
   Sex,
@@ -787,6 +791,9 @@ export const api = {
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
       request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+    /** A member's borders and badges, earned or not. */
+    collection: (userId: string) =>
+      request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
     /** Your exercises with your best and a member's. */
     lifts: (userId: string) =>
       request<import('./types').LiftComparisons>(
@@ -888,6 +895,31 @@ export const api = {
       method: 'PUT',
       headers: jsonHeaders,
       body: JSON.stringify({ border }),
+    }),
+  profileBadges: () => request<ProfileBadges>('/api/profile/badges'),
+  /** Borders and badges earned since they were last celebrated. */
+  profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
+  /** Marks unlocks celebrated, so they are not shown again. */
+  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+    request<void>('/api/profile/unlocks/seen', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(seen),
+    }),
+  /** Pins up to four earned badges under the name, in this order. */
+  pinProfileBadges: (badges: string[]) =>
+    request<ProfileBadges>('/api/profile/badges/pins', {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify({ badges }),
+    }),
+  startChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'POST',
+    }),
+  stopChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'DELETE',
     }),
   changePassword: (payload: { current_password: string; new_password: string }) =>
     request<void>('/api/profile/password', {
@@ -1399,6 +1431,9 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
+  /** The borders deleting this workout would take away, for its delete confirmation. */
+  workoutBorderImpact: (id: string) =>
+    request<WorkoutBorderImpact>(`/api/workouts/${id}/border-impact`),
   uploadWorkoutPhoto: (workoutId: string, file: File) => {
     const form = new FormData();
     form.append('file', file, file.name);

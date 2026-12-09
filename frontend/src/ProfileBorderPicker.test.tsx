@@ -13,7 +13,7 @@ import {
   borderTimeLabel,
   shownTier,
 } from './profileBorderProgress';
-import type { ProfileBorder, ProfileBorders, User } from './types';
+import type { ProfileBadges, ProfileBorder, ProfileBorders, User } from './types';
 
 const user: User = {
   id: 'sample',
@@ -60,6 +60,28 @@ const borders: ProfileBorders = {
   ],
 };
 
+const badges: ProfileBadges = {
+  pinned: [],
+  badges: [
+    {
+      key: 'first-5k',
+      name: 'First 5 km',
+      kind: 'badge',
+      requirement: 'Run or walk 5 km in one session',
+      earned_on: '2026-03-10',
+      pinned: false,
+    },
+    {
+      key: 'long-way-up',
+      name: 'The Long Way Up',
+      kind: 'challenge',
+      requirement: 'Climb 300 m and cover 10 km on foot',
+      days: 7,
+      pinned: false,
+    },
+  ],
+};
+
 let root: Root;
 let container: HTMLDivElement;
 let closed: Mock<() => void>;
@@ -67,6 +89,7 @@ let setSex: Mock<() => void>;
 
 async function open(loaded: ProfileBorders | Promise<ProfileBorders> = borders) {
   vi.spyOn(api, 'profileBorders').mockImplementation(async () => loaded);
+  vi.spyOn(api, 'profileBadges').mockResolvedValue(badges);
   function Harness() {
     const [current, setCurrent] = useState(user);
     return (
@@ -149,7 +172,12 @@ describe('borderProgressLabel', () => {
 describe('ProfileBorderPicker', () => {
   it('lists every border by group and starts on the first one earned', async () => {
     await open();
-    expect(dialog().querySelector('.section-kicker')?.textContent).toBe('1 of 3 unlocked');
+    // One of three borders and one of two badges.
+    expect(dialog().querySelector('.section-kicker')?.textContent).toBe('2 of 5 collected');
+    expect([...dialog().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual([
+      'Borders 1/3',
+      'Badges 1/2',
+    ]);
     expect([...dialog().querySelectorAll('.border-group h3')].map((h) => h.textContent)).toEqual([
       'Consistency',
       'Strength',
@@ -340,7 +368,11 @@ describe('limited editions', () => {
 
   it('says how long a border is open, or how soon it opens', () => {
     expect(borderTimeLabel({ ...christmas, status: 'active', days_left: 12 })).toBe('12 days left');
-    expect(borderTimeLabel({ ...christmas, days_left: 1, status: 'active' })).toBe('Last day');
+    // On the last day it counts hours, then minutes in the last hour.
+    const lastDay = { ...christmas, days_left: 1, status: 'active' as const };
+    expect(borderTimeLabel(lastDay, new Date(2026, 11, 31, 19, 0))).toBe('5 hours left');
+    expect(borderTimeLabel(lastDay, new Date(2026, 11, 31, 23, 20))).toBe('40 minutes left');
+    expect(borderTimeBadge(lastDay, new Date(2026, 11, 31, 19, 0))).toBe('5h');
     expect(borderTimeLabel(christmas)).toBe('Starts in 12 days');
     expect(borderTimeLabel({ ...christmas, days_left: 1 })).toBe('Starts tomorrow');
     expect(borderTimeLabel({ ...christmas, status: 'ended', days_left: null })).toBe('Event over');
