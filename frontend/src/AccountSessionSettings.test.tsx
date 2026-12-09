@@ -92,7 +92,7 @@ describe('signing out', () => {
     expect(session.signOut).not.toHaveBeenCalled();
   });
 
-  it('warns before signing out of this device with sets that have not synced', async () => {
+  it('says before signing out of this device that sets that have not synced stay on it', async () => {
     HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) {
       this.open = true;
     };
@@ -111,7 +111,7 @@ describe('signing out', () => {
 
     expect(session.signOut).not.toHaveBeenCalled();
     expect(document.querySelector('dialog')?.textContent).toContain(
-      'Sets that haven’t synced yet will be deleted from this device.',
+      'Changes not yet saved to Relay stay on this device and send when you sign back in to this account.',
     );
     const confirm = document.querySelector<HTMLButtonElement>('dialog .popup-primary-action')!;
     await act(async () => confirm.click());

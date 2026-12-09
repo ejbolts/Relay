@@ -59,8 +59,6 @@ export function SwapSheet({
       visible={!!exercise}
       onClose={onClose}
       title={exercise ? `Swap ${exercise.name}` : 'Swap'}
-      // A result takes the first tap while the keyboard is up, rather than only closing it.
-      keyboardShouldPersistTaps="handled"
     >
       {exercise && (
         <SwapChoices

@@ -37,8 +37,12 @@ def test_rep_tiers(client, sex, earned, progress):
         "or 3 dips (women), in one set"
     )
     assert borders(client)["gravity-defier-5"]["requirement"] == (
-        "Do 40 pull-ups or chin-ups, or 60 dips (men), or 20 pull-ups or chin-ups, "
+        "Do 40 pull-ups or chin-ups, or 60 dips (men), or 25 pull-ups or chin-ups, "
         "or 38 dips (women), in one set"
+    )
+    assert borders(client)["gravity-defier-4"]["requirement"] == (
+        "Do 30 pull-ups or chin-ups, or 45 dips (men), or 18 pull-ups or chin-ups, "
+        "or 28 dips (women), in one set"
     )
     set_sex(client, sex)
     listed = borders(client)

@@ -6,6 +6,7 @@ import { App } from './App';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import { preparedWorkoutAutoSave, useActiveWorkoutSync } from './activeWorkoutSync';
 import { createAppHistoryState } from './appNavigation';
+import { browserBack } from './historyTestUtils';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { api, ApiError, revisionAfterSave } from './api';
 import { reportSavedDataUsed, reportServerReached } from './connectionStatus';
@@ -4774,10 +4775,7 @@ describe('navigation while saving an old workout', () => {
     // The edit stays open, saving, until the server confirms it.
     expect(window.location.hash).toBe('#log');
     expect(container.querySelector('.overlay-header-save')?.textContent).toBe('Saving…');
-    await act(async () => {
-      window.history.back();
-      await new Promise((resolve) => window.setTimeout(resolve, 20));
-    });
+    await browserBack();
     await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
   }
   it('keeps later navigation when a slow edit succeeds', async () => {

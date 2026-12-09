@@ -77,6 +77,10 @@ const GLYPHS = {
   },
   shield: { d: 'M12 3l7 3v5.5c0 4.6-3 8.1-7 9.5-4-1.4-7-4.9-7-9.5V6zM12 8v8M8.5 11.5h7' },
   helmet: { d: 'M5 15a7 7 0 0 1 14 0v4h-3.5v-4h-7v4H5zM12 8V3.5M8 4.5h8' },
+  // A star over two stripes: a long-serving rank.
+  rank: {
+    d: 'M12 3.4l.8 2.1 2.2.1-1.7 1.4.6 2.2L12 8l-1.9 1.2.6-2.2L9 5.6l2.2-.1zM5.5 15.5L12 11.5l6.5 4M5.5 20L12 16l6.5 4',
+  },
   swords: { d: 'M4.5 4.5l10 10M19.5 4.5l-10 10M7 15l2 2M17 15l-2 2M4 20l3.5-3.5M20 20l-3.5-3.5' },
   whale: {
     d: 'M12 21v-7.5M12 13.5C10 9.3 6.2 8.2 3 9c2 2.3 5 4.5 9 4.5zm0 0c2-4.2 5.8-5.3 9-4.5-2 2.3-5 4.5-9 4.5z',
@@ -1424,8 +1428,9 @@ const SPECS: Record<string, Spec> = {
   'hundred-days': { grade: 3, ...STREAK, glyph: 'flame', tier: 3 },
   'first-steps': { grade: 1, ...WORKOUTS, glyph: 'steps', tier: 1 },
   regular: { grade: 2, ...WORKOUTS, glyph: 'shield', tier: 2 },
-  // A hundred workouts is the first big jump, so Centurion wears a crest of bristles too.
-  centurion: { grade: 3, ...WORKOUTS, glyph: 'helmet', plume: true, tier: 3 },
+  // Centurion wears the crest of bristles from a centurion's helmet, and Veteran keeps it.
+  centurion: { grade: 2, ...WORKOUTS, glyph: 'helmet', plume: true, tier: 3 },
+  veteran: { grade: 3, ...WORKOUTS, glyph: 'rank', plume: true, tier: 4 },
   'monday-club': { grade: 2, palette: P.lime, glyph: 'calendar', detail: segments(12) },
   'dawn-patrol': { grade: 2, palette: P.dawn, glyph: 'sunrise', detail: sunrays },
   'night-shift': { grade: 2, palette: P.night, glyph: 'moon', detail: starlight },
@@ -1475,8 +1480,8 @@ const SPECS: Record<string, Spec> = {
   'old-rival': { grade: 2, palette: P.rival, glyph: 'ceiling', sides: 'flame', detail: rivets },
   'record-breaker-1': { grade: 1, ...RECORDS, tier: 1 },
   'record-breaker-2': { grade: 2, ...RECORDS, tier: 2 },
-  'record-breaker-3': { grade: 3, ...RECORDS, tier: 3 },
-  'marathon-month': { grade: 2, palette: P.track, glyph: 'medal', sides: 'laurel', detail: lanes },
+  'record-breaker-3': { grade: 4, ...RECORDS, tier: 3 },
+  'marathon-month': { grade: 1, palette: P.track, glyph: 'medal', sides: 'laurel', detail: lanes },
   'cardiomaniac-1': { grade: 1, palette: P.heart, glyph: 'heart', detail: heartbeat, tier: 1 },
   'cardiomaniac-2': { grade: 2, palette: P.heart, glyph: 'heart', detail: heartbeat, tier: 2 },
   'cardiomaniac-3': {

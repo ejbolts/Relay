@@ -28,13 +28,13 @@ describe('ProfileAvatar', () => {
     const markup = renderToStaticMarkup(
       <ProfileAvatar
         className="profile-avatar"
-        user={{ ...account, profile_photo_url: '/photo.webp', profile_border: 'centurion' }}
+        user={{ ...account, profile_photo_url: '/photo.webp', profile_border: 'veteran' }}
       />,
     );
     // The grade lets a layout make room for how far the frame reaches.
     expect(markup).toContain('class="profile-avatar has-photo avatar-bordered avatar-grade-3"');
     expect(markup).toContain('class="profile-border-art" viewBox="-10 -10 140 140"');
-    expect(markup).toContain('data-border="centurion"');
+    expect(markup).toContain('data-border="veteran"');
     expect(markup).not.toContain('is-animated');
   });
 
@@ -50,7 +50,7 @@ describe('ProfileAvatar', () => {
     expect(markup).toContain('profile-border-aura');
   });
 
-  it('draws every consistency border differently, with Centurion a clear step up from Regular', () => {
+  it('draws every consistency border differently, with Veteran a clear step up from Centurion', () => {
     const draw = (key: string) =>
       renderToStaticMarkup(
         <ProfileAvatar
@@ -58,15 +58,18 @@ describe('ProfileAvatar', () => {
           user={{ ...account, profile_photo_url: null, profile_border: key }}
         />,
       );
-    const keys = ['first-steps', 'regular', 'centurion', 'iron-legion'];
+    const keys = ['first-steps', 'regular', 'centurion', 'veteran', 'iron-legion'];
     keys.push('seven-straight', 'locked-in', 'hundred-days');
     const looks = keys.map((key) => draw(key).replace(/data-border="[^"]+"/, ''));
     expect(new Set(looks).size).toBe(keys.length);
 
-    expect(draw('centurion')).toContain('profile-border-plume');
-    expect(draw('centurion')).toContain('profile-border-aura');
+    // Regular and Centurion are both rare: the helmet's crest tells them apart.
     expect(draw('regular')).not.toContain('profile-border-plume');
-    expect(draw('regular')).not.toContain('profile-border-aura');
+    expect(draw('centurion')).toContain('profile-border-plume');
+    expect(draw('centurion')).not.toContain('profile-border-aura');
+    // Veteran is the family's epic: it keeps the crest and glows.
+    expect(draw('veteran')).toContain('profile-border-plume');
+    expect(draw('veteran')).toContain('profile-border-aura');
     // Hundred Days is epic: it glows, but without the legendary runes Iron Legion keeps.
     expect(draw('hundred-days')).toContain('profile-border-aura');
     expect(draw('hundred-days')).not.toContain('profile-border-runes');
@@ -92,7 +95,7 @@ describe('ProfileAvatar', () => {
     const families = [
       ['seven-straight', 'locked-in', 'hundred-days'],
       ['iron-habit', 'iron-legion'],
-      ['first-steps', 'regular', 'centurion'],
+      ['first-steps', 'regular', 'centurion', 'veteran'],
       ['whale-lifter', 'million-kilo'],
       ['on-the-clock', 'hundred-hours', 'clockwork', 'thousand-hours'],
       ['record-breaker-1', 'record-breaker-2', 'record-breaker-3'],

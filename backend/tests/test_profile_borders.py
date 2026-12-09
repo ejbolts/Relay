@@ -221,11 +221,11 @@ def test_a_border_is_worn_only_once_it_is_earned(client):
 
 def test_strength_borders_use_the_standard_for_the_accounts_sex(client, other_client):
     for lifter in (client, other_client):
-        workout(lifter, "2026-01-05", BENCH, [{"weight_kg": 30, "reps": 3}])
+        workout(lifter, "2026-01-05", BENCH, [{"weight_kg": 25, "reps": 3}])
 
     waiting = borders(client)["bench-club-1"]
     assert waiting["needs_sex"] is True and waiting["progress"] is None
-    assert waiting["requirement"] == "Bench press 40 kg (men) or 25 kg (women)"
+    assert waiting["requirement"] == "Bench press 40 kg (men) or 20 kg (women)"
     assert waiting["unlocked"] is False
     assert (waiting["family"], waiting["tier"]) == ("bench", 1)
     assert wear(client, "bench-club-1").status_code == 403
@@ -233,14 +233,15 @@ def test_strength_borders_use_the_standard_for_the_accounts_sex(client, other_cl
     assert set_sex(client, "female").status_code == 200
     assert set_sex(other_client, "male").status_code == 200
     hers, his = borders(client), borders(other_client)
-    assert hers["bench-club-1"]["requirement"] == "Bench press 25 kg"
+    # Her first tier is the empty bar.
+    assert hers["bench-club-1"]["requirement"] == "Bench press 20 kg"
     assert hers["bench-club-1"]["unlocked"] is True
-    assert hers["bench-club-1"]["progress"] == {"current": 30, "target": 25, "unit": "kg"}
-    assert hers["bench-club-2"]["requirement"] == "Bench press 35 kg"
+    assert hers["bench-club-1"]["progress"] == {"current": 25, "target": 20, "unit": "kg"}
+    assert hers["bench-club-2"]["requirement"] == "Bench press 30 kg"
     assert hers["bench-club-2"]["unlocked"] is False
     assert his["bench-club-1"]["requirement"] == "Bench press 40 kg"
     assert his["bench-club-1"]["unlocked"] is False
-    assert his["bench-club-1"]["progress"] == {"current": 30, "target": 40, "unit": "kg"}
+    assert his["bench-club-1"]["progress"] == {"current": 25, "target": 40, "unit": "kg"}
     assert his["bench-club-2"]["requirement"] == "Bench press 60 kg · 1 plate"
     assert wear(client, "bench-club-1").status_code == 200
     assert wear(client, "bench-club-2").status_code == 403
@@ -354,6 +355,12 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     assert listed["record-breaker-3"]["requirement"] == (
         "Set 1,000 PRs, counting one per exercise a workout"
     )
+    # A thousand PRs takes years, so the last tier skips epic.
+    assert [listed[f"record-breaker-{tier}"]["rarity"] for tier in (1, 2, 3)] == [
+        "common",
+        "rare",
+        "legendary",
+    ]
     assert listed["thousand-hours"]["progress"] == {
         "current": round(numbers["training_hours"], 1),
         "target": 1000,
@@ -393,6 +400,7 @@ def test_cardio_borders_take_the_best_week_and_month(client):
     assert listed["marathon-month"]["unlocked"]
     assert listed["marathon-month"]["family"] is None and listed["marathon-month"]["tier"] is None
     assert listed["marathon-month"]["requirement"] == "Run or walk 42.2 km in one calendar month"
+    assert listed["marathon-month"]["rarity"] == "common"
     assert listed["hybrid"]["progress"] == {"current": 1, "target": 20, "unit": "weeks"}
     assert listed["hybrid"]["requirement"] == (
         "Lift on 3 days and do 150 minutes of cardio in the same week, 20 times"
@@ -647,7 +655,7 @@ def test_only_two_backdated_entries_a_week_count(client, backdates_allowed):
 def test_log_borders_start_their_families_and_hours_climb_from_common(client):
     listed = borders(client)
     families = {
-        "workouts": ["first-steps", "regular", "centurion"],
+        "workouts": ["first-steps", "regular", "centurion", "veteran"],
         "streak": ["seven-straight", "locked-in", "hundred-days"],
         "hours": ["on-the-clock", "hundred-hours", "clockwork", "thousand-hours"],
     }
@@ -660,6 +668,15 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
         "rare",
         "epic",
         "legendary",
+    ]
+    # A hundred workouts is rare, like a hundred hours; the epic takes 250.
+    assert [
+        (listed[key]["rarity"], listed[key]["progress"]["target"]) for key in families["workouts"]
+    ] == [
+        ("common", 5),
+        ("rare", 50),
+        ("rare", 100),
+        ("epic", 250),
     ]
 
 

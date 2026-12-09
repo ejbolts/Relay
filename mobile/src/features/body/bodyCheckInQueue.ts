@@ -4,7 +4,6 @@ import {
   acknowledgedBodyMeasurements,
   bodyMeasurementDate,
   bodyMeasurementInputError,
-  bodyMeasurementQueueBelongsElsewhere,
   bodyMeasurementQueueStatus,
   bodyMeasurementSendRefused,
   nextBodyMeasurementChange,
@@ -19,6 +18,7 @@ import {
   type BodyMeasurementQueue,
 } from '../../../../frontend/src/bodyMeasurementQueue';
 import { serverHasCheckIn } from '../../../../frontend/src/checkInSync';
+import { keepAccountDataFor } from '../../../../frontend/src/heldAccountData';
 import { syncRetryDelay } from '../../../../frontend/src/syncBackoff';
 import type { BodyMeasurement } from '../../../../frontend/src/types';
 import { ApiError, apiGet, apiSend } from '../../data/api';
@@ -101,7 +101,10 @@ function signedInOwner(): string {
   return owner;
 }
 
-/** Starts or ends the signed-in account's queue; another account's queue and copy are dropped. */
+/**
+ * Starts or ends the signed-in account's queue. Another account's waiting check-ins are set aside
+ * for its next sign-in on this phone, and its copy of the server's check-ins is dropped.
+ */
 export function setBodyCheckInOwner(account: string | null) {
   if (account !== owner) {
     acknowledged = [];
@@ -110,13 +113,7 @@ export function setBodyCheckInOwner(account: string | null) {
   }
   owner = account;
   if (account) {
-    if (
-      bodyMeasurementQueueBelongsElsewhere(
-        deviceStorage.getItem(BODY_MEASUREMENT_QUEUE_KEY),
-        account,
-      )
-    )
-      deviceStorage.removeItem(BODY_MEASUREMENT_QUEUE_KEY);
+    keepAccountDataFor(deviceStorage, BODY_MEASUREMENT_QUEUE_KEY, account);
     if (readJson<{ owner: string }>(ROWS_KEY)?.owner !== account) writeJson(ROWS_KEY, null);
   }
   emit();

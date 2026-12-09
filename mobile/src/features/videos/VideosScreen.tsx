@@ -68,6 +68,12 @@ function VideoUploader() {
   const concurrency = health.data?.upload_concurrency ?? 2;
   const inputStyle = useInputStyle();
 
+  // A batch the app was closed on reopens at launch; asked again here in case Relay couldn't be
+  // reached then.
+  useEffect(() => {
+    void videoUploadActions.restoreInterrupted();
+  }, []);
+
   // If the screen unmounts while a Stop and discard alert was somehow still pending, unblock the
   // background upload instead of leaving it waiting on a closed dialog.
   useEffect(
