@@ -25,10 +25,6 @@
   line-height: 1.5;
 }
 
-.sign-out-dialog > p.sign-out-dialog-warning {
-  color: var(--p-danger);
-}
-
 .sign-out-dialog > p:last-of-type {
   padding-bottom: 1rem;
 }

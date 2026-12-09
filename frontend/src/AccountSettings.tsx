@@ -6,7 +6,7 @@ import { CollapsibleSection } from './CollapsibleSection';
 import { PasswordInput } from './PasswordInput';
 import { PopupDialog } from './PopupDialog';
 import { ProfileSharingPanel } from './ProfileSharing';
-import { hasUnsyncedWorkout } from './sessionCleanup';
+import { hasUnsentChanges } from './sessionCleanup';
 import { useToast } from './Toast';
 import { useUserSession } from './userContext';
 import './accountSession.css';
@@ -175,8 +175,9 @@ function SignOutDialog({
     >
       {everywhere && <p>Every device signed in to this account will need to sign in again.</p>}
       {unsynced && (
-        <p className="sign-out-dialog-warning">
-          Sets that haven’t synced yet will be deleted from this device.
+        <p>
+          Changes not yet saved to Relay stay on this device and send when you sign back in to this
+          account.
         </p>
       )}
     </PopupDialog>
@@ -205,8 +206,8 @@ function SessionPanel() {
   }
 
   function start(scope: SignOutScope) {
-    const unsynced = hasUnsyncedWorkout();
-    // Signing out of this device asks first only when it would delete unsynced sets.
+    const unsynced = hasUnsentChanges();
+    // Signing out of this device asks first only to say that unsent changes stay on it.
     if (scope === 'device' && !unsynced) void run(scope);
     else setConfirming({ scope, unsynced });
   }

@@ -1,13 +1,13 @@
 import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import { serverHasCheckIn } from './checkInSync';
 import { browserAccountStorage, type AccountStorage } from './deviceAccount';
+import { holdAccountData, keepAccountDataFor } from './heldAccountData';
 import { readOffline, writeOffline } from './offlineStore';
 import {
   BODY_MEASUREMENT_QUEUE_KEY,
   acknowledgedBodyMeasurements,
   bodyMeasurementDate,
   bodyMeasurementInputError,
-  bodyMeasurementQueueBelongsElsewhere,
   bodyMeasurementQueueStatus,
   bodyMeasurementSendRefused,
   nextBodyMeasurementChange,
@@ -93,14 +93,27 @@ export function clearBodyMeasurementQueue(
   storage?.removeItem(BODY_MEASUREMENT_QUEUE_KEY);
   resetBodyMeasurementSyncBackoff();
 }
+/**
+ * Another account's waiting check-ins are set aside for its next sign-in on this device, never
+ * shown or sent as `owner`; this account's own come back.
+ */
 export function reconcileBodyMeasurementQueue(owner: string, storage: AccountStorage | null) {
-  if (
-    bodyMeasurementQueueBelongsElsewhere(
-      storage?.getItem(BODY_MEASUREMENT_QUEUE_KEY) ?? null,
-      owner,
-    )
-  )
-    clearBodyMeasurementQueue(storage);
+  keepAccountDataFor(storage, BODY_MEASUREMENT_QUEUE_KEY, owner);
+}
+/** Sets the waiting check-ins aside before the device is cleared for another account. */
+export function holdBodyMeasurementQueue(storage: AccountStorage | null) {
+  holdAccountData(storage, BODY_MEASUREMENT_QUEUE_KEY);
+}
+/** Whether check-ins made on this device still wait to reach the server. */
+export function hasQueuedBodyMeasurements(storage: AccountStorage | null): boolean {
+  try {
+    const saved = JSON.parse(
+      storage?.getItem(BODY_MEASUREMENT_QUEUE_KEY) ?? 'null',
+    ) as Queue | null;
+    return Array.isArray(saved?.changes) && saved.changes.length > 0;
+  } catch {
+    return false;
+  }
 }
 export function bodyMeasurementSyncStatus() {
   const scope = captureAccountCacheScope();

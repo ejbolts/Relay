@@ -325,7 +325,7 @@ describe('durable local body check-ins', () => {
     expect(localStorage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toBeNull();
   });
 
-  it('never displays or syncs another account’s entries and discards them on account change', async () => {
+  it('never displays or syncs another account’s entries, and keeps them for that account', async () => {
     await saveLocalBodyMeasurement(input);
     const other = { ...owner, id: 'sample-b' };
     localStorage.setItem(LAST_USER_KEY, JSON.stringify(other));
@@ -334,6 +334,15 @@ describe('durable local body check-ins', () => {
     expect(transport.save).not.toHaveBeenCalled();
     await reconcileSignedInUser(other);
     expect(localStorage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toBeNull();
+    expect(await localBodyMeasurements()).toEqual([]);
+
+    // The first account signs in here again: its check-in is waiting, and is sent as its own.
+    await reconcileSignedInUser(owner);
+    expect((await localBodyMeasurements()).map((row) => row.measurement_date)).toEqual([
+      input.measurement_date,
+    ]);
+    await syncBodyMeasurements(transport);
+    expect(transport.save).toHaveBeenCalledOnce();
   });
 
   it('does not send or acknowledge another account’s in-flight completion', async () => {

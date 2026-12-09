@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACTIVE_WORKOUT_SYNC_KEY } from './activeWorkoutEvents';
 import { api, ApiError } from './api';
+import { BODY_MEASUREMENT_QUEUE_KEY } from './bodyMeasurementStore';
+import { PENDING_REACTIONS_KEY } from './pendingReactions';
 import {
   browserSignOutDeps,
   clearUserDeviceData,
+  hasUnsentChanges,
   hasUnsyncedWorkout,
   LAST_USER_KEY,
   readLastUser,
@@ -341,6 +344,56 @@ describe('browserSignOutDeps', () => {
 });
 
 describe('signOutAndClear', () => {
+  const signedOut = (storage: MemoryStorage) =>
+    signOutAndClear({
+      storage,
+      clearCache: () => Promise.resolve(),
+      releasePush: () => Promise.resolve(),
+      logout: () => Promise.resolve(),
+    });
+
+  it('keeps what the server never got for the same account, as the app does', async () => {
+    const storage = new MemoryStorage();
+    const deps = { storage, clearCache: vi.fn().mockResolvedValue(undefined) };
+    storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+    addFinishedWorkout(finishedWorkout('a'), storage);
+    storage.setItem(BODY_MEASUREMENT_QUEUE_KEY, '{"owner":"a","changes":[{"date":"2026-11-19"}]}');
+    storage.setItem(PENDING_REACTIONS_KEY, '{"owner":"a","items":{"w1":"fire"}}');
+
+    await signedOut(storage);
+    expect(readLastUser(storage)).toBeNull();
+    expect(readSignedOutAccount(storage)).toEqual({ id: 'a', username: 'a' });
+    expect(readFinishedWorkouts(storage)).toHaveLength(1);
+
+    // Someone else uses the device in between, and sees none of it.
+    await reconcileSignedInUser(user('b'), deps);
+    expect(readFinishedWorkouts(storage)).toEqual([]);
+    expect(storage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toBeNull();
+    expect(storage.getItem(PENDING_REACTIONS_KEY)).toBeNull();
+    expect(hasUnsentChanges(storage)).toBe(false);
+    await signedOut(storage);
+    expect(readSignedOutAccount(storage)).toBeNull();
+
+    await reconcileSignedInUser(user('a'), deps);
+    expect(readFinishedWorkouts(storage)).toHaveLength(1);
+    expect(storage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toContain('2026-11-19');
+    expect(storage.getItem(PENDING_REACTIONS_KEY)).toContain('fire');
+    expect(hasUnsentChanges(storage)).toBe(true);
+  });
+
+  it('keeps a check-in or a reaction that is the only thing still unsent', async () => {
+    for (const [key, value] of [
+      [BODY_MEASUREMENT_QUEUE_KEY, '{"owner":"a","changes":[{"date":"2026-11-19"}]}'],
+      [PENDING_REACTIONS_KEY, '{"owner":"a","items":{"w1":"fire"}}'],
+    ]) {
+      const storage = new MemoryStorage();
+      storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+      storage.setItem(key, value);
+      await signedOut(storage);
+      expect(storage.getItem(key)).toBe(value);
+    }
+  });
+
   it('releases push, logs out, then clears local data in that order', async () => {
     const storage = populated();
     const order: string[] = [];
