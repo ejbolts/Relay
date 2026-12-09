@@ -21,6 +21,7 @@ import { VideoUploadSessionSync } from '../features/videos';
 import { WorkoutProvider } from '../features/workout/WorkoutProvider';
 import { WorkoutLinkOpener } from '../features/workout/workoutLink';
 import { useDeferredFriendInvite } from '../session/friendInvite';
+import { useDeferredLaunchLink } from '../session/launchLink';
 import { SessionProvider, useSession } from '../session/SessionProvider';
 import { pushedScreenOptions, sheetScreenOptions } from '../ui/navigation';
 import { PromptHost } from '../ui/prompts';
@@ -51,6 +52,10 @@ function Navigation() {
   // After an admin reset nothing else works until a new password is chosen, as on the web.
   const mustChangePassword = signedIn && !!status.user.must_change_password;
   useDeferredFriendInvite(signedIn && !mustChangePassword);
+  useDeferredLaunchLink({
+    loading: status.kind === 'loading',
+    canOpen: signedIn && !mustChangePassword,
+  });
   useImportPrompt();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {

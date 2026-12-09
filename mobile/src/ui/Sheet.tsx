@@ -78,7 +78,6 @@ export function Sheet({
   allowSwipeDismissal,
   fit = false,
   children,
-  keyboardShouldPersistTaps,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -93,8 +92,6 @@ export function Sheet({
    */
   fit?: boolean;
   children: ReactNode;
-  /** 'handled' for a sheet with a search field, so the first tap on a result selects it. */
-  keyboardShouldPersistTaps?: 'handled';
 }) {
   const { colors, type } = useTheme();
   const reduced = useReduceMotion();
@@ -179,7 +176,9 @@ export function Sheet({
         { paddingBottom: keyboardLift > 0 ? 20 : Math.max(insets.bottom, 16) + 20 },
       ]}
       showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+      // With the keyboard up, a button or a result takes the first tap rather than only closing
+      // the keyboard; a tap on empty space still closes it.
+      keyboardShouldPersistTaps="handled"
     >
       {header}
       {children}
