@@ -3,11 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { prettyDate, RANGE_LABELS } from '../../../../frontend/src/appShared';
-import {
-  dateRangeForDates,
-  TIME_RANGE_OPTIONS,
-  type TimeRange,
-} from '../../../../frontend/src/dateRanges';
+import { dateRangeForDates, type TimeRange } from '../../../../frontend/src/dateRanges';
 import {
   FRESH_START_MARKER_LABEL,
   freshStartMarker,
@@ -15,9 +11,13 @@ import {
 } from '../../../../frontend/src/freshStartView';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
 import {
+  activeProgressScope,
   exerciseProgressView,
   exerciseRecordWorkoutIds,
-  rangeOutgrowsBlock,
+  progressChartRange,
+  progressScopeBlock,
+  progressScopes,
+  type ProgressScope,
 } from '../../../../frontend/src/exerciseProgressScope';
 import type { MachineView } from '../../../../frontend/src/machineWeights';
 import {
@@ -40,7 +40,6 @@ import { Button, Card, CardHeader, IconButton, Loading } from '../../ui/componen
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { useBlockScope, useLatestFreshStart } from '../blocks/blockQueries';
-import { BlockScopeChip } from '../blocks/BlockScopeChip';
 import { ExerciseOptionsMenu } from '../exercises/ExerciseOptionsMenu';
 import { useScopedExerciseProgress, useWeightMapping } from '../exercises/exerciseQueries';
 import { MachineFilter } from '../exercises/MachineFilter';
@@ -106,13 +105,18 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const { points, approx, referenceMachine } = view;
 
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
+  // The block is a tab beside the time ranges: progress covers either the block or a range.
+  const scopeBlock = progressScopeBlock(block, blocks.config.blocks, today);
+  const scopes = progressScopes(scopeBlock);
+  const activeScope = activeProgressScope(block, range);
+  const chartRange = progressChartRange(block, range);
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
   const pointDates = points.map((point) => point.workout_date);
-  const rangeStart = dateRangeForDates(pointDates, range).start_date;
+  const rangeStart = dateRangeForDates(pointDates, chartRange).start_date;
   const shownFrom =
     openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
-  const inRange = progressPointsForChart(points, metric, range, shownFrom);
+  const inRange = progressPointsForChart(points, metric, chartRange, shownFrom);
   const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
   const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
   const latest = inRange.at(-1) ?? null;
@@ -146,22 +150,31 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     exercise?.muscle_group,
     exercise?.equipment,
     progress.data
-      ? `${allSessions.length} ${allSessions.length === 1 ? 'session' : 'sessions'}`
+      ? `${allSessions.length} ${allSessions.length === 1 ? 'session' : 'sessions'}${block ? ` in ${block.name}` : ''}`
       : null,
     lastDone ? `Last done ${formatLastDone(lastDone, today)}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
-  const chooseRange = (next: TimeRange) => {
-    // Progress scoped to a block can't show more than the block, so a longer range shows all time.
-    if (block && rangeOutgrowsBlock(next, block, today)) blocks.select('all');
+  const chooseScope = (next: ProgressScope) => {
+    if (next === 'block') {
+      if (scopeBlock) blocks.select(scopeBlock.id);
+      return;
+    }
+    if (block) blocks.select('all');
     setOpeningView(false);
     setRange(next);
   };
-  const scopeChip = block ? (
-    <BlockScopeChip block={block} config={blocks.config} onClear={() => blocks.select('all')} />
-  ) : null;
+  const scopeControl = (
+    <Segmented
+      accessibilityLabel="Exercise progress graph range"
+      values={scopes.map((scope) => (scope === 'block' ? 'Block' : RANGE_LABELS[scope]))}
+      selectedIndex={scopes.indexOf(activeScope)}
+      onChange={(index) => chooseScope(scopes[index])}
+      style={{ flex: 1 }}
+    />
+  );
 
   return (
     <>
@@ -229,17 +242,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           </Note>
         ) : !points.length ? (
           <>
-            <Note
-              action={
-                block ? (
-                  <Button
-                    label="Show all time"
-                    variant="secondary"
-                    onPress={() => blocks.select('all')}
-                  />
-                ) : undefined
-              }
-            >
+            {/* Nothing in this block yet: the tabs stay, so a longer range is one tap away. */}
+            {block && scopeControl}
+            <Note>
               {block
                 ? `No sessions in ${block.name}.`
                 : 'Complete this exercise in a workout to start its progress graph.'}
@@ -298,17 +303,10 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                     </Text>
                   </View>
                 )}
-                {scopeChip && <View style={{ marginTop: 8 }}>{scopeChip}</View>}
               </View>
               {/* The range beside the full-screen button, as on the web. */}
               <View style={styles.rangeRow}>
-                <Segmented
-                  accessibilityLabel="Exercise progress graph range"
-                  values={TIME_RANGE_OPTIONS.map((option) => RANGE_LABELS[option.value])}
-                  selectedIndex={TIME_RANGE_OPTIONS.findIndex((option) => option.value === range)}
-                  onChange={(index) => chooseRange(TIME_RANGE_OPTIONS[index].value)}
-                  style={{ flex: 1 }}
-                />
+                {scopeControl}
                 <IconButton
                   icon={trainingIcons.expand}
                   accessibilityLabel={`View ${name} ${metricInfo.series} full screen in landscape`}

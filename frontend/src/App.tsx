@@ -336,7 +336,6 @@ import {
   workoutDurationMinutes,
   workoutTimeInputValue,
 } from './utils';
-import { blockColor } from './blockColors';
 import { VideoUpload } from './VideoUpload';
 import { YouTubeConnectionPanel } from './YouTubeConnectionPanel';
 import { ProfileScreen } from './ProfileScreen';
@@ -525,9 +524,12 @@ import {
 } from './freshStartView';
 import { exerciseHiddenNotice } from './exerciseEdit';
 import {
+  activeProgressScope,
   exerciseProgressView,
   exerciseRecordWorkoutIds,
-  rangeOutgrowsBlock,
+  progressChartRange,
+  progressScopeBlock,
+  progressScopes,
 } from './exerciseProgressScope';
 import { useRangePinchZoom } from './rangePinchZoom';
 import {
@@ -8434,7 +8436,11 @@ export function ProgressScreen({
   const libraryRoot = useRef<HTMLDivElement>(null);
   const libraryScroll = useRef(0);
   const metricIndicatorRef = useSlidingIndicator<HTMLDivElement>(metric);
-  const rangeIndicatorRef = useSlidingIndicator<HTMLDivElement>(displayRange);
+  // The block is a tab beside the time ranges: progress covers either the block or a range.
+  const scopeBlock = progressScopeBlock(block, blockConfig.blocks, localDate());
+  const activeScope = activeProgressScope(block, displayRange);
+  const chartRange = progressChartRange(block, displayRange);
+  const rangeIndicatorRef = useSlidingIndicator<HTMLDivElement>(activeScope);
   const selectedExercise = strengthExercises.find((exercise) => exercise.id === exerciseId) ?? null;
   const canMergeSelected = Boolean(selectedExercise?.is_custom && onExercisesMerged);
   const canEditSelected = Boolean(selectedExercise && onExercisesMerged);
@@ -8614,21 +8620,19 @@ export function ProgressScreen({
   }, []);
   const { pinchZoom, pinchStart, selectRange } = useRangePinchZoom(
     viewDates,
-    displayRange,
+    chartRange,
     chooseRange,
   );
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
-  const rangeStart = dateRangeForDates(viewDates, displayRange).start_date;
+  const rangeStart = dateRangeForDates(viewDates, chartRange).start_date;
   const shownFrom =
     pinchStart ??
     (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
-  const inRange = progress
-    ? progressPointsForChart(viewPoints, metric, displayRange, shownFrom)
-    : [];
+  const inRange = progress ? progressPointsForChart(viewPoints, metric, chartRange, shownFrom) : [];
   const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
-  const weekly = !browseFirst && metric !== 'volume_kg' && displayRange !== '1m';
+  const weekly = !browseFirst && metric !== 'volume_kg' && chartRange !== '1m';
   const charted = weekly ? weeklyBestPoints(inRange, (point) => point[metric]) : inRange;
   const latestPoint = inRange.at(-1) ?? null;
   const firstPoint = inRange[0] ?? null;
@@ -8675,20 +8679,28 @@ export function ProgressScreen({
       role="tablist"
       aria-label="Exercise progress graph range"
     >
-      {TIME_RANGE_OPTIONS.map((option) => (
+      {progressScopes(scopeBlock).map((scope) => (
         <button
           type="button"
           role="tab"
-          key={option.value}
-          aria-selected={displayRange === option.value}
-          aria-label={option.label}
-          className={displayRange === option.value ? 'active' : ''}
+          key={scope}
+          aria-selected={activeScope === scope}
+          aria-label={
+            scope === 'block'
+              ? `${scopeBlock?.name} block`
+              : TIME_RANGE_OPTIONS.find((option) => option.value === scope)?.label
+          }
+          className={activeScope === scope ? 'active' : ''}
           onClick={() => {
-            if (block && rangeOutgrowsBlock(option.value, block, localDate())) selectBlock('all');
-            selectRange(option.value);
+            if (scope === 'block') {
+              if (scopeBlock) selectBlock(scopeBlock.id);
+              return;
+            }
+            if (block) selectBlock('all');
+            selectRange(scope);
           }}
         >
-          {RANGE_LABELS[option.value]}
+          {scope === 'block' ? 'Block' : RANGE_LABELS[scope]}
         </button>
       ))}
     </div>
@@ -8962,25 +8974,6 @@ export function ProgressScreen({
                           since {dayMonth(firstPoint.workout_date)}
                         </p>
                       )}
-                      {block && (
-                        // The chart, bests and sessions only cover this block; say so, and let
-                        // the whole history return in one tap.
-                        <button
-                          type="button"
-                          className="progress-block-scope"
-                          aria-label={`Showing the ${block.name} block only. Show all time`}
-                          onClick={() => selectBlock('all')}
-                        >
-                          <i
-                            aria-hidden="true"
-                            style={{
-                              background: blockColor(blockConfig.blocks, block, localDate()),
-                            }}
-                          />
-                          {block.name}
-                          <Icon name="close" />
-                        </button>
-                      )}
                     </div>
                     {!browseFirst && selectedExercise && (
                       <ExerciseIcon exercise={selectedExercise} />
@@ -9006,7 +8999,8 @@ export function ProgressScreen({
                         fillHeight={expanded}
                         markRecords={metric !== 'volume_kg'}
                         formatValue={formatMetric}
-                        pinchZoom={pinchZoom}
+                        // A block is shown whole, so pinching has no range to zoom to.
+                        pinchZoom={block ? undefined : pinchZoom}
                         yearLines={showYearLines}
                         marker={
                           freshStartLine
@@ -9167,10 +9161,23 @@ export function ProgressScreen({
               </>
             ) : (
               <>
-                <EmptyState
-                  title="No data yet"
-                  body="Complete this exercise in a workout to start its progress graph."
-                />
+                {block ? (
+                  // Nothing in this block yet: the tabs stay, so a longer range is one tap away.
+                  <section
+                    className={browseFirst ? 'pulse-card exercise-progress-chart' : undefined}
+                  >
+                    {rangeControls}
+                    <EmptyState
+                      title={`No sessions in ${block.name}`}
+                      body="Choose a time range to see earlier sessions."
+                    />
+                  </section>
+                ) : (
+                  <EmptyState
+                    title="No data yet"
+                    body="Complete this exercise in a workout to start its progress graph."
+                  />
+                )}
                 {friendsRanking}
               </>
             )}

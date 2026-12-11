@@ -14,7 +14,7 @@ import { blockYearSegments } from '../../../../frontend/src/trainingBlockSegment
 import { blockRange } from '../../../../frontend/src/trainingBlocks';
 import type { TrainingBlocks } from '../../../../frontend/src/types';
 import { useTheme } from '../../ui/theme';
-import { nativeBlockColor } from './BlockScopeChip';
+import { nativeBlockColor } from './nativeBlockColor';
 
 const DARK_INK = '#0b0d0f';
 

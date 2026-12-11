@@ -1,31 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeProgressScope,
   exerciseProgressView,
   exerciseRecordWorkoutIds,
-  rangeOutgrowsBlock,
+  progressChartRange,
+  progressScopeBlock,
+  progressScopes,
   withNormalisedRelativeStrength,
 } from './exerciseProgressScope';
 import type {
   ExerciseProgress,
   MachineProgressPoint,
   PersonalRecord,
+  TrainingBlock,
   WeightMapping,
 } from './types';
 
-describe('rangeOutgrowsBlock', () => {
-  const block = { start_date: '2026-10-19', end_date: null };
+describe('progress scope tabs', () => {
+  const block = (id: string, start_date: string): TrainingBlock => ({
+    id,
+    name: id,
+    start_date,
+    end_date: null,
+  });
+  const blocks = [block('base', '2026-07-01'), block('peak', '2026-10-01')];
 
-  it('shows all time for ranges longer than the running block', () => {
-    // The block has run for 32 days on 19 Nov.
-    expect(rangeOutgrowsBlock('1m', block, '2026-11-19')).toBe(false);
-    expect(rangeOutgrowsBlock('3m', block, '2026-11-19')).toBe(true);
-    expect(rangeOutgrowsBlock('all', block, '2026-11-19')).toBe(true);
+  it('offers the running block first, before the time ranges', () => {
+    const scopeBlock = progressScopeBlock(null, blocks, '2026-11-19');
+    expect(scopeBlock?.id).toBe('peak');
+    expect(progressScopes(scopeBlock)).toEqual(['block', '1m', '3m', '9m', '1y', 'all']);
   });
 
-  it('measures a finished block to its end', () => {
-    const finished = { start_date: '2026-01-05', end_date: '2026-05-04' };
-    expect(rangeOutgrowsBlock('3m', finished, '2026-11-19')).toBe(false);
-    expect(rangeOutgrowsBlock('9m', finished, '2026-11-19')).toBe(true);
+  it('keeps a chosen earlier block as the Block tab', () => {
+    expect(progressScopeBlock(blocks[0], blocks, '2026-11-19')?.id).toBe('base');
+  });
+
+  it('leaves the Block tab out before any block has started', () => {
+    expect(progressScopeBlock(null, blocks, '2026-06-01')).toBeNull();
+    expect(progressScopes(null)).toEqual(['1m', '3m', '9m', '1y', 'all']);
+  });
+
+  it('selects the block while scoped to one, and shows it whole', () => {
+    expect(activeProgressScope(blocks[1], '1m')).toBe('block');
+    expect(progressChartRange(blocks[1], '1m')).toBe('all');
+    expect(activeProgressScope(null, '1m')).toBe('1m');
+    expect(progressChartRange(null, '1m')).toBe('1m');
   });
 });
 
