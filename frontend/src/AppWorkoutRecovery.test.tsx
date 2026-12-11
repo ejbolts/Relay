@@ -935,6 +935,22 @@ describe('saved training splits on Home', () => {
     expect(container.querySelector('.tab-bar')).toBeNull();
   });
 
+  it('keeps Edit split on the in-progress card while a workout runs', async () => {
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const card = container.querySelector('.live-session')!;
+    expect(card.querySelector('h2')?.textContent).toBe('Recovery workout');
+    const edit = [...card.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => item.textContent === 'Edit split',
+    )!;
+    expect(edit).toBeDefined();
+    await act(async () => edit.click());
+    expect(window.location.hash).toBe('#split');
+    expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+  });
+
   it('edits the split from the workout options and comes back to the running workout', async () => {
     vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
     writeActiveWorkoutDraft(storedDraft());
