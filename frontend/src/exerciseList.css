@@ -383,6 +383,18 @@
 .exercise-progress-chart .range-chips {
   margin: 0.65rem 0 0.3rem;
 }
+/* The block tab and five ranges share the row with the full-screen button, so they size to their labels. */
+.progress-screen .range-chips {
+  gap: 0.125rem;
+}
+.progress-screen .range-chips button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 0.5rem;
+}
+.progress-screen .range-chips:has(+ .landscape-chart-frame) {
+  padding-right: 2.5rem;
+}
 .exercise-list-detail .exercise-progress-detail .stat-grid {
   margin-top: 0.75rem;
 }

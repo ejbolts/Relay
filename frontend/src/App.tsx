@@ -9163,15 +9163,13 @@ export function ProgressScreen({
               <>
                 {block ? (
                   // Nothing in this block yet: the tabs stay, so a longer range is one tap away.
-                  <section
-                    className={browseFirst ? 'pulse-card exercise-progress-chart' : undefined}
-                  >
+                  <>
                     {rangeControls}
                     <EmptyState
                       title={`No sessions in ${block.name}`}
                       body="Choose a time range to see earlier sessions."
                     />
-                  </section>
+                  </>
                 ) : (
                   <EmptyState
                     title="No data yet"

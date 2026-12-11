@@ -172,6 +172,8 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
       values={scopes.map((scope) => (scope === 'block' ? 'Block' : RANGE_LABELS[scope]))}
       selectedIndex={scopes.indexOf(activeScope)}
       onChange={(index) => chooseScope(scopes[index])}
+      // Block is longer than the ranges; beside the full-screen button it needs its width.
+      fitLabels
       style={{ flex: 1 }}
     />
   );

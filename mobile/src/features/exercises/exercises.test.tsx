@@ -333,16 +333,12 @@ describe('an exercise’s progress', () => {
     expect(scopes.getByRole('tab', { name: 'Block', selected: true })).toBeVisible();
     expect(screen.getByText(/sessions in Peak/)).toBeVisible();
     await fireEvent.press(scopes.getByRole('tab', { name: '1M' }));
+    // The tabs stay while the whole history loads.
+    expect(scopes.getByRole('tab', { name: '1M', selected: true })).toBeVisible();
+    expect(screen.queryByText(/sessions in Peak/)).toBeNull();
     await waitFor(() =>
       expect(apiGet).toHaveBeenCalledWith('/api/progress/press', expect.anything()),
     );
-    expect(
-      within(screen.getByLabelText('Exercise progress graph range')).getByRole('tab', {
-        name: '1M',
-        selected: true,
-      }),
-    ).toBeVisible();
-    expect(screen.queryByText(/sessions in Peak/)).toBeNull();
   });
 
   test('filters to one machine, and opens Machine weights', async () => {
