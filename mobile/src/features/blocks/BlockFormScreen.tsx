@@ -29,7 +29,7 @@ import {
   useTrainingBlocks,
 } from './blockQueries';
 import { BlockColorField } from './BlockColorField';
-import { nativeBlockColor } from './BlockScopeChip';
+import { nativeBlockColor } from './nativeBlockColor';
 import { ChoiceTiles, FieldLabel, HeaderTextButton } from './parts';
 import { haptics } from '../../ui/haptics';
 import { TextField } from '../../ui/controls';

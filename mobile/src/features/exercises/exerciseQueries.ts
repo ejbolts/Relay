@@ -1,4 +1,4 @@
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { ExerciseEditChanges } from '../../../../frontend/src/exerciseEdit';
 import type {
   Exercise,
@@ -49,6 +49,9 @@ export function useScopedExerciseProgress(
     queryFn: ({ signal }) =>
       apiGet<ExerciseProgress>(scoped(`/api/progress/${encodeURIComponent(id)}`, block), signal),
     enabled,
+    // Switching between the block and a time range keeps the chart and its tabs until the new
+    // scope arrives, as the web does, instead of a full loading screen.
+    placeholderData: keepPreviousData,
   });
 }
 
