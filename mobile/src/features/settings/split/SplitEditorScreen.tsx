@@ -31,6 +31,7 @@ import {
   splitDayTypes,
   splitFailure,
   splitTypeNameError,
+  movePlannedExercise,
   swapPlannedExercise,
   withSplitDayExtraType,
   withSplitDayType,
@@ -931,6 +932,10 @@ function DayCard({
                 containerRef={revealAt === i ? revealRef : undefined}
                 target={`day ${index + 1}`}
                 disabled={disabled}
+                order={{ index: i, count: day.movements.length }}
+                onMove={(direction) =>
+                  onChange({ ...day, movements: movePlannedExercise(day.movements, i, direction) })
+                }
                 onChange={(next) => movement(i, next)}
                 onReplace={() => onReplace(i)}
                 coachReps={coachReps && i === firstReps}

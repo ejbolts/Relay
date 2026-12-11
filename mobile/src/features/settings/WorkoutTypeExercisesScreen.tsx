@@ -4,6 +4,7 @@ import { useState } from 'react';
 import {
   MAX_PLANNED_EXERCISES,
   newRoutineMovement,
+  movePlannedExercise,
   swapPlannedExercise,
 } from '../../../../frontend/src/splitEditing';
 import { exerciseMuscleParts } from '../../../../frontend/src/splitTargets';
@@ -136,6 +137,10 @@ function Editor({
             )}
             target={workoutType.name}
             disabled={save.isPending}
+            order={{ index, count: movements.length }}
+            onMove={(direction) =>
+              setDraft((current) => movePlannedExercise(current ?? initial, index, direction))
+            }
             onChange={(next) => change(index, next)}
             onReplace={() => setPicking(index)}
           />

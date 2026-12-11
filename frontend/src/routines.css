@@ -821,68 +821,80 @@
   font-size: 13px;
   font-weight: 650;
 }
-.routine-exercise-row {
-  display: flex;
+/*
+ * A planned exercise is a card like the logger's: its icon with the exercise's number, its name in
+ * the accent colour (a picker for another exercise), its muscles, and a ⋮ menu to move or remove it.
+ * Its rep range and sets sit underneath, where the logger shows the target and set rows.
+ */
+.routine-exercise-row.routine-exercise-card {
+  margin-top: 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 20px;
+  background: var(--p-surface);
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+.routine-exercise-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 6px;
-  border-top: 1px solid var(--p-line);
-  padding: 7px 0;
+  gap: 8px;
+  padding: 12px 6px 8px 14px;
+}
+.routine-exercise-head > .exercise-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-color: var(--p-line);
+  background: var(--p-surface-2);
 }
 .routine-exercise-main {
-  flex: 1;
+  position: relative;
   min-width: 0;
   display: grid;
+  gap: 2px;
 }
-/* The planned rep range sits on its own line under the exercise, aligned with its name. */
-.routine-exercise-row {
-  flex-wrap: wrap;
+.routine-exercise-card-name {
+  color: var(--p-accent-text);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
-.routine-editor .routine-exercise-row .routine-rep-range {
-  flex: 0 0 100%;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  margin: 0;
-  color: var(--p-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.routine-editor .routine-exercise-card .routine-rep-range {
-  grid-column: 2 / -1;
-}
-.routine-editor .routine-exercise-row .routine-rep-range select {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 5.5rem;
-  min-height: 30px;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 8px;
-  padding: 2px 8px;
-  background-color: var(--p-surface-2);
-  color: var(--p-ink);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.routine-editor .routine-exercise-name {
+/* The name opens the exercise picker: the native select lies over it, unseen. */
+.routine-editor .routine-exercise-card .routine-exercise-name {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   min-height: 0;
-  overflow: hidden;
   border: 0;
-  border-radius: 4px;
   padding: 0;
-  background: none;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  opacity: 0;
   appearance: none;
   cursor: pointer;
 }
-.routine-editor .routine-exercise-row .exercise-muscle-help-button {
+.routine-exercise-main:focus-within {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+.routine-exercise-main small {
+  overflow: hidden;
+  color: var(--p-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routine-exercise-lead {
+  color: var(--p-accent-text);
+  font-weight: 700;
+}
+.routine-editor .routine-exercise-card .exercise-muscle-help-button {
   width: 2rem;
-  height: 2rem;
+  height: 2.45rem;
   min-height: 0;
   border: 0;
   border-radius: 50%;
@@ -890,40 +902,75 @@
   background: transparent;
   color: var(--p-muted);
 }
-.routine-editor .routine-exercise-row .exercise-muscle-help-button svg {
+.routine-editor .routine-exercise-card .exercise-muscle-help-button svg {
   width: 1.1rem;
   height: 1.1rem;
 }
-.routine-exercise-main small {
-  overflow: hidden;
+/* The menu hangs below its card, so that card (and its open day) sits above what follows. */
+.routine-exercise-card:has(.routine-exercise-menu[open]) {
+  position: relative;
+  z-index: 25;
+}
+.routine-day.is-open:has(.routine-exercise-menu[open]) {
+  position: relative;
+  z-index: 25;
+}
+.routine-day.is-open:has(.routine-exercise-menu[open]),
+.routine-day.is-open:has(.routine-exercise-menu[open]) .routine-day-clip {
+  overflow: visible;
+}
+.routine-editor .routine-exercise-menu > summary {
+  color: var(--p-accent-text);
+}
+.routine-exercise-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--p-line);
+  padding: 8px 14px 10px;
+}
+.routine-editor .routine-exercise-card .routine-rep-range {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
   color: var(--p-muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+.routine-editor .routine-exercise-card .routine-rep-range select {
+  width: auto;
+  min-width: 5.5rem;
+  min-height: 34px;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 10px;
+  padding: 2px 8px;
+  background-color: var(--p-surface-2);
+  color: var(--p-ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.routine-exercise-card .routine-stepper {
+  margin-left: auto;
+}
+.routine-editor .routine-exercise-card .routine-stepper button {
+  width: 36px;
+  min-height: 34px;
+}
+.routine-exercise-card .routine-stepper output {
+  min-width: 28px;
 }
 /* With a weekly volume row chosen, the exercises that train it stand out and the rest fade. */
-.routine-exercise-row {
-  transition:
-    opacity 0.2s ease,
-    background-color 0.2s ease;
-}
 .routine-exercise-row.is-faded {
   opacity: 0.45;
 }
 .routine-exercise-row.is-contributor {
-  margin-inline: -8px;
-  border-top-color: transparent;
-  border-radius: 10px;
-  padding-inline: 8px;
+  border-color: var(--p-accent);
   background: var(--p-accent-soft);
   box-shadow: inset 3px 0 0 var(--p-accent);
-}
-.routine-exercise-row.is-contributor + .routine-exercise-row {
-  border-top-color: transparent;
-}
-.routine-exercise-lead {
-  color: var(--p-accent-text);
-  font-weight: 700;
 }
 @media (prefers-reduced-motion: reduce) {
   .routine-exercise-row {
@@ -972,56 +1019,6 @@
   height: 7px;
   border-radius: 50%;
   background: var(--day-colour, var(--p-accent));
-}
-.routine-exercise-row.routine-exercise-card {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 24px auto;
-  gap: 8px;
-  padding: 13px 12px;
-  border: 1px solid var(--p-line);
-  border-radius: 13px;
-  background: var(--p-surface);
-}
-.routine-exercise-number {
-  color: var(--p-muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.routine-exercise-card .routine-exercise-main {
-  position: relative;
-  gap: 3px;
-}
-.routine-exercise-card-name {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-.routine-editor .routine-exercise-card .routine-exercise-name {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-}
-.routine-exercise-card .routine-exercise-main:focus-within {
-  outline: 2px solid var(--p-accent);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-.routine-editor .routine-exercise-card .exercise-muscle-help-button {
-  width: 24px;
-  height: 32px;
-}
-.routine-exercise-card .routine-stepper {
-  border: 0;
-  border-radius: 10px;
-}
-.routine-editor .routine-exercise-card .routine-stepper button {
-  min-height: 38px;
-}
-.routine-exercise-card .routine-stepper output {
-  min-width: 24px;
 }
 .routine-editor .type-exercises-body .routine-add-exercise {
   justify-content: center;
