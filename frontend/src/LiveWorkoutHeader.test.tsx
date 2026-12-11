@@ -74,6 +74,42 @@ it('shows a compact title, live time and set count with secondary actions in the
   ]);
 });
 
+it('offers the split editor in the menu when given one, named as on Home', async () => {
+  const onEditSplit = vi.fn();
+  await act(async () =>
+    root.render(
+      <LiveWorkoutHeader
+        name="Lower body workout"
+        durationLabel="Live 12:48"
+        loggedSets={2}
+        paused={false}
+        menuButtonRef={menuButtonRef}
+        onEditSplit={onEditSplit}
+        splitLabel="Set up split"
+        {...actions}
+      />,
+    ),
+  );
+  await click('Workout options');
+  expect(
+    [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent),
+  ).toEqual([
+    'Rename workout',
+    'Adjust workout time',
+    'Set up split',
+    'Add note',
+    'Pause workout',
+    'Discard workout',
+  ]);
+  await act(async () =>
+    [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((item) => item.textContent === 'Set up split')!
+      .click(),
+  );
+  expect(onEditSplit).toHaveBeenCalledOnce();
+  expect(container.querySelector('[role="menu"]')).toBeNull();
+});
+
 it("shows the day of a workout from an earlier day, such as last night's resumed session", async () => {
   expect(container.querySelector('.live-workout-date')).toBeNull();
   await act(async () =>

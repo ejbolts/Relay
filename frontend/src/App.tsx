@@ -3239,6 +3239,9 @@ function AppContent() {
                                 onExerciseHistory={(exerciseId) =>
                                   openHistorySection('progress', exerciseId)
                                 }
+                                onEditSplit={
+                                  editingWorkout || viewedWorkout ? undefined : openSplitSchedule
+                                }
                                 onExerciseFavorite={updateExerciseFavorite}
                                 onCreateExercise={createExercise}
                                 onSave={saveWorkout}
@@ -3937,6 +3940,7 @@ function WorkoutLogger({
   showRestTimes,
   weeklySets,
   onExerciseHistory,
+  onEditSplit,
   onExerciseFavorite,
   onCreateExercise,
   onSave,
@@ -3980,6 +3984,8 @@ function WorkoutLogger({
   /** This week's live working-set credits, for the shelf a logged working set opens. */
   weeklySets?: MuscleSetsWeek;
   onExerciseHistory: (exerciseId: string) => void;
+  /** Opens the split editor from the workout's options; Back returns to the workout. */
+  onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   onSave: (payload: WorkoutInput) => Promise<void>;
@@ -5460,6 +5466,8 @@ function WorkoutLogger({
           selectedTypeId={customTypeId ?? category}
           typesLoading={workoutTypes.loading}
           onChooseType={readOnly ? undefined : chooseWorkoutType}
+          onEditSplit={onEditSplit}
+          splitLabel={recommendation?.split_name ? 'Edit split' : 'Set up split'}
           onTogglePause={toggleWorkoutPause}
           onDiscard={() => setDeleteConfirmationOpen(true)}
           discardLabel={resumedWorkoutId ? 'Discard session' : 'Discard workout'}
