@@ -128,7 +128,6 @@ export function WorkoutTypeExercisesEditor({
               </span>
             </div>
             <RoutineMovementList
-              layout="cards"
               movements={movements}
               exercises={exercises}
               target={type.name}
