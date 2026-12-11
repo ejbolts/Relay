@@ -532,7 +532,7 @@ test('on a rest day Start workout starts empty and there is no second Empty butt
   expect(workout.start).toHaveBeenLastCalledWith({ kind: 'empty' });
 });
 
-test('a live workout replaces Up next with Resume', async () => {
+test('a live workout replaces Up next with Resume, keeping Edit split', async () => {
   jest.mocked(useWorkout).mockReturnValue({
     ...workout,
     live: { name: 'Push day', startedAt: Date.now() },
@@ -541,6 +541,9 @@ test('a live workout replaces Up next with Resume', async () => {
   expect(await screen.findByText('Push day')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Resume' }));
   expect(workout.open).toHaveBeenCalled();
+  const card = screen.getByLabelText('Workout in progress');
+  await fireEvent.press(await within(card).findByRole('button', { name: 'Edit split' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/split');
 });
 
 test('Profile, This week, Consistency and records show the account data', async () => {

@@ -590,17 +590,27 @@ export function TodayScreen({
           className="pulse-card next-session live-session"
           aria-labelledby="live-session-title"
         >
-          <div className="live-session-copy">
-            <p className="next-session-tag">
+          {/* Edit split stays where Up next had it, so the split can change mid-workout. */}
+          <div className="next-session-top">
+            <p className="next-session-tag live-session-tag">
               <i aria-hidden="true" />
               In progress
             </p>
-            <h2 id="live-session-title">{liveWorkoutName?.trim() || 'Workout'}</h2>
+            {onEditSplit && (
+              <div className="next-session-links">
+                <button className="pulse-button link small" type="button" onClick={onEditSplit}>
+                  {recommendation?.split_name ? 'Edit split' : 'Set up split'}
+                </button>
+              </div>
+            )}
           </div>
-          <button className="pulse-button primary" type="button" onClick={onResumeWorkout}>
-            <Icon name="play" filled />
-            Resume
-          </button>
+          <div className="live-session-row">
+            <h2 id="live-session-title">{liveWorkoutName?.trim() || 'Workout'}</h2>
+            <button className="pulse-button primary" type="button" onClick={onResumeWorkout}>
+              <Icon name="play" filled />
+              Resume
+            </button>
+          </div>
         </section>
       ) : null,
     // Before the first block, the card offers to start one once there are a few weeks of training

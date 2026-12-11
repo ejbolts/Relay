@@ -311,6 +311,29 @@ describe('correcting the workout time', () => {
     expect(draft()?.adjustedMs).toBeUndefined();
   });
 
+  test('the workout menu opens the splits, minimising the workout rather than ending it', async () => {
+    await openLogger();
+    await fireEvent.press(screen.getByRole('button', { name: 'Workout options' }));
+    const options = jest.mocked(showMenu).mock.calls.at(-1)![1] as MenuOption[];
+    // Named as on Home: this account has no split yet.
+    expect(options.map((item) => item.label)).toEqual([
+      'Rename workout',
+      'Adjust workout time',
+      'Workout type',
+      'Set up split',
+      'Pause workout',
+      'Train together',
+      'Discard workout',
+    ]);
+    await act(async () => option(options, 'Set up split').onPress());
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith('/split');
+    expect(mockRouter.back.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRouter.push.mock.invocationCallOrder.at(-1)!,
+    );
+    expect(draft()?.movements.length).toBeGreaterThan(0);
+  });
+
   test('out-of-range time stops the save instead of being clamped or cut short', async () => {
     await openLogger();
     await fireEvent.press(screen.getByRole('button', { name: /^Correct workout time/ }));
