@@ -1529,14 +1529,32 @@ describe('rest time controls', () => {
   it('collapses details by default and opens the notes from the workout menu', async () => {
     writeActiveWorkoutDraft(storedDraft());
     await mount();
-    const details = container.querySelector<HTMLDetailsElement>('.workout-details-disclosure')!;
-    expect(details.open).toBe(false);
+    const details = container.querySelector<HTMLElement>('.workout-details-disclosure')!;
+    const toggle = details.querySelector<HTMLButtonElement>('.workout-details-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.classList.contains('is-collapsed')).toBe(true);
     await click('Workout options');
     await click('Add note');
-    expect(details.open).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(details.classList.contains('is-collapsed')).toBe(false);
     expect(details.querySelector<HTMLTextAreaElement>('.workout-notes textarea')?.value).toBe(
       'Workout notes survive',
     );
+  });
+
+  it('opens and folds the workout details from their own toggle', async () => {
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const details = container.querySelector<HTMLElement>('.workout-details-disclosure')!;
+    const toggle = details.querySelector<HTMLButtonElement>('.workout-details-toggle')!;
+    const body = document.getElementById(toggle.getAttribute('aria-controls')!);
+    expect(body?.getAttribute('aria-label')).toBe('Workout summary and notes');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(details.classList.contains('is-collapsed')).toBe(false);
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.classList.contains('is-collapsed')).toBe(true);
   });
 
   it('changes the workout type from the workout menu, and its automatic name with it', async () => {

@@ -4200,7 +4200,9 @@ function WorkoutLogger({
   const [machineAssignmentError, setMachineAssignmentError] = useState<string | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialWorkout));
-  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
+  const detailsBodyId = useId();
+  useCollapseAnimation(detailsRef, detailsOpen);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
@@ -5622,16 +5624,25 @@ function WorkoutLogger({
           </section>
         )}
 
-      <details
+      {/* A section rather than <details>: a closing <details> hides its content at once, so it
+          could not slide shut like the exercise cards. */}
+      <section
         ref={detailsRef}
-        className="workout-details-disclosure"
-        open={detailsOpen}
-        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
       >
-        <summary>
-          Workout details <Icon name="chevron-down" />
-        </summary>
+        <header>
+          <button
+            type="button"
+            className="workout-details-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsBodyId}
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            Workout details <Icon name="chevron-down" />
+          </button>
+        </header>
         <section
+          id={detailsBodyId}
           className="workout-details workout-combined-summary panel"
           aria-label="Workout summary and notes"
         >
@@ -5801,7 +5812,7 @@ function WorkoutLogger({
           </div>
           <WorkoutNavigationArrows navigation={navigation} />
         </section>
-      </details>
+      </section>
 
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
