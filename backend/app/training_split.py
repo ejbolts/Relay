@@ -131,7 +131,7 @@ def follow_progress(
     while day <= today:
         progressed = False
         if (shift := shift_on.get(day)) is not None:
-            index = shift.step
+            index = arrive(shift.step)
         # The other types of mixed days done today, which further workouts today complete.
         unfinished: list[str] = []
         for type_id in by_day.get(day, []):

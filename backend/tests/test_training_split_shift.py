@@ -86,6 +86,14 @@ def test_a_followed_skip_keeps_the_planned_rest(client):
     assert up_next(client, "2026-10-30") == "push"
 
 
+def test_a_followed_skip_onto_a_planned_rest_allows_another_day_off(client):
+    save_split(client, "upper", "lower", None, progression="workouts")
+    # 26th: the first day off. Moving to the rest on the 27th reaches it, so the 28th is a free
+    # day off again and only the 29th misses Upper.
+    shift(client, 2, "2026-10-27")
+    assert missed_days(client, "2026-10-30") == [("2026-10-29", "upper")]
+
+
 def test_a_new_schedule_drops_shifts_but_a_rename_keeps_them(client):
     save_split(client, "push", "pull", "lower", None)
     shift(client, 1, "2026-10-26")
