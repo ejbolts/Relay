@@ -3005,6 +3005,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   position: relative;
   width: 100%;
   margin-top: 0.25rem;
+  touch-action: pan-y;
 }
 
 .pulse-chart svg {
@@ -4004,6 +4005,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 .landscape-chart-expanded .pulse-chart {
   margin: 0;
   height: 100%;
+  touch-action: none;
 }
 
 .landscape-chart-expanded .pulse-chart svg {

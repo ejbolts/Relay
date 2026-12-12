@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 // Gesture Handler's ScrollView, so the pinch can run alongside its native scrolling.
 import { GestureDetector, ScrollView, usePinchGesture } from 'react-native-gesture-handler';
@@ -29,6 +29,7 @@ export function BlockTimeline({
   selected,
   onSelect,
   onCentreYear,
+  onPinchActiveChange,
   scrollRequest = null,
   barHeight = 34,
 }: {
@@ -38,6 +39,8 @@ export function BlockTimeline({
   onSelect: (blockId: string) => void;
   /** Reports the year in the middle of the view as the timeline scrolls. */
   onCentreYear?: (year: number) => void;
+  /** Lets an enclosing vertical scroll view pause while a two-finger pinch is in progress. */
+  onPinchActiveChange?: (active: boolean) => void;
   /** Scrolls so the date is at the left edge; a new key repeats the request. */
   scrollRequest?: { date: string; key: number } | null;
   barHeight?: number;
@@ -55,12 +58,23 @@ export function BlockTimeline({
   const placed = useRef(false);
   // Where the pinch began; every step zooms from there, so steps never compound.
   const pinchStart = useRef<{ zoom: number; scrollLeft: number; focal: number } | null>(null);
+  const pinchingRef = useRef(false);
   const reportedYear = useRef<number | null>(null);
-  // The pinch reads the newest zoom and width, whichever render its callback came from.
-  const latest = useRef({ zoom, view, total: span.total });
-  useEffect(() => {
-    latest.current = { zoom, view, total: span.total };
+  // Kept current after commit so the memoised pinch gesture reads fresh geometry
+  // without re-creating the native handler or its ScrollView relations mid-pinch.
+  const latest = useRef({ zoom, view, total: span.total, onPinchActiveChange });
+  useLayoutEffect(() => {
+    latest.current = { zoom, view, total: span.total, onPinchActiveChange };
   });
+  useEffect(
+    () => () => {
+      if (pinchingRef.current) {
+        pinchingRef.current = false;
+        latest.current.onPinchActiveChange?.(false);
+      }
+    },
+    [],
+  );
 
   // After a zoom, keep the date under the fingers in place; on first layout, open with today a
   // little right of centre so recent blocks lead into it. Both wait for the new content width,
@@ -85,30 +99,50 @@ export function BlockTimeline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
-  const pinch = usePinchGesture({
-    runOnJS: true,
-    onUpdate: (event) => {
-      const now = latest.current;
-      const start = (pinchStart.current ??= {
-        zoom: now.zoom,
-        scrollLeft: scrollLeft.current,
-        focal: event.focalX,
-      });
-      const next = zoomAbout(
-        start.scrollLeft,
-        start.focal,
-        start.zoom,
-        start.zoom * event.scale,
-        now.view,
-        now.total,
-      );
-      pendingScroll.current = next.scrollLeft;
-      setChosenZoom(next.zoom);
-    },
-    onFinalize: () => {
-      pinchStart.current = null;
-    },
-  });
+  const pinchConfig = useMemo(
+    () => ({
+      runOnJS: true,
+      onActivate: () => {
+        if (!pinchingRef.current) {
+          pinchingRef.current = true;
+          latest.current.onPinchActiveChange?.(true);
+        }
+      },
+      onUpdate: (event: { scale: number; focalX: number }) => {
+        if (!pinchingRef.current) {
+          pinchingRef.current = true;
+          latest.current.onPinchActiveChange?.(true);
+        }
+        const now = latest.current;
+        const start = (pinchStart.current ??= {
+          zoom: now.zoom,
+          scrollLeft: scrollLeft.current,
+          focal: event.focalX,
+        });
+        const next = zoomAbout(
+          start.scrollLeft,
+          start.focal,
+          start.zoom,
+          start.zoom * event.scale,
+          now.view,
+          now.total,
+        );
+        if (Math.abs(next.zoom - now.zoom) > 1e-6) {
+          pendingScroll.current = next.scrollLeft;
+          setChosenZoom(next.zoom);
+        }
+      },
+      onFinalize: () => {
+        pinchStart.current = null;
+        if (pinchingRef.current) {
+          pinchingRef.current = false;
+          latest.current.onPinchActiveChange?.(false);
+        }
+      },
+    }),
+    [],
+  );
+  const pinch = usePinchGesture(pinchConfig);
 
   const { lines, labels } = timelineMarks(span, zoom);
   const segments = blockYearSegments(config, today);
@@ -127,6 +161,7 @@ export function BlockTimeline({
           onContentSizeChange={placeScroll}
           scrollEventThrottle={32}
           onScroll={(event) => {
+            if (pinchingRef.current) return;
             const left = event.nativeEvent.contentOffset.x;
             scrollLeft.current = left;
             const year = timelineCentreYear(span, zoom, left, view);
