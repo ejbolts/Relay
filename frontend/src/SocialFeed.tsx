@@ -212,7 +212,7 @@ function FeedCard({
                   onClick={() => onOpenWorkout(movement)}
                 >
                   <ExerciseIcon exercise={movement.exercise} />
-                  <span>{movement.exercise.name}</span>
+                  <span className="feed-exercise-name">{movement.exercise.name}</span>
                   <Icon name="chevron-right" />
                 </button>
               </li>

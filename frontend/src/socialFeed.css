@@ -250,7 +250,7 @@ html[data-reduce-motion] .feed-card.is-focused {
   cursor: pointer;
 }
 
-.feed-exercise-link > span {
+.feed-exercise-link > .feed-exercise-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -265,7 +265,7 @@ html[data-reduce-motion] .feed-card.is-focused {
   color: var(--p-muted);
 }
 
-.feed-exercise-link:active > span {
+.feed-exercise-link:active > .feed-exercise-name {
   color: var(--p-ink);
 }
 
