@@ -245,5 +245,4 @@ export function importUndoWarning(batch: ImportBatch): string {
   }`.trim();
 }
 
-export const NO_TRACKED_IMPORTS =
-  'No tracked imports yet. Earlier imports cannot be undone as a batch.';
+export const NO_IMPORTS = 'No imports yet.';
