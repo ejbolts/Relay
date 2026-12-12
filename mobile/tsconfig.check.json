@@ -1,0 +1,12 @@
+{
+  // The typecheck CI runs. The award art shared from frontend/src is JSX: check it against the
+  // app's React, which Metro and Jest use too, since the web's packages aren't installed beside
+  // it. Kept out of tsconfig.json, whose paths Metro and Jest would also follow.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
+    }
+  }
+}

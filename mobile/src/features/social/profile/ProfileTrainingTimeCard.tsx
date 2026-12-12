@@ -15,6 +15,7 @@ import { haptics } from '../../../ui/haptics';
 import { Icon } from '../../../ui/Icon';
 import { useTheme } from '../../../ui/theme';
 import { socialIcons } from '../icons';
+import { importedTime } from '../../../../../frontend/src/utils';
 
 /**
  * Time trained card: all time by default, with a Past year segmented control when the server
@@ -84,6 +85,11 @@ export function ProfileTrainingTimeCard({
             >
               {stat.value}
             </Text>
+            {!!stat.imported && (
+              <Text style={[type.caption, { color: colors.secondary }]}>
+                Imported {importedTime(stat.imported)}
+              </Text>
+            )}
             {!!stat.detail && (
               <Text style={[type.caption, { color: colors.secondary }]} numberOfLines={1}>
                 {stat.detail}

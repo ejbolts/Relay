@@ -82,7 +82,11 @@ const mockUser = {
   created_at: '2026-11-01T00:00:00Z',
   profile_photo_url: null,
 } as unknown as User;
-jest.mock('../../session/SessionProvider', () => ({ useUser: () => mockUser }));
+// Signed out for the award celebrations, which the social tests cover.
+jest.mock('../../session/SessionProvider', () => ({
+  useUser: () => mockUser,
+  useOptionalSession: () => null,
+}));
 
 const today = localDate();
 const monday = weekStartFor(today, 1);

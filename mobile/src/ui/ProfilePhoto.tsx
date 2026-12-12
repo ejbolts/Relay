@@ -4,6 +4,8 @@ import type { User } from '../../../frontend/src/types';
 import { apiOrigin } from '../data/api';
 import { useAuthorisedImage } from '../data/authorisedImage';
 import { useTheme } from './theme';
+import { hasProfileBorderArt } from '../../../frontend/src/profileBorderShapes';
+import { Frame } from './AwardArt';
 
 /**
  * The account's photo, or its initial without one. `preview` shows a photo picked on this phone
@@ -11,41 +13,47 @@ import { useTheme } from './theme';
  */
 export function ProfilePhoto({
   user,
-  size,
+  size: slot,
   preview,
   hidden,
 }: {
-  user: Pick<User, 'display_name' | 'username' | 'profile_photo_url'>;
+  user: Pick<User, 'display_name' | 'username' | 'profile_photo_url' | 'profile_border'>;
   size: number;
   preview?: string | null;
   hidden?: boolean;
 }) {
   const { colors } = useTheme();
+  const size = hasProfileBorderArt(user.profile_border) ? slot * 0.56 : slot;
   const url = hidden || !apiOrigin ? null : (user.profile_photo_url ?? null);
   const saved = useAuthorisedImage(url);
   const uri = preview ?? saved;
   return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.avatar,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          borderColor: colors.accent,
-          backgroundColor: colors.accentSoft,
-        },
-      ]}
-    >
-      {uri ? (
-        <Image source={{ uri }} style={styles.photo} accessibilityIgnoresInvertColors />
-      ) : (
-        <Text style={{ fontSize: size * 0.4, fontWeight: '700', color: colors.accentText }}>
-          {profileInitial(user)}
-        </Text>
-      )}
+    <View style={{ width: slot, height: slot, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: size, height: size }}>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.avatar,
+            {
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              borderColor: colors.accent,
+              backgroundColor: colors.accentSoft,
+            },
+          ]}
+        >
+          {uri ? (
+            <Image source={{ uri }} style={styles.photo} accessibilityIgnoresInvertColors />
+          ) : (
+            <Text style={{ fontSize: size * 0.4, fontWeight: '700', color: colors.accentText }}>
+              {profileInitial(user)}
+            </Text>
+          )}
+        </View>
+        <Frame border={user.profile_border} size={size} />
+      </View>
     </View>
   );
 }

@@ -77,6 +77,7 @@ export function Sheet({
   kicker,
   allowSwipeDismissal,
   fit = false,
+  scrollRef,
   children,
 }: {
   visible: boolean;
@@ -91,6 +92,7 @@ export function Sheet({
    * keyboard.
    */
   fit?: boolean;
+  scrollRef?: React.Ref<ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 }) {
   const { colors, type } = useTheme();
@@ -171,6 +173,7 @@ export function Sheet({
   );
   const body = (
     <ScrollView
+      ref={scrollRef}
       contentContainerStyle={[
         styles.body,
         { paddingBottom: keyboardLift > 0 ? 20 : Math.max(insets.bottom, 16) + 20 },

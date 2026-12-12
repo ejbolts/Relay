@@ -163,11 +163,13 @@ beforeEach(() => {
   jest
     .mocked(apiGet)
     .mockImplementation(async (path: string) =>
-      path === '/api/workouts/w1'
-        ? saved
-        : path === '/api/active-workout'
-          ? { revision: 0, draft: null }
-          : [],
+      path.endsWith('/border-impact')
+        ? { borders: [], badges: [] }
+        : path === '/api/workouts/w1'
+          ? saved
+          : path === '/api/active-workout'
+            ? { revision: 0, draft: null }
+            : [],
     );
   jest.mocked(apiSend).mockImplementation(async (path, method, body) => {
     // The shared copy accepts each change as it is.
@@ -356,6 +358,29 @@ test('an edit sends the whole workout with its revision, and asks on a conflict'
   });
   expect(sent.movements[0].sets[1]).toMatchObject({ reps: 7, completed: false });
   await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+});
+
+test('failed award checks can be retried and losing a worn border or pinned badge needs confirmation', async () => {
+  await renderApp(<SavedWorkoutActions workout={saved} />);
+  jest
+    .mocked(apiGet)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      borders: [{ name: 'Bench Club V', worn: true }],
+      badges: [{ name: 'First PR', pinned: true }],
+    });
+  await fireEvent.press(screen.getByRole('button', { name: 'Delete workout' }));
+  expect(apiGet).toHaveBeenCalledWith('/api/workouts/w1/border-impact');
+  expect(mockRouter.back).not.toHaveBeenCalled();
+  await press('Could not check awards', 'Retry');
+  expect(alerts.at(-1)?.message).toContain('Bench Club V (wearing)');
+  expect(alerts.at(-1)?.message).toContain('First PR (pinned)');
+  expect(mockRouter.back).not.toHaveBeenCalled();
+  await press('Delete this workout?', 'Delete workout');
+  expect(mockRouter.back).toHaveBeenCalled();
+  // Let the delete finish, so the next test starts without it pending.
+  await act(async () => jest.mocked(showToast).mock.calls.at(-1)![1]!.onDismiss!());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete workout' })).toBeEnabled());
 });
 
 test('a saved workout is deleted at once with Undo, and sent when the toast ends', async () => {
