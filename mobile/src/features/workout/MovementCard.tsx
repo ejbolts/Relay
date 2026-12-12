@@ -59,7 +59,7 @@ import {
 import { hasRecordedPerformance } from '../../../../frontend/src/workoutSets';
 import { supersetGroupName } from '../../../../frontend/src/workoutSupersets';
 import { useAuthorisedImage } from '../../data/authorisedImage';
-import { useExercises, useTrainingPreferences } from '../../data/queries';
+import { useTrainingPreferences } from '../../data/queries';
 import { cardSurface } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon, type IconPair } from '../../ui/Icon';
@@ -169,11 +169,8 @@ export const MovementCard = memo(function MovementCard({
     [machines],
   );
   const pinnedMachine = movement.machinePhotoIds.at(-1);
-  // The catalogue's copy of the exercise, as on the web, so turning partial and assisted reps on
-  // from this card's menu shows their fields at once.
-  const extraReps = tracksExtraReps(
-    useExercises().data?.find((item) => item.id === exerciseId) ?? movement.exercise,
-  );
+  const preferences = useTrainingPreferences().data;
+  const extraReps = tracksExtraReps(movement.exercise, preferences?.extra_reps_enabled);
   // A movement new to this workout starts on the machines its last session used, as on the web.
   const { restoreMachines } = actions;
   useEffect(() => {
@@ -213,7 +210,7 @@ export const MovementCard = memo(function MovementCard({
   const lastSession = useMemo(() => lastWorkingSessionSets(pinnedHistory), [pinnedHistory]);
   // Settings > Show rest times draws each set's rest between the sets, as on the web.
   const showRestTimes = restTimesPreference.use();
-  const defaultRest = useTrainingPreferences().data?.default_rest_seconds ?? null;
+  const defaultRest = preferences?.default_rest_seconds ?? null;
   const { insertSet } = actions;
   const target =
     movement.repRange && !cardio
@@ -658,7 +655,7 @@ function SetRow({
   /** With several machines pinned, the ones each set chooses between. */
   machines: string[] | null;
   machineNames: ReadonlyMap<string, string>;
-  /** The exercise tracks partial and assisted reps, so each set offers them. */
+  /** Partial and assisted reps are switched on in Settings, so each set offers them. */
   extraReps: boolean;
   weightUnit: WeightUnit;
   skipHighRepWarning: boolean;

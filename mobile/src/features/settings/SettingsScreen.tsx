@@ -16,6 +16,7 @@ import {
   View,
   type ScrollViewInstance,
 } from 'react-native';
+import { EXTRA_REPS_SETTING, extraRepsNotice } from '../../../../frontend/src/extraReps';
 import { formatReleaseVersion, announcedVersion } from '../../../../frontend/src/releaseMetadata';
 import {
   autoSaveChoiceLabel,
@@ -192,6 +193,15 @@ function SettingsList({ preferences }: { preferences: TrainingPreferences }) {
                 label="Muscle goals"
                 icon={settingsIcons.goal}
                 onPress={() => router.push('/muscle-goals')}
+              />
+              <SwitchRow
+                label={EXTRA_REPS_SETTING}
+                icon={settingsIcons.extraReps}
+                value={shown.extra_reps_enabled === true}
+                disabled={save.isPending}
+                onChange={(enabled) =>
+                  change({ ...preferences, extra_reps_enabled: enabled }, extraRepsNotice(enabled))
+                }
               />
               <Row
                 label="Workout types"

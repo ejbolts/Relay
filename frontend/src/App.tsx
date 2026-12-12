@@ -62,6 +62,7 @@ import { PlannedDaySheet, type PlannedStart } from './PlannedDaySheet';
 import { calendarDayTarget } from './plannedDay';
 import {
   useDefaultRest,
+  useExtraRepsEnabled,
   useTrainingPreferences,
   useWeightUnit,
 } from './trainingPreferencesContext';
@@ -154,9 +155,7 @@ import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
 import {
   EXTRA_REP_KINDS,
-  EXTRA_REPS_SETTING,
   extraRepsLabel,
-  extraRepsNotice,
   extraRepsText,
   hasExtraReps,
   tracksExtraReps,
@@ -687,18 +686,16 @@ export function App() {
 function AppContentProviders({
   exercises,
   updatePartialSets,
-  updateExtraReps,
   settingsNavigation,
   children,
 }: {
   exercises: Exercise[];
   updatePartialSets: (id: string, enabled: boolean, weekStart: string) => Promise<Exercise>;
-  updateExtraReps: (id: string, enabled: boolean) => Promise<Exercise>;
   settingsNavigation: ContextType<typeof SettingsNavigationContext>;
   children: ReactNode;
 }) {
   return (
-    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets, updateExtraReps }}>
+    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets }}>
       <SettingsNavigationContext.Provider value={settingsNavigation}>
         {children}
       </SettingsNavigationContext.Provider>
@@ -2340,14 +2337,6 @@ function AppContent() {
     return updated;
   }
 
-  async function updateExerciseExtraReps(exerciseId: string, enabled: boolean) {
-    const updated = await api.updateExercise(exerciseId, { extra_reps_enabled: enabled });
-    setExercises((current) =>
-      current.map((exercise) => (exercise.id === updated.id ? updated : exercise)),
-    );
-    return updated;
-  }
-
   async function createExercise(input: ExerciseCreateInput): Promise<Exercise> {
     const exercise = await withBackgroundActivity('Creating exercise…', () =>
       api.createExercise(input),
@@ -2730,7 +2719,6 @@ function AppContent() {
     <AppContentProviders
       exercises={exercises}
       updatePartialSets={updateExercisePartialSets}
-      updateExtraReps={updateExerciseExtraReps}
       settingsNavigation={{ request: settingsJump, navigate: openSetting }}
     >
       <div
@@ -6438,15 +6426,7 @@ function MovementCard({
     cardio && (movement.exercise.equipment?.toLowerCase().includes('treadmill') ?? false);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
-  const { show: showToast } = useToast();
-  const exerciseLibrary = useContext(ExerciseCreditsContext);
-  // The library's copy of the exercise, so turning partial and assisted reps on from this card's
-  // menu shows their fields at once.
-  const extraRepsTracked = tracksExtraReps(
-    exerciseLibrary?.exercises.find((item) => item.id === movement.exercise.id) ??
-      movement.exercise,
-  );
-  const updateExtraReps = exerciseLibrary?.updateExtraReps;
+  const extraRepsTracked = tracksExtraReps(movement.exercise, useExtraRepsEnabled());
   const onlyWarmupsLogged = !cardio && loggedOnlyWarmups(movement.sets);
   const allWorkingSetsDone = workingSetsDone(movement.sets);
   const footerFinishes = footerCollapseFinishes(movement);
@@ -6566,20 +6546,6 @@ function MovementCard({
 
   function closeMovementMenu() {
     if (movementMenuRef.current) movementMenuRef.current.open = false;
-  }
-
-  async function toggleExtraReps() {
-    if (!updateExtraReps) return;
-    const next = !extraRepsTracked;
-    try {
-      await updateExtraReps(movement.exercise.id, next);
-      showToast(extraRepsNotice(next, movement.exercise.name));
-    } catch (caught) {
-      showToast({
-        message: caught instanceof Error ? caught.message : 'The exercise could not be changed.',
-        variant: 'error',
-      });
-    }
   }
 
   function clearSetDrag() {
@@ -7366,22 +7332,6 @@ function MovementCard({
                 </span>
                 Muscle credits
               </button>
-              {!cardio && updateExtraReps && (
-                <button
-                  type="button"
-                  className={extraRepsTracked ? 'active' : ''}
-                  aria-pressed={extraRepsTracked}
-                  onClick={() => {
-                    closeMovementMenu();
-                    void toggleExtraReps();
-                  }}
-                >
-                  <span aria-hidden="true">
-                    <Icon name={extraRepsTracked ? 'check' : 'plus'} />
-                  </span>
-                  {EXTRA_REPS_SETTING}
-                </button>
-              )}
               {!cardio && !machineRowShown && (
                 <button
                   type="button"
@@ -8370,7 +8320,6 @@ interface ExerciseDetailHeader {
   onMerge?: (trigger: HTMLButtonElement) => void;
   onEdit?: (trigger: HTMLButtonElement) => void;
   onToggleHidden?: () => void;
-  onToggleExtraReps?: () => void;
 }
 
 export function ProgressScreen({
@@ -8512,21 +8461,6 @@ export function ProgressScreen({
   const toggleSelectedHidden = useCallback(() => {
     if (selectedExercise) void setSelectedHidden(selectedExercise, !selectedExercise.hidden, true);
   }, [selectedExercise, setSelectedHidden]);
-  const updateExtraReps = useContext(ExerciseCreditsContext)?.updateExtraReps;
-  const toggleSelectedExtraReps = useMemo(() => {
-    if (!selectedExercise || !updateExtraReps) return undefined;
-    const next = !tracksExtraReps(selectedExercise);
-    return () =>
-      void updateExtraReps(selectedExercise.id, next).then(
-        () => showToast(extraRepsNotice(next, selectedExercise.name)),
-        (caught: unknown) =>
-          showToast({
-            message:
-              caught instanceof Error ? caught.message : 'The exercise could not be changed.',
-            variant: 'error',
-          }),
-      );
-  }, [selectedExercise, updateExtraReps, showToast]);
 
   const backToExercises = useCallback(() => {
     setFullProgress(false);
@@ -8550,7 +8484,6 @@ export function ProgressScreen({
             onMerge: canMergeSelected ? openSelectedMerge : undefined,
             onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
             onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
-            onToggleExtraReps: canEditSelected ? toggleSelectedExtraReps : undefined,
           }
         : null,
     );
@@ -8567,7 +8500,6 @@ export function ProgressScreen({
     openSelectedMerge,
     openSelectedEdit,
     toggleSelectedHidden,
-    toggleSelectedExtraReps,
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
 
@@ -8838,11 +8770,9 @@ export function ProgressScreen({
                     key={selectedExercise.id}
                     exerciseName={selectedExercise.name}
                     hidden={selectedExercise.hidden}
-                    extraReps={tracksExtraReps(selectedExercise)}
                     onEdit={selectedExercise.is_custom ? openSelectedEdit : undefined}
                     onMerge={canMergeSelected ? openSelectedMerge : undefined}
                     onToggleHidden={toggleSelectedHidden}
-                    onToggleExtraReps={toggleSelectedExtraReps}
                   />
                 )}
                 {!browseFirst && (
@@ -10151,11 +10081,9 @@ function HistoryScreen({
                 key={exerciseHeader.exercise.id}
                 exerciseName={exerciseHeader.exercise.name}
                 hidden={exerciseHeader.exercise.hidden}
-                extraReps={tracksExtraReps(exerciseHeader.exercise)}
                 onEdit={exerciseHeader.onEdit}
                 onMerge={exerciseHeader.onMerge}
                 onToggleHidden={exerciseHeader.onToggleHidden}
-                onToggleExtraReps={exerciseHeader.onToggleExtraReps}
               />
             </>
           }

@@ -106,6 +106,21 @@ describe('training preferences save as they change', () => {
     expect(goalInput().getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('switches partial and assisted reps on for the account and confirms it', async () => {
+    await show();
+    const toggle = host.querySelector<HTMLButtonElement>(
+      '[role=switch][aria-label="Partial & assisted reps"]',
+    )!;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await act(async () => toggle.click());
+    expect(api.updateTrainingPreferences).toHaveBeenCalledWith({
+      ...saved,
+      extra_reps_enabled: true,
+    });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toast()).toContain('Partial and assisted reps on');
+  });
+
   it('keeps the edit and shows the error when saving fails', async () => {
     vi.mocked(api.updateTrainingPreferences).mockRejectedValueOnce(new Error('Offline.'));
     await show();
