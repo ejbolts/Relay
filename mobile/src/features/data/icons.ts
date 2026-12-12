@@ -12,6 +12,5 @@ export const dataIcons = {
   distance: { sf: 'ruler', md: 'straighten' },
   workouts: { sf: 'dumbbell', md: 'fitness-center' },
   bodyweight: { sf: 'figure.stand', md: 'accessibility' },
-  calendar: { sf: 'calendar', md: 'calendar-month' },
   undo: { sf: 'arrow.uturn.backward', md: 'undo' },
 } satisfies Record<string, IconPair>;
