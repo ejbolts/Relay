@@ -114,6 +114,13 @@ from .profile_borders import (
     worn_border,
     worn_border_name,
 )
+from .profile_collection import (
+    CollectionProgressRead,
+    ProfileCollectionRead,
+    collection_for,
+    collection_progress,
+    progress_range,
+)
 from .profile_sex import Sex, known_sex
 from .profile_unlocks import (
     UnlocksRead,
@@ -727,6 +734,19 @@ def update_profile(
 @profile_router.get("/borders", response_model=BordersRead)
 def profile_borders(user: CurrentUser, db: DbDependency) -> BordersRead:
     return borders_for(db, user)
+
+
+@profile_router.get("/collection", response_model=ProfileCollectionRead)
+def profile_collection(user: CurrentUser, db: DbDependency) -> ProfileCollectionRead:
+    return collection_for(db, user)
+
+
+@profile_router.get("/collection/progress", response_model=CollectionProgressRead)
+def profile_collection_progress(
+    user: CurrentUser, db: DbDependency, start: str | None = None, end: str | None = None
+) -> CollectionProgressRead:
+    first, last = progress_range(start, end)
+    return collection_progress(db, user, first, last)
 
 
 @profile_router.put("/border", response_model=UserRead)

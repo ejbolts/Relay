@@ -63,6 +63,80 @@
   margin: 0.25rem 1rem 0.25rem;
 }
 
+/* Your pinned badges and how many of the four are used, above the selected badge. */
+.badge-pins {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--p-line);
+  padding: 0.35rem 1rem;
+}
+
+.badge-pins-label {
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.badge-pins-label b {
+  color: var(--p-ink);
+  font-weight: 700;
+}
+
+.badge-pins ul {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge-pins li {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.badge-pins button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: none;
+}
+
+.badge-pins button[aria-pressed='true'] {
+  background: var(--p-surface-2);
+}
+
+.badge-pins-art.badge-medal {
+  width: 2rem;
+  height: 2rem;
+}
+
+.badge-pins-empty::before {
+  content: '';
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1.5px dashed var(--p-line-strong);
+  border-radius: 50%;
+}
+
+/* Restart beside Stop while a run is falling short; either one's confirm step stands alone. */
+.badge-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
 /* A locked badge keeps its colours, dimmed like a locked border, on its tile and its card. */
 .badge-medal.is-locked {
   opacity: 0.5;

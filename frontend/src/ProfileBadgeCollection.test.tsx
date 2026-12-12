@@ -2,8 +2,11 @@
 import { act, useState } from 'react';
 import type { Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { api } from './api';
+import { challengePace } from './awardPace';
+import { refreshCollection, resetCollectionStore } from './collectionStore';
+import { LAST_USER_KEY } from './deviceAccount';
 import { ProfileBadge } from './ProfileBadge';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
@@ -130,6 +133,13 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createToastRoot(container);
+  resetCollectionStore();
+  // The Collection reads both lists at once; each test sets the lists it needs.
+  vi.spyOn(api, 'profileBadges').mockResolvedValue(loaded);
+  vi.spyOn(api, 'profileCollection').mockImplementation(async () => {
+    const [borders, badges] = await Promise.all([api.profileBorders(), api.profileBadges()]);
+    return { borders, badges };
+  });
 });
 
 afterEach(() => {
@@ -510,5 +520,143 @@ describe('Badges tab', () => {
     expect(preview().textContent).toContain('Ended 4 Dec');
     expect(preview().querySelector('[role="progressbar"]')).toBeNull();
     expect(button('Start again')).toBeTruthy();
+  });
+
+  it('counts the pinned badges in four slots, and opens a pinned one from its slot', async () => {
+    await open(loaded, 'first-5k');
+    const pins = () => dialog().querySelector('.badge-pins')!;
+    expect(pins().getAttribute('aria-label')).toBe('Pinned badges, 0/4');
+    expect(pins().querySelector('.badge-pins-label')?.textContent).toBe('Pinned 0/4');
+    expect(pins().querySelectorAll('li')).toHaveLength(4);
+    expect(pins().querySelectorAll('.badge-pins-empty')).toHaveLength(4);
+
+    const saved = { ...loaded, pinned: ['first-5k'] };
+    vi.spyOn(api, 'pinProfileBadges').mockResolvedValue(saved);
+    await press(button('Pin to profile'));
+    expect(pins().querySelector('.badge-pins-label')?.textContent).toBe('Pinned 1/4');
+    expect(pins().querySelectorAll('.badge-pins-empty')).toHaveLength(3);
+
+    await press(tile('First PR'));
+    await press(pins().querySelector('button[aria-label="First 5 km"]')!);
+    expect(preview().querySelector('.border-preview-name strong')?.textContent).toBe('First 5 km');
+  });
+
+  describe('a run falling short', () => {
+    const started = {
+      ...loaded,
+      badges: loaded.badges.map((item) =>
+        item.family === 'long-way-up' ? { ...item, run: running } : item,
+      ),
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 1, 12, 0));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("shows each goal's pace and offers a restart once", async () => {
+      await open(started, 'long-way-up');
+      const paces = running.goals.map((goal) => challengePace(running, goal, '2026-12-01'));
+      const notes = [...preview().querySelectorAll('.badge-goal .award-pace')];
+      expect(notes.map((note) => note.querySelector('.award-pace-chip')?.textContent)).toEqual(
+        paces.map((pace) => pace?.label),
+      );
+      expect(paces[0]?.status).toBe('behind');
+      expect(notes[0].classList.contains('is-behind')).toBe(true);
+      // The restart line shows once for the run, not under each goal.
+      const restarts = [...preview().querySelectorAll('.award-pace-restart')];
+      expect(restarts.map((line) => line.textContent)).toEqual(['Start again for a full 7 days']);
+      expect(button('Restart challenge')).toBeTruthy();
+      expect(button('Stop challenge')).toBeTruthy();
+    });
+
+    it('restarts the run after confirming, and says so', async () => {
+      await open(started, 'long-way-up');
+      const fresh = {
+        ...loaded,
+        badges: loaded.badges.map((item) =>
+          item.family === 'long-way-up'
+            ? {
+                ...item,
+                run: {
+                  ...running,
+                  started_on: '2026-12-01',
+                  ends_on: '2026-12-07',
+                  days_left: 7,
+                  goals: running.goals.map((goal) => ({ ...goal, current: 0 })),
+                },
+              }
+            : item,
+        ),
+      };
+      const order: string[] = [];
+      vi.spyOn(api, 'stopChallenge').mockImplementation(async (key) => {
+        order.push(`stop ${key}`);
+        return loaded;
+      });
+      vi.spyOn(api, 'startChallenge').mockImplementation(async (key) => {
+        order.push(`start ${key}`);
+        return fresh;
+      });
+      await press(button('Restart challenge'));
+      // Only the confirm step shows while it asks.
+      expect(
+        [...dialog().querySelectorAll('button')].find(
+          (item) => item.textContent === 'Stop challenge',
+        ),
+      ).toBeUndefined();
+      await press(button('Restart'));
+      expect(order).toEqual(['stop long-way-up', 'start long-way-up']);
+      expect(toastText()).toBe('Challenge restarted');
+      expect(preview().textContent).toContain('7 days left');
+      expect(
+        [...dialog().querySelectorAll('button')].find(
+          (item) => item.textContent === 'Restart challenge',
+        ),
+      ).toBeUndefined();
+    });
+
+    it('shows Stop challenge again when a refresh takes the restart away', async () => {
+      // Refreshes reach an open Collection for a signed-in account.
+      localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: user.id, display_name: 'Sample' }));
+      onTestFinished(() => localStorage.removeItem(LAST_USER_KEY));
+      await open(started, 'long-way-up');
+      await press(button('Restart challenge'));
+      expect(button('Stop challenge')).toBeUndefined();
+      // Training synced meanwhile puts the run back on track, so there's no restart to confirm.
+      const onTrack = {
+        ...loaded,
+        badges: loaded.badges.map((item) =>
+          item.family === 'long-way-up'
+            ? {
+                ...item,
+                run: {
+                  ...running,
+                  goals: running.goals.map((goal) => ({ ...goal, current: goal.target * 0.9 })),
+                },
+              }
+            : item,
+        ),
+      };
+      vi.spyOn(api, 'profileBadges').mockResolvedValue(onTrack);
+      await act(async () => {
+        await refreshCollection();
+      });
+      expect(button('Restart challenge')).toBeUndefined();
+      expect(button('Stop challenge')).toBeTruthy();
+    });
+
+    it('shows the run stopped when the new run fails to start', async () => {
+      await open(started, 'long-way-up');
+      vi.spyOn(api, 'stopChallenge').mockResolvedValue(loaded);
+      vi.spyOn(api, 'startChallenge').mockRejectedValue(new Error('Could not start'));
+      await press(button('Restart challenge'));
+      await press(button('Restart'));
+      expect(preview().querySelector('[role=alert]')?.textContent).toBe(
+        "The run stopped, but a new one didn't start. Could not start",
+      );
+      expect(button('Start challenge')).toBeTruthy();
+    });
   });
 });

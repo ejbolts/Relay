@@ -4,6 +4,7 @@ import type { WeightUnit } from './weightUnits';
 import { weeklyReview, type WeeklyReviewData } from './weeklyReview';
 import { reviewWeekName as weekName, reviewWeeksLimit } from './weeklyReviewDisplay';
 import { WeeklyReviewBlock } from './WeeklyReviewBlock';
+import { WeeklyReviewCollection } from './WeeklyReviewCollection';
 import { WeeklyReviewSummary } from './WeeklyReviewSummary';
 import './muscleSets.css';
 
@@ -92,6 +93,7 @@ export function WeeklyReviewBrowser({
         onOpenCardio={onOpenCardio}
         onOpenBody={onOpenBody}
       />
+      <WeeklyReviewCollection start={review.weekStart} end={review.weekEnd} />
       {/* About today rather than the week on show, so it stays with the two latest weeks. */}
       {weeksAgo <= 1 && (
         <WeeklyReviewBlock

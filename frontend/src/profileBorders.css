@@ -691,3 +691,48 @@
   font-size: 0.875rem;
   font-weight: 600;
 }
+
+/* A time-limited border's or challenge goal's pace: a status chip and one line under its bar. */
+.award-pace {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.award-pace p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.45rem;
+  margin: 0;
+}
+
+.award-pace-chip {
+  --pace: var(--p-good);
+  flex: none;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  background: color-mix(in srgb, var(--pace) 15%, transparent);
+  color: var(--pace);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.award-pace.is-behind .award-pace-chip {
+  --pace: var(--p-gold);
+}
+
+.award-pace.is-out-of-reach .award-pace-chip {
+  --pace: var(--p-danger);
+}
+
+.border-progress .award-pace small,
+.award-pace small {
+  color: var(--p-ink-2);
+  font-size: 0.75rem;
+}
+
+.border-progress .award-pace-restart,
+.award-pace-restart {
+  color: var(--p-muted);
+}

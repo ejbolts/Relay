@@ -280,3 +280,13 @@ def test_first_cardio_pr_counts_and_is_checked_before_delete(client):
     for row in [first, second]:
         lost = client.get("/api/workouts/" + row["id"] + "/border-impact").json()["badges"]
         assert "first-pr" in [item["key"] for item in lost]
+
+
+def test_deleting_an_imported_lift_costs_the_border_it_earned(client):
+    from test_profile_borders import import_csv
+
+    set_sex(client, "male")
+    day = date.today() - timedelta(days=30)
+    imported = import_csv(client, f"{day.isoformat()},{DEADLIFT},230,,1,90,,,FALSE\n")
+    assert borders(client)["deadlift-club-4"]["unlocked"]
+    assert "deadlift-club-4" in impact(client, imported[0]["id"])
