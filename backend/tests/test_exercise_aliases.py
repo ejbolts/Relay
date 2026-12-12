@@ -8,6 +8,10 @@ def test_known_aliases_use_standardized_exercise_names():
     )
     assert canonical_exercise_name("machine seated crunch") == "Seated Ab Crunch Machine"
     assert canonical_exercise_name("Machine Tricep Extension") == ("Triceps Machine Extension")
+    assert canonical_exercise_name("Pull Up") == "Pull-up"
+    assert canonical_exercise_name("Pull Ups") == "Pull-up"
+    assert canonical_exercise_name("Chin Ups") == "Chin-up"
+    assert canonical_exercise_name("Dip") == "Dips"
 
 
 def test_unknown_exercise_names_are_only_whitespace_normalized():

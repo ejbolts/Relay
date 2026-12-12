@@ -3,7 +3,9 @@ EXERCISE_ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Incline Dumbbell Press", ("Incline Dumbbell Bench Press",)),
     ("Pec Deck", ("Machine Chest Fly",)),
     ("Machine Chest Press", ("Chest Press", "Machine bench press")),
-    ("Pull-up", ("Pull Ups",)),
+    ("Pull-up", ("Pull Up", "Pull Ups", "Pull-ups", "Pullups")),
+    ("Chin-up", ("Chin Up", "Chin Ups", "Chin-ups", "Chinups")),
+    ("Dips", ("Dip",)),
     (
         "Single-Arm Cable Lat Pulldown",
         ("One Arm Lat Pulldown", "One Arm Pulldown"),
