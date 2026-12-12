@@ -3764,12 +3764,17 @@ function InteractiveWorkoutCalendar({
     () => new Set(),
   );
   const hiddenCategories = shownHiddenCategories ?? ownHiddenCategories;
-  // The legend lists only the types logged in the months on screen.
-  const [visibleMonths, setVisibleMonths] = useState<readonly string[] | null>(null);
-  const presentTypes = calendarLegendTypes(entriesInMonths(entries, visibleMonths), types);
   const today = localDate();
   // Six weeks ahead reaches the end of the current month, the newest one the calendar shows.
   const splitDays = useMemo(() => splitCalendarDays(split, today, 42), [split, today]);
+  // The legend lists only the types logged or outlined by the split in the months on screen.
+  const [visibleMonths, setVisibleMonths] = useState<readonly string[] | null>(null);
+  const presentTypes = calendarLegendTypes(
+    entriesInMonths(entries, visibleMonths),
+    types,
+    splitDays,
+    visibleMonths,
+  );
   // The live day takes the colour of the workout type being logged.
   const activeDraft = activeWorkoutDate ? readActiveWorkoutDraft() : null;
   const activeWorkoutColor = liveWorkoutColor(activeDraft, types, categoryColors);

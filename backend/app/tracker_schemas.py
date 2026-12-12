@@ -1033,8 +1033,8 @@ class SplitMissedDay(BaseModel):
 
 
 class SplitShift(BaseModel):
-    # From this date the split stands at this step, after a skipped day. ``rest_saved`` carries
-    # a workout-following split's saved rest across it.
+    # From this date the split stands at this step, after a skipped day. ``rest_saved`` is kept
+    # for older apps; a split no longer saves a rest that skips a planned one.
     from_date: date
     step: int = Field(ge=0, lt=28)
     rest_saved: bool = False
@@ -1042,16 +1042,18 @@ class SplitShift(BaseModel):
 
 class SplitPositionUpdate(BaseModel):
     step: int = Field(ge=0, lt=28)
+    # Sent by older apps and ignored.
     rest_saved: bool = False
 
 
 class TrainingSplitRead(TrainingSplit):
     # Where a workout-following split currently stands; unset for calendar splits.
     next_step: int | None = None
+    # Always false: older apps skip the first planned rest when it is set.
     rest_saved: bool = False
     next_date: date | None = None
     # Past days, within the last year, whose planned workout was not done. A workout-following
-    # split leaves out the one day off it absorbs as a rest.
+    # split leaves out the first day off before each planned rest.
     missed_days: list[SplitMissedDay] = Field(default_factory=list)
     # The latest skip, which calendar previews count from instead of the start.
     shift: SplitShift | None = None

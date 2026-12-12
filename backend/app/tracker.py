@@ -1856,7 +1856,7 @@ def update_training_split_position(
 ) -> TrainingSplitRead:
     """Move the active split to another day: Skip on Up next, or its Undo."""
     today = on_date or date.today()
-    split = shift_split(db, user.id, payload.step, payload.rest_saved, today)
+    split = shift_split(db, user.id, payload.step, today)
     bump_workout_cache_revision(db, user.id)
     db.commit()
     return split_read(db, user.id, split, today)
