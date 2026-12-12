@@ -1,8 +1,11 @@
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { TrackedWorkout } from '../../../../frontend/src/types';
+import { useState, type ReactNode } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { borderImpactWarning, hasLoss, workoutLoss } from '../../../../frontend/src/borderImpact';
+import type { TrackedWorkout, WorkoutBorderImpact } from '../../../../frontend/src/types';
+import { apiGet } from '../../data/api';
 import { Button } from '../../ui/components';
+import { isToastAccountCurrent, toastAccount } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { usePendingWorkoutDeletions, useWorkoutDeletion } from '../training/workoutDeletion';
 import { useWorkout } from './WorkoutProvider';
@@ -31,9 +34,50 @@ export function SavedWorkoutActions({
   const { colors, type } = useTheme();
   const resumedHere = live.live?.resumedWorkoutId === workout.id;
 
-  // Deleted at once with Undo, as on the web; the delete is sent when the toast ends.
-  function deleteWorkout() {
-    if (deletion.request(workout)) router.back();
+  const [checking, setChecking] = useState(false);
+  async function deleteWorkout() {
+    if (checking || deleting) return;
+    const account = toastAccount();
+    const proceed = () => {
+      if (isToastAccountCurrent(account) && deletion.request(workout)) router.back();
+    };
+    setChecking(true);
+    try {
+      const impact = await apiGet<WorkoutBorderImpact>(
+        '/api/workouts/' + encodeURIComponent(workout.id) + '/border-impact',
+      );
+      if (!isToastAccountCurrent(account)) return;
+      const loss = workoutLoss(impact);
+      if (!hasLoss(loss)) {
+        proceed();
+        return;
+      }
+      Alert.alert(
+        'Delete this workout?',
+        [
+          borderImpactWarning(loss),
+          ...loss.borders.map((b) => b.name + (b.worn ? ' (wearing)' : '')),
+          ...loss.badges.map((b) => b.name + (b.pinned ? ' (pinned)' : '')),
+        ].join('\n'),
+        [
+          { text: 'Keep workout', style: 'cancel' },
+          { text: 'Delete workout', style: 'destructive', onPress: proceed },
+        ],
+      );
+    } catch {
+      if (isToastAccountCurrent(account))
+        Alert.alert('Could not check awards', 'Try again before deleting this workout.', [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Retry',
+            onPress: () => {
+              if (isToastAccountCurrent(account)) void deleteWorkout();
+            },
+          },
+        ]);
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -64,13 +108,13 @@ export function SavedWorkoutActions({
       {children}
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ disabled: deleting }}
-        disabled={deleting}
+        accessibilityState={{ disabled: deleting || checking }}
+        disabled={deleting || checking}
         onPress={deleteWorkout}
         style={({ pressed }) => [styles.delete, pressed && { opacity: 0.6 }]}
       >
         <Text style={[type.callout, { color: colors.danger, fontWeight: '600' }]}>
-          {deleting ? 'Deleted' : 'Delete workout'}
+          {checking ? 'Checking awards\u2026' : deleting ? 'Deleted' : 'Delete workout'}
         </Text>
       </Pressable>
     </View>

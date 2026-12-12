@@ -98,7 +98,7 @@ describe('ProfileAvatar', () => {
       ['first-steps', 'regular', 'centurion', 'veteran'],
       ['whale-lifter', 'million-kilo'],
       ['on-the-clock', 'hundred-hours', 'clockwork', 'thousand-hours'],
-      ['record-breaker-1', 'record-breaker-2', 'record-breaker-3'],
+      ['record-breaker-1', 'record-breaker-2', 'record-breaker-3', 'record-breaker-4'],
       ['cardiomaniac-1', 'cardiomaniac-2', 'cardiomaniac-3'],
       ['everest', 'seven-summits'],
       ['pound-for-pound-1', 'pound-for-pound-2', 'pound-for-pound-3'],

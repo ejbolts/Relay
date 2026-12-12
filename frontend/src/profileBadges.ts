@@ -1,6 +1,13 @@
 import { timeLeftLabel, timeLeftShort } from './timeLeft';
 import { dayMonth } from './trainingSummary';
-import type { BadgeGoal, BadgeKind, ChallengeRun, PinnedBadge, ProfileBadges } from './types';
+import type {
+  ProfileBadge,
+  BadgeGoal,
+  BadgeKind,
+  ChallengeRun,
+  PinnedBadge,
+  ProfileBadges,
+} from './types';
 
 /** The collection's badge groups, in order. A kind this build doesn't know joins the badges. */
 export const BADGE_GROUPS: readonly [string, (kind: string) => boolean][] = [
@@ -128,4 +135,22 @@ export function pinnedBadges(data: ProfileBadges): PinnedBadge[] {
         ]
       : [];
   });
+}
+
+/** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
+export function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
+  const keys = data.badges.map((badge) => badge.key);
+  if (wanted && keys.includes(wanted)) return wanted;
+  const earned = badgeSets(data.badges).find((set) => set.some((badge) => badge.earned_on));
+  return (
+    data.pinned.find((key) => keys.includes(key)) ??
+    (earned ? shownBadgeTier(earned).key : null) ??
+    keys[0] ??
+    null
+  );
+}
+
+/** A family's challenge run, while one of its tiers is still to earn. */
+export function setRun(set: ProfileBadge[]) {
+  return set.find((badge) => !badge.earned_on && badge.run)?.run ?? null;
 }

@@ -26,6 +26,8 @@ import { ToastHost } from '../../ui/Toast';
 import { FriendQrSheet } from './FriendQrSheet';
 import { FriendsActivityCard } from './FriendsActivityCard';
 import * as linkedScroll from './linkedScroll';
+import { CollectionSheet } from './CollectionSheet';
+import { AwardCelebrations } from './AwardCelebrations';
 import { ProfileScreen } from './ProfileScreen';
 import { commentSpoken, CommentsSheet } from './Comments';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
@@ -63,11 +65,14 @@ const mockUser = {
 } as unknown as User;
 // The session the toasts see; switchAccount signs another account in.
 const mockSession = {
-  status: { kind: 'signed-in', user: { id: 'me' } } as { kind: string; user?: { id: string } },
+  status: { kind: 'signed-in', user: { id: 'me', username: 'me', display_name: 'Preview' } } as {
+    kind: string;
+    user?: { id: string; username: string; display_name: string };
+  },
   listeners: new Set<() => void>(),
 };
 function switchAccount(id: string) {
-  mockSession.status = { kind: 'signed-in', user: { id } };
+  mockSession.status = { kind: 'signed-in', user: { id, username: id, display_name: id } };
   mockSession.listeners.forEach((listener) => listener());
 }
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -1464,4 +1469,87 @@ test('offline with nothing saved, comments say so instead of spinning, then load
     () => expect(screen.getByText('Strong pressing!')).toBeVisible(),
   );
   expect(screen.queryByLabelText('Loading comments')).toBeNull();
+});
+
+const firstBorder = {
+  key: 'first-steps',
+  group: 'Consistency',
+  rarity: 'common',
+  name: 'First Steps',
+  requirement: 'Log five workouts',
+  unlocked: true,
+  unlocked_on: '2026-12-10',
+  unlocked_workout_id: 'w1',
+};
+const firstBadge = {
+  key: 'first-pr',
+  name: 'First PR',
+  kind: 'badge',
+  requirement: 'Set a record',
+  earned_on: '2026-12-10',
+  pinned: false,
+};
+
+test('collection wears a border, links its workout and pins an earned badge', async () => {
+  const profile = { ...casey, id: 'me', is_you: true, can_view: true };
+  let selected: string | null = null;
+  let pinned: string[] = [];
+  jest
+    .mocked(apiGet)
+    .mockImplementation(async (path) =>
+      path.endsWith('borders')
+        ? { borders: [firstBorder], selected }
+        : { badges: [firstBadge], pinned },
+    );
+  jest.mocked(apiSend).mockImplementation(async (path, method, body) => {
+    if (path.endsWith('border')) {
+      selected = firstBorder.key;
+      return { ...mockUser, profile_border: selected };
+    }
+    pinned = (body as { badges: string[] }).badges;
+    return { badges: [firstBadge], pinned };
+  });
+  await show(<CollectionSheet profile={profile} onClose={jest.fn()} />);
+  await fireEvent.press(await screen.findByText('Wear border'));
+  expect(await screen.findByText('Remove border')).toBeVisible();
+  expect(mockUpdateUser).toHaveBeenCalledWith(
+    expect.objectContaining({ profile_border: 'first-steps' }),
+  );
+  await fireEvent.press(screen.getByText(/Unlocked 10 Dec/));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/training/session/[id]',
+    params: { id: 'w1' },
+  });
+  await fireEvent.press(screen.getByText('Badges'));
+  await fireEvent.press(await screen.findByText('Pin to profile'));
+  expect(await screen.findByText('Unpin')).toBeVisible();
+  expect(apiSend).toHaveBeenCalledWith('/api/profile/badges/pins', 'PUT', { badges: ['first-pr'] });
+});
+test('friends only see their shared collection, without wear or pin actions', async () => {
+  jest.mocked(apiGet).mockResolvedValue({ borders: [firstBorder], badges: [firstBadge] });
+  await show(<CollectionSheet profile={{ ...casey, can_view: true }} onClose={jest.fn()} />);
+  expect(await screen.findByText(/Unlocked 10 Dec/)).toBeVisible();
+  expect(apiGet).toHaveBeenCalledWith('/api/sharing/profiles/casey/collection', expect.anything());
+  expect(screen.queryByText('Wear border')).toBeNull();
+  await fireEvent.press(screen.getByText('Badges'));
+  expect(await screen.findByText('Set a record')).toBeVisible();
+  expect(screen.queryByText('Pin to profile')).toBeNull();
+});
+test('celebrations group tiers and acknowledge all the awards shown', async () => {
+  jest.mocked(apiGet).mockResolvedValue({
+    unlocks: [
+      { ...firstBorder, kind: 'border', family: 'start', tier: 1 },
+      { ...firstBorder, key: 'regular', name: 'Regular', kind: 'border', family: 'start', tier: 2 },
+    ],
+  });
+  jest.mocked(apiSend).mockResolvedValue(undefined);
+  await show(<AwardCelebrations updatedAt={1} />);
+  expect(await screen.findByText('Regular', {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByText(/Also unlocked: First Steps/)).toBeVisible();
+  expect(apiSend).toHaveBeenCalledWith('/api/profile/unlocks/seen', 'POST', {
+    borders: ['first-steps', 'regular'],
+    badges: [],
+  });
+  await fireEvent.press(screen.getByText('Done'));
+  expect(screen.queryByText('Regular')).toBeNull();
 });

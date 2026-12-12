@@ -295,9 +295,9 @@ def test_weight_targets_are_shown_in_the_accounts_unit(client):
     workout(client, "2026-01-05", BENCH, [{"weight_kg": 100, "reps": 1}])
 
     bench = borders(client)["bench-club-3"]
-    # 100 kg is 220.46 lb: shown as 221, so lifting what it shows earns it.
-    assert bench["requirement"] == "Bench press 221 lb · 2 plates"
-    assert bench["progress"] == {"current": 220.4, "target": 221, "unit": "lb"}
+    # 100 kg is 220.46 lb: shown as 220.5, so lifting what it shows earns it.
+    assert bench["requirement"] == "Bench press 220.5 lb · 2 plates"
+    assert bench["progress"] == {"current": 220.4, "target": 220.5, "unit": "lb"}
     assert bench["unlocked"] is True
 
 
@@ -353,12 +353,13 @@ def test_schedule_borders_count_mondays_weeks_months_and_start_times(client):
     assert listed["clockwork"]["requirement"] == "Log 300 training hours"
     assert listed["thousand-hours"]["requirement"] == "Log 1,000 training hours"
     assert listed["record-breaker-3"]["requirement"] == (
-        "Set 1,000 PRs, counting one per exercise a workout"
+        "Set 600 strength PRs, counting one per exercise a workout"
     )
-    # A thousand PRs takes years, so the last tier skips epic.
-    assert [listed[f"record-breaker-{tier}"]["rarity"] for tier in (1, 2, 3)] == [
+    assert listed["record-breaker-4"]["progress"]["target"] == 1000
+    assert [listed[f"record-breaker-{tier}"]["rarity"] for tier in (1, 2, 3, 4)] == [
         "common",
         "rare",
+        "epic",
         "legendary",
     ]
     assert listed["thousand-hours"]["progress"] == {
@@ -462,7 +463,10 @@ def test_record_borders_count_one_pr_per_exercise_a_workout(client):
     assert stats(client)["records_in_workout"] == 3
     listed = borders(client)
     assert listed["hat-trick"]["unlocked"]
-    assert listed["hat-trick"]["requirement"] == "Set PRs on 3 different exercises in one workout"
+    assert (
+        listed["hat-trick"]["requirement"]
+        == "Set strength PRs on 3 different exercises in one workout"
+    )
 
 
 def test_record_borders_count_the_apps_strength_prs(client, other_client):
@@ -513,7 +517,7 @@ def test_friends_see_the_worn_border_and_sex(client, other_client):
     )
     assert saved.status_code == 200, saved.text
     assert profile(other_client, client).json()["profile_border_requirement"] == (
-        "Bench press 67 lb"
+        "Bench press 66.2 lb"
     )
     assert wear(client, "first-steps").status_code == 200
 
@@ -733,7 +737,7 @@ def test_old_rival_beats_a_best_that_stood_for_ninety_days(client):
     assert stats(client)["old_rivals"] == 2
     rival = borders(client)["old-rival"]
     assert rival["unlocked"]
-    assert rival["requirement"] == "Beat a PR that had stood for 90 days or more"
+    assert rival["requirement"] == "Beat a strength PR that had stood for 90 days or more"
 
 
 def test_four_seasons_needs_four_training_days_a_month_in_a_row():
@@ -766,3 +770,42 @@ def test_iron_habit_and_iron_legion_count_weeks_of_four_and_five_days(client):
     assert habit["group"] == legion["group"] == "Consistency"
     assert legion["progress"] == {"current": 0, "target": 26, "unit": "weeks"}
     assert find_border("unbreakable") is None
+
+
+def test_achievement_calendar_survives_week_start_change(client):
+    for day in ["2026-03-07", "2026-03-08"]:
+        cardio(client, day, 75)
+    key = "cardiomaniac-1"
+    assert borders(client)[key]["unlocked_on"] == "2026-03-08"
+    assert (
+        client.put(
+            "/api/training-preferences",
+            json={"preferred_weight_unit": "kg", "week_start": "sunday", "zone2_goal_minutes": 150},
+        ).status_code
+        == 200
+    )
+    assert borders(client)[key]["unlocked_on"] == "2026-03-08"
+
+
+def test_pound_target_is_enough_even_at_220kg(client):
+    set_sex(client, "male")
+    client.put(
+        "/api/training-preferences",
+        json={"preferred_weight_unit": "lb", "week_start": "monday", "zone2_goal_minutes": 150},
+    )
+    for name, key in [(SQUAT, "squat-club-5"), (DEADLIFT, "deadlift-club-4")]:
+        for pounds in (485, 485.1):
+            workout(
+                client,
+                "2026-01-05",
+                name,
+                [{"weight_kg": pounds / profile_borders.KG_TO_LB, "reps": 1}],
+            )
+            item = borders(client)[key]
+            assert item["progress"]["target"] == 485.1
+            assert item["unlocked"] == (pounds == 485.1)
+
+
+def test_new_year_previews_in_december():
+    upcoming = {item.key: item for item in limited_borders(date(2026, 12, 2))}
+    assert upcoming["new-year-2027"].target == 12

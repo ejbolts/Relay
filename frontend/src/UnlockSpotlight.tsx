@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { api } from './api';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
-import { ProfileBadge, badgeLevel } from './ProfileBadge';
+import { ProfileBadge } from './ProfileBadge';
+import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
 import { RARITY_LABELS } from './profileBorderLabels';
 import {

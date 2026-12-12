@@ -4,6 +4,8 @@ import { profileInitial } from '../../../../frontend/src/profileDisplay';
 import { presenceDot, type PresenceStatus } from '../../../../frontend/src/presenceStatus';
 import { useAuthorisedImage } from '../../data/authorisedImage';
 import { useTheme } from '../../ui/theme';
+import { hasProfileBorderArt } from '../../../../frontend/src/profileBorderShapes';
+import { Frame } from '../../ui/AwardArt';
 
 type Source = { uri: string };
 
@@ -45,14 +47,19 @@ export function AuthImage({
 /** A member's photo, or their initial without one, with a dot while online or working out. */
 export function Avatar({
   person,
-  size = 40,
+  size: slot = 40,
   status = null,
 }: {
-  person: { display_name: string; profile_photo_url?: string | null };
+  person: {
+    profile_border?: string | null;
+    display_name: string;
+    profile_photo_url?: string | null;
+  };
   size?: number;
   status?: PresenceStatus;
 }) {
   const { colors } = useTheme();
+  const size = hasProfileBorderArt(person.profile_border) ? slot * 0.56 : slot;
   const source = useAuthSource(person.profile_photo_url);
   const [failed, setFailed] = useState<string | null>(null);
   const showPhoto = !!source && failed !== source.uri;
@@ -62,46 +69,49 @@ export function Avatar({
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ width: size, height: size }}
+      style={{ width: slot, height: slot, alignItems: 'center', justifyContent: 'center' }}
     >
-      <View
-        style={[
-          styles.circle,
-          {
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            backgroundColor: colors.accentSoft,
-          },
-        ]}
-      >
-        {showPhoto ? (
-          <Image
-            source={source}
-            style={styles.photo}
-            onError={() => setFailed(source.uri)}
-            accessibilityIgnoresInvertColors
-          />
-        ) : (
-          <Text style={{ fontSize: size * 0.42, fontWeight: '700', color: colors.accentText }}>
-            {profileInitial({ ...person, username: '' })}
-          </Text>
-        )}
-      </View>
-      {dot && (
+      <View style={{ width: size, height: size }}>
         <View
           style={[
-            styles.dot,
+            styles.circle,
             {
-              width: dotSize,
-              height: dotSize,
-              borderRadius: dotSize / 2,
-              borderColor: colors.surface,
-              backgroundColor: dot === 'workout' ? colors.accent : colors.good,
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              backgroundColor: colors.accentSoft,
             },
           ]}
-        />
-      )}
+        >
+          {showPhoto ? (
+            <Image
+              source={source}
+              style={styles.photo}
+              onError={() => setFailed(source.uri)}
+              accessibilityIgnoresInvertColors
+            />
+          ) : (
+            <Text style={{ fontSize: size * 0.42, fontWeight: '700', color: colors.accentText }}>
+              {profileInitial({ ...person, username: '' })}
+            </Text>
+          )}
+        </View>
+        <Frame border={person.profile_border} size={size} />
+        {dot && (
+          <View
+            style={[
+              styles.dot,
+              {
+                width: dotSize,
+                height: dotSize,
+                borderRadius: dotSize / 2,
+                borderColor: colors.surface,
+                backgroundColor: dot === 'workout' ? colors.accent : colors.good,
+              },
+            ]}
+          />
+        )}
+      </View>
     </View>
   );
 }

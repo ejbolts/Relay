@@ -8,7 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "jest --runInBand"
   },
   "dependencies": {
@@ -70,6 +70,7 @@
       "<rootDir>/jest.setup.js"
     ],
     "moduleNameMapper": {
+      "^react(/.*)?$": "<rootDir>/node_modules/react$1",
       "^@babel/runtime/(.*)$": "<rootDir>/node_modules/@babel/runtime/$1"
     }
   }

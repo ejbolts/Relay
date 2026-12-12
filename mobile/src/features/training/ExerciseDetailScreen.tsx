@@ -359,7 +359,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 />
                 <View style={[styles.bestsDivider, { backgroundColor: colors.line }]} />
                 <Best
-                  label="Relative strength"
+                  label="Load / bodyweight"
                   value={
                     relativeBest?.relative_strength != null
                       ? `${approx}${relativeBest.relative_strength.toFixed(2)}× BW`

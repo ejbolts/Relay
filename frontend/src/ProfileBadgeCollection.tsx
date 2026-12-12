@@ -5,6 +5,8 @@ import { Icon } from './Icon';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { ProfileBadge } from './ProfileBadge';
 import {
+  startingKey,
+  setRun,
   BADGE_GROUPS,
   MAX_PINNED_BADGES,
   badgeEarnedLabel,
@@ -24,24 +26,6 @@ import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 const NUMERALS = ['I', 'II', 'III'];
 const numeral = (tier: number) => NUMERALS[tier - 1] ?? String(tier);
-
-/** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
-function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
-  const keys = data.badges.map((badge) => badge.key);
-  if (wanted && keys.includes(wanted)) return wanted;
-  const earned = badgeSets(data.badges).find((set) => set.some((badge) => badge.earned_on));
-  return (
-    data.pinned.find((key) => keys.includes(key)) ??
-    (earned ? shownBadgeTier(earned).key : null) ??
-    keys[0] ??
-    null
-  );
-}
-
-/** A family's challenge run, while one of its tiers is still to earn. */
-function setRun(set: Badge[]) {
-  return set.find((badge) => !badge.earned_on && badge.run)?.run ?? null;
-}
 
 function tileState(set: Badge[], pinned: readonly string[]): string {
   if (set.some((badge) => badge.earned_on)) return pinnedInSet(set, pinned) ? 'pinned' : 'earned';

@@ -1035,7 +1035,7 @@ export interface ProfileBadge {
   family?: string | null;
   tier?: number | null;
   earned_on?: string | null;
-  /** Your own counted workout saved last on the day it was earned; absent for friends. */
+  /** Your own qualifying workout when known; absent for friends. */
   earned_workout_id?: string | null;
   pinned: boolean;
   run?: ChallengeRun | null;
@@ -1139,7 +1139,7 @@ export interface ProfileBorder {
   ends_on?: string | null;
   /** Days left including today while open, or days until it opens while upcoming. */
   days_left?: number | null;
-  /** Your own counted workout saved last on the unlock day, when there was one. */
+  /** Your own qualifying workout when known. */
   unlocked_workout_id?: string | null;
 }
 

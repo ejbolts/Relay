@@ -30,7 +30,7 @@ from math import ceil, floor
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -244,11 +244,13 @@ METRICS = {
     ),
     "bodyweight_reps": Metric("Bodyweight strength", ""),
     "records_in_workout": Metric(
-        "Records", "Set PRs on {target} different exercises in one workout", "exercises"
+        "Records", "Set strength PRs on {target} different exercises in one workout", "exercises"
     ),
-    "records": Metric("Records", "Set {target} PRs, counting one per exercise a workout", "PRs"),
+    "records": Metric(
+        "Records", "Set {target} strength PRs, counting one per exercise a workout", "PRs"
+    ),
     "old_rivals": Metric(
-        "Records", f"Beat a PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
+        "Records", f"Beat a strength PR that had stood for {OLD_RIVAL_DAYS} days or more", "PRs"
     ),
     "cardio_month_km": Metric("Cardio", "Run or walk {target} km in one calendar month", "km"),
     "on_foot_km": Metric("Cardio", "Run or walk {target} km in total", "km"),
@@ -474,7 +476,8 @@ BORDERS: tuple[Border, ...] = (
         "records",
         ("record-breaker-1", "Record Breaker I", "common", 50),
         ("record-breaker-2", "Record Breaker II", "rare", 300),
-        ("record-breaker-3", "Record Breaker III", "legendary", 1000),
+        ("record-breaker-3", "Record Breaker III", "epic", 600),
+        ("record-breaker-4", "Record Breaker IV", "legendary", 1000),
     ),
     Border("marathon-month", "Marathon Month", "common", "cardio_month_km", 42.2),
     *tiers(
@@ -543,7 +546,7 @@ class Event:
 
 
 EVENTS = (
-    Event("new-year", "New Year", "common", 16, 1, 1),
+    Event("new-year", "New Year", "common", 12, 1, 1),
     Event("winter", "Winter", "common", 36, 6, 8),
     Event("halloween", "Halloween", "common", 13, 10, 10),
     Event("christmas", "Christmas", "common", 12, 12, 12),
@@ -573,7 +576,7 @@ def limited_borders(today: date) -> tuple[Border, ...]:
     """Every limited border offered up to today, plus events opening within UPCOMING_DAYS."""
     events = [
         event_border(event, year)
-        for year in range(EVENTS_FROM.year, today.year + 1)
+        for year in range(EVENTS_FROM.year, (today + timedelta(days=UPCOMING_DAYS)).year + 1)
         for event in EVENTS
         if EVENTS_FROM <= event.window(year).starts <= today + timedelta(days=UPCOMING_DAYS)
     ]
@@ -644,7 +647,7 @@ class BorderRead(BaseModel):
     ends_on: date | None = None
     # Days left including today while open, or days until it opens while upcoming.
     days_left: int | None = None
-    # The counted workout saved last on the unlock day, when one was; see last_workout_by_day.
+    # A known qualifying workout only.
     unlocked_workout_id: str | None = None
 
 
@@ -806,6 +809,10 @@ class BorderHistory:
     # foot_efforts.
     efforts: list[tuple[date, float, float, datetime]] = field(default_factory=list)
 
+    # Saved sources let a specific unlock link to the right session on a busy day.
+    set_sources: list[str] = field(default_factory=list)
+    pr_sources: list[tuple[date, str]] = field(default_factory=list)
+
     def stats_on(self, day: date) -> Stats:
         return compute_border_stats(self, day)
 
@@ -830,7 +837,9 @@ def load_border_history(
     personal records with ones worked out for that (see border_impact).
     """
     imported_workouts, imported_measurements = imported_ids(db, user.id)
-    week_start = get_setting(db, user.id, "week_start", "monday")
+    week_start = get_setting(
+        db, user.id, "achievement_week_start", get_setting(db, user.id, "week_start", "monday")
+    )
     excluded = imported_workouts | ({without} if without else set())
 
     def week_of(day: date) -> date:
@@ -935,6 +944,7 @@ def load_border_history(
         )
     ).all()
     prepared_sets = []
+    set_sources = []
     lift_for_name = cache(lift_of)
 
     @cache
@@ -950,6 +960,7 @@ def load_border_history(
         # Assisted sets (negative weight) earn no Gravity Defier reps.
         movement = bodyweight_move(name) if weight is None or weight >= 0 else None
         lift = lift_for_name(name)
+        set_sources.append(workout_id)
         prepared_sets.append((day, lift, max(weight or 0, 0), reps, movement))
         regions_by_day[day] |= regions_of.get(exercise_id, frozenset())
         if lift in TOTAL_LIFTS and body_weight and body_weight > 0:
@@ -968,7 +979,9 @@ def load_border_history(
         )
     ]
 
-    record_counts, strength_records = records or personal_record_rows(db, user.id, today)
+    record_counts, strength_records, pr_sources = records or personal_record_rows(
+        db, user.id, today
+    )
     efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
     completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
     movement_rows = db.execute(
@@ -1015,55 +1028,107 @@ def load_border_history(
             if row.id not in skipped_workouts
         ],
         efforts,
+        set_sources,
+        [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
     )
 
 
-# Stored weight and rep PRs, as load_border_history reads them: (workout id, day, exercises with
-# a PR) for each workout, and (exercise id, workout id, day) for each PR.
-RecordRows = tuple[list[tuple[str, date, int]], list[tuple[str, str, date]]]
+# Counts and Old Rival use strength PRs. First PR also includes cardio.
+RecordRows = tuple[list[tuple[str, date, int]], list[tuple[str, str, date]], list[tuple[date, str]]]
+AWARD_RECORDS = (
+    *STRENGTH_RECORDS,
+    PersonalRecordType.PACE,
+    PersonalRecordType.DISTANCE,
+    PersonalRecordType.DURATION,
+)
+
+
+def record_rows(rows: Iterable[tuple[str, str, date, PersonalRecordType]]) -> RecordRows:
+    exercises: dict[tuple[str, date], set[str]] = defaultdict(set)
+    strength = []
+    sources = set()
+    for exercise, workout, day, kind in rows:
+        sources.add((day, workout))
+        if kind in STRENGTH_RECORDS:
+            exercises[workout, day].add(exercise)
+            strength.append((exercise, workout, day))
+    return (
+        [(wid, day, len(ids)) for (wid, day), ids in exercises.items()],
+        strength,
+        sorted(sources),
+    )
 
 
 def personal_record_rows(db: Session, user_id: str, today: date) -> RecordRows:
-    # One PR per exercise a workout, so small steps on one lift can't stack up.
-    counts = db.execute(
+    rows = db.execute(
         select(
+            PersonalRecord.exercise_id,
             PersonalRecord.workout_id,
             TrainingWorkout.workout_date,
-            func.count(func.distinct(PersonalRecord.exercise_id)),
+            PersonalRecord.record_type,
         )
         .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
         .where(
             PersonalRecord.user_id == user_id,
             PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
+            PersonalRecord.record_type.in_(AWARD_RECORDS),
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date <= today,
         )
-        .group_by(PersonalRecord.workout_id, TrainingWorkout.workout_date)
-    ).all()
-    weights = db.execute(
-        select(PersonalRecord.exercise_id, PersonalRecord.workout_id, TrainingWorkout.workout_date)
-        .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
-        .where(
-            PersonalRecord.user_id == user_id,
-            PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
-            TrainingWorkout.is_sample.is_(False),
-            TrainingWorkout.workout_date <= today,
+        .distinct()
+    )
+    return record_rows(tuple(row) for row in rows)
+
+
+def unique_source(ids: Iterable[str | None]) -> str | None:
+    sources = set(ids)
+    return sources.pop() if len(sources) == 1 else None
+
+
+def workout_sources(history: BorderHistory) -> dict[date, list[str]]:
+    sources: dict[date, list[str]] = defaultdict(list)
+    for day, _, wid in sorted(
+        history.counted_workouts, key=lambda r: (r[0], _naive_utc(r[1]), r[2])
+    ):
+        sources[day].append(wid)
+    return sources
+
+
+def border_source(
+    history: BorderHistory,
+    sources: dict[date, list[str]],
+    day: date,
+    border: Border,
+    sex: str | None,
+) -> str | None:
+    target = border.target_for(sex)
+    if target is None:
+        return None
+    if border.metric in PLATE_LIFTS:
+        return unique_source(
+            wid
+            for (d, lift, weight, _, _), wid in zip(history.sets, history.set_sources, strict=True)
+            if d == day and lift == border.metric.removesuffix("_kg") and weight + 1e-9 >= target
         )
-    ).all()
-    return [tuple(row) for row in counts], [tuple(row) for row in weights]
-
-
-def last_workout_by_day(history: BorderHistory) -> dict[date, str]:
-    """The counted workout saved last on each day.
-
-    An unlock is dated by the day its requirement was met, which was by the end of that day, so
-    it links to the day's last counted workout. A day with none (cardio logged on its own, or a
-    weigh-in) links to nothing.
-    """
-    ordered = sorted(history.counted_workouts, key=lambda row: (row[0], _naive_utc(row[1]), row[2]))
-    return {day: workout_id for day, _, workout_id in ordered}
+    if border.metric == "bodyweight_reps" and border.dip_target:
+        dips = border.dip_target[sex == "female"]
+        return unique_source(
+            wid
+            for (d, _, _, reps, move), wid in zip(history.sets, history.set_sources, strict=True)
+            if d == day
+            and ((move == "pull-ups" and reps >= target) or (move == "dips" and reps >= dips))
+        )
+    if border.metric == "workouts":
+        # The session that took the count across the threshold.
+        index = int(target) - 1 - sum(len(ids) for d, ids in sources.items() if d < day)
+        ids = sources.get(day, [])
+        return ids[index] if 0 <= index < len(ids) else None
+    # A standalone activity or a second session makes the attribution uncertain.
+    if day in history.weigh_in_days or any(
+        c.session_date == day and not c.source_workout_id for c in history.cardio
+    ):
+        return None
+    return unique_source(sources.get(day, []))
 
 
 def exercise_regions(db: Session, user_id: str) -> dict[str, frozenset[str]]:
@@ -1414,10 +1479,9 @@ def _shown(border: Border, value: float, unit: str) -> float:
     return round(value, border.measure.places)
 
 
-def _whole_pounds(weight: float, unit: str) -> float:
-    """A target weight as shown: whole pounds rounded up, so lifting what it shows reaches it,
-    or as it is in kilograms."""
-    return ceil(round(weight, 1)) if unit == "lb" else weight
+def _weight_target(kg: float, unit: str) -> float:
+    # Round up directly from kg, before any display rounding can hide a shortfall.
+    return ceil(kg * KG_TO_LB * 10) / 10 if unit == "lb" else kg
 
 
 def _progress_shown(border: Border, value: float, unit: str) -> float:
@@ -1444,8 +1508,7 @@ def plates(target_kg: float) -> int | None:
 
 def _target_text(border: Border, target: float, unit: str) -> str:
     if border.measure.weight:
-        # Whole pounds (100 kg reads as 220 lb); kilograms keep a half (27.5 kg).
-        text = f"{_number(_whole_pounds(_shown(border, target, unit), unit))} {unit}"
+        text = f"{_number(_weight_target(target, unit))} {unit}"
         count = plates(target) if border.metric in PLATE_LIFTS else None
         return f"{text} · {count} plate{'s' if count > 1 else ''}" if count else text
     if border.measure.time:
@@ -1551,7 +1614,7 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
             progress_value = read.streak.current if read.streak.active else 0
         read.progress = (TimedProgress if measure.time else BorderProgress)(
             current=_progress_shown(border, progress_value, unit),
-            target=_whole_pounds(shown_target, unit) if measure.weight else shown_target,
+            target=_weight_target(target, unit) if measure.weight else shown_target,
             unit=unit if measure.weight else measure.unit,
         )
     if window := border.window:
@@ -1630,6 +1693,8 @@ def sync_unlock_dates(
                 ProfileBorderUnlock.user_id == user.id, ProfileBorderUnlock.border_key.in_(stale)
             )
         )
+    if user.profile_border in stale:
+        user.profile_border = None
     if missing or stale:
         db.commit()
     return {key: stored[key] for key in unlocked_keys}
@@ -1657,11 +1722,13 @@ def borders_for(
         history,
         [border for border, read in zip(catalogue, reads, strict=True) if read.unlocked],
     )
-    workout_on = last_workout_by_day(history)
+    sources = workout_sources(history)
     for border, read in zip(catalogue, reads, strict=True):
         read.unlocked_on = dates.get(border.key)
         if read.unlocked_on is not None:
-            read.unlocked_workout_id = workout_on.get(read.unlocked_on)
+            read.unlocked_workout_id = border_source(
+                history, sources, read.unlocked_on, border, user.sex
+            )
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":
@@ -1671,6 +1738,22 @@ def borders_for(
             events.append(read.model_copy(update={"group": "Events"}))
     return BordersRead(
         selected=worn_border(user), sex=user.sex, borders=[*events, *permanent, *past]
+    )
+
+
+def reconcile_worn_border(db: Session, user: User, history: BorderHistory) -> None:
+    """Revoke unsupported selections in the edit/delete transaction, before any profile read."""
+    key = user.profile_border
+    if not key:
+        return
+    border = find_border(key)
+    if border and is_unlocked(border, history.stats_on(date.today()), user.sex):
+        return
+    user.profile_border = None
+    db.execute(
+        delete(ProfileBorderUnlock).where(
+            ProfileBorderUnlock.user_id == user.id, ProfileBorderUnlock.border_key == key
+        )
     )
 
 

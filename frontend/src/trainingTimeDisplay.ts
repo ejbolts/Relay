@@ -19,6 +19,7 @@ export interface TrainingTimeStatItem {
   label: string;
   value: string;
   detail: string | null;
+  imported?: number;
 }
 
 /** The totals to display for the chosen range, falling back to all time when past year is absent. */
@@ -36,6 +37,7 @@ export function trainingTimeStats(time: TrainingTime | null): TrainingTimeStatIt
     {
       label: 'Workouts',
       minutes: time?.workout_minutes,
+      imported: time?.imported_workout_minutes,
       detail:
         time &&
         `${time.workout_count.toLocaleString('en-GB')} ${time.workout_count === 1 ? 'workout' : 'workouts'}`,
@@ -43,15 +45,22 @@ export function trainingTimeStats(time: TrainingTime | null): TrainingTimeStatIt
     {
       label: 'Cardio',
       minutes: time?.cardio_minutes,
+      imported: time?.imported_cardio_minutes,
       detail:
         time &&
         `${time.cardio_count.toLocaleString('en-GB')} ${time.cardio_count === 1 ? 'session' : 'sessions'}`,
     },
-    { label: 'Combined', minutes: time?.total_minutes, detail: time && 'All exercise' },
+    {
+      label: 'Combined',
+      minutes: time?.total_minutes,
+      imported: time?.imported_total_minutes,
+      detail: time && 'All exercise',
+    },
   ];
   return stats.map((stat) => ({
     label: stat.label,
     value: stat.minutes === undefined ? '–' : formatMinutesDuration(stat.minutes),
     detail: stat.detail ?? null,
+    ...(stat.imported ? { imported: stat.imported } : {}),
   }));
 }

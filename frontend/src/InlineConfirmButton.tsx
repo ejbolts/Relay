@@ -13,6 +13,7 @@ export function InlineConfirmButton({
   size = 'small',
   disabled = false,
   onConfirm,
+  onRetry,
   onConfirmingChange,
   confirming: confirmingProp,
   buttonRef,
@@ -26,6 +27,7 @@ export function InlineConfirmButton({
   size?: 'small' | 'default';
   disabled?: boolean;
   onConfirm: () => void | Promise<void>;
+  onRetry?: () => void;
   /** Told when the confirm step opens and closes, to read what it should say. */
   onConfirmingChange?: (confirming: boolean) => void;
   /**
@@ -77,6 +79,10 @@ export function InlineConfirmButton({
         className={`pulse-button danger${sizeClass}`}
         disabled={disabled || working}
         onClick={() => {
+          if (onRetry) {
+            onRetry();
+            return;
+          }
           setWorking(true);
           void Promise.resolve()
             .then(onConfirm)

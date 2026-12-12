@@ -399,7 +399,8 @@ describe('borders a delete would cost', () => {
     );
     await openCard();
     await act(async () => button('Delete', container).click());
-    expect(button('Confirm delete', container)).toBeDefined();
+    expect(button('Checking awards…', container).disabled).toBe(true);
+    expect(button('Cancel', container).disabled).toBe(false);
     expect(popup()).toBeNull();
 
     await act(async () => answer(lost('Locked In')));
@@ -451,7 +452,7 @@ describe('borders a delete would cost', () => {
     expect(container.querySelector('.history-card.open')).not.toBeNull();
   });
 
-  it('keeps the inline confirm when no border would be lost, or when the check fails', async () => {
+  it('requires a successful retry after an award check fails', async () => {
     await openCard();
     await act(async () => button('Delete', container).click());
     await settle();
@@ -468,7 +469,10 @@ describe('borders a delete would cost', () => {
     await settle();
     expect(api.workoutBorderImpact).toHaveBeenCalledTimes(2);
     expect(popup()).toBeNull();
-    // The delete never waits on the check.
+    expect(api.deleteWorkout).not.toHaveBeenCalled();
+    await act(async () => button('Retry check', container).click());
+    await settle();
+    expect(api.workoutBorderImpact).toHaveBeenCalledTimes(3);
     expect(button('Confirm delete', container).disabled).toBe(false);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await act(async () => button('Confirm delete', container).click());
@@ -517,6 +521,7 @@ describe('borders a delete would cost', () => {
     expect(popup()).toBeNull();
     const dialog = document.querySelector('.workout-discard-dialog')!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Delete this saved workout?');
-    expect(button('Delete workout', dialog).disabled).toBe(false);
+    expect(button('Retry check', dialog).disabled).toBe(false);
+    expect(dialog.textContent).toContain('Could not check');
   });
 });
