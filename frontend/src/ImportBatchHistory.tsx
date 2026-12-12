@@ -6,7 +6,7 @@ import {
   importBatchCounts as counts,
   importBatchDetails as details,
   importUndoWarning,
-  NO_TRACKED_IMPORTS,
+  NO_IMPORTS,
   NOTHING_LEFT_TO_REMOVE,
 } from './workoutImport';
 
@@ -96,7 +96,7 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
                 <p>{importUndoWarning(selected)}</p>
               </div>
             ) : batches?.length === 0 ? (
-              <p className="import-history-muted">{NO_TRACKED_IMPORTS}</p>
+              <p className="import-history-muted">{NO_IMPORTS}</p>
             ) : (
               <ul className="import-batches" aria-label="Import batches">
                 {batches?.map((batch) => (
