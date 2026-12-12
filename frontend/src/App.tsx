@@ -409,6 +409,7 @@ import { hasLikelyDuplicateMachines, multiMachineExerciseId } from './machineUsa
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast, useToastPlacement } from './Toast';
 import { UnlockCelebrations } from './UnlockSpotlight';
+import { CollectionPrefetch } from './CollectionPrefetch';
 import { TrainingBlockDialog } from './TrainingBlockDialog';
 import {
   buildFinishSummary,
@@ -2840,6 +2841,12 @@ function AppContent() {
             !weeklyReviewOpen
           }
           onOpenChange={setUnlockSpotlightOpen}
+        />
+        {/* Reads the Collection ahead, so it opens on a copy without waiting. */}
+        <CollectionPrefetch
+          account={user?.id ?? null}
+          revision={dataRevision}
+          ready={!loading && !signingIn && sessionConfirmed && homeConfirmed}
         />
         {completionRecords.length > 0 && (
           <Toast

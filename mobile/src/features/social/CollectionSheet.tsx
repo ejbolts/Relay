@@ -1,12 +1,11 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type {
   ProfileBadge,
   ProfileBadges,
   ProfileBorder,
-  ProfileBorders,
   SharedCollection,
   SharedProfile,
   User,
@@ -20,6 +19,13 @@ import {
 } from '../../../../frontend/src/profileBorderProgress';
 import { borderUnlockedLabel, RARITY_LABELS } from '../../../../frontend/src/profileBorderLabels';
 import {
+  borderPace,
+  challengePace,
+  challengeRestart,
+  type AwardPace,
+} from '../../../../frontend/src/awardPace';
+import { isoLocalDate } from '../../../../frontend/src/trainingSummary';
+import {
   BADGE_GROUPS,
   badgeEarnedLabel,
   badgeGoalLabel,
@@ -28,7 +34,9 @@ import {
   badgeSets,
   challengeRunLabel,
   pinnedBadges,
+  pinnedCountLabel,
   pinnedInSet,
+  pinnedSlots,
   setRun,
   shownBadgeTier,
   startingKey,
@@ -44,18 +52,24 @@ import { Sheet } from '../../ui/Sheet';
 import { isToastAccountCurrent, showToast, toastAccount } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { Avatar } from './Avatar';
+import { ownCollectionQuery, updateOwnCollection, type Collection } from './collectionData';
 import { SmallButton } from './parts';
 import { refreshSocial, socialKeys } from './socialQueries';
 
-type Collection = { frames: ProfileBorders; medals: ProfileBadges };
-async function loadCollection(profile: SharedProfile, signal: AbortSignal): Promise<Collection> {
-  if (profile.is_you) {
-    const [frames, medals] = await Promise.all([
-      apiGet<ProfileBorders>('/api/profile/borders', signal),
-      apiGet<ProfileBadges>('/api/profile/badges', signal),
-    ]);
-    return { frames, medals };
-  }
+/** A friend's collection, read fresh each time it opens. */
+function friendCollectionQuery(profile: SharedProfile) {
+  return queryOptions({
+    queryKey: [...socialKeys.profile(profile.id), 'collection', false] as readonly unknown[],
+    queryFn: ({ signal }) => loadFriendCollection(profile, signal),
+    retry: false,
+    staleTime: 0,
+  });
+}
+
+async function loadFriendCollection(
+  profile: SharedProfile,
+  signal: AbortSignal,
+): Promise<Collection> {
   const shared = await apiGet<SharedCollection>(
     '/api/sharing/profiles/' + encodeURIComponent(profile.id) + '/collection',
     signal,
@@ -99,6 +113,76 @@ function Progress({ label, percent }: { label: string; percent: number }) {
   );
 }
 
+/** Whether a time-limited border or challenge is on track: a coloured chip and one line. */
+function Pace({ pace, restart = false }: { pace: AwardPace; restart?: boolean }) {
+  const { colors, type } = useTheme();
+  const [ink, fill] =
+    pace.status === 'on-track'
+      ? [colors.good, colors.goodSoft]
+      : pace.status === 'out-of-reach'
+        ? [colors.danger, colors.dangerSoft]
+        : [colors.gold, colors.goldSoft];
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <View style={[styles.chip, { backgroundColor: fill }]}>
+        <Text style={[type.caption, { color: ink, fontWeight: '700' }]}>{pace.label}</Text>
+      </View>
+      <Text style={[type.footnote, { color: colors.secondary, textAlign: 'center' }]}>
+        {pace.detail}
+      </Text>
+      {restart && !!pace.restart && (
+        <Text style={[type.footnote, { color: colors.secondary, textAlign: 'center' }]}>
+          {pace.restart}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** Your pinned badges in order and the empty slots left, with how many are pinned. */
+function PinnedRow({
+  medals,
+  onSelect,
+}: {
+  medals: ProfileBadges;
+  onSelect: (key: string) => void;
+}) {
+  const { colors, type, radius } = useTheme();
+  const slots = pinnedSlots(medals);
+  return (
+    <View
+      style={[
+        styles.pinned,
+        { backgroundColor: colors.surface2, borderRadius: radius.md, borderColor: colors.line },
+      ]}
+    >
+      <Text style={[type.callout, { color: colors.text, flex: 1 }]}>
+        Pinned{' '}
+        <Text style={[type.number, { fontWeight: '700' }]}>{pinnedCountLabel(medals.pinned)}</Text>
+      </Text>
+      {slots.map((slot, index) =>
+        slot ? (
+          <Pressable
+            key={slot.key}
+            accessibilityRole="button"
+            accessibilityLabel={'Pinned: ' + slot.name}
+            hitSlop={4}
+            onPress={() => onSelect(slot.key)}
+          >
+            <Medal badgeKey={slot.key} kind={slot.kind} size={34} />
+          </Pressable>
+        ) : (
+          <View
+            key={'empty-' + index}
+            accessibilityLabel="Empty pin slot"
+            style={[styles.slot, { borderColor: colors.lineStrong }]}
+          />
+        ),
+      )}
+    </View>
+  );
+}
+
 type Award = ProfileBorder | ProfileBadge;
 function earned(b: Award) {
   return 'rarity' in b ? b.unlocked : !!b.earned_on;
@@ -133,13 +217,11 @@ export function CollectionSheet({
   const session = useOptionalSession();
   const router = useRouter();
   const mine = profile.is_you;
-  const queryKey = [...socialKeys.profile(profile.id), 'collection', mine];
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => loadCollection(profile, signal),
-    retry: false,
-    staleTime: 0,
-  });
+  // Your own opens from the copy kept on this phone and refreshes behind the scenes.
+  const options = mine ? ownCollectionQuery(profile.id) : friendCollectionQuery(profile);
+  const queryKey = options.queryKey;
+  const query = useQuery<Collection>(options);
+  const [today] = useState(() => isoLocalDate(new Date()));
   const [tab, setTab] = useState(initialBadge ? 1 : 0);
   const [key, setKey] = useState<string | null>(initialBadge ?? profile.profile_border ?? null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -162,7 +244,7 @@ export function CollectionSheet({
       if (!isToastAccountCurrent(account)) return;
       const patch = await action();
       if (!isToastAccountCurrent(account)) return;
-      client.setQueryData<Collection>(queryKey, (old) => (old ? { ...old, ...patch } : old));
+      updateOwnCollection(client, profile.id, patch);
       client.setQueryData<SharedProfile>(socialKeys.profile(profile.id), (old) =>
         old
           ? {
@@ -216,6 +298,13 @@ export function CollectionSheet({
         ? (badge?.run?.goals ?? [])
         : [];
     const timer = border ? borderTimeLabel(border) : run ? challengeRunLabel(run) : null;
+    const pace = border ? borderPace(border, today) : null;
+    // A running challenge's goals each get a pace, and the restart line shows once.
+    const paces =
+      run && active && !badge?.progress && !badge?.earned_on
+        ? goals.map((goal) => challengePace(run, goal, today))
+        : [];
+    const restart = challengeRestart(paces);
     const info = (text: ReactNode) => (
       <Text style={[type.footnote, { color: colors.secondary, textAlign: 'center' }]}>{text}</Text>
     );
@@ -237,8 +326,30 @@ export function CollectionSheet({
         ]);
       else void change();
     }
+    function restartChallenge(key: string) {
+      const path = '/api/profile/badges/' + encodeURIComponent(key) + '/run';
+      Alert.alert('Restart challenge?', "This run's progress is lost.", [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restart',
+          style: 'destructive',
+          onPress: () =>
+            void save(async () => {
+              await apiSend<ProfileBadges>(path, 'DELETE');
+              try {
+                return { medals: await apiSend<ProfileBadges>(path, 'POST') };
+              } catch (e) {
+                // The run stopped but no new one started: show it as it is now.
+                void client.invalidateQueries({ queryKey, exact: true });
+                throw e;
+              }
+            }, 'Challenge restarted'),
+        },
+      ]);
+    }
     return (
       <>
+        {tab === 1 && mine && <PinnedRow medals={medals} onSelect={select} />}
         <View
           style={{
             alignItems: 'center',
@@ -300,6 +411,7 @@ export function CollectionSheet({
               percent={borderProgressPercent(border.progress)}
             />
           )}
+          {!!pace && <Pace pace={pace} restart />}
           {border?.streak &&
             info(
               'Current ' +
@@ -309,13 +421,19 @@ export function CollectionSheet({
                 ' ' +
                 border.streak.unit,
             )}
-          {goals.map((goal) => (
-            <Progress
-              key={goal.label}
-              label={goal.label + ' · ' + badgeGoalLabel(goal)}
-              percent={badgeGoalPercent(goal)}
-            />
-          ))}
+          {goals.map((goal, index) => {
+            const goalPace = paces[index];
+            return (
+              <Fragment key={goal.label}>
+                <Progress
+                  label={goal.label + ' · ' + badgeGoalLabel(goal)}
+                  percent={badgeGoalPercent(goal)}
+                />
+                {!!goalPace && <Pace pace={goalPace} />}
+              </Fragment>
+            );
+          })}
+          {!!restart && info(restart)}
           {active && !!badge?.run?.note && info(badge.run.note)}
           {date &&
             (mine && workout ? (
@@ -386,6 +504,13 @@ export function CollectionSheet({
                 onPress={() => challenge(badge.key, active)}
               />
             )}
+          {mine && badge?.kind === 'challenge' && !!restart && (
+            <SmallButton
+              busy={busy}
+              label="Restart challenge"
+              onPress={() => restartChallenge(badge.key)}
+            />
+          )}
           {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
         </View>
         {groups.map(
@@ -479,10 +604,10 @@ export function CollectionSheet({
         }}
         accessibilityLabel="Collection"
       />
-      {query.error ? (
-        <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
-      ) : query.data ? (
+      {query.data ? (
         contents(query.data)
+      ) : query.error ? (
+        <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : (
         <Loading label="Loading collection" />
       )}
@@ -491,4 +616,14 @@ export function CollectionSheet({
 }
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
+  chip: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  pinned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  slot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderStyle: 'dashed' },
 });

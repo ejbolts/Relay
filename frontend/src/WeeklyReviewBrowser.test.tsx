@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { WeeklyReviewBrowser } from './WeeklyReviewBrowser';
 import { reviewCardioWeek, reviewRecord, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 
@@ -87,6 +87,10 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([]);
+  // An older server has no collection progress; the review shows without it.
+  vi.spyOn(api, 'collectionProgress').mockRejectedValue(
+    new ApiError('Not Found', 'not_found', 404),
+  );
 });
 
 afterEach(() => {
@@ -184,4 +188,40 @@ it('still renders the rest of the review for a dashboard cached without cardio w
   await render({ cardioWeeks: [] });
   expect(text()).toContain('No cardio data.');
   expect(text()).toContain('Bench Press');
+});
+
+it("shows the week's collection progress below the figures, for the week on show", async () => {
+  const progress = vi.spyOn(api, 'collectionProgress').mockImplementation(async (start, end) => ({
+    start,
+    end,
+    earned: [],
+    progressed:
+      start === '2026-11-02'
+        ? [
+            {
+              key: 'deadlift-club-4',
+              name: 'Deadlift Club IV',
+              group: 'Strength',
+              rarity: 'legendary',
+              before: 170,
+              current: 180,
+              target: 220,
+              unit: 'kg',
+            },
+          ]
+        : [],
+  }));
+  await render({ today: '2026-11-05' });
+  expect(progress).toHaveBeenLastCalledWith('2026-11-02', '2026-11-08');
+  const section = () => host.querySelector('.weekly-review-collection');
+  expect(section()?.textContent).toContain('Deadlift Club IV');
+  // It follows the body weight block, before the training block.
+  const blocks = [...host.querySelectorAll('.weekly-review-block h3')].map(
+    (heading) => heading.firstChild?.textContent,
+  );
+  expect(blocks.indexOf('Collection')).toBe(blocks.indexOf('Body weight') + 1);
+
+  await act(async () => button('Previous week').click());
+  expect(progress).toHaveBeenLastCalledWith('2026-10-26', '2026-11-01');
+  expect(section()).toBeNull();
 });

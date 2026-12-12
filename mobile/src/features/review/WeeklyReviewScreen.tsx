@@ -7,6 +7,11 @@ import {
   goalDirectionChangedOn,
 } from '../../../../frontend/src/trainingBlockSuggestion';
 import { blockOn, blockProgress } from '../../../../frontend/src/trainingBlocks';
+import {
+  collectionEarnedRows,
+  collectionProgressRows,
+  hasCollectionProgress,
+} from '../../../../frontend/src/collectionProgress';
 import { dayMonth, formatVolume } from '../../../../frontend/src/trainingSummary';
 import type { PersonalRecord, TrackedWorkout } from '../../../../frontend/src/types';
 import {
@@ -34,14 +39,16 @@ import { useWeightUnit } from '../../data/queries';
 import { useUser } from '../../session/SessionProvider';
 import { Button, Card, cardSurface } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
+import { Medal } from '../../ui/AwardArt';
 import { useTheme } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
 import { blockRoutes } from '../blocks/routes';
 import { useTrainingBlocks } from '../blocks/blockQueries';
 import { useBodyGoals } from '../body/bodyQueries';
+import { Avatar } from '../social/Avatar';
 import { trainingRoute } from '../training/routes';
 import { markWeeklyReviewShown } from './noticeMemory';
-import { useWeeklyReview } from './useWeeklyReview';
+import { useCollectionProgress, useWeeklyReview } from './useWeeklyReview';
 
 /**
  * The web's weekly review popup as a screen: it opens on last week, with arrows to earlier weeks
@@ -330,6 +337,8 @@ function WeekSummary({
         )}
       </Block>
 
+      <CollectionBlock start={review.weekStart} end={review.weekEnd} />
+
       <Block
         title="Sets per muscle"
         figure={
@@ -434,6 +443,71 @@ function WeekSummary({
         <Button label="Body" variant="link" style={styles.link} onPress={onOpenBody} />
       </Block>
     </>
+  );
+}
+
+/**
+ * What the week earned and the borders it brought closer, closest to unlocking first. Left out
+ * when nothing moved, and while it can't be read (an older server or no connection).
+ */
+function CollectionBlock({ start, end }: { start: string; end: string }) {
+  const { colors, type } = useTheme();
+  const user = useUser();
+  const progress = useCollectionProgress(start, end).data;
+  if (!hasCollectionProgress(progress)) return null;
+  const earned = collectionEarnedRows(progress);
+  const { rows, more } = collectionProgressRows(progress, 4);
+  return (
+    <Block title="Collection" figure={earned.length > 0 && <Figure>{earned.length} earned</Figure>}>
+      {earned.map((row) => (
+        <View
+          key={row.type + row.key}
+          accessible
+          accessibilityLabel={`${row.name}, ${row.type} earned ${dayMonth(row.earned.earned_on)}`}
+          style={styles.line}
+        >
+          {row.earned.type === 'border' ? (
+            <Avatar person={{ ...user, profile_border: row.key }} size={40} />
+          ) : (
+            <Medal badgeKey={row.key} kind={row.earned.badge_kind ?? 'badge'} size={36} />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={[type.callout, { color: colors.text, fontWeight: '600' }]}>
+              {row.name}
+            </Text>
+            <Text style={[type.footnote, { color: colors.secondary }]}>
+              {row.type} · {dayMonth(row.earned.earned_on)}
+            </Text>
+          </View>
+        </View>
+      ))}
+      {rows.map((row) => (
+        <View
+          key={row.key}
+          accessible
+          accessibilityLabel={`${row.name}, ${row.progress}, ${row.change} this week`}
+          style={{ gap: 6 }}
+        >
+          <Text style={[type.callout, { color: colors.text }]} numberOfLines={1}>
+            {row.name}
+          </Text>
+          <View style={[styles.bar, { backgroundColor: colors.surface2 }]}>
+            <View
+              style={{ width: `${row.percent}%`, height: '100%', backgroundColor: colors.accent }}
+            />
+          </View>
+          <View style={styles.line}>
+            <Text style={[type.footnote, type.number, { color: colors.secondary, flex: 1 }]}>
+              {row.progress}
+            </Text>
+            <Text style={[type.footnote, type.number, { color: colors.good, fontWeight: '600' }]}>
+              {row.change}
+            </Text>
+          </View>
+        </View>
+      ))}
+      {more > 0 && <EmptyLine>{`+${more} more`}</EmptyLine>}
+    </Block>
   );
 }
 
@@ -556,4 +630,5 @@ const styles = StyleSheet.create({
   // Section links sit at the start, as the web's, not centred like a button.
   link: { alignSelf: 'flex-start' },
   track: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  bar: { height: 6, borderRadius: 3, overflow: 'hidden' },
 });

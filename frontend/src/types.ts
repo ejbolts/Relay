@@ -1141,12 +1141,72 @@ export interface ProfileBorder {
   days_left?: number | null;
   /** Your own qualifying workout when known. */
   unlocked_workout_id?: string | null;
+  /** A locked border chased inside a time limit: the window it is being chased in now. */
+  attempt?: BorderAttempt | null;
+}
+
+/**
+ * Where a time-limited border stands now. "rolling": the last `days` days up to today (Everest,
+ * Seven Summits), with each day's amount. "period": this calendar month or week (Marathon Month,
+ * Cardiomaniac). Amounts are in the border's progress unit. Missing from older servers.
+ */
+export interface BorderAttempt {
+  kind: 'rolling' | 'period' | (string & {});
+  days: number;
+  starts_on: string;
+  ends_on: string;
+  current: number;
+  /** Rolling only: [day, amount] for each day with an amount, oldest first. */
+  entries?: [string, number][];
 }
 
 export interface ProfileBorders {
   selected: string | null;
   sex: Sex | null;
   borders: ProfileBorder[];
+}
+
+/** The account's whole collection in one request; older servers answer 404. */
+export interface ProfileCollection {
+  borders: ProfileBorders;
+  badges: ProfileBadges;
+}
+
+/** A border or badge earned inside a weekly review's range. */
+export interface CollectionProgressEarned {
+  type: 'border' | 'badge' | (string & {});
+  key: string;
+  name: string;
+  rarity?: BorderRarity | null;
+  family?: string | null;
+  tier?: number | null;
+  badge_kind?: BadgeKind | null;
+  earned_on: string;
+}
+
+/** A border's next tier that moved closer inside a weekly review's range. */
+export interface CollectionProgressItem {
+  key: string;
+  name: string;
+  group: string;
+  rarity: BorderRarity;
+  family?: string | null;
+  tier?: number | null;
+  /** Progress read the day before the range, and at its end. */
+  before: number;
+  current: number;
+  target: number;
+  unit: string;
+  /** "time": seconds, less is better, 0 before a first try. */
+  kind?: 'time' | null;
+}
+
+export interface CollectionProgress {
+  start: string;
+  end: string;
+  earned: CollectionProgressEarned[];
+  /** Closest to unlocking first. */
+  progressed: CollectionProgressItem[];
 }
 
 /** The borders deleting a workout would take away, in the order the collection lists them. */

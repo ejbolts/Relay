@@ -821,3 +821,21 @@ def test_social_badges_only_count_eligible_dates(client, other_client, monkeypat
     badges = listing(client)
     assert badges["trained-together-25"]["progress"]["current"] == 2
     assert badges["gym-buddies-10"]["progress"]["current"] == 2
+
+
+def test_imported_lifts_earn_the_lift_badges_and_nothing_else(client):
+    from test_profile_borders import BENCH, import_csv
+
+    set_sex(client, "male")
+    day = date.today() - timedelta(days=20)
+    rows = "".join(
+        f"{day.isoformat()},{lift},{weight},,{reps},80,,,FALSE\n"
+        for lift, weight, reps in (("Pull-up", 0, 6), (BENCH, 80, 1))
+    )
+    imported = import_csv(client, rows)
+    badges = listing(client)
+    for key in ("first-pull-up", "bodyweight-bar"):
+        assert badges[key]["earned_on"] == str(day), key
+        assert badges[key]["earned_workout_id"] == imported[0]["id"], key
+    # A first PR still has to be set in Relay.
+    assert badges["first-pr"]["earned_on"] is None
