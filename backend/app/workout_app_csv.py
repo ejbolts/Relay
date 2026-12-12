@@ -238,7 +238,7 @@ def parse_app_export(
         return [], warnings, bodyweights
     if not extras:
         raise CsvImportError("The CSV contains no workout sets after excluding rest timers.")
-    rows, native_warnings = parse_rows(output.getvalue().encode())
+    rows, native_warnings = parse_rows(output.getvalue().encode(), allow_negative_assisted=True)
     if source == "strong":
         warnings.append(
             f"Strong workout weights read as {weight_unit}; distances as {distance_unit}. "

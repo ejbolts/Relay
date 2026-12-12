@@ -83,6 +83,16 @@ IMPORTED_BODYWEIGHT_NOTE = "Imported from workout CSV."
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?")
 # A decimal comma, such as 82,5. Three digits after a comma read as thousands, so are refused.
 DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d{1,2}")
+ASSISTED_WORD = re.compile(r"\bassisted\b", re.IGNORECASE)
+
+
+def assisted_exercise_name(name: str) -> str:
+    """Name a separate assisted exercise for negative-weight rows without duplicating 'Assisted'."""
+    canonical = canonical_exercise_name(name)
+    if ASSISTED_WORD.search(canonical):
+        return canonical
+    prefixed = f"Assisted {canonical}"
+    return prefixed if len(prefixed) <= 160 else prefixed[:160].rstrip()
 
 
 def header_key(name: str) -> str:
@@ -197,7 +207,9 @@ def optional_int(value: str | None, field: str, row_number: int) -> int | None:
     return int(parsed)
 
 
-def parse_rows(raw: bytes) -> tuple[list[ParsedRow], list[str]]:
+def parse_rows(
+    raw: bytes, *, allow_negative_assisted: bool = False
+) -> tuple[list[ParsedRow], list[str]]:
     try:
         text = raw.decode("utf-8-sig")
     except UnicodeDecodeError as error:
@@ -241,6 +253,8 @@ def parse_rows(raw: bytes) -> tuple[list[ParsedRow], list[str]]:
         )
     converted_weights = 0
     converted_bodyweights = 0
+    converted_assisted = 0
+    assisted_exercises: dict[str, str] = {}
     legacy_dates: set[date] = set()
     session_dates: dict[str, date] = {}
     session_names: dict[tuple[date, str], str] = {}
@@ -304,8 +318,26 @@ def parse_rows(raw: bytes) -> tuple[list[ParsedRow], list[str]]:
         if weight_from_lb:
             weight_kg = round(weight_lb / KG_TO_LB, 3)
             converted_weights += 1
-        if weight_kg is not None and not 0 <= weight_kg <= 10_000:
-            raise CsvImportError(f"Row {row_number}: Weight must be between 0 and 10000 kg.")
+        if weight_kg is not None:
+            if allow_negative_assisted and -10_000 <= weight_kg < 0:
+                weight_kg = abs(weight_kg)
+                exercise_name = assisted_exercise_name(exercise_name)
+                converted_assisted += 1
+                assisted_exercises.setdefault(exercise_name.casefold(), exercise_name)
+            elif not 0 <= weight_kg <= 10_000:
+                if allow_negative_assisted:
+                    raise CsvImportError(
+                        f"Row {row_number}: Weight must be between -10000 and 10000 kg."
+                    )
+                if weight_kg < 0:
+                    raise CsvImportError(
+                        f"Row {row_number}: Weight must be between 0 and 10000 kg. "
+                        "For negative assisted weights from Strength Level, Hevy or Strong, "
+                        "choose that app as the import source."
+                    )
+                raise CsvImportError(f"Row {row_number}: Weight must be between 0 and 10000 kg.")
+            elif weight_kg == 0:
+                weight_kg = 0.0
         bodyweight_kg = optional_float(row.get("Bodyweight (kg)"), "Bodyweight (kg)", row_number)
         bodyweight_lb = optional_float(row.get("Bodyweight (lb)"), "Bodyweight (lb)", row_number)
         bodyweight_from_lb = bodyweight_kg is None and bodyweight_lb is not None
@@ -375,6 +407,13 @@ def parse_rows(raw: bytes) -> tuple[list[ParsedRow], list[str]]:
         warnings.append(
             f"Converted Bodyweight (lb) to kilograms on {plural(converted_bodyweights, 'row')}."
         )
+    if converted_assisted:
+        names = list(assisted_exercises.values())
+        shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        warnings.append(
+            f"Converted {plural(converted_assisted, 'negative assisted weight')} to positive "
+            f"assistance weights under {shown}."
+        )
     if legacy_dates:
         warnings.insert(
             0,
@@ -418,6 +457,7 @@ def infer_exercise(name: str) -> tuple[WorkoutCategory, ExerciseKind, str, str |
             "pull up",
             "chin-up",
             "chin up",
+            "chinup",
             "pullover",
             "pull over",
         )
@@ -454,10 +494,10 @@ def infer_exercise(name: str) -> tuple[WorkoutCategory, ExerciseKind, str, str |
             "machine fly",
             "push up",
             "push-up",
-            "dips",
+            "pushup",
             "press",
         )
-    ):
+    ) or re.search(r"\bdips?\b", lowered):
         return WorkoutCategory.PUSH, ExerciseKind.STRENGTH, "Chest", None
     if "deadlift" in lowered:
         return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Posterior chain", None
@@ -636,7 +676,7 @@ def plan_import(
             }
             rows, warnings = [], []
         else:
-            rows, warnings = parse_rows(raw)
+            rows, warnings = parse_rows(raw, allow_negative_assisted=source == "strengthlevel")
     except csv.Error as error:
         raise CsvImportError("The CSV has malformed quoting or an oversized field.") from error
     owned_exercises = list(db.scalars(select(Exercise).where(Exercise.user_id == user_id)))
