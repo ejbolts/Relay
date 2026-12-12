@@ -4,7 +4,7 @@ _Relay was called Gym Logger before version 1.0._
 
 ## 1.4.0
 
-10 December 2026
+12 December 2026
 
 ### Borders and badges
 
@@ -17,7 +17,7 @@ _Relay was called Gym Logger before version 1.0._
 **Badges** — Collect badges for firsts, milestones and 7-day challenges, and pin four under your name.
 
 - **Collection:** Tap your photo to see every border and badge, how close you are and when you earned each.
-- **Celebrations:** Each new border or badge gets its own celebration, grander the rarer it is.
+- **Celebrations:** New awards get a celebration, grander the rarer they are, with one per family when several tiers unlock at once.
 - **Friends' collections:** See a friend's borders and badges, and tap their border to see what it took.
 - **Before you delete:** Relay shows which borders and badges deleting a workout would cost.
 - **Train together:** Scan a friend's 5-minute code to link live workouts and log sets for each other; saved workouts show who you trained with.
@@ -28,9 +28,10 @@ _Relay was called Gym Logger before version 1.0._
 - **Year lines:** In landscape, mark where each year starts on long charts and tap one to see how it went.
 - **Live workout:** Change the type from the ⋯ menu, finish an exercise with its green collapse button and finish the workout from the bottom of the list.
 - **Planned days:** Up next brings last time's reps and warm-ups, and blanks fill from your last session.
+- **Planned workouts:** Start any planned day from the week strip or calendar, skip Up next with Undo and mix workout types on one day.
 - **Logging:** Notes on any exercise, when you last did each lift, and a forgotten workout ends at your last activity.
 - **Rest and sets:** Choose a Default rest or None, pick a rest from + Rest and swipe anywhere on a set to delete it.
-- **Splits:** Start any planned day from the week strip or calendar, skip Up next with Undo and mix workout types on one day.
+- **Splits:** Reorder a day's exercises, and edit your split mid-workout without changing the session in progress.
 - **Muscle goals:** Edit a goal from Sets per muscle on Home, and tap a muscle in the split editor to see what trains it.
 - **Exercises:** Forgiving search, also when swapping, merge suggestions and editable custom exercises.
 - **Machines:** Normalise any machine from its history with a slider, and select saved equipment with blue ticks.
@@ -48,8 +49,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Sign-in:** Sign out affects only this device, Forgot username? asks your admin, and unsent data waits for your next sign-in.
 - **Opening Relay:** Saved data appears straight away, and signing in applies a waiting update.
 - **Fixes:** Clearer save errors, steadier cardio scans and check-in saves, phone alerts that show once and dated workout exports.
-- **Blocks and Home:** Open-ended blocks say No set date, and Home's block timeline marks today.
-- **Relay app:** The server is ready for the Relay app for iPhone and Android, which matches the web down to offline notices and Undo.
+- **Blocks:** Exercise charts have a Block tab beside the time ranges, open-ended blocks say No set date and Home's block timeline marks today.
 
 ## 1.3.0
 
