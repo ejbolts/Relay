@@ -2,7 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Alert, Keyboard, Platform, StyleSheet, TextInput } from 'react-native';
-import { readActiveWorkoutDraft } from '../../../../frontend/src/workoutDraft';
+import {
+  readActiveWorkoutDraft,
+  writeActiveWorkoutDraft,
+} from '../../../../frontend/src/workoutDraft';
 import { freshTips, parseTips, tipStorageKey } from '../../../../frontend/src/tipsState';
 import { resetTipsForTests, startTipSync, tipsFor } from '../guides/tips';
 import { apiGet, apiSend, currentUser } from '../../data/api';
@@ -71,6 +74,7 @@ jest.mock('../../ui/Toast', () => ({
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
+  serverOrigin: () => 'https://relay.test',
   apiOrigin: 'https://relay.test',
   currentUser: jest.fn(),
   apiSend: jest.fn(),
@@ -195,6 +199,32 @@ const menuCall = (title: string) => {
 const MINUTE = 60_000;
 
 describe('correcting the workout time', () => {
+  // The clock reads midday, and only the date is faked. Within 45 minutes after midnight the
+  // corrected start falls on the day before, where a workout saves no clock times, so on the
+  // real clock the first test failed whenever it ran then.
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: new Date(2026, 10, 24, 12, 0),
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
   test('tapping the clock corrects the time so far, and the finish saves it', async () => {
     await openLogger();
     const clock = screen.getByRole('button', { name: /^Correct workout time, Live 0:0\d$/ });
@@ -215,9 +245,53 @@ describe('correcting the workout time', () => {
     expect(stored.durationOverrideMinutes).toBeNull();
 
     await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
-    await fireEvent.press(screen.getByRole('button', { name: 'Finish workout' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0].duration_minutes).toBe(45);
+    // It ends when it was finished, and the corrected 45 minutes move its start back.
+    const clockMinutes = (time: string | null | undefined) => {
+      const [hours, minutes] = (time ?? '').split(':').map(Number);
+      return hours * 60 + minutes;
+    };
+    const finished = new Date();
+    const nowMinutes = finished.getHours() * 60 + finished.getMinutes();
+    expect((nowMinutes - clockMinutes(saved[0].end_time) + 1440) % 1440).toBeLessThanOrEqual(1);
+    expect(
+      (clockMinutes(saved[0].end_time) - clockMinutes(saved[0].start_time) + 1440) % 1440,
+    ).toBe(45);
+  });
+
+  test('a resumed workout opens on its whole time and saves the corrected total', async () => {
+    const first = await openLogger();
+    await first.unmount();
+    client.clear();
+    // As if this workout had been saved with 35 minutes and then resumed.
+    writeActiveWorkoutDraft(
+      { ...draft()!, resumingWorkoutId: 'saved-1', previousDurationMinutes: 35 },
+      deviceStorage,
+    );
+    await openLogger(false);
+    await fireEvent.press(
+      await screen.findByRole('button', { name: /^Correct workout time, Live 35:0\d$/ }),
+    );
+    // The clock and the correction both count the 35 minutes already saved.
+    expect(screen.getByLabelText('Minutes').props.value).toBe('35');
+    // Below the 35 minutes already saved: it says so beside the fields and won't save.
+    await fireEvent.changeText(screen.getByLabelText('Minutes'), '30');
+    expect(screen.getByText('At least 35 min, already saved')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Set time' }).props.accessibilityState).toMatchObject(
+      { disabled: true },
+    );
+    await fireEvent.changeText(screen.getByLabelText('Minutes'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Set time' }));
+    expect(
+      await screen.findByRole('button', { name: /^Correct workout time, Live 50:0\d$/ }),
+    ).toBeVisible();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
+    await waitFor(() => expect(saved).toHaveLength(1));
+    // 50 in all, not 35 + 50.
+    expect(saved[0].duration_minutes).toBe(50);
   });
 
   test('the workout menu opens the same correction, and Cancel leaves the clock alone', async () => {
@@ -235,6 +309,29 @@ describe('correcting the workout time', () => {
       screen.getByRole('button', { name: /^Correct workout time, Live 0:0\d$/ }),
     ).toBeVisible();
     expect(draft()?.adjustedMs).toBeUndefined();
+  });
+
+  test('the workout menu opens the splits, minimising the workout rather than ending it', async () => {
+    await openLogger();
+    await fireEvent.press(screen.getByRole('button', { name: 'Workout options' }));
+    const options = jest.mocked(showMenu).mock.calls.at(-1)![1] as MenuOption[];
+    // Named as on Home: this account has no split yet.
+    expect(options.map((item) => item.label)).toEqual([
+      'Rename workout',
+      'Adjust workout time',
+      'Workout type',
+      'Set up split',
+      'Pause workout',
+      'Train together',
+      'Discard workout',
+    ]);
+    await act(async () => option(options, 'Set up split').onPress());
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith('/split');
+    expect(mockRouter.back.mock.invocationCallOrder[0]).toBeLessThan(
+      mockRouter.push.mock.invocationCallOrder.at(-1)!,
+    );
+    expect(draft()?.movements.length).toBeGreaterThan(0);
   });
 
   test('out-of-range time stops the save instead of being clamped or cut short', async () => {
@@ -333,6 +430,21 @@ describe('folding an exercise card', () => {
     expect(screen.getByText('2 completed sets')).toBeVisible();
   });
 
+  test('once green, the collapse button under the sets finishes the exercise too', async () => {
+    await openLogger();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 2' })[0]);
+    // A set added as you go leaves the exercise open and unfinished once it is ticked.
+    await fireEvent.press(screen.getByRole('button', { name: 'Add set to Bench Press' }));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 3' })[0]);
+    expect(draft()?.movements[0].isComplete).toBe(false);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Finish and collapse Bench Press' }));
+    expect(draft()?.movements[0].isComplete).toBe(true);
+    expect(screen.getByText('3 completed sets')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mark Bench Press as not finished' })).toBeVisible();
+  });
+
   test('a finished exercise opens folded, and marking it not finished opens it', async () => {
     const view = await openLogger();
     await fireEvent.press(screen.getByRole('button', { name: 'Finish Bench Press' }));
@@ -345,7 +457,9 @@ describe('folding an exercise card', () => {
     expect(screen.getByRole('button', { name: 'Expand Bench Press' })).toBeVisible();
     expect(screen.getByText(/^\d completed sets?$/)).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Mark Bench Press as not finished' }));
-    expect(screen.getAllByRole('button', { name: 'Collapse Bench Press' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Collapse Bench Press' })).toBeVisible();
+    // Its sets are still ticked, so the green button under them would finish it again.
+    expect(screen.getByRole('button', { name: 'Finish and collapse Bench Press' })).toBeVisible();
   });
 });
 

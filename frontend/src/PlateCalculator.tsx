@@ -14,7 +14,7 @@ import {
 import { useWeightUnit } from './trainingPreferencesContext';
 import type { Exercise } from './types';
 import { decimalNumberOrNull } from './utils';
-import { weightFromKg, weightInputKg, type WeightUnit } from './weightUnits';
+import { weightInputKg, weightInputValue, type WeightUnit } from './weightUnits';
 import './plateCalculator.css';
 
 const formatNumber = (value: number) => Number(value.toFixed(2)).toLocaleString('en-GB');
@@ -43,7 +43,8 @@ export function PlateCalculatorDialog({
   const unit = useWeightUnit();
   const [initial] = useState(() => {
     const bar = savedBar(exercise.id, usualBar, unit);
-    const target = weightKg === null ? bar.weight : Number(weightFromKg(weightKg, unit).toFixed(2));
+    // The weight as the set's own field shows it.
+    const target = weightKg === null ? bar.weight : Number(weightInputValue(weightKg, unit));
     return { bar, target, perSide: loadPlates(target, bar.weight, unit).perSide };
   });
   const [barType, setBarType] = useState(initial.bar.type);

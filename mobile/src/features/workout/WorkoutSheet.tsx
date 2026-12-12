@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import {
@@ -8,8 +9,20 @@ import {
   useRef,
   useState,
   type ComponentRef,
+  type ReactNode,
 } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  Animated,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { machineAliases } from '../../../../frontend/src/exerciseHistory';
 import { exerciseLastDoneDates } from '../../../../frontend/src/exerciseLastDone';
@@ -28,6 +41,7 @@ import { setUpdateEffects } from '../../../../frontend/src/workoutSetUpdate';
 import { warmupOnlyMovements, warmupSetLabel } from '../../../../frontend/src/workingSetCheck';
 import {
   calculateScopedDraftPrs,
+  draftPrDetail,
   initialPrCelebrations,
   newPrCelebrations,
   prToastLines,
@@ -35,6 +49,7 @@ import {
   type PrCelebrations,
 } from '../../../../frontend/src/workoutPr';
 import { activeElapsedSeconds } from '../../../../frontend/src/workoutPause';
+import { workoutTimeSoFarSeconds } from '../../../../frontend/src/workoutTimeCorrection';
 import { isSupersetUpNext, nextInSupersetRound } from '../../../../frontend/src/workoutSupersets';
 import {
   machineTipEligible,
@@ -45,16 +60,17 @@ import {
 } from '../../../../frontend/src/tipTriggers';
 import { newId } from '../../data/deviceStorage';
 import { useDashboard, useTrainingPreferences } from '../../data/queries';
+import { Collapsible } from '../../ui/Collapsible';
 import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { TextField } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
-import { MenuButton } from '../../ui/MenuButton';
 import { PromptHost, promptText, showMenu, type MenuOption } from '../../ui/prompts';
 import { useTheme } from '../../ui/theme';
 import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
-import { restTimerPreference, useReduceMotion } from '../settings/devicePreferences';
+import { useReduceMotion } from '../settings/devicePreferences';
+import { extraRepsOption } from '../exercises/extraRepsSetting';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
 import { ExercisePicker } from './ExercisePicker';
@@ -83,16 +99,22 @@ import {
   type LoggerState,
 } from './loggerState';
 import { MovementCard, type MovementActions } from './MovementCard';
+import { PrDetailSheet } from './PrDetailSheet';
 import { RestBar } from './RestBar';
 import { MachineSheet } from './MachineSheet';
 import { SwapSheet } from './SwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
-import { restMenuItems } from './restChoices';
 import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
+// Train together (stream M): the deck, entry, pace strip, sheet and logging for a partner.
+import { partners as trainPartners } from '../../../../frontend/src/trainTogether';
+import { PartnerLogger } from '../train/PartnerLogger';
+import { TrainDeck, TrainEntry } from '../train/TrainDeck';
+import { TrainSheet } from '../train/TrainSheet';
+import { trainActions, useTrainState } from '../train/trainStore';
 
 /**
  * The logger: a page sheet over the app. Dragging it down (or Minimise) only minimises the
@@ -109,22 +131,77 @@ export function WorkoutSheet() {
   // Leaving the summary (Done or dragging the sheet away) clears it.
   useEffect(() => () => closeFinished?.(), [closeFinished]);
 
+  // The height of the live logger's bottom dock (the rest pill or notch and the weekly sets
+  // shelf), so toasts sit above it as on the web, never on top of the shelf.
+  const [dockHeight, setDockHeight] = useState(0);
+  const loggingFor = useTrainState((train) => train.loggingFor);
+  // Train together: logging for a partner, your own logger stays mounted but hidden, so coming
+  // back keeps its scroll position, folded cards and open state.
+  const partnerMode = !!logger?.state && !!loggingFor;
   let content = <NoWorkout onClose={() => router.back()} />;
   if (logger?.state)
     content = (
-      <LoggerTipsProvider>
-        <LiveLogger logger={logger} state={logger.state} />
-      </LoggerTipsProvider>
+      <>
+        <View style={partnerMode ? styles.hidden : styles.page}>
+          <LoggerTipsProvider>
+            <LiveLogger logger={logger} state={logger.state} onDockHeight={setDockHeight} />
+          </LoggerTipsProvider>
+        </View>
+        {partnerMode && <PartnerLogger partnerId={loggingFor!} weightUnit={logger.weightUnit} />}
+      </>
     );
   else if (logger?.finished)
     content = <FinishedView logger={logger} onDone={() => router.back()} />;
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       {content}
-      <SyncConflictButton bottom={logger?.rest.timer || logger?.rest.done ? 112 : 32} />
-      <SyncConflictSheet />
-      <ToastHost bottom={logger?.rest.timer || logger?.rest.done ? 104 : 24} />
+      {/* Train together: your own workout's sync choice never shows over a partner's logger. */}
+      {!partnerMode && (
+        <>
+          <SyncConflictButton bottom={logger?.rest.timer || logger?.rest.done ? 112 : 32} />
+          <SyncConflictSheet />
+        </>
+      )}
+      <TrainSheet />
+      <ToastHost
+        bottom={
+          partnerMode
+            ? 24
+            : logger?.state && dockHeight > 0
+              ? DOCK_BOTTOM + dockHeight + TOAST_GAP
+              : logger?.rest.timer || logger?.rest.done
+                ? 104
+                : 24
+        }
+      />
       <PromptHost />
+    </View>
+  );
+}
+
+/** The dock's gap above the safe area, and a toast's gap above the dock. */
+const DOCK_BOTTOM = 12;
+const TOAST_GAP = 8;
+
+/** The logger's bottom dock, reporting its height while it shows and none once it goes. */
+function Dock({
+  onHeight,
+  style,
+  children,
+}: {
+  onHeight: (height: number) => void;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  useEffect(() => () => onHeight(0), [onHeight]);
+  return (
+    <View
+      testID="logger-dock"
+      pointerEvents="box-none"
+      style={style}
+      onLayout={(event) => onHeight(Math.ceil(event.nativeEvent.layout.height))}
+    >
+      {children}
     </View>
   );
 }
@@ -160,13 +237,22 @@ function NoWorkout({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }) {
-  // Settings › Rest timer off hides the header's rest button, as on the web.
-  const restTimerOn = restTimerPreference.use();
+function LiveLogger({
+  logger,
+  state,
+  onDockHeight,
+}: {
+  logger: LoggerApi;
+  state: LoggerState;
+  onDockHeight: (height: number) => void;
+}) {
   const router = useRouter();
+  const client = useQueryClient();
   const { discard, syncConflict, syncConflictOpen: conflictSheetOpen } = useWorkout();
   const syncConflictOpen = !!syncConflict && conflictSheetOpen;
   const insets = useSafeAreaInsets();
+  const trainInSession = useTrainState((train) => trainPartners(train.read?.session).length > 0);
+  const loggingForPartner = useTrainState((train) => !!train.loggingFor);
   const { colors, type, space, radius } = useTheme();
   // The exercise picker adds exercises, or picks a replacement for the exercise being swapped.
   const [picker, setPicker] = useState<{ swapping: string | null } | null>(null);
@@ -180,15 +266,26 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
   const recentRemoval = useRef<TipRemoval | null>(null);
   const identity = workoutIdentity(state, types);
   const elapsed = useElapsed(state.startedAt, state.pause, state.previousDurationMinutes);
-  // The clock correction opens on the clock as it reads then (this session's training time),
+  // The clock correction opens on the clock as it reads then (the whole workout's training time,
+  // with minutes saved before a resume),
   // for the workout it was opened for: another workout replacing it (from the web, say) closes
   // it, and its save never reaches the replacement.
-  const [timeEditor, setTimeEditor] = useState({ open: false, seconds: 0, key: 0, sessionId: '' });
+  const [timeEditor, setTimeEditor] = useState({
+    open: false,
+    seconds: 0,
+    savedMinutes: 0,
+    key: 0,
+    sessionId: '',
+  });
   const openTimeEditor = () => {
     const latest = getState() ?? state;
     setTimeEditor((current) => ({
       open: true,
-      seconds: activeElapsedSeconds(latest.startedAt, latest.pause, Date.now()),
+      seconds: workoutTimeSoFarSeconds(
+        activeElapsedSeconds(latest.startedAt, latest.pause, Date.now()),
+        latest.previousDurationMinutes,
+      ),
+      savedMinutes: latest.previousDurationMinutes,
       key: current.key + 1,
       sessionId: latest.clientSessionId,
     }));
@@ -217,6 +314,29 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
   );
   const prBadges = useLivePrBadges(logger, state);
   const measurements = useBodyMeasurements().data;
+  const trainingBlocks = useTrainingBlocks().data;
+  // The set whose PR details show. It stays after closing, so the sheet keeps its content while
+  // it slides away.
+  const [recordFor, setRecordFor] = useState<{
+    movementKey: string;
+    setKey: string;
+    open: boolean;
+  } | null>(null);
+  const recordDetail = recordFor
+    ? draftPrDetail(
+        state.movements,
+        logger.history,
+        state.resumingWorkoutId,
+        state.workoutDate,
+        olderHistoryFor(logger.context, state.workoutDate),
+        trainingBlocks?.blocks ?? [],
+        measurements ?? [],
+        trainingBlocks?.fresh_starts ?? [],
+        recordFor.movementKey,
+        recordFor.setKey,
+        logger.weightUnit,
+      )
+    : null;
   const bodyweight = bodyweightOn(measurements ?? [], state.workoutDate);
   const bodyweightRef = useRef(bodyweight);
   useLayoutEffect(() => {
@@ -386,6 +506,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
         ...(movement.exercise.kind === 'cardio'
           ? []
           : [{ label: 'Machines', onPress: () => openMachines(movementKey) }]),
+        ...extraRepsOption(client, movement.exercise),
       ];
       if (index > 0)
         options.push({
@@ -425,7 +546,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
       });
       showMenu(movement.exercise.name, options);
     },
-    [change, getState, removeExercise, openMachines],
+    [change, client, getState, removeExercise, openMachines],
   );
 
   // Folding a card from its bottom edge brings its header back into view, as on the web.
@@ -479,6 +600,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
   const actions = useMemo<MovementActions>(
     () => ({
       revealMovement,
+      showRecord: (movementKey, setKey) => setRecordFor({ movementKey, setKey, open: true }),
       updateSet: (movementKey, setKey, update) => {
         const current = getState();
         const movement = current?.movements.find((item) => item.key === movementKey);
@@ -641,15 +763,30 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
     );
   }
 
+  /** Minimises the workout, which keeps running, and opens the splits over Home, as the web does. */
+  function editSplit() {
+    router.back();
+    router.push('/split');
+  }
+
   function openMenu() {
+    const inTrainSession = trainInSession;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
       { label: 'Workout type', onPress: chooseType },
       {
+        label: dashboard?.recommendation?.split_name ? 'Edit split' : 'Set up split',
+        onPress: editSplit,
+      },
+      {
         label: paused ? 'Resume workout' : 'Pause workout',
         onPress: logger.togglePause,
       },
+      // Train together: Leave session while in one, otherwise its sheet.
+      inTrainSession
+        ? { label: 'Leave session', onPress: () => trainActions().leave() }
+        : { label: 'Train together', onPress: () => trainActions().openSheet('code') },
       { label: 'Discard workout', destructive: true, onPress: confirmDiscard },
     ]);
   }
@@ -699,7 +836,14 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
   // As the web's tips wait for its weekly sets shelf, these wait for the shelf, every sheet and
   // the sync choice.
   const tipsReady =
-    !picker && !swapping && !machinesFor && !timeEditor.open && !shelf && !syncConflictOpen;
+    !picker &&
+    !swapping &&
+    !machinesFor &&
+    !timeEditor.open &&
+    !shelf &&
+    !syncConflictOpen &&
+    // Train together: your logger is hidden while you log for a partner.
+    !loggingForPartner;
   const tipsBottom = insets.bottom + (restShown || shelf ? 150 : 28);
   const { configure: configureTips } = loggerTips;
   useEffect(() => {
@@ -789,27 +933,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
               </Text>
             </View>
           </View>
-          {restTimerOn && (
-            <MenuButton
-              accessibilityLabel="Rest timer"
-              title="Start a rest"
-              items={restMenuItems({ current: null, onPick: logger.startRest })}
-              trigger={{ sf: 'timer', color: colors.accentText, size: 18 }}
-              width={44}
-              height={44}
-              fill={restRunning ? colors.accentSoft : colors.surface2}
-              cornerRadius={radius.md}
-              style={[
-                styles.square,
-                {
-                  backgroundColor: restRunning ? colors.accentSoft : colors.surface2,
-                  borderColor: restRunning ? `${colors.accent}8C` : colors.lineStrong,
-                },
-              ]}
-            >
-              <Icon name="timer" size={20} color={colors.accentText} />
-            </MenuButton>
-          )}
+          {!trainInSession && <TrainEntry />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -838,7 +962,6 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
               {
                 backgroundColor: colors.surface2,
                 borderColor: `${colors.good}8C`,
-                borderRadius: radius.sm,
               },
               pressed && styles.pressed,
             ]}
@@ -847,6 +970,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
           </Pressable>
         </View>
       </View>
+      <TrainDeck unit={logger.weightUnit} />
       <ScrollView
         ref={scrollRef}
         onLayout={(event) => {
@@ -899,6 +1023,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
               machineTip={machineTipEligible(movement.exercise, logger.history)}
               supersetUpNext={isSupersetUpNext(state.movements, movement.key)}
               actions={actions}
+              trainPace={trainInSession}
             />
           </View>
         ))}
@@ -909,11 +1034,31 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
           block
           onPress={() => setPicker({ swapping: null })}
         />
+        {/* Where the last ticked set leaves you, the same Finish as the header's. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Finish workout"
+          onPress={() => {
+            haptics.tap();
+            finish();
+          }}
+          style={({ pressed }) => [
+            styles.finishBottom,
+            {
+              backgroundColor: colors.surface2,
+              borderColor: `${colors.good}8C`,
+              borderRadius: radius.md,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[type.button, { color: colors.good }]}>Finish workout</Text>
+        </Pressable>
       </ScrollView>
       {(restShown || shelf) && (
-        <View
-          pointerEvents="box-none"
-          style={[styles.dock, { bottom: insets.bottom + 12, gap: shelfJoined ? 0 : 8 }]}
+        <Dock
+          onHeight={onDockHeight}
+          style={[styles.dock, { bottom: insets.bottom + DOCK_BOTTOM, gap: shelfJoined ? 0 : 8 }]}
         >
           {/* The shelf stays mounted while the rest is hidden, above the notch as on the web, so
               hiding or showing the rest never restarts its countdown or drops a hold. */}
@@ -939,7 +1084,7 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
             onShow={() => setRestHiddenFor(null)}
             onDismissDone={logger.dismissRestDone}
           />
-        </View>
+        </Dock>
       )}
       <MachineSheet
         target={
@@ -974,10 +1119,16 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
         }
         onClose={() => setMachinesFor(null)}
       />
+      <PrDetailSheet
+        detail={recordDetail}
+        visible={!!recordFor?.open && !!recordDetail}
+        onClose={() => setRecordFor((current) => current && { ...current, open: false })}
+      />
       <WorkoutTimeSheet
         key={timeEditor.key}
         visible={timeEditor.open}
         elapsedSeconds={timeEditor.seconds}
+        savedMinutes={timeEditor.savedMinutes}
         onClose={closeTimeEditor}
         onSave={(seconds) => {
           const { sessionId } = timeEditor;
@@ -991,8 +1142,6 @@ function LiveLogger({ logger, state }: { logger: LoggerApi; state: LoggerState }
       />
       <SwapSheet
         exercise={swapMovement?.exercise ?? null}
-        plannedSetCount={swapMovement?.sets.filter((item) => !item.completed).length ?? 0}
-        loggedSetCount={swapMovement?.sets.filter((item) => item.completed).length ?? 0}
         exercises={logger.exercises}
         excludedIds={state.movements.map((item) => item.exercise.id)}
         recentIds={recentIds}
@@ -1097,7 +1246,7 @@ function useLivePrBadges(logger: LoggerApi, state: LoggerState): DraftPrBadges {
 
 /**
  * The web's "Workout details" disclosure at the top of the live workout: its type and notes,
- * folded away until wanted (open while there are notes).
+ * folded away until wanted (open while there are notes). It slides open and shut as on the web.
  */
 function WorkoutDetails({
   typeName,
@@ -1112,6 +1261,7 @@ function WorkoutDetails({
 }) {
   const { colors, type, radius } = useTheme();
   const [open, setOpen] = useState(() => !!notes.trim());
+  const [progress] = useState(() => new Animated.Value(open ? 1 : 0));
   const [text, setText] = useState(notes);
   const latest = useRef(notes);
   useEffect(() => {
@@ -1137,53 +1287,66 @@ function WorkoutDetails({
         style={styles.detailsSummary}
       >
         <Text style={[type.footnote, { flex: 1, color: colors.secondary }]}>Workout details</Text>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} color={colors.secondary} />
-      </Pressable>
-      {open && (
-        <View style={styles.detailsBody}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Workout type: ${typeName}`}
-            onPress={onChooseType}
-            style={({ pressed }) => [
-              styles.typeRow,
+        <Animated.View
+          style={{
+            transform: [
               {
-                backgroundColor: colors.surface2,
-                borderColor: colors.lineStrong,
-                borderRadius: radius.md,
+                rotate: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0deg', '180deg'],
+                }),
               },
-              pressed && styles.pressed,
-            ]}
+            ],
+          }}
+        >
+          <Icon name="chevronDown" size={16} color={colors.secondary} />
+        </Animated.View>
+      </Pressable>
+      <Collapsible open={open} progress={progress} style={styles.detailsBody}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Workout type: ${typeName}`}
+          onPress={onChooseType}
+          style={({ pressed }) => [
+            styles.typeRow,
+            {
+              backgroundColor: colors.surface2,
+              borderColor: colors.lineStrong,
+              borderRadius: radius.md,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
+            Workout type
+          </Text>
+          <Text
+            style={[type.callout, { flex: 1, color: colors.text, textAlign: 'right' }]}
+            numberOfLines={1}
           >
-            <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-              Workout type
-            </Text>
-            <Text
-              style={[type.callout, { flex: 1, color: colors.text, textAlign: 'right' }]}
-              numberOfLines={1}
-            >
-              {typeName}
-            </Text>
-            <Icon name="chevronDown" size={16} color={colors.muted} />
-          </Pressable>
-          <TextField
-            value={text}
-            onChangeText={(next) => {
-              setText(next);
-              latest.current = next;
-              onChangeNotes(next);
-            }}
-            placeholder="Workout notes…"
-            accessibilityLabel="Workout notes"
-            multiline
-          />
-        </View>
-      )}
+            {typeName}
+          </Text>
+          <Icon name="chevronDown" size={16} color={colors.muted} />
+        </Pressable>
+        <TextField
+          value={text}
+          onChangeText={(next) => {
+            setText(next);
+            latest.current = next;
+            onChangeNotes(next);
+          }}
+          placeholder="Workout notes…"
+          accessibilityLabel="Workout notes"
+          multiline
+        />
+      </Collapsible>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Train together: your own logger, kept mounted while a partner's shows.
+  hidden: { display: 'none' },
   page: { flex: 1 },
   center: {
     flex: 1,
@@ -1227,8 +1390,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // The same height and corners as the options button beside it.
   finish: {
-    height: 36,
+    height: 44,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  finishBottom: {
+    minHeight: 44,
     paddingHorizontal: 14,
     borderWidth: 1,
     alignItems: 'center',

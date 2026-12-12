@@ -3,12 +3,21 @@ import { Stack, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { prettyDate, RANGE_LABELS } from '../../../../frontend/src/appShared';
-import { TIME_RANGE_OPTIONS, type TimeRange } from '../../../../frontend/src/dateRanges';
+import { dateRangeForDates, type TimeRange } from '../../../../frontend/src/dateRanges';
+import {
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from '../../../../frontend/src/freshStartView';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
 import {
+  activeProgressScope,
   exerciseProgressView,
   exerciseRecordWorkoutIds,
-  rangeOutgrowsBlock,
+  progressChartRange,
+  progressScopeBlock,
+  progressScopes,
+  type ProgressScope,
 } from '../../../../frontend/src/exerciseProgressScope';
 import type { MachineView } from '../../../../frontend/src/machineWeights';
 import {
@@ -16,7 +25,7 @@ import {
   progressPointsForChart,
   type ProgressMetric,
 } from '../../../../frontend/src/progressChart';
-import { recordBadgeLabel } from '../../../../frontend/src/recordScope';
+import { isAllTimeRecord, recordBadgeLabel } from '../../../../frontend/src/recordScope';
 import { recordsForBlock } from '../../../../frontend/src/trainingBlocks';
 import {
   dayMonth,
@@ -30,8 +39,7 @@ import { useExercises, usePersonalRecords, useWeightUnit } from '../../data/quer
 import { Button, Card, CardHeader, IconButton, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
-import { useBlockScope } from '../blocks/blockQueries';
-import { BlockScopeChip } from '../blocks/BlockScopeChip';
+import { useBlockScope, useLatestFreshStart } from '../blocks/blockQueries';
 import { ExerciseOptionsMenu } from '../exercises/ExerciseOptionsMenu';
 import { useScopedExerciseProgress, useWeightMapping } from '../exercises/exerciseQueries';
 import { MachineFilter } from '../exercises/MachineFilter';
@@ -42,6 +50,7 @@ import { exerciseInfoKeys } from './exerciseInfoQueries';
 import { ExerciseMuscleHelpButton, ExerciseMuscleHelpSheet } from './ExerciseMuscleHelp';
 import { trainingIcons } from './icons';
 import { LandscapeChartView } from '../body/LandscapeChart';
+import { crossesNewYear } from '../../../../frontend/src/chartYears';
 import { LiftLeaderboardCard } from './LiftLeaderboardCard';
 import { Badge, Divider, MoreButton, Note, Segmented } from './parts';
 import { ProgressChart, type ChartPoint } from './ProgressChart';
@@ -67,6 +76,8 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const allRecords = usePersonalRecords().data;
   const [metric, setMetric] = useState<ProgressMetric>('estimated_1rm');
   const [range, setRange] = useState<TimeRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart();
   const [machine, setMachine] = useState<MachineView>('all');
   const [shownSessions, setShownSessions] = useState(SESSION_PAGE);
   // Only a pull shows the spinner; refreshes after a change happen quietly.
@@ -94,7 +105,20 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const { points, approx, referenceMachine } = view;
 
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
-  const inRange = progressPointsForChart(points, metric, range);
+  // The block is a tab beside the time ranges: progress covers either the block or a range.
+  const scopeBlock = progressScopeBlock(block, blocks.config.blocks, today);
+  const scopes = progressScopes(scopeBlock);
+  const activeScope = activeProgressScope(block, range);
+  const chartRange = progressChartRange(block, range);
+  // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
+  // a chosen training block shows its own dates.
+  const pointDates = points.map((point) => point.workout_date);
+  const rangeStart = dateRangeForDates(pointDates, chartRange).start_date;
+  const shownFrom =
+    openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+  const inRange = progressPointsForChart(points, metric, chartRange, shownFrom);
+  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
+  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
   const latest = inRange.at(-1) ?? null;
   const first = inRange[0] ?? null;
   const change = latest && first && latest !== first ? latest[metric] - first[metric] : null;
@@ -126,21 +150,33 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     exercise?.muscle_group,
     exercise?.equipment,
     progress.data
-      ? `${allSessions.length} ${allSessions.length === 1 ? 'session' : 'sessions'}`
+      ? `${allSessions.length} ${allSessions.length === 1 ? 'session' : 'sessions'}${block ? ` in ${block.name}` : ''}`
       : null,
     lastDone ? `Last done ${formatLastDone(lastDone, today)}` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 
-  const chooseRange = (next: TimeRange) => {
-    // Progress scoped to a block can't show more than the block, so a longer range shows all time.
-    if (block && rangeOutgrowsBlock(next, block, today)) blocks.select('all');
+  const chooseScope = (next: ProgressScope) => {
+    if (next === 'block') {
+      if (scopeBlock) blocks.select(scopeBlock.id);
+      return;
+    }
+    if (block) blocks.select('all');
+    setOpeningView(false);
     setRange(next);
   };
-  const scopeChip = block ? (
-    <BlockScopeChip block={block} config={blocks.config} onClear={() => blocks.select('all')} />
-  ) : null;
+  const scopeControl = (
+    <Segmented
+      accessibilityLabel="Exercise progress graph range"
+      values={scopes.map((scope) => (scope === 'block' ? 'Block' : RANGE_LABELS[scope]))}
+      selectedIndex={scopes.indexOf(activeScope)}
+      onChange={(index) => chooseScope(scopes[index])}
+      // Block is longer than the ranges; beside the full-screen button it needs its width.
+      fitLabels
+      style={{ flex: 1 }}
+    />
+  );
 
   return (
     <>
@@ -208,17 +244,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           </Note>
         ) : !points.length ? (
           <>
-            <Note
-              action={
-                block ? (
-                  <Button
-                    label="Show all time"
-                    variant="secondary"
-                    onPress={() => blocks.select('all')}
-                  />
-                ) : undefined
-              }
-            >
+            {/* Nothing in this block yet: the tabs stay, so a longer range is one tap away. */}
+            {block && scopeControl}
+            <Note>
               {block
                 ? `No sessions in ${block.name}.`
                 : 'Complete this exercise in a workout to start its progress graph.'}
@@ -277,17 +305,10 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                     </Text>
                   </View>
                 )}
-                {scopeChip && <View style={{ marginTop: 8 }}>{scopeChip}</View>}
               </View>
               {/* The range beside the full-screen button, as on the web. */}
               <View style={styles.rangeRow}>
-                <Segmented
-                  accessibilityLabel="Exercise progress graph range"
-                  values={TIME_RANGE_OPTIONS.map((option) => RANGE_LABELS[option.value])}
-                  selectedIndex={TIME_RANGE_OPTIONS.findIndex((option) => option.value === range)}
-                  onChange={(index) => chooseRange(TIME_RANGE_OPTIONS[index].value)}
-                  style={{ flex: 1 }}
-                />
+                {scopeControl}
                 <IconButton
                   icon={trainingIcons.expand}
                   accessibilityLabel={`View ${name} ${metricInfo.series} full screen in landscape`}
@@ -300,6 +321,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 unit={unit}
                 markRecords={metric !== 'volume_kg'}
                 formatValue={formatMetric}
+                marker={marker}
               />
             </Card>
             {/* The web's 2 × 2 grid of bests, divided by hairlines in one card. */}
@@ -321,7 +343,12 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                   detail={bestEstimate ? shortDate(bestEstimate.workout_date) : 'Epley'}
                 />
               </View>
-              <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line }} />
+              <View
+                style={{
+                  height: StyleSheet.hairlineWidth,
+                  backgroundColor: colors.line,
+                }}
+              />
               <View style={styles.bestsRow}>
                 <Best
                   label="Best session volume"
@@ -332,7 +359,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 />
                 <View style={[styles.bestsDivider, { backgroundColor: colors.line }]} />
                 <Best
-                  label="Relative strength"
+                  label="Load / bodyweight"
                   value={
                     relativeBest?.relative_strength != null
                       ? `${approx}${relativeBest.relative_strength.toFixed(2)}× BW`
@@ -396,20 +423,21 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                               <Text style={[type.callout, { color: colors.text }]}>
                                 {shortDate(point.workout_date)}
                               </Text>
-                              {view.recordIds.has(point.workout_id) && (
-                                <Badge
-                                  tone="gold"
-                                  label={
-                                    view.defaultView
-                                      ? recordBadgeLabel(
-                                          records.filter(
-                                            (record) => record.workout_id === point.workout_id,
-                                          ),
-                                        )
-                                      : 'PR'
-                                  }
-                                />
-                              )}
+                              {view.recordIds.has(point.workout_id) &&
+                                (() => {
+                                  const pointRecords = records.filter(
+                                    (record) => record.workout_id === point.workout_id,
+                                  );
+                                  return (
+                                    <Badge
+                                      tone="gold"
+                                      halo={pointRecords.some(isAllTimeRecord)}
+                                      label={
+                                        view.defaultView ? recordBadgeLabel(pointRecords) : 'PR'
+                                      }
+                                    />
+                                  );
+                                })()}
                             </View>
                             <Text
                               style={[type.footnote, type.number, { color: colors.secondary }]}
@@ -451,8 +479,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           title={`${name} ${metricInfo.series}`}
           visible={landscape}
           onClose={() => setLandscape(false)}
+          yearLines={crossesNewYear(chartPoints.map((point) => point.date))}
         >
-          {(size) => (
+          {(size, showYearLines) => (
             <ProgressChart
               points={chartPoints}
               label={`${name} ${metricInfo.series}`}
@@ -460,6 +489,8 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
               height={Math.max(140, size.height - 30)}
               markRecords={metric !== 'volume_kg'}
               formatValue={formatMetric}
+              yearLines={showYearLines}
+              marker={marker}
             />
           )}
         </LandscapeChartView>

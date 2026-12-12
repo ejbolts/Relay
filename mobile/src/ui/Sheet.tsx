@@ -52,37 +52,10 @@ export function sheetShowing() {
 }
 
 /**
- * A sheet that doesn't need its own route: a native page sheet on iOS (swipe down to close), and
- * a bottom sheet over a dimmed backdrop on Android, where tapping the backdrop closes it.
+ * Counts another full-window overlay (an RN `Modal` such as a chart full screen) as an open sheet
+ * while `visible`, so tips wait for it too.
  */
-export function Sheet({
-  visible,
-  onClose,
-  title,
-  kicker,
-  allowSwipeDismissal,
-  children,
-  keyboardShouldPersistTaps,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  title: string;
-  kicker?: string;
-  /** Opt-in to iOS swipe-to-dismiss on the native page sheet (calls `onClose`). */
-  allowSwipeDismissal?: boolean;
-  children: ReactNode;
-  /** 'handled' for a sheet with a search field, so the first tap on a result selects it. */
-  keyboardShouldPersistTaps?: 'handled';
-}) {
-  const { colors, type } = useTheme();
-  const reduced = useReduceMotion();
-  const insets = useSafeAreaInsets();
-  const ios = Platform.OS === 'ios';
-  const backdropRef = useRef<ComponentRef<typeof View>>(null);
-  const keyboardCoords = useRef<{ screenY?: number; height?: number } | null>(null);
-  const measureSeq = useRef(0);
-  const [keyboardOverlap, setKeyboardOverlap] = useState(0);
-
+export function useCountAsSheet(visible: boolean) {
   useEffect(() => {
     if (!visible) return;
     openSheets += 1;
@@ -90,6 +63,50 @@ export function Sheet({
       openSheets -= 1;
     };
   }, [visible]);
+}
+
+/**
+ * A sheet that doesn't need its own route: a native page sheet on iOS (swipe down to close), and
+ * a bottom sheet over a dimmed backdrop on Android, where tapping the backdrop closes it. With
+ * `fit`, iOS gets that bottom sheet too, sized to its content.
+ */
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  kicker,
+  allowSwipeDismissal,
+  fit = false,
+  scrollRef,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title: string;
+  kicker?: string;
+  /** Opt-in to iOS swipe-to-dismiss on the native page sheet (calls `onClose`). */
+  allowSwipeDismissal?: boolean;
+  /**
+   * On iOS too, a bottom sheet sized to its content over a dimmed backdrop, instead of the
+   * full-height page sheet. For short sheets without text fields: it doesn't move for the iOS
+   * keyboard.
+   */
+  fit?: boolean;
+  scrollRef?: React.Ref<ComponentRef<typeof ScrollView>>;
+  children: ReactNode;
+}) {
+  const { colors, type } = useTheme();
+  const reduced = useReduceMotion();
+  const insets = useSafeAreaInsets();
+  const ios = Platform.OS === 'ios';
+  // The bottom sheet over a dimmed backdrop, rather than iOS's native page sheet.
+  const card = !ios || fit;
+  const backdropRef = useRef<ComponentRef<typeof View>>(null);
+  const keyboardCoords = useRef<{ screenY?: number; height?: number } | null>(null);
+  const measureSeq = useRef(0);
+  const [keyboardOverlap, setKeyboardOverlap] = useState(0);
+
+  useCountAsSheet(visible);
 
   const updateOverlap = useCallback((coords: { screenY?: number; height?: number } | null) => {
     keyboardCoords.current = coords;
@@ -156,12 +173,15 @@ export function Sheet({
   );
   const body = (
     <ScrollView
+      ref={scrollRef}
       contentContainerStyle={[
         styles.body,
         { paddingBottom: keyboardLift > 0 ? 20 : Math.max(insets.bottom, 16) + 20 },
       ]}
       showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+      // With the keyboard up, a button or a result takes the first tap rather than only closing
+      // the keyboard; a tap on empty space still closes it.
+      keyboardShouldPersistTaps="handled"
     >
       {header}
       {children}
@@ -171,14 +191,14 @@ export function Sheet({
     <Modal
       visible={visible}
       onRequestClose={onClose}
-      allowSwipeDismissal={allowSwipeDismissal}
-      animationType={reduced ? 'none' : ios ? 'slide' : 'fade'}
-      presentationStyle={ios ? 'pageSheet' : 'overFullScreen'}
-      transparent={!ios}
+      allowSwipeDismissal={card ? undefined : allowSwipeDismissal}
+      animationType={reduced ? 'none' : card ? 'fade' : 'slide'}
+      presentationStyle={card ? 'overFullScreen' : 'pageSheet'}
+      transparent={card}
       statusBarTranslucent={!ios}
       navigationBarTranslucent={!ios}
     >
-      {ios ? (
+      {!card ? (
         <View style={{ flex: 1, backgroundColor: colors.surface }}>{body}</View>
       ) : (
         <View

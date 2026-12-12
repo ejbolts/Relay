@@ -75,7 +75,10 @@ test('a refused check-in waits for a retry while the others are sent', async () 
   onlineManager.setOnline(true);
   jest.mocked(apiSend).mockRejectedValueOnce(new ApiError(422, 'Weight looks wrong.'));
   expect(await syncBodyCheckIns()).toBe(1);
-  expect(bodyCheckInStatus()).toEqual({ pending: 1, error: 'Weight looks wrong.' });
+  expect(bodyCheckInStatus()).toEqual({
+    pending: 1,
+    error: 'Weight looks wrong.',
+  });
   expect(await syncBodyCheckIns(true)).toBe(1);
   expect(bodyCheckInStatus()).toEqual({ pending: 0, error: null });
 });
@@ -99,8 +102,27 @@ test('a deletion is sent for the day, and another account never sees the queue',
   setBodyCheckInOwner('u2');
   expect(bodyCheckInStatus().pending).toBe(0);
   expect(localBodyMeasurements()).toBeNull();
+  // Its own account is back: the deletion it left waiting is still there to send.
   setBodyCheckInOwner('u1');
+  expect(bodyCheckInStatus().pending).toBe(1);
+});
+
+test('a check-in left unsent is kept while another account uses the phone, and sends as its own', async () => {
+  onlineManager.setOnline(false);
+  setBodyCheckInOwner('u1');
+  saveBodyCheckIn(checkIn('2026-11-02', 81));
+  expect(bodyCheckInStatus().pending).toBe(1);
+
+  setBodyCheckInOwner('u2');
   expect(bodyCheckInStatus().pending).toBe(0);
+  saveBodyCheckIn(checkIn('2026-11-03', 64));
+  expect(bodyCheckInStatus().pending).toBe(1);
+
+  setBodyCheckInOwner('u1');
+  expect(bodyCheckInStatus().pending).toBe(1);
+  expect(localBodyMeasurements()?.map((row) => row.weight_kg)).toEqual([81]);
+  setBodyCheckInOwner('u2');
+  expect(localBodyMeasurements()?.map((row) => row.weight_kg)).toEqual([64]);
 });
 
 /** A list request the test answers later. */

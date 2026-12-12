@@ -22,6 +22,7 @@ export function WeeklyReviewPrompt({
   enabled,
   shownElsewhere = null,
   onShown,
+  onOpenChange,
   dashboard,
   muscleWeeks,
   workouts,
@@ -37,6 +38,8 @@ export function WeeklyReviewPrompt({
   shownElsewhere?: string | null;
   /** Called when the review opens by itself, with the week it was shown in. */
   onShown?: (weekStart: string) => void;
+  /** Told when the review opens and closes, so other popups can wait for it. */
+  onOpenChange?: (open: boolean) => void;
   /** False while another dialog, onboarding step or screen should keep the person's attention. */
   enabled: boolean;
   dashboard: DashboardData | null;
@@ -116,6 +119,11 @@ export function WeeklyReviewPrompt({
   }, [open, userId, currentStart]);
 
   useEffect(() => onWeeklyReviewRequested(() => setRequested(true)), []);
+
+  const showing = open && dashboard !== null;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  useEffect(() => onOpenChangeRef.current?.(showing), [showing]);
 
   useEffect(() => {
     publishWeeklyReviewNotice(weeklyReviewNoticeFor({ available, review, currentStart }, seenWeek));

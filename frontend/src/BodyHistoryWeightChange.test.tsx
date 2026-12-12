@@ -140,7 +140,7 @@ describe('Body history goal-aware arrows', () => {
       [goal(90, 75)],
       'lb',
     );
-    expect(rows()[0].querySelector('.body-history-weight')?.textContent).toContain('176.37 lb');
+    expect(rows()[0].querySelector('.body-history-weight')?.textContent).toContain('176.4 lb');
     for (const [tab, period] of [
       ['Daily', 'daily'],
       ['Avg Week', 'week'],
@@ -314,9 +314,9 @@ describe('Body history goal-aware arrows', () => {
     const amount = (row: Element) =>
       row.querySelector('.body-history-weight-change-amount')?.textContent;
 
-    // 80.02 kg and 80.019 kg both show as 176.41 lb; 79 kg shows as 174.17 lb.
-    expect(amount(rows()[0])).toBe('<0.01');
-    expect(amount(rows()[1])).toBe('2.24');
+    // 80.02 kg and 80.019 kg both show as 176.4 lb; 79 kg shows as 174.2 lb.
+    expect(amount(rows()[0])).toBe('<0.1');
+    expect(amount(rows()[1])).toBe('2.2');
   });
 
   describe('goal form', () => {

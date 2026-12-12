@@ -39,7 +39,7 @@ describe('workout sync differences', () => {
         remote: '95 kg × 8 reps',
       },
     ]);
-    expect(workoutSyncDifferences(local, remote, name, 'lb')[0].local).toBe('154.32 lb × 8 reps');
+    expect(workoutSyncDifferences(local, remote, name, 'lb')[0].local).toBe('154.3 lb × 8 reps');
   });
 
   it('shows blank sets as a dash, not "0 sec", and marks ticked sets', () => {

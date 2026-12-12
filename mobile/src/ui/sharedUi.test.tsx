@@ -590,6 +590,27 @@ describe('Sheet keyboard avoidance', () => {
       expect(spy).not.toHaveBeenCalled();
       expect(modal().props.presentationStyle).toBe('pageSheet');
       await iosView.unmount();
+
+      // A fitted sheet is the same bottom card on iOS, over a backdrop that closes it.
+      const close = jest.fn();
+      const fitted = await wrap(
+        <Sheet visible onClose={close} title="Mid / Upper Back" fit>
+          <Text>Exercises</Text>
+        </Sheet>,
+      );
+      expect(modal().props).toMatchObject({
+        presentationStyle: 'overFullScreen',
+        transparent: true,
+      });
+      expect(backdropStyle()).toMatchObject({ justifyContent: 'flex-end' });
+      expect(spy).not.toHaveBeenCalled();
+      const backdrop = modal().children[0];
+      if (!backdrop || typeof backdrop === 'string') throw new Error('Sheet has no backdrop');
+      const [overlay] = backdrop.children;
+      if (!overlay || typeof overlay === 'string') throw new Error('Sheet has no overlay');
+      await fireEvent.press(overlay);
+      expect(close).toHaveBeenCalledTimes(1);
+      await fitted.unmount();
     } finally {
       measureSpy.mockRestore();
       spy.mockRestore();

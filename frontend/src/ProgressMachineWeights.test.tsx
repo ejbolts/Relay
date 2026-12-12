@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProgressScreen } from './App';
 import { api } from './api';
 import { TrainingBlocksContext } from './trainingBlocksContext';
+import * as utils from './utils';
 import { useExerciseLibrary } from './useExerciseLibrary';
 import type {
   Exercise,
@@ -124,6 +125,29 @@ afterEach(async () => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('opens empty after a fresh start and shows earlier sessions when All time is chosen', async () => {
+  vi.spyOn(utils, 'localDate').mockReturnValue('2026-11-01');
+  await remount(
+    <TrainingBlocksContext.Provider
+      value={{
+        config: { blocks: [], fresh_starts: ['2026-11-01'] },
+        block: null,
+        select: () => {},
+        changed: () => {},
+        loading: false,
+        error: null,
+        retry: () => {},
+      }}
+    >
+      <Screen />
+    </TrainingBlocksContext.Provider>,
+  );
+  expect(host.querySelector('.pulse-chart-empty')?.textContent).toContain('No values');
+  await click(button('All time'));
+  expect(hero()).toBe('88kg');
+  expect(host.querySelector('.pulse-chart-event text')?.textContent).toBe('Fresh start');
 });
 
 it('filters progress by machine and normalises All machines once mapped', async () => {
@@ -445,7 +469,7 @@ it('works matches out from the whole history while Progress shows one training b
 it("shows the strongest lift-to-bodyweight ratio with that set's bodyweight", async () => {
   const relative = () =>
     [...host.querySelectorAll('[aria-label="Personal bests"] > div')].find((card) =>
-      card.textContent?.includes('Relative strength'),
+      card.textContent?.includes('Load / bodyweight'),
     )!;
   expect(relative().querySelector('b')?.textContent).toBe('1.33× BW');
   expect(relative().querySelector('small')?.textContent).toContain('at 60 kg BW');

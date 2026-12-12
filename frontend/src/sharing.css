@@ -300,6 +300,13 @@
   font-weight: 650;
 }
 
+.shared-stat-row small {
+  display: block;
+  margin-top: 0.1rem;
+  color: var(--p-muted);
+  font-size: 0.6875rem;
+}
+
 .shared-card .shared-stat-row {
   margin-bottom: 0.75rem;
 }
@@ -1548,6 +1555,17 @@
 }
 .comment-replies:empty {
   display: none;
+}
+.comment-replies > button.comment-more-replies {
+  justify-self: start;
+  min-height: 2rem;
+  border: 0;
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--p-accent-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 .comment-emoji-picker {
   display: flex;

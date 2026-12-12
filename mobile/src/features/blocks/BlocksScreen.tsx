@@ -34,7 +34,7 @@ import { cellInk } from '../training/contrast';
 import { trainingIcons } from '../training/icons';
 import { Badge } from '../training/parts';
 import { useBlockSummary, useTrainingBlocks } from './blockQueries';
-import { nativeBlockColor } from './BlockScopeChip';
+import { nativeBlockColor } from './nativeBlockColor';
 import { BlockTimeline } from './BlockTimeline';
 import { blockRoutes } from './routes';
 import { LandscapeChartView } from '../body/LandscapeChart';

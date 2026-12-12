@@ -48,6 +48,8 @@ import { useTheme } from '../../ui/theme';
 import { useReduceMotion } from '../settings/devicePreferences';
 import { pushedScreenOptions } from '../../ui/navigation';
 import { Avatar } from './Avatar';
+import { Medal } from '../../ui/AwardArt';
+import { CollectionSheet } from './CollectionSheet';
 import { PhotoViewer } from './PhotoViewer';
 import { FriendQrSheet } from './FriendQrSheet';
 import { FriendSplits } from './FriendSplits';
@@ -319,12 +321,16 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
   const client = useQueryClient();
   const session = useOptionalSession();
   const nav = useSocialNavigation();
+  const [collection, setCollection] = useState<{ badge?: string } | null>(null);
+  const canCollect = profile.is_you || profile.can_view;
   const [qrOpen, setQrOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
   // The editor belongs to the account that opened it: another account signing in closes it and
   // drops its draft, rather than showing it to (or saving it as) the new account.
   const signedInId = session?.status.kind === 'signed-in' ? session.status.user.id : null;
   const [editingFor, setEditingFor] = useState<string | null>(null);
+  if (collection && (!canCollect || (profile.is_you && !!signedInId && profile.id !== signedInId)))
+    setCollection(null);
   if (editingFor !== null && editingFor !== signedInId) setEditingFor(null);
   const editing = editingFor !== null;
   const memberSince = formatMemberSince(profile.member_since);
@@ -367,6 +373,10 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
     if (options?.refresh !== false) void refreshSocial(client);
   }
 
+  const collectionButton = canCollect ? (
+    <SmallButton label="Collection" onPress={() => setCollection({})} />
+  ) : null;
+  const avatar = <Avatar person={profile} size={profile.profile_border ? 90 : 72} />;
   return (
     <Card>
       {profile.is_you && editing ? (
@@ -381,10 +391,18 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
                 onPress={() => setViewing(true)}
                 style={({ pressed }) => pressed && { opacity: 0.7 }}
               >
-                <Avatar person={profile} size={72} />
+                {avatar}
+              </Pressable>
+            ) : canCollect ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="View collection"
+                onPress={() => setCollection({})}
+              >
+                {avatar}
               </Pressable>
             ) : (
-              <Avatar person={profile} size={72} />
+              avatar
             )}
             {viewing && photo && (
               <PhotoViewer
@@ -423,7 +441,14 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
                 </Text>
               )}
             </View>
-            {profile.is_you && (
+          </View>
+          {profile.is_you ? (
+            <View style={[styles.controls, { justifyContent: 'space-between' }]}>
+              <SmallButton
+                label={`Sharing: ${VISIBILITY_LABELS[profile.visibility]}`}
+                icon={socialIcons.people}
+                onPress={nav.openSharing}
+              />
               <View style={styles.ownActions}>
                 <IconButton
                   icon={socialIcons.qr}
@@ -438,18 +463,36 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
                   style={{ borderColor: colors.lineStrong }}
                 />
               </View>
-            )}
-          </View>
-          {profile.is_you ? (
-            <View style={styles.controls}>
-              <SmallButton
-                label={`Sharing: ${VISIBILITY_LABELS[profile.visibility]}`}
-                icon={socialIcons.people}
-                onPress={nav.openSharing}
-              />
             </View>
           ) : (
             <FriendControl profile={profile} onBlocked={onBlocked} />
+          )}
+          {profile.profile_badges?.length || collectionButton ? (
+            <View style={[styles.controls, { justifyContent: 'space-between' }]}>
+              {!!profile.profile_badges?.length && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {profile.profile_badges.map((b) => (
+                    <Pressable
+                      key={b.key}
+                      accessibilityLabel={b.name}
+                      accessibilityRole={canCollect ? 'button' : 'image'}
+                      disabled={!canCollect}
+                      onPress={() => setCollection({ badge: b.key })}
+                    >
+                      <Medal badgeKey={b.key} kind={b.kind} size={36} />
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+              {collectionButton}
+            </View>
+          ) : null}
+          {canCollect && collection && (
+            <CollectionSheet
+              profile={profile}
+              initialBadge={collection.badge}
+              onClose={() => setCollection(null)}
+            />
           )}
           <ProfileAccountId accountId={profile.id} />
         </>
@@ -471,7 +514,7 @@ function StatRow({
   stats,
   boxed = false,
 }: {
-  stats: { label: string; value: string }[];
+  stats: { label: string; value: string; imported?: number | null }[];
   boxed?: boolean;
 }) {
   const { colors, radius, type } = useTheme();
@@ -500,6 +543,11 @@ function StatRow({
           >
             {stat.value}
           </Text>
+          {!!stat.imported && (
+            <Text style={[type.caption, { color: colors.secondary }]}>
+              Imported {stat.imported}
+            </Text>
+          )}
         </View>
       ))}
     </View>

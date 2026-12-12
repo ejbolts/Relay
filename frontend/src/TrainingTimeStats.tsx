@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import type { TrainingTime } from './types';
-import { formatMinutesDuration } from './utils';
+import {
+  trainingTimeStats,
+  trainingTimeForRange,
+  TRAINING_TIME_RANGES,
+  type TrainingTimeRange,
+} from './trainingTimeDisplay';
+import { importedTime } from './utils';
 import { HelpPopup } from './HelpPopup';
 
 export function TrainingTimeHelp() {
@@ -14,46 +20,27 @@ export function TrainingTimeHelp() {
   );
 }
 
+/** How much of a profile total came from a CSV import rather than being logged in Relay. */
+export function ImportedShare({ value }: { value: string }) {
+  return <small className="stat-imported">Imported {value}</small>;
+}
+
 /** The same totals on your own and shared profiles. */
 export function TrainingTimeStats({ time }: { time: TrainingTime | null }) {
-  const stats = [
-    {
-      label: 'Workouts',
-      minutes: time?.workout_minutes,
-      detail:
-        time &&
-        `${time.workout_count.toLocaleString('en-GB')} ${time.workout_count === 1 ? 'workout' : 'workouts'}`,
-    },
-    {
-      label: 'Cardio',
-      minutes: time?.cardio_minutes,
-      detail:
-        time &&
-        `${time.cardio_count.toLocaleString('en-GB')} ${time.cardio_count === 1 ? 'session' : 'sessions'}`,
-    },
-    { label: 'Combined', minutes: time?.total_minutes, detail: time && 'All exercise' },
-  ];
+  const stats = trainingTimeStats(time);
   return (
     <dl className="shared-stat-row">
       {stats.map((stat) => (
         <div key={stat.label}>
           <dt>{stat.label}</dt>
-          <dd className="num">
-            {stat.minutes === undefined ? '–' : formatMinutesDuration(stat.minutes)}
-          </dd>
+          <dd className="num">{stat.value}</dd>
           {stat.detail && <small>{stat.detail}</small>}
+          {!!stat.imported && <ImportedShare value={importedTime(stat.imported)} />}
         </div>
       ))}
     </dl>
   );
 }
-
-const TRAINING_TIME_RANGES = [
-  { value: 'all', label: 'All time' },
-  { value: 'year', label: 'Past year' },
-] as const;
-
-type TrainingTimeRange = (typeof TRAINING_TIME_RANGES)[number]['value'];
 
 /** Time trained, all time by default, with a past-year view when the server provides it. */
 export function TrainingTimeCard({
@@ -64,7 +51,7 @@ export function TrainingTimeCard({
   pastYear?: TrainingTime | null;
 }) {
   const [range, setRange] = useState<TrainingTimeRange>('all');
-  const time = range === 'year' && pastYear ? pastYear : allTime;
+  const time = trainingTimeForRange(allTime, pastYear, range);
   return (
     <section
       className="settings-panel panel profile-training-time"

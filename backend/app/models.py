@@ -125,8 +125,15 @@ class User(Base):
     # A square WebP in data/profile-photos/; a new upload gets a new name, which busts caches.
     profile_photo_filename: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # "male" or "female". The owner chooses it once; after that only an administrator can change
-    # it. It sets the body measurement outline.
+    # it. It sets the body measurement outline and the strength standards for profile borders.
     sex: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    # The earned border the account wears around its photo; see profile_borders.
+    profile_border: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Up to four earned badges shown under the name, in order; see profile_badges.
+    profile_badges: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # Unlocks from this day on are celebrated; None means from the day the account was made.
+    # Accounts that existed before celebrations got the day they arrived; see profile_unlocks.
+    celebrations_since: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Set by an admin; a disabled account cannot sign in and has no live sessions.
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Survives sign-out and session expiry, unlike the per-session last_seen_at.
@@ -232,9 +239,6 @@ class Friendship(Base):
         return self.member_b_id if user_id == self.member_a_id else self.member_a_id
 
 
-WORKOUT_REACTIONS = ("like", "love", "strong", "fire", "clap", "trophy", "run")
-
-
 class ProfileBlock(Base):
     """An account's persistent block of another member, independent of profile visibility."""
 
@@ -257,10 +261,8 @@ class WorkoutReaction(Base):
 
     __tablename__ = "workout_reactions"
     __table_args__ = (
-        CheckConstraint(
-            "reaction IN ('like', 'love', 'strong', 'fire', 'clap', 'trophy', 'run')",
-            name="workout_reaction_known",
-        ),
+        # One emoji, or the name of an original reaction; see reactions.py.
+        CheckConstraint("length(reaction) BETWEEN 1 AND 16", name="workout_reaction_length"),
     )
 
     workout_id: Mapped[str] = mapped_column(
@@ -303,10 +305,8 @@ class WorkoutComment(Base):
 class CommentReaction(Base):
     __tablename__ = "comment_reactions"
     __table_args__ = (
-        CheckConstraint(
-            "reaction IN ('like', 'love', 'strong', 'fire', 'clap', 'trophy', 'run')",
-            name="comment_reaction_known",
-        ),
+        # One emoji, or the name of an original reaction; see reactions.py.
+        CheckConstraint("length(reaction) BETWEEN 1 AND 16", name="comment_reaction_length"),
     )
 
     comment_id: Mapped[str] = mapped_column(
@@ -347,6 +347,48 @@ class ServerSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
+
+
+class ProfileBorderUnlock(Base):
+    __tablename__ = "profile_border_unlocks"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    border_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    unlocked_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the app celebrated this unlock; None while it has not been shown.
+    celebrated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProfileBadgeUnlock(Base):
+    """The day an account earned a badge, kept while its history still earns it; see
+    profile_badges."""
+
+    __tablename__ = "profile_badge_unlocks"
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    badge_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    earned_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the app celebrated this badge; None while it has not been shown.
+    celebrated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ProfileChallengeRun(Base):
+    """One attempt at a timed challenge badge, from the day it was started."""
+
+    __tablename__ = "profile_challenge_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    badge_key: Mapped[str] = mapped_column(String(40))
+    started_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class UserSession(Base):
@@ -649,6 +691,91 @@ class ActiveWorkoutReminder(Base):
     cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+TRAIN_TOGETHER_REASONS = ("left", "finished", "discarded", "expired", "unfriended")
+_TRAIN_REASON_SQL = ", ".join(f"'{reason}'" for reason in TRAIN_TOGETHER_REASONS)
+
+
+class TrainTogetherSession(Base):
+    """Friends at the gym who linked their live workouts; see train_together.py."""
+
+    __tablename__ = "train_together_sessions"
+    __table_args__ = (
+        CheckConstraint(
+            f"ended_reason IS NULL OR ended_reason IN ({_TRAIN_REASON_SQL})",
+            name="train_session_reason_known",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    # Cleared when that account is deleted; the session and everyone else's history stay.
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Whose action ended it; kept as history, so a deleted account only clears the link.
+    ended_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class TrainTogetherMember(Base):
+    """One attendance: an account's time in a session, and the workout it saved from it.
+
+    A rejoin is a new row. An account has at most one open row (``left_at`` is null).
+    """
+
+    __tablename__ = "train_together_members"
+    __table_args__ = (
+        CheckConstraint(
+            f"left_reason IS NULL OR left_reason IN ({_TRAIN_REASON_SQL})",
+            name="train_member_reason_known",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("train_together_sessions.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    left_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # The member's live draft (its clientSessionId) while they were a member.
+    draft_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    workout_id: Mapped[str | None] = mapped_column(
+        ForeignKey("training_workouts.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+
+Index(
+    "uq_train_together_members_open",
+    TrainTogetherMember.user_id,
+    unique=True,
+    sqlite_where=TrainTogetherMember.left_at.is_(None),
+)
+
+
+class TrainTogetherInvite(Base):
+    """A single-use code for joining a session, stored hashed."""
+
+    __tablename__ = "train_together_invites"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("train_together_sessions.id", ondelete="CASCADE"), index=True
+    )
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    used_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class ImportBatch(Base):
     __tablename__ = "import_batches"
 
@@ -727,6 +854,8 @@ class Exercise(Base):
     is_custom: Mapped[bool] = mapped_column(Boolean, default=False)
     is_favorite: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     partial_sets_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    # The logger offers partial and assisted reps beside each set's full reps.
+    extra_reps_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     movements: Mapped[list[WorkoutMovement]] = relationship(back_populates="exercise")
@@ -999,6 +1128,10 @@ class WorkoutSet(Base):
     )
     order_index: Mapped[int] = mapped_column(Integer)
     reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Reps beyond the full ones in ``reps``: through part of the range, or with help. They are
+    # recorded with the set and leave volume, records and rep targets to the full reps.
+    partial_reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    assisted_reps: Mapped[int | None] = mapped_column(Integer, nullable=True)
     weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     rpe: Mapped[float | None] = mapped_column(Float, nullable=True)
     rest_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -1028,6 +1161,14 @@ class WorkoutSet(Base):
         UniqueConstraint("movement_id", "order_index", name="uq_workout_set_order"),
         CheckConstraint("order_index >= 0", name="workout_set_order_nonnegative"),
         CheckConstraint("reps IS NULL OR reps >= 0", name="workout_set_reps_nonnegative"),
+        CheckConstraint(
+            "partial_reps IS NULL OR partial_reps >= 0",
+            name="workout_set_partial_reps_nonnegative",
+        ),
+        CheckConstraint(
+            "assisted_reps IS NULL OR assisted_reps >= 0",
+            name="workout_set_assisted_reps_nonnegative",
+        ),
         CheckConstraint(
             "target_reps IS NULL OR target_reps >= 0", name="workout_set_target_reps_nonnegative"
         ),

@@ -230,11 +230,12 @@ def test_records_compare_normalised_machines_in_reference_weights(client):
     hammer_day = log(client, exercise, 1, [hammer["id"]], 115)
     path = f"/api/exercises/{exercise}/weight-mapping"
 
+    # No bodyweight is logged, so the sets compare estimated 1RM; every session is the same reps.
     def weight_prs() -> list[str]:
         return [
             row["workout_id"]
             for row in client.get("/api/personal-records", params={"exercise_id": exercise}).json()
-            if row["record_type"] == "weight"
+            if row["record_type"] == "estimated_1rm"
         ]
 
     assert weight_prs() == [cybex_day["id"]]
@@ -251,10 +252,10 @@ def test_records_compare_normalised_machines_in_reference_weights(client):
     record = next(
         row
         for row in client.get("/api/personal-records", params={"exercise_id": exercise}).json()
-        if row["record_type"] == "weight"
+        if row["record_type"] == "estimated_1rm"
     )
     # The record still shows the weight that was logged.
-    assert record["value"] == 115
+    assert record["weight_kg"] == 115
 
     assert client.put(path, json={**mapping, "enabled": False}).status_code == 200
     assert weight_prs() == [cybex_day["id"]]

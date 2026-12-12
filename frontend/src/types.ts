@@ -1,4 +1,5 @@
 import type { BodySizeLog } from './bodySizes';
+import type { TrainedWith } from './trainTogether';
 export type SessionStatus =
   | 'draft'
   | 'uploading'
@@ -134,6 +135,8 @@ export interface Exercise {
   partial_sets_enabled?: boolean;
   partial_sets_default?: boolean;
   partial_set_weeks?: { week_start: string; enabled: boolean }[];
+  /** The logger offers partial and assisted reps on this exercise's sets (see extraReps.ts). */
+  extra_reps_enabled?: boolean;
 }
 
 export interface MuscleSetCreditInput {
@@ -182,7 +185,10 @@ export interface TrackedSet {
   machine_photo_id?: string | null;
   id: string;
   order_index: number;
+  /** Full reps. Partial and assisted reps are counted beside them, never in them. */
   reps: number | null;
+  partial_reps?: number | null;
+  assisted_reps?: number | null;
   weight_kg: number | null;
   rpe: number | null;
   rest_seconds: number | null;
@@ -242,6 +248,10 @@ export interface TrackedWorkout {
   movements: TrackedMovement[];
   /** Absent from data saved before workouts could carry photos. */
   photos?: WorkoutPhoto[];
+  /** Train together: who it was trained with, as the viewer may see them. Absent from older servers. */
+  trained_with?: TrainedWith[];
+  /** Everyone it was trained with, including people the viewer cannot see. */
+  trained_with_count?: number;
 }
 
 export interface WorkoutCacheRevision {
@@ -255,6 +265,8 @@ export interface WorkoutSnapshot extends WorkoutCacheRevision {
 export interface WorkoutSetInput {
   machine_photo_id?: string | null;
   reps: number | null;
+  partial_reps?: number | null;
+  assisted_reps?: number | null;
   weight_kg: number | null;
   rpe: number | null;
   rest_seconds: number | null;
@@ -497,6 +509,12 @@ export interface TrainingTime {
   cardio_minutes: number;
   cardio_count: number;
   total_minutes: number;
+  /** The share of each total brought in by CSV import; missing from older servers. */
+  imported_workout_minutes?: number;
+  imported_workout_count?: number;
+  imported_cardio_minutes?: number;
+  imported_cardio_count?: number;
+  imported_total_minutes?: number;
 }
 
 /** Cardio for one week: all minutes, and each goal zone's progress. */
@@ -595,6 +613,8 @@ export interface TrainingBlocks {
    * until the next one.
    */
   fresh_starts?: string[];
+  /** Body fresh starts, oldest first. Body graphs open at the latest; PRs ignore them. */
+  body_fresh_starts?: string[];
 }
 
 /** An exercise's history before the loaded window, condensed by the server. */
@@ -606,14 +626,32 @@ export interface CardioBests {
   best_times?: Array<{ distance_km: number; seconds: number }>;
 }
 
+/** The set holding a strength best, for live PR checks and their details. */
+export interface StrengthBest {
+  /** Estimated 1RM / bodyweight (strength_best), or estimated 1RM in kg (estimate_best). */
+  value: number;
+  weight_kg: number;
+  reps: number;
+  bodyweight_kg?: number | null;
+  workout_date: string;
+}
+
 export interface HistoryBest extends CardioBests {
   best_relative_strength?: number | null;
+  /** The best estimated 1RM / bodyweight, which relative strength records compare. */
+  strength_best?: StrengthBest | null;
+  /** The best estimated 1RM, which a set without a known bodyweight must beat. */
+  estimate_best?: StrengthBest | null;
   best_weight_kg: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
 }
 
 export interface ExerciseHistoryBaseline extends CardioBests {
   best_relative_strength?: number | null;
+  /** The best estimated 1RM / bodyweight, which relative strength records compare. */
+  strength_best?: StrengthBest | null;
+  /** The best estimated 1RM, which a set without a known bodyweight must beat. */
+  estimate_best?: StrengthBest | null;
   block_bests?: Array<HistoryBest & { block_id: string }>;
   /** Bests within each fresh start, until the next one. */
   fresh_start_bests?: Array<HistoryBest & { start_date: string }>;
@@ -936,6 +974,193 @@ export interface User {
   profile_photo_url?: string | null;
   /** Set once by the owner; after that only an administrator can change it. */
   sex?: Sex | null;
+  /** Key of the earned border worn around the photo; null for the plain photo. */
+  profile_border?: string | null;
+  profile_border_name?: string | null;
+  /** Earned badges pinned under the name, in order; missing from older servers. */
+  profile_badges?: PinnedBadge[];
+}
+
+/**
+ * A challenge is started by the account and runs for set days; every other badge is earned along
+ * the way.
+ */
+export type BadgeKind = 'badge' | 'challenge';
+
+/** A badge shown on a profile. */
+export interface PinnedBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  /** The badge's challenge; missing from older servers. */
+  requirement?: string | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
+  /** Missing where the viewer can't see the profile's details. */
+  earned_on?: string | null;
+}
+
+export interface BadgeGoal {
+  label: string;
+  current: number;
+  target: number;
+  unit: string;
+  /** "time" for seconds, where less is better. */
+  kind?: 'time' | null;
+}
+
+/** A challenge's latest attempt, while its badge is not earned. */
+export interface ChallengeRun {
+  started_on: string;
+  ends_on: string;
+  status: 'active' | 'ended';
+  /** Including today while active; 0 once ended. */
+  days_left: number;
+  /** Tiers this run has reached; a run that reached one runs to its end. */
+  tiers_reached?: number;
+  goals: BadgeGoal[];
+  /** What to do next, when the goals alone don't say. */
+  note?: string | null;
+}
+
+export interface ProfileBadge {
+  key: string;
+  name: string;
+  kind: BadgeKind;
+  requirement: string;
+  /** Challenges only: how many days a run lasts. */
+  days?: number | null;
+  /** Tiered badges: the family and the tier in it (1 bronze, 2 silver, 3 gold). */
+  family?: string | null;
+  tier?: number | null;
+  earned_on?: string | null;
+  /** Your own qualifying workout when known; absent for friends. */
+  earned_workout_id?: string | null;
+  pinned: boolean;
+  run?: ChallengeRun | null;
+  /** How far a counted badge is, while it is not earned. */
+  progress?: BadgeGoal | null;
+}
+
+export interface ProfileBadges {
+  badges: ProfileBadge[];
+  /** The pinned badges' keys, in the order shown. */
+  pinned: string[];
+}
+
+/** A member's collection as their friends see it: what they earned, not how close they are. */
+export interface SharedCollection {
+  borders: {
+    key: string;
+    name: string;
+    group: string;
+    rarity: BorderRarity;
+    family?: string | null;
+    tier?: number | null;
+    unlocked: boolean;
+    unlocked_on?: string | null;
+  }[];
+  badges: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    requirement: string;
+    family?: string | null;
+    tier?: number | null;
+    earned_on?: string | null;
+  }[];
+}
+
+export type BorderRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
+
+/** A border or badge the account earned and has not yet seen celebrated. */
+export interface ProfileUnlock {
+  kind: 'border' | 'badge';
+  key: string;
+  name: string;
+  requirement: string;
+  unlocked_on: string;
+  /** Borders only. */
+  rarity?: BorderRarity | null;
+  /** Tiered borders and badges. */
+  family?: string | null;
+  tier?: number | null;
+  /** Badges only. */
+  badge_kind?: BadgeKind | null;
+}
+
+export interface ProfileUnlocks {
+  unlocks: ProfileUnlock[];
+}
+
+/** A streak border's runs: the latest one and the longest, in days, Mondays or weeks. */
+export interface BorderStreak {
+  /** "days", "Mondays" or "weeks"; an unknown unit is shown as sent. */
+  unit: string;
+  /** Length of the latest run, 0 if none. */
+  current: number;
+  current_start?: string | null;
+  current_end?: string | null;
+  /** The latest run can still be continued. */
+  active: boolean;
+  /** When the latest run is over: the first day, Monday or week that was missed. */
+  broken_on?: string | null;
+  best: number;
+  best_start?: string | null;
+  best_end?: string | null;
+}
+
+/** One profile border: a challenge, and how far the account is towards it. */
+export interface ProfileBorder {
+  key: string;
+  name: string;
+  group: string;
+  rarity: BorderRarity;
+  requirement: string;
+  unlocked: boolean;
+  /** The day the account first met the requirement; null while locked or from older servers. */
+  unlocked_on?: string | null;
+  /**
+   * Missing only for a strength or speed border while the account has not set its sex. A time
+   * (`kind: 'time'`) is in seconds and less is better; its current is 0 before a first try.
+   */
+  progress: { current: number; target: number; unit: string; kind?: 'time' } | null;
+  needs_sex: boolean;
+  /** Streak borders only; a locked one's progress counts the current run. */
+  streak?: BorderStreak | null;
+  /** A tiered border's family and its place in it, from 1; absent for a single border. */
+  family?: string | null;
+  tier?: number | null;
+  /** Limited editions only: a yearly event, and whether it can be earned now. */
+  kind?: 'event' | null;
+  status?: 'active' | 'upcoming' | 'ended' | null;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  /** Days left including today while open, or days until it opens while upcoming. */
+  days_left?: number | null;
+  /** Your own qualifying workout when known. */
+  unlocked_workout_id?: string | null;
+}
+
+export interface ProfileBorders {
+  selected: string | null;
+  sex: Sex | null;
+  borders: ProfileBorder[];
+}
+
+/** The borders deleting a workout would take away, in the order the collection lists them. */
+export interface WorkoutBorderImpact {
+  borders: { key: string; name: string; rarity: BorderRarity; worn: boolean }[];
+  /** Missing from older servers. */
+  badges?: {
+    key: string;
+    name: string;
+    kind: BadgeKind;
+    family?: string | null;
+    tier?: number | null;
+    pinned: boolean;
+  }[];
 }
 
 /** Who may upload workout videos: nobody, administrators only, or every account. */
@@ -1093,6 +1318,9 @@ export interface SharingSettings extends SharingChoices {
   pending_requests: number;
 }
 
+/** What identifies a member beside their name: their photo and the border around it. */
+type MemberAvatarField = 'id' | 'display_name' | 'profile_photo_url' | 'profile_border';
+
 /** `incoming` requests asked you; `outgoing` requests are yours, waiting for them. */
 export type FriendStatus = 'none' | 'incoming' | 'outgoing' | 'friends';
 
@@ -1100,6 +1328,13 @@ export interface SharedProfileSummary {
   id: string;
   display_name: string;
   profile_photo_url: string | null;
+  /** The earned border around the photo, and its name for the profile itself. */
+  profile_border?: string | null;
+  profile_border_name?: string | null;
+  /** The day the member unlocked the border they wear; null when unknown. */
+  profile_border_unlocked_on?: string | null;
+  /** The worn border's challenge at the member's standard; only for those who can view. */
+  profile_border_requirement?: string | null;
   /** Sent only to those who can view the profile. */
   sex?: Sex | null;
   member_since: string;
@@ -1120,6 +1355,11 @@ export interface SharedProfileSummary {
   record_count?: number | null;
   /** Workouts other than cardio-only sessions; missing from older servers. */
   strength_workout_count?: number | null;
+  /** How many of the strength workouts, and of the workouts in the last 30 days, came from a CSV import. */
+  imported_workout_count?: number | null;
+  imported_recent_workout_count?: number | null;
+  /** Badges pinned under the name; on a single profile from newer servers only. */
+  profile_badges?: PinnedBadge[] | null;
   shares: {
     notes: boolean;
     body_weight: boolean;
@@ -1144,6 +1384,7 @@ export interface SharingConnection {
   id: string;
   display_name: string;
   profile_photo_url: string | null;
+  profile_border?: string | null;
   since: string;
   /** Present on notification snapshots; read notices remain available in the bell. */
   is_read?: boolean;
@@ -1215,12 +1456,16 @@ export interface LiftComparisons {
 }
 
 export interface LiftRanking {
-  member: Pick<SharedProfileSummary, 'id' | 'display_name' | 'profile_photo_url'>;
+  member: Pick<SharedProfileSummary, MemberAvatarField>;
   is_you: boolean;
   best: LiftBest;
 }
 
-export type WorkoutReactionKind = 'like' | 'love' | 'strong' | 'fire' | 'clap' | 'trophy' | 'run';
+/**
+ * A saved reaction: one of the original names ('like', 'love', 'strong', 'fire', 'clap',
+ * 'trophy', 'run') or any single emoji. See `reactionEmoji` in friendFeedData.
+ */
+export type WorkoutReactionKind = string;
 
 export interface WorkoutReactions {
   counts: Array<{ reaction: WorkoutReactionKind; count: number }>;
@@ -1232,6 +1477,7 @@ export interface WorkoutReactionPerson {
   id: string;
   display_name: string;
   profile_photo_url: string | null;
+  profile_border?: string | null;
   reaction: WorkoutReactionKind;
 }
 
@@ -1243,7 +1489,7 @@ export interface WorkoutReactionPage {
 
 export interface WorkoutComment {
   id: string;
-  author: Pick<SharingConnection, 'id' | 'display_name' | 'profile_photo_url'>;
+  author: Pick<SharingConnection, MemberAvatarField>;
   body: string;
   reaction?: WorkoutReactionKind | null;
   parent_id: string | null;
@@ -1274,7 +1520,7 @@ export interface CommentNotice extends SharingConnection {
 
 /** A friend's latest workout or cardio session. */
 export interface FriendFeedItem {
-  friend: Pick<SharingConnection, 'id' | 'display_name' | 'profile_photo_url'> & {
+  friend: Pick<SharingConnection, MemberAvatarField> & {
     presence?: FriendPresence | null;
   };
   workout: TrackedWorkout;
@@ -1283,7 +1529,7 @@ export interface FriendFeedItem {
 
 /** One workout in Social's feed: yours or a friend's, with only what its owner shares. */
 export interface TimelineItem {
-  member: Pick<SharingConnection, 'id' | 'display_name' | 'profile_photo_url'> & {
+  member: Pick<SharingConnection, MemberAvatarField> & {
     is_you: boolean;
   };
   workout: TrackedWorkout;

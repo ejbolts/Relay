@@ -33,7 +33,7 @@ export function SharedSetList({
   personalRecords: PersonalRecord[];
   machinePhotos?: MachinePhoto[];
   formatSet: FormatSet;
-  /** Names a record for the badge's tooltip, such as “All-time Weight PR”. */
+  /** Names a record for the badge's tooltip, such as “All time Relative strength PR”. */
   describeRecord?: (record: PersonalRecord) => string;
 }) {
   const weightUnit = useWeightUnit();
@@ -76,7 +76,7 @@ export function SharedSetList({
                 )}
                 {earned.length > 0 && (
                   <strong
-                    className="pr-badge"
+                    className={allTime ? 'pr-badge is-all-time' : 'pr-badge'}
                     title={describeRecord ? earned.map(describeRecord).join(', ') : undefined}
                   >
                     {allTime ? 'PR' : recordBadgeLabel(earned)}

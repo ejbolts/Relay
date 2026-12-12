@@ -106,6 +106,8 @@ class ExerciseRead(BaseModel):
     hidden: bool = False
     partial_sets_default: bool = Field(default=True, validation_alias="partial_sets_enabled")
     partial_set_weeks: list[ExercisePartialSetWeekRead] = []
+    # The logger offers partial and assisted reps on this exercise's sets.
+    extra_reps_enabled: bool = False
     muscle_contributions: list[MuscleContributionRead] = []
 
     @computed_field
@@ -154,6 +156,8 @@ class ExerciseUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=160)
     hidden: bool | None = None
+    # Strength exercises only: track partial and assisted reps on its sets.
+    extra_reps_enabled: bool | None = None
     equipment: str | None = Field(default=None, max_length=100)
     muscle_set_credits: list[MuscleSetCreditCreate] | None = Field(
         default=None, min_length=1, max_length=100
@@ -240,6 +244,10 @@ class MachinePhotoUsageRead(MachinePhotoRead):
 class WorkoutSetCreate(BaseModel):
     machine_photo_id: str | None = Field(default=None, max_length=36)
     reps: int | None = Field(default=None, ge=0, le=10_000)
+    # Reps after the full ones: through part of the range, or with help. Apps that predate them
+    # leave them out, and a replaced set then keeps what it had (see client_versions).
+    partial_reps: int | None = Field(default=None, ge=0, le=10_000)
+    assisted_reps: int | None = Field(default=None, ge=0, le=10_000)
     weight_kg: float | None = Field(default=None, ge=0, le=10_000)
     rpe: float | None = Field(default=None, ge=1, le=10)
     rest_seconds: int | None = Field(default=None, ge=0, le=7_200)
@@ -375,6 +383,8 @@ class WorkoutSetRead(BaseModel):
     id: str
     order_index: int
     reps: int | None
+    partial_reps: int | None = None
+    assisted_reps: int | None = None
     weight_kg: float | None
     rpe: float | None
     rest_seconds: int | None
@@ -408,6 +418,15 @@ class WorkoutMovementRead(BaseModel):
     sets: list[WorkoutSetRead] = []
 
 
+class TrainedWithRead(BaseModel):
+    """Someone who trained together with the workout's owner, as the viewer may see them."""
+
+    user_id: str
+    display_name: str
+    username: str
+    photo_url: str | None = None
+
+
 class TrainingWorkoutRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -428,6 +447,9 @@ class TrainingWorkoutRead(BaseModel):
     updated_at: datetime
     movements: list[WorkoutMovementRead] = []
     photos: list[WorkoutPhotoRead] = []
+    # Train together: set by train_together.attach_trained_with, empty for older paths.
+    trained_with: list[TrainedWithRead] = []
+    trained_with_count: int = 0
 
 
 class WorkoutCacheRevisionRead(BaseModel):
@@ -495,8 +517,24 @@ class CardioBestsRead(BaseModel):
     best_times: list[DistanceTimeRead] = Field(default_factory=list)
 
 
+class StrengthBestRead(BaseModel):
+    """The set holding a strength best: its score and what was lifted, for PR details."""
+
+    # Estimated 1RM / bodyweight (strength_best) or estimated 1RM in kg (estimate_best).
+    value: float
+    weight_kg: float
+    reps: int
+    bodyweight_kg: float | None = None
+    workout_date: date
+
+
 class HistoryBestRead(CardioBestsRead):
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # The best estimated 1RM / bodyweight, which relative strength records compare.
+    strength_best: StrengthBestRead | None = None
+    # The best estimated 1RM, which a set without a known bodyweight must beat.
+    estimate_best: StrengthBestRead | None = None
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
 
@@ -515,7 +553,12 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     block_bests: list[BlockHistoryBaselineRead] = Field(default_factory=list)
     # Bests within each fresh start this history reaches, until the next fresh start.
     fresh_start_bests: list[FreshStartBaselineRead] = Field(default_factory=list)
+    # Lift / bodyweight: older apps' relative strength baseline. Keep for them.
     best_relative_strength: float | None = None
+    # The best estimated 1RM / bodyweight, which relative strength records compare.
+    strength_best: StrengthBestRead | None = None
+    # The best estimated 1RM, which a set without a known bodyweight must beat.
+    estimate_best: StrengthBestRead | None = None
     exercise_id: str
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
@@ -1108,6 +1151,12 @@ class TrainingTimeRead(BaseModel):
     cardio_minutes: int
     cardio_count: int
     total_minutes: int
+    # The share of each total brought in by CSV import; cardio follows its imported workout.
+    imported_workout_minutes: int = 0
+    imported_workout_count: int = 0
+    imported_cardio_minutes: int = 0
+    imported_cardio_count: int = 0
+    imported_total_minutes: int = 0
 
 
 class ProgressPoint(BaseModel):

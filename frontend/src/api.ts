@@ -1,5 +1,13 @@
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
+import { freshStartPath, type FreshStartKind } from './freshStartView';
+import type {
+  TrainExercise,
+  TrainInvite,
+  TrainPartnerChange,
+  TrainPartnerWriteResult,
+  TrainTogetherRead,
+} from './trainTogether';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import type { NotificationReadReference } from './types';
 import type {
@@ -49,12 +57,17 @@ import type {
   TrainingBlockInput,
   TrainingBlockSummary,
   TrainingBlocks,
+  ProfileBadges,
+  ProfileBorders,
+  WorkoutBorderImpact,
+  ProfileUnlocks,
   ProfileUpdateInput,
   PushConfig,
   RegisterInput,
   ServerSettings,
   ServerSettingsUpdate,
   ServerStatus,
+  SharedCollection,
   SharedProfile,
   SharedProfileSummary,
   Sex,
@@ -130,11 +143,17 @@ import {
   type BodyMeasurementTransport,
 } from './bodyMeasurementStore';
 
+export interface ApiErrorMember {
+  user_id: string;
+  name: string;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly code = 'request_failed',
     public readonly status = 0,
+    public readonly member?: ApiErrorMember,
   ) {
     super(message);
   }
@@ -277,7 +296,7 @@ async function request<T>(
   if (!serverDown) reportServerReached();
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; member?: unknown };
     } | null;
     checkAccount();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
@@ -288,10 +307,22 @@ async function request<T>(
     ) {
       emitAuthExpired();
     }
+    const rawMember = body?.error?.member;
+    const member =
+      rawMember &&
+      typeof rawMember === 'object' &&
+      typeof (rawMember as { user_id?: unknown }).user_id === 'string' &&
+      typeof (rawMember as { name?: unknown }).name === 'string'
+        ? {
+            user_id: (rawMember as { user_id: string }).user_id,
+            name: (rawMember as { name: string }).name,
+          }
+        : undefined;
     throw new ApiError(
       body?.error?.message ?? `Request failed (${response.status})`,
       body?.error?.code,
       response.status,
+      member,
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
@@ -567,6 +598,34 @@ export const api = {
         body: JSON.stringify(change),
       },
     ),
+  // Train together; see trainTogether.ts.
+  trainTogether: {
+    read: () => request<TrainTogetherRead>('/api/train-together'),
+    invite: () => request<TrainInvite>('/api/train-together/invite', { method: 'POST' }),
+    cancelInvite: () =>
+      request<TrainTogetherRead>('/api/train-together/invite', { method: 'DELETE' }),
+    join: (token: string) =>
+      request<TrainTogetherRead>('/api/train-together/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      }),
+    leave: () => request<TrainTogetherRead>('/api/train-together/leave', { method: 'POST' }),
+    partnerExercises: (userId: string) =>
+      request<TrainExercise[]>(
+        `/api/train-together/members/${encodeURIComponent(userId)}/exercises`,
+      ),
+    changePartnerWorkout: (userId: string, change: TrainPartnerChange) =>
+      request<TrainPartnerWriteResult>(
+        `/api/train-together/members/${encodeURIComponent(userId)}/workout`,
+        {
+          method: 'PUT',
+          signal: AbortSignal.timeout(10_000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(change),
+        },
+      ),
+  },
   youtube: {
     connection: () => request<YouTubeConnection>('/api/youtube/connection'),
     connect: () => request<{ url: string }>('/api/youtube/connect', { method: 'POST' }),
@@ -732,6 +791,9 @@ export const api = {
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
       request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+    /** A member's borders and badges, earned or not. */
+    collection: (userId: string) =>
+      request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
     /** Your exercises with your best and a member's. */
     lifts: (userId: string) =>
       request<import('./types').LiftComparisons>(
@@ -826,6 +888,39 @@ export const api = {
     return request<User>('/api/profile/photo', { method: 'PUT', body: form });
   },
   removeProfilePhoto: () => request<User>('/api/profile/photo', { method: 'DELETE' }),
+  profileBorders: () => request<ProfileBorders>('/api/profile/borders'),
+  /** Wears an earned border; null goes back to the plain photo. */
+  chooseProfileBorder: (border: string | null) =>
+    request<User>('/api/profile/border', {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify({ border }),
+    }),
+  profileBadges: () => request<ProfileBadges>('/api/profile/badges'),
+  /** Borders and badges earned since they were last celebrated. */
+  profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
+  /** Marks unlocks celebrated, so they are not shown again. */
+  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+    request<void>('/api/profile/unlocks/seen', {
+      method: 'POST',
+      headers: jsonHeaders,
+      body: JSON.stringify(seen),
+    }),
+  /** Pins up to four earned badges under the name, in this order. */
+  pinProfileBadges: (badges: string[]) =>
+    request<ProfileBadges>('/api/profile/badges/pins', {
+      method: 'PUT',
+      headers: jsonHeaders,
+      body: JSON.stringify({ badges }),
+    }),
+  startChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'POST',
+    }),
+  stopChallenge: (key: string) =>
+    request<ProfileBadges>(`/api/profile/badges/${encodeURIComponent(key)}/run`, {
+      method: 'DELETE',
+    }),
   changePassword: (payload: { current_password: string; new_password: string }) =>
     request<void>('/api/profile/password', {
       method: 'PUT',
@@ -918,6 +1013,8 @@ export const api = {
     changes: {
       name?: string;
       hidden?: boolean;
+      /** Strength exercises only: log partial and assisted reps on its sets. */
+      extra_reps_enabled?: boolean;
       /** Custom exercises only. */
       equipment?: string | null;
       muscle_set_credits?: MuscleSetCreditInput[];
@@ -1162,17 +1259,16 @@ export const api = {
       request<TrainingBlocks>(`/api/training-blocks/${encodeURIComponent(id)}`, {
         method: 'DELETE',
       }),
-    addFreshStart: (startDate: string) =>
-      request<TrainingBlocks>('/api/training-blocks/fresh-starts', {
+    addFreshStart: (startDate: string, kind: FreshStartKind = 'training') =>
+      request<TrainingBlocks>(freshStartPath(kind), {
         method: 'POST',
         headers: jsonHeaders,
         body: JSON.stringify({ start_date: startDate }),
       }),
-    removeFreshStart: (startDate: string) =>
-      request<TrainingBlocks>(
-        `/api/training-blocks/fresh-starts/${encodeURIComponent(startDate)}`,
-        { method: 'DELETE' },
-      ),
+    removeFreshStart: (startDate: string, kind: FreshStartKind = 'training') =>
+      request<TrainingBlocks>(`${freshStartPath(kind)}/${encodeURIComponent(startDate)}`, {
+        method: 'DELETE',
+      }),
     summary: (id: string) =>
       request<TrainingBlockSummary>(`/api/training-blocks/${encodeURIComponent(id)}/summary`),
   },
@@ -1335,6 +1431,9 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
+  /** The borders deleting this workout would take away, for its delete confirmation. */
+  workoutBorderImpact: (id: string) =>
+    request<WorkoutBorderImpact>(`/api/workouts/${id}/border-impact`),
   uploadWorkoutPhoto: (workoutId: string, file: File) => {
     const form = new FormData();
     form.append('file', file, file.name);

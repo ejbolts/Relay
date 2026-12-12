@@ -18,6 +18,7 @@ import type {
   TrainingSplit,
   WorkoutType,
 } from './types';
+import { reorder } from './utils';
 
 export type SplitTemplate = (typeof SPLIT_TEMPLATES)[number];
 
@@ -373,6 +374,18 @@ export function swapPlannedExercise(
     sets: exercise.kind === movement.exercise.kind ? movement.sets : [emptyRoutineSet()],
     rep_range: exercise.kind === 'cardio' ? null : movement.rep_range,
   };
+}
+
+/**
+ * Moves a planned exercise one place earlier (-1) or later (1), as the logger's Move earlier and
+ * Move later do. A move past either end leaves the list as it is.
+ */
+export function movePlannedExercise(
+  movements: RoutineMovement[],
+  index: number,
+  direction: -1 | 1,
+): RoutineMovement[] {
+  return reorder(movements, index, index + direction);
 }
 
 /** Saved routines return no progress or skip, so the server is asked for them after use. */

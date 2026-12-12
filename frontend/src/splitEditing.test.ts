@@ -5,6 +5,7 @@ import {
   canPlanMore,
   hasSplitTemplate,
   legacySplitRoutine,
+  movePlannedExercise,
   moveSplitDay,
   newRoutineMovement,
   nextSplitDayType,
@@ -107,6 +108,15 @@ describe('planned exercises', () => {
       atPlannedMinimum({ ...cardio, sets: [{ ...cardio.sets[0], duration_seconds: 300 }] }),
     ).toBe(true);
     expect(canPlanMore({ ...bench, sets: Array(50).fill(bench.sets[0]) })).toBe(false);
+  });
+
+  it('moves an exercise one place earlier or later, staying put at either end', () => {
+    const plan = ['bench', 'dip', 'fly'].map((id) => newRoutineMovement(exercise({ id })));
+    const ids = (movements: typeof plan) => movements.map((item) => item.exercise_id);
+    expect(ids(movePlannedExercise(plan, 2, -1))).toEqual(['bench', 'fly', 'dip']);
+    expect(ids(movePlannedExercise(plan, 0, 1))).toEqual(['dip', 'bench', 'fly']);
+    expect(movePlannedExercise(plan, 0, -1)).toBe(plan);
+    expect(movePlannedExercise(plan, 2, 1)).toBe(plan);
   });
 
   it('keeps sets when swapping to the same kind of exercise only', () => {

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  FEED_SHOWN_EXERCISES,
   feedExercises,
+  feedExerciseView,
   feedStats,
   friendSession,
   relativeDay,
@@ -26,12 +26,13 @@ import {
 } from './ReactionBar';
 import { dismissWorkoutFocus, useShownWorkoutFocus } from './workoutFocus';
 import { useWorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
+import { TrainedWithFaces } from '../train/TrainedWithPill';
 
 /**
  * One workout in the feed, matching the web's compact card: accent title + author · day +
  * top-right outline icons (photo, react, comment), summary stats with PRs, photos, and up to
- * three exercises with their icons. Opening the reaction picker floats it over the card without
- * shifting cards below while sibling cards fade back.
+ * three exercises with their icons, expanding inline when there are more. Each exercise opens the
+ * workout scrolled to it, outlined. Sibling cards fade back while its emoji sheet is open.
  */
 export function FeedCard({
   item,
@@ -54,13 +55,12 @@ export function FeedCard({
   const owner = member.is_you ? 'Your' : `${member.display_name}’s`;
   const subject = `${owner} ${workout.name}`;
   const stats = feedStats(workout, unit);
+  const [exercisesExpanded, setExercisesExpanded] = useState(false);
   const movements = feedExercises(workout);
-  const hidden = movements.length - FEED_SHOWN_EXERCISES;
-  // The rest are counted, and open the whole workout, as on the web.
-  const listed = movements.slice(0, FEED_SHOWN_EXERCISES);
+  const exercises = feedExerciseView(movements, exercisesExpanded, subject);
   const openMember = () => nav.openProfile(member);
-  const openWorkout = (comments = false) =>
-    nav.openWorkout({ id: workout.id, memberId: member.id, date: workout.workout_date, comments });
+  const openWorkout = (at: { comments?: boolean; movementId?: string } = {}) =>
+    nav.openWorkout({ id: workout.id, memberId: member.id, date: workout.workout_date, ...at });
   const photos = workout.photos ?? [];
   const editor = useWorkoutPhotoEditor(workout.id, photos);
   const shown = useShownWorkoutFocus();
@@ -145,7 +145,7 @@ export function FeedCard({
             subject={subject}
             ownWorkout={member.is_you}
             control={reaction}
-            onOpenComments={() => openWorkout(true)}
+            onOpenComments={() => openWorkout({ comments: true })}
           >
             {member.is_you && editor.canAdd && (
               <Pressable
@@ -170,6 +170,8 @@ export function FeedCard({
           </ReactionActions>
         </View>
       </View>
+      {/* Train together: the faces of who it was trained with, on their own row. */}
+      <TrainedWithFaces workout={workout} />
       {(stats.length > 0 || item.record_count > 0) && (
         <View accessibilityLabel="Summary" style={styles.stats}>
           {stats.length > 0 && (
@@ -203,8 +205,14 @@ export function FeedCard({
       )}
       {movements.length > 0 && (
         <View accessibilityLabel="Exercises" style={styles.exercises}>
-          {listed.map((movement) => (
-            <View key={movement.id} style={styles.exercise}>
+          {exercises.listed.map((movement) => (
+            <Pressable
+              key={movement.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${movement.exercise.name} in ${subject}`}
+              onPress={() => openWorkout({ movementId: movement.id })}
+              style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.6 }]}
+            >
               <ExerciseIcon exercise={movement.exercise} size={30} />
               <Text
                 style={[styles.exerciseName, { color: colors.secondary, flex: 1 }]}
@@ -212,30 +220,30 @@ export function FeedCard({
               >
                 {movement.exercise.name}
               </Text>
-            </View>
+              <Icon name="chevronRight" size={14} color={colors.muted} />
+            </Pressable>
           ))}
-          {hidden > 0 && (
+          {exercises.canExpand && exercises.toggleText && exercises.toggleLabel && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Open ${subject} workout, with ${hidden} more ${hidden === 1 ? 'exercise' : 'exercises'}`}
+              accessibilityLabel={exercises.toggleLabel}
+              accessibilityState={{ expanded: exercisesExpanded }}
               hitSlop={6}
-              onPress={() => openWorkout()}
+              onPress={() => {
+                haptics.selection();
+                setExercisesExpanded((current) => !current);
+              }}
               style={({ pressed }) => [styles.moreLink, pressed && { opacity: 0.6 }]}
             >
               <Text style={[type.footnote, { color: colors.accentText, fontWeight: '600' }]}>
-                +{hidden} {hidden === 1 ? 'exercise' : 'exercises'}
+                {exercises.toggleText}
               </Text>
             </Pressable>
           )}
         </View>
       )}
       {reaction.picking && (
-        <ReactionPicker
-          floating
-          subject={subject}
-          yours={item.reactions.yours}
-          control={reaction}
-        />
+        <ReactionPicker subject={subject} yours={item.reactions.yours} control={reaction} />
       )}
       {(reaction.people || !!peopleFocus) && (
         <ReactionPeopleSheet
@@ -273,11 +281,14 @@ const styles = StyleSheet.create({
   statText: { fontSize: 13.5, fontWeight: '600' },
   statDot: { fontSize: 13.5 },
   records: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  exercises: { gap: 6 },
-  exercise: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // The rows touch, so the whole list is tappable; 3 pt above and below keeps the 6 pt spacing.
+  exercises: { marginVertical: -3 },
+  exercise: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3 },
   exerciseName: { fontSize: 14, fontWeight: '600' },
+  // 3 pt above and below make up the spacing the touching rows' padding gives each other.
   moreLink: {
     marginLeft: 40,
+    marginVertical: 3,
     minHeight: 32,
     justifyContent: 'center',
     alignSelf: 'flex-start',

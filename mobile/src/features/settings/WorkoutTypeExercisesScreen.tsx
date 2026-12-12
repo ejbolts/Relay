@@ -4,9 +4,10 @@ import { useState } from 'react';
 import {
   MAX_PLANNED_EXERCISES,
   newRoutineMovement,
+  movePlannedExercise,
   swapPlannedExercise,
 } from '../../../../frontend/src/splitEditing';
-import { exerciseMuscles } from '../../../../frontend/src/splitTargets';
+import { exerciseMuscleParts } from '../../../../frontend/src/splitTargets';
 import type {
   Exercise,
   RoutineMovement,
@@ -20,6 +21,11 @@ import {
 import { apiSend } from '../../data/api';
 import { queryKeys, useExercises, useSavedExercises, useWorkoutTypes } from '../../data/queries';
 import { Button, errorMessage, ErrorState, Loading } from '../../ui/components';
+import {
+  OFFLINE_MESSAGE,
+  placeholderWaitingForNetwork,
+  waitingForNetwork,
+} from '../../data/offline';
 import { showToast } from '../../ui/Toast';
 import { ExercisePicker } from '../workout/ExercisePicker';
 import { SectionError, SettingsPage } from './SettingsList';
@@ -35,6 +41,12 @@ export function WorkoutTypeExercisesScreen() {
     return (
       <ErrorState message={errorMessage(failed.error)} onRetry={() => void failed.refetch()} />
     );
+  }
+  const offline =
+    [plans, exercises].find(waitingForNetwork) ??
+    (placeholderWaitingForNetwork(types) ? types : undefined);
+  if (offline) {
+    return <ErrorState message={OFFLINE_MESSAGE} onRetry={() => void offline.refetch()} />;
   }
   if (types.isPlaceholderData || plans.isPending || exercises.isPending) {
     return <Loading label="Loading workout type exercises" />;
@@ -119,11 +131,16 @@ function Editor({
           <PlannedExercise
             key={`${index}-${movement.exercise_id}`}
             movement={movement}
-            muscles={exerciseMuscles(
+            muscles={exerciseMuscleParts(
               exercises.find(({ id }) => id === movement.exercise_id) ?? movement.exercise,
+              null,
             )}
             target={workoutType.name}
             disabled={save.isPending}
+            order={{ index, count: movements.length }}
+            onMove={(direction) =>
+              setDraft((current) => movePlannedExercise(current ?? initial, index, direction))
+            }
             onChange={(next) => change(index, next)}
             onReplace={() => setPicking(index)}
           />

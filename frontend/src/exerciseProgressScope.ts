@@ -9,8 +9,8 @@ import {
   type ProgressViewPoint,
 } from './machineWeights';
 import { personalBestProgressPoint } from './progressChart';
-import { recordsForBlock } from './trainingBlocks';
-import { daysBetween, isCountedRecord } from './trainingSummary';
+import { blockOn, recordsForBlock } from './trainingBlocks';
+import { isCountedRecord } from './trainingSummary';
 import type {
   ExerciseProgress,
   MachineWeight,
@@ -20,21 +20,41 @@ import type {
   WeightMapping,
 } from './types';
 
-const DAYS_PER_MONTH = 30.44;
+/**
+ * The exercise chart's scope tabs: the training block, then the time ranges. Choosing the block
+ * scopes progress to it and shows the whole block; choosing a time range shows that much of the
+ * whole history.
+ */
+export type ProgressScope = 'block' | TimeRange;
 
 /**
- * Whether a chart range reaches past a training block: progress scoped to the block could not
- * show it, so choosing the range shows all time instead.
+ * The block the Block tab scopes to: the one already in scope, else the one running today.
+ * Null when neither exists, and the tab is left out.
  */
-export function rangeOutgrowsBlock(
-  range: TimeRange,
-  block: { start_date: string; end_date: string | null },
+export function progressScopeBlock(
+  block: TrainingBlock | null,
+  blocks: TrainingBlock[],
   today: string,
-): boolean {
-  const months = TIME_RANGE_OPTIONS.find((option) => option.value === range)?.months;
-  if (months == null) return true;
-  const end = block.end_date && block.end_date < today ? block.end_date : today;
-  return months * DAYS_PER_MONTH > daysBetween(block.start_date, end) + 1;
+): TrainingBlock | null {
+  return block ?? blockOn(blocks, today);
+}
+
+/** The scope tabs to offer, Block first when there is a block to scope to. */
+export function progressScopes(scopeBlock: TrainingBlock | null): ProgressScope[] {
+  return [
+    ...(scopeBlock ? (['block'] as const) : []),
+    ...TIME_RANGE_OPTIONS.map((option) => option.value),
+  ];
+}
+
+/** The selected tab: the block while progress is scoped to one, else the chosen time range. */
+export function activeProgressScope(block: TrainingBlock | null, range: TimeRange): ProgressScope {
+  return block ? 'block' : range;
+}
+
+/** The range the chart shows: a block's progress is shown whole. */
+export function progressChartRange(block: TrainingBlock | null, range: TimeRange): TimeRange {
+  return block ? 'all' : range;
 }
 
 /**

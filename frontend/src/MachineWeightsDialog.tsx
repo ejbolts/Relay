@@ -41,6 +41,8 @@ import {
 } from './setupGuideCoach';
 import { exitGuide, finishGuide, useActiveGuide } from './setupGuides';
 import { TrendChart, type TrendPoint } from './PulseCharts';
+import { FRESH_START_MARKER_LABEL } from './freshStartView';
+import { useLatestFreshStart } from './trainingBlocksContext';
 import type { ExerciseProgress, MachineWeight, WeightMapping } from './types';
 import { weightFromKg, type WeightUnit } from './weightUnits';
 import { localDate } from './utils';
@@ -129,26 +131,32 @@ function MachineWeightsEditor({
     [draft, texts, weightUnit],
   );
   const showPreview = tree && progress.points.length > 1;
+  // The preview opens at the latest fresh start, marked with a dotted line.
+  const freshStart = useLatestFreshStart();
   const previewPoints = useMemo<TrendPoint[]>(
     () =>
       showPreview
-        ? progressViewPoints(progress, live, 'all').map((point) => ({
-            date: point.workout_date,
-            value: weightFromKg(point.estimated_1rm, weightUnit),
-            id: point.workout_id,
-          }))
+        ? progressViewPoints(progress, live, 'all')
+            .filter((point) => !freshStart || point.workout_date >= freshStart)
+            .map((point) => ({
+              date: point.workout_date,
+              value: weightFromKg(point.estimated_1rm, weightUnit),
+              id: point.workout_id,
+            }))
         : [],
-    [showPreview, progress, live, weightUnit],
+    [showPreview, progress, live, weightUnit, freshStart],
   );
   const loggedPoints = useMemo<TrendPoint[]>(
     () =>
       showPreview
-        ? progress.points.map((point) => ({
-            date: point.workout_date,
-            value: weightFromKg(point.estimated_1rm, weightUnit),
-          }))
+        ? progress.points
+            .filter((point) => !freshStart || point.workout_date >= freshStart)
+            .map((point) => ({
+              date: point.workout_date,
+              value: weightFromKg(point.estimated_1rm, weightUnit),
+            }))
         : [],
-    [showPreview, progress, weightUnit],
+    [showPreview, progress, weightUnit, freshStart],
   );
 
   /** The draft with each machine's typed pair, or null after marking invalid pairs. */
@@ -301,6 +309,7 @@ function MachineWeightsEditor({
               unit={weightUnit}
               area={false}
               height={130}
+              marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
             />
           </PreviewDrawer>
         )}

@@ -246,6 +246,24 @@ describe('finishing an exercise by ticking its last set', () => {
     expect(readActiveWorkoutDraft()!.movements[0].isComplete).toBe(false);
     expect(card().classList.contains('is-collapsed')).toBe(false);
     expect(shelfGains()).toEqual(['Chest +3', 'Triceps +1.5']);
+
+    // The green collapse button under the sets finishes it then, as the header tick would.
+    expect(collapseButton().classList.contains('is-done')).toBe(true);
+    expect(collapseButton().getAttribute('aria-label')).toBe('Finish and collapse Bench press');
+    await click(collapseButton());
+    expect(readActiveWorkoutDraft()!.movements[0].isComplete).toBe(true);
+    expect(card().classList.contains('is-collapsed')).toBe(true);
+    expect(labelled('Mark Bench press as not finished')).not.toBeNull();
+  });
+
+  it('only folds an exercise whose working sets are not all ticked', async () => {
+    liveDraft([60, 60]);
+    await mount();
+    await tick(1);
+    expect(collapseButton().getAttribute('aria-label')).toBe('Collapse Bench press');
+    await click(collapseButton());
+    expect(card().classList.contains('is-collapsed')).toBe(true);
+    expect(readActiveWorkoutDraft()!.movements[0].isComplete).toBe(false);
   });
 
   it('leaves an exercise with a single set open', async () => {

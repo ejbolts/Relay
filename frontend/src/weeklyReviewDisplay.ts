@@ -67,6 +67,7 @@ export function reviewDelta(
 const RECORD_LABELS: Partial<Record<PersonalRecord['record_type'], string>> = {
   weight: 'Heaviest weight',
   relative_strength: 'Relative strength PR',
+  estimated_1rm: 'Estimated 1RM PR',
   reps_at_weight: 'Reps at weight',
 };
 

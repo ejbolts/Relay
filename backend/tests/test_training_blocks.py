@@ -52,16 +52,22 @@ def test_relative_strength_has_independent_block_baseline(client):
     log(client, 100, "2026-06-01", bodyweight_kg=100)
     improved, _ = log(client, 100, "2026-06-02", bodyweight_kg=80)
     relative = [r for r in records(client, improved) if r["record_type"] == "relative_strength"]
-    assert [(r["scope"], r["value"], r["bodyweight_kg"]) for r in relative] == [("block", 1.25, 80)]
+    # 100 kg x 8 is an estimated 126.67 kg: 1.5833x at 80 kg, short of 1.8095x at 70 kg.
+    assert [(r["scope"], r["value"], r["bodyweight_kg"]) for r in relative] == [
+        ("block", 1.5833, 80)
+    ]
     baseline = client.get(
         "/api/exercise-history-baselines", params={"before": "2026-06-03"}
     ).json()[0]
+    assert baseline["strength_best"]["value"] == 1.8095
+    assert baseline["strength_best"]["bodyweight_kg"] == 70
     assert baseline["best_relative_strength"] == 1.4286
     assert baseline["block_bests"][0]["block_id"] == current["id"]
+    assert baseline["block_bests"][0]["strength_best"]["value"] == 1.5833
     assert baseline["block_bests"][0]["best_relative_strength"] == 1.25
     lifetime, _ = log(client, 100, "2026-06-03", bodyweight_kg=60)
     relative = [r for r in records(client, lifetime) if r["record_type"] == "relative_strength"]
-    assert [(r["scope"], r["value"]) for r in relative] == [("all_time", 1.6667)]
+    assert [(r["scope"], r["value"]) for r in relative] == [("all_time", 2.1111)]
 
 
 def test_blocks_have_independent_records_and_reuse_progress(client):
@@ -71,15 +77,16 @@ def test_blocks_have_independent_records_and_reuse_progress(client):
     assert records(client, first) == []
     improved, _ = log(client, 95, "2026-06-02")
     assert [(r["scope"], r["record_type"]) for r in records(client, improved)] == [
-        ("block", "weight")
+        ("block", "estimated_1rm")
     ]
-    volume, _ = log(client, 95, "2026-06-03", reps=9)
-    assert [(r["scope"], r["record_type"]) for r in records(client, volume)] == [
-        ("all_time", "reps_at_weight")
+    # Without a bodyweight, sets compare estimated 1RM, so more reps count too.
+    more_reps, _ = log(client, 95, "2026-06-03", reps=9)
+    assert [(r["scope"], r["record_type"]) for r in records(client, more_reps)] == [
+        ("block", "estimated_1rm")
     ]
     all_time, _ = log(client, 125, "2026-06-04")
     assert [(r["scope"], r["record_type"]) for r in records(client, all_time)] == [
-        ("all_time", "weight")
+        ("all_time", "estimated_1rm")
     ]
     progress = client.get(f"/api/progress/{exercise}", params={"block_id": current["id"]}).json()
     assert len(progress["points"]) == 4
@@ -191,7 +198,7 @@ def test_imported_history_uses_the_block_dates(client):
         w for w in client.get("/api/workouts").json() if w["workout_date"] == "2026-06-02"
     )
     assert [(r["scope"], r["record_type"]) for r in records(client, workout)] == [
-        ("block", "weight")
+        ("block", "estimated_1rm")
     ]
 
 
@@ -362,11 +369,11 @@ def test_fresh_start_sets_a_new_baseline_without_blocks(client):
     # The first lift since the fresh start is the baseline.
     assert fresh_records(client, first) == []
     improved, _ = log(client, 95, "2026-06-02")
-    assert scopes(client, improved) == [("fresh_start", "weight", "2026-06-01")]
+    assert scopes(client, improved) == [("fresh_start", "estimated_1rm", "2026-06-01")]
     # Older apps do not ask for fresh-start records, so they never read them as all-time.
     assert records(client, improved) == []
     all_time, _ = log(client, 125, "2026-06-03")
-    assert scopes(client, all_time) == [("all_time", "weight", None)]
+    assert scopes(client, all_time) == [("all_time", "estimated_1rm", None)]
 
     baseline = next(
         b
@@ -400,8 +407,8 @@ def test_each_fresh_start_has_its_own_baseline_until_the_next(client):
     log(client, 70, "2026-08-01")
     second_period, _ = log(client, 80, "2026-08-02")
     # 80 kg beats only the newest fresh start's 70 kg, not June's 100 kg.
-    assert scopes(client, second_period) == [("fresh_start", "weight", "2026-08-01")]
-    assert scopes(client, first_period) == [("fresh_start", "weight", "2026-06-01")]
+    assert scopes(client, second_period) == [("fresh_start", "estimated_1rm", "2026-08-01")]
+    assert scopes(client, first_period) == [("fresh_start", "estimated_1rm", "2026-06-01")]
 
     baseline = next(
         b
@@ -428,10 +435,10 @@ def test_fresh_starts_work_alongside_blocks_and_take_precedence_over_them(client
     log(client, 90, "2026-03-01")
     improved, _ = log(client, 100, "2026-03-02")
     # A fresh-start record only; the block's earlier 110 kg still stands.
-    assert scopes(client, improved) == [("fresh_start", "weight", "2026-03-01")]
+    assert scopes(client, improved) == [("fresh_start", "estimated_1rm", "2026-03-01")]
     both, _ = log(client, 115, "2026-03-03")
     # Beating both baselines lists the broader fresh start once.
-    assert scopes(client, both) == [("fresh_start", "weight", "2026-03-01")]
+    assert scopes(client, both) == [("fresh_start", "estimated_1rm", "2026-03-01")]
     assert [(r["scope"], r["block_id"]) for r in records(client, both)] == [
         ("block", current["id"])
     ]
@@ -451,6 +458,29 @@ def test_fresh_starts_are_validated_and_private(client, other_client):
     assert client.delete("/api/training-blocks/fresh-starts/2026-05-01").status_code == 404
     assert other_client.get("/api/training-blocks").json()["fresh_starts"] == []
     assert other_client.delete("/api/training-blocks/fresh-starts/2026-06-01").status_code == 404
+
+
+def test_body_fresh_starts_are_kept_apart_from_training_fresh_starts(client, other_client):
+    log(client, 100, "2026-05-01")
+    saved = client.post("/api/training-blocks/body-fresh-starts", json={"start_date": "2026-06-01"})
+    assert saved.status_code == 201
+    assert (saved.json()["fresh_starts"], saved.json()["body_fresh_starts"]) == ([], ["2026-06-01"])
+    # A body fresh start never resets PR baselines: 90 kg after 80 kg is no record.
+    log(client, 80, "2026-06-02")
+    improved, _ = log(client, 90, "2026-06-03")
+    assert fresh_records(client, improved) == []
+    # Each list keeps its own dates, and saving one or a block keeps the other.
+    assert add_fresh_start(client, "2026-06-01").status_code == 201
+    assert block(client, "Strength", "2026-06-04")
+    config = client.get("/api/training-blocks").json()
+    assert (config["fresh_starts"], config["body_fresh_starts"]) == (["2026-06-01"], ["2026-06-01"])
+    path = "/api/training-blocks/body-fresh-starts"
+    assert client.post(path, json={"start_date": "2026-06-01"}).status_code == 422
+    assert client.post(path, json={"start_date": "2999-01-01"}).status_code == 422
+    assert other_client.delete(f"{path}/2026-06-01").status_code == 404
+    removed = client.delete(f"{path}/2026-06-01").json()
+    assert (removed["fresh_starts"], removed["body_fresh_starts"]) == (["2026-06-01"], [])
+    assert client.delete(f"{path}/2026-06-01").status_code == 404
 
 
 def test_block_summary_counts_each_pr_set_once(client):

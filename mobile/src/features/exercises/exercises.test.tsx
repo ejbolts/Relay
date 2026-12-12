@@ -11,6 +11,7 @@ import type {
   WeightMapping,
 } from '../../../../frontend/src/types';
 import { apiGet, apiSend } from '../../data/api';
+import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
@@ -307,18 +308,37 @@ describe('the exercise library', () => {
 });
 
 describe('an exercise’s progress', () => {
-  test('shows the running block only until all time is chosen', async () => {
+  test('keeps the tabs when the block has no sessions of the exercise', async () => {
+    responses['/api/progress/press?block_id=peak'] = {
+      ...pressProgress,
+      points: [],
+      machine_points: [],
+    };
     await open(<ExerciseDetailScreen exerciseId="press" />);
-    const scope = await screen.findByRole('button', {
-      name: 'Showing the Peak block only. Show all time',
-    });
-    await fireEvent.press(scope);
+    expect(await screen.findByText('No sessions in Peak.')).toBeVisible();
+    await fireEvent.press(
+      within(screen.getByLabelText('Exercise progress graph range')).getByRole('tab', {
+        name: 'All',
+      }),
+    );
+    expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  });
+
+  test('offers the running block as a tab beside the time ranges', async () => {
+    await open(<ExerciseDetailScreen exerciseId="press" />);
+    const scopes = within(await screen.findByLabelText('Exercise progress graph range'));
+    expect(
+      scopes.getAllByRole('tab').map((tab) => within(tab).getByText(/./).props.children),
+    ).toEqual(['Block', '1M', '3M', '9M', '1Y', 'All']);
+    expect(scopes.getByRole('tab', { name: 'Block', selected: true })).toBeVisible();
+    expect(screen.getByText(/sessions in Peak/)).toBeVisible();
+    await fireEvent.press(scopes.getByRole('tab', { name: '1M' }));
+    // The tabs stay while the whole history loads.
+    expect(scopes.getByRole('tab', { name: '1M', selected: true })).toBeVisible();
+    expect(screen.queryByText(/sessions in Peak/)).toBeNull();
     await waitFor(() =>
       expect(apiGet).toHaveBeenCalledWith('/api/progress/press', expect.anything()),
     );
-    expect(
-      screen.queryByRole('button', { name: 'Showing the Peak block only. Show all time' }),
-    ).toBeNull();
   });
 
   test('filters to one machine, and opens Machine weights', async () => {
@@ -368,6 +388,22 @@ describe('an exercise’s progress', () => {
     expect(message).toBe('Hidden from exercise lists');
     await act(async () => undo!.run());
     expect(apiSend).toHaveBeenLastCalledWith('/api/exercises/press', 'PATCH', { hidden: false });
+  });
+
+  test('the header menu turns partial and assisted reps on for the exercise', async () => {
+    jest.mocked(apiSend).mockImplementation(async (_path, _method, body) => ({
+      ...press,
+      ...(body as object),
+    }));
+    await open(<ExerciseDetailScreen exerciseId="press" />);
+    const menu = within(await screen.findByLabelText('Options for Chest Press'));
+    await fireEvent.press(menu.getByText('Partial & assisted reps'));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('Partial and assisted reps on for Chest Press'),
+    );
+    expect(apiSend).toHaveBeenCalledWith('/api/exercises/press', 'PATCH', {
+      extra_reps_enabled: true,
+    });
   });
 
   test('a custom exercise offers its likely duplicate, until marked not the same', async () => {
@@ -630,4 +666,21 @@ describe('machine weights', () => {
     expect(await screen.findByText('Enter both weights, or leave both blank.')).toBeVisible();
     expect(apiSend).not.toHaveBeenCalled();
   });
+});
+
+test('offline with nothing saved, the exercises say so instead of loading, then load', async () => {
+  await expectOfflineUntilOnline(
+    jest.mocked(apiGet),
+    () => open(<ExercisesSection />),
+    () => expect(screen.getByRole('button', { name: /^Bench Press/ })).toBeTruthy(),
+  );
+  expect(screen.queryByText('Loading exercises…')).toBeNull();
+});
+
+test('offline with nothing saved, editing an exercise says so instead of spinning', async () => {
+  await expectOfflineUntilOnline(
+    jest.mocked(apiGet),
+    () => open(<ExerciseEditScreen exerciseId="raises" />),
+    () => expect(screen.getByLabelText('Name')).toBeTruthy(),
+  );
 });

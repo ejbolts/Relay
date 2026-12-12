@@ -20,10 +20,21 @@ import {
   readActiveWorkoutDraft,
 } from './workoutDraft';
 import { clearWorkoutCache } from './workoutCache';
-import { clearBodyMeasurementQueue, reconcileBodyMeasurementQueue } from './bodyMeasurementStore';
-import { clearPendingReactions, reconcilePendingReactions } from './pendingReactions';
+import {
+  clearBodyMeasurementQueue,
+  hasQueuedBodyMeasurements,
+  holdBodyMeasurementQueue,
+  reconcileBodyMeasurementQueue,
+} from './bodyMeasurementStore';
+import {
+  clearPendingReactions,
+  hasPendingReactions,
+  holdPendingReactions,
+  reconcilePendingReactions,
+} from './pendingReactions';
 import {
   clearFinishedWorkouts,
+  holdFinishedWorkouts,
   keepFinishedWorkoutsFor,
   readFinishedWorkouts,
 } from './finishedWorkoutQueue';
@@ -86,14 +97,30 @@ export function hasUnsyncedWorkout(
 }
 
 /**
+ * True when this device holds anything the server has not confirmed: workout changes, body
+ * check-ins or reactions. Signing out keeps them for the same account's next sign-in here.
+ */
+export function hasUnsentChanges(
+  storage: CleanupStorage | null = browserAccountStorage(),
+): boolean {
+  return (
+    hasUnsyncedWorkout(storage) ||
+    hasQueuedBodyMeasurements(storage) ||
+    hasPendingReactions(storage)
+  );
+}
+
+/**
  * Removes everything this device stored on behalf of an account: the encrypted offline copy of
  * its data, the unfinished-workout draft, and the active-workout reminder record. Device
  * preferences such as reduced motion and the rest-timer toggle are intentionally kept.
  *
- * When a session merely expires, `keepUnsyncedWorkout` keeps finished workouts and queued body
- * check-ins and reactions that have not reached the server yet, and the live workout with the
- * server copy it was last synced against. They sync after the same account signs in again, and
- * are discarded if a different account signs in.
+ * When a session ends, by expiring or by signing out with changes still unsent,
+ * `keepUnsyncedWorkout` keeps finished workouts and queued body check-ins and reactions that
+ * have not reached the server yet, and the live workout with the server copy it was last synced
+ * against. They sync after the same account signs in again. If a different account signs in
+ * first, the finished workouts, check-ins and reactions are set aside for their own account
+ * (`reconcileSignedInUser`) and the live workout is discarded.
  */
 export async function clearUserDeviceData(
   deps: CleanupDeps = browserDeps(),
@@ -127,7 +154,9 @@ export async function clearUserDeviceData(
 /**
  * Called once a user is confirmed (startup, sign-in, or registration). When the account differs
  * from the one that last used this device, or from the one whose session ended here, the
- * previous account's local data is wiped first. Returns true when a wipe happened.
+ * previous account's local data is wiped first, except what the server never got of its finished
+ * workouts, body check-ins and reactions: those are set aside, unseen by this account, and sync
+ * when their own account next signs in here. Returns true when a wipe happened.
  */
 export async function reconcileSignedInUser(
   user: User,
@@ -137,6 +166,9 @@ export async function reconcileSignedInUser(
   const known = endedSessionAccount(deps.storage);
   let wiped = false;
   if (known && known.id !== user.id) {
+    holdFinishedWorkouts(deps.storage);
+    holdBodyMeasurementQueue(deps.storage);
+    holdPendingReactions(deps.storage);
     await clearUserDeviceData(deps);
     wiped = true;
   } else if (!previous) {
@@ -184,9 +216,10 @@ export function browserSignOutDeps({ everywhere = false } = {}): SignOutDeps {
 /**
  * Detaches this device's push subscription (best effort, while the session is still valid),
  * ends the session (this device's, or every one the account has), then wipes the local per-user
- * data. A network failure while logging out is thrown and leaves local data untouched, so the
- * user is never told they are signed out while the server session is still alive. An
- * already-expired session counts as signed out.
+ * data. As in the app, changes the server never got stay on the device for the same account's
+ * next sign-in here. A network failure while logging out is thrown and leaves local data
+ * untouched, so the user is never told they are signed out while the server session is still
+ * alive. An already-expired session counts as signed out.
  */
 export async function signOutAndClear(deps: SignOutDeps = browserSignOutDeps()): Promise<void> {
   await withTimeout(deps.releasePush(), 4000);
@@ -195,7 +228,7 @@ export async function signOutAndClear(deps: SignOutDeps = browserSignOutDeps()):
   } catch (reason) {
     if (!(reason instanceof ApiError && reason.status === 401)) throw reason;
   }
-  await clearUserDeviceData(deps);
+  await clearUserDeviceData(deps, { keepUnsyncedWorkout: hasUnsentChanges(deps.storage) });
 }
 
 /** Starts the app over from the sign-in screen with no in-memory state from the old account. */

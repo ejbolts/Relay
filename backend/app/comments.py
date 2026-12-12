@@ -1,7 +1,6 @@
 """Workout discussion, always checked against current sharing access."""
 
 from collections import Counter
-from typing import get_args
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -20,6 +19,8 @@ from .models import (
     utc_now,
 )
 from .presence import hub
+from .profile_borders import worn_border
+from .reactions import ordered_counts
 from .sharing import (
     Db,
     FeedFriend,
@@ -106,7 +107,10 @@ def checked_comment(db, user, comment_id):
 def person(db, user_id):
     member = db.get(User, user_id)
     return FeedFriend(
-        id=member.id, display_name=member.display_name, profile_photo_url=photo_url(member)
+        id=member.id,
+        display_name=member.display_name,
+        profile_photo_url=photo_url(member),
+        profile_border=worn_border(member),
     )
 
 
@@ -141,9 +145,7 @@ def read_comment(db, user, row):
         or db.get(TrainingWorkout, row.workout_id).user_id == user.id,
         reactions=WorkoutReactions(
             counts=[
-                ReactionCount(reaction=kind, count=counts[kind])
-                for kind in get_args(Reaction)
-                if counts[kind]
+                ReactionCount(reaction=kind, count=count) for kind, count in ordered_counts(counts)
             ],
             yours=yours,
         ),

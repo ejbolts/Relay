@@ -6,7 +6,6 @@ import { RANGE_LABELS } from '../../../../frontend/src/appShared';
 import { bodyGoalTarget, maintenanceRange } from '../../../../frontend/src/bodyMeasurementHistory';
 import {
   clipBodyWeightGoalPath,
-  filterMeasurementsByRange,
   trailingWeekAverageKg,
   type BodyTrendRange,
 } from '../../../../frontend/src/bodyTrend';
@@ -15,7 +14,13 @@ import {
   chartLabelWidth,
   goalLabelPlacement,
 } from '../../../../frontend/src/chartLayout';
+import { crossesNewYear } from '../../../../frontend/src/chartYears';
 import { dateRangeForDates, TIME_RANGE_OPTIONS } from '../../../../frontend/src/dateRanges';
+import {
+  FRESH_START_MARKER_LABEL,
+  freshStartMarker,
+  freshStartOpeningDate,
+} from '../../../../frontend/src/freshStartView';
 import { niceTicks, parseLocalDate, shortDate } from '../../../../frontend/src/trainingSummary';
 import type { BodyMeasurement, BodyWeightGoal } from '../../../../frontend/src/types';
 import { formatWeight, weightFromKg, type WeightUnit } from '../../../../frontend/src/weightUnits';
@@ -25,8 +30,17 @@ import { Segmented } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
+import {
+  chartYearMarks,
+  usePickedYear,
+  YEAR_PILL_SPACE,
+  YearLinesSvg,
+  YearPills,
+} from './ChartYearMarks';
 import { LandscapeButton, LandscapeChartView } from './LandscapeChart';
 import { useRangePinch } from './rangePinch';
+import { useLatestFreshStart } from '../blocks/blockQueries';
+import { MarkerLineSvg, type ChartMarker } from '../training/ProgressChart';
 
 export interface TrendPoint {
   date: string;
@@ -60,11 +74,14 @@ function chartModel(
   goal: Goal | null,
   width: number,
   height = HEIGHT,
+  yearLines = false,
+  marker: ChartMarker | null = null,
 ) {
   if (!points.length || width <= 0) return null;
   const time = (date: string) => parseLocalDate(date).getTime();
   const times = [...points, ...dots].map((point) => time(point.date));
   if (goal) times.push(time(goal.startDate), time(goal.endDate));
+  if (marker) times.push(time(marker.date));
   const values = [...points, ...dots].map((point) => point.value);
   if (goal) values.push(goal.startValue, goal.endValue);
   if (goal?.minValue != null && goal.maxValue != null) values.push(goal.minValue, goal.maxValue);
@@ -75,11 +92,14 @@ function chartModel(
   const tMax = Math.max(...times);
   const span = Math.max(tMax - tMin, 1);
   const plotWidth = Math.max(width - PAD.left - PAD.right, 10);
-  const plotHeight = height - PAD.top - PAD.bottom;
   const xTime = (ms: number) =>
     times.length === 1 ? PAD.left + plotWidth / 2 : PAD.left + ((ms - tMin) / span) * plotWidth;
+  const years = chartYearMarks(yearLines, tMin, tMax, xTime);
+  // The year pills sit above the plot, so it starts lower while they show.
+  const top = years.length ? YEAR_PILL_SPACE : PAD.top;
+  const plotHeight = height - top - PAD.bottom;
   const x = (date: string) => xTime(time(date));
-  const y = (value: number) => PAD.top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
+  const y = (value: number) => top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
   // Shared with the web chart. A single short reading names its day; edge labels stay inside.
   const dateTicks = chartDateTicks(tMin, tMax, plotWidth, xTime);
   const dates = (
@@ -101,8 +121,15 @@ function chartModel(
     baseline: y(yMin),
     coords: points.map((point) => ({ x: x(point.date), y: y(point.value) })),
     dots: dots.map((point) => ({ x: x(point.date), y: y(point.value) })),
-    gridlines: ticks.map((value, index) => ({ y: y(value), value, baseline: index === 0 })),
+    gridlines: ticks.map((value, index) => ({
+      y: y(value),
+      value,
+      baseline: index === 0,
+    })),
     dates,
+    top,
+    years,
+    marker: marker ? { x: x(marker.date), label: marker.label } : null,
   };
 }
 
@@ -121,6 +148,8 @@ export function BodyTrendChart({
   const { colors } = useTheme();
   const unit = useWeightUnit();
   const [range, setRange] = useState<BodyTrendRange>('3m');
+  const [openingView, setOpeningView] = useState(true);
+  const freshStart = useLatestFreshStart('body');
   const [series, setSeries] = useState<'weight' | 'fat'>('weight');
   const [selected, setSelected] = useState<number | null>(null);
   const hasBodyFat = measurements.some((item) => item.body_fat_pct !== null);
@@ -128,15 +157,29 @@ export function BodyTrendChart({
   const activeGoal = goals.find((goal) => goal.active) ?? null;
   const [landscape, setLandscape] = useState(false);
   const dates = useMemo(() => measurements.map((item) => item.measurement_date), [measurements]);
-  const pinch = useRangePinch(dates, range, (next) => {
+  const rangePinch = useRangePinch(dates, range, (next) => {
     setRange(next);
     setSelected(null);
   });
-  const { pinchStart } = pinch;
+  const { pinchStart } = rangePinch;
+  // A pinch chooses its own range, so the chart no longer opens at the fresh start.
+  const pinch = {
+    onPinch: (scale: number) => {
+      setOpeningView(false);
+      rangePinch.onPinch(scale);
+    },
+    onPinchEnd: rangePinch.onPinchEnd,
+  };
+  // Until a range is chosen, the chart opens at the latest fresh start when that is more recent.
+  const rangeStart = dateRangeForDates(dates, range).start_date;
+  const shownFrom =
+    pinchStart ?? (openingView ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
+  const freshStartLine = freshStartMarker(freshStart, shownFrom);
+  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
 
   const { points, dots, goal } = useMemo(
-    () => trendSeries(measurements, range, showFat, activeGoal, unit, pinchStart),
-    [measurements, range, showFat, activeGoal, unit, pinchStart],
+    () => trendSeries(measurements, showFat, activeGoal, unit, shownFrom),
+    [measurements, showFat, activeGoal, unit, shownFrom],
   );
   const title = showFat ? 'Body fat trend' : 'Bodyweight trend';
   const active = selected !== null && selected < points.length ? selected : null;
@@ -161,6 +204,7 @@ export function BodyTrendChart({
                 accessibilityLabel={option.label}
                 selected={range === option.value}
                 onPress={() => {
+                  setOpeningView(false);
                   setRange(option.value);
                   setSelected(null);
                 }}
@@ -195,9 +239,19 @@ export function BodyTrendChart({
         active={active}
         onSelect={setSelected}
         pinch={pinch}
+        marker={marker}
       />
-      <LandscapeChartView title={title} visible={landscape} onClose={() => setLandscape(false)}>
-        {(size) => (
+      <LandscapeChartView
+        title={title}
+        visible={landscape}
+        onClose={() => setLandscape(false)}
+        yearLines={crossesNewYear([
+          ...points.map((point) => point.date),
+          ...dots.map((point) => point.date),
+          ...(goal ? [goal.startDate, goal.endDate] : []),
+        ])}
+      >
+        {(size, showYearLines) => (
           <TrendPlot
             points={points}
             dots={dots}
@@ -208,6 +262,8 @@ export function BodyTrendChart({
             active={active}
             onSelect={setSelected}
             pinch={pinch}
+            yearLines={showYearLines}
+            marker={marker}
           />
         )}
       </LandscapeChartView>
@@ -305,6 +361,8 @@ export function TrendPlot({
   lineColor,
   formatValue,
   avoidLineOverlap = false,
+  yearLines = false,
+  marker = null,
 }: {
   points: Point[];
   dots?: Point[];
@@ -325,11 +383,17 @@ export function TrendPlot({
   formatValue?: (value: number) => string;
   /** Opt in to flipping the goal label to the opposite side when the plotted line overlaps it. */
   avoidLineOverlap?: boolean;
+  /** A dotted line at each 1 January and a pill per year, as on the web's landscape chart. */
+  yearLines?: boolean;
+  /** A dated event marked with a dotted vertical line, e.g. the latest fresh start. */
+  marker?: ChartMarker | null;
 }) {
   const { colors, type, radius } = useTheme();
   const [width, setWidth] = useState(0);
   const [tipSize, setTipSize] = useState({ width: READOUT_WIDTH, height: 84 });
-  const model = chartModel(points, dots, goal, width, height);
+  const [pickedYear, setPickedYear] = usePickedYear(yearLines);
+  const model = chartModel(points, dots, goal, width, height, yearLines, marker);
+  const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   // Muted at 75 % keeps the daily dots about 3:1 on the card in light and dark.
   const dotColor = colors.muted;
   const select = (x: number) => {
@@ -418,6 +482,20 @@ export function TrendPlot({
               {date.label}
             </SvgText>
           ))}
+          <YearLinesSvg
+            years={model.years}
+            picked={pickedMark}
+            top={model.top}
+            baseline={model.baseline}
+          />
+          {model.marker && (
+            <MarkerLineSvg
+              marker={model.marker}
+              top={model.top}
+              baseline={model.baseline}
+              width={width}
+            />
+          )}
           {goal && goalCoords && (
             <>
               {goal.minValue != null && goal.maxValue != null ? (
@@ -516,7 +594,7 @@ export function TrendPlot({
               <Line
                 x1={activeCoord.x}
                 x2={activeCoord.x}
-                y1={PAD.top}
+                y1={model.top}
                 y2={model.baseline}
                 stroke={colors.secondary}
                 strokeWidth={1}
@@ -575,6 +653,18 @@ export function TrendPlot({
         onResponderGrant={(event) => select(event.nativeEvent.locationX)}
         onResponderMove={(event) => select(event.nativeEvent.locationX)}
       />
+      {model && model.years.length > 0 && (
+        <YearPills
+          years={model.years}
+          pickedYear={pickedYear}
+          onPick={setPickedYear}
+          points={points}
+          format={formatValue ?? ((value) => value.toFixed(1))}
+          unit={formatValue ? '' : showFat ? '%' : unit}
+          width={width}
+          summaryTop={Math.max(model.baseline - 40, model.top)}
+        />
+      )}
       {activePoint && activeCoord && (
         <View
           pointerEvents="box-none"
@@ -656,17 +746,14 @@ function readoutPosition(
 /** The chart's series for a range, in the account's unit, oldest first. */
 function trendSeries(
   measurements: BodyMeasurement[],
-  range: BodyTrendRange,
   showFat: boolean,
   activeGoal: BodyWeightGoal | null,
   unit: WeightUnit,
-  /** While pinching, the chart shows this date onwards instead of the range. */
-  pinchStart?: string,
+  /** The first date shown; undefined shows every reading. */
+  start: string | undefined,
 ): { points: Point[]; dots: Point[]; goal: Goal | null } {
   const ordered = (
-    pinchStart
-      ? measurements.filter((item) => item.measurement_date >= pinchStart)
-      : filterMeasurementsByRange(measurements, range)
+    start ? measurements.filter((item) => item.measurement_date >= start) : measurements
   )
     .slice()
     .reverse();
@@ -674,17 +761,14 @@ function trendSeries(
     return {
       points: ordered
         .filter((item) => item.body_fat_pct !== null)
-        .map((item) => ({ date: item.measurement_date, value: item.body_fat_pct! })),
+        .map((item) => ({
+          date: item.measurement_date,
+          value: item.body_fat_pct!,
+        })),
       dots: [],
       goal: null,
     };
   }
-  const start =
-    pinchStart ??
-    dateRangeForDates(
-      measurements.map((item) => item.measurement_date),
-      range,
-    ).start_date;
   // Clip only the start: a future target date extends the chart so the goal line reaches it.
   const clipped = activeGoal ? clipBodyWeightGoalPath(activeGoal, start) : null;
   const band = activeGoal ? maintenanceRange(activeGoal) : null;
@@ -707,7 +791,10 @@ function trendSeries(
             endValue: weightFromKg(clipped.target_weight_kg, unit),
             label: `Goal ${bodyGoalTarget(activeGoal, unit)}`,
             ...(band
-              ? { minValue: weightFromKg(band[0], unit), maxValue: weightFromKg(band[1], unit) }
+              ? {
+                  minValue: weightFromKg(band[0], unit),
+                  maxValue: weightFromKg(band[1], unit),
+                }
               : {}),
           }
         : null,
@@ -751,11 +838,21 @@ function Legend({
 
 const styles = StyleSheet.create({
   controls: { gap: 8 },
-  rangeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  rangeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   rangeScroll: { flexGrow: 0, flexShrink: 1 },
   rangeTabs: { alignItems: 'center' },
   // A 44 pt target around the web's compact 32 pt tab face.
-  rangeTab: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  rangeTab: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rangeFace: {
     minWidth: 36,
     height: 32,

@@ -285,6 +285,97 @@
 .logger-screen .completed-set-weight .pr-badge {
   white-space: nowrap;
 }
+.logger-screen .completed-set-weight .pr-badge.is-all-time {
+  margin-block: 2px;
+  margin-right: 3px;
+}
+
+/* A set with a PR: the weight and its badge are separate buttons, the badge opening its details. */
+.logger-screen .completed-set-weight-edit {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.logger-screen .completed-set-weight-edit:focus-visible {
+  outline: 2px solid var(--p-accent, #256abf);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.logger-screen button.pr-badge {
+  position: relative;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The pill is tiny: give it a finger-sized hit area without changing its look. */
+.logger-screen button.pr-badge::before {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
+}
+.logger-screen button.pr-badge:focus-visible {
+  outline: 2px solid var(--p-accent, #256abf);
+  outline-offset: 2px;
+}
+.logger-screen .pr-callout-button {
+  border: 0;
+  padding: 0.25rem 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pr-detail-dialog .pr-detail-set {
+  margin: 0.75rem 0 0;
+  padding: 0 var(--popup-pad, 1rem);
+  color: var(--p-ink-2, inherit);
+  font-variant-numeric: tabular-nums;
+}
+.pr-detail-dialog .pr-detail-rows {
+  display: grid;
+  margin: 0.75rem 0 0;
+  padding: 0 var(--popup-pad, 1rem) var(--popup-pad, 1rem);
+}
+.pr-detail-dialog .pr-detail-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--p-line, rgb(255 255 255 / 10%));
+}
+.pr-detail-dialog .pr-detail-rows dt {
+  color: var(--p-ink-2, inherit);
+}
+.pr-detail-dialog .pr-detail-rows dd {
+  margin: 0;
+  color: var(--p-ink, inherit);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* A best's set, then its day, under its score. */
+.pr-detail-dialog .pr-detail-rows dd small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--p-ink-2, inherit);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
 
 /* Home indicator */
 button.pulse-card.training-block-home {

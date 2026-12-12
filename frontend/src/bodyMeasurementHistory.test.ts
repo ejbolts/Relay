@@ -176,7 +176,7 @@ describe('bodyweight history changes', () => {
       expect(row.weight_change?.status, `${previous} → ${current}`).toBe(status);
     }
     expect(bodyGoalName(band, 'kg')).toBe('Maintain 82–86 kg');
-    expect(bodyGoalName(band, 'lb')).toBe('Maintain 180.78–189.6 lb');
+    expect(bodyGoalName(band, 'lb')).toBe('Maintain 180.8–189.6 lb');
     expect(
       bodyGoalName({ ...band, maintenance_min_kg: 82.01, maintenance_max_kg: 82.02 }, 'kg'),
     ).toBe('Maintain 82.01–82.02 kg');

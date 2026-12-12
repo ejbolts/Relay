@@ -20,6 +20,7 @@ import { trainingKeys } from '../training/trainingQueries';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeGuides } from '../guides/HomeGuides';
 import { useCreateWorkoutOn } from './calendarActions';
+import { AwardCelebrations } from '../social/AwardCelebrations';
 import { DaySheet } from './DaySheet';
 import { homeKeys, useHomeLayout } from './homeData';
 import { HomeHeaderActions } from './HomeHeaderActions';
@@ -60,7 +61,8 @@ export function HomeScreen() {
   const { colors, type } = useTheme();
   const home = useHomeLayout();
   const createOn = useCreateWorkoutOn();
-  const split = useDashboard().data?.training_split;
+  const dashboard = useDashboard();
+  const split = dashboard.data?.training_split;
   const [refreshing, setRefreshing] = useState(false);
   const [day, setDay] = useState<HeatmapDay | null>(null);
   const [plannedDate, setPlannedDate] = useState<string | null>(null);
@@ -137,6 +139,9 @@ export function HomeScreen() {
           </Text>
         )}
       </HomePage>
+      {focused && !workout.live && !!dashboard.dataUpdatedAt && (
+        <AwardCelebrations updatedAt={dashboard.dataUpdatedAt} />
+      )}
       <DaySheet day={day} onClose={() => setDay(null)} onAdd={createOn} />
       {split?.enabled && !!split.routine_id && <PlannedDayPrefetch />}
       <PlannedDaySheet date={plannedDate} onClose={() => setPlannedDate(null)} />

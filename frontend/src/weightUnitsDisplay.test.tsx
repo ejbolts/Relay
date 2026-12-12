@@ -38,7 +38,7 @@ describe('weight display preference across personal screens', () => {
     expect(markup).toContain('aria-label="Prior: 185.2 lb; Saved today: 185.6 lb"');
     expect(markup).toMatch(/class="quick-check-in-change"[^>]*>.*?<\/svg>0\.4<\/span>/);
     expect(markup).toMatch(/class="quick-check-in-today">.*?<\/svg>185\.6 lb<\/span>/);
-    expect(markup).toContain('value="185.63"');
+    expect(markup).toContain('value="185.6"');
     expect(markup).toContain('Bodyweight in pounds');
     expect(markup).toContain('Increase by 0.1 lb');
     expect(markup).not.toContain('kg');
@@ -63,7 +63,7 @@ describe('weight display preference across personal screens', () => {
         trendPreference={{ duration: '14d', statistic: 'median' }}
       />,
     );
-    expect(markup).toContain('<strong>185.63 lb</strong>');
+    expect(markup).toContain('<strong>185.6 lb</strong>');
     expect(markup).not.toContain(' kg');
     expect(measurements.map((item) => item.weight_kg)).toEqual([84.2, 83.8]);
   });
@@ -72,7 +72,7 @@ describe('weight display preference across personal screens', () => {
     const markup = renderPounds(
       <WeightInput weightKg={100} onWeightChange={vi.fn()} aria-label="Weight pounds" />,
     );
-    expect(markup).toContain('value="220.46"');
+    expect(markup).toContain('value="220.5"');
     expect(markup).not.toContain(' kg');
   });
 

@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ACTIVE_WORKOUT_SYNC_KEY } from './activeWorkoutEvents';
 import { api, ApiError } from './api';
+import { BODY_MEASUREMENT_QUEUE_KEY } from './bodyMeasurementStore';
+import { PENDING_REACTIONS_KEY } from './pendingReactions';
 import {
   browserSignOutDeps,
   clearUserDeviceData,
+  hasUnsentChanges,
   hasUnsyncedWorkout,
   LAST_USER_KEY,
   readLastUser,
@@ -18,7 +21,12 @@ import {
   writeActiveWorkoutDraft,
   type ActiveWorkoutDraft,
 } from './workoutDraft';
-import { FINISHED_WORKOUTS_KEY } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  FINISHED_WORKOUTS_KEY,
+  readFinishedWorkouts,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
 import type { User } from './types';
 
 class MemoryStorage implements CleanupStorage {
@@ -106,6 +114,26 @@ describe('finished workouts waiting to sync', () => {
     });
     expect(storage.getItem(FINISHED_WORKOUTS_KEY)).toBeNull();
   });
+
+  it('wait, unseen, for their own account while a different one uses this device', async () => {
+    const storage = new MemoryStorage();
+    const deps = { storage, clearCache: vi.fn().mockResolvedValue(undefined) };
+    storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+    addFinishedWorkout(finishedWorkout('a'), storage);
+
+    // a's session ends elsewhere; b signs in here, then signs out.
+    await clearUserDeviceData(deps, { keepUnsyncedWorkout: true });
+    expect(await reconcileSignedInUser(user('b'), deps)).toBe(true);
+    expect(readFinishedWorkouts(storage)).toEqual([]);
+    expect(hasUnsyncedWorkout(storage)).toBe(false);
+    await clearUserDeviceData(deps);
+
+    await reconcileSignedInUser(user('a'), deps);
+    expect(readFinishedWorkouts(storage).map((item) => item.name)).toEqual([
+      'Sample upper session',
+    ]);
+    expect(hasUnsyncedWorkout(storage)).toBe(true);
+  });
 });
 
 describe('reconcileSignedInUser', () => {
@@ -158,6 +186,36 @@ function liveWorkout(overrides: Partial<ActiveWorkoutDraft> = {}): ActiveWorkout
     notes: '',
     movements: [],
     ...overrides,
+  };
+}
+
+function finishedWorkout(userId: string): FinishedWorkout {
+  const draft = liveWorkout();
+  return {
+    ...draft,
+    pendingSave: {
+      userId,
+      finishedAt: draft.startedAt + 15 * 60_000,
+      workoutId: null,
+      payload: {
+        client_session_id: draft.clientSessionId,
+        name: draft.name,
+        workout_date: draft.workoutDate,
+        category: draft.category,
+        notes: null,
+        duration_minutes: 15,
+        start_time: null,
+        end_time: null,
+        movements: [
+          {
+            exercise_id: 'bench',
+            notes: null,
+            machine_photo_ids: [],
+            sets: [{ reps: 8, weight_kg: 60, completed: true } as never],
+          },
+        ],
+      },
+    },
   };
 }
 
@@ -286,6 +344,56 @@ describe('browserSignOutDeps', () => {
 });
 
 describe('signOutAndClear', () => {
+  const signedOut = (storage: MemoryStorage) =>
+    signOutAndClear({
+      storage,
+      clearCache: () => Promise.resolve(),
+      releasePush: () => Promise.resolve(),
+      logout: () => Promise.resolve(),
+    });
+
+  it('keeps what the server never got for the same account, as the app does', async () => {
+    const storage = new MemoryStorage();
+    const deps = { storage, clearCache: vi.fn().mockResolvedValue(undefined) };
+    storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+    addFinishedWorkout(finishedWorkout('a'), storage);
+    storage.setItem(BODY_MEASUREMENT_QUEUE_KEY, '{"owner":"a","changes":[{"date":"2026-11-19"}]}');
+    storage.setItem(PENDING_REACTIONS_KEY, '{"owner":"a","items":{"w1":"fire"}}');
+
+    await signedOut(storage);
+    expect(readLastUser(storage)).toBeNull();
+    expect(readSignedOutAccount(storage)).toEqual({ id: 'a', username: 'a' });
+    expect(readFinishedWorkouts(storage)).toHaveLength(1);
+
+    // Someone else uses the device in between, and sees none of it.
+    await reconcileSignedInUser(user('b'), deps);
+    expect(readFinishedWorkouts(storage)).toEqual([]);
+    expect(storage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toBeNull();
+    expect(storage.getItem(PENDING_REACTIONS_KEY)).toBeNull();
+    expect(hasUnsentChanges(storage)).toBe(false);
+    await signedOut(storage);
+    expect(readSignedOutAccount(storage)).toBeNull();
+
+    await reconcileSignedInUser(user('a'), deps);
+    expect(readFinishedWorkouts(storage)).toHaveLength(1);
+    expect(storage.getItem(BODY_MEASUREMENT_QUEUE_KEY)).toContain('2026-11-19');
+    expect(storage.getItem(PENDING_REACTIONS_KEY)).toContain('fire');
+    expect(hasUnsentChanges(storage)).toBe(true);
+  });
+
+  it('keeps a check-in or a reaction that is the only thing still unsent', async () => {
+    for (const [key, value] of [
+      [BODY_MEASUREMENT_QUEUE_KEY, '{"owner":"a","changes":[{"date":"2026-11-19"}]}'],
+      [PENDING_REACTIONS_KEY, '{"owner":"a","items":{"w1":"fire"}}'],
+    ]) {
+      const storage = new MemoryStorage();
+      storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+      storage.setItem(key, value);
+      await signedOut(storage);
+      expect(storage.getItem(key)).toBe(value);
+    }
+  });
+
   it('releases push, logs out, then clears local data in that order', async () => {
     const storage = populated();
     const order: string[] = [];

@@ -19,8 +19,8 @@ export const TIP_DEFINITIONS = {
   },
   mergeMachines: {
     title: 'Saved the same machine twice?',
-    homeBody: 'Choose Merge to combine duplicate machines and keep their history.',
-    body: 'Choose Merge to combine duplicate machines, keeping their photos and workout links together.',
+    homeBody: 'Merge duplicate machines to keep their history together.',
+    body: 'Merge duplicates in saved equipment to keep their photos and workout links together.',
     surface: 'hint',
   },
   maintenance: {

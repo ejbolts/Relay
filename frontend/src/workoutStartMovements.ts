@@ -1,6 +1,7 @@
 import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './exerciseHistory';
 import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
 import { progressionTarget, progressionWeightKg } from './repProgression';
+import { setKindOf } from './setFieldValues';
 import type { SessionTemplate } from './trainingSummary';
 import type {
   Exercise,
@@ -142,6 +143,28 @@ function latestSessionOf(exerciseId: string, context: TemplateMovementContext): 
   return older && older.workout_date <= date ? older.sets : [];
 }
 
+/**
+ * A plan without warm-ups starts with last time's warm-ups ahead of its own rows, so a planned
+ * day keeps the warm-ups an exercise added by hand would get. A plan's own warm-ups are kept.
+ */
+function withLastSessionWarmups(
+  kind: Exercise['kind'],
+  rows: WorkoutDraftSet[],
+  lastSession: TrackedSet[],
+  newKey: () => string,
+): WorkoutDraftSet[] {
+  if (kind !== 'strength' || rows.some((row) => setKindOf(row) === 'warmup')) return rows;
+  const warmups = lastSession
+    .filter((set) => setKindOf(set) === 'warmup')
+    .map((previous) => ({
+      key: newKey(),
+      ...createSuggestedWorkoutSet(kind, previous),
+      fromPrevious: true,
+      restRevealed: false,
+    }));
+  return warmups.length ? [...warmups, ...rows] : rows;
+}
+
 function templateMovement(
   exercise: Exercise,
   plannedSets: SessionTemplate['exercises'][number]['plannedSets'],
@@ -165,18 +188,23 @@ function templateMovement(
         withLastSessionReps(
           // What the plan leaves blank comes from last time, as for an exercise added by hand.
           withLastSessionValues(
-            plannedSets.map((set) => ({
-              ...createWorkoutSet(exercise.kind),
-              ...set,
-              ...(targetWeight !== null &&
-                set.weight_kg == null &&
-                set.set_type !== 'warmup' && { weight_kg: targetWeight }),
-              key: newKey(),
-              warmup: set.set_type === 'warmup',
-              completed: false,
-              fromPrevious: true,
-              restRevealed: false,
-            })),
+            withLastSessionWarmups(
+              exercise.kind,
+              plannedSets.map((set) => ({
+                ...createWorkoutSet(exercise.kind),
+                ...set,
+                ...(targetWeight !== null &&
+                  set.weight_kg == null &&
+                  set.set_type !== 'warmup' && { weight_kg: targetWeight }),
+                key: newKey(),
+                warmup: set.set_type === 'warmup',
+                completed: false,
+                fromPrevious: true,
+                restRevealed: false,
+              })),
+              lastSession,
+              newKey,
+            ),
             lastSession,
             exercise.kind === 'strength' ? defaultRest : null,
           ),

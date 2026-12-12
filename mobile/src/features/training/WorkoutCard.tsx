@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { extraRepsText } from '../../../../frontend/src/extraReps';
 import { recordTypeLabel, setResult } from '../../../../frontend/src/historySetFormat';
 import {
   isAllTimeRecord,
@@ -33,6 +34,8 @@ import { trainingIcons } from './icons';
 import { MachinePhotoStrip, type MachineFilter } from './MachinePhotos';
 import { Badge } from './parts';
 import { haptics } from '../../ui/haptics';
+import { TrainedWithPill } from '../train/TrainedWithPill';
+import type { LinkedRow } from '../social/linkedScroll';
 
 /** "Sat 21 Nov · 1h 2min · 8 sets", with the year when it isn't this year's. */
 export function workoutMeta(workout: TrackedWorkout, showYear: boolean) {
@@ -105,6 +108,8 @@ export function WorkoutCard({
           <Text style={[type.footnote, { color: colors.secondary }]} numberOfLines={1}>
             {workoutMeta(workout, showYear)}
           </Text>
+          {/* Train together: who it was trained with. */}
+          <TrainedWithPill workout={workout} />
         </View>
         <View style={styles.metric}>
           <Text style={[type.callout, type.number, { color: colors.text, fontWeight: '700' }]}>
@@ -130,6 +135,9 @@ export function WorkoutDetails({
   bodyweight,
   unit,
   highlightExerciseId,
+  highlightMovementId,
+  linkedRef,
+  onLinkedLayout,
   onOpenExercise,
   onFilterMachine,
   machineFilterId,
@@ -140,6 +148,11 @@ export function WorkoutDetails({
   bodyweight: number | null;
   unit: WeightUnit;
   highlightExerciseId?: string | null;
+  /** One exercise of the workout to outline, such as one tapped on a feed card. */
+  highlightMovementId?: string | null;
+  /** Put on the outlined exercise, to keep it in view. */
+  linkedRef?: LinkedRow['targetRef'];
+  onLinkedLayout?: () => void;
   onOpenExercise?: (exerciseId: string) => void;
   /** Lists only workouts that pinned a machine. Omitted for shared, read-only history. */
   onFilterMachine?: (filter: MachineFilter) => void;
@@ -162,6 +175,8 @@ export function WorkoutDetails({
   const recordColumn = completed.some((item) =>
     personalRecords.some((record) => record.set_id === item.id),
   );
+  const highlighted = (movement: TrackedMovement) =>
+    movement.id === highlightMovementId || movement.exercise.id === highlightExerciseId;
   return (
     <View style={styles.details}>
       {done.map((movement) => (
@@ -173,7 +188,9 @@ export function WorkoutDetails({
           unit={unit}
           ratioColumn={ratioColumn}
           recordColumn={recordColumn}
-          highlighted={movement.exercise.id === highlightExerciseId}
+          highlighted={highlighted(movement)}
+          linkedRef={highlighted(movement) ? linkedRef : undefined}
+          onLinkedLayout={highlighted(movement) ? onLinkedLayout : undefined}
           onOpenExercise={onOpenExercise}
           onFilterMachine={onFilterMachine}
           machineFilterId={machineFilterId}
@@ -199,6 +216,8 @@ function MovementBlock({
   ratioColumn,
   recordColumn,
   highlighted,
+  linkedRef,
+  onLinkedLayout,
   onOpenExercise,
   onFilterMachine,
   machineFilterId,
@@ -210,6 +229,8 @@ function MovementBlock({
   ratioColumn: boolean;
   recordColumn: boolean;
   highlighted: boolean;
+  linkedRef?: LinkedRow['targetRef'];
+  onLinkedLayout?: () => void;
   onOpenExercise?: (exerciseId: string) => void;
   onFilterMachine?: (filter: MachineFilter) => void;
   machineFilterId?: string | null;
@@ -220,6 +241,9 @@ function MovementBlock({
   const settings = (movement.machine_settings ?? []).filter((item) => item.value);
   return (
     <View
+      ref={linkedRef}
+      onLayout={onLinkedLayout}
+      testID={highlighted ? 'outlined-exercise' : undefined}
       style={[
         styles.movement,
         highlighted && {
@@ -360,6 +384,8 @@ export function SetTable({
           ? (machineCaptions.get(item.machine_photo_id ?? '') ?? 'Machine not assigned')
           : null;
         const setRecords = records[index];
+        // A set's partial and assisted reps sit under its row, with its machine and note.
+        const extras = [extraRepsText(item), machine, item.notes].filter(Boolean);
         return (
           <View key={item.id} style={styles.setRow}>
             <View style={styles.row}>
@@ -413,6 +439,7 @@ export function SetTable({
                     >
                       <Badge
                         tone="gold"
+                        halo={setRecords.some(isAllTimeRecord)}
                         label={
                           setRecords.some(isAllTimeRecord) ? 'PR' : recordBadgeLabel(setRecords)
                         }
@@ -422,9 +449,9 @@ export function SetTable({
                 </View>
               )}
             </View>
-            {(machine || item.notes) && (
+            {extras.length > 0 && (
               <Text style={[type.caption, { color: colors.secondary, marginLeft: 36 }]}>
-                {[machine, item.notes].filter(Boolean).join(' · ')}
+                {extras.join(' · ')}
               </Text>
             )}
           </View>

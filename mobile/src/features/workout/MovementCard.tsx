@@ -17,9 +17,14 @@ import {
   movementHistory,
   recentExerciseHistory,
 } from '../../../../frontend/src/exerciseHistory';
+import { EXTRA_REP_KINDS, hasExtraReps, tracksExtraReps } from '../../../../frontend/src/extraReps';
 import { matchingLastSessionSet } from '../../../../frontend/src/lastSessionSet';
-import { foldedMovementSummary, workingSetsDone } from '../../../../frontend/src/movementFold';
-import { timeSince } from '../../../../frontend/src/machineHistory';
+import {
+  footerCollapseFinishes,
+  foldedMovementSummary,
+  workingSetsDone,
+} from '../../../../frontend/src/movementFold';
+import { lastDoneShort, timeSince } from '../../../../frontend/src/machineHistory';
 import { bodyweightContext, heaviestLoggedSetKey } from '../../../../frontend/src/relativeStrength';
 import { progressionHint, progressionTarget } from '../../../../frontend/src/repProgression';
 import { unusualSetEntryWarning } from '../../../../frontend/src/setEntryConfirmation';
@@ -41,6 +46,7 @@ import {
   weightInputValue,
   type WeightUnit,
 } from '../../../../frontend/src/weightUnits';
+import { isAllTimePr, prBadgeLabel } from '../../../../frontend/src/workoutPr';
 import type {
   WorkoutDraftMovement,
   WorkoutDraftSet,
@@ -53,7 +59,7 @@ import {
 import { hasRecordedPerformance } from '../../../../frontend/src/workoutSets';
 import { supersetGroupName } from '../../../../frontend/src/workoutSupersets';
 import { useAuthorisedImage } from '../../data/authorisedImage';
-import { useTrainingPreferences } from '../../data/queries';
+import { useExercises, useTrainingPreferences } from '../../data/queries';
 import { cardSurface } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon, type IconPair } from '../../ui/Icon';
@@ -68,6 +74,8 @@ import { CardioSetImport } from './CardioSetImport';
 import { lastUsedMachines, useMachinePhotos } from './loggerQueries';
 import type { SetMove } from './loggerState';
 import { formatPlain, NumberField, parseDecimal, parseWhole } from './NumberField';
+// Train together (stream M): partners' latest sets on this lift.
+import { PartnerPace } from '../train/TrainDeck';
 import { restMenuItems } from './restChoices';
 import { SetDragGesture, useSetDrag } from './SetDrag';
 import { SetInsertRow, SetRestRow } from './SetRestRow';
@@ -91,6 +99,8 @@ export interface MovementActions {
   restoreMachines: (movementKey: string, machinePhotoIds: string[]) => void;
   /** Brings the exercise's header back into view, after folding it from the bottom of its card. */
   revealMovement?: (movementKey: string) => void;
+  /** Opens the details of the PR a set earned, from its badge. */
+  showRecord?: (movementKey: string, setKey: string) => void;
 }
 
 const NO_BADGES: ReadonlyMap<string, string[]> = new Map();
@@ -115,11 +125,12 @@ export const MovementCard = memo(function MovementCard({
   machineTip = false,
   supersetUpNext = false,
   actions,
+  trainPace = false,
 }: {
   /** Its place in the workout, on the picture's badge. */
   number: number;
   movement: WorkoutDraftMovement;
-  /** The day the exercise was last done, for "Last done yesterday". */
+  /** The day the exercise was last done, shown as "Yesterday" or "3 days ago". */
   lastDone?: string | null;
   /** The bodyweight the workout is logged at, for the heaviest set's "1.03× BW". */
   bodyweight?: number | null;
@@ -140,6 +151,8 @@ export const MovementCard = memo(function MovementCard({
   /** Next to do in its superset's round in progress: opens if folded and says "Up next". */
   supersetUpNext?: boolean;
   actions: MovementActions;
+  /** Train together: show partners' latest sets on this lift above the set columns. */
+  trainPace?: boolean;
 }) {
   const { colors, type, radius, space } = useTheme();
   const cardio = movement.exercise.kind === 'cardio';
@@ -156,6 +169,11 @@ export const MovementCard = memo(function MovementCard({
     [machines],
   );
   const pinnedMachine = movement.machinePhotoIds.at(-1);
+  // The catalogue's copy of the exercise, as on the web, so turning partial and assisted reps on
+  // from this card's menu shows their fields at once.
+  const extraReps = tracksExtraReps(
+    useExercises().data?.find((item) => item.id === exerciseId) ?? movement.exercise,
+  );
   // A movement new to this workout starts on the machines its last session used, as on the web.
   const { restoreMachines } = actions;
   useEffect(() => {
@@ -229,8 +247,11 @@ export const MovementCard = memo(function MovementCard({
     setExpanded((current) => !current);
   };
   const { revealMovement } = actions;
+  // Once green, the collapse button under the sets finishes the exercise too, as on the web.
+  const footerFinishes = footerCollapseFinishes(movement);
   const collapseFromFooter = () => {
     haptics.selection();
+    if (footerFinishes) actions.completeExercise(movement.key, true);
     setExpanded(false);
     revealMovement?.(movement.key);
   };
@@ -290,8 +311,11 @@ export const MovementCard = memo(function MovementCard({
             {name}
           </Text>
           {!cardio && !!lastDone && (
-            <Text style={[type.footnote, { color: colors.secondary }]}>
-              Last done {timeSince(lastDone, localDate())}
+            <Text
+              accessibilityLabel={`Last done ${timeSince(lastDone, localDate())}`}
+              style={[type.footnote, { color: colors.secondary }]}
+            >
+              {lastDoneShort(lastDone, localDate())}
             </Text>
           )}
           {!!movement.swappedFrom && (
@@ -404,6 +428,8 @@ export const MovementCard = memo(function MovementCard({
         </LoggerTipSlot>
       )}
 
+      {expanded && trainPace && <PartnerPace exerciseId={exerciseId} unit={weightUnit} />}
+
       {expanded && (
         <>
           <View style={[styles.columns, { borderColor: colors.line }]}>
@@ -495,6 +521,7 @@ export const MovementCard = memo(function MovementCard({
                   }
                   machines={movement.machinePhotoIds.length > 1 ? movement.machinePhotoIds : null}
                   machineNames={machineNames}
+                  extraReps={extraReps}
                   weightUnit={weightUnit}
                   skipHighRepWarning={skipHighRepWarning}
                   actions={actions}
@@ -557,7 +584,7 @@ export const MovementCard = memo(function MovementCard({
             {/* Folds the card from its bottom edge; green once every working set is ticked. */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Collapse ${name}`}
+              accessibilityLabel={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${name}`}
               onPress={collapseFromFooter}
               style={({ pressed }) => [
                 styles.footerCollapse,
@@ -613,6 +640,7 @@ function SetRow({
   ratio,
   machines,
   machineNames,
+  extraReps,
   weightUnit,
   skipHighRepWarning,
   actions,
@@ -630,6 +658,8 @@ function SetRow({
   /** With several machines pinned, the ones each set chooses between. */
   machines: string[] | null;
   machineNames: ReadonlyMap<string, string>;
+  /** The exercise tracks partial and assisted reps, so each set offers them. */
+  extraReps: boolean;
   weightUnit: WeightUnit;
   skipHighRepWarning: boolean;
   actions: MovementActions;
@@ -735,8 +765,6 @@ function SetRow({
   // Last time's RPE shows faintly in an unlogged set's RPE, as on the web.
   const rpeText = item.rpe !== null ? String(item.rpe) : lastRpe !== null ? String(lastRpe) : '–';
   const rpeInk = item.rpe !== null ? colors.text : colors.muted;
-  // Last time's numbers stand in faintly for an empty field, as the web's ghost values.
-  const ghost = !item.completed ? previous : undefined;
 
   // The set pill's menu, built each render so it always reflects the set as it is now.
   const setMenu: MenuItem[] = [
@@ -861,7 +889,6 @@ function SetRow({
                     <NumberField
                       ref={firstField}
                       label={`Duration minutes for set ${number}`}
-                      placeholder={minutesFormat(ghost?.duration_seconds ?? null)}
                       value={item.duration_seconds}
                       format={minutesFormat}
                       parse={minutesParse}
@@ -874,7 +901,6 @@ function SetRow({
                     <NumberField
                       ref={secondField}
                       label={`Distance kilometres for set ${number}`}
-                      placeholder={formatPlain(ghost?.distance_km ?? null)}
                       value={item.distance_km}
                       format={formatPlain}
                       parse={parseDecimal}
@@ -890,7 +916,6 @@ function SetRow({
                     <NumberField
                       ref={firstField}
                       label={`Weight ${weightUnit === 'lb' ? 'pounds' : 'kilograms'} for set ${number}`}
-                      placeholder={weightFormat(ghost?.weight_kg ?? null)}
                       value={item.weight_kg}
                       format={weightFormat}
                       parse={weightParse}
@@ -904,7 +929,6 @@ function SetRow({
                     <NumberField
                       ref={secondField}
                       label={`Repetitions for set ${number}`}
-                      placeholder={formatPlain(ghost?.reps ?? null)}
                       keyboardType="number-pad"
                       value={item.reps}
                       format={formatPlain}
@@ -965,6 +989,9 @@ function SetRow({
               item={item}
               number={number}
               records={records}
+              onShowRecord={
+                actions.showRecord ? () => actions.showRecord!(movement.key, item.key) : undefined
+              }
               ratio={ratio}
               machine={
                 machines
@@ -977,6 +1004,9 @@ function SetRow({
               }
               onEditNote={editNote}
             />
+            {!cardio && (extraReps || hasExtraReps(item)) && (
+              <RepExtras item={item} number={number} update={update} />
+            )}
             {cardio && (
               <CardioExtras
                 item={item}
@@ -1009,6 +1039,7 @@ function SetDetails({
   item,
   number,
   records,
+  onShowRecord,
   ratio,
   machine,
   onEditNote,
@@ -1016,6 +1047,8 @@ function SetDetails({
   item: WorkoutDraftSet;
   number: number;
   records: string[] | null;
+  /** Opens the record's details popup from its badge. */
+  onShowRecord?: () => void;
   ratio: string | null;
   /** The set's machine when several are pinned; null for a logged set that needs one. */
   machine?: string | null;
@@ -1029,18 +1062,51 @@ function SetDetails({
       {!!ratio && (
         <Text style={[type.footnote, type.number, { color: colors.secondary }]}>{ratio}</Text>
       )}
-      {records && (
-        <View
-          accessible
-          accessibilityLabel={`Set ${number}: ${records.join(', ')}`}
-          style={[styles.record, { backgroundColor: colors.goldSoft, borderRadius: radius.sm }]}
-        >
-          <Icon name="trophy" size={12} color={colors.gold} />
-          <Text style={[type.caption, { color: colors.text, fontWeight: '700', flexShrink: 1 }]}>
-            {records.join(' · ')}
-          </Text>
-        </View>
-      )}
+      {records &&
+        (() => {
+          const allTime = isAllTimePr(records);
+          const badge = prBadgeLabel(records);
+          const pill = (
+            <View
+              style={[styles.record, { backgroundColor: colors.goldSoft, borderRadius: radius.sm }]}
+            >
+              <Icon name="trophy" size={12} color={colors.gold} />
+              <Text
+                style={[type.caption, { color: colors.text, fontWeight: '700', flexShrink: 1 }]}
+              >
+                {badge}
+              </Text>
+            </View>
+          );
+          const framed = allTime ? (
+            <View
+              style={{
+                borderWidth: 1.5,
+                borderColor: colors.allTimeRing,
+                borderRadius: radius.sm + 2,
+                padding: 1.5,
+              }}
+            >
+              {pill}
+            </View>
+          ) : (
+            pill
+          );
+          return (
+            <Pressable
+              accessible
+              accessibilityRole={onShowRecord ? 'button' : undefined}
+              accessibilityLabel={`Set ${number}: ${badge}`}
+              accessibilityHint={onShowRecord ? 'Shows the record details' : undefined}
+              disabled={!onShowRecord}
+              onPress={onShowRecord}
+              hitSlop={8}
+              style={({ pressed }) => ({ alignSelf: 'flex-start', opacity: pressed ? 0.7 : 1 })}
+            >
+              {framed}
+            </Pressable>
+          );
+        })()}
       {machine !== undefined && (
         <Text
           style={[
@@ -1068,6 +1134,39 @@ function SetDetails({
           )}
         </View>
       )}
+    </View>
+  );
+}
+
+/** A strength set's partial and assisted reps, under its full reps. */
+function RepExtras({
+  item,
+  number,
+  update,
+}: {
+  item: WorkoutDraftSet;
+  number: number;
+  update: (values: Partial<WorkoutDraftSet>) => void;
+}) {
+  const { colors, type } = useTheme();
+  return (
+    <View style={styles.repExtras}>
+      {EXTRA_REP_KINDS.map(({ field, label }) => (
+        <View key={field} style={styles.repExtra}>
+          <Text style={[type.caption, { color: colors.muted, fontWeight: '600' }]}>{label}</Text>
+          <View style={styles.repExtraField}>
+            <NumberField
+              label={`${label} reps for set ${number}`}
+              keyboardType="number-pad"
+              value={item[field] ?? null}
+              format={formatPlain}
+              parse={parseWhole}
+              onChange={(value) => update({ [field]: value })}
+              done={item.completed}
+            />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
@@ -1325,6 +1424,19 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   detailLine: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  // Starts under the Weight column; the second field wraps below on a narrow phone.
+  repExtras: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 10,
+    rowGap: 4,
+    paddingLeft: 44,
+    paddingRight: 4,
+    paddingBottom: 6,
+  },
+  repExtra: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  repExtraField: { width: 56, flexDirection: 'row' },
   extrasToggle: { flexDirection: 'row', gap: 6, paddingVertical: 4 },
   extras: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 6 },
   extraField: { width: '46%', gap: 2 },

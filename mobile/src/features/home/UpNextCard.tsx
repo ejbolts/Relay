@@ -6,6 +6,7 @@ import { latestTopSets, shortDate, upNextSetLabel } from '../../../../frontend/s
 import { localDate } from '../../../../frontend/src/utils';
 import { useDashboard, useUpNext, useWeightUnit, useWorkoutHistory } from '../../data/queries';
 import { Button, Card, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
@@ -39,26 +40,50 @@ export function UpNextCard() {
     today,
   );
 
+  const splitLink = (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={() => router.push('/split')}
+      style={({ pressed }) => [styles.link, pressed && styles.dim]}
+    >
+      <Text style={[type.footnote, styles.linkText, { color: colors.accentText }]}>
+        {recommendation?.split_name ? 'Edit split' : 'Set up split'}
+      </Text>
+    </Pressable>
+  );
+
+  // Edit split stays where Up next had it, so the split can change mid-workout.
   if (workout.live)
     return (
       <Card accessibilityLabel="Workout in progress">
         <View style={styles.row}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={styles.tag}>
-              <View style={[styles.dot, { backgroundColor: colors.good }]} />
-              <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-                In progress
-              </Text>
-            </View>
-            <Text style={[type.title, { color: colors.text }]} numberOfLines={1}>
-              {workout.live.name.trim() || 'Workout'}
+          <View style={[styles.tag, { flex: 1 }]}>
+            <View style={[styles.dot, { backgroundColor: colors.good }]} />
+            <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
+              In progress
             </Text>
           </View>
+          {splitLink}
+        </View>
+        <View style={styles.row}>
+          <Text style={[type.title, { color: colors.text, flex: 1 }]} numberOfLines={1}>
+            {workout.live.name.trim() || 'Workout'}
+          </Text>
           <Button label="Resume" icon="play" onPress={workout.open} />
         </View>
       </Card>
     );
 
+  if (waitingForNetwork(dashboard) || waitingForNetwork(history))
+    return (
+      <Card>
+        <ErrorState
+          message={OFFLINE_MESSAGE}
+          onRetry={() => void Promise.all([dashboard.refetch(), history.refetch()])}
+        />
+      </Card>
+    );
   if (upNext.loading)
     return (
       <Card>
@@ -145,16 +170,7 @@ export function UpNextCard() {
             <Text style={[type.footnote, styles.linkText, { color: colors.accentText }]}>Skip</Text>
           </Pressable>
         )}
-        <Pressable
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => router.push('/split')}
-          style={({ pressed }) => [styles.link, pressed && styles.dim]}
-        >
-          <Text style={[type.footnote, styles.linkText, { color: colors.accentText }]}>
-            {recommendation?.split_name ? 'Edit split' : 'Set up split'}
-          </Text>
-        </Pressable>
+        {splitLink}
       </View>
       <View style={[styles.row, { alignItems: 'baseline' }]}>
         <Text

@@ -29,12 +29,14 @@ import { machineWorkoutsRoute } from '../training/MachinePhotos';
 import { WorkoutDetails } from '../training/WorkoutCard';
 import { Avatar } from './Avatar';
 import { CommentComposer, CommentList, useCommentThread } from './Comments';
+import { useLinkedScroll } from './linkedScroll';
 import { useSocialNavigation } from './navigation';
 import { ReactionBar } from './ReactionBar';
 import { useScrollToComment } from './scrollToComment';
 import { useSharedProfile, useSharedWorkout } from './socialQueries';
 import { WorkoutPhotoActions } from './WorkoutPhotoActions';
 import { WorkoutPhotos } from './WorkoutPhotos';
+import { TrainedWithPill } from '../train/TrainedWithPill';
 
 /**
  * A shared workout opened from the feed or Home: who logged it, its summary, exercises and sets,
@@ -46,6 +48,7 @@ export function SharedWorkoutScreen({
   date,
   showComments = false,
   highlightCommentId,
+  highlightMovementId,
 }: {
   workoutId: string;
   memberId: string;
@@ -53,6 +56,8 @@ export function SharedWorkoutScreen({
   showComments?: boolean;
   /** A comment opened from a notification. */
   highlightCommentId?: string;
+  /** An exercise tapped on its feed card: scrolled to and outlined. */
+  highlightMovementId?: string;
 }) {
   const { colors, space, type } = useTheme();
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
@@ -64,7 +69,15 @@ export function SharedWorkoutScreen({
   const member = useSharedProfile(memberId).data;
   const data = query.data;
   const thread = useCommentThread(workoutId, data?.reactions ?? null);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Keeps a tapped exercise in view while the photos and comments around it load.
+  const {
+    scrollRef: scroll,
+    targetRef,
+    reveal,
+    onScrollBeginDrag,
+    onContentSizeChange,
+    onLayout,
+  } = useLinkedScroll();
   const composer = useRef<ComponentRef<typeof TextInput>>(null);
   const toComment = useScrollToComment({
     enabled: showComments,
@@ -111,6 +124,9 @@ export function SharedWorkoutScreen({
       {header}
       <ScrollView
         ref={scroll}
+        onScrollBeginDrag={onScrollBeginDrag}
+        onContentSizeChange={onContentSizeChange}
+        onLayout={onLayout}
         contentContainerStyle={{
           padding: space.gutter,
           gap: space.stack,
@@ -137,6 +153,8 @@ export function SharedWorkoutScreen({
             <Text accessibilityRole="header" style={[type.title, { color: colors.text }]}>
               {session.name}
             </Text>
+            {/* Train together: who it was trained with. */}
+            <TrainedWithPill workout={workout} />
             {(stats.length > 0 || records > 0) && (
               <View style={styles.statsRow}>
                 {stats.length > 0 && (
@@ -188,6 +206,9 @@ export function SharedWorkoutScreen({
               personalRecords={data.records}
               bodyweight={null}
               unit={unit}
+              highlightMovementId={highlightMovementId}
+              linkedRef={targetRef}
+              onLinkedLayout={reveal}
               onFilterMachine={(filter) =>
                 own
                   ? router.push(machineWorkoutsRoute(filter), { withAnchor: true })

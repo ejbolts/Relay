@@ -21,8 +21,8 @@ When asked for a Tailscale URL for this project, include the preview URL and a v
 - **Always run new and changed tests locally**, together with the tests related to changed files, using the scoped commands in [the technical reference](docs/TECHNICAL-REFERENCE.md#checks). When adding a feature, add tests for it and confirm they pass before pushing. Also run file-level formatting/lint and the typecheck for edited code. Reuse passing results while their inputs remain unchanged.
 - When resolving merge conflicts, run the tests related to conflicted and auto-merged files rather than the whole suite.
 - Run a full suite locally only when changing that suite's test infrastructure or configuration (for example, the Vitest setup, pytest fixtures or the **Checks** workflow), or when the user asks. To investigate a CI failure, rerun only the failing tests locally.
-- Require both **Frontend checks** and **Backend checks** to pass on the current PR revision before merging; do not infer that a branch push passed CI. Report a pending remote check as pending. The workflow alone does not make checks mandatory in a GitHub ruleset or authorise changes to branch protection.
-- The required check jobs stay present when their suite is unaffected and report success without installing dependencies or running that suite. Failed, cancelled or invalid change detection fails both jobs. Do not use PR labels or whole-workflow path filters to bypass checks. Shared/unknown paths and API contract changes run both suites; documentation-only feature PRs need neither application suite.
+- Require **Frontend checks**, **Backend checks** and **Mobile checks** to pass on the current PR revision before merging; do not infer that a branch push passed CI. Report a pending remote check as pending. The workflow alone does not make checks mandatory in a GitHub ruleset or authorise changes to branch protection.
+- The required check jobs stay present when their suite is unaffected and report success without installing dependencies or running that suite. Failed, cancelled or invalid change detection fails every job. Do not use PR labels or whole-workflow path filters to bypass checks. Shared/unknown paths and API contract changes run both suites; documentation-only feature PRs need neither application suite.
 - Documentation-only edits do not require application test suites.
 - Preserve meaningful recovery, account isolation, import, backup and migration coverage. Do not remove tests merely to shorten a run, lower production password-hashing costs, or replace real authentication in tests intended to exercise it.
 - Visible changes still need proportionate sample-data interaction checks and reviewed feature media under the shared verification skill. CI does not replace that review.
@@ -52,6 +52,19 @@ Installed apps keep running their loaded release until they are refreshed, so ev
 - When a full-replace save (for example `PUT /api/workouts/{id}`) gains a field, register it in `FIELDS_ADDED_IN` in `backend/app/client_versions.py` with the release that introduces it, and make sure that endpoint preserves registered fields, so older apps cannot wipe it.
 - Remove or change something older apps send or read in two steps: first ship a release that no longer depends on it, then remove it once **Admin > App versions in use** shows no sign-ins on older releases (including _Not reported_) for the last 30 days. If it cannot wait, raise `MIN_WRITE_CLIENT_VERSION` to the first release that no longer needs it, in the same change, and explain why in the PR. Never set it above the release being deployed.
 - Changing a stored device format (such as the active workout draft) must migrate older data rather than discard it.
+
+## Earned profile borders and badges are kept
+
+An account that has earned a profile border or badge keeps it when its requirement changes later. This applies from the first deployed release that includes borders (or badges); before then no account holds one.
+
+- **What counts as a change:** anything that could stop a current holder qualifying, such as a higher target, a different measure, a changed men's or women's standard, a changed event or challenge window, or a stricter rule for which training counts.
+- **Who is a holder:** an account whose history met the old requirement before the change is deployed, whether or not it has opened its collection since.
+- **Keep holders in the same PR.** Borders and badges are worked out from the account's history each time they are read. `sync_unlock_dates` in `backend/app/profile_borders.py` deletes a stored border unlock that the current requirement no longer grants, and `sync_badges` in `backend/app/profile_badges.py` does the same for badges (a challenge tier is checked against the run that reached it). Changing a requirement on its own therefore takes it away. The same PR must leave every holder with it earned, still worn or pinned if it was, and showing its original date.
+- **Test it:** add a test with an account that meets the old requirement and not the new one, and check it still has the border or badge after the change.
+- **Everyone else** earns it under the new requirement.
+- **Say it in the PR:** name the borders and badges whose requirements changed and how holders are kept.
+
+This rule covers requirement changes only. An account that deletes the training that earned a border or badge still loses it, and the app warns before the delete (`backend/app/border_impact.py`).
 
 ## Release versions and announcements
 

@@ -43,6 +43,12 @@ _TYPICAL_METS: tuple[tuple[re.Pattern[str], float], ...] = (
 )
 
 
+def is_on_foot(activity: str) -> bool:
+    """Whether a cardio activity is a run, jog, walk, hike, ruck or treadmill session."""
+    name = activity.casefold()
+    return bool(_RUN.search(name) or _FOOT.search(name))
+
+
 def _clamp_mets(value: float) -> float:
     return round(min(max(value, 1.0), MAX_ESTIMATED_METS), 1)
 
@@ -81,7 +87,7 @@ def estimate_mets(
 ) -> float | None:
     name = activity.casefold()
     named_run = bool(_RUN.search(name))
-    if named_run or _FOOT.search(name):
+    if is_on_foot(name):
         speed = _speed_kph(duration_minutes, distance_km, speed_kph)
         if speed is not None and 0.5 <= speed <= 30:
             metres_per_minute = speed * 1000 / 60

@@ -52,6 +52,9 @@ ACCOUNT_ROWS: dict[str, str | None] = {
     "users": "id = :user_id",
     "user_settings": _OWNED,
     "profile_sharing": _OWNED,
+    "profile_border_unlocks": _OWNED,
+    "profile_badge_unlocks": _OWNED,
+    "profile_challenge_runs": _OWNED,
     "sessions": _OWNED,
     "clips": f"session_id IN ({_SESSIONS})",
     "timestamps": f"session_id IN ({_SESSIONS})",
@@ -95,6 +98,10 @@ ACCOUNT_ROWS: dict[str, str | None] = {
     "comment_notifications": None,
     "youtube_connections": None,
     "youtube_oauth_states": None,
+    # Train together links live workouts with other accounts; a link is never restored.
+    "train_together_sessions": None,
+    "train_together_members": None,
+    "train_together_invites": None,
 }
 
 

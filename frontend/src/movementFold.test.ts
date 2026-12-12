@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldedMovementSummary, workingSetsDone } from './movementFold';
+import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import type { WorkoutSetInput } from './types';
 
 const set = (fields: Partial<WorkoutSetInput>): WorkoutSetInput =>
@@ -50,5 +50,22 @@ describe('folded exercise cards', () => {
       false,
     );
     expect(workingSetsDone([])).toBe(false);
+  });
+});
+
+describe('the collapse button under the sets', () => {
+  it('finishes an exercise whose working sets are all ticked', () => {
+    const done = [set({ set_type: 'warmup', warmup: true }), set({ completed: true })];
+    expect(footerCollapseFinishes({ isComplete: false, sets: done })).toBe(true);
+  });
+
+  it('only folds an exercise that is unfinished or already finished', () => {
+    expect(
+      footerCollapseFinishes({ isComplete: false, sets: [set({ completed: true }), set({})] }),
+    ).toBe(false);
+    expect(footerCollapseFinishes({ isComplete: true, sets: [set({ completed: true })] })).toBe(
+      false,
+    );
+    expect(footerCollapseFinishes({ isComplete: false, sets: [] })).toBe(false);
   });
 });

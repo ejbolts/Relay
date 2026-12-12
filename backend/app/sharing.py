@@ -19,14 +19,14 @@ sample data are never shared.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal, NamedTuple, get_args
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict
 from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -40,6 +40,7 @@ from .cardio_records import CARDIO_RECORD_TYPES
 from .cardio_zones import CardioGoalWeek, cardio_goal_weeks, cardio_preferences, classify_session
 from .database import get_db
 from .errors import api_error
+from .imported_entries import imported_workout_ids
 from .models import (
     BodyMeasurement,
     BodyWeightGoal,
@@ -50,6 +51,7 @@ from .models import (
     PersonalRecord,
     PersonalRecordType,
     ProfileBlock,
+    ProfileBorderUnlock,
     ProfileSharing,
     TrainingWorkout,
     User,
@@ -63,7 +65,24 @@ from .models import (
 )
 from .photo_storage import profile_photo_path
 from .presence import FriendPresence, hub, presence_by_member
+from .profile_badges import (
+    BADGES,
+    BadgeKind,
+    PinnedBadge,
+    pinned_badges,
+    sync_badges,
+)
+from .profile_badges import requirement_for as badge_requirement
+from .profile_borders import (
+    Rarity,
+    borders_for,
+    find_border,
+    requirement_for,
+    worn_border,
+    worn_border_name,
+)
 from .profile_sex import Sex, known_sex
+from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
 from .tracker import build_heatmap, training_preferences, workout_options, zone2_week
 from .tracker_schemas import (
@@ -76,7 +95,7 @@ from .tracker_schemas import (
     WorkoutTypeRead,
     Zone2WeekRead,
 )
-from .training_metrics import start_of_week
+from .training_metrics import preferred_weight_unit, start_of_week
 from .training_split import saved_training_split, split_read
 from .training_time import is_cardio_only_workout, past_year_start, training_time_totals
 from .workout_types import workout_type_catalog
@@ -132,6 +151,10 @@ class SharedProfileSummary(BaseModel):
     id: str
     display_name: str
     profile_photo_url: str | None
+    # The earned border worn around the photo, and its name for the profile itself.
+    profile_border: str | None = None
+    profile_border_name: str | None = None
+    profile_border_unlocked_on: date | None = None
     # Shown only to those who can view the profile.
     sex: Sex | None = None
     member_since: datetime
@@ -151,7 +174,40 @@ class SharedProfileSummary(BaseModel):
     record_count: int | None = None
     # Workouts other than cardio-only sessions, which add up with ``cardio_count``.
     strength_workout_count: int | None = None
+    # How many of ``strength_workout_count`` and ``recent_workout_count`` came from a CSV import.
+    imported_workout_count: int | None = None
+    imported_recent_workout_count: int | None = None
     shares: SharedContent | None = None
+    # Badges pinned under the name, on a single profile only; dated for those who can view it.
+    profile_badges: list[PinnedBadge] | None = None
+
+
+class SharedCollectionBorder(BaseModel):
+    key: str
+    name: str
+    group: str
+    rarity: Rarity
+    family: str | None = None
+    tier: int | None = None
+    unlocked: bool
+    unlocked_on: date | None = None
+
+
+class SharedCollectionBadge(BaseModel):
+    key: str
+    name: str
+    kind: BadgeKind
+    requirement: str
+    family: str | None = None
+    tier: int | None = None
+    earned_on: date | None = None
+
+
+class SharedCollectionRead(BaseModel):
+    """A member's borders and badges, earned or not, without their progress."""
+
+    borders: list[SharedCollectionBorder]
+    badges: list[SharedCollectionBadge]
 
 
 class SuggestedProfileSummary(SharedProfileSummary):
@@ -229,6 +285,8 @@ class SharedConsistencyRead(BaseModel):
 
 
 class SharedProfileRead(SharedProfileSummary):
+    # The worn border's challenge, at the member's standard in the viewer's unit; viewable only.
+    profile_border_requirement: str | None = None
     # None when the profile cannot be viewed or does not share that part.
     body_weight: list[SharedBodyMeasurement] | None = None
     # Newest first, without the ankle, which the app no longer shows.
@@ -267,10 +325,12 @@ class ConnectionRead(BaseModel):
     id: str
     display_name: str
     profile_photo_url: str | None
+    profile_border: str | None = None
     since: datetime
 
 
-Reaction = Literal["like", "love", "strong", "fire", "clap", "trophy", "run"]
+# Any single emoji. The seven original reactions keep their names, which older apps read.
+Reaction = Annotated[str, AfterValidator(reaction_key)]
 
 
 class ReactionChoice(BaseModel):
@@ -292,6 +352,7 @@ class FeedFriend(BaseModel):
     id: str
     display_name: str
     profile_photo_url: str | None
+    profile_border: str | None = None
     presence: FriendPresence | None = None
 
 
@@ -313,6 +374,7 @@ class TimelineMember(BaseModel):
     id: str
     display_name: str
     profile_photo_url: str | None
+    profile_border: str | None = None
     is_you: bool = False
 
 
@@ -492,11 +554,14 @@ def viewable_member(db: Session, viewer: User, user_id: str) -> tuple[User, Prof
     return member, sharing
 
 
-# Records counted as PRs; a set that earns several of them counts once.
+# Records counted as PRs; a set that earns several of them counts once. Weight and
+# reps-at-weight records are no longer created; an estimated 1RM record is a set without a
+# known bodyweight.
 COUNTED_RECORD_TYPES = (
     PersonalRecordType.WEIGHT,
     PersonalRecordType.REPS_AT_WEIGHT,
     PersonalRecordType.RELATIVE_STRENGTH,
+    PersonalRecordType.ESTIMATED_1RM,
     *CARDIO_RECORD_TYPES,
 )
 
@@ -515,11 +580,14 @@ class ActivityStats(NamedTuple):
     cardio_sessions: int = 0
     records: int = 0
     strength_workouts: int = 0
+    imported_workouts: int = 0
+    imported_recent_workouts: int = 0
 
 
 def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
     """Per account: shared workouts, those in the last 30 days, the latest workout date, and
-    totals of shared cardio sessions, PR sets and strength workouts, as counted on Today."""
+    totals of shared cardio sessions, PR sets and strength workouts, as counted on Today, and
+    how many of the strength and recent workouts came from a CSV import."""
     if not user_ids:
         return {}
     cutoff = date.today() - timedelta(days=RECENT_DAYS)
@@ -563,12 +631,31 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
             .group_by(PersonalRecord.user_id)
         ).all()
     )
+    imported_ids = imported_workout_ids(db, user_ids)
+    # Each imported workout's day, and whether it counts as a strength workout as above.
+    imported: defaultdict[str, list[tuple[date, bool]]] = defaultdict(list)
+    if imported_ids:
+        for user_id, workout_id, day, cardio_only in db.execute(
+            select(
+                TrainingWorkout.user_id,
+                TrainingWorkout.id,
+                TrainingWorkout.workout_date,
+                is_cardio_only_workout(),
+            ).where(
+                TrainingWorkout.user_id.in_(list(imported_ids)),
+                TrainingWorkout.is_sample.is_(False),
+            )
+        ):
+            if workout_id in imported_ids[user_id]:
+                imported[user_id].append((day, not cardio_only))
     return {
         user_id: ActivityStats(
             *workouts.get(user_id, (0, 0, None)),
             cardio_sessions=cardio.get(user_id, 0),
             records=records.get(user_id, 0),
             strength_workouts=strength.get(user_id, 0),
+            imported_workouts=sum(strength for _, strength in imported[user_id]),
+            imported_recent_workouts=sum(day >= cutoff for day, _ in imported[user_id]),
         )
         for user_id in user_ids
     }
@@ -578,12 +665,25 @@ def friends_since(friendship: Friendship) -> datetime:
     return as_utc(friendship.accepted_at or friendship.created_at)
 
 
+def worn_unlock_dates(db: Session, member_ids: list[str]) -> dict[str, date]:
+    if not member_ids:
+        return {}
+    return dict(
+        db.execute(
+            select(ProfileBorderUnlock.user_id, ProfileBorderUnlock.unlocked_on)
+            .join(User, User.id == ProfileBorderUnlock.user_id)
+            .where(User.id.in_(member_ids), User.profile_border == ProfileBorderUnlock.border_key)
+        ).all()
+    )
+
+
 def profile_summary(
     viewer: User,
     member: User,
     sharing: ProfileSharing,
     friendship: Friendship | None,
     stats: ActivityStats | None,
+    border_unlocked_on: date | None,
 ) -> SharedProfileSummary:
     viewable = can_view(viewer, member, sharing, friendship)
     stats = stats or ActivityStats()
@@ -592,6 +692,9 @@ def profile_summary(
         id=member.id,
         display_name=member.display_name,
         profile_photo_url=photo_url(member),
+        profile_border=worn_border(member),
+        profile_border_name=worn_border_name(member),
+        profile_border_unlocked_on=border_unlocked_on if viewable and worn_border(member) else None,
         sex=known_sex(member.sex) if viewable else None,
         member_since=as_utc(member.created_at),
         visibility=sharing.visibility,
@@ -605,6 +708,8 @@ def profile_summary(
         cardio_count=stats.cardio_sessions if viewable else None,
         record_count=stats.records if viewable else None,
         strength_workout_count=stats.strength_workouts if viewable else None,
+        imported_workout_count=stats.imported_workouts if viewable else None,
+        imported_recent_workout_count=stats.imported_recent_workouts if viewable else None,
         shares=(
             SharedContent(
                 notes=sharing.share_notes,
@@ -631,6 +736,24 @@ def shared_machine_photo(photo: MachinePhotoRead, user_id: str) -> MachinePhotoR
     return photo
 
 
+def with_trained_with(db: Session, viewer: User, workouts):
+    """Who each workout was trained with (train together), for one page in one query."""
+    from . import train_together  # train_together builds on this module
+
+    return train_together.attach_trained_with(db, viewer, workouts)
+
+
+def partner_relationship_changed(db: Session, user_id: str, other_id: str | None = None) -> set:
+    """Train together, before the change commits: unfriending or blocking a partner leaves the
+    shared session, and saved histories that name these accounts are refreshed. Pass the result
+    to ``hub.train_together_changed`` after the commit."""
+    from . import train_together  # train_together builds on this module
+
+    trained = train_together.friendship_ended(db, user_id, other_id) if other_id else set()
+    train_together.refresh_shared_histories(db, user_id)
+    return trained
+
+
 def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> TrainingWorkoutRead:
     """A workout with only what its owner shares: notes, body weight and photos on request."""
     shared = TrainingWorkoutRead.model_validate(workout)
@@ -643,6 +766,8 @@ def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> Trainin
         photo.full_url = f"{base}?variant=full"
     for movement in shared.movements:
         movement.exercise.is_favorite = False
+        # How the owner logs an exercise is theirs; the sets still show the reps they recorded.
+        movement.exercise.extra_reps_enabled = False
         if sharing.share_machine_photos:
             for photo in movement.machine_photos:
                 shared_machine_photo(photo, sharing.user_id)
@@ -786,6 +911,7 @@ def update_sharing(payload: SharingChoices, user: CurrentUser, db: Db) -> Sharin
     for key, value in payload.model_dump().items():
         setattr(sharing, key, value)
     # Friend requests keep waiting: anyone can see a public profile, but friends are chosen.
+    partner_relationship_changed(db, user.id)
     db.commit()
     db.refresh(sharing)
     # Friends' open windows show or hide live activity straight away.
@@ -816,10 +942,13 @@ def suggested_profiles(user: CurrentUser, db: Db, page: int = Query(default=1, g
         .limit(8)
     ).all()
     stats = workout_stats(db, [member.id for member, _ in rows])
+    dates = worn_unlock_dates(db, [member.id for member, _ in rows])
     return SuggestedProfilePage(
         profiles=[
             SuggestedProfileSummary(
-                **profile_summary(user, member, sharing, None, stats.get(member.id)).model_dump(),
+                **profile_summary(
+                    user, member, sharing, None, stats.get(member.id), dates.get(member.id)
+                ).model_dump(),
                 username=member.username,
             )
             for member, sharing in rows
@@ -869,10 +998,16 @@ def list_shared_profiles(
         if can_view(user, member, sharing, friendships.get(member.id))
     ]
     stats = workout_stats(db, viewable_ids)
+    dates = worn_unlock_dates(db, viewable_ids)
     profiles = [
         SearchedProfileSummary(
             **profile_summary(
-                user, member, sharing, friendships.get(member.id), stats.get(member.id)
+                user,
+                member,
+                sharing,
+                friendships.get(member.id),
+                stats.get(member.id),
+                dates.get(member.id),
             ).model_dump(),
             username=member.username if q is not None and sharing.visibility == PUBLIC else None,
         )
@@ -942,9 +1077,17 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
         sharing,
         find_friendship(db, user.id, member.id),
         workout_stats(db, [member.id]).get(member.id),
+        worn_unlock_dates(db, [member.id]).get(member.id),
     )
+    summary.profile_badges = pinned_badges(db, [member], dated=summary.can_view).get(member.id, [])
     if not summary.can_view:
         return SharedProfileRead(**summary.model_dump())
+    worn = find_border(worn_border(member))
+    border_requirement = (
+        requirement_for(worn, known_sex(member.sex), preferred_weight_unit(db, user.id))
+        if worn
+        else None
+    )
     body_weight = (
         [
             SharedBodyMeasurement.model_validate(measurement)
@@ -960,6 +1103,7 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
     cardio = shared_cardio(db, member.id, sharing)
     return SharedProfileRead(
         **summary.model_dump(),
+        profile_border_requirement=border_requirement,
         body_weight=body_weight,
         body_sizes=shared_body_sizes(db, member.id) if sharing.share_body_sizes else None,
         goals=shared_goals(db, member.id) if sharing.share_goals else None,
@@ -971,6 +1115,37 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
             db, member.id, since=past_year_start(date.today())
         ),
         consistency=shared_consistency(db, member.id),
+    )
+
+
+@sharing_router.get("/profiles/{user_id}/collection", response_model=SharedCollectionRead)
+def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedCollectionRead:
+    member, _ = viewable_member(db, user, user_id)
+    earned = sync_badges(db, member).earned
+    return SharedCollectionRead(
+        borders=[
+            SharedCollectionBorder(
+                **border.model_dump(
+                    include={"key", "name", "group", "rarity", "family", "tier", "unlocked"}
+                ),
+                unlocked_on=border.unlocked_on,
+            )
+            for border in borders_for(db, member).borders
+            # A coming event is still to earn; only past events the member earned are listed.
+            if border.unlocked or border.status != "upcoming"
+        ],
+        badges=[
+            SharedCollectionBadge(
+                key=badge.key,
+                name=badge.name,
+                kind=badge.kind,
+                requirement=badge_requirement(badge, member.sex),
+                family=badge.family,
+                tier=badge.tier,
+                earned_on=earned.get(badge.key),
+            )
+            for badge in BADGES
+        ],
     )
 
 
@@ -1054,6 +1229,7 @@ def list_shared_workouts(
         else []
     )
     bodyweights = BodyweightHistory(db, member.id) if sharing.share_body_weight else None
+    with_trained_with(db, user, workouts)
     return SharedWorkoutPage(
         total=total,
         workouts=[shared_workout(workout, sharing) for workout in workouts],
@@ -1269,8 +1445,10 @@ def accept_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
 def remove_friend(user_id: str, user: CurrentUser, db: Db) -> None:
     """Remove a friend, cancel your request or decline theirs. Always allowed."""
     db.execute(delete(Friendship).where(*friendship_key(user.id, user_id)))
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 def friendship_key(user_id: str, other_id: str):
@@ -1303,9 +1481,8 @@ def reaction_summaries(
             summaries[workout_id].yours = reaction
     for workout_id, counter in counts.items():
         summaries[workout_id].counts = [
-            ReactionCount(reaction=reaction, count=counter[reaction])
-            for reaction in get_args(Reaction)
-            if counter[reaction]
+            ReactionCount(reaction=reaction, count=count)
+            for reaction, count in ordered_counts(counter)
         ]
     from .comments import visible_comments
 
@@ -1388,6 +1565,7 @@ def friend_feed(
     sessions.sort(key=live_since)
     rows = sessions[:limit]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
+    with_trained_with(db, user, [workout for workout, _, _ in rows])
     return FriendFeedRead(
         friends=friends,
         with_sessions=len(sessions),
@@ -1397,6 +1575,7 @@ def friend_feed(
                     id=member.id,
                     display_name=member.display_name,
                     profile_photo_url=photo_url(member),
+                    profile_border=worn_border(member),
                     presence=presence[member.id],
                 ),
                 workout=shared_workout(workout, sharing),
@@ -1449,6 +1628,7 @@ def workout_timeline(
         )
     }
     reactions = reaction_summaries(db, user.id, workout_ids)
+    with_trained_with(db, user, [workout for workout, _ in rows])
     records = (
         dict(
             db.execute(
@@ -1471,6 +1651,7 @@ def workout_timeline(
                     id=member.id,
                     display_name=member.display_name,
                     profile_photo_url=photo_url(member),
+                    profile_border=worn_border(member),
                     is_you=member.id == user.id,
                 ),
                 workout=shared_workout(
@@ -1499,6 +1680,7 @@ class ReactionPerson(BaseModel):
     id: str
     display_name: str
     profile_photo_url: str | None
+    profile_border: str | None = None
     reaction: Reaction
 
 
@@ -1543,6 +1725,7 @@ def workout_reaction_people(
                 id=member.id,
                 display_name=member.display_name,
                 profile_photo_url=photo_url(member),
+                profile_border=worn_border(member),
                 reaction=reaction.reaction,
             )
             for reaction, member in rows
@@ -1592,6 +1775,7 @@ def connection(member: User, since: datetime) -> ConnectionRead:
         id=member.id,
         display_name=member.display_name,
         profile_photo_url=photo_url(member),
+        profile_border=worn_border(member),
         since=as_utc(since),
     )
 
@@ -1663,6 +1847,7 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
         workout.user_id: (workout, sharing) for workout, _, sharing in latest_workouts(db, ids)
     }
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _ in latest.values()])
+    with_trained_with(db, user, [workout for workout, _ in latest.values()])
     stats = workout_stats(db, ids)
     dates = training_dates(db, ids)
     sharings = {
@@ -1766,6 +1951,7 @@ def friend_notifications(user: CurrentUser, db: Db) -> NotificationsRead:
                 id=member.id,
                 display_name=member.display_name,
                 profile_photo_url=photo_url(member),
+                profile_border=worn_border(member),
                 since=as_utc(reaction.created_at),
                 workout_id=reaction.workout_id,
                 workout_name=workout_name,
@@ -1910,8 +2096,10 @@ def block_member(user_id: str, user: CurrentUser, db: Db) -> None:
             )
         )
     )
+    trained = partner_relationship_changed(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
+    hub.train_together_changed(*trained)
 
 
 @sharing_router.delete("/blocks/{user_id}", status_code=204)
@@ -1921,5 +2109,6 @@ def unblock_member(user_id: str, user: CurrentUser, db: Db) -> None:
             ProfileBlock.blocker_id == user.id, ProfileBlock.blocked_id == user_id
         )
     )
+    partner_relationship_changed(db, user.id)
     db.commit()
     hub.notifications_changed(user.id, user_id)

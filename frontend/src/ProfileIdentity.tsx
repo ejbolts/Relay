@@ -16,6 +16,8 @@ import { Icon } from './Icon';
 import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
+import { ProfileBadgeRow } from './ProfileBadgeRow';
+import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -50,6 +52,12 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
+  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  const [collection, setCollection] = useState<{
+    tab: CollectionTab;
+    badge: string | null;
+    opener: HTMLElement | null;
+  } | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -230,7 +238,20 @@ export function ProfileIdentity({
             <Icon name="edit" />
           </button>
         ) : (
-          <ProfileAvatar className="profile-avatar" user={user} viewable />
+          // The photo opens the borders; the photo there opens full screen.
+          <button
+            type="button"
+            className="profile-border-view"
+            aria-haspopup="dialog"
+            aria-label={
+              user.profile_border_name ? `Borders, wearing ${user.profile_border_name}` : 'Borders'
+            }
+            onClick={(event) =>
+              setCollection({ tab: 'borders', badge: null, opener: event.currentTarget })
+            }
+          >
+            <ProfileAvatar className="profile-avatar" user={user} animated />
+          </button>
         )}
         <div className="profile-summary-copy">
           <strong>
@@ -261,6 +282,12 @@ export function ProfileIdentity({
           </div>
         )}
       </div>
+      {!editing && (
+        <ProfileBadgeRow
+          badges={user.profile_badges ?? []}
+          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
+        />
+      )}
       {editing && (
         <>
           <input
@@ -410,10 +437,28 @@ export function ProfileIdentity({
           }
         >
           <p>
-            It sets your body measurement outline. After you save, only an administrator can change
-            it.
+            It sets your body measurement outline and the strength standards your borders are
+            measured against. After you save, only an administrator can change it.
           </p>
         </PopupDialog>
+      )}
+      {collection && (
+        <ProfileBorderPicker
+          user={user}
+          onSaved={onSaved}
+          initialTab={collection.tab}
+          initialBadge={collection.badge}
+          onClose={() => {
+            const opener = collection.opener;
+            setCollection(null);
+            requestAnimationFrame(() => opener?.focus());
+          }}
+          onSetSex={() => {
+            setCollection(null);
+            requestedFocus.current = '.profile-sex-field [role="radio"]';
+            edit();
+          }}
+        />
       )}
       {cropSource && (
         <ProfilePhotoCrop

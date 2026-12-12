@@ -25,7 +25,7 @@ direct (1.0) and assisting (0.5) defaults, source references and variant assumpt
 Startup refreshes changed built-in mappings and their account's workout-cache revision;
 custom exercises retain their saved contributions.
 
-Personal records have two types: **Weight PR** for a heavier completed working set for an exercise, and **Volume PR** for more reps in one set at a previously logged weight for that exercise. First attempts establish a baseline. Ties, total session volume, warmups, incomplete/zero-rep sets, and failed sets below their target do not trigger records. A short popup names the record when a set is completed. Estimated 1RM remains a Progress metric.
+Strength exercises earn a **Relative strength PR** (`relative_strength`) for a higher estimated 1RM (Epley, 1-30 reps) divided by the bodyweight on that day, from the set's recorded bodyweight or the latest dated check-in. A set with no known bodyweight is compared on its estimated 1RM alone and must beat the best estimated 1RM of every earlier set, earning an **Estimated 1RM PR** (`estimated_1rm`). Exercises with Bodyweight equipment count the bodyweight plus the logged (added) weight as the load, so without a bodyweight only the added weight is compared. First attempts establish a baseline. Ties, total session volume, warm-ups, drop sets, incomplete/zero-rep sets and failed sets below their target do not trigger records. Older stored _Weight PR_ (`weight`) and _Volume PR for this weight_ (`reps_at_weight`) records are no longer created; records are rebuilt at startup. The live logger badges a record set **All time PR**, **Fresh start PR** or **Block PR** by its broadest scope, and the badge opens the set's estimated 1RM, bodyweight and the previous best it beat. A short popup names the record when a set is completed. `GET /api/exercise-history-baselines` returns `strength_best` and `estimate_best` (each the score and the set holding it) for these checks, and keeps `best_weight_kg`, `reps_by_weight` and `best_relative_strength` for older apps.
 
 Training blocks are account-owned JSON in `user_settings.training_blocks`, included in account backups. `/api/training-blocks` supports GET/POST and PUT/DELETE by block ID; blocks are only created by the user. Blocks accept an optional inclusive `planned_end_date` after the start, used only for the Home card's days left. Responses add derived `workout_count` per block, `earlier_workout_count` and `history_start`; these are counted on read and never stored. Starts are unique, cannot be future dates and use the workout's saved calendar date; the next start is the previous block's exclusive end. Progress library/detail requests accept optional `block_id` and reuse the existing charts and machine views. `personal-records?include_blocks=true` adds derived block events using the same eligibility rules as lifetime records, returning `scope`, `block_id` and `block_name`; all-time events win duplicate set/type achievements. Block events are derived from current history so edits, imports and boundary changes do not leave stale records. Condensed exercise history includes `block_bests` for live PR checks while retaining unrestricted previous-set suggestions. Block mutations bump the shared training revision for cross-device refresh. Browsing a block changes only progress views, never the date-based scope used by the workout logger. `GET /api/training-blocks/{id}/summary` returns a block's workout, working-set, volume and PR totals (strength movements only; PRs counted as when browsing the block) next to the last regular block before it, derived on read from the days each block owns up to today. Blocks accept an optional `deload` flag: a deload's summary has no comparison and later blocks compare with the last non-deload block. Older apps omit `deload` when saving a block, so an update that leaves it out keeps the saved value. Once the day after a block's planned end arrives, Home's Training block card shows **Finished** and opens this summary with **Start next block** (name and 8/12-week or open end, starting today) and **Deload week first** (a 7-day deload block starting today). `trainingBlockSuggestion.ts` decides when a block is worth offering, from data the app already holds and with nothing stored. In order: a return after 10 or more days without training, when the return is within the last 14 days; a weight goal whose kind (loss, gain, maintain) differs from the goal before it, created within the last 14 days; no all-time record in the last 21 days after three or more in the 21 days before, with at least four training days in the last 21; and no block at all once four different weeks, counted from the account's week start, hold a workout. A block started in the last 21 days suppresses every reason, and sample workouts never count. The weekly review's **Training block** row (`WeeklyReviewBlock.tsx`) shows the running block's week and, when there is a reason, the reason and **Start a block**, beside this week and last week only. Home's empty Training block card waits for the same four trained weeks (`WEEKS_BEFORE_FIRST_BLOCK`).
 
@@ -39,7 +39,7 @@ Relay and Gym Logger bodyweight exports are detected automatically in the same i
 
 Choosing a file opens a read-only review of sessions, sets, new exercises, duplicates and warnings. **Cancel** saves nothing. **Save import** revalidates the file and current limits, skips identical existing sessions in your account, and atomically adds the remaining sessions and any missing exercises. Repeated identical sets within a session are retained. Duplicate matching uses the date and completed set content, including supplied cardio metrics, so renaming a workout does not cause a duplicate. To preserve separate same-date sessions with identical sets, include them together with different Workout IDs in one file; importing identical sessions through separate files may skip them as duplicates. Exercise aliases are compared by canonical name and pound-only legacy weights are converted to kilograms. Existing workouts and body-weight check-ins are kept; only missing body-weight dates are added from imported sets. CSV covers these set fields, cardio measurements and session names, rather than notes, photos, videos or a complete account backup.
 
-Choose kilograms or pounds in **Settings > Training > Units & weekly goals** for weight entry and display across Home, the workout logger, History, Body, Progress and shared profiles. Changing this preference preserves saved weights and active entries. Workout CSVs keep both kg and lb columns; bodyweight CSVs continue to use the explicit `Weight (kg)` column regardless of the display preference.
+Choose kilograms or pounds in **Settings > Training > Units & weekly goals** for weight entry and display across Home, the workout logger, History, Body, Progress and shared profiles. Changing this preference preserves saved weights and active entries. Weights are stored in kilograms; kilograms show up to two decimals and pounds one (`weightDecimals` in `frontend/src/weightUnits.ts`), so 60 kg reads 132.3 lb, and a value left as shown is saved unchanged. Workout CSVs keep both kg and lb columns; bodyweight CSVs continue to use the explicit `Weight (kg)` column regardless of the display preference.
 
 On a fresh workout database, the app seeds five sample sessions across one week so the dashboard, heatmap, history, and progression graphs can be evaluated immediately. Set `GYM_SEED_SAMPLE_DATA=false` before first startup to disable this. Seeded workouts are labelled **Sample**; **Remove samples** in History deletes all of them without affecting real workouts or video sessions, and they will not reappear after a restart.
 
@@ -101,6 +101,15 @@ while the owner's profile is private. Unblocking does not recreate friendships. 
 adds this persistent relationship; run `alembic upgrade head` before serving this frontend.
 Blocks are excluded from account snapshots because they refer to other accounts, and account
 deletion removes blocks in both directions.
+
+A reaction to a workout or comment is any single emoji, chosen from a searchable emoji sheet or
+typed into its search from the keyboard. The seven original reactions keep their stored names
+(`like`, `love`, `strong`, `fire`, `clap`, `trophy`, `run`) so older releases still show them;
+any other emoji is stored as itself, up to 16 code points. The server checks the single-emoji rule
+in `backend/app/reactions.py` and the apps share it in `frontend/src/emojiPicker.ts`. The sheet's
+catalogue, `frontend/src/emojiCatalog.ts`, is generated from Unicode's `emoji-test.txt` by
+`frontend/scripts/generate-emoji-catalog.mjs`. Migration `0067_custom_reactions` replaces the
+fixed list check with a length check.
 
 Home's Friends card refreshes its latest-workout feed every 30 seconds while visible, on
 focus, when the page becomes visible and on reconnection. Each member contributes one latest
@@ -271,9 +280,16 @@ the app retries until the server confirms it), signing out everywhere, a passwor
 disabling or deleting the account all stop them. Account-wide alerts (Still working out?,
 auto-save, video ready, admin requests and the test alert) reach the app through
 `https://exp.host/--/api/v2/push/send`; rest timers and the legacy two-hour reminder stay with the
-browser that scheduled them. The app's alerts are sent on background workers with bounded timeouts
-and one retry, so they never delay Web Push or change when a browser's alert is retried, and an
-alert retried for browsers reaches the app once. Text the phone shows names no workout or person.
+browser that scheduled them. The app's alerts are sent on background workers with bounded timeouts,
+so they never delay Web Push or change when a browser's alert is retried, and an alert retried for
+browsers reaches the app once. A request Expo could not take (no connection, a 429 or a server
+error) is tried again after 10, 30 and 90 seconds, then given up; work still waiting is held in
+memory, so a server restart drops it. Expo delivers at least once, so every message carries a
+`collapseId` (and, on Android, the same `tag`): the alert's kind where a later alert should
+replace an earlier one, otherwise the alert's own identifier, so a copy that arrives twice shows
+once. Still working out? and Workout saved use the identifier the app gives its own reminder
+(`relay-workout-inactive`), so the server's copy replaces the phone's own.
+Text the phone shows names no workout or person.
 Android messages use the app's `relay-alerts` channel. Tokens Expo reports as `DeviceNotRegistered`,
 in a ticket or in the receipt checked about 15 minutes later, are removed only while they still
 belong to the same account and sign-in; credential errors are logged. `GYM_EXPO_ACCESS_TOKEN` (or
@@ -407,6 +423,12 @@ Tapping today (when a split is on) or a later day without a workout, in Home's w
 A planned exercise in a split day (`/api/routines`) or a workout type (`/api/workout-type-exercises`) accepts an optional `rep_range` of `{min, max}` (1–100, `min` no more than `max`); cardio exercises ignore it. It is stored in the same `user_settings` JSON as the plan, so no migration is needed, and it is copied with shared splits and returned with the day's planned exercises on the dashboard. Saves replace the whole plan, so `rep_range` is registered under `routine_movement` in `FIELDS_ADDED_IN`: an older app that omits it keeps the stored range for an exercise in the same position, while an explicit value, including `null`, is always taken.
 
 A workout started from the plan carries each exercise's range in the active draft (`repRange`). The logger shows one target line per exercise from `frontend/src/repProgression.ts`, using double progression on the exercise's last session with working sets (the pinned machine's when it has one; a session cut short to warm-ups is skipped): warm-ups are ignored, the sets at the heaviest weight decide, and once all of them reach `max` the line suggests the next weight (2.5 kg, or 5 lb for pound users); otherwise it says to stay at the weight. When the workout starts, working sets the plan left without a weight are pre-filled with that target weight as unticked suggestions; warm-ups and weights the plan set are left alone. Test with `backend/tests/test_rep_ranges.py`, `frontend/src/repProgression.test.ts` and `frontend/src/AppRepTarget.test.tsx`.
+
+### Partial and assisted reps
+
+A set records `partial_reps` and `assisted_reps` (optional whole numbers, 0–10,000) beside `reps`, which stays the set's full reps. Volume, estimated 1RM, personal records, rep targets and weekly set counts read `reps` only, so the extra reps change none of them. An exercise offers the two fields once its owner sets `extra_reps_enabled` with `PATCH /api/exercises/{id}` (strength exercises only; cardio is refused with 422). The setting is per account, follows an exercise through a merge, and is hidden from friends viewing a shared workout, who still see the reps each set recorded. Turning it off keeps saved values, and both apps keep showing the fields on a set that already has some.
+
+The rules live in `frontend/src/extraReps.ts`, shared with the mobile app. Entering either count makes a suggested set this workout's own, as entering reps does, and new or suggested sets never copy last time's counts. A set logged with only partial or assisted reps saves `reps` as 0, so every app, including releases that predate these fields, reads it as a logged set; it counts as a working set with no volume and no record. Both fields are registered under `set` in `FIELDS_ADDED_IN`: an older app's full-replace save keeps the stored values for a set in the same position of the same exercise, while a save that sends a field, including `null`, is always taken. The apps therefore send both fields with every set. The workout CSV carries them in `Partial reps` and `Assisted reps`, written after the older columns; a file without those columns still matches the sets it was exported from. Test with `backend/tests/test_extra_reps.py`, `frontend/src/extraReps.test.ts`, `frontend/src/AppExtraReps.test.tsx` and `mobile/src/features/workout/extraReps.test.tsx`.
 
 ## Saved and shared routines
 
@@ -584,6 +606,81 @@ management suites) create their fixture accounts through real registration and l
 Use that marker for tests whose purpose includes those authentication flows; explicit
 calls to registration/login and password hashing always use the real implementation.
 
+## Training together
+
+A train-together **session** links two to four friends' live workouts so either phone can log
+for either person (`backend/app/train_together.py`, routes under `/api/train-together`). Each
+stint in a session is its own attendance row (`train_together_members`), so a rejoin starts a
+new one, and an account has at most one open attendance (a partial unique index). A session
+ends when fewer than two members remain, after 12 hours, or, while only its creator is in it,
+when the creator's last code expires. Finishing or discarding the workout an attendance belongs
+to, unfriending or blocking a partner, and deleting or disabling your account all leave the
+session. Lapsed sessions and codes are ended lazily, when next read or written, and are recorded
+as ending at the time they lapsed. Deleting the account that started a session clears its
+`created_by` (the API then sends `null`); the session and everyone else's attendance stay.
+
+**Invites.** `POST /api/train-together/invite` returns a 128-bit random token, stored only as a
+hash, valid for five minutes and usable once; a new one cancels the creator's unused code. The
+QR code and share link are `<origin>/#train=<token>`. `POST /api/train-together/join` is the
+consent: the joiner becomes a member at once, provided they have an accepted friendship with
+every current member and no block either way. Profile visibility does not matter for joining.
+Admission takes SQLite's write lock first and claims the code with a conditional update, so two
+scans of one code, two arrivals for the last place or one account joining two sessions are
+decided one at a time; any refusal rolls the claim back. An unknown, used, expired or malformed
+code (whatever its length) says only that it has expired.
+
+**Partner writes.** Each member keeps their own live draft (`active_workout_sync`). A partner's
+edit, `PUT /api/train-together/members/{user_id}/workout` with `{revision, base, draft}`, runs
+the same `change_draft` three-way merge on the owner's row that another of the owner's devices
+would. The owner's apps, of any version, receive it through their ordinary draft sync, two
+people editing at once merge like two devices, and nothing new is stored inside the draft. A
+partner may change only `movements` and the activity times (`updatedAt`, `lastActiveAt`,
+`inactiveFinishAt`). Checked against the owner's stored draft, never the caller's base, a
+partner may add only the owner's own exercises, may not change which exercise an existing
+movement is and may not bring in a machine photo the workout does not already use. Every set
+must carry `completed` and `notes`, as the owner's apps require. The server refuses a change
+without a `base` or `draft`, with `replace` or `autoSave`, to any other field, or for another
+workout session (`422 train_change_not_allowed`). A merge that would leave the same exercise in
+the workout twice answers `conflict: true` with the stored copy. Every read and write checks
+again that both accounts are active members of the same session and still friends, including
+after the write and before the answer: if access ended meanwhile, the answer is `404` with no
+draft. A session read that finds a member the caller is no longer friends with ends the
+caller's attendance (`unfriended`) instead of showing them, and names the creator
+(`created_by`) only while they are a partner in the session.
+
+**Why a session ended.** For ten minutes after an attendance ends, the read's `ended` says why
+(`left`, `finished`, `discarded`, `expired` or `unfriended`) and whose action it was. Blocks and
+unfriending stay silent: only the person who acted sees `unfriended`; to everyone else the same
+ending reads as `left`, by the person who left, exactly as if they had pressed Leave.
+
+**Auto-save after a partner's edit.** The server saves only the finished workout the owner's
+app prepared for exactly the stored revision (`autoSave`), and never builds one itself. A
+partner's edit makes a new revision, so the prepared copy is cleared until the owner's app next
+syncs an edit of its own. Until then the workout stays in progress rather than saving itself,
+and the owner is asked to finish it when they open the app.
+
+**Saved workouts.** Saving a workout from a session's draft (by the app or by auto-save) links it
+to the newest attendance with that draft, in the same transaction as the save, never through the
+workout's own fields, so the full-replace workout save is unchanged. A repeated finish repairs a
+missing link, and a workout saved after its session ended still links. `TrainingWorkoutRead`
+carries `trained_with` (the viewer and the members they may see) and `trained_with_count`
+(everyone whose attendance overlapped), on every path that returns a workout. Because the list
+depends on what the viewer may see, blocking, unblocking, removing a friend, changing profile
+visibility, and disabling or deleting an account refresh the workout cache revision of everyone
+who has shared a session with that account, in one statement; an account that has never been
+in a session refreshes nobody. Restoring an account archive clears links to
+workouts the archive does not have, rather than removing the attendance.
+
+**Hooks and the socket.** The draft, save, friendship and account hooks change the session in
+the same transaction as the change that causes them, and notify after it commits.
+`{"type": "train_together"}`, with no contents, goes to every window of every member (and anyone
+just removed) after a join, a leave, the session ending, and any member's draft changing.
+Clients refetch `GET /api/train-together`. Older apps ignore the unknown type.
+
+The shared rules, wording and the partner request loop (`PartnerWorkoutSync`, which replays later
+edits after a refused one and applies the newest read once its queue settles) are in
+`frontend/src/trainTogether.ts`, which the web and the native app both import.
+
 ## App versions and API compatibility
 
 Installed apps can keep an old bundle open for days, so the API must keep working with
@@ -658,7 +755,7 @@ Relay keeps working without a connection once an account has signed in on the de
 - Nothing is started or recorded from figures that may be out of date. The revision does not cover the calendar, so the record above also keeps the day the dashboard was read for, and Home's figures count as confirmed only once the server has answered or has confirmed no change since they were saved that same day. Until then a start that follows them (the recommended day, a split day, a routine, cardio) waits under **Getting your latest training…** and then uses the confirmed figures; an empty workout starts at once. The weekly review and tips wait too. An exercise added or changed while the list is still being read is kept: the older answer is dropped and the refresh is left unacknowledged, so the next check reads the list again.
 - Saved copies live in IndexedDB. Each record is gzip-compressed, then AES-GCM encrypted with a non-extractable Web Crypto key stored beside it and bound to the owning account and record name. Sign-out, account changes and confirmed revocation delete the records and the key. Encryption protects copied storage files; the device lock protects an unlocked browser. Origins without Web Crypto (plain HTTP other than localhost) store compressed records without encryption. Passwords are never stored on the device.
 - Stored workouts take about 0.9 KB each, and the default exercise library about 3 KB. A year at three workouts a week, with its dashboard and personal records, is roughly 0.2 MB. History beyond the startup window is saved only after it has been opened.
-- Finishing a workout stores it on the device before it is sent, in a queue of finished workouts (`gym-video-logger.finished-workouts.v1` in local storage) kept apart from the in-progress workout, so another workout can start straight away, including offline. Each entry keeps its whole draft. The queue sends oldest first, one at a time, retrying with backoff; a workout the server refuses waits for **Review workout** without holding back the others. Each new workout is sent with its client session ID, so a retry cannot create a duplicate. Waiting workouts show in History and Home without routine sync cards, badges or saving notifications, and cannot be edited or deleted until they reach the server. A finished workout an earlier release stored inside the in-progress draft moves into the queue when the app opens. When a session expires or is ended from another device, unsynced finished workouts and the in-progress workout, with the server copy it was last synced against (`relay.active-workout-sync`), are kept for the same account, which `relay.signed-out-account` records; on sign-in the workout syncs through the usual merge or conflict dialog. Signing out on the device and a different account signing in discard them. `POST /api/auth/logout-session` ends only the calling browser's session (the app removes that browser's push subscription first); `POST /api/auth/logout` ends every session for the account.
+- Finishing a workout stores it on the device before it is sent, in a queue of finished workouts (`gym-video-logger.finished-workouts.v1` in local storage) kept apart from the in-progress workout, so another workout can start straight away, including offline. Each entry keeps its whole draft. The queue sends oldest first, one at a time, retrying with backoff; a workout the server refuses waits for **Review workout** without holding back the others. Each new workout is sent with its client session ID, so a retry cannot create a duplicate. Waiting workouts show in History and Home without routine sync cards, badges or saving notifications, and cannot be edited or deleted until they reach the server. A finished workout an earlier release stored inside the in-progress draft moves into the queue when the app opens. When a session expires or is ended from another device, unsynced finished workouts and the in-progress workout, with the server copy it was last synced against (`relay.active-workout-sync`), are kept for the same account, which `relay.signed-out-account` records; on sign-in the workout syncs through the usual merge or conflict dialog. Signing out on the device keeps them the same way, in both apps (`signOutAndClear` keeps what `hasUnsentChanges` finds). A different account signing in discards the in-progress workout but sets the unsynced finished workouts aside (`gym-video-logger.finished-workouts.held.v1`; the newest 20 are kept), where that account never sees or sends them, and they return to the queue when their own account next signs in on the device. Queued body check-ins (`relay-body-measurement-queue`) and reactions (`relay-pending-reactions`) follow the same rule through `frontend/src/heldAccountData.ts`: another account's queue waits under the key with `.held` added, for up to 10 accounts. `POST /api/auth/logout-session` ends only the calling browser's session (the app removes that browser's push subscription first); `POST /api/auth/logout` ends every session for the account.
 - The finished-workout card on Home is built on the device by `buildFinishSummary` from the payload being queued, so it needs no response from the server. It is kept per account in local storage (`relay:finished-workout:v1:<account>`) for 18 hours, and cleared when dismissed or when another workout starts. Records are added to the card, instead of the completion toast, when the saved workout's `client_session_id` matches the card's; other workouts' records still use the toast. Its two suggestions are checked before they are shown: **Compare machines** needs `GET /api/exercises/{id}/weight-mapping` to report normalisation off with more than one saved machine, and **Set rep range** needs the active split's routine to plan the exercise without a range, which it then saves with the existing `PUT /api/routines/{id}`.
 - Every saved workout has a `revision` that advances with each change to its content. An edit or a resumed workout sends the revision it was loaded from as `base_revision`; `PUT /api/workouts/{id}` checks and advances it in one statement and answers `409 workout_conflict` without saving when the workout has moved on. Editing cardio metrics that rewrite a workout's sets advances it too. The editor then asks whether to keep this device's version (it rereads the latest revision and saves over it) or load the latest and drop the local edits. A resumed workout keeps its base revision in the draft across reloads; a refused queued save shows **Keep my version** and **Discard** instead of replaying. Saves without `base_revision`, from releases before revisions, replace the workout as before. Test with `backend/tests/test_workout_revisions.py` and `frontend/src/AppWorkoutConflict.test.tsx`.
 - Workout saves use Fetch `keepalive` when their UTF-8 JSON body fits the browser's 64 KiB limit, allowing an in-flight request to continue across normal page closure. Larger bodies and exhausted keepalive budgets fall back to an ordinary request. Hiding/leaving or restoring the page also wakes waiting saves. This is best effort: a force-closed browser, an offline device or a suspended page cannot guarantee delivery or drain the whole queue while closed. Unconfirmed workouts stay on the device and replay with the same session ID when Relay returns; no response is treated as an acknowledgement until the server confirms it. Navigation, body check-ins and another workout can proceed while a finished workout uploads. **Finish** saves straight away when every entered set is ticked (otherwise it asks, showing how many are ticked); Home's finished card then offers **Undo**, which resumes the saved workout, and **Share**. A new live workout saves its real start time and the end its saved duration reaches (`liveWorkoutTimes` in `frontend/src/workoutResume.ts`), so the server's duration from the times equals the logged duration; resumed workouts and edits keep their own times.

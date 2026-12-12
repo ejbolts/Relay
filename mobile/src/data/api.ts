@@ -9,6 +9,7 @@ import {
   sessionToken,
   startSignOut,
 } from './session';
+import { reportRequestOutcome } from './requestOutcome';
 
 export const apiOrigin = process.env.EXPO_PUBLIC_RELAY_API_ORIGIN?.trim();
 
@@ -21,9 +22,25 @@ export class ApiError extends Error {
     message: string,
     /** The server's error code, such as `invalid_password` or `sharing_required`, when it sent one. */
     readonly code?: string,
+    /**
+     * A 401 for a session that is no longer this phone's: another account signed in while the
+     * request was on its way. It says nothing about the session saved now. A refusal when nothing
+     * is saved is not stale: that session has ended.
+     */
+    readonly staleSession = false,
+    /** Train together's `train_not_friends`: the member to add as a friend first. */
+    readonly member?: { user_id: string; name: string },
   ) {
     super(message);
   }
+}
+
+/** The `member` an error body names (train together's `train_not_friends`), when well formed. */
+function errorMember(value: unknown): { user_id: string; name: string } | undefined {
+  const member = value as { user_id?: unknown; name?: unknown } | null | undefined;
+  return member && typeof member.user_id === 'string' && typeof member.name === 'string'
+    ? { user_id: member.user_id, name: member.name }
+    : undefined;
 }
 
 export function serverOrigin() {
@@ -57,6 +74,8 @@ export function clientVersionHeaders(): Record<string, string> {
 /**
  * Sends the saved session as a bearer header. Cookies are never sent or kept, so the session is
  * exactly the token in secure storage. `token` overrides it: null for none, or a given token.
+ * The saved session is the one at the moment of the call: when it changes before the request
+ * goes out, the request is never sent and rejects with `SessionChanged`.
  */
 export async function request<T>(
   path: string,
@@ -86,22 +105,29 @@ export async function request<T>(
     });
   } catch (error) {
     if (caller?.aborted) throw error;
+    reportRequestOutcome({ kind: 'unreachable' });
     throw new Error(UNREACHABLE);
   } finally {
     clearTimeout(timer);
     caller?.removeEventListener('abort', cancel);
   }
+  reportRequestOutcome({ kind: 'answered', status: response.status });
   if (!response.ok) {
     // The session ended on the server (signed out elsewhere, password changed or expired).
     // Only while it is still the saved one: a late refusal of a previous account's token mustn't
     // delete the account that signed in since.
-    if (response.status === 401 && token === undefined && bearer)
-      await forgetSessionTokenIf(origin, bearer);
+    const stale =
+      response.status === 401 &&
+      token === undefined &&
+      !!bearer &&
+      (await forgetSessionTokenIf(origin, bearer)) === 'other';
     const body = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
       body?.error?.message ?? 'Relay could not complete this request.',
       typeof body?.error?.code === 'string' ? body.error.code : undefined,
+      stale,
+      errorMember(body?.error?.member),
     );
   }
   return response.status === 204 ? (undefined as T) : response.json();

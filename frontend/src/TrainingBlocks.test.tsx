@@ -134,15 +134,52 @@ it('reuses the exercise chart for the current block and all-time view', async ()
   expect(api.exerciseProgress).toHaveBeenLastCalledWith('bench', 'rebuild');
 });
 
-it('shows the block an exercise chart covers and returns to all time from it', async () => {
+const scopeTab = (name: string) =>
+  [
+    ...host.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Exercise progress graph range"] [role="tab"]',
+    ),
+  ].find((tab) => tab.getAttribute('aria-label') === name)!;
+
+it('offers the block as a tab beside the time ranges', async () => {
   await mount();
-  const chip = host.querySelector<HTMLButtonElement>('.progress-block-scope')!;
-  expect(chip.textContent).toBe('Rebuild');
-  expect(chip.getAttribute('aria-label')).toBe('Showing the Rebuild block only. Show all time');
-  await act(async () => chip.click());
+  const tabs = host.querySelectorAll('[aria-label="Exercise progress graph range"] [role="tab"]');
+  expect([...tabs].map((tab) => tab.textContent)).toEqual(['Block', '1M', '3M', '9M', '1Y', 'All']);
+  expect(scopeTab('Rebuild block').getAttribute('aria-selected')).toBe('true');
+  await act(async () => scopeTab('1 month').click());
   expect(api.exerciseProgress).toHaveBeenLastCalledWith('bench', undefined);
   expect(host.querySelector('.progress-hero-value')?.textContent).toContain('120');
-  expect(host.querySelector('.progress-block-scope')).toBeNull();
+  expect(scopeTab('1 month').getAttribute('aria-selected')).toBe('true');
+  expect(scopeTab('Rebuild block').getAttribute('aria-selected')).toBe('false');
+  await act(async () => scopeTab('Rebuild block').click());
+  expect(api.exerciseProgress).toHaveBeenLastCalledWith('bench', 'rebuild');
+  expect(host.querySelector('.progress-hero-value')?.textContent).toContain('90');
+});
+
+it('keeps the tabs when the block has no sessions of the exercise', async () => {
+  vi.mocked(api.exerciseProgress).mockImplementation(async (_id, blockId) => ({
+    exercise: bench,
+    personal_best_weight_kg: blockId ? 0 : 120,
+    personal_best_estimated_1rm: blockId ? 0 : 120,
+    points: blockId
+      ? []
+      : [
+          {
+            workout_id: 'one',
+            workout_date: '2026-05-02',
+            best_weight_kg: 120,
+            best_reps: 8,
+            estimated_1rm: 120,
+            volume_kg: 960,
+            best_rpe: null,
+          },
+        ],
+  }));
+  await mount();
+  expect(host.textContent).toContain('No sessions in Rebuild');
+  await act(async () => scopeTab('All time').click());
+  expect(api.exerciseProgress).toHaveBeenLastCalledWith('bench', undefined);
+  expect(host.querySelector('.progress-hero-value')?.textContent).toContain('120');
 });
 
 it('chooses a block from list options and shows ranges and workout counts on the blocks page', async () => {

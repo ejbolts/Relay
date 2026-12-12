@@ -14,11 +14,14 @@ import { useImportPrompt } from '../features/data';
 import { AppTourHost } from '../features/guides/AppTourHost';
 import { TipSyncHost } from '../features/guides/TipSyncHost';
 import { RemotePushSync } from '../features/push/RemotePushSync';
+import { OfflineNotice } from '../features/shell/OfflineNotice';
+import { TrainTogetherHost } from '../features/train/TrainTogetherHost';
 import { colourMode, useReduceMotion } from '../features/settings/devicePreferences';
 import { VideoUploadSessionSync } from '../features/videos';
 import { WorkoutProvider } from '../features/workout/WorkoutProvider';
 import { WorkoutLinkOpener } from '../features/workout/workoutLink';
 import { useDeferredFriendInvite } from '../session/friendInvite';
+import { useDeferredLaunchLink } from '../session/launchLink';
 import { SessionProvider, useSession } from '../session/SessionProvider';
 import { pushedScreenOptions, sheetScreenOptions } from '../ui/navigation';
 import { PromptHost } from '../ui/prompts';
@@ -49,6 +52,10 @@ function Navigation() {
   // After an admin reset nothing else works until a new password is chosen, as on the web.
   const mustChangePassword = signedIn && !!status.user.must_change_password;
   useDeferredFriendInvite(signedIn && !mustChangePassword);
+  useDeferredLaunchLink({
+    loading: status.kind === 'loading',
+    canOpen: signedIn && !mustChangePassword,
+  });
   useImportPrompt();
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
@@ -75,6 +82,10 @@ function Navigation() {
         <VideoUploadSessionSync />
         {/* Remote push (C5): registers this phone for Phone alerts and opens tapped alerts. */}
         {signedIn && !mustChangePassword && <RemotePushSync userId={status.user.id} />}
+        {/* Train together: the session, its notices, joining codes and partners' workouts. */}
+        {signedIn && !mustChangePassword && (
+          <TrainTogetherHost key={status.user.id} userId={status.user.id} />
+        )}
         <Stack
           screenOptions={{
             headerShown: false,
@@ -142,6 +153,9 @@ function Navigation() {
         {signedIn && !mustChangePassword && <CardioShareHost />}
         {/* Tips follow the account: this phone's tips merge with the server's and the web's. */}
         {signedIn && !mustChangePassword && <TipSyncHost />}
+        {/* The web's offline notice: at the top, clear of the tab bar, live workout bar and
+            toasts, after an outage has lasted. */}
+        <OfflineNotice />
         {/* Android's menu sheets and text dialogs for every screen. The logger, a separate native
             sheet, mounts its own. */}
         <PromptHost />

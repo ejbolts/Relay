@@ -396,6 +396,8 @@ def test_workout_sets_notes_rest_and_rpe_are_saved(client):
         "id": workout["movements"][0]["sets"][0]["id"],
         "order_index": 0,
         "reps": 5,
+        "partial_reps": None,
+        "assisted_reps": None,
         "weight_kg": 100.0,
         "rpe": 8.5,
         "rest_seconds": 180,
@@ -766,7 +768,7 @@ def test_csv_import_and_export_use_supplied_column_format(client):
         "Distance (km),Calories (kcal),Average heart rate (bpm),Speed (km/h),Incline (%),"
         "Cardio session calories (kcal),Cardio session average heart rate (bpm),"
         "Cardio session distance (km),Average speed (km/h),Cardio session incline (%),"
-        "Average power (W),Average METs,Elevation gain (m)"
+        "Average power (W),Average METs,Elevation gain (m),Partial reps,Assisted reps"
     )
     assert "2026-07-17,Machine Reverse Fly,45,99.2,10,83.6,184.3,38,1" in decoded
 
@@ -1202,20 +1204,29 @@ def test_pr_types_warmups_failed_sets_and_unit_conversion(client):
     second_records = client.get(
         "/api/personal-records", params={"workout_id": second.json()["id"]}
     ).json()
-    assert {item["record_type"] for item in second_records} == {"reps_at_weight"}
+    # Without a bodyweight, more reps are a better estimated 1RM: 100 kg x 6 is 120 kg.
+    assert [(item["record_type"], item["value"]) for item in second_records] == [
+        ("estimated_1rm", 120.0)
+    ]
 
     payload["workout_date"] = (date.today() + timedelta(days=2)).isoformat()
-    payload["movements"][0]["sets"] = [{"reps": 1, "weight_kg": 102.5, "completed": True}]
+    payload["movements"][0]["sets"] = [{"reps": 1, "weight_kg": 105, "completed": True}]
     heavier = client.post("/api/workouts", json=payload).json()
+    # Heavier alone is no record: 105 kg x 1 is an estimated 108.5 kg.
+    assert client.get("/api/personal-records", params={"workout_id": heavier["id"]}).json() == []
+    payload["workout_date"] = (date.today() + timedelta(days=3)).isoformat()
+    payload["movements"][0]["sets"] = [{"reps": 6, "weight_kg": 102.5, "completed": True}]
+    stronger = client.post("/api/workouts", json=payload).json()
     preferences = {"preferred_weight_unit": "lb", "week_start": "monday", "zone2_goal_minutes": 150}
     assert client.put("/api/training-preferences", json=preferences).status_code == 200
-    converted = client.get("/api/personal-records", params={"workout_id": heavier["id"]}).json()
-    weight_record = next(item for item in converted if item["record_type"] == "weight")
-    assert weight_record["unit"] == "lb"
-    assert weight_record["value"] == 226.0
+    converted = client.get("/api/personal-records", params={"workout_id": stronger["id"]}).json()
+    [record] = converted
+    assert record["record_type"] == "estimated_1rm"
+    assert record["unit"] == "lb"
+    assert record["value"] == 271.2
 
 
-def test_estimated_1rm_remains_a_progress_metric_without_awarding_prs(client):
+def test_estimated_1rm_is_the_record_without_a_bodyweight(client):
     bench = next(
         item
         for item in client.get("/api/exercises").json()
@@ -1244,10 +1255,8 @@ def test_estimated_1rm_remains_a_progress_metric_without_awarding_prs(client):
 
     assert records_for(first) == []
     assert records_for(lower) == []
-    higher_records = records_for(higher)
-    assert {item["record_type"] for item in higher_records} == {"reps_at_weight"}
-    assert higher_records[0]["value"] == 13
-    assert higher_records[0]["normalized_weight"] == 90.0
+    # With no bodyweight, a higher estimated 1RM is the record; a tie is not.
+    assert [item["record_type"] for item in records_for(higher)] == ["estimated_1rm"]
     assert records_for(tied) == []
 
     progress = client.get(f"/api/progress/{bench['id']}").json()

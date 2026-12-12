@@ -6,6 +6,7 @@ import { App } from './App';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import { preparedWorkoutAutoSave, useActiveWorkoutSync } from './activeWorkoutSync';
 import { createAppHistoryState } from './appNavigation';
+import { browserBack } from './historyTestUtils';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { api, ApiError, revisionAfterSave } from './api';
 import { reportSavedDataUsed, reportServerReached } from './connectionStatus';
@@ -26,6 +27,7 @@ import {
 } from './finishedWorkoutQueue';
 import { isStrengthPrEligible } from './workoutPr';
 import { createWorkoutSet } from './workoutSets';
+import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import { applyReduceMotion } from './motion';
 import type {
   DashboardData,
@@ -855,6 +857,47 @@ function savedMovement(exercise: Exercise) {
   };
 }
 
+describe('live PR badges', () => {
+  it('names a record set by its scope and opens its details without editing the set', async () => {
+    const draft = storedDraft();
+    const first = draft.movements[0].sets[0];
+    // 80 kg x 10 is an estimated 106.67 kg, beyond 80 kg x 8's 101.33 kg.
+    draft.movements = [
+      { ...draft.movements[0], sets: [first, { ...first, key: 'set-1', reps: 10 }] },
+    ];
+    writeActiveWorkoutDraft(draft);
+    await mount();
+    const badges = container.querySelectorAll<HTMLButtonElement>('button.pr-badge');
+    expect([...badges].map((badge) => badge.textContent)).toEqual(['All time PR']);
+    expect(badges[0].getAttribute('aria-label')).toBe('All time PR details for set 2');
+    expect(container.querySelector('.pr-badge')?.closest('[aria-label^="Edit weight"]')).toBeNull();
+
+    await act(async () => badges[0].click());
+    const dialog = document.querySelector<HTMLElement>('.pr-detail-dialog')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('All time PR');
+    expect(dialog.querySelector('.pr-detail-set')?.textContent).toBe(`${bench.name} · 80 kg × 10`);
+    const rows = [...dialog.querySelectorAll('.pr-detail-rows > div')].map((row) => [
+      row.querySelector('dt')?.textContent,
+      row.querySelector('dd')?.textContent,
+    ]);
+    expect(rows).toContainEqual(['Estimated 1RM', '106.7 kg']);
+    expect(rows).toContainEqual(['Previous best', '101.3 kg80 kg × 8Today']);
+    // The badge opens the details only: the set stays folded.
+    expect(container.querySelector('[aria-label="Done editing set 2"]')).toBeNull();
+
+    await act(async () =>
+      dialog.querySelector<HTMLButtonElement>('[aria-label="Close All time PR"]')!.click(),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(document.querySelector('.pr-detail-dialog')).toBeNull();
+    // The weight beside the badge still opens the set's weight.
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Edit weight for set 2"]')!.click(),
+    );
+    expect(container.querySelector('[aria-label="Done editing set 2"]')).not.toBeNull();
+  });
+});
+
 describe('saved training splits on Home', () => {
   const custom = {
     id: 'custom-a',
@@ -890,6 +933,51 @@ describe('saved training splits on Home', () => {
     expect(window.location.hash).toBe('#split');
     expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
     expect(container.querySelector('.tab-bar')).toBeNull();
+  });
+
+  it('keeps Edit split on the in-progress card while a workout runs', async () => {
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const card = container.querySelector('.live-session')!;
+    expect(card.querySelector('h2')?.textContent).toBe('Recovery workout');
+    const edit = [...card.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => item.textContent === 'Edit split',
+    )!;
+    expect(edit).toBeDefined();
+    await act(async () => edit.click());
+    expect(window.location.hash).toBe('#split');
+    expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+  });
+
+  it('edits the split from the workout options and comes back to the running workout', async () => {
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+    writeActiveWorkoutDraft(storedDraft());
+    window.history.replaceState(null, '', '#log');
+    await mount();
+    const menuItems = () =>
+      [...container.querySelectorAll('.live-workout-menu [role="menuitem"]')].map(
+        (item) => item.textContent,
+      );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Workout options"]')!.click(),
+    );
+    expect(menuItems()).toContain('Edit split');
+    await act(async () =>
+      [...container.querySelectorAll<HTMLButtonElement>('.live-workout-menu button')]
+        .find((item) => item.textContent === 'Edit split')!
+        .click(),
+    );
+    expect(window.location.hash).toBe('#split');
+    expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+    await browserBack();
+    expect(window.location.hash).toBe('#log');
+    expect(container.querySelector('.live-workout-header strong')?.textContent).toBe(
+      'Recovery workout',
+    );
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
   });
 
   it('preserves later navigation when a split save finishes in the background', async () => {
@@ -1400,42 +1488,19 @@ describe('rest time controls', () => {
     expect(readActiveWorkoutDraft()?.notes).toBe(before.notes);
   });
 
-  it('starts a rest of a chosen length from the header timer', async () => {
-    vi.useFakeTimers();
-    writeActiveWorkoutDraft(storedDraft());
-    await mount();
-    const restButton = () => container.querySelector('.live-workout-header .live-workout-rest')!;
-    expect(container.querySelector('.rest-pill')).toBeNull();
-    expect(restButton().classList.contains('is-running')).toBe(false);
-    await choose('Rest timer', '90');
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:30');
-    expect(restButton().classList.contains('is-running')).toBe(true);
-    await act(async () => vi.advanceTimersByTimeAsync(10_000));
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('1:20');
-    // Choosing again restarts the rest at the new length.
-    await choose('Rest timer', '180');
-    expect(container.querySelector('.rest-pill [role="timer"]')?.textContent).toBe('3:00');
-    await click('End rest timer');
-    expect(container.querySelector('.rest-pill')).toBeNull();
-    expect(restButton().classList.contains('is-running')).toBe(false);
-  });
-
-  it('keeps Add exercise after the last movement, with Discard in the header menu', async () => {
+  it('keeps Add exercise and Finish after the last movement, with Discard in the header menu', async () => {
     writeActiveWorkoutDraft(storedDraft());
     await mount();
     const actions = container.querySelector('.live-workout-actions')!;
     const last = [...container.querySelectorAll('.movement-card')].at(-1)!;
     expect(last.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(actions.querySelector('.finish-workout-bottom')).toBeNull();
-    // Throwing the workout away is no longer one slip below Add exercise.
+    // Throwing the workout away is no longer one slip below Add exercise; finishing is.
     expect([...actions.querySelectorAll('button')].map((item) => item.textContent?.trim())).toEqual(
-      ['＋ Add exercise'],
+      ['＋ Add exercise', 'Finish workout'],
     );
-    // The header's spot beside the menu holds the rest timer instead.
     expect(container.querySelector('.live-workout-header [aria-label="Add exercise"]')).toBeNull();
-    expect(
-      container.querySelector('.live-workout-header [aria-label="Rest timer"]'),
-    ).not.toBeNull();
+    expect(container.querySelector('.live-workout-header [aria-label="Rest timer"]')).toBeNull();
     expect(
       container.querySelector('.live-workout-header [aria-label="Finish workout"]'),
     ).not.toBeNull();
@@ -1449,17 +1514,68 @@ describe('rest time controls', () => {
     expect(api.createWorkout).not.toHaveBeenCalled();
   });
 
+  it('finishes from the bottom Finish button as from the header', async () => {
+    writeActiveWorkoutDraft(storedDraft());
+    vi.mocked(api.createWorkout).mockReturnValueOnce(new Promise<TrackedWorkout>(() => {}));
+    await mount();
+    const bottom = container.querySelector<HTMLButtonElement>(
+      '.live-workout-actions .live-workout-finish-bottom',
+    )!;
+    // Every entered set is ticked, so it saves straight away, as the header's Finish does.
+    await act(async () => bottom.click());
+    expect(api.createWorkout).toHaveBeenCalledOnce();
+  });
+
   it('collapses details by default and opens the notes from the workout menu', async () => {
     writeActiveWorkoutDraft(storedDraft());
     await mount();
-    const details = container.querySelector<HTMLDetailsElement>('.workout-details-disclosure')!;
-    expect(details.open).toBe(false);
+    const details = container.querySelector<HTMLElement>('.workout-details-disclosure')!;
+    const toggle = details.querySelector<HTMLButtonElement>('.workout-details-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.classList.contains('is-collapsed')).toBe(true);
     await click('Workout options');
     await click('Add note');
-    expect(details.open).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(details.classList.contains('is-collapsed')).toBe(false);
     expect(details.querySelector<HTMLTextAreaElement>('.workout-notes textarea')?.value).toBe(
       'Workout notes survive',
     );
+  });
+
+  it('opens and folds the workout details from their own toggle', async () => {
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const details = container.querySelector<HTMLElement>('.workout-details-disclosure')!;
+    const toggle = details.querySelector<HTMLButtonElement>('.workout-details-toggle')!;
+    const body = document.getElementById(toggle.getAttribute('aria-controls')!);
+    expect(body?.getAttribute('aria-label')).toBe('Workout summary and notes');
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(details.classList.contains('is-collapsed')).toBe(false);
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.classList.contains('is-collapsed')).toBe(true);
+  });
+
+  it('changes the workout type from the workout menu, and its automatic name with it', async () => {
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue(DEFAULT_WORKOUT_TYPES);
+    vi.spyOn(api, 'getWorkoutTypeExercises').mockResolvedValue([]);
+    writeActiveWorkoutDraft(storedDraft({ name: '' }));
+    await mount();
+    const title = () => container.querySelector('.live-workout-header strong')?.textContent;
+    expect(title()).toBe('Upper body workout');
+    await click('Workout options');
+    await click('Workout type: Upper body');
+    await click('Push');
+    expect(readActiveWorkoutDraft()!.category).toBe('push');
+    expect(title()).toBe('Push workout');
+    // The details' own menu shows the same choice.
+    const select = [...container.querySelectorAll('label')]
+      .find((label) => label.textContent?.startsWith('Workout type'))!
+      .querySelector('select')!;
+    expect(select.value).toBe('push');
+    await click('Workout options');
+    expect(container.querySelector('[aria-label="Workout type: Push"]')).not.toBeNull();
   });
 
   it.each([false, true])(
@@ -4722,10 +4838,7 @@ describe('navigation while saving an old workout', () => {
     // The edit stays open, saving, until the server confirms it.
     expect(window.location.hash).toBe('#log');
     expect(container.querySelector('.overlay-header-save')?.textContent).toBe('Saving…');
-    await act(async () => {
-      window.history.back();
-      await new Promise((resolve) => window.setTimeout(resolve, 20));
-    });
+    await browserBack();
     await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
   }
   it('keeps later navigation when a slow edit succeeds', async () => {

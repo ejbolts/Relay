@@ -205,7 +205,10 @@ export interface TodayScreenProps {
   profileLabel?: string;
   profilePhotoUrl?: string | null;
   /** The signed-in account for the Profile section; omitted outside the signed-in app. */
-  profile?: Pick<User, 'display_name' | 'username' | 'profile_photo_url' | 'sex' | 'created_at'>;
+  profile?: Pick<
+    User,
+    'display_name' | 'username' | 'profile_photo_url' | 'profile_border' | 'sex' | 'created_at'
+  >;
   /** Friend requests waiting for an answer, shown as a count on the profile button. */
   friendRequests?: number;
   notifications?: ReactNode;
@@ -395,10 +398,14 @@ export function TodayScreen({
             onClick={onOpenProfile}
             aria-label="Open profile"
           >
-            <ProfileAvatar className="profile-avatar today-profile-avatar" user={profile} />
+            <ProfileAvatar
+              className="profile-avatar today-profile-avatar"
+              user={profile}
+              animated
+            />
           </button>
         ) : (
-          <ProfileAvatar className="profile-avatar today-profile-avatar" user={profile} />
+          <ProfileAvatar className="profile-avatar today-profile-avatar" user={profile} animated />
         )}
         <div className="today-profile-body">
           <h2 id="today-profile-title">
@@ -583,17 +590,27 @@ export function TodayScreen({
           className="pulse-card next-session live-session"
           aria-labelledby="live-session-title"
         >
-          <div className="live-session-copy">
-            <p className="next-session-tag">
+          {/* Edit split stays where Up next had it, so the split can change mid-workout. */}
+          <div className="next-session-top">
+            <p className="next-session-tag live-session-tag">
               <i aria-hidden="true" />
               In progress
             </p>
-            <h2 id="live-session-title">{liveWorkoutName?.trim() || 'Workout'}</h2>
+            {onEditSplit && (
+              <div className="next-session-links">
+                <button className="pulse-button link small" type="button" onClick={onEditSplit}>
+                  {recommendation?.split_name ? 'Edit split' : 'Set up split'}
+                </button>
+              </div>
+            )}
           </div>
-          <button className="pulse-button primary" type="button" onClick={onResumeWorkout}>
-            <Icon name="play" filled />
-            Resume
-          </button>
+          <div className="live-session-row">
+            <h2 id="live-session-title">{liveWorkoutName?.trim() || 'Workout'}</h2>
+            <button className="pulse-button primary" type="button" onClick={onResumeWorkout}>
+              <Icon name="play" filled />
+              Resume
+            </button>
+          </div>
         </section>
       ) : null,
     // Before the first block, the card offers to start one once there are a few weeks of training
@@ -829,6 +846,7 @@ export function TodayScreen({
                     onClick={onOpenProfile}
                     name={profileLabel}
                     photoUrl={profilePhotoUrl}
+                    border={profile?.profile_border}
                     friendRequests={friendRequests}
                     openFeedback={openFeedback}
                   />

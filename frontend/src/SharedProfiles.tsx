@@ -7,6 +7,10 @@ import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
 import { ProfileAvatar } from './ProfileAvatar';
+import { SharedBorderAvatar } from './SharedBorderAvatar';
+import { SharedCollectionDialog } from './SharedCollectionDialog';
+import type { CollectionTab } from './ProfileBorderPicker';
+import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileAccountId } from './ProfileAccountId';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
@@ -21,7 +25,7 @@ import { WorkoutCalendar, WorkoutCalendarLegend } from './WorkoutCalendar';
 import { splitCalendarDays } from './trainingSplit';
 import { builtinTypeColors, calendarLegendTypes } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
-import { TrainingTimeCard } from './TrainingTimeStats';
+import { ImportedShare, TrainingTimeCard } from './TrainingTimeStats';
 import { PopupDialog } from './PopupDialog';
 import { RoutinePanel } from './RoutinePanel';
 import { HeadToHeadCard } from './LiftComparison';
@@ -96,11 +100,16 @@ function loadStateFor(reason: unknown): LoadState {
   return 'error';
 }
 
-function avatarUser(member: { display_name: string; profile_photo_url: string | null }) {
+function avatarUser(member: {
+  display_name: string;
+  profile_photo_url: string | null;
+  profile_border?: string | null;
+}) {
   return {
     display_name: member.display_name,
     username: '',
     profile_photo_url: member.profile_photo_url,
+    profile_border: member.profile_border,
   };
 }
 
@@ -452,7 +461,11 @@ function FriendRow({
   onOpen,
   actions,
 }: {
-  person: { display_name: string; profile_photo_url: string | null };
+  person: {
+    display_name: string;
+    profile_photo_url: string | null;
+    profile_border?: string | null;
+  };
   detail?: string;
   onOpen?: () => void;
   actions?: ReactNode;
@@ -1090,9 +1103,17 @@ function GoalsCard({ goals, latestWeight }: { goals: SharedGoals; latestWeight: 
   );
 }
 
+/** A workout a profile opens at, and the exercise in it to bring into view and outline. */
+export interface LinkedWorkout extends Pick<TrackedWorkout, 'id' | 'workout_date'> {
+  movementId?: string;
+  exerciseId?: string;
+}
+
 export interface SharedWorkoutListProps {
   workouts: TrackedWorkout[];
   focusWorkoutId?: string;
+  /** The exercise of the linked workout to bring into view and outline, by movement id. */
+  focusMovementId?: string;
   personalRecords: PersonalRecord[];
   onFilterMachine?: (photo: MachinePhoto) => void;
   /** The server holds older workouts than `workouts`. */
@@ -1179,6 +1200,7 @@ function ProfileStats({ profile }: { profile: SharedProfile }) {
         <div key={stat.label}>
           <dt>{stat.label}</dt>
           <dd className="num">{stat.value}</dd>
+          {!!stat.imported && <ImportedShare value={stat.imported.toLocaleString('en-GB')} />}
         </div>
       ))}
     </dl>
@@ -1251,7 +1273,7 @@ export function SharedProfileScreen({
   onOpenSplits?: (routineId?: string) => void;
   dataRevision?: string | null;
   profileId: string;
-  targetWorkout?: Pick<TrackedWorkout, 'id' | 'workout_date'>;
+  targetWorkout?: LinkedWorkout;
   active?: boolean;
   /** Your own profile loads while hidden, but only once this is true. */
   preloadReady?: boolean;
@@ -1334,6 +1356,11 @@ export function SharedProfileScreen({
   // load until one finishes waits for the same request, so a repeated load cannot show Add friend.
   const inviteRequest = useRef<{ done: Promise<SharedProfile>; shown: boolean } | null>(null);
   const [inviteResult, setInviteResult] = useState<InviteResult | null>(null);
+  const [friendCollection, setFriendCollection] = useState<{
+    tab: CollectionTab;
+    badge: string | null;
+    opener: HTMLElement;
+  } | null>(null);
   const [undoing, setUndoing] = useState(false);
   async function sendInviteRequest(scanned: SharedProfile): Promise<SharedProfile> {
     try {
@@ -1671,7 +1698,21 @@ export function SharedProfileScreen({
       {ownIdentity ?? (
         <section className="settings-panel panel profile-summary" aria-label="Shared profile">
           <div className="profile-summary-main">
-            <ProfileAvatar className="profile-avatar" user={avatarUser(profile)} viewable />
+            {profile.profile_border && profile.profile_border_name ? (
+              <SharedBorderAvatar
+                member={avatarUser(profile)}
+                name={profile.profile_border_name}
+                requirement={profile.profile_border_requirement}
+                unlockedOn={profile.profile_border_unlocked_on}
+              />
+            ) : (
+              <ProfileAvatar
+                className="profile-avatar"
+                user={avatarUser(profile)}
+                viewable
+                animated
+              />
+            )}
             <div className="profile-summary-copy">
               <strong>
                 <span className="profile-name">
@@ -1695,8 +1736,29 @@ export function SharedProfileScreen({
               />
             </div>
           </div>
+          <ProfileBadgeRow
+            badges={profile.profile_badges ?? []}
+            onOpen={
+              profile.can_view
+                ? (opener) => setFriendCollection({ badge: null, opener, tab: 'borders' })
+                : undefined
+            }
+          />
           <ProfileAccountId accountId={profile.id} />
           <ProfileStats profile={profile} />
+          {friendCollection && (
+            <SharedCollectionDialog
+              memberId={profile.id}
+              member={avatarUser(profile)}
+              initialTab={friendCollection.tab}
+              initialBadge={friendCollection.badge}
+              onClose={() => {
+                const opener = friendCollection.opener;
+                setFriendCollection(null);
+                requestAnimationFrame(() => opener.focus());
+              }}
+            />
+          )}
         </section>
       )}
       {!profile.can_view ? (
@@ -1851,6 +1913,7 @@ export function SharedProfileScreen({
                     loadMoreFailed: Boolean(moreError),
                     onLoadMore: () => void loadMore(),
                     focusWorkoutId: linkedWorkoutId,
+                    focusMovementId: linkedWorkoutId ? targetWorkout?.movementId : undefined,
                     personalRecords: records,
                     workoutTypes: profile.consistency?.workout_types,
                     reactions,

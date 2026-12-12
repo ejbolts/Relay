@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -31,17 +31,19 @@ import {
   splitDayTypes,
   splitFailure,
   splitTypeNameError,
+  movePlannedExercise,
   swapPlannedExercise,
   withSplitDayExtraType,
   withSplitDayType,
 } from '../../../../../frontend/src/splitEditing';
 import {
   describeVolumeRow,
-  exerciseMuscles,
+  exerciseMuscleParts,
+  movementRowValue,
+  splitRowContributors,
   splitVolumeRows,
   TARGET_MARKS,
   volumeRowValue,
-  type VolumeRow,
 } from '../../../../../frontend/src/splitTargets';
 import type {
   Exercise,
@@ -68,11 +70,16 @@ import {
   ErrorState,
   Loading,
 } from '../../../ui/components';
+import {
+  OFFLINE_MESSAGE,
+  placeholderWaitingForNetwork,
+  waitingForNetwork,
+} from '../../../data/offline';
 import { Switch } from '../../../ui/controls';
 import { Icon, type IconPair } from '../../../ui/Icon';
 import { promptText, showMenu } from '../../../ui/prompts';
 import { showToast } from '../../../ui/Toast';
-import { useTheme, type Palette } from '../../../ui/theme';
+import { useTheme } from '../../../ui/theme';
 import { ExercisePicker } from '../../workout/ExercisePicker';
 import { settingsIcons } from '../icons';
 import {
@@ -83,7 +90,9 @@ import {
   useTrainingSplit,
   useWorkoutTypeActions,
 } from '../settingsData';
+import { useReduceMotion } from '../devicePreferences';
 import { PlannedExercise } from './PlannedExercise';
+import { SplitMuscleSheet, statusColour } from './SplitMuscleSheet';
 import { SplitGuide } from './SplitGuide';
 import {
   splitEditorCoach,
@@ -118,6 +127,21 @@ export function SplitEditorScreen() {
   const routines = useRoutines();
   const split = useTrainingSplit();
   const types = useWorkoutTypes();
+  if (
+    waitingForNetwork(routines) ||
+    waitingForNetwork(split) ||
+    placeholderWaitingForNetwork(types)
+  )
+    return (
+      <ErrorState
+        message={OFFLINE_MESSAGE}
+        onRetry={() => {
+          void routines.refetch();
+          void split.refetch();
+          void types.refetch();
+        }}
+      />
+    );
   if (routines.isPending || split.isPending || types.isPlaceholderData)
     return <Loading label="Loading split" />;
   const error = routines.error ?? split.error ?? types.error;
@@ -194,6 +218,10 @@ function Editor({
     return first < 0 ? 0 : first;
   });
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [reveal, setReveal] = useState(0);
+  const revealRef = useRef<ComponentRef<typeof View>>(null);
+  const reduced = useReduceMotion();
   const [validation, setValidation] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -235,6 +263,31 @@ function Editor({
     cardioGoal,
   );
   const canSave = !saving && !typeActions.create.isPending && !exercises.error;
+  const focusRow =
+    [...volume.rows, ...(volume.cardio ? [volume.cardio] : [])].find(
+      (item) => item.key === selected,
+    ) ?? null;
+  // A row that is no longer planned has nothing left to show.
+  const focus = focusRow?.key ?? null;
+  const firstContributor = focus ? splitRowContributors(creditDays, focus)[0] : undefined;
+
+  useEffect(() => {
+    if (!reveal) return;
+    // Once the sheet has gone and the day is open, bring its first highlighted exercise into view.
+    const timer = setTimeout(
+      () => {
+        const scroller = scroll.current;
+        const content = scroller?.getInnerViewRef?.();
+        const target = revealRef.current;
+        if (!scroller || !content || !target) return;
+        target.measureLayout(content, (_x, y) =>
+          scroller.scrollTo({ y: Math.max(0, y - 96), animated: !reduced }),
+        );
+      },
+      reduced ? 50 : 450,
+    );
+    return () => clearTimeout(timer);
+  }, [reveal, reduced]);
 
   const setDay = (index: number, next: RoutineDay) =>
     setValue((current) => ({
@@ -249,6 +302,32 @@ function Editor({
     setValue((current) => ({ ...current, days: moveSplitDay(current.days, index, direction) }));
     setOpenDay(index + direction);
   }
+  function plan(
+    dayIndex: number,
+    movementIndex: number,
+    change: (movement: RoutineMovement) => RoutineMovement | null,
+  ) {
+    setValue((current) => ({
+      ...current,
+      days: current.days.map((item, i) =>
+        i === dayIndex
+          ? {
+              ...item,
+              movements: item.movements.map((m, mi) =>
+                mi === movementIndex ? (change(m) ?? m) : m,
+              ),
+            }
+          : item,
+      ),
+    }));
+  }
+  function showInSplit() {
+    setSheetOpen(false);
+    if (!firstContributor) return;
+    setOpenDay(firstContributor.day);
+    setReveal((count) => count + 1);
+  }
+
   function fail(message: string) {
     setValidation(message);
     scroll.current?.scrollTo({ y: 0, animated: true });
@@ -445,7 +524,14 @@ function Editor({
             {validation}
           </Text>
         )}
-        <VolumeCard volume={volume} selected={selected} onSelect={setSelected} />
+        <VolumeCard
+          volume={volume}
+          selected={focus}
+          onSelect={(key) => {
+            setSelected(key);
+            setSheetOpen(true);
+          }}
+        />
         <Text accessibilityRole="header" style={[type.headline, { color: colors.text }]}>
           Cycle · {splitDayCount(value.days)}
         </Text>
@@ -458,7 +544,9 @@ function Editor({
               creditDay={creditDays[index]}
               count={value.days.length}
               open={openDay === index}
-              selected={selected}
+              selected={focus}
+              revealAt={firstContributor?.day === index ? firstContributor.movement : null}
+              revealRef={revealRef}
               types={types}
               disabled={saving}
               onToggle={() => setOpenDay(openDay === index ? null : index)}
@@ -522,6 +610,18 @@ function Editor({
           onExit={() => exitSetupGuide('split')}
         />
       )}
+      <SplitMuscleSheet
+        row={sheetOpen ? focusRow : null}
+        days={creditDays}
+        dayName={(index) => splitDayName(value.days[index], types)}
+        dayColour={(index) => value.days[index]?.workout_type?.color ?? colors.deemph}
+        onPlan={plan}
+        onShow={showInSplit}
+        onClose={() => {
+          setSheetOpen(false);
+          setSelected(null);
+        }}
+      />
       <ExercisePicker
         visible={!!picking}
         exercises={library}
@@ -536,16 +636,6 @@ function Editor({
   );
 }
 
-function statusColour(colors: Palette, status: VolumeRow['status']) {
-  return status === 'met'
-    ? colors.good
-    : status === 'close'
-      ? colors.gold
-      : status === 'under'
-        ? colors.danger
-        : colors.muted;
-}
-
 /** Planned weekly sets per muscle and cardio minutes against the account's goals. */
 function VolumeCard({
   volume,
@@ -554,7 +644,7 @@ function VolumeCard({
 }: {
   volume: ReturnType<typeof splitVolumeRows>;
   selected: string | null;
-  onSelect: (key: string | null) => void;
+  onSelect: (key: string) => void;
 }) {
   const { colors, type } = useTheme();
   const rows = [...volume.rows, ...(volume.cardio ? [volume.cardio] : [])];
@@ -584,7 +674,7 @@ function VolumeCard({
               accessibilityRole="button"
               accessibilityLabel={describeVolumeRow(row)}
               accessibilityState={{ selected: on }}
-              onPress={() => onSelect(on ? null : row.key)}
+              onPress={() => onSelect(row.key)}
               style={[styles.volumeRow, on && { backgroundColor: colors.accentSoft }]}
             >
               <Text style={[styles.mark, { color: tint }]}>
@@ -638,6 +728,8 @@ function DayCard({
   count,
   open,
   selected,
+  revealAt,
+  revealRef,
   types,
   disabled,
   canAddExercises,
@@ -655,6 +747,9 @@ function DayCard({
   count: number;
   open: boolean;
   selected: string | null;
+  /** The exercise that Show in split scrolls to, when it is on this day. */
+  revealAt: number | null;
+  revealRef: Ref<ComponentRef<typeof View>>;
   types: WorkoutType[];
   disabled: boolean;
   canAddExercises: boolean;
@@ -823,18 +918,30 @@ function DayCard({
               onPress={onRemove}
             />
           </View>
-          {day.movements.map((item, i) => (
-            <PlannedExercise
-              key={`${i}-${item.exercise_id}`}
-              movement={item}
-              muscles={exerciseMuscles(creditDay.movements[i]?.exercise ?? item.exercise)}
-              target={`day ${index + 1}`}
-              disabled={disabled}
-              onChange={(next) => movement(i, next)}
-              onReplace={() => onReplace(i)}
-              coachReps={coachReps && i === firstReps}
-            />
-          ))}
+          {day.movements.map((item, i) => {
+            const credited = creditDay.movements[i] ?? item;
+            // Inside a faded day, its exercises don't fade again.
+            const lead = contribution ? selected : null;
+            const hit = !!lead && movementRowValue(credited, lead) > 0;
+            return (
+              <PlannedExercise
+                key={`${i}-${item.exercise_id}`}
+                movement={item}
+                muscles={exerciseMuscleParts(credited.exercise, lead)}
+                highlight={lead ? (hit ? 'hit' : 'faded') : null}
+                containerRef={revealAt === i ? revealRef : undefined}
+                target={`day ${index + 1}`}
+                disabled={disabled}
+                order={{ index: i, count: day.movements.length }}
+                onMove={(direction) =>
+                  onChange({ ...day, movements: movePlannedExercise(day.movements, i, direction) })
+                }
+                onChange={(next) => movement(i, next)}
+                onReplace={() => onReplace(i)}
+                coachReps={coachReps && i === firstReps}
+              />
+            );
+          })}
           {!!day.workout_type_id && (
             <Button
               label="Add exercise"

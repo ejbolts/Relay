@@ -11,13 +11,14 @@ import {
   TERMINAL_SESSION_STATUSES,
 } from '../../../../frontend/src/videoSessions';
 import { ApiError, serverOrigin } from '../../data/api';
-import { forgetSessionTokenIf, sessionToken } from '../../data/session';
+import { forgetSessionTokenIf, SessionChanged, sessionToken } from '../../data/session';
 import { UploadStopped } from '../../data/uploadFile';
 import { registerBeforeSignOut, sessionEpoch } from '../../session/sessionEpoch';
 import { useOptionalSession } from '../../session/SessionProvider';
 import { errorMessage } from '../../ui/components';
 import { showToast, toastAccount } from '../../ui/Toast';
 import type { ClipTransfer } from './clipUpload';
+import { forgetSavedUpload, readSavedUpload, saveUpload } from './savedUpload';
 import { videoApi, type PhoneClip } from './videoData';
 
 export type VideoStep = 'upload' | 'progress' | 'processing' | 'complete';
@@ -43,6 +44,10 @@ export interface VideoUploadState {
 }
 
 const STILL_UPLOADABLE: WorkoutSession['status'][] = ['draft', 'uploading', 'upload_failed'];
+/** Shown when a batch the app was closed on reopens. */
+export const UPLOAD_INTERRUPTED =
+  'This upload was interrupted. Retry the clips that didn’t finish, or stop and discard it.';
+const CLIP_INTERRUPTED = 'Upload was interrupted.';
 const UPLOAD_WAKE_LOCK_TAG = 'relay-video-upload';
 const SIGN_OUT_DELETE_TIMEOUT_MS = 2000;
 
@@ -119,7 +124,23 @@ function setState(
   state = next;
   syncWakeLock();
   syncPolling();
+  syncSavedUpload();
   emit();
+}
+
+/**
+ * Keeps the batch on the phone while its session can still take clips or is being processed, so
+ * it reopens if the app is closed meanwhile. A finished or cancelled session has nothing left to
+ * reopen. Signing out leaves the kept batch alone: it is for this account's next sign-in.
+ */
+function syncSavedUpload() {
+  const session = state.session;
+  if (!session || !ownerUserId) return;
+  if (session.status === 'complete' || session.status === 'cancelled') {
+    forgetSavedUpload(session.id);
+    return;
+  }
+  saveUpload(ownerUserId, session.id, state.clips);
 }
 
 function acquireWakeLock() {
@@ -248,13 +269,16 @@ function resolveStopQuestion(choice: 'keep' | 'stop') {
   open?.settle(choice);
 }
 
-async function deleteSessionBestEffort(sessionId: string, token: string): Promise<void> {
+/** True once the server confirms the session is gone (deleted now, or already). */
+async function deleteSessionBestEffort(sessionId: string, token: string): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SIGN_OUT_DELETE_TIMEOUT_MS);
   try {
     await videoApi.removeWithToken(sessionId, token, controller.signal);
-  } catch {
+    return true;
+  } catch (reason) {
     // Best effort: never block sign-out or account switches when the server is unreachable.
+    return reason instanceof ApiError && reason.status === 404;
   } finally {
     clearTimeout(timer);
   }
@@ -280,8 +304,28 @@ async function cleanupActiveUploadForSignOut(): Promise<void> {
   const token = activeToken;
   if (!session || !token || !isMidTransferUpload(state)) return;
   activeToken = undefined;
+  const myRun = runId;
+  const myEpoch = sessionEpoch();
   stopActiveTransfers(true);
-  await deleteSessionBestEffort(session.id, token);
+  if (!(await deleteSessionBestEffort(session.id, token))) return;
+  // The server session is gone. If sign-out then fails and this account stays signed in, Retry
+  // mustn't send to it: the clips go back to the form, so uploading again makes a new session.
+  if (sessionEpoch() !== myEpoch || myRun !== runId || state.session?.id !== session.id) return;
+  runId += 1;
+  setState((current) => ({
+    ...current,
+    session: null,
+    step: 'upload',
+    phase: 'idle',
+    busy: false,
+    processFailed: false,
+    clips: current.clips.map((clip) => ({
+      ...clip,
+      status: 'waiting',
+      progress: 0,
+      error: undefined,
+    })),
+  }));
 }
 
 function abortAndReset(nextUserId: string | null, nextEpoch: number, cleanup = false) {
@@ -355,6 +399,67 @@ export function syncVideoUploadSession(userId: string | null, allowed = true) {
   }
   ownerUserId = userId;
   ownerEpoch = epoch;
+  void restoreInterruptedUpload();
+}
+
+let restoring = false;
+
+/**
+ * Reopens the batch this account was uploading when the app was last closed, if the phone kept
+ * one and nothing else is under way. The server says how far it got: clips it holds are done,
+ * the rest wait for Retry failed uploads, and a session already processing is followed.
+ */
+async function restoreInterruptedUpload(): Promise<void> {
+  const userId = ownerUserId;
+  if (!userId || restoring || hasSessionState()) return;
+  const saved = readSavedUpload();
+  if (!saved || saved.userId !== userId) return;
+  restoring = true;
+  const myRun = runId;
+  const myEpoch = sessionEpoch();
+  try {
+    let session: WorkoutSession;
+    try {
+      session = await videoApi.get(saved.sessionId);
+    } catch (reason) {
+      // Gone from the server: nothing to reopen. Unreachable: asked again when Videos opens.
+      if (reason instanceof ApiError && reason.status === 404 && isRunCurrent(myRun, myEpoch))
+        forgetSavedUpload(saved.sessionId);
+      return;
+    }
+    if (!isRunCurrent(myRun, myEpoch) || ownerUserId !== userId || hasSessionState()) return;
+    if (session.status === 'complete' || session.status === 'cancelled') {
+      forgetSavedUpload(saved.sessionId);
+      return;
+    }
+    const sent = new Set(
+      session.clips
+        .filter((clip) => clip.upload_status === 'uploaded')
+        .map((clip) => clip.client_clip_id),
+    );
+    const clips: PhoneClip[] = saved.clips.map((clip) =>
+      sent.has(clip.clientId)
+        ? { ...clip, status: 'uploaded', progress: 100 }
+        : { ...clip, status: 'failed', progress: 0, error: CLIP_INTERRUPTED },
+    );
+    const uploadable = STILL_UPLOADABLE.includes(session.status);
+    const allSent = clips.every((clip) => clip.status === 'uploaded');
+    stopped = false;
+    setState({
+      ...initialState(),
+      name: session.name,
+      date: session.workout_date,
+      notes: session.notes ?? '',
+      clips,
+      session,
+      step: uploadable ? 'progress' : 'processing',
+      // Every clip arrived but processing never started: Start processing is offered.
+      processFailed: uploadable && allSent,
+      message: uploadable && !allSent ? UPLOAD_INTERRUPTED : null,
+    });
+  } finally {
+    restoring = false;
+  }
 }
 
 /** Resets all store state (for tests). */
@@ -370,14 +475,15 @@ function subscribe(listener: () => void) {
   };
 }
 
-function getSnapshot(): VideoUploadState {
+/** The batch as it stands now, for code outside a component. */
+export function videoUploadSnapshot(): VideoUploadState {
   return state;
 }
 
 const currentPhase = (): VideoPhase => state.phase;
 
 export function useVideoUploadState(): VideoUploadState {
-  return useSyncExternalStore(subscribe, getSnapshot);
+  return useSyncExternalStore(subscribe, videoUploadSnapshot);
 }
 
 const channelBlockedSnapshot = () => channelChangeBlocked(state);
@@ -425,10 +531,15 @@ function follow(next: WorkoutSession) {
   setState({ session: next, step: nextStep });
 }
 
+/**
+ * The session the upload is sent with, read when it starts. A session change during the read
+ * fails the upload (`SessionChanged`) rather than letting a later step read whichever is saved.
+ */
 async function captureBoundToken(): Promise<string | undefined> {
   try {
     return (await sessionToken(serverOrigin())) ?? undefined;
-  } catch {
+  } catch (reason) {
+    if (reason instanceof SessionChanged) throw reason;
     return undefined;
   }
 }
@@ -684,6 +795,8 @@ export const videoUploadActions = {
       if (uploaded && isRunCurrent(myRun, myEpoch) && currentPhase() === 'uploading') {
         await startWhenAnswered(target, myRun, myEpoch);
       }
+    } catch (reason) {
+      if (isRunCurrent(myRun, myEpoch)) setState({ message: errorMessage(reason) });
     } finally {
       if (isRunCurrent(myRun, myEpoch)) {
         setState((current) => ({
@@ -790,7 +903,14 @@ export const videoUploadActions = {
     clearPolling();
     stopActiveTransfers(false);
     releaseWakeLock();
+    // Finished with, discarded or started over: there is nothing to reopen.
+    forgetSavedUpload();
     state = initialState();
     emit();
+  },
+
+  /** Asks again for a batch the app was closed on, such as when Videos opens after no signal. */
+  restoreInterrupted() {
+    return restoreInterruptedUpload();
   },
 };

@@ -27,6 +27,12 @@ const workouts: TrackedWorkout[] = dates.map((date) => ({
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -163,7 +169,12 @@ it('puts reaction and comment buttons on each profile workout, without opening i
   expect(labelled(cards[1], `0 comments on Riley’s ${pair[1].name}`)).not.toBeNull();
 
   await act(async () => labelled(cards[1], `React to Riley’s ${pair[1].name}`)!.click());
-  await act(async () => labelled(cards[1], 'Fire')!.click());
+  await vi.waitFor(() => expect(document.querySelector('.emoji-reaction-sheet')).not.toBeNull());
+  await act(async () =>
+    document
+      .querySelector<HTMLButtonElement>('.emoji-reaction-sheet button[aria-label="fire"]')!
+      .click(),
+  );
   expect(react).toHaveBeenCalledWith(pair[1].id, 'fire');
   expect(onReactionsChange).toHaveBeenCalledWith(
     pair[1].id,
@@ -187,4 +198,48 @@ it('puts reaction and comment buttons on each profile workout, without opening i
 it('leaves the reaction buttons off a list given no reactions', async () => {
   await render({ workouts: workouts.slice(0, 2) });
   expect(host.querySelector('.history-card-social')).toBeNull();
+});
+
+it('opens a linked workout at an exercise from the feed, centred and outlined', async () => {
+  const set = (id: string) => ({
+    id,
+    order_index: 0,
+    reps: 5,
+    weight_kg: 100,
+    completed: true,
+    set_type: 'working',
+  });
+  const linked: TrackedWorkout = {
+    ...workouts[0],
+    movements: ['squat', 'deadlift'].map((name, index) => ({
+      id: `movement-${name}`,
+      order_index: index,
+      notes: null,
+      exercise: { id: `exercise-${name}`, name, kind: 'strength' },
+      sets: [set(`set-${name}`)],
+      machine_photos: [],
+    })) as unknown as TrackedWorkout['movements'],
+  };
+  // jsdom has no scrolling: record where the list is asked to scroll to.
+  const scrolled: Array<{ element: Element; block?: string }> = [];
+  Element.prototype.scrollIntoView = function (this: Element, options?: ScrollIntoViewOptions) {
+    scrolled.push({ element: this, block: options?.block });
+  };
+  try {
+    await render({
+      workouts: [linked, ...workouts.slice(1)],
+      focusWorkoutId: linked.id,
+      focusMovementId: 'movement-deadlift',
+    });
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const targeted = host.querySelectorAll('.history-movement.targeted-exercise');
+    expect(targeted).toHaveLength(1);
+    expect(targeted[0].textContent).toContain('deadlift');
+    expect(document.activeElement).toBe(targeted[0]);
+    expect(scrolled).toEqual([{ element: targeted[0], block: 'center' }]);
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
 });
