@@ -24,6 +24,15 @@ from select_checks import (
 )
 
 
+# The border and badge art both apps draw is JSX, so it needs React. The app points react at its
+# own copy for Metro (metro.config.js), Jest (package.json) and the typecheck
+# (tsconfig.check.json); no other package is allowed in a shared file.
+SHARED_ART = {
+    "frontend/src/profileBorderShapes.tsx": ["react"],
+    "frontend/src/profileBadgeShapes.tsx": ["react"],
+}
+
+
 class PathSelectionTests(unittest.TestCase):
     def test_frontend_paths(self):
         for path in (
@@ -107,7 +116,11 @@ class PathSelectionTests(unittest.TestCase):
             with self.subTest(path=path):
                 text = (ROOT / path).read_text(encoding="utf-8")
                 packages = [name for name in module_specifiers(text) if not name.startswith(".")]
-                self.assertEqual(packages, [])
+                self.assertEqual(packages, SHARED_ART.get(path, []))
+
+    def test_shared_award_art_is_still_shared(self):
+        # The exception below must not outlive the files it is for.
+        self.assertLessEqual(set(SHARED_ART), mobile_shared_files())
 
     def test_imports_are_read_from_code_not_comments(self):
         text = """import { a } from './rules';
