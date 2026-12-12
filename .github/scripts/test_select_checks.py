@@ -23,7 +23,6 @@ from select_checks import (
     select_paths,
 )
 
-
 # The border and badge art both apps draw is JSX, so it needs React. The app points react at its
 # own copy for Metro (metro.config.js), Jest (package.json) and the typecheck
 # (tsconfig.check.json); no other package is allowed in a shared file.
