@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
 import { Text } from 'react-native';
 import { reduceMotion } from '../features/settings/devicePreferences';
 import { Collapsible, COLLAPSE_DURATION } from './Collapsible';
@@ -48,6 +49,27 @@ it('turns back halfway without dropping the content', async () => {
   await act(async () => jest.advanceTimersByTime(COLLAPSE_DURATION + 100));
   expect(screen.getByText('Workout notes')).toBeOnTheScreen();
   expect(screen.queryByTestId('collapsible-moving')).toBeNull();
+});
+
+it('keeps the same content mounted when the motion ends, so a field keeps its focus', async () => {
+  const mounts = jest.fn();
+  function Probe() {
+    useEffect(() => mounts(), []);
+    return <Text>Workout notes</Text>;
+  }
+  const view = await render(
+    <Collapsible open={false}>
+      <Probe />
+    </Collapsible>,
+  );
+  await view.rerender(
+    <Collapsible open>
+      <Probe />
+    </Collapsible>,
+  );
+  await act(async () => jest.advanceTimersByTime(COLLAPSE_DURATION + 100));
+  expect(screen.queryByTestId('collapsible-moving')).toBeNull();
+  expect(mounts).toHaveBeenCalledTimes(1);
 });
 
 it('opens and closes without motion when animations are reduced', async () => {
