@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { CachedTabPanel } from './CachedTabPanel';
 import { AccountHeaderActions } from './AccountHeaderActions';
 import { useFriendConnections } from './friendConnections';
-import { FindPanel } from './SharedProfiles';
+import { FindPanel, type LinkedWorkout } from './SharedProfiles';
 import { SocialFeed } from './SocialFeed';
 import { PageHeader } from './TodayScreen';
 import { useSlidingIndicator } from './motionHooks';
 import { useWorkoutFocus } from './workoutFocus';
-import type { SharedProfileSummary, TrackedWorkout, User } from './types';
+import type { SharedProfileSummary, User } from './types';
 
 export function SocialScreen({
   active,
@@ -25,7 +25,7 @@ export function SocialScreen({
   preload?: boolean;
   onOpenProfile: (
     profile: Pick<SharedProfileSummary, 'id' | 'display_name'>,
-    workout?: Pick<TrackedWorkout, 'id' | 'workout_date'>,
+    workout?: LinkedWorkout,
   ) => void;
   onOpenOwnProfile: () => void;
   onChooseSharing: () => void;

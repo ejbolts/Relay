@@ -53,8 +53,9 @@ function partnerTickerInfo(
 }
 
 /**
- * Entry point beside "Workout details" before a session starts: the people icon, with the code's
- * countdown beside it while an invite code is live and no partner has joined yet.
+ * Entry point in the live workout's header before a session starts: the people icon, with the
+ * code's countdown under it while an invite code is live and no partner has joined yet. It keeps
+ * the options button's size either way, so the title beside it never shifts.
  */
 export function TrainTogetherEntryButton({
   waitingSeconds,

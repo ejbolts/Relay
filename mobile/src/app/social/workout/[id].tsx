@@ -3,15 +3,17 @@ import { SharedWorkoutScreen } from '../../../features/social/SharedWorkoutScree
 
 /**
  * A shared workout: `member` logged it on `date`; `comments=1` scrolls to its comments, and
- * `comment` highlights one, as when it is opened from a notification.
+ * `comment` highlights one, as when it is opened from a notification. `exercise` (a movement id)
+ * scrolls to that exercise and outlines it, as when it is tapped on a feed card.
  */
 export default function SharedWorkout() {
-  const { id, member, date, comments, comment } = useLocalSearchParams<{
+  const { id, member, date, comments, comment, exercise } = useLocalSearchParams<{
     id: string;
     member: string;
     date: string;
     comments?: string;
     comment?: string;
+    exercise?: string;
   }>();
   return (
     <SharedWorkoutScreen
@@ -21,6 +23,7 @@ export default function SharedWorkout() {
       date={date}
       showComments={comments === '1'}
       highlightCommentId={comment}
+      highlightMovementId={exercise}
     />
   );
 }

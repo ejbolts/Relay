@@ -515,6 +515,22 @@
   color: var(--p-muted);
   font-size: 12px;
 }
+/* iOS sizes native date fields to their content, which pushed the start date past the dialog's
+   right edge; fill the field instead, as the body sizes dialog does, keeping the date centred. */
+.routine-use input[type='date'] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-inline-size: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: center;
+}
+.routine-use input[type='date']::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: center;
+}
 /* Editor */
 .routine-editor fieldset {
   border: 0;

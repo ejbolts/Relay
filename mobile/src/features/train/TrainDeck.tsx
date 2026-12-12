@@ -131,8 +131,9 @@ function GroupRow({
 }
 
 /**
- * The entry beside Workout details before anyone has joined: the people icon, with your code's
- * countdown ("4:32") beside it while the code is live. Either opens the sheet on your code.
+ * The entry in the logger's header before anyone has joined: the people icon, with your code's
+ * countdown ("4:32") under it while the code is live. Either opens the sheet on your code. It
+ * keeps the options button's 44 pt square, so a live code never moves the title beside it.
  */
 export function TrainEntry() {
   const invite = useTrainState((state) => state.invite);
@@ -147,7 +148,7 @@ function WaitingEntry({ expiresAt }: { expiresAt: string }) {
 }
 
 function EntryPill({ seconds }: { seconds: number }) {
-  const { colors, type, radius } = useTheme();
+  const { colors, type } = useTheme();
   const waiting = seconds > 0;
   return (
     <Pressable
@@ -159,14 +160,16 @@ function EntryPill({ seconds }: { seconds: number }) {
       }}
       style={({ pressed }) => [
         styles.entry,
-        waiting && styles.entryWaiting,
-        { backgroundColor: colors.accentSoft, borderRadius: radius.lg },
+        { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}42` },
         pressed && styles.pressed,
       ]}
     >
-      <Icon name={trainIcons.together} size={20} color={colors.accentText} />
+      <Icon name={trainIcons.together} size={waiting ? 17 : 20} color={colors.accentText} />
       {waiting && (
-        <Text style={[type.footnote, type.number, styles.entryText, { color: colors.accentText }]}>
+        <Text
+          allowFontScaling={false}
+          style={[type.number, styles.entryText, { color: colors.accentText }]}
+        >
           {inviteCountdownLabel(seconds)}
         </Text>
       )}
@@ -517,17 +520,18 @@ export function PartnerPace({ exerciseId, unit }: { exerciseId: string; unit: We
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
-  // A 44 pt square icon button, widening only for a live code's countdown.
+  // The header's 44 pt square, with the same corners as the options button beside it.
   entry: {
-    minWidth: 44,
-    minHeight: 44,
-    flexDirection: 'row',
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 1,
   },
-  entryWaiting: { paddingHorizontal: 12 },
-  entryText: { fontWeight: '600' },
+  // A fixed size, so the square holds at large text sizes; the button's name reads the time out.
+  entryText: { fontSize: 11, lineHeight: 13, fontWeight: '700' },
   deck: { borderBottomWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
   single: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 9, rowGap: 8 },
   identity: {
