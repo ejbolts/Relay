@@ -20,13 +20,13 @@ _Relay was called Gym Logger before version 1.0._
 - **Celebrations:** New awards get a celebration, grander the rarer they are, with one per family when several tiers unlock at once.
 - **Friends' collections:** See a friend's borders and badges, and tap their border to see what it took.
 - **Before you delete:** Relay shows which borders and badges deleting a workout would cost.
-- **Train together:** Scan a friend's 5-minute code to link live workouts and log sets for each other; saved workouts show who you trained with.
+- **Train together:** Scan a friend's 5-minute code from the workout header to link live workouts and log sets for each other; saved workouts show who you trained with.
 - **Reactions:** React with any emoji; long reply threads fold after two.
 - **PRs:** A PR is a stronger estimated 1RM for your bodyweight; tap a PR badge to see what it beat, and All time PRs glow turquoise.
 - **Fresh starts:** Start training or body history afresh after a break; PRs and graphs pick up from that date.
 - **Partial and assisted reps:** Log them beside each set's reps, for the exercises you choose.
 - **Year lines:** In landscape, mark where each year starts on long charts and tap one to see how it went.
-- **Live workout:** Change the type from the ⋯ menu, finish an exercise with its green collapse button and finish the workout from the bottom of the list.
+- **Live workout:** Workout details slides open at full width, the type changes from the ⋯ menu, and you can finish an exercise with its green collapse button and the workout from the bottom of the list.
 - **Planned days:** Up next brings last time's reps and warm-ups, and blanks fill from your last session.
 - **Planned workouts:** Start any planned day from the week strip or calendar, skip Up next with Undo and mix workout types on one day.
 - **Logging:** Notes on any exercise, when you last did each lift, and a forgotten workout ends at your last activity.
@@ -38,7 +38,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Past workouts:** A Save button, Undo after deleting and time corrections that end when you finished.
 - **Cardio:** Records for distance, duration and fastest times, zones from your max heart rate and edits from history.
 - **Profiles:** Workouts and Cardio tabs, with reactions and comments on each workout.
-- **Social feed:** Cards list exercises with icons and expand inline; search by @username and undo Remove friend.
+- **Social feed:** Cards list exercises with icons and expand inline, and tapping an exercise opens the workout at it; search by @username and undo Remove friend.
 - **Calendar:** Today pulses in its workout's colour, mixed days show each type and friends' calendars show their split.
 - **Notifications:** Weekly review and What's new stay pinned until seen, and new items get a dot.
 - **Pop-ups:** One layout with a bigger close button; sheets flick away and toasts show one at a time, with Undo.
@@ -48,7 +48,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Body:** Weigh-ins open on today, tap your goal to change it, and the female figure has a new hairstyle.
 - **Sign-in:** Sign out affects only this device, Forgot username? asks your admin, and unsent data waits for your next sign-in.
 - **Opening Relay:** Saved data appears straight away, and signing in applies a waiting update.
-- **Fixes:** Clearer save errors, steadier cardio scans and check-in saves, phone alerts that show once and dated workout exports.
+- **Fixes:** Clearer save errors, steadier cardio scans and check-in saves, phone alerts that show once, dated workout exports and Use split's start date fitting on iPhone.
 - **Blocks:** Exercise charts have a Block tab beside the time ranges, open-ended blocks say No set date and Home's block timeline marks today.
 
 ## 1.3.0
