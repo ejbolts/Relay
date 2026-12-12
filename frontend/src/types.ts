@@ -1060,6 +1060,8 @@ export interface SharedCollection {
     tier?: number | null;
     unlocked: boolean;
     unlocked_on?: string | null;
+    /** Missing from servers before this was added. */
+    requirement?: string | null;
   }[];
   badges: {
     key: string;
