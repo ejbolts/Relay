@@ -45,6 +45,7 @@ export function LiveWorkoutHeader({
   onFinish,
   saving = false,
   trainTogetherActive = false,
+  trainEntry,
   onTrainTogether,
   onLeaveTrainTogether,
   deck,
@@ -77,6 +78,8 @@ export function LiveWorkoutHeader({
   saving?: boolean;
   /** Removes the bottom border while the Train together link hairline and Live Deck sit below. */
   trainTogetherActive?: boolean;
+  /** Train together's button, before the options, until someone joins and the deck takes over. */
+  trainEntry?: ReactNode;
   /** Opens the Train together sheet from the options menu before a session starts. */
   onTrainTogether?: () => void;
   /** Leaves the active Train together session from the options menu, without confirmation. */
@@ -238,6 +241,7 @@ export function LiveWorkoutHeader({
             </span>
           </div>
         </div>
+        {trainEntry}
         <button
           ref={menuButtonRef}
           type="button"

@@ -304,3 +304,31 @@ it('keeps only the options menu and Finish beside the title', () => {
     ),
   ).toEqual(['Workout options', 'Finish workout']);
 });
+
+it("puts Train together's entry before the options, keeping Workout details clear", async () => {
+  const onTrain = vi.fn();
+  await act(async () =>
+    root.render(
+      <LiveWorkoutHeader
+        name="Lower body workout"
+        durationLabel="Live 12:48"
+        loggedSets={2}
+        paused={false}
+        menuButtonRef={menuButtonRef}
+        trainEntry={
+          <button type="button" aria-label="Train together" onClick={onTrain}>
+            4:54
+          </button>
+        }
+        {...actions}
+      />,
+    ),
+  );
+  expect(
+    [...container.querySelectorAll('.live-workout-toolbar > button')].map((item) =>
+      item.getAttribute('aria-label'),
+    ),
+  ).toEqual(['Train together', 'Workout options', 'Finish workout']);
+  await click('Train together');
+  expect(onTrain).toHaveBeenCalledOnce();
+});

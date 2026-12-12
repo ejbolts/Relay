@@ -220,8 +220,7 @@ html[data-reduce-motion] .feed-card.is-focused {
 .feed-exercises {
   grid-area: 5 / 1 / auto / -1;
   display: grid;
-  gap: 0.375rem;
-  margin: 0.625rem 0 0;
+  margin: 0.4375rem 0 -0.1875rem;
   padding: 0;
   list-style: none;
   color: var(--p-ink-2);
@@ -230,17 +229,49 @@ html[data-reduce-motion] .feed-card.is-focused {
 }
 
 .feed-exercises > li {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
   min-width: 0;
 }
 
-.feed-exercises > li > span:last-child {
+/* Each exercise opens the workout at its sets. The rows touch, so the whole list is tappable,
+   and keep the icons' spacing: 0.1875rem above and below each makes the old 0.375rem gap. */
+.feed-exercise-link {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0.625rem;
+  padding: 0.1875rem 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feed-exercise-link > span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.feed-exercise-link > .pulse-icon {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--p-muted);
+}
+
+.feed-exercise-link:active > span {
+  color: var(--p-ink);
+}
+
+.feed-exercise-link:focus-visible {
+  outline: 2px solid var(--p-accent);
+  outline-offset: 2px;
 }
 
 .feed-exercises .exercise-icon {
@@ -252,7 +283,7 @@ html[data-reduce-motion] .feed-card.is-focused {
 
 .feed-exercises-more > button {
   /* A text link lined up with the names, with the tap area extended above and below the line. */
-  margin: -0.5rem 0 -0.625rem calc(2rem + 0.625rem);
+  margin: -0.3125rem 0 -0.4375rem calc(2rem + 0.625rem);
   border: 0;
   padding: 0.625rem 0.75rem 0.625rem 0;
   background: transparent;

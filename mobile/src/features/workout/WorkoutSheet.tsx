@@ -931,6 +931,7 @@ function LiveLogger({
               </Text>
             </View>
           </View>
+          {!trainInSession && <TrainEntry />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -987,17 +988,12 @@ function LiveLogger({
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
-        <View style={styles.detailsRow}>
-          <View style={styles.detailsCell}>
-            <WorkoutDetails
-              typeName={selectedType(state, types).name}
-              onChooseType={chooseType}
-              notes={state.notes}
-              onChangeNotes={(notes) => change((latest) => ({ ...latest, notes }))}
-            />
-          </View>
-          {!trainInSession && <TrainEntry />}
-        </View>
+        <WorkoutDetails
+          typeName={selectedType(state, types).name}
+          onChooseType={chooseType}
+          notes={state.notes}
+          onChangeNotes={(notes) => change((latest) => ({ ...latest, notes }))}
+        />
         {state.movements.map((movement, index) => (
           <View
             key={movement.key}
@@ -1337,9 +1333,6 @@ function WorkoutDetails({
 const styles = StyleSheet.create({
   // Train together: your own logger, kept mounted while a partner's shows.
   hidden: { display: 'none' },
-  // Train together: Workout details beside the entry, wrapping under it at large text sizes.
-  detailsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
-  detailsCell: { flexGrow: 1, flexBasis: 180 },
   page: { flex: 1 },
   center: {
     flex: 1,
