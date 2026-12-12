@@ -95,16 +95,20 @@ export function ScrollTimeline({
   const frame = useRef(0);
 
   // Zoom about a point on screen, keeping the date under it in place.
-  const zoomAt = (next: number, focal = width / 2) => {
+  const zoomAt = (
+    next: number,
+    focal = width / 2,
+    anchor?: { scrollLeft: number; zoom: number },
+  ) => {
     const element = scroller.current;
-    const zoomed = zoomAbout(element?.scrollLeft ?? 0, focal, zoom, next, width, total);
+    const baseScroll = anchor ? anchor.scrollLeft : (element?.scrollLeft ?? 0);
+    const baseZoom = anchor ? anchor.zoom : zoom;
+    const zoomed = zoomAbout(baseScroll, focal, baseZoom, next, width, total);
     pendingScroll.current = zoomed.scrollLeft;
     setChosenZoom(zoomed.zoom);
   };
   const latest = useRef({ zoomAt, zoom });
-  useEffect(() => {
-    latest.current = { zoomAt, zoom };
-  });
+  latest.current = { zoomAt, zoom };
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -132,20 +136,36 @@ export function ScrollTimeline({
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
-    let pinch: { distance: number; zoom: number } | null = null;
+    let pinch: { distance: number; zoom: number; scrollLeft: number; focal: number } | null = null;
     const spread = (touches: TouchList) =>
       Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    const midpointX = (touches: TouchList) =>
+      (touches[0].clientX + touches[1].clientX) / 2 - element.getBoundingClientRect().left;
+    const beginPinch = (touches: TouchList) => {
+      pinch = {
+        distance: Math.max(1, spread(touches)),
+        zoom: latest.current.zoom,
+        scrollLeft: element.scrollLeft,
+        focal: midpointX(touches),
+      };
+    };
     const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length === 2)
-        pinch = { distance: spread(event.touches), zoom: latest.current.zoom };
+      if (event.touches.length !== 2) return;
+      event.preventDefault();
+      beginPinch(event.touches);
     };
     const onTouchMove = (event: TouchEvent) => {
-      if (!pinch || event.touches.length !== 2) return;
+      if (event.touches.length !== 2) return;
+      if (!pinch) {
+        event.preventDefault();
+        beginPinch(event.touches);
+        return;
+      }
       event.preventDefault();
-      const middle = (event.touches[0].clientX + event.touches[1].clientX) / 2;
       latest.current.zoomAt(
-        pinch.zoom * (spread(event.touches) / Math.max(1, pinch.distance)),
-        middle - element.getBoundingClientRect().left,
+        pinch.zoom * (spread(event.touches) / pinch.distance),
+        pinch.focal,
+        pinch,
       );
     };
     const onTouchEnd = (event: TouchEvent) => {
@@ -162,12 +182,14 @@ export function ScrollTimeline({
     };
     // Safari's own pinch would zoom the page instead of the timeline.
     const stopGesture = (event: Event) => event.preventDefault();
-    element.addEventListener('touchstart', onTouchStart, { passive: true });
+    element.addEventListener('touchstart', onTouchStart, { passive: false });
     element.addEventListener('touchmove', onTouchMove, { passive: false });
     element.addEventListener('touchend', onTouchEnd);
     element.addEventListener('touchcancel', onTouchEnd);
     element.addEventListener('wheel', onWheel, { passive: false });
     element.addEventListener('gesturestart', stopGesture);
+    element.addEventListener('gesturechange', stopGesture);
+    element.addEventListener('gestureend', stopGesture);
     return () => {
       element.removeEventListener('touchstart', onTouchStart);
       element.removeEventListener('touchmove', onTouchMove);
@@ -175,6 +197,8 @@ export function ScrollTimeline({
       element.removeEventListener('touchcancel', onTouchEnd);
       element.removeEventListener('wheel', onWheel);
       element.removeEventListener('gesturestart', stopGesture);
+      element.removeEventListener('gesturechange', stopGesture);
+      element.removeEventListener('gestureend', stopGesture);
     };
   }, []);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);

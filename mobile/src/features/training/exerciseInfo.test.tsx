@@ -33,6 +33,11 @@ jest.mock('expo-router', () => ({
       options?.headerRight?.() ?? null,
   },
 }));
+jest.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
+  GestureDetector: ({ children }: { children: unknown }) => children,
+  usePinchGesture: (config: unknown) => config,
+}));
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),

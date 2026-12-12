@@ -239,15 +239,38 @@ export function TrendChart({
     if (!pinchActiveRef.current && !pinchSettlingRef.current) setPinchDrawKey(null);
   }, [dataKey]);
 
-  const hasModel = model !== null;
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg || !pinchEnabled) return;
+    const container = ref.current;
+    if (!container || !pinchEnabled) return;
     let startDistance: number | null = null;
+    let touchIds: [number, number] | null = null;
     let wheelScale = 1;
     let wheelTimer: number | undefined;
-    const distance = (touches: TouchList) =>
-      Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+    const trackedIds = (touches: TouchList): [number, number] | null => {
+      if (touches.length < 2) return null;
+      const first = touches[0].identifier;
+      const second = touches[1].identifier;
+      return typeof first === 'number' && typeof second === 'number' && first !== second
+        ? [first, second]
+        : null;
+    };
+    const pairDistance = (touches: TouchList): number | null => {
+      if (touches.length < 2) return null;
+      if (touchIds !== null) {
+        let first: Touch | null = null;
+        let second: Touch | null = null;
+        for (let i = 0; i < touches.length; i += 1) {
+          if (touches[i].identifier === touchIds[0]) first = touches[i];
+          else if (touches[i].identifier === touchIds[1]) second = touches[i];
+        }
+        if (!first || !second) return null;
+        return Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+      }
+      return Math.hypot(
+        touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY,
+      );
+    };
     const begin = () => {
       pinchActiveRef.current = true;
       setActive(null);
@@ -262,22 +285,45 @@ export function TrendChart({
         pinchSettlingRef.current = false;
       });
     };
-    const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 2) return;
-      event.preventDefault();
-      startDistance = distance(event.touches);
+    const startTouchPinch = (touches: TouchList) => {
+      touchIds = trackedIds(touches);
+      const dist = pairDistance(touches);
+      if (dist === null || dist <= 0) return;
+      startDistance = dist;
       pinchTouchRef.current = true;
       begin();
     };
-    const onTouchMove = (event: TouchEvent) => {
-      if (startDistance === null || event.touches.length < 2) return;
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
       event.preventDefault();
-      if (startDistance > 0)
-        pinchZoomRef.current?.onChange(distance(event.touches) / startDistance);
+      startTouchPinch(event.touches);
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (event.touches.length < 2) return;
+      // Rescue a pinch if finger 2 landed just outside the container or on a sibling overlay.
+      if (startDistance === null) {
+        if (event.touches.length !== 2) return;
+        event.preventDefault();
+        startTouchPinch(event.touches);
+        return;
+      }
+      const dist = pairDistance(event.touches);
+      if (dist === null) {
+        startDistance = null;
+        touchIds = null;
+        finish();
+        return;
+      }
+      event.preventDefault();
+      if (startDistance > 0) pinchZoomRef.current?.onChange(dist / startDistance);
     };
     const onTouchEnd = (event: TouchEvent) => {
-      if (startDistance !== null && event.touches.length < 2) {
+      if (
+        startDistance !== null &&
+        (event.touches.length < 2 || pairDistance(event.touches) === null)
+      ) {
         startDistance = null;
+        touchIds = null;
         finish();
       }
       if (event.touches.length === 0) pinchTouchRef.current = false;
@@ -294,33 +340,37 @@ export function TrendChart({
         wheelTimer = undefined;
         wheelScale = 1;
         finish();
-      }, 250);
+      }, 350);
     };
     // Safari's own pinch gesture would zoom the page instead of the chart.
     const onGesture = (event: Event) => event.preventDefault();
-    svg.addEventListener('touchstart', onTouchStart, { passive: false });
-    svg.addEventListener('touchmove', onTouchMove, { passive: false });
-    svg.addEventListener('touchend', onTouchEnd);
-    svg.addEventListener('touchcancel', onTouchEnd);
-    svg.addEventListener('wheel', onWheel, { passive: false });
-    svg.addEventListener('gesturestart', onGesture);
-    svg.addEventListener('gesturechange', onGesture);
+    container.addEventListener('touchstart', onTouchStart, { passive: false });
+    container.addEventListener('touchmove', onTouchMove, { passive: false });
+    container.addEventListener('touchend', onTouchEnd);
+    container.addEventListener('touchcancel', onTouchEnd);
+    container.addEventListener('wheel', onWheel, { passive: false });
+    container.addEventListener('gesturestart', onGesture);
+    container.addEventListener('gesturechange', onGesture);
+    container.addEventListener('gestureend', onGesture);
     return () => {
-      svg.removeEventListener('touchstart', onTouchStart);
-      svg.removeEventListener('touchmove', onTouchMove);
-      svg.removeEventListener('touchend', onTouchEnd);
-      svg.removeEventListener('touchcancel', onTouchEnd);
-      svg.removeEventListener('wheel', onWheel);
-      svg.removeEventListener('gesturestart', onGesture);
-      svg.removeEventListener('gesturechange', onGesture);
+      container.removeEventListener('touchstart', onTouchStart);
+      container.removeEventListener('touchmove', onTouchMove);
+      container.removeEventListener('touchend', onTouchEnd);
+      container.removeEventListener('touchcancel', onTouchEnd);
+      container.removeEventListener('wheel', onWheel);
+      container.removeEventListener('gesturestart', onGesture);
+      container.removeEventListener('gesturechange', onGesture);
+      container.removeEventListener('gestureend', onGesture);
       if (wheelTimer !== undefined) {
         window.clearTimeout(wheelTimer);
+        pinchZoomRef.current?.onEnd();
+      } else if (startDistance !== null) {
         pinchZoomRef.current?.onEnd();
       }
       pinchTouchRef.current = false;
       pinchActiveRef.current = false;
     };
-  }, [hasModel, pinchEnabled]);
+  }, [pinchEnabled, ref]);
 
   if (!model) {
     return (

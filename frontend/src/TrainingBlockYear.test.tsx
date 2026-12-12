@@ -208,9 +208,21 @@ it('zooms the timeline with a pinch, Ctrl + wheel or the keyboard', async () => 
   expect(trackWidth()).toBeCloseTo((start * Math.E) / 1.5, 0);
 
   const touch = (x: number) => ({ clientX: x, clientY: 0 });
-  await fire(scroller(), 'touchstart', { touches: [touch(100), touch(200)] });
+  const pinchStartEvent = new Event('touchstart', { bubbles: true, cancelable: true });
+  Object.assign(pinchStartEvent, { touches: [touch(100), touch(200)] });
+  await act(async () => {
+    scroller().dispatchEvent(pinchStartEvent);
+  });
+  expect(pinchStartEvent.defaultPrevented).toBe(true);
   await fire(scroller(), 'touchmove', { touches: [touch(50), touch(250)] });
   expect(trackWidth()).toBeCloseTo(((start * Math.E) / 1.5) * 2, 0);
+  await fire(scroller(), 'touchend', { touches: [] });
+
+  // Recovers if two fingers enter on touchmove without a two-finger touchstart.
+  const beforeRecover = trackWidth();
+  await fire(scroller(), 'touchmove', { touches: [touch(100), touch(200)] });
+  await fire(scroller(), 'touchmove', { touches: [touch(125), touch(175)] });
+  expect(trackWidth()).toBeCloseTo(beforeRecover * 0.5, 0);
   await fire(scroller(), 'touchend', { touches: [] });
   // Zooming out stops once the whole history fits.
   for (let step = 0; step < 6; step += 1) {

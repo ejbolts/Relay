@@ -29,8 +29,11 @@ import { clearMaintainGoalRequest, requestMaintainGoal } from './maintainGoalReq
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 // Pinches can't be made in a test; the chart's pinch reaches its handlers through this stand-in.
-const mockPinches: { onUpdate?: (event: { scale: number }) => void; onFinalize?: () => void }[] =
-  [];
+const mockPinches: {
+  onActivate?: () => void;
+  onUpdate?: (event: { scale: number }) => void;
+  onFinalize?: () => void;
+}[] = [];
 jest.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: { children: unknown }) => children,
   GestureDetector: ({ children }: { children: unknown }) => children,
@@ -627,17 +630,32 @@ test('the maintenance tip never shows once a goal has used a range', async () =>
   expect(screen.queryByLabelText('Quick tip')).toBeNull();
 });
 
-test('pinching the trend changes its range, and it opens full screen in landscape', async () => {
+test('pinching the trend changes its range without snapping back, and it opens full screen in landscape', async () => {
   await renderBody();
   const chip = (name: string) => screen.getByRole('button', { name });
   expect(chip('3 months')).toBeSelected();
-  // Spreading two fingers zooms in to a month; pinching them together zooms out to all time.
-  await act(async () => mockPinches.at(-1)!.onUpdate!({ scale: 2 }));
+  const firstConfig = mockPinches.at(-1)!;
+  // A moderate spread zooms in to 1 month; a moderate squeeze zooms out to 9 months, and the
+  // pinch gesture config stays referentially stable across re-renders so the native recogniser
+  // is never reconfigured mid-pinch.
+  await act(async () => firstConfig.onUpdate!({ scale: 1.18 }));
   expect(chip('1 month')).toBeSelected();
-  await act(async () => mockPinches.at(-1)!.onUpdate!({ scale: 0.15 }));
+  expect(mockPinches.at(-1)).toBe(firstConfig);
+  await act(async () => firstConfig.onUpdate!({ scale: 0.15 }));
   expect(chip('All time')).toBeSelected();
-  await act(async () => mockPinches.at(-1)!.onFinalize!());
+  expect(mockPinches.at(-1)).toBe(firstConfig);
+  await act(async () => firstConfig.onFinalize!());
   expect(chip('All time')).toBeSelected();
+
+  // Two-finger touches on the plot do not open the single-finger day readout.
+  const plot = screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  expect(
+    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}, {}] } }),
+  ).toBe(false);
+  expect(
+    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}] } }),
+  ).toBe(true);
 
   await fireEvent.press(
     screen.getByRole('button', { name: 'View Bodyweight trend full screen in landscape' }),

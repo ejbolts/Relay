@@ -1,6 +1,14 @@
 import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { blockColor } from '../../../../frontend/src/blockColors';
 import {
   blocksInYear,
@@ -53,6 +61,7 @@ export function BlocksScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const [scrollRequest, setScrollRequest] = useState<{ date: string; key: number } | null>(null);
   const [landscape, setLandscape] = useState(false);
+  const [pinchingTimeline, setPinchingTimeline] = useState(false);
   const config = blocks.data;
   // The arrows move the timeline to a year; scrolling it moves the year and list along.
   const goToYear = (next: number) => {
@@ -105,6 +114,9 @@ export function BlocksScreen() {
     <>
       {header}
       <ScrollView
+        // Toggling scrollEnabled on an iOS ScrollView with contentInsetAdjustmentBehavior="automatic"
+        // resets its top safe-area offset; Android needs scrolling paused while pinching the timeline.
+        scrollEnabled={Platform.OS === 'ios' || !pinchingTimeline}
         style={{ flex: 1, backgroundColor: colors.page }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: space.xxl * 2 }}
@@ -156,6 +168,7 @@ export function BlocksScreen() {
                 selected={highlighted}
                 onSelect={choose}
                 onCentreYear={setYear}
+                onPinchActiveChange={setPinchingTimeline}
                 scrollRequest={scrollRequest}
               />
             </Card>

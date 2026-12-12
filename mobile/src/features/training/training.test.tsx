@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert, I18nManager } from 'react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -46,6 +46,19 @@ jest.mock('./TrainingHeaderActions', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { TrainingHeaderActions: () => createElement(Text, null, 'Header actions') };
 });
+const mockPinches: {
+  onActivate?: () => void;
+  onUpdate?: (event: { scale: number }) => void;
+  onFinalize?: () => void;
+}[] = [];
+jest.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
+  GestureDetector: ({ children }: { children: unknown }) => children,
+  usePinchGesture: (config: (typeof mockPinches)[number]) => {
+    mockPinches.push(config);
+    return config;
+  },
+}));
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -537,6 +550,27 @@ test('an exercise shows its progress, personal bests and sessions', async () => 
     pathname: '/training/session/[id]',
     params: { id: 'w-upper', exercise: 'bench' },
   });
+});
+
+test('pinching an exercise progress graph switches its range and holds it on release', async () => {
+  await open(<ExerciseDetailScreen exerciseId="bench" />);
+  expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  const rangeControl = screen.getByLabelText('Exercise progress graph range');
+  const rangeTab = (label: string) => within(rangeControl).getByRole('tab', { name: label });
+  expect(rangeTab('3M')).toBeSelected();
+
+  const pinch = mockPinches.at(-1)!;
+  await act(async () => pinch.onUpdate!({ scale: 1.18 }));
+  expect(rangeTab('1M')).toBeSelected();
+  await act(async () => pinch.onFinalize!());
+  expect(rangeTab('1M')).toBeSelected();
+
+  await act(async () => pinch.onUpdate!({ scale: 0.84 }));
+  expect(rangeTab('3M')).toBeSelected();
+  await act(async () => pinch.onUpdate!({ scale: 0.6 }));
+  expect(rangeTab('9M')).toBeSelected();
+  await act(async () => pinch.onFinalize!());
+  expect(rangeTab('9M')).toBeSelected();
 });
 
 test('a session opens in full and can be repeated', async () => {
