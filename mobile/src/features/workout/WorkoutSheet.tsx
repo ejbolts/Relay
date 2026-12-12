@@ -13,6 +13,7 @@ import {
 } from 'react';
 import {
   Alert,
+  Animated,
   Platform,
   Pressable,
   ScrollView,
@@ -59,6 +60,7 @@ import {
 } from '../../../../frontend/src/tipTriggers';
 import { newId } from '../../data/deviceStorage';
 import { useDashboard, useTrainingPreferences } from '../../data/queries';
+import { Collapsible } from '../../ui/Collapsible';
 import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { TextField } from '../../ui/controls';
@@ -931,6 +933,7 @@ function LiveLogger({
               </Text>
             </View>
           </View>
+          {!trainInSession && <TrainEntry />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -987,17 +990,12 @@ function LiveLogger({
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
       >
-        <View style={styles.detailsRow}>
-          <View style={styles.detailsCell}>
-            <WorkoutDetails
-              typeName={selectedType(state, types).name}
-              onChooseType={chooseType}
-              notes={state.notes}
-              onChangeNotes={(notes) => change((latest) => ({ ...latest, notes }))}
-            />
-          </View>
-          {!trainInSession && <TrainEntry />}
-        </View>
+        <WorkoutDetails
+          typeName={selectedType(state, types).name}
+          onChooseType={chooseType}
+          notes={state.notes}
+          onChangeNotes={(notes) => change((latest) => ({ ...latest, notes }))}
+        />
         {state.movements.map((movement, index) => (
           <View
             key={movement.key}
@@ -1248,7 +1246,7 @@ function useLivePrBadges(logger: LoggerApi, state: LoggerState): DraftPrBadges {
 
 /**
  * The web's "Workout details" disclosure at the top of the live workout: its type and notes,
- * folded away until wanted (open while there are notes).
+ * folded away until wanted (open while there are notes). It slides open and shut as on the web.
  */
 function WorkoutDetails({
   typeName,
@@ -1263,6 +1261,7 @@ function WorkoutDetails({
 }) {
   const { colors, type, radius } = useTheme();
   const [open, setOpen] = useState(() => !!notes.trim());
+  const [progress] = useState(() => new Animated.Value(open ? 1 : 0));
   const [text, setText] = useState(notes);
   const latest = useRef(notes);
   useEffect(() => {
@@ -1288,48 +1287,59 @@ function WorkoutDetails({
         style={styles.detailsSummary}
       >
         <Text style={[type.footnote, { flex: 1, color: colors.secondary }]}>Workout details</Text>
-        <Icon name={open ? 'chevronUp' : 'chevronDown'} size={16} color={colors.secondary} />
-      </Pressable>
-      {open && (
-        <View style={styles.detailsBody}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Workout type: ${typeName}`}
-            onPress={onChooseType}
-            style={({ pressed }) => [
-              styles.typeRow,
+        <Animated.View
+          style={{
+            transform: [
               {
-                backgroundColor: colors.surface2,
-                borderColor: colors.lineStrong,
-                borderRadius: radius.md,
+                rotate: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0deg', '180deg'],
+                }),
               },
-              pressed && styles.pressed,
-            ]}
+            ],
+          }}
+        >
+          <Icon name="chevronDown" size={16} color={colors.secondary} />
+        </Animated.View>
+      </Pressable>
+      <Collapsible open={open} progress={progress} style={styles.detailsBody}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Workout type: ${typeName}`}
+          onPress={onChooseType}
+          style={({ pressed }) => [
+            styles.typeRow,
+            {
+              backgroundColor: colors.surface2,
+              borderColor: colors.lineStrong,
+              borderRadius: radius.md,
+            },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
+            Workout type
+          </Text>
+          <Text
+            style={[type.callout, { flex: 1, color: colors.text, textAlign: 'right' }]}
+            numberOfLines={1}
           >
-            <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-              Workout type
-            </Text>
-            <Text
-              style={[type.callout, { flex: 1, color: colors.text, textAlign: 'right' }]}
-              numberOfLines={1}
-            >
-              {typeName}
-            </Text>
-            <Icon name="chevronDown" size={16} color={colors.muted} />
-          </Pressable>
-          <TextField
-            value={text}
-            onChangeText={(next) => {
-              setText(next);
-              latest.current = next;
-              onChangeNotes(next);
-            }}
-            placeholder="Workout notes…"
-            accessibilityLabel="Workout notes"
-            multiline
-          />
-        </View>
-      )}
+            {typeName}
+          </Text>
+          <Icon name="chevronDown" size={16} color={colors.muted} />
+        </Pressable>
+        <TextField
+          value={text}
+          onChangeText={(next) => {
+            setText(next);
+            latest.current = next;
+            onChangeNotes(next);
+          }}
+          placeholder="Workout notes…"
+          accessibilityLabel="Workout notes"
+          multiline
+        />
+      </Collapsible>
     </View>
   );
 }
@@ -1337,9 +1347,6 @@ function WorkoutDetails({
 const styles = StyleSheet.create({
   // Train together: your own logger, kept mounted while a partner's shows.
   hidden: { display: 'none' },
-  // Train together: Workout details beside the entry, wrapping under it at large text sizes.
-  detailsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
-  detailsCell: { flexGrow: 1, flexBasis: 180 },
   page: { flex: 1 },
   center: {
     flex: 1,

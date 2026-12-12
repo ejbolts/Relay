@@ -342,7 +342,11 @@ import { ProfileScreen } from './ProfileScreen';
 import { AccountArchivePanel } from './AccountArchivePanel';
 import { AccountSettings, AccountSessionSettings } from './AccountSettings';
 import { ProfileAccountId } from './ProfileAccountId';
-import { SharedProfileScreen, type SharedWorkoutListProps } from './SharedProfiles';
+import {
+  SharedProfileScreen,
+  type LinkedWorkout,
+  type SharedWorkoutListProps,
+} from './SharedProfiles';
 import { LiftLeaderboardCard } from './LiftComparison';
 import { SharedSetList } from './SharedWorkoutDetail';
 import { sharedSetCount } from './sharedProfileDisplay';
@@ -912,7 +916,7 @@ function AppContent() {
     id: string;
     name: string;
     opened: number;
-    workout?: Pick<TrackedWorkout, 'id' | 'workout_date'>;
+    workout?: LinkedWorkout;
     /** Opened from a friend QR code, before its name has loaded. */
     invite?: boolean;
   } | null>(null);
@@ -2595,10 +2599,15 @@ function AppContent() {
 
   function openSharedProfile(
     profile: Pick<SharedProfileSummary, 'id' | 'display_name'> & { is_you?: boolean },
-    workout?: Pick<TrackedWorkout, 'id' | 'workout_date'>,
+    workout?: LinkedWorkout,
   ) {
     if (profile.id === user?.id) {
-      setTab('profile');
+      // One of your own exercises opens in History, in its workout, as Home's links do.
+      if (workout?.movementId) {
+        openSavedWorkout(workout.id, workout.exerciseId ?? null, workout.movementId);
+      } else {
+        setTab('profile');
+      }
       return;
     }
     setSharedProfile((current) => ({
@@ -4191,7 +4200,9 @@ function WorkoutLogger({
   const [machineAssignmentError, setMachineAssignmentError] = useState<string | null>(null);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialWorkout));
-  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const detailsRef = useRef<HTMLElement>(null);
+  const detailsBodyId = useId();
+  useCollapseAnimation(detailsRef, detailsOpen);
   const startedAt = useState(() => restoredDraft?.startedAt ?? activeStartedAt ?? Date.now())[0];
   // Paused time is left out of the live time and the saved duration; the real start is kept.
   const [pause, setPause] = useState<WorkoutPause>(() => draftPause(restoredDraft));
@@ -5474,6 +5485,14 @@ function WorkoutLogger({
           saving={saving}
           onFinish={openFinishConfirmation}
           trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
+          trainEntry={
+            trainTogether && trainTogether.partners.length === 0 && onOpenTrainSheet ? (
+              <TrainTogetherEntryButton
+                waitingSeconds={trainTogether.inviteSeconds}
+                onClick={onOpenTrainSheet}
+              />
+            ) : undefined
+          }
           onTrainTogether={
             trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
           }
@@ -5605,209 +5624,195 @@ function WorkoutLogger({
           </section>
         )}
 
-      <div
-        className={
-          !initialWorkout &&
-          trainTogether &&
-          trainTogether.partners.length === 0 &&
-          onOpenTrainSheet
-            ? 'tt-utility-row'
-            : undefined
-        }
+      {/* A section rather than <details>: a closing <details> hides its content at once, so it
+          could not slide shut like the exercise cards. */}
+      <section
+        ref={detailsRef}
+        className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
       >
-        <details
-          ref={detailsRef}
-          className="workout-details-disclosure"
-          open={detailsOpen}
-          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
-        >
-          <summary>
-            Workout details <Icon name="chevron-down" />
-          </summary>
-          <section
-            className="workout-details workout-combined-summary panel"
-            aria-label="Workout summary and notes"
+        <header>
+          <button
+            type="button"
+            className="workout-details-toggle"
+            aria-expanded={detailsOpen}
+            aria-controls={detailsBodyId}
+            onClick={() => setDetailsOpen((open) => !open)}
           >
-            <div className="workout-summary-fields">
-              <div className="details-row">
-                <label>
-                  Date
-                  <input
-                    type="date"
-                    value={workoutDate}
-                    disabled={readOnly}
-                    onChange={(event) => setWorkoutDate(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Workout type
-                  <select
-                    value={customTypeId ?? category}
-                    onChange={(event) => chooseWorkoutType(event.target.value)}
-                    disabled={readOnly || workoutTypes.loading}
-                  >
-                    {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
-                      <option value={customTypeId ?? category} disabled>
-                        Choose a workout type
-                      </option>
-                    )}
-                    {typeOptions.map((type) => (
-                      <option key={type.id} value={type.id}>
-                        {type.name}
-                        {type.archived ? ' (removed)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {initialWorkout && !readOnly && (
-                  <fieldset
-                    className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
-                    aria-label={initialWorkout ? undefined : 'Workout duration'}
-                  >
-                    {initialWorkout && <legend>Workout timing</legend>}
-                    {initialWorkout && !readOnly && (
-                      <>
-                        <label>
-                          Start time
-                          <input
-                            type="time"
-                            value={startTime}
-                            onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
-                            aria-label="Workout start time"
-                          />
-                        </label>
-                        <label>
-                          End time
-                          <input
-                            type="time"
-                            value={endTime}
-                            onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
-                            aria-label="Workout end time"
-                          />
-                        </label>
-                      </>
-                    )}
-                    <label>
-                      Duration hours
-                      <input
-                        type="number"
-                        min="0"
-                        max="24"
-                        inputMode="numeric"
-                        disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                        value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
-                        placeholder="0"
-                        onChange={(event) => {
-                          if (!initialWorkout) {
-                            updateDurationOverride(
-                              event.target.value,
-                              String(overrideDurationRemainder),
-                            );
-                            return;
-                          }
-                          const hours = Number.isNaN(event.target.valueAsNumber)
-                            ? 0
-                            : event.target.valueAsNumber;
-                          setEditedDurationMinutes(
-                            Math.min(
-                              1440,
-                              Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
-                            ),
-                          );
-                        }}
-                        aria-label="Workout duration hours"
-                      />
-                    </label>
-                    <label>
-                      Duration minutes
-                      <input
-                        type="number"
-                        min="0"
-                        max="59"
-                        inputMode="numeric"
-                        disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                        value={
-                          initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
-                        }
-                        placeholder="0"
-                        onChange={(event) => {
-                          if (!initialWorkout) {
-                            updateDurationOverride(
-                              String(overrideDurationHours),
-                              event.target.value,
-                            );
-                            return;
-                          }
-                          const minutes = Number.isNaN(event.target.valueAsNumber)
-                            ? 0
-                            : event.target.valueAsNumber;
-                          setEditedDurationMinutes(
-                            Math.min(
-                              1440,
-                              editedDurationHours * 60 +
-                                Math.min(59, Math.max(0, Math.floor(minutes))),
-                            ),
-                          );
-                        }}
-                        aria-label="Workout duration minutes"
-                      />
-                    </label>
-                    {(!initialWorkout || hasCompleteTimeRange) && (
-                      <small className="workout-timing-help">
-                        {initialWorkout
-                          ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
-                          : resumedWorkoutId
-                            ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
-                            : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
-                      </small>
-                    )}
-                  </fieldset>
-                )}
-              </div>
-              <div className="workout-summary-metrics" aria-label="Workout totals">
-                <span>
-                  <small>Time</small>
-                  <strong>{formatDuration(displayedDurationSeconds)}</strong>
-                </span>
-                {workoutBodyweight !== null && (
-                  <span>
-                    <small>BW {weightUnit}</small>
-                    <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
-                  </span>
-                )}
-                <span>
-                  <small>Sets</small>
-                  <strong>{completedSets.length}</strong>
-                </span>
-                <span>
-                  <small>Reps</small>
-                  <strong>{completedReps}</strong>
-                </span>
-              </div>
-              <label className="workout-notes">
-                Workout notes
-                <textarea
-                  readOnly={readOnly}
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder="Workout notes…"
-                  rows={3}
+            Workout details <Icon name="chevron-down" />
+          </button>
+        </header>
+        <section
+          id={detailsBodyId}
+          className="workout-details workout-combined-summary panel"
+          aria-label="Workout summary and notes"
+        >
+          <div className="workout-summary-fields">
+            <div className="details-row">
+              <label>
+                Date
+                <input
+                  type="date"
+                  value={workoutDate}
+                  disabled={readOnly}
+                  onChange={(event) => setWorkoutDate(event.target.value)}
                 />
               </label>
+              <label>
+                Workout type
+                <select
+                  value={customTypeId ?? category}
+                  onChange={(event) => chooseWorkoutType(event.target.value)}
+                  disabled={readOnly || workoutTypes.loading}
+                >
+                  {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
+                    <option value={customTypeId ?? category} disabled>
+                      Choose a workout type
+                    </option>
+                  )}
+                  {typeOptions.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                      {type.archived ? ' (removed)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {initialWorkout && !readOnly && (
+                <fieldset
+                  className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
+                  aria-label={initialWorkout ? undefined : 'Workout duration'}
+                >
+                  {initialWorkout && <legend>Workout timing</legend>}
+                  {initialWorkout && !readOnly && (
+                    <>
+                      <label>
+                        Start time
+                        <input
+                          type="time"
+                          value={startTime}
+                          onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
+                          aria-label="Workout start time"
+                        />
+                      </label>
+                      <label>
+                        End time
+                        <input
+                          type="time"
+                          value={endTime}
+                          onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
+                          aria-label="Workout end time"
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label>
+                    Duration hours
+                    <input
+                      type="number"
+                      min="0"
+                      max="24"
+                      inputMode="numeric"
+                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                      value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
+                      placeholder="0"
+                      onChange={(event) => {
+                        if (!initialWorkout) {
+                          updateDurationOverride(
+                            event.target.value,
+                            String(overrideDurationRemainder),
+                          );
+                          return;
+                        }
+                        const hours = Number.isNaN(event.target.valueAsNumber)
+                          ? 0
+                          : event.target.valueAsNumber;
+                        setEditedDurationMinutes(
+                          Math.min(
+                            1440,
+                            Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
+                          ),
+                        );
+                      }}
+                      aria-label="Workout duration hours"
+                    />
+                  </label>
+                  <label>
+                    Duration minutes
+                    <input
+                      type="number"
+                      min="0"
+                      max="59"
+                      inputMode="numeric"
+                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                      value={
+                        initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
+                      }
+                      placeholder="0"
+                      onChange={(event) => {
+                        if (!initialWorkout) {
+                          updateDurationOverride(String(overrideDurationHours), event.target.value);
+                          return;
+                        }
+                        const minutes = Number.isNaN(event.target.valueAsNumber)
+                          ? 0
+                          : event.target.valueAsNumber;
+                        setEditedDurationMinutes(
+                          Math.min(
+                            1440,
+                            editedDurationHours * 60 +
+                              Math.min(59, Math.max(0, Math.floor(minutes))),
+                          ),
+                        );
+                      }}
+                      aria-label="Workout duration minutes"
+                    />
+                  </label>
+                  {(!initialWorkout || hasCompleteTimeRange) && (
+                    <small className="workout-timing-help">
+                      {initialWorkout
+                        ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
+                        : resumedWorkoutId
+                          ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
+                          : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
+                    </small>
+                  )}
+                </fieldset>
+              )}
             </div>
-            <WorkoutNavigationArrows navigation={navigation} />
-          </section>
-        </details>
-        {!initialWorkout &&
-          trainTogether &&
-          trainTogether.partners.length === 0 &&
-          onOpenTrainSheet && (
-            <TrainTogetherEntryButton
-              waitingSeconds={trainTogether.inviteSeconds}
-              onClick={onOpenTrainSheet}
-            />
-          )}
-      </div>
+            <div className="workout-summary-metrics" aria-label="Workout totals">
+              <span>
+                <small>Time</small>
+                <strong>{formatDuration(displayedDurationSeconds)}</strong>
+              </span>
+              {workoutBodyweight !== null && (
+                <span>
+                  <small>BW {weightUnit}</small>
+                  <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
+                </span>
+              )}
+              <span>
+                <small>Sets</small>
+                <strong>{completedSets.length}</strong>
+              </span>
+              <span>
+                <small>Reps</small>
+                <strong>{completedReps}</strong>
+              </span>
+            </div>
+            <label className="workout-notes">
+              Workout notes
+              <textarea
+                readOnly={readOnly}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Workout notes…"
+                rows={3}
+              />
+            </label>
+          </div>
+          <WorkoutNavigationArrows navigation={navigation} />
+        </section>
+      </section>
 
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
@@ -10425,6 +10430,7 @@ const NO_REACTIONS: WorkoutReactions = { counts: [], yours: null, comment_count:
 export function SharedWorkoutHistory({
   workouts,
   focusWorkoutId,
+  focusMovementId,
   personalRecords,
   onFilterMachine,
   hasMore = false,
@@ -10493,15 +10499,17 @@ export function SharedWorkoutHistory({
     if (!focusWorkoutId || revealed.current || !summaryRef.current) return;
     let frame = window.requestAnimationFrame(() => {
       frame = window.requestAnimationFrame(() => {
-        const target = summaryRef.current;
+        // An exercise opened from the feed is centred and outlined in its open workout.
+        const exercise = focusMovementId ? targetExerciseRef.current : null;
+        const target = exercise ?? summaryRef.current;
         if (!target) return;
         revealed.current = true;
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ behavior: 'instant', block: 'start' });
+        target.scrollIntoView({ behavior: 'instant', block: exercise ? 'center' : 'start' });
       });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusWorkoutId, workouts]);
+  }, [focusWorkoutId, focusMovementId, workouts]);
 
   return (
     <div className="shared-workout-pages" ref={pagesRef}>
@@ -10526,6 +10534,9 @@ export function SharedWorkoutHistory({
                   open={openId === workout.id}
                   summaryRef={workout.id === focusWorkoutId ? summaryRef : null}
                   targetExerciseId={null}
+                  targetMovementId={
+                    workout.id === focusWorkoutId ? (focusMovementId ?? null) : null
+                  }
                   targetExerciseRef={targetExerciseRef}
                   categoryColor={workoutTypeColor(
                     effectiveWorkoutType(workout, workoutTypes),

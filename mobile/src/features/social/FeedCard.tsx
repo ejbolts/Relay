@@ -31,8 +31,8 @@ import { TrainedWithFaces } from '../train/TrainedWithPill';
 /**
  * One workout in the feed, matching the web's compact card: accent title + author · day +
  * top-right outline icons (photo, react, comment), summary stats with PRs, photos, and up to
- * three exercises with their icons, expanding inline when there are more. Sibling cards fade back
- * while its emoji sheet is open.
+ * three exercises with their icons, expanding inline when there are more. Each exercise opens the
+ * workout scrolled to it, outlined. Sibling cards fade back while its emoji sheet is open.
  */
 export function FeedCard({
   item,
@@ -59,8 +59,8 @@ export function FeedCard({
   const movements = feedExercises(workout);
   const exercises = feedExerciseView(movements, exercisesExpanded, subject);
   const openMember = () => nav.openProfile(member);
-  const openWorkout = (comments = false) =>
-    nav.openWorkout({ id: workout.id, memberId: member.id, date: workout.workout_date, comments });
+  const openWorkout = (at: { comments?: boolean; movementId?: string } = {}) =>
+    nav.openWorkout({ id: workout.id, memberId: member.id, date: workout.workout_date, ...at });
   const photos = workout.photos ?? [];
   const editor = useWorkoutPhotoEditor(workout.id, photos);
   const shown = useShownWorkoutFocus();
@@ -145,7 +145,7 @@ export function FeedCard({
             subject={subject}
             ownWorkout={member.is_you}
             control={reaction}
-            onOpenComments={() => openWorkout(true)}
+            onOpenComments={() => openWorkout({ comments: true })}
           >
             {member.is_you && editor.canAdd && (
               <Pressable
@@ -206,7 +206,13 @@ export function FeedCard({
       {movements.length > 0 && (
         <View accessibilityLabel="Exercises" style={styles.exercises}>
           {exercises.listed.map((movement) => (
-            <View key={movement.id} style={styles.exercise}>
+            <Pressable
+              key={movement.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${movement.exercise.name} in ${subject}`}
+              onPress={() => openWorkout({ movementId: movement.id })}
+              style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.6 }]}
+            >
               <ExerciseIcon exercise={movement.exercise} size={30} />
               <Text
                 style={[styles.exerciseName, { color: colors.secondary, flex: 1 }]}
@@ -214,7 +220,8 @@ export function FeedCard({
               >
                 {movement.exercise.name}
               </Text>
-            </View>
+              <Icon name="chevronRight" size={14} color={colors.muted} />
+            </Pressable>
           ))}
           {exercises.canExpand && exercises.toggleText && exercises.toggleLabel && (
             <Pressable
@@ -274,11 +281,14 @@ const styles = StyleSheet.create({
   statText: { fontSize: 13.5, fontWeight: '600' },
   statDot: { fontSize: 13.5 },
   records: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  exercises: { gap: 6 },
-  exercise: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // The rows touch, so the whole list is tappable; 3 pt above and below keeps the 6 pt spacing.
+  exercises: { marginVertical: -3 },
+  exercise: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 3 },
   exerciseName: { fontSize: 14, fontWeight: '600' },
+  // 3 pt above and below make up the spacing the touching rows' padding gives each other.
   moreLink: {
     marginLeft: 40,
+    marginVertical: 3,
     minHeight: 32,
     justifyContent: 'center',
     alignSelf: 'flex-start',

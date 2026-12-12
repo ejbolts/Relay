@@ -1103,9 +1103,17 @@ function GoalsCard({ goals, latestWeight }: { goals: SharedGoals; latestWeight: 
   );
 }
 
+/** A workout a profile opens at, and the exercise in it to bring into view and outline. */
+export interface LinkedWorkout extends Pick<TrackedWorkout, 'id' | 'workout_date'> {
+  movementId?: string;
+  exerciseId?: string;
+}
+
 export interface SharedWorkoutListProps {
   workouts: TrackedWorkout[];
   focusWorkoutId?: string;
+  /** The exercise of the linked workout to bring into view and outline, by movement id. */
+  focusMovementId?: string;
   personalRecords: PersonalRecord[];
   onFilterMachine?: (photo: MachinePhoto) => void;
   /** The server holds older workouts than `workouts`. */
@@ -1265,7 +1273,7 @@ export function SharedProfileScreen({
   onOpenSplits?: (routineId?: string) => void;
   dataRevision?: string | null;
   profileId: string;
-  targetWorkout?: Pick<TrackedWorkout, 'id' | 'workout_date'>;
+  targetWorkout?: LinkedWorkout;
   active?: boolean;
   /** Your own profile loads while hidden, but only once this is true. */
   preloadReady?: boolean;
@@ -1905,6 +1913,7 @@ export function SharedProfileScreen({
                     loadMoreFailed: Boolean(moreError),
                     onLoadMore: () => void loadMore(),
                     focusWorkoutId: linkedWorkoutId,
+                    focusMovementId: linkedWorkoutId ? targetWorkout?.movementId : undefined,
                     personalRecords: records,
                     workoutTypes: profile.consistency?.workout_types,
                     reactions,

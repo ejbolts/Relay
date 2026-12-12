@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import type { ReactNode } from 'react';
 import { Alert, ScrollView } from 'react-native';
@@ -320,7 +320,11 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
     const sources: unknown[] = [];
     const visit = (node: unknown) => {
       if (!node || typeof node !== 'object') return;
-      const element = node as { type?: unknown; props?: { source?: unknown }; children?: unknown[] };
+      const element = node as {
+        type?: unknown;
+        props?: { source?: unknown };
+        children?: unknown[];
+      };
       if (element.type === 'Image') sources.push(element.props?.source);
       element.children?.forEach(visit);
     };
@@ -376,6 +380,14 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
   expect(mockRouter.push).toHaveBeenLastCalledWith({
     pathname: '/social/workout/[id]',
     params: { id: 'w1', member: 'alex', date: today },
+  });
+  // Each exercise opens the workout at it, to see what was done.
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Open Barbell Row in Alex Morgan’s Upper body' }),
+  );
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/social/workout/[id]',
+    params: { id: 'w1', member: 'alex', date: today, exercise: 'm-row' },
   });
 });
 
@@ -1131,6 +1143,24 @@ test('a shared workout shows its comments and sends a reply', async () => {
       reaction: null,
     }),
   );
+});
+
+test('a workout opened at an exercise from the feed outlines that exercise', async () => {
+  jest.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path.startsWith('/api/sharing/profiles/alex/workouts'))
+      return { total: 1, workouts: [upper], personal_records: [], reactions: { w1: reactions } };
+    if (path === '/api/sharing/profiles/alex') return { ...casey, ...alex, can_view: true };
+    if (path.startsWith('/api/sharing/workouts/w1/comments'))
+      return { total: 0, next_offset: null, items: [] };
+    throw new Error(`Unexpected GET ${path}`);
+  });
+  await show(
+    <SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} highlightMovementId="m-ohp" />,
+  );
+  const outlined = await screen.findByTestId('outlined-exercise');
+  expect(within(outlined).getByText('Overhead Press')).toBeVisible();
+  expect(within(outlined).queryByText('Bench Press')).toBeNull();
+  expect(screen.getAllByTestId('outlined-exercise')).toHaveLength(1);
 });
 
 test('a comment takes any emoji as a reaction, and shows emojis others chose', async () => {

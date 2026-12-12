@@ -243,6 +243,19 @@ it('shows each workout with its owner, summary, photos and reactions, newest fir
 
   await click(button(friendCard, 'Open Alex Sample’s Upper body workout'));
   expect(openProfile).toHaveBeenCalledWith(expect.objectContaining({ id: 'alex' }), theirs);
+  // Each exercise opens the workout at it, to see what was done.
+  await click(button(friendCard, 'Open Row in Alex Sample’s Upper body'));
+  expect(openProfile).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'alex' }), {
+    id: 'theirs',
+    workout_date: '2026-11-14',
+    movementId: 'b',
+    exerciseId: 'b-exercise',
+  });
+  await click(button(own, 'Open Bench press in Your Leg day'));
+  expect(openProfile).toHaveBeenLastCalledWith(
+    expect.objectContaining({ id: 'me' }),
+    expect.objectContaining({ id: 'mine', movementId: 'mine-m1' }),
+  );
   await click(button(friendCard, 'Open Alex Sample’s profile'));
   expect(openProfile).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'alex' }));
   await click(button(own, 'Open your profile'));

@@ -13,13 +13,14 @@ import { PopupDialog } from './PopupDialog';
 import { FriendsRail } from './FriendsRail';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ShowMoreButton } from './ShowMoreButton';
-import { LoadProblem, SharingLocked } from './SharedProfiles';
+import { LoadProblem, SharingLocked, type LinkedWorkout } from './SharedProfiles';
 import { updateCachedReactions } from './sharedProfileCache';
 import { useTimeline } from './timeline';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type {
   FriendActivity,
   TimelineItem,
+  TrackedMovement,
   TrackedWorkout,
   WorkoutPhoto,
   WorkoutReactions,
@@ -77,7 +78,8 @@ function FeedCard({
   onPickingChange: (open: boolean) => void;
   /** Opens whoever logged the workout: a friend's profile, or your own. */
   onOpenMember: () => void;
-  onOpenWorkout: () => void;
+  /** Opens the workout, at one of its exercises when given. */
+  onOpenWorkout: (movement?: TrackedMovement) => void;
   /** Opens someone named in the reactions or comments. */
   onOpenPerson: (person: { id: string; display_name: string }) => void;
   onReactionsChange: (reactions: WorkoutReactions) => void;
@@ -156,7 +158,7 @@ function FeedCard({
               type="button"
               className="feed-card-title friend-workout-link"
               aria-label={`Open ${subject} workout`}
-              onClick={onOpenWorkout}
+              onClick={() => onOpenWorkout()}
             >
               {session.name}
             </button>
@@ -202,8 +204,17 @@ function FeedCard({
           <ul id={exercisesId} className="feed-exercises" aria-label="Exercises">
             {exercises.listed.map((movement) => (
               <li key={movement.id}>
-                <ExerciseIcon exercise={movement.exercise} />
-                <span>{movement.exercise.name}</span>
+                {/* Opens the workout at this exercise, outlined, to see its sets. */}
+                <button
+                  type="button"
+                  className="feed-exercise-link"
+                  aria-label={`Open ${movement.exercise.name} in ${subject}`}
+                  onClick={() => onOpenWorkout(movement)}
+                >
+                  <ExerciseIcon exercise={movement.exercise} />
+                  <span className="feed-exercise-name">{movement.exercise.name}</span>
+                  <Icon name="chevron-right" />
+                </button>
               </li>
             ))}
             {exercises.canExpand && exercises.toggleText && exercises.toggleLabel && (
@@ -266,10 +277,7 @@ export function SocialFeed({
   /** Friends with live activity, from Social's friend list; null until it has loaded. */
   friends: FriendActivity[] | null;
   today?: string;
-  onOpenProfile: (
-    profile: { id: string; display_name: string },
-    workout?: Pick<TrackedWorkout, 'id' | 'workout_date'>,
-  ) => void;
+  onOpenProfile: (profile: { id: string; display_name: string }, workout?: LinkedWorkout) => void;
   onOpenOwnProfile: () => void;
   onOpenFind: () => void;
   onChooseSharing: () => void;
@@ -357,7 +365,19 @@ export function SocialFeed({
                   )
                 }
                 onOpenMember={() => (member.is_you ? onOpenOwnProfile() : onOpenProfile(member))}
-                onOpenWorkout={() => onOpenProfile(member, workout)}
+                onOpenWorkout={(movement) =>
+                  onOpenProfile(
+                    member,
+                    movement
+                      ? {
+                          id: workout.id,
+                          workout_date: workout.workout_date,
+                          movementId: movement.id,
+                          exerciseId: movement.exercise.id,
+                        }
+                      : workout,
+                  )
+                }
                 onOpenPerson={onOpenProfile}
                 onReactionsChange={(reactions) => {
                   updateCachedReactions(viewerId, member.id, workout.id, reactions);

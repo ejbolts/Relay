@@ -2,13 +2,17 @@ import { useRouter } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 import { useUser } from '../../session/SessionProvider';
 
-/** A shared workout to open: `comments` scrolls to them, at `commentId` when given. */
+/**
+ * A shared workout to open: `comments` scrolls to them, at `commentId` when given, and
+ * `movementId` brings one of its exercises into view, outlined.
+ */
 export interface WorkoutTarget {
   id: string;
   memberId: string;
   date: string;
   comments?: boolean;
   commentId?: string;
+  movementId?: string;
 }
 
 /** A workout a profile opens at: its history shows that day, with the workout open. */
@@ -45,6 +49,7 @@ export const socialRoutes = {
         date: workout.date,
         ...(workout.comments ? { comments: '1' } : {}),
         ...(workout.commentId ? { comment: workout.commentId } : {}),
+        ...(workout.movementId ? { exercise: workout.movementId } : {}),
       },
     }) as const,
   sharing: '/social/sharing' as const,
