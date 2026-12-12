@@ -316,6 +316,52 @@ describe('the split editor', () => {
     expect(saved.schedule).toEqual({ start_date: today, enabled: false, progression: 'workouts' });
   });
 
+  it("reorders a day's exercises from their menus, as the logger does", async () => {
+    const row: Exercise = { ...bench, id: 'row', name: 'Cable row', category: 'pull' };
+    const push = day('push');
+    const twoExercises: Routine = {
+      ...ppl,
+      days: [
+        {
+          ...push,
+          movements: [...push.movements, { exercise_id: 'row', exercise: row, sets: [set] }],
+        },
+        ...ppl.days.slice(1),
+      ],
+    };
+    const answer = jest.mocked(apiGet).getMockImplementation()!;
+    jest
+      .mocked(apiGet)
+      .mockImplementation(async (path: string) =>
+        path.split('?')[0] === '/api/routines' ? [twoExercises, upper] : answer(path),
+      );
+    mockParams = { id: 'ppl' };
+    await show(<SplitEditorScreen />);
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Actions for Cable row on day 1' }),
+    );
+    const labels = () =>
+      jest
+        .mocked(showMenu)
+        .mock.calls.at(-1)![1]
+        .map((item) => item.label);
+    // The last exercise can only move up.
+    expect(labels()).toEqual(['Swap exercise', 'Move up', 'Remove exercise']);
+    await act(async () =>
+      jest
+        .mocked(showMenu)
+        .mock.calls.at(-1)![1]
+        .find((item) => item.label === 'Move up')!
+        .onPress(),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Actions for Cable row on day 1' }));
+    expect(labels()).toEqual(['Swap exercise', 'Move down', 'Remove exercise']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Save split' }));
+    await waitFor(() => expect(apiSend).toHaveBeenCalled());
+    const saved = jest.mocked(apiSend).mock.calls[0][2] as Routine;
+    expect(saved.days[0].movements.map((item) => item.exercise_id)).toEqual(['row', 'bench']);
+  });
+
   it('picks existing exercises only, as the web routine editor does', async () => {
     mockParams = { id: 'ppl' };
     await show(<SplitEditorScreen />);

@@ -181,6 +181,46 @@ it('opens My splits at the imported copy after dismissing the editor', async () 
   expect(api.routines.use).not.toHaveBeenCalled();
 });
 
+it("reorders a day's exercises from their menus, as the logger does", async () => {
+  await mount(true);
+  await click('Edit split');
+  await addExercise(1, 'row', 'Cable row');
+  const names = () =>
+    [...document.querySelectorAll('.routine-exercise-card-name')].map((x) => x.textContent);
+  expect(names()).toEqual(['Bench press', 'Cable row']);
+  const menu = (name: string) =>
+    document.querySelector<HTMLElement>(`summary[aria-label="Actions for ${name} on day 1"]`)!;
+  await act(async () => menu('Cable row').click());
+  expect(
+    document.querySelector<HTMLButtonElement>('[aria-label="Move Cable row later on day 1"]')
+      ?.disabled,
+  ).toBe(true);
+  await click('Move Cable row earlier on day 1');
+  expect(names()).toEqual(['Cable row', 'Bench press']);
+  // Choosing closes the menu; the numbers follow the new order.
+  expect(document.querySelector('.routine-exercise-menu[open]')).toBeNull();
+  expect(
+    [...document.querySelectorAll('.routine-exercise-card .exercise-icon b')].map(
+      (x) => x.textContent,
+    ),
+  ).toEqual(['1', '2']);
+  await save();
+  const saved = vi.mocked(api.routines.save).mock.calls[0][0];
+  expect(saved.days[0].movements.map((m) => m.exercise_id)).toEqual(['row', 'bench']);
+});
+
+it('removes an exercise from its menu', async () => {
+  await mount(true);
+  await click('Edit split');
+  await act(async () =>
+    document
+      .querySelector<HTMLElement>('summary[aria-label="Actions for Bench press on day 1"]')!
+      .click(),
+  );
+  await click('Remove exercise');
+  expect(document.querySelector('.routine-exercise-card')).toBeNull();
+});
+
 it('keeps edits after a failed save and allows retry', async () => {
   await mount(true);
   await click('Edit split');

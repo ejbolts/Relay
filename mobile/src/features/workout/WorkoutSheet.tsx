@@ -761,12 +761,22 @@ function LiveLogger({
     );
   }
 
+  /** Minimises the workout, which keeps running, and opens the splits over Home, as the web does. */
+  function editSplit() {
+    router.back();
+    router.push('/split');
+  }
+
   function openMenu() {
     const inTrainSession = trainInSession;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
       { label: 'Workout type', onPress: chooseType },
+      {
+        label: dashboard?.recommendation?.split_name ? 'Edit split' : 'Set up split',
+        onPress: editSplit,
+      },
       {
         label: paused ? 'Resume workout' : 'Pause workout',
         onPress: logger.togglePause,

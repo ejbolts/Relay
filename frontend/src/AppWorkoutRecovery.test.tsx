@@ -935,6 +935,51 @@ describe('saved training splits on Home', () => {
     expect(container.querySelector('.tab-bar')).toBeNull();
   });
 
+  it('keeps Edit split on the in-progress card while a workout runs', async () => {
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const card = container.querySelector('.live-session')!;
+    expect(card.querySelector('h2')?.textContent).toBe('Recovery workout');
+    const edit = [...card.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => item.textContent === 'Edit split',
+    )!;
+    expect(edit).toBeDefined();
+    await act(async () => edit.click());
+    expect(window.location.hash).toBe('#split');
+    expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+  });
+
+  it('edits the split from the workout options and comes back to the running workout', async () => {
+    vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+    writeActiveWorkoutDraft(storedDraft());
+    window.history.replaceState(null, '', '#log');
+    await mount();
+    const menuItems = () =>
+      [...container.querySelectorAll('.live-workout-menu [role="menuitem"]')].map(
+        (item) => item.textContent,
+      );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[aria-label="Workout options"]')!.click(),
+    );
+    expect(menuItems()).toContain('Edit split');
+    await act(async () =>
+      [...container.querySelectorAll<HTMLButtonElement>('.live-workout-menu button')]
+        .find((item) => item.textContent === 'Edit split')!
+        .click(),
+    );
+    expect(window.location.hash).toBe('#split');
+    expect(container.querySelector('[aria-label="Your splits"]')).not.toBeNull();
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+    await browserBack();
+    expect(window.location.hash).toBe('#log');
+    expect(container.querySelector('.live-workout-header strong')?.textContent).toBe(
+      'Recovery workout',
+    );
+    expect(readActiveWorkoutDraft()?.movements).toHaveLength(2);
+  });
+
   it('preserves later navigation when a split save finishes in the background', async () => {
     const split = {
       name: 'My split',

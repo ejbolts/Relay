@@ -38,6 +38,7 @@ export function Segmented({
   onChange,
   accessibilityLabel,
   enabled = true,
+  fitLabels = false,
   style,
 }: {
   values: readonly string[];
@@ -45,6 +46,8 @@ export function Segmented({
   onChange: (index: number) => void;
   accessibilityLabel: string;
   enabled?: boolean;
+  /** On Android, each choice takes its label's width plus a share of the rest, not an equal share. */
+  fitLabels?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { scheme, colors } = useTheme();
@@ -76,7 +79,7 @@ export function Segmented({
               accessibilityState={{ selected, checked: selected, disabled: !enabled }}
               disabled={!enabled}
               onPress={() => choose(index)}
-              style={styles.segment}
+              style={[styles.segment, fitLabels && styles.segmentFit]}
             >
               {({ pressed }) => (
                 <View
@@ -412,6 +415,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   segment: { flex: 1, minWidth: 44, marginVertical: -1, justifyContent: 'center' },
+  // `flex: 1` would keep a zero basis, so it is replaced, not only the basis.
+  segmentFit: { flex: 0, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
   segmentPill: {
     height: 36,
     marginHorizontal: 2,

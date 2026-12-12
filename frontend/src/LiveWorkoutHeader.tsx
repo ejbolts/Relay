@@ -37,6 +37,8 @@ export function LiveWorkoutHeader({
   selectedTypeId = null,
   typesLoading = false,
   onChooseType,
+  onEditSplit,
+  splitLabel = 'Edit split',
   onTogglePause,
   onDiscard,
   discardLabel = 'Discard workout',
@@ -63,6 +65,10 @@ export function LiveWorkoutHeader({
   typesLoading?: boolean;
   /** Switches the workout to another type; left out to keep the type off the menu. */
   onChooseType?: (id: string) => void;
+  /** Opens the split editor over the workout, which keeps running. */
+  onEditSplit?: () => void;
+  /** Set up split while there isn't one, as on Home. */
+  splitLabel?: string;
   onTogglePause: () => void;
   /** Throwing the workout away sits last in the menu, away from the everyday actions. */
   onDiscard: () => void;
@@ -166,6 +172,7 @@ export function LiveWorkoutHeader({
           },
         ]
       : []),
+    ...(onEditSplit ? [{ label: splitLabel, icon: 'calendar' as const, run: onEditSplit }] : []),
     { label: 'Add note', icon: 'comment', run: onAddNote },
     {
       label: paused ? 'Resume workout' : 'Pause workout',
