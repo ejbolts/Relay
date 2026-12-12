@@ -1145,6 +1145,24 @@ test('a shared workout shows its comments and sends a reply', async () => {
   );
 });
 
+test('a workout opened at an exercise from the feed outlines that exercise', async () => {
+  jest.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path.startsWith('/api/sharing/profiles/alex/workouts'))
+      return { total: 1, workouts: [upper], personal_records: [], reactions: { w1: reactions } };
+    if (path === '/api/sharing/profiles/alex') return { ...casey, ...alex, can_view: true };
+    if (path.startsWith('/api/sharing/workouts/w1/comments'))
+      return { total: 0, next_offset: null, items: [] };
+    throw new Error(`Unexpected GET ${path}`);
+  });
+  await show(
+    <SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} highlightMovementId="m-ohp" />,
+  );
+  const outlined = await screen.findByTestId('outlined-exercise');
+  expect(within(outlined).getByText('Overhead Press')).toBeVisible();
+  expect(within(outlined).queryByText('Bench Press')).toBeNull();
+  expect(screen.getAllByTestId('outlined-exercise')).toHaveLength(1);
+});
+
 test('a comment takes any emoji as a reaction, and shows emojis others chose', async () => {
   const comment: WorkoutComment = {
     id: 'c1',
@@ -1446,22 +1464,4 @@ test('offline with nothing saved, comments say so instead of spinning, then load
     () => expect(screen.getByText('Strong pressing!')).toBeVisible(),
   );
   expect(screen.queryByLabelText('Loading comments')).toBeNull();
-});
-
-test('a workout opened at an exercise from the feed outlines that exercise', async () => {
-  jest.mocked(apiGet).mockImplementation(async (path: string) => {
-    if (path.startsWith('/api/sharing/profiles/alex/workouts'))
-      return { total: 1, workouts: [upper], personal_records: [], reactions: { w1: reactions } };
-    if (path === '/api/sharing/profiles/alex') return { ...casey, ...alex, can_view: true };
-    if (path.startsWith('/api/sharing/workouts/w1/comments'))
-      return { total: 0, next_offset: null, items: [] };
-    throw new Error(`Unexpected GET ${path}`);
-  });
-  await show(
-    <SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} highlightMovementId="m-ohp" />,
-  );
-  const outlined = await screen.findByTestId('outlined-exercise');
-  expect(within(outlined).getByText('Overhead Press')).toBeVisible();
-  expect(within(outlined).queryByText('Bench Press')).toBeNull();
-  expect(screen.getAllByTestId('outlined-exercise')).toHaveLength(1);
 });
