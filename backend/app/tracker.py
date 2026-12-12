@@ -96,6 +96,7 @@ from .photo_storage import (
 )
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
+from .profile_badges import reconcile_profile_awards
 from .relative_strength import (
     BodyweightHistory,
     carries_bodyweight,
@@ -1049,6 +1050,7 @@ def save_body_measurement(
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     db.refresh(measurement)
     return measurement
@@ -1124,6 +1126,7 @@ def delete_body_measurement(measurement_id: str, db: DbSession, user: CurrentUse
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
 
 
@@ -1244,6 +1247,7 @@ def update_exercise(
         exercise.extra_reps_enabled = payload.extra_reps_enabled
     bump_workout_cache_revision(db, user.id)
     try:
+        reconcile_profile_awards(db, user)
         db.commit()
     except IntegrityError as error:
         db.rollback()
@@ -1959,6 +1963,16 @@ def update_training_preferences(
     payload: TrainingPreferencesUpdate, db: DbSession, user: CurrentUser
 ) -> TrainingPreferencesRead:
     set_setting(db, user.id, "preferred_weight_unit", payload.preferred_weight_unit)
+    # Keep the achievement calendar once training exists, including the weekly late-entry cap.
+    previous = get_setting(db, user.id, "week_start", "monday")
+    if payload.week_start != previous and not get_setting(
+        db, user.id, "achievement_week_start", ""
+    ):
+        if any(
+            db.scalar(select(model.id).where(model.user_id == user.id).limit(1))
+            for model in (TrainingWorkout, CardioSession, BodyMeasurement)
+        ):
+            set_setting(db, user.id, "achievement_week_start", previous)
     set_setting(db, user.id, "week_start", payload.week_start)
     set_setting(db, user.id, "zone2_goal_minutes", str(payload.zone2_goal_minutes))
     if payload.weekly_muscle_set_goal is not None:
@@ -2167,6 +2181,7 @@ def update_cardio_session(
         setattr(session, key, value)
     classify_session(session, cardio_preferences(db, user.id))
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     db.refresh(session)
     attach_body_weights(db, user.id, [session])
@@ -2273,6 +2288,7 @@ def update_cardio_metrics(
     if sync_cardio_session_metrics_to_workout_sets(db, session, payload.model_fields_set):
         rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     db.refresh(session)
     attach_body_weights(db, user.id, [session])
@@ -2288,6 +2304,7 @@ def delete_cardio_session(session_id: str, db: DbSession, user: CurrentUser) -> 
         raise HTTPException(status_code=409, detail="Delete imported cardio from its workout.")
     db.delete(session)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
 
 
@@ -3350,6 +3367,7 @@ def replace_workout(
     # Train together: a resumed draft saved from a session links the workout too.
     session = payload.active_workout_session_id
     trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
@@ -3373,6 +3391,7 @@ def delete_workout(
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     delete_workout_photo_files(settings, photo_files)
 

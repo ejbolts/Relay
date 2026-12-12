@@ -13,7 +13,6 @@ it. Nothing is written.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date
 
 from pydantic import BaseModel
@@ -29,8 +28,8 @@ from .models import (
 )
 from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
 from .profile_borders import (
+    AWARD_RECORDS,
     BORDERS,
-    STRENGTH_RECORDS,
     Border,
     Rarity,
     RecordRows,
@@ -38,6 +37,7 @@ from .profile_borders import (
     is_unlocked,
     limited_borders,
     load_border_history,
+    record_rows,
 )
 from .relative_strength import BodyweightHistory
 from .training_metrics import (
@@ -90,7 +90,7 @@ def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today:
 def records_without(
     db: Session, user_id: str, workout: TrainingWorkout, exercises: set[str], today: date
 ) -> RecordRows:
-    """The strength PRs as they would be rebuilt after deleting the workout.
+    """The strength and cardio PRs as they would be rebuilt after deleting the workout.
 
     Only the workout's own exercises can change: each exercise's records are worked out from its
     own sets in order (see training_metrics.personal_record_events). Every other exercise keeps
@@ -108,17 +108,18 @@ def records_without(
             ),
         )
     ).all()
-    # (exercise id, workout id, day, sample) for each counted record.
+    # (exercise id, workout id, day, sample, kind) for each counted record.
     rows = [
         (
             event.movement.exercise_id,
             event.workout.id,
             event.workout.workout_date,
             event.workout.is_sample,
+            event.record_type,
         )
         for event in personal_record_events(list(others), bodyweights, factors)
         if event.movement.exercise_id in exercises
-        and event.record_type in STRENGTH_RECORDS
+        and event.record_type in AWARD_RECORDS
         and record_reading(
             event, unit, bodyweights.on(event.workout.workout_date, event.item.bodyweight_kg)
         ).value
@@ -130,24 +131,21 @@ def records_without(
             PersonalRecord.workout_id,
             TrainingWorkout.workout_date,
             TrainingWorkout.is_sample,
+            PersonalRecord.record_type,
         )
         .join(TrainingWorkout, TrainingWorkout.id == PersonalRecord.workout_id)
         .where(
             PersonalRecord.user_id == user_id,
             PersonalRecord.value > 0,
-            PersonalRecord.record_type.in_(STRENGTH_RECORDS),
+            PersonalRecord.record_type.in_(AWARD_RECORDS),
             PersonalRecord.exercise_id.not_in(exercises),
         )
     ).all()
-    per_workout: dict[tuple[str, date], set[str]] = defaultdict(set)
-    strength: list[tuple[str, str, date]] = []
-    for exercise_id, workout_id, day, sample in rows:
-        if sample or day > today:
-            continue
-        per_workout[(workout_id, day)].add(exercise_id)
-        strength.append((exercise_id, workout_id, day))
-    counts = [(workout_id, day, len(ids)) for (workout_id, day), ids in per_workout.items()]
-    return counts, strength
+    return record_rows(
+        (exercise, wid, day, kind)
+        for exercise, wid, day, sample, kind in rows
+        if not sample and day <= today
+    )
 
 
 def border_impact(
@@ -168,7 +166,7 @@ def border_impact(
     exercises = {
         movement.exercise_id
         for movement in workout.movements
-        if movement.exercise.kind == ExerciseKind.STRENGTH
+        if movement.exercise.kind in (ExerciseKind.STRENGTH, ExerciseKind.CARDIO)
     }
     records = None
     if exercises and (

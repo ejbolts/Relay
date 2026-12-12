@@ -695,6 +695,19 @@ def test_pins_take_up_to_four_earned_badges(client):
     assert client.get("/api/auth/me").json()["profile_badges"] == []
 
 
+def test_deleting_a_workout_removes_its_pinned_badge_before_reopening_collection(
+    client, other_client
+):
+    share(client, "public")
+    share(other_client, "public")
+    workout(client, "2026-03-02", sets=[{"weight_kg": 60, "reps": 5}])
+    record = workout(client, "2026-03-09", sets=[{"weight_kg": 62.5, "reps": 5}])
+    assert client.put("/api/profile/badges/pins", json={"badges": ["first-pr"]}).is_success
+    assert profile(other_client, client).json()["profile_badges"]
+    assert client.delete(f"/api/workouts/{record['id']}").is_success
+    assert not profile(other_client, client).json()["profile_badges"]
+
+
 def test_friends_see_pinned_badges_and_the_collection(client, other_client):
     share(client, "followers")
     share(other_client, "followers")
@@ -785,3 +798,26 @@ def test_badge_rows_go_with_the_account(client):
     with SessionLocal() as db:
         assert db.query(ProfileBadgeUnlock).count() == 0
         assert db.query(ProfileChallengeRun).count() == 0
+
+
+def test_challenge_totals_round_only_for_display(client):
+    day = date.today()
+    start_at(client, "long-way-up", day)
+    for distance in [7.6, 8.7, 8.7]:
+        cardio(client, day, 90, distance_km=distance, elevation_gain_m=300)
+    assert listing(client)["long-way-up-2"]["earned_on"] == str(day)
+    cardio(client, day, 90, distance_km=14.99, elevation_gain_m=1099.9)
+    third = listing(client)["long-way-up-3"]
+    assert third["earned_on"] is None
+    assert [goal["current"] for goal in third["run"]["goals"]] == [1999, 39.9]
+
+
+def test_social_badges_only_count_eligible_dates(client, other_client, monkeypatch):
+    monkeypatch.setattr(profile_borders, "BACKDATES_PER_WEEK", 2)
+    today = date.today()
+    train_with(client, [other_client.user["id"]], [today + timedelta(days=1)])
+    assert listing(client)["trained-together"]["earned_on"] is None
+    train_with(client, [other_client.user["id"]], [today - timedelta(days=n) for n in range(5, 15)])
+    badges = listing(client)
+    assert badges["trained-together-25"]["progress"]["current"] == 2
+    assert badges["gym-buddies-10"]["progress"]["current"] == 2

@@ -58,16 +58,16 @@ def test_a_border_links_to_the_workout_that_unlocked_it(client):
     assert borders(client)["centurion"]["unlocked_workout_id"] is None
 
 
-def test_an_unlock_day_with_several_workouts_links_to_the_one_saved_last(client):
+def test_a_workout_milestone_links_to_the_session_that_reached_the_target(client):
     week(client, 4)
     fifth_day = START + timedelta(days=4)
     later = workout(client, fifth_day)["id"]
     earlier = workout(client, fifth_day)["id"]
-    # Saved in the other order than they were made: the last one saved that day counts.
+    # Saved in the other order than they were made: the earlier one is workout number five.
     saved_at(later, datetime.combine(fifth_day, datetime.min.time()) + timedelta(hours=20))
     saved_at(earlier, datetime.combine(fifth_day, datetime.min.time()) + timedelta(hours=7))
 
-    assert borders(client)["first-steps"]["unlocked_workout_id"] == later
+    assert borders(client)["first-steps"]["unlocked_workout_id"] == earlier
 
 
 def test_an_unlock_earned_by_cardio_on_its_own_links_to_nothing(client):
@@ -248,3 +248,35 @@ def test_sample_and_future_workouts_cost_nothing(client):
     assert impact(client, future) == []
     assert impact(client, sample) == []
     assert impact(client, ids[1]) == ["first-steps"]
+
+
+def test_worn_lift_links_to_its_own_workout_and_disappears_for_friends(client, other_client):
+    from test_sharing import profile
+
+    set_sex(client, "male")
+    share(client, visibility="public")
+    share(other_client)
+    heavy = workout(client, START, sets=[{"weight_kg": 160, "reps": 1}])["id"]
+    workout(client, START, SQUAT)
+    assert wear(client, "bench-club-5").status_code == 200
+    assert borders(client)["bench-club-5"]["unlocked_workout_id"] == heavy
+    assert client.delete(f"/api/workouts/{heavy}").status_code == 204
+    assert profile(other_client, client).json()["profile_border"] is None
+    assert client.get("/api/profile/borders").json()["selected"] is None
+
+
+def test_first_cardio_pr_counts_and_is_checked_before_delete(client):
+    from test_cardio_records import log
+
+    first = log(client, "Running", [{"duration_seconds": 1800, "distance_km": 5}], str(START))
+    second = log(
+        client,
+        "Running",
+        [{"duration_seconds": 2160, "distance_km": 7.2}],
+        str(START + timedelta(days=1)),
+    )
+    assert listing(client)["first-pr"]["earned_workout_id"] == second["id"]
+    assert borders(client)["record-breaker-1"]["progress"]["current"] == 0
+    for row in [first, second]:
+        lost = client.get("/api/workouts/" + row["id"] + "/border-impact").json()["badges"]
+        assert "first-pr" in [item["key"] for item in lost]

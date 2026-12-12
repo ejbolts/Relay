@@ -3,7 +3,8 @@ import { borderImpactWarning, type LostBadge, type LostBorder } from './borderIm
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
-import { ProfileBadge, badgeLevel } from './ProfileBadge';
+import { ProfileBadge } from './ProfileBadge';
+import { badgeLevel } from './profileBadgeShapes';
 import { RARITY_LABELS } from './profileBorderLabels';
 import { useUserSession } from './userContext';
 import './borderLossDialog.css';

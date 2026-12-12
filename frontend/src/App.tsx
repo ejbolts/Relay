@@ -6280,7 +6280,12 @@ function WorkoutCloseDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const loss = useBorderImpact(editing ? workoutId : null);
+  const {
+    loss,
+    pending: checkingLoss,
+    failed: checkFailed,
+    retry: retryCheck,
+  } = useBorderImpact(editing ? workoutId : null);
   // Borders and badges the delete would take away are shown full screen, in place of this dialog.
   if (editing && loss && hasLoss(loss)) {
     return (
@@ -6314,16 +6319,27 @@ function WorkoutCloseDialog({
           <button
             type="button"
             className="popup-primary-action is-danger discard-workout-button"
-            onClick={onConfirm}
+            disabled={checkingLoss}
+            onClick={checkFailed ? retryCheck : onConfirm}
           >
-            {editing ? 'Delete workout' : resuming ? 'Discard session' : 'Discard workout'}
+            {checkingLoss
+              ? 'Checking awards…'
+              : checkFailed
+                ? 'Retry check'
+                : editing
+                  ? 'Delete workout'
+                  : resuming
+                    ? 'Discard session'
+                    : 'Discard workout'}
           </button>
         </>
       }
     >
       <p>
         {editing
-          ? 'This workout will be removed from your history.'
+          ? checkFailed
+            ? 'Could not check which awards you would lose.'
+            : 'This workout will be removed from your history.'
           : resuming
             ? 'Changes made since resuming will be lost. The saved workout will stay in History.'
             : 'Your active workout, sets, and notes will be permanently removed. This cannot be undone.'}
@@ -9067,7 +9083,7 @@ export function ProgressScreen({
                       </small>
                     </div>
                     <div>
-                      <span>Relative strength</span>
+                      <span>Load / bodyweight</span>
                       <b className="num">
                         {relativeBest?.relative_strength != null
                           ? `${approx}${relativeBest.relative_strength.toFixed(2)}× BW`
@@ -10641,7 +10657,12 @@ function HistoryWorkoutCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const deleteButtonRef = useRef<HTMLButtonElement>(null);
-  const loss = useBorderImpact(confirmingDelete ? workout.id : null);
+  const {
+    loss,
+    pending: checkingLoss,
+    failed: checkFailed,
+    retry: retryCheck,
+  } = useBorderImpact(confirmingDelete ? workout.id : null);
   // Once the check finds borders or badges at stake, a popup shows them in place of the confirm.
   const borderLoss = confirmingDelete && loss && hasLoss(loss) ? loss : null;
   const [photos, setPhotos] = useWorkoutPhotos(workout);
@@ -10890,9 +10911,16 @@ function HistoryWorkoutCard({
               <InlineConfirmButton
                 className="delete-workout pulse-button danger-soft small"
                 label="Delete"
-                confirmLabel="Confirm delete"
+                confirmLabel={
+                  checkingLoss ? 'Checking awards…' : checkFailed ? 'Retry check' : 'Confirm delete'
+                }
+                disabled={checkingLoss}
+                confirmationMessage={
+                  checkFailed ? 'Could not check which awards you would lose.' : undefined
+                }
                 confirming={confirmingDelete && !borderLoss}
                 buttonRef={deleteButtonRef}
+                onRetry={checkFailed ? retryCheck : undefined}
                 onConfirmingChange={setConfirmingDelete}
                 onConfirm={onDelete}
               />

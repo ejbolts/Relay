@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from math import floor
 from typing import Literal
 
 from pydantic import BaseModel
@@ -44,8 +45,10 @@ from .profile_borders import (
     BorderHistory,
     body_weight_on,
     effort_seconds,
-    last_workout_by_day,
     load_border_history,
+    reconcile_worn_border,
+    unique_source,
+    workout_sources,
 )
 
 # A challenge is started by the account and runs for set days; every other badge is earned
@@ -317,11 +320,11 @@ class Together:
         return max(map(len, self.with_friend.values()), default=0)
 
 
-def trained_together(db: Session, user_id: str, without: str | None = None) -> Together:
+def trained_together(db: Session, user_id: str, eligible: set[str] | None = None) -> Together:
     """The account's saved workouts trained together, overall and with each friend.
 
     A workout counts once overall and once for each friend, however many times either of them
-    left and rejoined its session. `without` leaves one workout out, as if it were deleted.
+    left and rejoined its session. Use the same eligibility as other awards.
     """
     partner = aliased(TrainTogetherMember)
     query = (
@@ -335,9 +338,14 @@ def trained_together(db: Session, user_id: str, without: str | None = None) -> T
         )
         .distinct()
     )
-    if without:
-        query = query.where(TrainingWorkout.id != without)
-    rows = db.execute(query).all()
+    if eligible is None:
+        user = db.get(User, user_id)
+        if not user:
+            return Together()
+        eligible = {
+            wid for _, _, wid in load_border_history(db, user, date.today()).counted_workouts
+        }
+    rows = [row for row in db.execute(query) if row[0] in eligible]
     workouts = {workout_id: day for workout_id, day, _ in rows}
     with_friend: dict[str, list[date]] = defaultdict(list)
     for _, day, friend in rows:
@@ -388,7 +396,7 @@ def history_days(
         if is_on_foot(session.activity_type)
     ]
     found = {
-        "first-pr": _first_day(day for day, _ in history.records),
+        "first-pr": _first_day(day for day, _ in history.pr_sources),
         # Assisted sets carry no movement.
         "first-pull-up": _first_day(
             day for day, _, _, _, movement in history.sets if movement == "pull-ups"
@@ -473,11 +481,21 @@ def long_way_up(
     for badge in tiers:
         climb_target, km_target = LONG_WAY_UP[badge.key]
         goals = [
-            BadgeGoal(label="Climb", current=round(climbed), target=climb_target, unit="m"),
-            BadgeGoal(label="Distance", current=round(distance, 1), target=km_target, unit="km"),
+            BadgeGoal(label="Climb", current=floor(climbed + 1e-9), target=climb_target, unit="m"),
+            BadgeGoal(
+                label="Distance",
+                current=floor(distance * 10 + 1e-9) / 10,
+                target=km_target,
+                unit="km",
+            ),
         ]
         done = next(
-            (day for day, up, far in totals if up >= climb_target and far >= km_target), None
+            (
+                day
+                for day, up, far in totals
+                if up + 1e-9 >= climb_target and far + 1e-9 >= km_target
+            ),
+            None,
         )
         progress[badge.key] = ChallengeProgress(goals, None, done)
     return progress
@@ -553,7 +571,9 @@ def found_badges(
 
     `history` and `without` read it as if a workout were deleted (see border_impact).
     """
-    together = trained_together(db, user.id, without)
+    together = trained_together(
+        db, user.id, {wid for _, _, wid in history.counted_workouts if wid != without}
+    )
     days = history_days(history, together, bodyweight_bench_days(history, user.sex))
     runs: dict[str, ProfileChallengeRun] = {}
     progress: dict[str, ChallengeProgress] = {}
@@ -599,8 +619,25 @@ class BadgeState:
     reached: dict[str, int] = field(default_factory=dict)
 
 
+def reconcile_profile_awards(db: Session, user: User) -> None:
+    """Keep public awards current in the same transaction as a training edit or deletion."""
+    if not user.profile_border and not user.profile_badges:
+        return
+    db.flush()
+    today = date.today()
+    history = load_border_history(db, user, today)
+    reconcile_worn_border(db, user, history)
+    if user.profile_badges:
+        sync_badges(db, user, today, history, commit=False)
+
+
 def sync_badges(
-    db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
+    db: Session,
+    user: User,
+    today: date | None = None,
+    history: BorderHistory | None = None,
+    *,
+    commit: bool = True,
 ) -> BadgeState:
     """Record every badge the account has newly earned, drop any its history no longer earns,
     and read its challenge runs.
@@ -634,7 +671,8 @@ def sync_badges(
             .on_conflict_do_nothing(index_elements=["user_id", "badge_key"])
         )
     if lost or new:
-        db.commit()
+        if commit:
+            db.commit()
         earned = earned_days(db, [user.id]).get(user.id, {})
     return BadgeState(
         earned,
@@ -692,11 +730,49 @@ def _count_progress(badge: Badge, state: BadgeState) -> BadgeGoal | None:
     return BadgeGoal(label="Together", current=state.together, target=target, unit="workouts")
 
 
+def badge_source(
+    history: BorderHistory, sources: dict[date, list[str]], badge: Badge, day: date, sex: str | None
+) -> str | None:
+    if badge.key == "first-pr":
+        return unique_source(wid for d, wid in history.pr_sources if d == day)
+    if badge.key in FIRST_DISTANCES:
+        return unique_source(
+            c.source_workout_id
+            for c in history.cardio
+            if c.session_date == day
+            and is_on_foot(c.activity_type)
+            and (c.distance_km or 0) >= FIRST_DISTANCES[badge.key]
+        )
+    if badge.key in ("first-pull-up", "bodyweight-bar"):
+        body = body_weight_on(history, day)
+        return unique_source(
+            wid
+            for (d, lift, weight, _, move), wid in zip(
+                history.sets, history.set_sources, strict=True
+            )
+            if day == d
+            and (
+                move == "pull-ups"
+                if badge.key == "first-pull-up"
+                else lift == "bench"
+                and body
+                and weight + 1e-9 >= body * BODYWEIGHT_BAR_SHARE[sex == "female"]
+            )
+        )
+    if badge.kind == "challenge":
+        return unique_source(
+            c.source_workout_id
+            for c in history.cardio
+            if c.session_date == day and is_on_foot(c.activity_type)
+        )
+    return unique_source(sources.get(day, []))
+
+
 def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead:
     today = today or date.today()
     history = load_border_history(db, user, today)
     state = sync_badges(db, user, today, history)
-    workout_on = last_workout_by_day(history)
+    sources = workout_sources(history)
     pinned = pinned_keys(user, state.earned)
     reads = []
     for badge in BADGES:
@@ -713,7 +789,9 @@ def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead
                 family=badge.family,
                 tier=badge.tier,
                 earned_on=earned_on,
-                earned_workout_id=workout_on.get(earned_on) if earned_on else None,
+                earned_workout_id=badge_source(history, sources, badge, earned_on, user.sex)
+                if earned_on
+                else None,
                 pinned=badge.key in pinned,
                 run=_run_read(run, result, today, state.reached.get(run.badge_key, 0))
                 if run and result and not earned_on

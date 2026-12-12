@@ -469,7 +469,7 @@ it('works matches out from the whole history while Progress shows one training b
 it("shows the strongest lift-to-bodyweight ratio with that set's bodyweight", async () => {
   const relative = () =>
     [...host.querySelectorAll('[aria-label="Personal bests"] > div')].find((card) =>
-      card.textContent?.includes('Relative strength'),
+      card.textContent?.includes('Load / bodyweight'),
     )!;
   expect(relative().querySelector('b')?.textContent).toBe('1.33× BW');
   expect(relative().querySelector('small')?.textContent).toContain('at 60 kg BW');
