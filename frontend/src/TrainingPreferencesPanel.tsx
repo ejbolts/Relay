@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { EXTRA_REPS_SETTING, extraRepsNotice } from './extraReps';
 import { MuscleGoalEditor } from './MuscleGoalEditor';
 import { useToast } from './Toast';
 import { useTrainingPreferences } from './trainingPreferencesContext';
@@ -16,8 +17,9 @@ import type { Exercise, TrainingPreferences } from './types';
 export { GOAL_SAVE_DELAY_MS };
 
 /**
- * Units, week start and weekly set goals. Each change saves by itself, like the switches around
- * it: the menus straight away, typed goals after a short pause or when the field is left.
+ * Units, week start, weekly set goals and partial and assisted reps. Each change saves by itself,
+ * like the switches around it: menus and switches straight away, typed goals after a short pause
+ * or when the field is left.
  */
 export function TrainingPreferencesPanel({
   exercises,
@@ -32,6 +34,8 @@ export function TrainingPreferencesPanel({
   const toast = useToast();
   // The newest edit that has not reached the server yet.
   const unsaved = useRef<TrainingPreferences | null>(null);
+  // The confirmation for that edit, when it says more than that preferences were saved.
+  const notice = useRef<string | null>(null);
   const saving = useRef(false);
   const timer = useRef<number | null>(null);
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
@@ -50,7 +54,9 @@ export function TrainingPreferencesPanel({
       setError(GOAL_ERROR);
       return;
     }
+    const message = notice.current ?? 'Training preferences saved.';
     unsaved.current = null;
+    notice.current = null;
     saving.current = true;
     setError(null);
     let failed = false;
@@ -60,7 +66,7 @@ export function TrainingPreferencesPanel({
       if (!unsaved.current) setDraft(saved);
       await onDataChange();
       window.dispatchEvent(new Event('training-preferences-updated'));
-      toast.show('Training preferences saved.');
+      toast.show(message);
     } catch (reason) {
       failed = true;
       // Keep the edit, so the next change or leaving the field tries again.
@@ -79,9 +85,10 @@ export function TrainingPreferencesPanel({
     timer.current = null;
   }
 
-  function change(next: TrainingPreferences, when: 'now' | 'after-typing') {
+  function change(next: TrainingPreferences, when: 'now' | 'after-typing', message?: string) {
     setDraft(next);
     unsaved.current = next;
+    notice.current = message ?? null;
     setError(null);
     cancelTimer();
     if (when === 'now') {
@@ -180,6 +187,27 @@ export function TrainingPreferencesPanel({
               onBlur={saveTypedGoals}
             />
           </label>
+        </div>
+      )}
+      {draft && (
+        <div className="notification-setting-row">
+          <div>
+            <strong>{EXTRA_REPS_SETTING}</strong>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-label={EXTRA_REPS_SETTING}
+            aria-checked={draft.extra_reps_enabled === true}
+            className={draft.extra_reps_enabled ? 'is-on' : ''}
+            onClick={() => {
+              const enabled = !draft.extra_reps_enabled;
+              change({ ...draft, extra_reps_enabled: enabled }, 'now', extraRepsNotice(enabled));
+            }}
+          >
+            <span />
+            {draft.extra_reps_enabled ? 'On' : 'Off'}
+          </button>
         </div>
       )}
       {error && (

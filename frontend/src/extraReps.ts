@@ -1,9 +1,9 @@
 import type { Exercise, ExerciseKind, WorkoutSetInput } from './types';
 
-// Partial and assisted reps: the reps of a set beyond its full ones, logged for exercises whose
-// owner turns that on. A set's `reps` stay its full reps, so volume, records and rep targets
-// never count them. Plain functions with no React or browser APIs: the web logger and the native
-// app (mobile/) both use them.
+// Partial and assisted reps: the reps of a set beyond its full ones, logged once the account turns
+// them on in Settings. A set's `reps` stay its full reps, so volume, records and rep targets never
+// count them. Plain functions with no React or browser APIs: the web logger and the native app
+// (mobile/) both use them.
 
 export type ExtraRepField = 'partial_reps' | 'assisted_reps';
 
@@ -19,26 +19,25 @@ export const EXTRA_REP_KINDS: readonly {
   { field: 'assisted_reps', label: 'Assisted', word: 'assisted' },
 ];
 
-/** The exercise's switch, where a menu can show it ticked. */
+/** The account's switch in Settings. */
 export const EXTRA_REPS_SETTING = 'Partial & assisted reps';
 
-/** The same switch as an action, for menus that cannot show a tick. */
-export function extraRepsAction(tracked: boolean): string {
-  return tracked ? 'Stop tracking partial & assisted reps' : 'Track partial & assisted reps';
-}
-
 /** The confirmation after the switch changes. */
-export function extraRepsNotice(tracked: boolean, exerciseName: string): string {
-  return `Partial and assisted reps ${tracked ? 'on' : 'off'} for ${exerciseName}`;
+export function extraRepsNotice(tracked: boolean): string {
+  return `Partial and assisted reps ${tracked ? 'on' : 'off'}`;
 }
 
 type ExtraReps = Pick<WorkoutSetInput, ExtraRepField>;
 
-/** Whether the logger offers partial and assisted reps on this exercise's sets. */
+/**
+ * Whether the logger offers partial and assisted reps on this exercise's sets: every strength
+ * exercise, once the account's switch is on. Sets that already have some show them either way.
+ */
 export function tracksExtraReps(
-  exercise: Pick<Exercise, 'kind' | 'extra_reps_enabled'> | undefined,
+  exercise: Pick<Exercise, 'kind'> | undefined,
+  enabled: boolean | undefined,
 ): boolean {
-  return exercise?.kind === 'strength' && exercise.extra_reps_enabled === true;
+  return enabled === true && exercise?.kind === 'strength';
 }
 
 /** Whether a set records any partial or assisted reps. A count of 0 is none. */

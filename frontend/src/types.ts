@@ -135,8 +135,6 @@ export interface Exercise {
   partial_sets_enabled?: boolean;
   partial_sets_default?: boolean;
   partial_set_weeks?: { week_start: string; enabled: boolean }[];
-  /** The logger offers partial and assisted reps on this exercise's sets (see extraReps.ts). */
-  extra_reps_enabled?: boolean;
 }
 
 export interface MuscleSetCreditInput {
@@ -702,6 +700,8 @@ export interface TrainingPreferences {
   weekly_muscle_set_goals?: Record<string, number>;
   /** The rest a new set gets when last time gives none; unset by default. Absent on older servers. */
   default_rest_seconds?: number | null;
+  /** Partial and assisted reps on every strength set (see extraReps.ts). Absent on older servers. */
+  extra_reps_enabled?: boolean;
 }
 
 export interface HeartRateZone {

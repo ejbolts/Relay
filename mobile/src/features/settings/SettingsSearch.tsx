@@ -47,6 +47,7 @@ export function searchTarget(entry: SettingsDestination, userId: string): Search
     case 'motion':
       return { route: '/settings/appearance' };
     case 'training':
+    case 'extra-reps':
       return { section: 'training' };
     case 'colours':
       return { route: '/settings/workout-types' };

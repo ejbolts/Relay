@@ -317,6 +317,16 @@ describe('Settings', () => {
     );
   });
 
+  it('switches partial and assisted reps on for every exercise and says so', async () => {
+    await show(<SettingsScreen />);
+    await fireEvent(await screen.findByLabelText('Partial & assisted reps'), 'valueChange', true);
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Partial and assisted reps on'));
+    expect(apiSend).toHaveBeenCalledWith('/api/training-preferences', 'PUT', {
+      ...preferences,
+      extra_reps_enabled: true,
+    });
+  });
+
   it('turns on auto-save at the web default and offers its times', async () => {
     jest.mocked(apiSend).mockResolvedValueOnce({ after_minutes: 180 });
     await show(<SettingsScreen />);
