@@ -77,7 +77,7 @@ export function SharedCollectionDialog({
     () =>
       (data?.borders ?? []).map((border) => ({
         ...border,
-        requirement: '',
+        requirement: border.requirement ?? '',
         progress: null,
         needs_sex: false,
       })),
@@ -152,6 +152,9 @@ export function SharedCollectionDialog({
                     {RARITY_LABELS[border.rarity]}
                   </span>
                 </p>
+                {border.requirement && (
+                  <p className="border-preview-requirement">{border.requirement}</p>
+                )}
                 <p className="border-preview-unlocked">
                   {border.unlocked
                     ? (borderUnlockedLabel(border.unlocked_on) ?? 'Unlocked')

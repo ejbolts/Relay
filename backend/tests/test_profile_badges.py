@@ -753,6 +753,13 @@ def test_friends_see_pinned_badges_and_the_collection(client, other_client):
     assert borders["seven-straight"]["unlocked"] is False
     assert "progress" not in borders["seven-straight"]
     assert all(item["unlocked"] for item in body["borders"] if item["group"] == "Past events")
+    # Every border, locked or not, says what it takes, as the owner's own collection does.
+    own = {
+        item["key"]: item["requirement"]
+        for item in client.get("/api/profile/borders").json()["borders"]
+    }
+    assert borders["seven-straight"]["requirement"] == own["seven-straight"]
+    assert all(item["requirement"] == own[item["key"]] for item in body["borders"])
 
 
 def test_profile_badges_migration_adds_and_removes_its_tables():
