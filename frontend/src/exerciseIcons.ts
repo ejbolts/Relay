@@ -36,6 +36,9 @@ import machineLateralRaiseIcon from './assets/exercise-icons/machine-lateral-rai
 import machineLatPulldownIcon from './assets/exercise-icons/machine-lat-pulldown.webp';
 import machineRowIcon from './assets/exercise-icons/machine-row.webp';
 import machineShoulderPressIcon from './assets/exercise-icons/machine-shoulder-press.webp';
+import neckCurlIcon from './assets/exercise-icons/neck-curl.webp';
+import neckExtensionIcon from './assets/exercise-icons/neck-extension.webp';
+import neckSideCurlIcon from './assets/exercise-icons/neck-side-curl.webp';
 import overheadPressIcon from './assets/exercise-icons/overhead-press.webp';
 import overheadCableTricepsExtensionIcon from './assets/exercise-icons/overhead-cable-triceps-extension.webp';
 import pecDeckIcon from './assets/exercise-icons/pec-deck.webp';
@@ -101,6 +104,9 @@ export type ExerciseIconKey =
   | 'machine-lat-pulldown'
   | 'machine-row'
   | 'machine-shoulder-press'
+  | 'neck-curl'
+  | 'neck-extension'
+  | 'neck-side-curl'
   | 'overhead-press'
   | 'overhead-cable-triceps-extension'
   | 'pec-deck'
@@ -171,6 +177,9 @@ const iconUrls: Record<ExerciseIconKey, typeof abCrunchMachineIcon> = {
   'machine-lat-pulldown': machineLatPulldownIcon,
   'machine-row': machineRowIcon,
   'machine-shoulder-press': machineShoulderPressIcon,
+  'neck-curl': neckCurlIcon,
+  'neck-extension': neckExtensionIcon,
+  'neck-side-curl': neckSideCurlIcon,
   'overhead-press': overheadPressIcon,
   'overhead-cable-triceps-extension': overheadCableTricepsExtensionIcon,
   'pec-deck': pecDeckIcon,
@@ -282,6 +291,18 @@ function includesAny(value: string, words: string[]) {
   return words.some((word) => value.includes(word));
 }
 
+/** Neck work by direction: flexion (front), lateral flexion (side) or extension (back). */
+function neckIconKey(name: string, muscle: string): ExerciseIconKey | null {
+  if (!/\bneck\b/.test(`${name} ${muscle}`)) return null;
+  // The name decides when it says the direction; otherwise the muscle group does.
+  for (const words of [name, muscle]) {
+    if (/\b(lateral|side)\b/.test(words)) return 'neck-side-curl';
+    if (/\b(extensions?|extensors?|reverse)\b/.test(words)) return 'neck-extension';
+    if (/\b(flexion|flexors?|curls?)\b/.test(words)) return 'neck-curl';
+  }
+  return 'neck-curl';
+}
+
 export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey {
   const name = normalized(exercise.name);
   const equipment = normalized(exercise.equipment);
@@ -289,6 +310,10 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   const singleArm = /\b(single[- ]arm|one[- ]arm|unilateral)\b/.test(name);
 
   if (exercise.kind !== 'cardio') {
+    // Before the general rules: "neck curl" is not a biceps curl, and "lateral neck flexors" must
+    // not reach the lat fallback.
+    const neck = neckIconKey(name, normalized(exercise.muscle_group));
+    if (neck) return neck;
     if (gear.includes('smith')) {
       if (name.includes('squat')) return 'smith-squat';
       if (name.includes('press')) {

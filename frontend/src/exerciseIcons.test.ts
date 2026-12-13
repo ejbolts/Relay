@@ -205,4 +205,51 @@ describe('exerciseIconKey', () => {
       'triceps-pushdown',
     );
   });
+
+  it.each([
+    ['Machine Neck Flexion', 'Neck flexors', 'Machine', 'neck-curl'],
+    ['Plate Neck Flexion', 'Neck flexors', 'Weight plate', 'neck-curl'],
+    ['Band Neck Flexion', 'Neck flexors', 'Resistance band', 'neck-curl'],
+    ['Machine Lateral Neck Flexion', 'Lateral neck flexors', 'Machine', 'neck-side-curl'],
+    ['Plate Lateral Neck Flexion', 'Lateral neck flexors', 'Weight plate', 'neck-side-curl'],
+    ['Band Lateral Neck Flexion', 'Lateral neck flexors', 'Resistance band', 'neck-side-curl'],
+    ['Machine Neck Extension', 'Neck extensors', 'Machine', 'neck-extension'],
+    ['Plate Neck Extension', 'Neck extensors', 'Weight plate', 'neck-extension'],
+    ['Band Neck Extension', 'Neck extensors', 'Resistance band', 'neck-extension'],
+  ])('gives the catalogue movement %s its neck illustration', (name, muscle, equipment, key) => {
+    const movement = exercise(name, { category: 'upper', muscle_group: muscle, equipment });
+    expect(exerciseIconKey(movement)).toBe(key);
+    expect(exerciseIconFor(movement)).toContain(`${key}.webp`);
+  });
+
+  it.each([
+    ['Neck Curl', 'neck-curl'],
+    ['Lying Neck Curl', 'neck-curl'],
+    ['Weighted neck curls', 'neck-curl'],
+    ['Side Neck Curl', 'neck-side-curl'],
+    ['Lying Lateral Neck Flexion', 'neck-side-curl'],
+    ['Reverse Neck Curl', 'neck-extension'],
+    ['Lying Neck Extension', 'neck-extension'],
+  ])('reads the neck direction from the name %s', (name, key) => {
+    expect(exerciseIconKey(exercise(name))).toBe(key);
+  });
+
+  it('uses the neck muscle group when a custom name does not say the direction', () => {
+    expect(exerciseIconKey(exercise('Harness raise', { muscle_group: 'Neck extensors' }))).toBe(
+      'neck-extension',
+    );
+    expect(
+      exerciseIconKey(exercise('Neck harness', { muscle_group: 'Lateral neck flexors' })),
+    ).toBe('neck-side-curl');
+    expect(exerciseIconKey(exercise('Neck harness'))).toBe('neck-curl');
+  });
+
+  it('keeps similar non-neck movements on their own illustrations', () => {
+    expect(exerciseIconKey(exercise('Lateral Raise'))).toBe('lateral-raise');
+    expect(exerciseIconKey(exercise('Back Extension Machine'))).toBe('back-extension');
+    expect(exerciseIconKey(exercise('Hammer Curl'))).toBe('biceps-curl');
+    expect(exerciseIconKey(exercise('Custom pulldown', { muscle_group: 'Lats' }))).toBe(
+      'lat-pulldown',
+    );
+  });
 });
