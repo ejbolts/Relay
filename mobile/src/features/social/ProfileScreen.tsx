@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { EMPTY_BADGE_PATH, profileBadgeSlots } from '../../../../frontend/src/profileBadges';
 import { formatMemberSince } from '../../../../frontend/src/profileDisplay';
 import {
   sharedFiltersDay,
@@ -59,7 +61,7 @@ import { useLinkedScroll, type LinkedRow } from './linkedScroll';
 import { useSocialNavigation, type LinkedWorkout } from './navigation';
 import { ProfileHistory, useProfileHistoryState } from './ProfileHistory';
 import { SharingLocked, SmallButton } from './parts';
-import { ProfileAccountId } from './profile/ProfileAccountId';
+import { copyAccountId, ProfileAccountId } from './profile/ProfileAccountId';
 import { ProfileEditor } from './profile/ProfileEditor';
 import { ProfileStats } from './profile/ProfileStats';
 import { notFound, sharingRequired, socialApi } from './socialApi';
@@ -469,9 +471,9 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
           )}
           {profile.profile_badges?.length || collectionButton ? (
             <View style={[styles.controls, { justifyContent: 'space-between' }]}>
-              {!!profile.profile_badges?.length && (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {profile.profile_badges.map((b) => (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {profileBadgeSlots(profile.profile_badges ?? []).map((b, index) =>
+                  b ? (
                     <Pressable
                       key={b.key}
                       accessibilityLabel={b.name}
@@ -481,9 +483,29 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
                     >
                       <Medal badgeKey={b.key} kind={b.kind} size={36} />
                     </Pressable>
-                  ))}
-                </View>
-              )}
+                  ) : (
+                    canCollect && (
+                      <Svg
+                        key={index}
+                        width={36}
+                        height={36}
+                        viewBox="-6 -6 52 52"
+                        accessible={false}
+                      >
+                        <Path
+                          d={EMPTY_BADGE_PATH}
+                          fill="none"
+                          stroke={colors.muted}
+                          strokeWidth={1.8}
+                          strokeDasharray="4 3"
+                          strokeLinejoin="round"
+                          opacity={0.65}
+                        />
+                      </Svg>
+                    )
+                  ),
+                )}
+              </View>
               {collectionButton}
             </View>
           ) : null}
@@ -494,7 +516,7 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
               onClose={() => setCollection(null)}
             />
           )}
-          <ProfileAccountId accountId={profile.id} />
+          {profile.is_you && <ProfileAccountId accountId={profile.id} />}
         </>
       )}
       {profile.can_view && <StatRow boxed stats={profileStats(profile)} />}
@@ -633,6 +655,7 @@ function FriendControl({ profile, onBlocked }: { profile: SharedProfile; onBlock
   const pill = friendPill(status);
   const busy = change.isPending || block.isPending;
   const items: MenuItem[] = [
+    { label: 'Copy UUID', detail: profile.id, onPress: () => void copyAccountId(profile.id) },
     ...(status === 'friends'
       ? [{ label: 'Remove friend', destructive: true, onPress: remove }]
       : []),

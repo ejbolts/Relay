@@ -26,7 +26,6 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
-  shareSplitError,
   splitDayContribution as dayContribution,
   splitDayCount as dayCount,
   splitDayExtraChoices,
@@ -224,7 +223,6 @@ export function RoutinePanel({
   const [editing, setEditing] = useState<Routine | null>(null);
   const [using, setUsing] = useState<Routine | null>(null);
   const [deleting, setDeleting] = useState<Routine | null>(null);
-  const [options, setOptions] = useState<Routine | null>(null);
   const [startDate, setStartDate] = useState(localDate());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -362,7 +360,7 @@ export function RoutinePanel({
           </button>
         </div>
       )}
-      {error && !editing && !using && !deleting && !options && (
+      {error && !editing && !using && !deleting && (
         <p className="inline-error" role="alert">
           {error}{' '}
           <button
@@ -388,9 +386,7 @@ export function RoutinePanel({
         </div>
       )}
       {!routines && !error && <p role="status">Loading splits…</p>}
-      {routines && displayed.length === 0 && (
-        <p className="shared-card-empty">{own ? 'No saved splits.' : 'No shared splits.'}</p>
-      )}
+      {routines && displayed.length === 0 && <p className="shared-card-empty">No saved splits.</p>}
       <div className="routine-list">
         {displayed.map((routine) => (
           <details
@@ -413,7 +409,6 @@ export function RoutinePanel({
                 <strong>{routine.name}</strong>
                 <span className="routine-card-meta">
                   <span>{dayCount(routine.days)}</span>
-                  {own && <span>{routine.shared ? 'On profile' : 'Only you'}</span>}
                 </span>
               </span>
               {own && routine.id === activeId && <span className="routine-active">Active</span>}
@@ -445,17 +440,18 @@ export function RoutinePanel({
                   >
                     Edit split
                   </button>
-                  {routine.id !== 'current-split' && (
+                  {routine.id !== 'current-split' && routine.id !== activeId && (
                     <button
                       type="button"
-                      className="pulse-button secondary small icon-only routine-options-button"
-                      aria-label={`Options for ${routine.name}`}
+                      className="pulse-button secondary small icon-only routine-remove"
+                      disabled={busy}
+                      aria-label={`Delete ${routine.name}`}
                       onClick={() => {
                         setError(null);
-                        setOptions(routine);
+                        setDeleting(routine);
                       }}
                     >
-                      <Icon name="more" />
+                      <Icon name="trash" />
                     </button>
                   )}
                   <button
@@ -536,71 +532,12 @@ export function RoutinePanel({
           </div>
         </section>
       )}
-      {guide && !editing && !using && !options && !deleting && !notice && (
+      {guide && !editing && !using && !deleting && !notice && (
         <GuideCoach
           floating
           {...pageGuideStep(guide, guideFlow, activeId, routines)}
           onExit={() => exitGuide('split')}
         />
-      )}
-      {options && (
-        <PopupDialog
-          title="Split options"
-          onClose={() => {
-            if (!busy) {
-              setOptions(null);
-              setError(null);
-            }
-          }}
-        >
-          <div className="routine-options">
-            <strong>{options.name}</strong>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const shareError = shareSplitError(options);
-                  if (shareError) throw new Error(shareError);
-                  const saved = await api.routines.save({ ...options, shared: !options.shared });
-                  setRoutines((items) =>
-                    items!.map((item) => (item.id === saved.id ? saved : item)),
-                  );
-                  setOptions(null);
-                  setNotice(
-                    saved.shared
-                      ? 'Split shown on your profile.'
-                      : 'Split hidden from your profile.',
-                  );
-                  onChanged?.(saved.id);
-                })
-              }
-            >
-              <Icon name={options.shared ? 'hide' : 'people'} />
-              {options.shared ? 'Hide from my profile' : 'Show on my profile'}
-            </button>
-            {options.id !== activeId && (
-              <button
-                type="button"
-                className="routine-delete"
-                disabled={busy}
-                onClick={() => {
-                  setError(null);
-                  setDeleting(options);
-                  setOptions(null);
-                }}
-              >
-                <Icon name="close" />
-                Delete split
-              </button>
-            )}
-            {error && (
-              <p className="inline-error" role="alert">
-                {error}
-              </p>
-            )}
-          </div>
-        </PopupDialog>
       )}
       {editing && (
         <RoutineEditor

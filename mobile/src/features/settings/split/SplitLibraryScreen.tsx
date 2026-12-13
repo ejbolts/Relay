@@ -5,7 +5,6 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import {
   hasSplitTemplate,
   legacySplitRoutine,
-  shareSplitError,
   splitDayCount,
   splitDayName,
   splitDayTotal,
@@ -35,7 +34,6 @@ import {
 } from '../../../ui/components';
 import { haptics } from '../../../ui/haptics';
 import { Icon } from '../../../ui/Icon';
-import { showMenu } from '../../../ui/prompts';
 import { Sheet } from '../../../ui/Sheet';
 import { showToast } from '../../../ui/Toast';
 import { useTheme } from '../../../ui/theme';
@@ -43,7 +41,6 @@ import { settingsIcons } from '../icons';
 import {
   deleteRoutine,
   refreshSplits,
-  saveRoutine,
   saveTrainingSplit,
   startRoutine,
   useRoutines,
@@ -167,46 +164,23 @@ function Library({
     }
   }
 
-  function options(routine: Routine) {
-    showMenu(routine.name, [
-      {
-        label: routine.shared ? 'Hide from my profile' : 'Show on my profile',
-        onPress: () =>
-          void run(async () => {
-            const shareError = shareSplitError(routine);
-            if (shareError) throw new Error(shareError);
-            const saved = await saveRoutine({ ...routine, shared: !routine.shared });
-            showToast(
-              saved.shared ? 'Split shown on your profile.' : 'Split hidden from your profile.',
-            );
-          }),
-      },
-      ...(routine.id !== activeId
-        ? [
-            {
-              label: 'Delete split',
-              destructive: true,
-              onPress: () =>
-                Alert.alert(
-                  'Delete split?',
-                  `${routine.name} will be removed from your library and profile. Friends keep their saved copies.`,
-                  [
-                    { text: 'Cancel', style: 'cancel' },
-                    {
-                      text: 'Delete split',
-                      style: 'destructive',
-                      onPress: () =>
-                        void run(async () => {
-                          await deleteRoutine(routine.id);
-                          showToast('Split deleted');
-                        }),
-                    },
-                  ],
-                ),
-            },
-          ]
-        : []),
-    ]);
+  function confirmDelete(routine: Routine) {
+    Alert.alert(
+      'Delete split?',
+      `${routine.name} will be removed from your library and profile. Friends keep their saved copies.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete split',
+          style: 'destructive',
+          onPress: () =>
+            void run(async () => {
+              await deleteRoutine(routine.id);
+              showToast('Split deleted');
+            }),
+        },
+      ],
+    );
   }
 
   return (
@@ -275,7 +249,7 @@ function Library({
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={[type.headline, { color: colors.text }]}>{routine.name}</Text>
                       <Text style={[type.footnote, { color: colors.muted }]}>
-                        {splitDayCount(routine.days)} · {routine.shared ? 'On profile' : 'Only you'}
+                        {splitDayCount(routine.days)}
                       </Text>
                     </View>
                     {active && (
@@ -356,14 +330,14 @@ function Library({
                       onPress={() => setUsing(routine)}
                     />
                   </CoachTarget>
-                  {routine.id !== 'current-split' && (
+                  {!active && routine.id !== 'current-split' && (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Options for ${routine.name}`}
+                      accessibilityLabel={`Delete ${routine.name}`}
                       disabled={busy}
                       onPress={() => {
                         haptics.tap();
-                        options(routine);
+                        confirmDelete(routine);
                       }}
                       style={({ pressed }) => [
                         styles.more,
@@ -375,7 +349,7 @@ function Library({
                         busy && { opacity: 0.45 },
                       ]}
                     >
-                      <Icon name="more" size={18} color={secondary.ink} />
+                      <Icon name="trash" size={18} color={secondary.ink} />
                     </Pressable>
                   )}
                 </View>

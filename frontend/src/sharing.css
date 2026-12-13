@@ -229,6 +229,22 @@
   background: var(--p-surface-2);
 }
 
+.profile-follow-menu .profile-follow-menu-copy {
+  display: grid;
+  gap: 0.15rem;
+  color: var(--p-ink);
+}
+
+.profile-follow-menu-copy code {
+  max-width: 15.5rem;
+  overflow-wrap: anywhere;
+  color: var(--p-muted);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1.4;
+  user-select: text;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .profile-follow-button .pulse-icon {
     transition: none;

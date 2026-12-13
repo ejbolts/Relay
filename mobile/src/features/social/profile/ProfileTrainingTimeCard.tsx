@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
-  TRAINING_TIME_HELP_BODY,
-  TRAINING_TIME_HELP_TITLE,
   TRAINING_TIME_RANGES,
   trainingTimeForRange,
   trainingTimeStats,
@@ -11,15 +9,12 @@ import {
 import type { TrainingTime } from '../../../../../frontend/src/types';
 import { Card } from '../../../ui/components';
 import { Segmented } from '../../../ui/controls';
-import { haptics } from '../../../ui/haptics';
-import { Icon } from '../../../ui/Icon';
 import { useTheme } from '../../../ui/theme';
-import { socialIcons } from '../icons';
 import { importedTime } from '../../../../../frontend/src/utils';
 
 /**
  * Time trained card: all time by default, with a Past year segmented control when the server
- * provides it, and a (?) button explaining how Combined avoids double-counting cardio.
+ * provides it.
  */
 export function ProfileTrainingTimeCard({
   allTime,
@@ -37,22 +32,9 @@ export function ProfileTrainingTimeCard({
     <Card accessibilityLabel="Time trained">
       <View style={styles.header}>
         <Text style={[type.eyebrow, { color: colors.accentText }]}>ACTIVITY</Text>
-        <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={[type.cardTitle, { color: colors.text }]}>
-            Time trained
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="About time trained"
-            onPress={() => {
-              haptics.tap();
-              Alert.alert(TRAINING_TIME_HELP_TITLE, TRAINING_TIME_HELP_BODY);
-            }}
-            style={({ pressed }) => [styles.helpButton, pressed && { opacity: 0.6 }]}
-          >
-            <Icon name={socialIcons.info} size={17} color={colors.muted} />
-          </Pressable>
-        </View>
+        <Text accessibilityRole="header" style={[type.cardTitle, { color: colors.text }]}>
+          Time trained
+        </Text>
       </View>
       {pastYear && (
         <Segmented
@@ -104,14 +86,6 @@ export function ProfileTrainingTimeCard({
 
 const styles = StyleSheet.create({
   header: { gap: 0 },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 44,
-    marginTop: -8,
-    marginBottom: -8,
-  },
-  helpButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   stats: { flexDirection: 'row', gap: 10 },
   statTile: { flex: 1, gap: 4, padding: 12 },
   statValue: { fontSize: 19, fontWeight: '700', letterSpacing: -0.3 },

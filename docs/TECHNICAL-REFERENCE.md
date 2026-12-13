@@ -439,19 +439,22 @@ contains planned fields only; capturing a split omits workout/set notes, body we
 photos, credentials and incomplete performance. Limits are 200 exercises and 1000 sets
 per routine, with 20 exercises per day and 50 sets per exercise.
 
-`/api/routines/profile/{user_id}` lists only explicitly shared routines and uses the
-existing profile audience, friendship, block and disabled-account checks. Copying through
-that profile rechecks access, maps exercises and types into the recipient's account,
-and creates an independent private routine; it never copies workout history or activates
-a schedule. Unsharing does not remove copies already saved by others.
+`/api/routines/profile/{user_id}` lists every saved routine, enabled or not, and uses the
+existing profile audience, friendship, block and disabled-account checks; profile sharing
+is the only visibility control. An account whose schedule predates the split library also
+shows that cycle as `current-split`, without exercises. Copying through that profile
+rechecks access, maps exercises and types into the recipient's account, and creates an
+independent routine; it never copies workout history or activates a schedule. Deleting a
+split does not remove copies already saved by others. `shared` is always `true` in
+responses; saves from older apps that still send `false` are accepted and ignored.
 
 `POST /api/routines/{id}/use` accepts a start date and replaces the active split.
 The unified **Your splits** page lists all owned copies, including private imports, with
 the active plan's week/calendar preview and inline templates. After copying, **View my splits**
 navigates to that copy and opens its card. The own profile links to this page from its
-consistency header; other profiles show only their shared plans. Importing does not publish
-or activate a split automatically. Templates remain disabled while a saved plan matches
-their ordered workout/rest days. Sharing is a separate saved-plan option, outside the editor.
+consistency header; other profiles show their saved plans. Importing does not activate a
+split automatically. Templates remain disabled while a saved plan matches their ordered
+workout/rest days. Each saved split other than the active one has a delete button.
 Recommendations include that day's planned movements; the logger prefills them as
 unchecked suggestions. On a rest day the recommendation also carries `next_training_day`, the
 cycle's next training day (with its routine day), which **Start > Up next** starts instead; Up
@@ -488,14 +491,23 @@ drafts; workout/cardio saves and stale routine editors also resolve those IDs. I
 keeps destinations referenced by merges. Test with `backend/tests/test_exercise_merge.py`,
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
+Exercise names map to standard exercises in two tiers. A name that can only mean one standard
+exercise, such as Military Press or Barbell Shoulder Press for Overhead Press, belongs in the
+server's `EXERCISE_ALIAS_GROUPS` (`backend/app/exercise_aliases.py`): imports, new exercises,
+lift comparisons and the strength borders and badges all treat it as that exercise, and the
+borders' `LIFT_NAMES` list standard names only. A name that may mean several, such as a plain
+Shoulder Press (barbell, dumbbell or machine), is a synonym in
+`frontend/src/exerciseNameSynonyms.ts` instead: the merge suggestions and an import's mapping
+choices offer the matching standard exercises, and the user decides.
+
 Merge suggestions (`frontend/src/exerciseMergeSuggestions.ts`) score how closely a custom
 exercise's name matches each standard exercise, from 0 to 1. Names are compared word by word
-after expanding shorthand (DB, RDL), singular forms, joined words (benchpress) and a few
-synonyms; extra words lower the score instead of ruling a match out, and a one-letter typo
-still counts. Equipment named in the custom name rules out other variants, its equipment
-setting counts as one more word, and a match that shares no muscles is marked down. A name in
-a standard exercise's `alternative_names` (the server's `EXERCISE_ALIAS_GROUPS`, such as
-Military Press for Overhead Press) is a certain match. The merge dialog lists matches of 0.6
+after expanding shorthand (DB, RDL, OHP), singular forms, joined words (benchpress) and the
+synonyms above; extra words lower the score instead of ruling a match out, and a one-letter
+typo still counts. Equipment named in the custom name rules out other variants, its equipment
+setting counts as one more word, and a match that shares neither a muscle nor the muscle group
+is marked down. A name in a standard exercise's `alternative_names` (the server's
+`EXERCISE_ALIAS_GROUPS`) is a certain match. The merge dialog lists matches of 0.6
 or more under **Suggested** until a search is typed, and a custom exercise's page shows its
 best match of 0.8 or more with a shortcut into the merge. **Not the same** hides that
 suggestion on the device (`gym-logger-dismissed-merge-suggestions`). Test with

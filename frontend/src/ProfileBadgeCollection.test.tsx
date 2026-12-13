@@ -286,6 +286,9 @@ describe('ProfileBadgeRow', () => {
     const own = renderToStaticMarkup(<ProfileBadgeRow badges={pinned} onOpen={() => undefined} />);
     expect(own).toContain('aria-label="First PR badge"');
     expect(own).toContain('Collection');
+    expect(own.match(/profile-badge-empty/g)).toHaveLength(3);
+    const empty = renderToStaticMarkup(<ProfileBadgeRow badges={[]} onOpen={() => undefined} />);
+    expect(empty.match(/profile-badge-empty/g)).toHaveLength(4);
     const closed = renderToStaticMarkup(<ProfileBadgeRow badges={pinned} />);
     expect(closed).not.toContain('Collection');
     expect(closed).toContain('aria-label="First PR badge"');
@@ -374,6 +377,28 @@ describe('Badges tab', () => {
     expect(preview().querySelector('.badge-preview-art.is-locked')).not.toBeNull();
     // The tile still shows the family's best tier earned.
     expect(tile('First 5 km').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows the next distance on an earned badge and the selected goal on locked tiers', async () => {
+    const data = structuredClone(loaded);
+    for (const item of data.badges.filter(
+      (item) => item.family === 'distance' && !item.earned_on,
+    )) {
+      item.progress = {
+        label: 'Best session',
+        current: 7.5,
+        target: item.tier === 2 ? 10 : 21.1,
+        unit: 'km',
+      };
+    }
+    await open(data, 'first-5k');
+    expect(preview().textContent).toContain('Next · First 10 km');
+    expect(preview().textContent).toContain('7.5 / 10 km');
+    expect(
+      tile('First 5 km').querySelector<HTMLElement>('.border-tile-progress > span')?.style.width,
+    ).toBe('75%');
+    await press(preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')[2]);
+    expect(preview().textContent).toContain('7.5 / 21.1 km');
   });
 
   it('shows how far a counted badge is while locked', async () => {

@@ -4,10 +4,6 @@ import { formatMinutesDuration } from './utils';
 // Pure display rules matching TrainingTimeStats.tsx (shared with mobile/; switch the web
 // component to import from here once #350 lands).
 
-export const TRAINING_TIME_HELP_TITLE = 'Time trained';
-export const TRAINING_TIME_HELP_BODY =
-  "Totals use each workout's logged duration and every cardio session. Cardio done during a workout counts once in Combined.";
-
 export const TRAINING_TIME_RANGES = [
   { value: 'all', label: 'All time' },
   { value: 'year', label: 'Past year' },

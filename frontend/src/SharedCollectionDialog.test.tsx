@@ -91,3 +91,30 @@ it('leaves the requirement out when an older server does not send one', async ()
   expect(document.body.textContent).toContain('Unlocked 12 Nov 2026');
   expect(requirement()).toBeNull();
 });
+
+it('lets a visitor inspect each unlock date and locked tier without offering to wear it', async () => {
+  await open(
+    [1, 2, 3].map((tier) => ({
+      key: 'bench-club-' + tier,
+      name: 'Bench Club ' + tier,
+      family: 'bench',
+      tier,
+      group: 'Strength',
+      rarity: 'rare',
+      unlocked: tier < 3,
+      unlocked_on: tier < 3 ? '2026-11-1' + tier : null,
+      requirement: 'Lift ' + tier,
+    })),
+  );
+  const tiers = document.querySelectorAll<HTMLButtonElement>('.border-tiers button');
+  expect(tiers).toHaveLength(3);
+  for (const i of [1, 0, 2]) {
+    await act(async () => tiers[i].click());
+    expect(tiers[i].getAttribute('aria-pressed')).toBe('true');
+    expect(requirement()).toBe('Lift ' + (i + 1));
+    expect(document.body.textContent).toContain(
+      i === 2 ? 'Not unlocked yet' : 'Unlocked 1' + (i + 1) + ' Nov 2026',
+    );
+  }
+  expect(document.querySelector('.border-wear')).toBeNull();
+});

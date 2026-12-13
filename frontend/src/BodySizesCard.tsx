@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { HISTORY_PAGE_SIZE } from './appShared';
 import { BodyFigure } from './BodyFigure';
@@ -25,7 +25,7 @@ import {
 import { Icon } from './Icon';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
-import { HelpPopup } from './HelpPopup';
+import { usePullRefresh } from './pullToRefresh';
 import { SEX_LABELS } from './profileDisplay';
 import './profileSex.css';
 import type { Sex } from './types';
@@ -93,24 +93,32 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
     }
   }, [editing, focusField]);
 
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .listBodySizes()
-      .then((items) => {
-        if (!cancelled) {
+  const readLogs = useCallback(
+    (current: () => boolean) =>
+      api.listBodySizes().then(
+        (items) => {
+          if (!current()) return;
           setLogs(items);
           setError(null);
-        }
-      })
-      .catch((reason) => {
-        if (!cancelled)
-          setError(reason instanceof Error ? reason.message : 'Could not load measurements.');
-      });
+        },
+        (reason) => {
+          if (current())
+            setError(reason instanceof Error ? reason.message : 'Could not load measurements.');
+        },
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void readLogs(() => !cancelled);
     return () => {
       cancelled = true;
     };
-  }, [dataRevision, retry]);
+  }, [dataRevision, retry, readLogs]);
+
+  // Measurements are kept with the account's settings, outside the training data a pull reads.
+  usePullRefresh(() => readLogs(() => true));
 
   function chooseDate(nextDate: string) {
     setDate(nextDate);
@@ -239,15 +247,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
   return (
     <section className="pulse-card body-sizes-card" aria-label="Body measurements">
       <header className="pulse-card-header">
-        <div className="body-sizes-title">
-          <h2>Body measurements</h2>
-          <HelpPopup title="Body measurements">
-            <p>
-              Flex each muscle and measure around it with a relaxed tape, using the same position
-              each time. All fields are optional; enter at least one.
-            </p>
-          </HelpPopup>
-        </div>
+        <h2>Body measurements</h2>
         <button
           type="button"
           className="body-sizes-add pulse-button tonal small"

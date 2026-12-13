@@ -114,6 +114,14 @@ def test_firsts_are_dated_by_the_first_session_that_earns_them(client):
     assert badges["first-5k"]["earned_on"] == "2026-03-10"
     assert badges["first-10k"]["earned_on"] == "2026-04-12"
     assert badges["first-half"]["earned_on"] is None
+    assert badges["first-10k"]["progress"] is None
+    assert badges["first-half"]["progress"] == {
+        "label": "Best session",
+        "current": 10,
+        "target": 21.1,
+        "unit": "km",
+        "kind": None,
+    }
     assert badges["first-pr"]["kind"] == "badge" and badges["first-pr"]["run"] is None
     assert (badges["first-10k"]["family"], badges["first-10k"]["tier"]) == ("distance", 2)
     assert badges["first-pr"]["family"] is None

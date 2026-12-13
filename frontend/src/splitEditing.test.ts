@@ -14,7 +14,6 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
-  shareSplitError,
   splitDayContribution,
   splitDayExtraChoices,
   splitDayName,
@@ -129,15 +128,13 @@ describe('planned exercises', () => {
 });
 
 describe('saving a split', () => {
-  it('checks the name, workout days, sharing, weights and removed types in order', () => {
+  it('checks the name, workout days, weights and removed types in order', () => {
     const types = DEFAULT_WORKOUT_TYPES;
     expect(routineSaveError(routine({ name: ' ' }), types)).toBe('Enter a split name.');
     expect(routineSaveError(routine({ days: [day(null)] }), types)).toBe(
       'Include at least one workout day.',
     );
-    expect(routineSaveError(routine({ shared: true, days: [day('push', [])] }), types)).toBe(
-      'Add exercises to every workout day before sharing.',
-    );
+    expect(routineSaveError(routine({ shared: true, days: [day('push', [])] }), types)).toBeNull();
     const heavy = newRoutineMovement(exercise());
     heavy.sets[0] = { ...heavy.sets[0], weight_kg: 10001 };
     expect(routineSaveError(routine({ days: [day('push', [heavy])] }), types)).toBe(
@@ -148,11 +145,6 @@ describe('saving a split', () => {
       'Choose an active workout type for every workout day.',
     );
     expect(routineSaveError(routine(), types)).toBeNull();
-  });
-
-  it('asks for exercises before a split is shown on the profile', () => {
-    expect(shareSplitError(routine({ days: [day('push', [])] }))).toMatch(/Add an exercise/);
-    expect(shareSplitError(routine({ shared: true, days: [day('push', [])] }))).toBeNull();
   });
 
   it('refuses a new type name that is already used, removed types included', () => {

@@ -26,6 +26,42 @@ def test_curl_aliases_preserve_equipment_variants():
 
 
 def test_alternative_names_list_known_names_for_a_standard_exercise():
-    assert alternative_exercise_names("Overhead Press") == ["Military Press"]
+    assert alternative_exercise_names("Overhead Press")[0] == "Military Press"
     assert alternative_exercise_names(" barbell  row ") == ["Bent Over Row"]
     assert alternative_exercise_names("My custom movement") == []
+
+
+def test_barbell_press_names_are_the_overhead_press():
+    for name in (
+        "Military Press",
+        "Barbell Overhead Press",
+        "standing overhead press",
+        "Barbell Military Press",
+        "Barbell Shoulder Press",
+        "Strict Press",
+        "OHP",
+    ):
+        assert canonical_exercise_name(name) == "Overhead Press", name
+    assert canonical_exercise_name("Conventional Deadlift") == "Deadlift"
+    assert canonical_exercise_name("Barbell Back Squat") == "Back Squat"
+
+
+def test_names_that_could_be_another_press_stay_as_written():
+    # A plain shoulder press is as often a dumbbell or machine press: the merge suggestions ask.
+    for name in ("Shoulder Press", "Seated Shoulder Press", "Machine Shoulder Press"):
+        assert canonical_exercise_name(name) == name
+
+
+def test_strength_lifts_list_standard_names_so_every_other_name_counts():
+    from app.profile_borders import LIFT_NAMES, lift_of
+
+    for names in LIFT_NAMES.values():
+        for name in names:
+            # Another name in this list would bypass the alias groups: add it there instead.
+            assert canonical_exercise_name(name).casefold() == name
+    assert lift_of("Barbell Shoulder Press") == "press"
+    assert lift_of("standing overhead press") == "press"
+    assert lift_of("Conventional Deadlift") == lift_of("Sumo Deadlift") == "deadlift"
+    assert lift_of("Barbell Squat") == "squat"
+    assert lift_of("Shoulder Press") is None
+    assert lift_of("Dumbbell Shoulder Press") is None

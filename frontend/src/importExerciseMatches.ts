@@ -1,3 +1,4 @@
+import { standardWording } from './exerciseNameSynonyms';
 import { fuzzyScoreFields } from './exerciseSearch';
 
 /** How well a word matches a name; a misspelt ending such as "Squatz" still finds "Squat". */
@@ -18,17 +19,18 @@ export function bestExerciseMatches<T extends { name: string }>(
   exercises: T[],
   limit = 5,
 ): T[] {
-  const words = incomingName
-    .toLocaleLowerCase()
+  // Both names are compared in standard wording, so "Shoulder press" finds Overhead Press too.
+  const words = standardWording(incomingName)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word.length > 1);
   if (!words.length) return [];
   return exercises
     .map((exercise, index) => {
+      const name = standardWording(exercise.name);
       let matched = 0;
       let score = 0;
       for (const word of words) {
-        const found = wordScore(exercise.name, word);
+        const found = wordScore(name, word);
         if (found === null) continue;
         matched += 1;
         score += found;

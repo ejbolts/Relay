@@ -21,6 +21,8 @@ export function useFriendConnections(active: boolean, preload = false) {
   const settled = useRef(false);
   const lastLoadedAt = useRef(0);
   const lastVersion = useRef(0);
+  // The shown list's read, so a pull to refresh can read it again and wait for the answer.
+  const loader = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the screen is shown.
@@ -28,10 +30,10 @@ export function useFriendConnections(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
-    function load() {
-      if (document.visibilityState === 'hidden') return;
+    function load(): Promise<void> {
+      if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
-      api.sharing
+      return api.sharing
         .friends()
         .then((next) => {
           if (cancelled || current !== request) return;
@@ -61,11 +63,13 @@ export function useFriendConnections(active: boolean, preload = false) {
       !settled.current ||
       shouldRefreshOnActivate(lastLoadedAt.current, Date.now())
     ) {
-      load();
+      void load();
     }
+    loader.current = load;
     if (!active) {
       return () => {
         cancelled = true;
+        if (loader.current === load) loader.current = null;
       };
     }
     const schedule = () => {
@@ -80,6 +84,7 @@ export function useFriendConnections(active: boolean, preload = false) {
     document.addEventListener('visibilitychange', load);
     return () => {
       cancelled = true;
+      if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
       window.removeEventListener('focus', load);
@@ -105,6 +110,8 @@ export function useFriendConnections(active: boolean, preload = false) {
   );
 
   const refresh = useCallback(() => setVersion((current) => current + 1), []);
+  /** Reads the list again now, settling once it is on screen or the read has failed. */
+  const reload = useCallback(() => loader.current?.() ?? Promise.resolve(), []);
 
   /** Show a reaction straight away, then confirm it with a refresh. */
   const updateReactions = useCallback(
@@ -125,5 +132,5 @@ export function useFriendConnections(active: boolean, preload = false) {
     [refresh],
   );
 
-  return { connections, state, error, refresh, updateReactions };
+  return { connections, state, error, refresh, reload, updateReactions };
 }

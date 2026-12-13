@@ -26,7 +26,7 @@ import { useProfileSplits } from './socialQueries';
 /**
  * A friend's shared splits on their profile, as the web's profile Splits card: each opens to its
  * cycle (a row per exercise with a block per planned set, muscles on request) and Save split,
- * which keeps a private copy in your own library. As the web's separate cards, each split opens and
+ * which keeps an independent copy in your own library. As the web's separate cards, each split opens and
  * keeps its Muscles choice on its own, so two can be compared side by side.
  */
 export function FriendSplits({ ownerId }: { ownerId: string }) {
@@ -114,7 +114,7 @@ export function FriendSplits({ ownerId }: { ownerId: string }) {
         <Text style={[type.callout, { color: colors.secondary }]}>Loading splits…</Text>
       )}
       {routines?.length === 0 && (
-        <Text style={[type.callout, { color: colors.secondary }]}>No shared splits.</Text>
+        <Text style={[type.callout, { color: colors.secondary }]}>No saved splits.</Text>
       )}
       {routines?.map((routine, index) => {
         const expanded = open.has(routine.id);
