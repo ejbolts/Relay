@@ -160,24 +160,43 @@ def save_routine(
     return read_routine(db, user_id, routine_id, content)
 
 
-@router.get("", response_model=list[RoutineRead])
-def list_routines(db: Db, user: CurrentUser):
+def library(db: Session, user_id: str) -> list[RoutineRead]:
     return [
         read_routine(
-            db, user.id, row.key[len(PREFIX) :], RoutineInput.model_validate_json(row.value)
+            db, user_id, row.key[len(PREFIX) :], RoutineInput.model_validate_json(row.value)
         )
-        for row in routine_rows(db, user.id)
+        for row in routine_rows(db, user_id)
     ]
+
+
+def legacy_plan(db: Session, user_id: str) -> RoutineInput | None:
+    # Pre-library schedules have no routine. Share the cycle, never infer exercises from history.
+    split = saved_training_split(db, user_id)
+    if not split or split.routine_id:
+        return None
+    return RoutineInput(
+        name=split.name,
+        days=[
+            RoutineDay(
+                workout_type_id=step.workout_type_id,
+                extra_workout_type_ids=step.extra_workout_type_ids,
+            )
+            for step in split.steps
+        ],
+    )
+
+
+@router.get("", response_model=list[RoutineRead])
+def list_routines(db: Db, user: CurrentUser):
+    return library(db, user.id)
 
 
 @router.get("/profile/{user_id}", response_model=list[RoutineRead])
 def profile_routines(user_id: str, db: Db, user: CurrentUser):
     viewable_member(db, user, user_id)
-    result = []
-    for row in routine_rows(db, user_id):
-        content = RoutineInput.model_validate_json(row.value)
-        if content.shared:
-            result.append(read_routine(db, user_id, row.key[len(PREFIX) :], content))
+    result = library(db, user_id)
+    if plan := legacy_plan(db, user_id):
+        result.insert(0, read_routine(db, user_id, "current-split", plan))
     return result
 
 
@@ -291,13 +310,16 @@ def use_routine(
 @router.post("/profile/{user_id}/{routine_id}/copy", response_model=RoutineRead, status_code=201)
 def copy_routine(user_id: str, routine_id: str, db: Db, user: CurrentUser):
     viewable_member(db, user, user_id)
-    source = routine_content(db, user_id, routine_id)
-    if not source.shared:
+    source = (
+        legacy_plan(db, user_id)
+        if routine_id == "current-split"
+        else routine_content(db, user_id, routine_id)
+    )
+    if source is None:
         raise HTTPException(404, "Split not found.")
     if len(routine_rows(db, user.id)) >= MAX_ROUTINES:
         raise HTTPException(422, "You can save up to 20 splits.")
     copied = source.model_copy(deep=True)
-    copied.shared = False
     own_types = workout_type_catalog(db, user.id)
     source_types = {item.id: item for item in workout_type_catalog(db, user_id)}
     type_map: dict[str, str] = {}

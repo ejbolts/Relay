@@ -426,3 +426,20 @@ test("a friend's collection keeps loading fresh, with no pin row or pace", async
   expect(readCollectionCopy('me')).toBeNull();
   expect(screen.queryByText('Restart challenge')).toBeNull();
 });
+
+test('distance progress follows the next goal and the inspected tier', async () => {
+  const distances = [5, 10, 21.1].map((target, i) =>
+    badge('distance-' + i, target + ' km', {
+      family: 'distance',
+      tier: i + 1,
+      earned_on: i === 0 ? '2026-12-01' : null,
+      progress: i === 0 ? null : { label: 'Best session', current: 7.5, target, unit: 'km' },
+    }),
+  );
+  serve(() => collection(borders(), badges([], distances)));
+  await show(<CollectionSheet profile={me} onClose={jest.fn()} initialBadge="distance-0" />);
+  expect(await screen.findByText('Next · 10 km')).toBeVisible();
+  expect(screen.getByText('Best session · 7.5 / 10 km')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: '21.1 km' }));
+  expect(screen.getByText('Best session · 7.5 / 21.1 km')).toBeVisible();
+});

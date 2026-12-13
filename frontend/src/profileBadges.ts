@@ -144,7 +144,13 @@ export function pinnedCountLabel(pinned: readonly string[]): string {
 
 /** The profile row's slots in pin order, an empty slot as null, always MAX_PINNED_BADGES long. */
 export function pinnedSlots(data: ProfileBadges): (PinnedBadge | null)[] {
-  const shown = pinnedBadges(data).slice(0, MAX_PINNED_BADGES);
+  return profileBadgeSlots(pinnedBadges(data));
+}
+
+export const EMPTY_BADGE_PATH = 'M20 1 37.3 11v18L20 39 2.7 29V11z';
+
+export function profileBadgeSlots(badges: readonly PinnedBadge[]): (PinnedBadge | null)[] {
+  const shown = badges.slice(0, MAX_PINNED_BADGES);
   return [...shown, ...Array<null>(MAX_PINNED_BADGES - shown.length).fill(null)];
 }
 
@@ -164,4 +170,15 @@ export function startingKey(data: ProfileBadges, wanted?: string | null): string
 /** A family's challenge run, while one of its tiers is still to earn. */
 export function setRun(set: ProfileBadge[]) {
   return set.find((badge) => !badge.earned_on && badge.run)?.run ?? null;
+}
+
+/** Inspect a locked tier directly, or show the next goal alongside an earned badge. */
+export function badgeProgressTier(set: readonly ProfileBadge[], selected: ProfileBadge) {
+  return selected.earned_on ? set.find((item) => !item.earned_on) : selected;
+}
+
+/** One preview bar per goal. Finished challenge attempts no longer count. */
+export function badgeGoals(tier?: ProfileBadge): BadgeGoal[] {
+  if (tier?.progress) return [tier.progress];
+  return tier?.run?.status === 'active' ? tier.run.goals : [];
 }

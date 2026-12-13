@@ -70,7 +70,10 @@ export function upNextSession({
   today: string;
   weightUnit: WeightUnit;
 }) {
-  const typeId = recommendation?.workout_type?.id ?? recommendation?.category;
+  // Rest days have no workout type. The API's fallback category may itself be archived.
+  const typeId = recommendation?.is_rest_day
+    ? undefined
+    : (recommendation?.workout_type?.id ?? recommendation?.category);
   const type = recommendation?.workout_type ?? types.find((item) => item.id === typeId);
   const archived = type?.archived || types.find((item) => item.id === typeId)?.archived;
   const active = archived && !recommendation?.split_name ? null : (recommendation ?? null);

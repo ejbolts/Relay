@@ -13,11 +13,11 @@ export const splitRoutes = {
   edit: (id: string) => ({ pathname: '/split/edit', params: { id } }) as const,
 };
 
-/** The outcome of Save split: the private copy, or nothing when the account changed meanwhile. */
+/** The outcome of Save split: the independent copy, or nothing when the account changed meanwhile. */
 export type FriendSplitCopy = { kind: 'saved'; routine: Routine } | { kind: 'stale' };
 
 /**
- * Saves a private copy of a friend's shared split into your own library, as the web's
+ * Saves an independent copy of a friend's shared split into your own library, as the web's
  * `api.routines.copy`. The server maps its workout types and exercises onto yours, adding any you
  * lack, so the split library, the workout types and the exercise catalogue are all read again.
  *

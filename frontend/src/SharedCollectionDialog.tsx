@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
+import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
@@ -152,6 +153,13 @@ export function SharedCollectionDialog({
                     {RARITY_LABELS[border.rarity]}
                   </span>
                 </p>
+                <CollectionTiers
+                  tiers={
+                    groups.flatMap(([, sets]) => sets).find((set) => set.includes(border)) ?? []
+                  }
+                  selected={border.key}
+                  onSelect={setBorderKey}
+                />
                 {border.requirement && (
                   <p className="border-preview-requirement">{border.requirement}</p>
                 )}
@@ -220,6 +228,11 @@ export function SharedCollectionDialog({
                   <strong>{badge.name}</strong>
                   <span className="badge-kind">{badgeKindLabel(badge)}</span>
                 </p>
+                <CollectionTiers
+                  tiers={badgeFamilies.find((set) => set.includes(badge)) ?? []}
+                  selected={badge.key}
+                  onSelect={setBadgeKey}
+                />
                 <p className="border-preview-requirement">{badge.requirement}</p>
                 <p className="border-preview-unlocked">
                   {badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'}

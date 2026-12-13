@@ -10,6 +10,7 @@ import {
   subscribeCollection,
   updateCollection,
 } from './collectionStore';
+import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
@@ -32,9 +33,6 @@ import type { ProfileBadges, ProfileBorders, ProfileCollection, User } from './t
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
-
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
-const numeral = (tier: number) => NUMERALS[tier - 1] ?? String(tier);
 
 /** The border to preview: the one shown already, else the worn one, else the first earned. */
 function startingBorder(data: ProfileBorders | null, previous: string | null): string | null {
@@ -256,26 +254,14 @@ export function ProfileBorderPicker({
                     {RARITY_LABELS[preview.rarity]}
                   </span>
                 </p>
-                {previewTiers.length > 1 && (
-                  <div className="border-tiers" role="group" aria-label="Tiers">
-                    {previewTiers.map((tier) => (
-                      <button
-                        key={tier.key}
-                        type="button"
-                        className={tier.unlocked ? 'is-earned' : undefined}
-                        aria-pressed={tier.key === preview.key}
-                        aria-label={`Tier ${tier.tier}, ${tier.unlocked ? 'unlocked' : 'locked'}`}
-                        onClick={() => {
-                          setPreviewKey(tier.key);
-                          setSaveError(null);
-                        }}
-                      >
-                        {numeral(tier.tier ?? 1)}
-                        {!tier.unlocked && <Icon name="lock" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <CollectionTiers
+                  tiers={previewTiers}
+                  selected={preview.key}
+                  onSelect={(key) => {
+                    setPreviewKey(key);
+                    setSaveError(null);
+                  }}
+                />
                 <p className="border-preview-requirement">{preview.requirement}</p>
                 {borderTimeLabel(preview) && (
                   <p className={`border-preview-timer ${preview.status ?? ''}`}>

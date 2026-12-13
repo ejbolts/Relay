@@ -40,20 +40,19 @@ def create(client, data=None):
 
 def test_routines_are_account_owned_and_copies_are_independent(client, other_client):
     original = create(client, payload(client, shared=True))
-    private = create(client)
+    second = create(client)
     base = f"/api/routines/profile/{client.user['id']}"
-    assert [r["id"] for r in other_client.get(base).json()] == [original["id"]]
+    assert {r["id"] for r in other_client.get(base).json()} == {original["id"], second["id"]}
     assert other_client.get("/api/routines").json() == []
     assert (
         other_client.put(f"/api/routines/{original['id']}", json=payload(other_client)).status_code
         == 404
     )
     assert other_client.delete(f"/api/routines/{original['id']}").status_code == 404
-    assert other_client.post(f"{base}/{private['id']}/copy").status_code == 404
     response = other_client.post(f"{base}/{original['id']}/copy")
     assert response.status_code == 201, response.text
     copied = response.json()
-    assert copied["id"] != original["id"] and copied["shared"] is False
+    assert copied["id"] != original["id"] and copied["shared"] is True
     original_move = original["days"][0]["movements"][0]
     copied_move = copied["days"][0]["movements"][0]
     assert copied_move["exercise_id"] != original_move["exercise_id"]
@@ -62,7 +61,7 @@ def test_routines_are_account_owned_and_copies_are_independent(client, other_cli
     copied["name"] = "My adapted routine"
     response = other_client.put(f"/api/routines/{copied['id']}", json=copied)
     assert response.status_code == 200, response.text
-    assert client.get("/api/routines").json()[0]["id"] in {original["id"], private["id"]}
+    assert client.get("/api/routines").json()[0]["id"] in {original["id"], second["id"]}
     unchanged = next(r for r in client.get("/api/routines").json() if r["id"] == original["id"])
     assert unchanged["days"][0]["movements"][0]["sets"][0]["weight_kg"] == 50
     assert other_client.get("/api/training-split").json() is None
@@ -97,7 +96,7 @@ def test_profile_access_applies_to_listing_and_copying(client, other_client, res
     assert other_client.get("/api/routines").json() == []
 
 
-def test_friends_can_copy_but_unsharing_revokes_future_copies(client, other_client):
+def test_legacy_visibility_flag_no_longer_hides_a_split_from_friends(client, other_client):
     routine = create(client, payload(client, shared=True))
     share(client, "followers")
     befriend(client, other_client)
@@ -105,8 +104,27 @@ def test_friends_can_copy_but_unsharing_revokes_future_copies(client, other_clie
     assert other_client.post(url).status_code == 201
     routine["shared"] = False
     assert client.put(f"/api/routines/{routine['id']}", json=routine).status_code == 200
+    assert other_client.post(url).status_code == 201
+    assert len(other_client.get("/api/routines").json()) == 2
+    share(client, "private")
     assert other_client.post(url).status_code == 404
-    assert len(other_client.get("/api/routines").json()) == 1
+
+
+def test_disabled_splits_with_no_exercises_are_visible_and_copyable(client, other_client):
+    base = f"/api/routines/profile/{client.user['id']}"
+    data = payload(client)
+    data["days"][0]["movements"] = []
+    schedule = {"start_date": "2026-10-01", "enabled": False}
+    client.put(
+        "/api/training-split", json={**schedule, "name": "Old plan", "steps": data["days"]}
+    ).raise_for_status()
+    [legacy] = other_client.get(base).json()
+    assert legacy["name"] == "Old plan"
+    assert other_client.post(f"{base}/{legacy['id']}/copy").status_code == 201
+    saved = create(client, {**data, "schedule": schedule})
+    assert other_client.get(base).json() == [saved]
+    assert other_client.post(f"{base}/{saved['id']}/copy").status_code == 201
+    assert other_client.post(f"{base}/{legacy['id']}/copy").status_code == 404
 
 
 def test_capture_only_copies_planned_fields_and_activation_drives_workout_suggestions(client):
@@ -150,7 +168,7 @@ def test_capture_only_copies_planned_fields_and_activation_drives_workout_sugges
     response = client.post("/api/routines/from-split")
     assert response.status_code == 201, response.text
     routine = response.json()
-    assert routine["shared"] is False
+    assert routine["shared"] is True
     assert len(routine["days"][0]["movements"][0]["sets"]) == 1
     assert "Private" not in response.text and "bodyweight_kg" not in response.text
     revision = client.get("/api/workouts/revision").json()["revision"]
@@ -216,8 +234,6 @@ def test_validation_and_account_backup(client, other_client):
     assert client.post("/api/routines", json=data).status_code == 422
     data = payload(client, shared=True)
     data["days"][0]["movements"] = []
-    assert client.post("/api/routines", json=data).status_code == 422
-    data["shared"] = False
     draft = create(client, data)
     assert (
         client.post(

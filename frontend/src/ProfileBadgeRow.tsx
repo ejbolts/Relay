@@ -2,7 +2,12 @@ import { useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { ProfileBadge } from './ProfileBadge';
-import { badgeEarnedLabel, badgeKindLabel } from './profileBadges';
+import {
+  badgeEarnedLabel,
+  badgeKindLabel,
+  profileBadgeSlots,
+  EMPTY_BADGE_PATH,
+} from './profileBadges';
 import type { PinnedBadge } from './types';
 
 /**
@@ -24,21 +29,34 @@ export function ProfileBadgeRow({
   const earned = badgeEarnedLabel(shown?.earned_on);
   return (
     <div className="profile-badge-row" role="group" aria-label="Badges">
-      {badges.map((badge) => (
-        <button
-          key={badge.key}
-          type="button"
-          className="profile-badge-pin"
-          aria-haspopup="dialog"
-          aria-label={`${badge.name} badge`}
-          onClick={(event) => {
-            opener.current = event.currentTarget;
-            setShown(badge);
-          }}
-        >
-          <ProfileBadge badge={badge} />
-        </button>
-      ))}
+      {profileBadgeSlots(badges).map((badge, index) =>
+        badge ? (
+          <button
+            key={badge.key}
+            type="button"
+            className="profile-badge-pin"
+            aria-haspopup="dialog"
+            aria-label={`${badge.name} badge`}
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setShown(badge);
+            }}
+          >
+            <ProfileBadge badge={badge} />
+          </button>
+        ) : (
+          onOpen && (
+            <svg
+              className="badge-medal profile-badge-empty"
+              key={index}
+              viewBox="-6 -6 52 52"
+              aria-hidden="true"
+            >
+              <path d={EMPTY_BADGE_PATH} />
+            </svg>
+          )
+        ),
+      )}
       {onOpen && (
         <button
           type="button"
