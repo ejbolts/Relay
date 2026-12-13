@@ -6,6 +6,7 @@ import { useFriendConnections } from './friendConnections';
 import { FindPanel, type LinkedWorkout } from './SharedProfiles';
 import { SocialFeed } from './SocialFeed';
 import { PageHeader } from './TodayScreen';
+import { usePullRefresh } from './pullToRefresh';
 import { useSlidingIndicator } from './motionHooks';
 import { useWorkoutFocus } from './workoutFocus';
 import type { SharedProfileSummary, User } from './types';
@@ -35,7 +36,8 @@ export function SocialScreen({
 }) {
   const [section, setSection] = useState<'feed' | 'friends'>('feed');
   const indicator = useSlidingIndicator<HTMLDivElement>(section);
-  const { connections, state, error, refresh } = useFriendConnections(active, preload);
+  const { connections, state, error, refresh, reload } = useFriendConnections(active, preload);
+  usePullRefresh(reload);
   const requests = connections?.requests.length ?? 0;
   const focusKey = useWorkoutFocus()?.key;
 

@@ -16,6 +16,7 @@ import { ShowMoreButton } from './ShowMoreButton';
 import { LoadProblem, SharingLocked, type LinkedWorkout } from './SharedProfiles';
 import { updateCachedReactions } from './sharedProfileCache';
 import { useTimeline } from './timeline';
+import { usePullRefresh } from './pullToRefresh';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type {
   FriendActivity,
@@ -282,10 +283,9 @@ export function SocialFeed({
   onOpenFind: () => void;
   onChooseSharing: () => void;
 }) {
-  const { items, hasMore, state, error, loadingMore, refresh, loadMore, update } = useTimeline(
-    active,
-    preload,
-  );
+  const { items, hasMore, state, error, loadingMore, refresh, reload, loadMore, update } =
+    useTimeline(active, preload);
+  usePullRefresh(reload);
   const [picking, setPicking] = useState<string | null>(null);
   const viewerId = useUserSession().user?.id ?? null;
   const request = useWorkoutFocus();
