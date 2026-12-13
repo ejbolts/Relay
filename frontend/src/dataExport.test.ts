@@ -6,8 +6,10 @@ import {
   archiveSkippedNote,
 } from './accountArchive';
 import {
+  EXPORT_TIME_FRAMES,
   exportFileNames,
   exportFilesNote,
+  exportRange,
   exportRangeLabel,
   exportWorkoutDates,
 } from './dataExport';
@@ -21,9 +23,44 @@ describe('data export rules', () => {
     expect(exportWorkoutDates([], null)).toEqual([]);
   });
 
+  it("offers a day and a week before the charts' ranges, one tap each", () => {
+    expect(EXPORT_TIME_FRAMES.map((frame) => frame.short)).toEqual([
+      '1D',
+      '1W',
+      '1M',
+      '3M',
+      '9M',
+      '1Y',
+      'All',
+    ]);
+    expect(EXPORT_TIME_FRAMES.map((frame) => frame.label)).toEqual([
+      '1 day',
+      '1 week',
+      '1 month',
+      '3 months',
+      '9 months',
+      '1 year',
+      'All time',
+    ]);
+  });
+
+  it('counts each time frame back from the latest selected entry', () => {
+    const dates = ['2026-02-20', '2026-03-03', '2026-02-27'];
+    expect(exportRange(dates, '1d')).toEqual({ start_date: '2026-03-03', end_date: '2026-03-03' });
+    // Seven days, across the end of February.
+    expect(exportRange(dates, '1w')).toEqual({ start_date: '2026-02-25', end_date: '2026-03-03' });
+    expect(exportRange(dates, '1m')).toEqual({ start_date: '2026-02-03', end_date: '2026-03-03' });
+    expect(exportRange(dates, 'all')).toEqual({});
+    expect(exportRange([], '1d')).toEqual({});
+    expect(exportRange([], '1w')).toEqual({});
+  });
+
   it('words the time frame and the files', () => {
     expect(exportRangeLabel({ start_date: '2026-07-09', end_date: '2026-10-09' }, [])).toBe(
       '2026-07-09 – 2026-10-09 · ends at your latest selected entry',
+    );
+    expect(exportRangeLabel({ start_date: '2026-10-09', end_date: '2026-10-09' }, [])).toBe(
+      '2026-10-09 · the day of your latest selected entry',
     );
     expect(exportRangeLabel({}, ['2026-10-09'])).toBe('All saved entries');
     expect(exportRangeLabel({}, [])).toBe('No saved entries — exports an empty CSV template');
@@ -42,6 +79,12 @@ describe('data export rules', () => {
     expect(
       exportFileNames({ start_date: '2026-07-09', end_date: '2026-10-09' }, '2026-11-01').workouts,
     ).toBe('relay-workouts-2026-07-09-to-2026-10-09.csv');
+    expect(
+      exportFileNames({ start_date: '2026-10-09', end_date: '2026-10-09' }, '2026-11-01'),
+    ).toEqual({
+      workouts: 'relay-workouts-2026-10-09.csv',
+      bodyweight: 'body-weight-2026-10-09.csv',
+    });
   });
 });
 

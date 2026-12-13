@@ -3,29 +3,23 @@ import { Text, View } from 'react-native';
 import {
   EXPORT_CHOICES,
   EXPORT_EXCLUDED,
+  EXPORT_TIME_FRAMES,
   exportFileNames,
   exportFilesNote,
+  exportRange,
   exportRangeLabel,
   exportWorkoutDates,
+  type ExportTimeFrame,
 } from '../../../../frontend/src/dataExport';
-import {
-  dateRangeForDates,
-  TIME_RANGE_OPTIONS,
-  type TimeRange,
-} from '../../../../frontend/src/dateRanges';
 import { localDate } from '../../../../frontend/src/utils';
 import { useDashboard, useWorkoutHistory } from '../../data/queries';
 import { Button, errorMessage } from '../../ui/components';
+import { Segmented } from '../../ui/controls';
 import { useTheme } from '../../ui/theme';
 import { useBodyMeasurements } from '../body/bodyQueries';
-import { ChoiceRow, Section, SwitchRow, SettingsPage } from '../settings/SettingsList';
+import { Section, SwitchRow, SettingsPage } from '../settings/SettingsList';
 import { downloadFiles, exportPaths, shareFiles } from './dataApi';
 import { dataIcons } from './icons';
-
-const TIME_FRAMES = TIME_RANGE_OPTIONS.map((option) => ({
-  value: option.value as TimeRange,
-  label: option.label,
-}));
 
 /** The web's Export Relay data: workouts and bodyweight as CSV, handed to the share sheet. */
 export function ExportScreen() {
@@ -35,7 +29,7 @@ export function ExportScreen() {
   const measurements = useBodyMeasurements();
   const [workouts, setWorkouts] = useState(true);
   const [bodyweight, setBodyweight] = useState(false);
-  const [timeFrame, setTimeFrame] = useState<TimeRange>('all');
+  const [timeFrame, setTimeFrame] = useState<ExportTimeFrame>('all');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +39,7 @@ export function ExportScreen() {
   );
   const bodyweightDates = (measurements.data ?? []).map((item) => item.measurement_date);
   const dates = [...(workouts ? workoutDates : []), ...(bodyweight ? bodyweightDates : [])];
-  const range = dateRangeForDates(dates, timeFrame);
+  const range = exportRange(dates, timeFrame);
   // A time frame counts back from the latest selected entry, so it needs those dates first;
   // without them the range would be empty and the export would cover all time.
   const anchors =
@@ -108,16 +102,17 @@ export function ExportScreen() {
         />
       </Section>
       <View style={{ gap: 6 }}>
-        <Section>
-          <ChoiceRow
-            label="Export time frame"
-            icon={dataIcons.calendar}
-            iconTint="#f59e0b"
-            value={timeFrame}
-            choices={TIME_FRAMES}
-            disabled={busy}
-            onChange={(value) => change(() => setTimeFrame(value))}
-          />
+        <Section title="Time frame">
+          <View style={{ padding: space.sm }}>
+            {/* Short labels fit all seven on a phone; the footnote below spells out the dates. */}
+            <Segmented
+              accessibilityLabel="Export time frame"
+              values={EXPORT_TIME_FRAMES.map((option) => option.short)}
+              selectedIndex={EXPORT_TIME_FRAMES.findIndex((option) => option.value === timeFrame)}
+              enabled={!busy}
+              onChange={(index) => change(() => setTimeFrame(EXPORT_TIME_FRAMES[index].value))}
+            />
+          </View>
         </Section>
         <Text style={[type.footnote, { color: colors.muted, paddingHorizontal: 16 }]}>
           {exportRangeLabel(range, dates)}

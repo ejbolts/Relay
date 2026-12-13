@@ -61,6 +61,8 @@ afterEach(async () => {
 });
 
 const inputs = () => [...document.querySelectorAll<HTMLInputElement>('input[type=checkbox]')];
+const timeFrame = (label: string) =>
+  document.querySelector<HTMLButtonElement>(`[role=radio][aria-label="${label}"]`)!;
 const download = () => document.querySelector<HTMLButtonElement>('.popup-primary-action')!;
 async function click(element: HTMLElement) {
   await act(async () => element.click());
@@ -101,11 +103,7 @@ describe('Relay export choices', () => {
 
   it('exports both with one date range ending at the latest selected entry', async () => {
     await click(inputs()[1]);
-    const select = document.querySelector('select')!;
-    await act(async () => {
-      select.value = '1m';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await click(timeFrame('1 month'));
     await click(download());
     const range = { start_date: '2026-09-18', end_date: '2026-10-18' };
     expect(api.exportWorkouts).toHaveBeenCalledWith(range);
@@ -115,6 +113,41 @@ describe('Relay export choices', () => {
       'body-weight-2026-09-18-to-2026-10-18.csv',
     ]);
     expect(onExported).toHaveBeenLastCalledWith('Both CSV files downloaded.');
+  });
+
+  it('picks a time frame with one tap, down to the latest day or week', async () => {
+    const group = document.querySelector('[role=radiogroup]')!;
+    expect(group.getAttribute('aria-labelledby')).toBe(
+      document.querySelector('.export-time-frame > span')!.id,
+    );
+    expect([...group.querySelectorAll('button')].map((button) => button.textContent)).toEqual([
+      '1D',
+      '1W',
+      '1M',
+      '3M',
+      '9M',
+      '1Y',
+      'All',
+    ]);
+    expect(timeFrame('All time').getAttribute('aria-checked')).toBe('true');
+    await click(timeFrame('1 day'));
+    expect(timeFrame('1 day').getAttribute('aria-checked')).toBe('true');
+    expect(timeFrame('All time').getAttribute('aria-checked')).toBe('false');
+    expect(document.querySelector('.export-time-frame > small')!.textContent).toBe(
+      '2026-09-15 · the day of your latest selected entry',
+    );
+    await click(download());
+    expect(api.exportWorkouts).toHaveBeenLastCalledWith({
+      start_date: '2026-09-15',
+      end_date: '2026-09-15',
+    });
+    expect(downloads).toEqual(['relay-workouts-2026-09-15.csv']);
+    await click(timeFrame('1 week'));
+    await click(download());
+    expect(api.exportWorkouts).toHaveBeenLastCalledWith({
+      start_date: '2026-09-09',
+      end_date: '2026-09-15',
+    });
   });
 
   it('downloads neither file if preparing either fails, and allows retry', async () => {
