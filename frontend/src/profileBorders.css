@@ -409,8 +409,10 @@
   height: 1.05rem;
 }
 
+/* An auto basis, not flex: 1's 0%: older iOS Safari sized a 0% list to nothing in this
+   max-height-only dialog, so only the preview showed. */
 .border-groups {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
