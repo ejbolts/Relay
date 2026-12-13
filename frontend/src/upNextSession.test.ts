@@ -60,3 +60,20 @@ it('names every type of a mixed split day, starting the workout as the main one'
   expect(result.label).toBe('Legs + Cardio');
   expect(result.type).toBe(legs);
 });
+
+it('keeps rest days skippable when their fallback Other category was archived', () => {
+  const rest = {
+    ...legsDay,
+    category: 'other' as const,
+    split_name: 'Upper / Lower',
+    is_rest_day: true,
+  };
+  expect(read(rest, [{ ...legs, id: 'other', archived: true }])).toMatchObject({
+    recommendation: rest,
+    label: 'Rest',
+    type: undefined,
+    isRestDay: true,
+    needsSplitUpdate: false,
+    template: null,
+  });
+});

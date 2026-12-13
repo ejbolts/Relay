@@ -28,6 +28,8 @@ import { isoLocalDate } from '../../../../frontend/src/trainingSummary';
 import {
   BADGE_GROUPS,
   badgeEarnedLabel,
+  badgeGoals,
+  badgeProgressTier,
   badgeGoalLabel,
   badgeGoalPercent,
   badgeKindLabel,
@@ -294,16 +296,13 @@ export function CollectionSheet({
     const nextPins = badge ? togglePinned(medals.pinned, pin ?? badge.key) : null;
     const run = setRun(related);
     const active = run?.status === 'active';
-    const goals = badge?.progress
-      ? [badge.progress]
-      : active && !badge?.earned_on
-        ? (badge?.run?.goals ?? [])
-        : [];
+    const target = badge ? badgeProgressTier(related, badge) : undefined;
+    const goals = badgeGoals(target);
     const timer = border ? borderTimeLabel(border) : run ? challengeRunLabel(run) : null;
     const pace = border ? borderPace(border, today) : null;
     // A running challenge's goals each get a pace, and the restart line shows once.
     const paces =
-      run && active && !badge?.progress && !badge?.earned_on
+      run && active && !target?.progress
         ? goals.map((goal) => challengePace(run, goal, today))
         : [];
     const restart = challengeRestart(paces);
@@ -423,6 +422,7 @@ export function CollectionSheet({
                 ' ' +
                 border.streak.unit,
             )}
+          {badge?.earned_on && target && goals.length > 0 && info('Next · ' + target.name)}
           {goals.map((goal, index) => {
             const goalPace = paces[index];
             return (
@@ -531,6 +531,10 @@ export function CollectionSheet({
                       'rarity' in set[0]
                         ? shownTier(set as ProfileBorder[], frames.selected)
                         : shownBadgeTier(set as ProfileBadge[]);
+                    const tileGoals =
+                      'rarity' in item
+                        ? []
+                        : badgeGoals(badgeProgressTier(set as ProfileBadge[], item));
                     const current = set.some((t) => t.key === selected.key);
                     const status =
                       'rarity' in item
@@ -574,6 +578,25 @@ export function CollectionSheet({
                         >
                           {item.name}
                         </Text>
+                        {tileGoals.length === 1 && (
+                          <View
+                            style={{
+                              width: '65%',
+                              height: 3,
+                              borderRadius: 3,
+                              backgroundColor: colors.lineStrong,
+                            }}
+                          >
+                            <View
+                              style={{
+                                width: `${badgeGoalPercent(tileGoals[0])}%`,
+                                height: 3,
+                                borderRadius: 3,
+                                backgroundColor: colors.accent,
+                              }}
+                            />
+                          </View>
+                        )}
                         {!!status && (
                           <Text
                             style={[

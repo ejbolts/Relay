@@ -80,45 +80,10 @@
 .routine-panel .routine-create {
   grid-template-columns: 1fr;
 }
-.routine-panel .routine-options-button {
+.routine-panel .routine-remove {
   order: 1;
   flex: none;
   margin-left: auto;
-}
-.routine-options {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-}
-.routine-options > strong {
-  overflow-wrap: anywhere;
-  margin-bottom: 4px;
-}
-.routine-options button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid var(--p-line);
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: var(--p-surface-2);
-  color: var(--p-ink);
-  text-align: left;
-  font: inherit;
-  font-size: 14px;
-}
-.routine-options button .pulse-icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.routine-options .routine-delete {
-  color: var(--p-danger);
-}
-.routine-options .inline-error {
-  margin: 0;
 }
 .routine-notice {
   display: flex;
@@ -460,13 +425,6 @@
 .routine-card > .routine-actions {
   border-top: 1px solid var(--p-line);
   padding: 12px 14px;
-}
-.routine-panel .routine-delete {
-  margin-right: auto;
-  border-color: transparent;
-  padding-inline: 4px;
-  background: transparent;
-  color: var(--p-danger);
 }
 .routine-panel .routine-save {
   display: flex;

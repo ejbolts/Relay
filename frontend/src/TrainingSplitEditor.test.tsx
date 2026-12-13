@@ -226,12 +226,10 @@ it('does not reserve a template after cancelling or a failed save, and releases 
   await submit();
   await click('Dismiss notification');
   expect(button('Full body / Rest').disabled).toBe(true);
-  await click('Options for Full body / Rest');
-  await click('Delete split');
+  await click('Delete Full body / Rest');
   await click('Cancel');
   expect(button('Full body / Rest').disabled).toBe(true);
-  await click('Options for Full body / Rest');
-  await click('Delete split');
+  await click('Delete Full body / Rest');
   await click('Delete split');
   expect(api.routines.remove).toHaveBeenCalledWith('new');
   expect(button('Full body / Rest').disabled).toBe(false);

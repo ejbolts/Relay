@@ -691,7 +691,8 @@ class RoutineDayRead(RoutineDay):
 
 class RoutineInput(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    shared: bool = False
+    # Older clients still send the former per-split visibility switch.
+    shared: bool = True
     days: list[RoutineDay] = Field(min_length=1, max_length=28)
 
     @field_validator("name", mode="before")
@@ -704,8 +705,7 @@ class RoutineInput(BaseModel):
         workouts = [day for day in self.days if day.workout_type_id is not None]
         if not workouts:
             raise ValueError("Include at least one workout day.")
-        if self.shared and any(not day.movements for day in workouts):
-            raise ValueError("Add exercises to every workout day before sharing.")
+        self.shared = True
         if sum(len(day.movements) for day in self.days) > 200:
             raise ValueError("A split can contain at most 200 exercises.")
         if sum(len(m.sets) for day in self.days for m in day.movements) > 1000:

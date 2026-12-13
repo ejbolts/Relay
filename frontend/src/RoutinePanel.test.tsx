@@ -146,7 +146,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('copies into an editable private routine and adapts exercise and weight independently', async () => {
+it('copies into an independent routine and adapts exercise and weight independently', async () => {
   await mount();
   await click('Save split');
   expect(api.routines.copy).toHaveBeenCalledWith('friend', 'source');
@@ -185,6 +185,8 @@ it("reorders a day's exercises from their menus, as the logger does", async () =
   await mount(true);
   await click('Edit split');
   await addExercise(1, 'row', 'Cable row');
+  // Let the exercise search restore focus before opening the next menu.
+  await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   const names = () =>
     [...document.querySelectorAll('.routine-exercise-card-name')].map((x) => x.textContent);
   expect(names()).toEqual(['Bench press', 'Cable row']);
@@ -282,7 +284,7 @@ it('asks only for a start date, without a schedule choice or note', async () => 
   expect(dialog.textContent).not.toContain('Saved splits');
 });
 
-it('creates private splits without a publishing switch and shares from split options', async () => {
+it('saves splits without visibility controls and confirms deletion', async () => {
   await mount(true);
   await click('New split');
   await addExercise(1, 'bnch', 'Bench press');
@@ -300,18 +302,13 @@ it('creates private splits without a publishing switch and shares from split opt
   );
   expect(host.querySelectorAll('.routine-card')).toHaveLength(2);
   await click('Dismiss notification');
-  await click('Options for My split');
-  await click('Show on my profile');
-  expect(api.routines.save).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id: 'new', shared: true }),
+  expect(host.textContent).not.toMatch(
+    /Only you|On profile|Show on my profile|Hide from my profile/,
   );
-  expect(host.querySelector('.routine-card-meta')?.textContent).toContain('On profile');
-  await click('Dismiss notification');
-  await click('Options for My split');
-  await click('Hide from my profile');
-  expect(api.routines.save).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id: 'new', shared: false }),
-  );
+  await click('Delete My split');
+  expect(document.querySelector('dialog[open]')?.textContent).toContain('Delete split');
+  await click('Cancel');
+  expect(host.querySelectorAll('.routine-card')).toHaveLength(2);
 });
 
 it('retries failed profile loading and does not open an editor after failed copying', async () => {
@@ -325,48 +322,15 @@ it('retries failed profile loading and does not open an editor after failed copy
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it('explains how to complete an empty workout day before sharing and allows retry after editing', async () => {
+it('lets a legacy hidden split save empty workout days without a visibility choice', async () => {
   const routine = structuredClone(original);
   routine.shared = false;
-  routine.days.splice(1, 0, {
-    workout_type_id: 'pull',
-    workout_type: DEFAULT_WORKOUT_TYPES.find((type) => type.id === 'pull')!,
-    movements: [],
-  });
+  routine.days[0].movements = [];
   vi.mocked(api.routines.list).mockResolvedValue([routine]);
   await mount(true);
-  await click('Options for Upper / Rest');
-  await click('Show on my profile');
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-    'Add an exercise to each workout day in Edit split, then try again.',
-  );
-  expect(document.querySelector('dialog[open]')?.textContent).toContain('Split options');
-  expect(host.querySelector('.routine-card-meta')?.textContent).toContain('Only you');
-  expect(api.routines.save).not.toHaveBeenCalled();
-  await click('Close Split options');
+  expect(host.textContent).not.toContain('Only you');
   await click('Edit split');
-  await openDay(2);
-  await addExercise(2, 'row', 'Cable row');
   await save();
-  await click('Dismiss notification');
-  await click('Options for Upper / Rest');
-  await click('Show on my profile');
-  expect(api.routines.save).toHaveBeenLastCalledWith(
-    expect.objectContaining({ id: routine.id, shared: true }),
-  );
-  expect(host.querySelector('.routine-card-meta')?.textContent).toContain('On profile');
-  expect(document.querySelector('[role="alert"]')).toBeNull();
-});
-
-it('keeps failed publishing in split options and preserves the saved privacy state', async () => {
-  vi.mocked(api.routines.list).mockResolvedValue([{ ...structuredClone(original), shared: false }]);
-  await mount(true);
-  await click('Options for Upper / Rest');
-  vi.mocked(api.routines.save).mockRejectedValueOnce(new Error('Could not save the split.'));
-  await click('Show on my profile');
-  expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not save the split.');
-  expect(document.querySelector('dialog[open]')?.textContent).toContain('Split options');
-  expect(host.querySelector('.routine-card-meta')?.textContent).toContain('Only you');
   expect(api.routines.save).toHaveBeenCalledOnce();
 });
 

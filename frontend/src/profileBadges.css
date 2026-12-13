@@ -29,6 +29,20 @@
   background: none;
 }
 
+.profile-badge-row .badge-medal {
+  width: clamp(2rem, 11vw, 2.9rem);
+  height: auto;
+}
+
+.profile-badge-empty {
+  fill: none;
+  stroke: var(--p-muted);
+  stroke-width: 1.8;
+  stroke-dasharray: 4 3;
+  stroke-linejoin: round;
+  opacity: 0.65;
+}
+
 .profile-collection-button {
   display: inline-flex;
   align-items: center;
@@ -180,8 +194,13 @@
 
 /* The drawing brings its own margin, so its tile needs less of one. */
 .border-tile.badge-tile {
+  position: relative;
   gap: 0.2rem;
   padding-top: 0.4rem;
+}
+
+.badge-tile:has(.border-tile-progress) {
+  padding-bottom: 0.85rem;
 }
 
 /* The drawing's margin is empty for a plain badge, so the tile's chips sit in from its corner. */

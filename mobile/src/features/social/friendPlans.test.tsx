@@ -294,7 +294,7 @@ describe("a friend's splits", () => {
   test('says when a friend shares no splits', async () => {
     splits = [];
     await show(<ProfileScreen profileId="alex" />);
-    expect(await screen.findByText('No shared splits.')).toBeVisible();
+    expect(await screen.findByText('No saved splits.')).toBeVisible();
   });
 
   test('your own profile has no Splits card', async () => {
@@ -310,7 +310,7 @@ describe("a friend's splits", () => {
     expect(apiGet).not.toHaveBeenCalledWith('/api/routines/profile/me', expect.anything());
   });
 
-  test('Save split keeps a private copy in your library, says so, and can open it', async () => {
+  test('Save split keeps an independent copy in your library, says so, and can open it', async () => {
     await show(<ProfileScreen profileId="alex" />);
     await openSplit();
     // Your library and catalogues, as screens opened earlier left them.

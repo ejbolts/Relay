@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { EMPTY_BADGE_PATH, profileBadgeSlots } from '../../../../frontend/src/profileBadges';
 import { formatMemberSince } from '../../../../frontend/src/profileDisplay';
 import {
   sharedFiltersDay,
@@ -469,9 +471,9 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
           )}
           {profile.profile_badges?.length || collectionButton ? (
             <View style={[styles.controls, { justifyContent: 'space-between' }]}>
-              {!!profile.profile_badges?.length && (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {profile.profile_badges.map((b) => (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {profileBadgeSlots(profile.profile_badges ?? []).map((b, index) =>
+                  b ? (
                     <Pressable
                       key={b.key}
                       accessibilityLabel={b.name}
@@ -481,9 +483,29 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
                     >
                       <Medal badgeKey={b.key} kind={b.kind} size={36} />
                     </Pressable>
-                  ))}
-                </View>
-              )}
+                  ) : (
+                    canCollect && (
+                      <Svg
+                        key={index}
+                        width={36}
+                        height={36}
+                        viewBox="-6 -6 52 52"
+                        accessible={false}
+                      >
+                        <Path
+                          d={EMPTY_BADGE_PATH}
+                          fill="none"
+                          stroke={colors.muted}
+                          strokeWidth={1.8}
+                          strokeDasharray="4 3"
+                          strokeLinejoin="round"
+                          opacity={0.65}
+                        />
+                      </Svg>
+                    )
+                  ),
+                )}
+              </View>
               {collectionButton}
             </View>
           ) : null}
