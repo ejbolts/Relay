@@ -31,6 +31,44 @@ MONTHS = {
 }
 
 
+# Built-in exercises an app names without its equipment, where the bare name would read as a
+# Relay exercise with other equipment: Hevy's "Hip Thrust" is done with body weight, Relay's with
+# a barbell. The import adds the equipment, the way the app names its other variants, so the
+# exercise is matched (or created) as what it is.
+APP_EXERCISE_EQUIPMENT = {
+    "hevy": {
+        "full squat": "Barbell",
+        "goblet squat": "Dumbbell",
+        "hack squat": "Barbell",
+        "hip thrust": "Bodyweight",
+        "lunge": "Bodyweight",
+        "lying neck curls": "Bodyweight",
+        "lying neck extension": "Bodyweight",
+        "reverse lunge": "Bodyweight",
+        "standing calf raise": "Bodyweight",
+        "walking lunge": "Bodyweight",
+    },
+    "strong": {
+        "back extension": "Hyperextension",
+        "chest fly": "Machine",
+    },
+}
+# Built-in exercises whose name hides which exercise it is: Strong's "Cable Kickback" is its
+# triceps kickback, not a glute kickback. The import uses the name the other app gives it.
+APP_EXERCISE_NAMES = {
+    "strong": {"cable kickback": "Triceps Kickback (Cable)"},
+}
+
+
+def app_exercise_name(source: str, name: str) -> str:
+    """The name an app's built-in exercise is imported under, with its equipment when implied."""
+    clean = " ".join(name.split())
+    if renamed := APP_EXERCISE_NAMES.get(source, {}).get(clean.casefold()):
+        return renamed
+    equipment = APP_EXERCISE_EQUIPMENT.get(source, {}).get(clean.casefold())
+    return f"{clean} ({equipment})" if equipment else name
+
+
 def export_time(value: str, row: int) -> datetime:
     """Use the export's calendar date, without timezone shifts or locale assumptions."""
     try:

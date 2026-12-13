@@ -719,8 +719,8 @@ def test_csv_import_and_export_use_supplied_column_format(client):
     content = (
         "Date Lifted\tExercise\tWeight (kg)\tWeight (lb)\tReps\tBodyweight (kg)\t"
         "Bodyweight (lb)\tPercentile (%)\tWarmup\n"
-        "2026-07-17\tMachine Reverse Fly\t45\t99.2\t10\t83.6\t184.3\t38\t1\n"
-        "2026-07-17\tMachine Reverse Fly\t51\t112.4\t10\t83.6\t184.3\t48.7\t0\n"
+        "2026-07-17\tCable Rear Delt Fly\t45\t99.2\t10\t83.6\t184.3\t38\t1\n"
+        "2026-07-17\tCable Rear Delt Fly\t51\t112.4\t10\t83.6\t184.3\t48.7\t0\n"
     )
 
     imported = client.post(
@@ -747,7 +747,7 @@ def test_csv_import_and_export_use_supplied_column_format(client):
     imported_exercise = next(
         item
         for item in client.get("/api/exercises").json()
-        if item["name"] == "Machine Reverse Fly"
+        if item["name"] == "Cable Rear Delt Fly"
     )
     assert imported_exercise["muscle_group"] == "Rear Delts"
     workout = client.get("/api/workouts").json()[0]
@@ -770,7 +770,7 @@ def test_csv_import_and_export_use_supplied_column_format(client):
         "Cardio session distance (km),Average speed (km/h),Cardio session incline (%),"
         "Average power (W),Average METs,Elevation gain (m),Partial reps,Assisted reps"
     )
-    assert "2026-07-17,Machine Reverse Fly,45,99.2,10,83.6,184.3,38,1" in decoded
+    assert "2026-07-17,Cable Rear Delt Fly,45,99.2,10,83.6,184.3,38,1" in decoded
 
 
 def test_csv_import_uses_logger_category_pattern_and_strength_history(client):

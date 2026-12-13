@@ -5,12 +5,58 @@ import { standardWord, standardWording } from './exerciseNameSynonyms';
 import type { Exercise } from './types';
 
 /** Words that describe the usual way of doing an exercise, so they never tell two apart. */
-const FILLER = new Set(['flat', 'the', 'a', 'an', 'and', 'with', 'on', 'of', 'exercise']);
+const FILLER = new Set([
+  ...['flat', 'the', 'a', 'an', 'and', 'with', 'on', 'of', 'exercise'],
+  ...['grip', 'wide', 'underhand', 'overhand', 'neutral', 'bar'],
+]);
+
+/**
+ * Words that make a name another exercise, whichever of the two names has them: a decline bench
+ * press is not the bench press, and a goblet squat is not any squat.
+ */
+const VARIANT_WORDS = new Set([
+  ...['sumo', 'deficit', 'decline', 'incline', 'assisted', 'kipping', 'negative', 'ring'],
+  ...['diamond', 'knee', 'kneeling', 'handstand', 'spider', 'concentration', 'zottman'],
+  ...['waiter', 'pinwheel', 'reverse', 'upright', 'meadow', 'seal', 'renegade', 'curtsy'],
+  ...['21s', 'suspension', 'floor', 'adduction', 'adductor', 'abduction', 'abductor'],
+  ...['bulgarian', 'goblet', 'hanging', 'box', 'pin', 'pause', 'paused', 'landmine', 'jump'],
+  ...['jumping', 'close', 'romanian', 'stiff', 'snatch', 'hyperextension', 'front', 'split'],
+  ...['squat', 'hammer', 'singleleg', 'high', 'tbar', 'zercher', 'safety', 'pistol', 'sissy'],
+  ...['cossack', 'scapular', 'clap', 'plyo', 'plyometric', 'archer', 'pike'],
+]);
+
+/**
+ * Words that make the custom exercise's name another exercise, but that a standard exercise's
+ * name may add when it is the only one that fits: "Bicep Curl (Machine)" is the Machine Bicep
+ * Preacher Curl, while "Squat (Machine)" could be the hack squat or the Smith machine squat.
+ */
+const QUALIFIER_WORDS = new Set(['overhead', 'preacher', 'hack', 'singlearm']);
+
+/**
+ * Variant words that change nothing beside these: a reverse lunge is a lunge, and a cable lateral
+ * raise or fly is usually done one arm at a time anyway.
+ */
+const SAME_BESIDE: Record<string, string[]> = {
+  reverse: ['lunge', 'pulldown', 'row'],
+  close: ['pulldown', 'row', 'pull', 'chin'],
+  singlearm: ['fly', 'lateral'],
+};
+
+/** Words written as one, and the name words they stand for, for highlighting. */
+const JOINED_WORDS: Record<string, string[]> = {
+  singlearm: ['single', 'arm'],
+  singleleg: ['single', 'leg'],
+};
+
+/** Equipment preferred among equally good matches: the free-weight lift a name usually means. */
+const EQUIPMENT_ORDER = ['Barbell', 'Dumbbell', 'EZ bar', 'Cable', 'Machine', 'Smith machine'];
 
 /** How alike two names are, from 0 to 1, for listing a custom exercise's likely duplicates. */
 export const SUGGESTED_MATCH = 0.6;
 /** Close enough to point out on the custom exercise's own page. */
 export const STRONG_MATCH = 0.8;
+/** The most a name with another exercise's variant words scores: listed, never pointed out. */
+const VARIANT_MATCH = 0.75;
 
 interface NameWords {
   /** Name words other than equipment, singular, in order. */
@@ -30,7 +76,10 @@ function nameWords(name: string): NameWords {
     if (equipmentSearchTerms[token]) equipment.add(equipmentSearchTerms[token]);
     else if (!FILLER.has(token)) words.push(singular(token));
   }
-  return { words, equipment };
+  return {
+    words: words.filter((word) => !SAME_BESIDE[word]?.some((other) => words.includes(other))),
+    equipment,
+  };
 }
 
 /** One edit apart: a typo, a missing or extra letter, or two swapped letters. */
@@ -104,8 +153,44 @@ function wordSimilarity(mine: string[], theirs: string[]): { score: number; matc
 const sameGroup = (first: string, second: string) =>
   !!first.trim() && first.trim().toLocaleLowerCase() === second.trim().toLocaleLowerCase();
 
+/** The same words in any order: "Bench Press Barbell" is the Barbell Bench Press. */
 const sameName = (first: string, second: string) =>
-  searchTokens(first).join(' ') === searchTokens(second).join(' ');
+  searchTokens(first).sort().join(' ') === searchTokens(second).sort().join(' ');
+
+/** Whether a list has the word, or an abbreviation or misspelling of it. */
+const hasWord = (words: string[], word: string) =>
+  words.some((other) => wordMatch(other, word) > 0 || wordMatch(word, other) > 0);
+
+/** Equipment a name gives that the exercise's own equipment fits. */
+function equipmentFits(named: Set<string>, equipment: string): 'same' | 'near' | null {
+  if (named.has(equipment) || (named.has('Machine') && equipment === 'Smith machine'))
+    return 'same';
+  // Strong and Hevy call the EZ bar a barbell: "Skullcrusher (Barbell)".
+  if (
+    (named.has('Barbell') && equipment === 'EZ bar') ||
+    (named.has('EZ bar') && equipment === 'Barbell')
+  )
+    return 'near';
+  return null;
+}
+
+/** Whether the names differ by a word that makes one of them another exercise. */
+function variantClash(mine: string[], theirs: string[], onlyFit: boolean): boolean {
+  const mineOnly = mine.filter((word) => !hasWord(theirs, word));
+  const theirsOnly = theirs.filter((word) => !hasWord(mine, word));
+  return (
+    mineOnly.some((word) => VARIANT_WORDS.has(word) || QUALIFIER_WORDS.has(word)) ||
+    theirsOnly.some((word) => VARIANT_WORDS.has(word)) ||
+    (!onlyFit && theirsOnly.some((word) => QUALIFIER_WORDS.has(word)))
+  );
+}
+
+/** The equipment a custom exercise's name gives, or else its own setting. */
+function sourceEquipment(source: Exercise, named: Set<string>): string[] {
+  return named.size
+    ? [...named]
+    : [exerciseEquipment(source.equipment)].filter((item) => item !== 'Unspecified');
+}
 
 export interface MergeSuggestion {
   exercise: Exercise;
@@ -117,8 +202,16 @@ export interface MergeSuggestion {
   matchedWords: string[];
 }
 
-/** How closely a custom exercise's name matches a standard exercise, or null when it cannot. */
-export function mergeSuggestion(source: Exercise, target: Exercise): MergeSuggestion | null {
+/**
+ * How closely a custom exercise's name matches a standard exercise, or null when it cannot.
+ * `onlyFit` says the standard exercise is the only one of its equipment whose name has all the
+ * custom name's words, so the words its name adds still describe the same exercise.
+ */
+export function mergeSuggestion(
+  source: Exercise,
+  target: Exercise,
+  { onlyFit = false }: { onlyFit?: boolean } = {},
+): MergeSuggestion | null {
   if (target.is_custom || !mergeChanges(source, target)) return null;
   const ready = canMergeExercises(source, target);
   if (target.alternative_names?.some((name) => sameName(name, source.name))) {
@@ -129,35 +222,64 @@ export function mergeSuggestion(source: Exercise, target: Exercise): MergeSugges
   const targetEquipment = exerciseEquipment(target.equipment);
   // Equipment named in the custom exercise rules out other variants: "DB press" is never the
   // barbell one.
-  if (
-    mine.equipment.size &&
-    !mine.equipment.has(targetEquipment) &&
-    !(mine.equipment.has('Machine') && targetEquipment === 'Smith machine') &&
-    ![...theirs.equipment].some((item) => mine.equipment.has(item))
-  )
-    return null;
+  const fit = mine.equipment.size ? equipmentFits(mine.equipment, targetEquipment) : 'same';
+  if (!fit && ![...theirs.equipment].some((item) => mine.equipment.has(item))) return null;
   // Equipment counts as one more word, from the name or else the custom exercise's setting.
-  const sourceEquipment = mine.equipment.size
-    ? [...mine.equipment]
-    : [exerciseEquipment(source.equipment)].filter((item) => item !== 'Unspecified');
+  const equipment = sourceEquipment(source, mine.equipment);
   const equipmentWord = (items: string[]) => items.map((item) => `[${item}]`);
-  const similarity = wordSimilarity(
-    [...mine.words, ...equipmentWord(sourceEquipment.slice(0, 1))],
-    [...theirs.words, ...equipmentWord(sourceEquipment.length ? [targetEquipment] : [])],
-  );
-  const matched = similarity.matched;
+  const ownWords = [...mine.words, ...equipmentWord(equipment.slice(0, 1))];
+  const targetWord = fit === 'near' ? equipment.slice(0, 1) : [targetEquipment];
+  // A standard exercise is also known by its other names: "Full squat" is close to "Squat", one
+  // of the Back Squat's.
+  let best: { score: number; matched: string[] } | null = null;
+  for (const name of [target.name, ...(target.alternative_names ?? [])]) {
+    const words = name === target.name ? theirs.words : nameWords(name).words;
+    const similarity = wordSimilarity(ownWords, [
+      ...words,
+      ...equipmentWord(equipment.length ? targetWord : []),
+    ]);
+    let score = similarity.score * (fit === 'near' ? 0.95 : 1);
+    if (variantClash(mine.words, words, onlyFit && name === target.name))
+      score = Math.min(score, VARIANT_MATCH);
+    if (!best || score > best.score) best = { score, matched: similarity.matched };
+  }
+  if (!best) return null;
   // A name match that works different muscles is most likely another exercise. A custom
   // exercise credited only to a whole group, such as an imported "Shoulders", shares it.
   const targetMuscles = muscles(target);
   const sharesMuscle =
     muscles(source).some((muscle) => targetMuscles.includes(muscle)) ||
     sameGroup(source.muscle_group, target.muscle_group);
-  const score = similarity.score * (sharesMuscle ? 1 : 0.75);
+  const score = best.score * (sharesMuscle ? 1 : 0.75);
   const equipmentWords = searchTokens(target.name).filter(
     (token) => equipmentSearchTerms[token] && mine.equipment.has(equipmentSearchTerms[token]),
   );
+  const matched = best.matched.flatMap((word) => [word, ...(JOINED_WORDS[word] ?? [])]);
   return { exercise: target, score, ready, matchedWords: [...matched, ...equipmentWords] };
 }
+
+/**
+ * The one standard exercise whose own name has every word of the custom exercise's, with
+ * equipment that fits, if only one does.
+ */
+function onlyFitId(source: Exercise, exercises: Exercise[]): string | null {
+  const mine = nameWords(source.name);
+  const equipment = new Set(sourceEquipment(source, mine.equipment));
+  if (!mine.words.length) return null;
+  const fits = exercises.filter((target) => {
+    if (target.is_custom || !mergeChanges(source, target)) return false;
+    if (equipment.size && !equipmentFits(equipment, exerciseEquipment(target.equipment)))
+      return false;
+    const words = nameWords(target.name).words;
+    return mine.words.every((word) => hasWord(words, word));
+  });
+  return fits.length === 1 ? fits[0].id : null;
+}
+
+const equipmentRank = (exercise: Exercise) => {
+  const index = EQUIPMENT_ORDER.indexOf(exerciseEquipment(exercise.equipment));
+  return index < 0 ? EQUIPMENT_ORDER.length : index;
+};
 
 /**
  * Standard exercises a custom exercise most likely duplicates, best first: "Lateral raises"
@@ -169,18 +291,20 @@ export function mergeSuggestions(
   { limit = 3, minimum = SUGGESTED_MATCH }: { limit?: number; minimum?: number } = {},
 ): MergeSuggestion[] {
   if (!source.is_custom) return [];
-  const sourceEquipment = exerciseEquipment(source.equipment);
+  const ownEquipment = exerciseEquipment(source.equipment);
+  const fitId = onlyFitId(source, exercises);
   return exercises
     .flatMap((target) => {
-      const suggestion = mergeSuggestion(source, target);
+      const suggestion = mergeSuggestion(source, target, { onlyFit: target.id === fitId });
       return suggestion && suggestion.score >= minimum ? [suggestion] : [];
     })
     .sort(
       (first, second) =>
         second.score - first.score ||
         Number(second.ready) - Number(first.ready) ||
-        Number(exerciseEquipment(second.exercise.equipment) === sourceEquipment) -
-          Number(exerciseEquipment(first.exercise.equipment) === sourceEquipment) ||
+        Number(exerciseEquipment(second.exercise.equipment) === ownEquipment) -
+          Number(exerciseEquipment(first.exercise.equipment) === ownEquipment) ||
+        equipmentRank(first.exercise) - equipmentRank(second.exercise) ||
         first.exercise.name.length - second.exercise.name.length ||
         first.exercise.name.localeCompare(second.exercise.name),
     )
