@@ -7,6 +7,7 @@ import {
   profilePrefetchTargets,
 } from '../../../../frontend/src/profilePrefetch';
 import type { FriendActivity } from '../../../../frontend/src/types';
+import { sessionEpoch } from '../../session/sessionEpoch';
 import { useUser } from '../../session/SessionProvider';
 import { sharedProfileQuery, sharedWorkoutsQuery } from './socialQueries';
 
@@ -28,11 +29,22 @@ const idle =
         stop: (handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>),
       };
 
+const MAX_COPIES = 50;
+let copiesEpoch = sessionEpoch();
 /** When each profile was last warmed, and the friend's activity then, for the signed-in account. */
 const copies = new Map<string, { fetchedAt: number; signature: string | null }>();
 
+function ensureCopiesEpoch() {
+  const current = sessionEpoch();
+  if (copiesEpoch === current) return;
+  copies.clear();
+  copiesEpoch = current;
+}
+
 /** Loads one profile and its newest workouts into the cache, unless a current copy is there. */
 export async function prefetchProfile(client: QueryClient, viewer: string, target: Target) {
+  ensureCopiesEpoch();
+  const startedEpoch = copiesEpoch;
   const key = `${viewer}:${target.id}`;
   const copy = copies.get(key);
   // Signing out clears the cache, so a copy only counts while its data is still there.
@@ -46,7 +58,14 @@ export async function prefetchProfile(client: QueryClient, viewer: string, targe
       client.prefetchQuery({ ...sharedProfileQuery(target.id), staleTime }),
       client.prefetchInfiniteQuery({ ...sharedWorkoutsQuery(target.id), staleTime }),
     ]);
+    if (sessionEpoch() !== startedEpoch) return;
+    copies.delete(key);
     copies.set(key, { fetchedAt: Date.now(), signature: target.signature });
+    while (copies.size > MAX_COPIES) {
+      const oldest = copies.keys().next().value;
+      if (!oldest) break;
+      copies.delete(oldest);
+    }
   } catch {
     // Opening the profile loads it as usual.
   }

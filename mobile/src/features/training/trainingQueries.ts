@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
   appendOlderWorkouts,
@@ -8,7 +14,6 @@ import {
   prependOlderDays,
 } from '../../../../frontend/src/historyWindow';
 import type {
-  BodyMeasurement,
   CardioOverview,
   ExerciseLibrarySummary,
   ExerciseProgress,
@@ -17,19 +22,23 @@ import type {
   WorkoutSnapshot,
 } from '../../../../frontend/src/types';
 import { apiGet } from '../../data/api';
-import { useDashboard, useWorkoutHistory } from '../../data/queries';
+import { TRAINING_STALE_TIME_MS, useDashboard, useWorkoutHistory } from '../../data/queries';
+import { bodyKeys, useBodyMeasurements } from '../body/bodyQueries';
+
+export { useBodyMeasurements };
 
 /**
- * Training's own reads. Every key sits under `workouts`, so `refreshTraining` refreshes them
- * all after a workout is saved.
+ * Training's own reads. History and progress keys sit under `workouts`, so `refreshTraining`
+ * refreshes them after a workout is saved. `library` shares `exerciseKeys.library(null)` and
+ * `measurements` shares `bodyKeys.measurements`, so Home, Training and Body never fetch duplicates.
  */
 export const trainingKeys = {
   older: (start: string) => ['workouts', 'older', start] as const,
   workout: (id: string) => ['workouts', 'detail', id] as const,
-  library: ['workouts', 'progress'] as const,
+  library: ['workouts', 'progress', 'library', 'all'] as const,
   progress: (id: string) => ['workouts', 'progress', id] as const,
   cardio: ['workouts', 'cardio'] as const,
-  measurements: ['workouts', 'body-measurements'] as const,
+  measurements: bodyKeys.measurements,
 };
 
 type OlderPage = {
@@ -66,6 +75,7 @@ export function useTrainingHistory() {
     initialPageParam: initialStart,
     queryFn: ({ pageParam, signal }) => olderPage(pageParam, signal),
     getNextPageParam: (last) => (hasOlderHistory(last.start, summary) ? last.start : undefined),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
   const pages = older.data?.pages;
   const historyStart = pages?.at(-1)?.start ?? initialStart;
@@ -110,11 +120,41 @@ export function useTrainingHistory() {
   };
 }
 
+function cachedWorkoutEntry(
+  client: QueryClient,
+  id: string,
+): { workout: TrackedWorkout; updatedAt: number } | undefined {
+  let best: { workout: TrackedWorkout; updatedAt: number } | undefined;
+  for (const [queryKey, data] of client.getQueriesData<unknown>({ queryKey: ['workouts'] })) {
+    if (!data || typeof data !== 'object') continue;
+    const state = client.getQueryState(queryKey);
+    // Never treat an invalidated or offline-seeded (updatedAt === 0) snapshot as fresh detail data.
+    const updatedAt = state && !state.isInvalidated ? state.dataUpdatedAt : 0;
+    let match: TrackedWorkout | undefined;
+    if ('workouts' in data && Array.isArray((data as WorkoutSnapshot).workouts)) {
+      match = (data as WorkoutSnapshot).workouts.find((item) => item.id === id);
+    } else if ('pages' in data && Array.isArray((data as InfiniteData<OlderPage>).pages)) {
+      for (const page of (data as InfiniteData<OlderPage>).pages) {
+        match = page.workouts?.find((item) => item.id === id);
+        if (match) break;
+      }
+    }
+    if (match && (!best || updatedAt > best.updatedAt)) {
+      best = { workout: match, updatedAt };
+    }
+  }
+  return best;
+}
+
 /** One saved workout, for a session opened from a calendar day or an exercise. */
 export function useSavedWorkout(id: string) {
+  const client = useQueryClient();
   return useQuery({
     queryKey: trainingKeys.workout(id),
     queryFn: ({ signal }) => apiGet<TrackedWorkout>(`/api/workouts/${id}`, signal),
+    staleTime: TRAINING_STALE_TIME_MS,
+    initialData: () => cachedWorkoutEntry(client, id)?.workout,
+    initialDataUpdatedAt: () => cachedWorkoutEntry(client, id)?.updatedAt ?? 0,
   });
 }
 
@@ -123,6 +163,7 @@ export function useExerciseLibrary() {
   return useQuery({
     queryKey: trainingKeys.library,
     queryFn: ({ signal }) => apiGet<ExerciseLibrarySummary[]>('/api/progress', signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -130,21 +171,15 @@ export function useExerciseProgress(id: string) {
   return useQuery({
     queryKey: trainingKeys.progress(id),
     queryFn: ({ signal }) => apiGet<ExerciseProgress>(`/api/progress/${id}`, signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
-export function useCardioOverview() {
+export function useCardioOverview(enabled = true) {
   return useQuery({
     queryKey: trainingKeys.cardio,
     queryFn: ({ signal }) => apiGet<CardioOverview>('/api/cardio', signal),
-  });
-}
-
-/** Body check-ins, for the bodyweight a set without its own was lifted at. */
-export function useBodyMeasurements() {
-  return useQuery({
-    queryKey: trainingKeys.measurements,
-    queryFn: ({ signal }) => apiGet<BodyMeasurement[]>('/api/body-measurements', signal),
-    staleTime: 5 * 60_000,
+    enabled,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }

@@ -4,6 +4,11 @@ import { BodySizesCard } from './BodySizesCard';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from './api';
+import {
+  invalidateRevisionCache,
+  peekRevisionCached,
+  readRevisionCached,
+} from './revisionReadCache';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, weightDecimals, weightFromKg } from './weightUnits';
@@ -81,13 +86,14 @@ export function BodyCompositionScreen({
   accountActions?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
-  const [goalsReady, setGoalsReady] = useState(false);
+  const initialGoals = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
+  const [goalsReady, setGoalsReady] = useState(initialGoals !== undefined);
   const [entryOpen, setEntryOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
   // The goal the dialog edits; null while it adds a new goal.
   const [editingGoal, setEditingGoal] = useState<BodyWeightGoal | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [goals, setGoals] = useState<BodyWeightGoal[]>([]);
+  const [goals, setGoals] = useState<BodyWeightGoal[]>(() => initialGoals ?? []);
   const [goalRemovalError, setGoalRemovalError] = useState<string | null>(null);
   const [goalTarget, setGoalTarget] = useState<number | null>(null);
   const [goalMinimum, setGoalMinimum] = useState<number | null>(null);
@@ -106,7 +112,10 @@ export function BodyCompositionScreen({
   const historyViewIndicatorRef = useSlidingIndicator<HTMLDivElement>(historyView);
   const trendStatistic = trendPreference.statistic;
   const goalRemoval = useGoalRemoval<BodyWeightGoal>({
-    remove: (id) => api.deleteBodyWeightGoal(id),
+    remove: (id) =>
+      api.deleteBodyWeightGoal(id).then(() => {
+        invalidateRevisionCache('body-weight-goals');
+      }),
     onRemoved: () => void onDataChange(),
     onRestore: ({ goal, index }) =>
       setGoals((current) =>
@@ -118,18 +127,28 @@ export function BodyCompositionScreen({
   });
   const pendingGoalId = goalRemoval.pendingId;
   const activeGoal = goals.find((goal) => goal.active) ?? null;
-  const dailyHistory = bodyHistoryWithWeightChanges(
-    measurements
-      .slice()
-      .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
-    goals,
-    (measurement) => measurement.measurement_date,
+  const dailyHistory = useMemo(
+    () =>
+      bodyHistoryWithWeightChanges(
+        measurements
+          .slice()
+          .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
+        goals,
+        (measurement) => measurement.measurement_date,
+      ),
+    [measurements, goals],
   );
   // A week or month is judged by the goal in force on its last day.
-  const historySummaries = bodyHistoryWithWeightChanges(
-    historyView === 'daily' ? [] : summarizeBodyHistory(measurements, historyView, trendStatistic),
-    goals,
-    (summary) => summary.end_date,
+  const historySummaries = useMemo(
+    () =>
+      bodyHistoryWithWeightChanges(
+        historyView === 'daily'
+          ? []
+          : summarizeBodyHistory(measurements, historyView, trendStatistic),
+        goals,
+        (summary) => summary.end_date,
+      ),
+    [measurements, historyView, trendStatistic, goals],
   );
   const historyCount = historyView === 'daily' ? measurements.length : historySummaries.length;
   const checkInPageCount = Math.max(1, Math.ceil(historyCount / HISTORY_PAGE_SIZE));
@@ -174,11 +193,26 @@ export function BodyCompositionScreen({
 
   useEffect(() => {
     let cancelled = false;
-    setGoalsReady(false);
-    void api
-      .listBodyWeightGoals()
+    let networkAnswered = false;
+    const cached = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
+    if (cached !== undefined) {
+      setGoals(cached.filter((goal) => goal.id !== pendingGoalId()));
+      setGoalsReady(true);
+    } else {
+      setGoalsReady(false);
+      void api.saved
+        ?.bodyWeightGoals?.()
+        .then((saved) => {
+          if (!cancelled && !networkAnswered && saved) {
+            setGoals(saved.filter((goal) => goal.id !== pendingGoalId()));
+          }
+        })
+        .catch(() => undefined);
+    }
+    void readRevisionCached('body-weight-goals', dataRevision, () => api.listBodyWeightGoals())
       .then((next) => {
         // A goal waiting out its Undo window stays hidden when the list reloads.
+        networkAnswered = true;
         if (!cancelled) {
           setGoals(next.filter((goal) => goal.id !== pendingGoalId()));
           setGoalsReady(true);
@@ -285,6 +319,7 @@ export function BodyCompositionScreen({
         const goal = await api.createBodyWeightGoal(payload);
         setGoals((current) => [goal, ...current.map((item) => ({ ...item, active: false }))]);
       }
+      invalidateRevisionCache('body-weight-goals');
       await onDataChange();
       setEditingGoal(null);
       setGoalTarget(null);

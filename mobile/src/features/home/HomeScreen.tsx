@@ -10,6 +10,7 @@ import type { HeatmapDay } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { queryKeys, useDashboard } from '../../data/queries';
 import { connection } from '../../data/connectionStatus';
+import { useObservedTrainingRevision } from '../../data/serverRevision';
 import { Button } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { useTheme } from '../../ui/theme';
@@ -17,7 +18,6 @@ import { LaunchNotices } from '../review';
 import { CheckInSyncCard } from '../body/BodyNotices';
 import { bodyKeys } from '../body/bodyQueries';
 import { settingsKeys } from '../settings/settingsData';
-import { trainingKeys } from '../training/trainingQueries';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeGuides } from '../guides/HomeGuides';
 import { useCreateWorkoutOn } from './calendarActions';
@@ -40,7 +40,6 @@ const HOME_QUERIES = [
   queryKeys.personalRecords,
   bodyKeys.measurements,
   bodyKeys.goals,
-  trainingKeys.cardio,
   ['social', 'feed'],
   ['social', 'choices'],
   ['social', 'friends'],
@@ -64,6 +63,12 @@ export function HomeScreen() {
   const home = useHomeLayout();
   const createOn = useCreateWorkoutOn();
   const dashboard = useDashboard();
+  const observedRevision = useObservedTrainingRevision();
+  const unlockRevisionKey =
+    observedRevision ??
+    (dashboard.data
+      ? `${dashboard.data.history?.total_workouts ?? 0}:${dashboard.data.history?.last_workout_date ?? ''}:${dashboard.data.current_streak ?? 0}:${dashboard.data.recent_workouts?.[0]?.id ?? ''}`
+      : null);
   const split = dashboard.data?.training_split;
   const [refreshing, setRefreshing] = useState(false);
   const [day, setDay] = useState<HeatmapDay | null>(null);
@@ -144,7 +149,7 @@ export function HomeScreen() {
         )}
       </HomePage>
       {focused && !workout.live && !!dashboard.dataUpdatedAt && (
-        <AwardCelebrations updatedAt={dashboard.dataUpdatedAt} />
+        <AwardCelebrations updatedAt={dashboard.dataUpdatedAt} revisionKey={unlockRevisionKey} />
       )}
       <DaySheet day={day} onClose={() => setDay(null)} onAdd={createOn} />
       {split?.enabled && !!split.routine_id && <PlannedDayPrefetch />}

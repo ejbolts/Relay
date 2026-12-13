@@ -268,3 +268,24 @@ test('the bodyweight comes from the workout as opened, so removing a set changes
   await waitFor(() => expect(puts).toHaveLength(1));
   expect(puts[0].body.movements[0].sets.map((item) => item.bodyweight_kg)).toEqual([null, 80]);
 });
+
+test('a background revision update does not discard unsaved edits in the open workout editor', async () => {
+  await renderEditor();
+  expect(screen.getByLabelText('Date').props.value).toBe(saved.workout_date);
+
+  // User makes an unsaved edit.
+  await fireEvent.changeText(screen.getByLabelText('Date'), '2026-11-05');
+  expect(screen.getByLabelText('Date').props.value).toBe('2026-11-05');
+
+  // Another device edits the same workout and pushes a newer revision into the query cache.
+  await act(async () => {
+    client.setQueryData(['workouts', 'detail', 'w1'], {
+      ...saved,
+      revision: 5,
+      workout_date: '2026-11-09',
+    });
+  });
+
+  // Unsaved edit stays intact instead of remounting and wiping local work.
+  expect(screen.getByLabelText('Date').props.value).toBe('2026-11-05');
+});

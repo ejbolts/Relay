@@ -7,8 +7,7 @@ import type {
   BodyWeightGoalInput,
 } from '../../../../frontend/src/types';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys } from '../../data/queries';
-import { trainingKeys } from '../training/trainingQueries';
+import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
 import {
   bodyCheckInQueueActive,
   deleteBodyCheckIn,
@@ -33,6 +32,7 @@ export function useBodyMeasurements() {
   return useQuery({
     queryKey: bodyKeys.measurements,
     queryFn: ({ signal }) => fetchBodyMeasurements(signal),
+    staleTime: TRAINING_STALE_TIME_MS,
     initialData: () => localBodyMeasurements() ?? undefined,
     // The copy is old by definition: the query still loads when it can.
     initialDataUpdatedAt: 0,
@@ -43,6 +43,7 @@ export function useBodyGoals() {
   return useQuery({
     queryKey: bodyKeys.goals,
     queryFn: ({ signal }) => apiGet<BodyWeightGoal[]>('/api/body-weight-goals', signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -50,16 +51,17 @@ export function useBodySizes() {
   return useQuery({
     queryKey: bodyKeys.sizes,
     queryFn: ({ signal }) => apiGet<BodySizeLog[]>('/api/body-sizes', signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
 /**
- * After a check-in changes, refresh Body, Home's body cards, Training's bodyweight lookups and
- * the records the server rebuilds from bodyweight (relative strength).
+ * After a check-in changes, refresh Body, Home's body cards, Training's bodyweight lookups (which
+ * share `bodyKeys.measurements`) and the records the server rebuilds from bodyweight.
  */
 export function refreshBodyMeasurements(client: QueryClient) {
   return Promise.all(
-    [bodyKeys.measurements, trainingKeys.measurements, queryKeys.personalRecords].map((queryKey) =>
+    [bodyKeys.measurements, queryKeys.personalRecords].map((queryKey) =>
       client.invalidateQueries({ queryKey }),
     ),
   );

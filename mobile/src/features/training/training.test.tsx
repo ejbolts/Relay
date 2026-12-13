@@ -107,7 +107,7 @@ const responses: Record<string, unknown> = {
   '/api/workouts/snapshot?start=2026-08-01': { revision: '1', workouts: recentWorkouts },
   '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31': { revision: '1', workouts: [oldPush] },
   '/api/calendar?start=2026-02-01&end=2026-07-31': olderCalendar,
-  '/api/dashboard?on_date=2026-11-22': dashboard,
+  '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01': dashboard,
   '/api/workout-types': DEFAULT_WORKOUT_TYPES,
   '/api/training-preferences': preferences,
   '/api/personal-records?include_blocks=true&include_fresh_start=true': records,
@@ -273,7 +273,7 @@ test('a live workout dated in an earlier month with no history there is still re
   } as never;
   // A new account: nothing logged, so only the live workout reaches back to October.
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
-    if (path === '/api/dashboard?on_date=2026-11-22')
+    if (path === '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01')
       return { ...dashboard, heatmap: [], history: null } as never;
     if (path === '/api/workouts/snapshot?start=2026-08-01')
       return { revision: '1', workouts: [] } as never;
@@ -475,6 +475,13 @@ test('Exercises searches the library and opens an exercise', async () => {
 
   await fireEvent.changeText(screen.getByLabelText('Search exercises'), '');
   await fireEvent.press(screen.getByRole('button', { name: 'Quads' }));
+  expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
+
+  // Switching to Sessions and back to Exercises keeps the filter mounted without resetting it.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }));
+  expect(screen.getByText('This week')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Exercises' }));
+  expect(screen.getByRole('button', { name: /^Back Squat/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
 });
 

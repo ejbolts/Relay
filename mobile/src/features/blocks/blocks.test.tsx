@@ -164,7 +164,9 @@ beforeEach(() => {
     '/api/training-blocks/Base/summary': { block: stats('Base', 30_000, 4, 30), previous: null },
     '/api/training-preferences': preferences,
     [`/api/workouts/snapshot?start=${initialHistoryStart()}`]: { revision: '1', workouts: [] },
-    [`/api/dashboard?on_date=${today}`]: { weekly_sets: { week_start: '2026-11-16' } },
+    [`/api/dashboard?on_date=${today}&calendar_start=${initialHistoryStart()}`]: {
+      weekly_sets: { week_start: '2026-11-16' },
+    },
   };
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
     if (!(path in responses)) throw new Error(`Unexpected request ${path}`);

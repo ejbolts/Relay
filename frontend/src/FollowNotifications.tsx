@@ -28,6 +28,8 @@ import {
 } from './notificationReadState';
 import { ProfileAvatar } from './ProfileAvatar';
 import { onNotificationsChanged } from './notificationEvents';
+import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
+import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
 import { requestSharedProfile } from './sharedProfileRequest';
@@ -123,13 +125,71 @@ function NotificationDate({ since }: { since: string }) {
   );
 }
 
+interface SharedInboxState {
+  owner: string | null;
+  items: SharingNotifications | null;
+  lastFetchedAt: number;
+  resetRequests: PasswordResetRequest[];
+  usernameRequests: UsernameReminderRequest[];
+  adminLastFetchedAt: number;
+}
+
+const emptySharedInbox = (owner: string | null): SharedInboxState => ({
+  owner,
+  items: null,
+  lastFetchedAt: 0,
+  resetRequests: [],
+  usernameRequests: [],
+  adminLastFetchedAt: 0,
+});
+
+// Shared across all mounted tab headers so switching Home/Training/Body/Social shows the same
+// live count immediately and skips redundant fetches within the activation freshness window.
+// Resets automatically when the signed-in user changes or when all headers unmount.
+let sharedInbox: SharedInboxState = emptySharedInbox(null);
+const inboxSubscribers = new Set<() => void>();
+
+function readSharedInbox(owner: string | null): SharedInboxState {
+  return sharedInbox.owner === owner ? sharedInbox : emptySharedInbox(owner);
+}
+
+function ensureSharedInboxOwner(owner: string | null): SharedInboxState {
+  if (sharedInbox.owner !== owner) {
+    sharedInbox = emptySharedInbox(owner);
+  }
+  return sharedInbox;
+}
+
+function updateSharedInbox(
+  owner: string | null,
+  patch: (current: SharedInboxState) => SharedInboxState,
+) {
+  sharedInbox = patch(ensureSharedInboxOwner(owner));
+  for (const listener of inboxSubscribers) listener();
+}
+
+function patchSharedInboxIfOwner(
+  owner: string | null,
+  patch: (current: SharedInboxState) => SharedInboxState,
+) {
+  if (sharedInbox.owner !== owner) return;
+  sharedInbox = patch(sharedInbox);
+  for (const listener of inboxSubscribers) listener();
+}
+
 /** Opening the compact inbox reads displayed notices; requests remain actionable. */
 export function FollowNotifications({ active }: { active: boolean }) {
   const announcement = useContext(ReleaseAnnouncementContext);
   const release = announcement?.release;
   const releaseUnread = announcement?.noticeUnread ?? false;
   const weeklyReview = useWeeklyReviewNotice();
-  const [items, setItems] = useState<SharingNotifications | null>(null);
+  const sessionUser = useUserSession().user;
+  const userId = sessionUser?.id ?? null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const isAdmin = sessionUser?.is_admin === true;
+  const initialShared = readSharedInbox(userId);
+  const [items, setItems] = useState<SharingNotifications | null>(() => initialShared.items);
   const [open, setOpen] = useState(false);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,14 +202,32 @@ export function FollowNotifications({ active }: { active: boolean }) {
   const list = useRef<HTMLUListElement>(null);
   const bell = useRef<HTMLButtonElement>(null);
   const restoreBellFocus = useRef(false);
-  const isAdmin = useUserSession().user?.is_admin === true;
-  const [resetRequests, setResetRequests] = useState<PasswordResetRequest[]>([]);
-  const [usernameRequests, setUsernameRequests] = useState<UsernameReminderRequest[]>([]);
+  const [resetRequests, setResetRequests] = useState<PasswordResetRequest[]>(
+    () => initialShared.resetRequests,
+  );
+  const [usernameRequests, setUsernameRequests] = useState<UsernameReminderRequest[]>(
+    () => initialShared.usernameRequests,
+  );
   // Read by the refresh below without restarting its polling when the requests change.
   const resetRequestsRef = useRef(resetRequests);
   resetRequestsRef.current = resetRequests;
   const usernameRequestsRef = useRef(usernameRequests);
   usernameRequestsRef.current = usernameRequests;
+
+  useEffect(() => {
+    const syncFromStore = () => {
+      const current = ensureSharedInboxOwner(userId);
+      setItems(current.items);
+      setResetRequests(current.resetRequests);
+      setUsernameRequests(current.usernameRequests);
+    };
+    syncFromStore();
+    inboxSubscribers.add(syncFromStore);
+    return () => {
+      inboxSubscribers.delete(syncFromStore);
+      if (inboxSubscribers.size === 0) sharedInbox = emptySharedInbox(null);
+    };
+  }, [userId]);
 
   useEffect(() => {
     // Runs after the notes dialog has closed, so its own focus restoration cannot override this.
@@ -163,6 +241,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
     let cancelled = false;
     let refreshing = false;
     let refreshAgain = false;
+    let timer: number | undefined;
     const visible = () => document.visibilityState !== 'hidden';
     async function refresh() {
       if (cancelled || !visible()) return;
@@ -176,7 +255,11 @@ export function FollowNotifications({ active }: { active: boolean }) {
           refreshAgain = false;
           const next = await api.sharing.notifications();
           if (cancelled) return;
-          setItems(next);
+          updateSharedInbox(userId, (current) => ({
+            ...current,
+            items: next,
+            lastFetchedAt: Date.now(),
+          }));
           setError(null);
           const unread = unreadNotificationReferences(
             displayedNotifications(next, page, {
@@ -189,8 +272,12 @@ export function FollowNotifications({ active }: { active: boolean }) {
           );
           if (open && unread.length) {
             await api.sharing.markNotificationsRead(unread);
-            if (!cancelled)
-              setItems((current) => current && markNotificationSnapshotRead(current, unread));
+            if (!cancelled) {
+              updateSharedInbox(userId, (current) => ({
+                ...current,
+                items: current.items && markNotificationSnapshotRead(current.items, unread),
+              }));
+            }
           }
         } while (refreshAgain && !cancelled && visible());
       } catch (reason) {
@@ -200,8 +287,25 @@ export function FollowNotifications({ active }: { active: boolean }) {
         if (refreshAgain && !cancelled) void refresh();
       }
     }
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 30_000);
+    const currentShared = ensureSharedInboxOwner(userId);
+    if (
+      open ||
+      attempt > 0 ||
+      currentShared.items === null ||
+      shouldRefreshOnActivate(currentShared.lastFetchedAt, Date.now())
+    ) {
+      void refresh();
+    }
+    const schedule = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      if (cancelled) return;
+      timer = window.setInterval(
+        () => void refresh(),
+        pollIntervalMs('notifications', isPresenceConnected()),
+      );
+    };
+    schedule();
+    const stopConnection = onPresenceConnectionChange(schedule);
     const onFocus = () => void refresh();
     const stopNotifications = onNotificationsChanged(onFocus);
     window.addEventListener('focus', onFocus);
@@ -209,47 +313,71 @@ export function FollowNotifications({ active }: { active: boolean }) {
     document.addEventListener('visibilitychange', onFocus);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopConnection();
       stopNotifications();
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onFocus);
       document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [active, open, attempt, page, release, releaseUnread, weeklyReview]);
+  }, [active, open, attempt, page, release, releaseUnread, weeklyReview, userId]);
 
   useEffect(() => {
     // Administrators also see people waiting for a temporary password or their username, until
     // it is handled.
     if (!active || !isAdmin) return;
     let cancelled = false;
+    let timer: number | undefined;
     function refresh() {
       if (document.visibilityState === 'hidden') return;
       void api.admin
         .passwordResetRequests()
         .then((next) => {
-          if (!cancelled) setResetRequests(next);
+          if (!cancelled) {
+            updateSharedInbox(userId, (current) => ({
+              ...current,
+              resetRequests: next,
+              adminLastFetchedAt: Date.now(),
+            }));
+          }
         })
         .catch(() => undefined);
       void api.admin
         .usernameReminderRequests()
         .then((next) => {
-          if (!cancelled) setUsernameRequests(next);
+          if (!cancelled) {
+            updateSharedInbox(userId, (current) => ({
+              ...current,
+              usernameRequests: next,
+              adminLastFetchedAt: Date.now(),
+            }));
+          }
         })
         .catch(() => undefined);
     }
-    refresh();
-    const timer = window.setInterval(refresh, 30_000);
+    const currentShared = ensureSharedInboxOwner(userId);
+    if (open || shouldRefreshOnActivate(currentShared.adminLastFetchedAt, Date.now())) {
+      refresh();
+    }
+    const schedule = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      if (cancelled) return;
+      timer = window.setInterval(refresh, pollIntervalMs('notifications', isPresenceConnected()));
+    };
+    schedule();
+    const stopConnection = onPresenceConnectionChange(schedule);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopConnection();
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [active, isAdmin, open]);
+  }, [active, isAdmin, open, userId]);
   const waitingResets = isAdmin ? resetRequests : [];
   const waitingUsernames = isAdmin ? usernameRequests : [];
 
@@ -276,21 +404,23 @@ export function FollowNotifications({ active }: { active: boolean }) {
 
   async function respond(person: SharingConnection, action: 'accept' | 'decline') {
     if (busy) return;
+    const startedOwner = userId;
     setBusy(true);
     setError(null);
     try {
       if (action === 'accept') await api.sharing.acceptFriend(person.id);
       else await api.sharing.removeFriend(person.id);
-      setItems(
-        (current) =>
-          current && {
-            ...current,
-            requests: current.requests.filter((item) => item.id !== person.id),
-          },
-      );
+      if (userIdRef.current !== startedOwner) return;
+      patchSharedInboxIfOwner(startedOwner, (current) => ({
+        ...current,
+        items: current.items && {
+          ...current.items,
+          requests: current.items.requests.filter((item) => item.id !== person.id),
+        },
+      }));
       setAttempt((current) => current + 1);
     } catch (reason) {
-      setError(authErrorMessage(reason));
+      if (userIdRef.current === startedOwner) setError(authErrorMessage(reason));
     } finally {
       setBusy(false);
     }

@@ -128,6 +128,7 @@ import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
 import { useBorderImpact } from './useBorderImpact';
 import { useTrainingDataSync } from './useTrainingDataSync';
+import { needsTrainingRefresh, revisionChanged } from './trainingRevision';
 import { PopupDialog } from './PopupDialog';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
@@ -171,7 +172,12 @@ import {
 import { lastDoneShort, machineDate, machineUsedShort } from './machineHistory';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
-import { usePresenceConnection } from './presence';
+import { onTrainingRevision, usePresenceConnection } from './presence';
+import {
+  invalidateRevisionCache,
+  peekRevisionCached,
+  readRevisionCached,
+} from './revisionReadCache';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { useAppUpdates } from './useAppUpdates';
 import { AppUpdateBanner } from './AppUpdateBanner';
@@ -399,7 +405,13 @@ import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
 import { InactiveWorkoutDialog } from './InactiveWorkoutDialog';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
-import { RestDoneBell, WorkoutHeaderMeta, WorkoutTimerDock } from './WorkoutRestTimer';
+import {
+  LiveWorkoutDuration,
+  RestDoneBell,
+  WorkoutHeaderMeta,
+  WorkoutTimerDock,
+  type LiveWorkoutClock,
+} from './WorkoutRestTimer';
 import { nextSetAfterRest } from './restComplete';
 import { LiveWorkoutHeader } from './LiveWorkoutHeader';
 import { LiveWorkoutSheet } from './LiveWorkoutSheet';
@@ -509,7 +521,7 @@ import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordSco
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
-import { readDashboardCache, writeDashboardCache } from './workoutCache';
+import { readDashboardCache } from './workoutCache';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { HomeRefresh } from './HomeRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
@@ -1611,7 +1623,6 @@ function AppContent() {
                   : nextDashboard;
               }),
             );
-            void writeDashboardCache(nextDashboard, cacheScope);
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
               void api
@@ -1767,7 +1778,12 @@ function AppContent() {
       if (
         generation !== refreshGenerationRef.current ||
         refreshingDataRef.current ||
-        (revision === trainingRevisionRef.current && dashboardDateRef.current === localDate())
+        !needsTrainingRefresh({
+          knownRevision: trainingRevisionRef.current,
+          serverRevision: revision,
+          cachedDate: dashboardDateRef.current,
+          today: localDate(),
+        })
       )
         return;
       // The revision just read precedes the reads, so the refresh does not ask for it again.
@@ -1775,6 +1791,22 @@ function AppContent() {
     },
     !loading && !workoutSaving && backgroundActivities.length === 0,
   );
+
+  // React immediately when another device changes training data over the presence WebSocket.
+  const refreshFromPushRef = useRef<(revision: string) => void>(() => undefined);
+  refreshFromPushRef.current = (revision: string) => {
+    if (
+      loading ||
+      refreshingDataRef.current ||
+      workoutSaving ||
+      backgroundActivities.length ||
+      loadingOlderHistoryRef.current ||
+      !revisionChanged(trainingRevisionRef.current, revision)
+    )
+      return;
+    void refreshData({ silent: true, activityLabel: null, knownRevision: revision });
+  };
+  useEffect(() => onTrainingRevision((revision) => refreshFromPushRef.current(revision)), []);
 
   const historySummary = dashboard?.history ?? null;
   const olderHistoryAvailable = hasOlderHistory(historyStart, historySummary);
@@ -4304,11 +4336,6 @@ function WorkoutLogger({
   const [inactivePromptOpen, setInactivePromptOpen] = useState(false);
   const hasLoggedSetRef = useRef(false);
   const persistDraftRef = useRef<() => boolean>(() => false);
-  const [elapsed, setElapsed] = useState(
-    initialWorkout
-      ? (initialWorkout.duration_minutes ?? 0) * 60
-      : activeElapsedSeconds(startedAt, draftPause(restoredDraft)),
-  );
   // A rest running when the app reloaded carries on from where it was.
   const restoredRest = useState(() =>
     restoreRestTimer(initialWorkout ? null : readStoredRestTimer(), clientSessionId),
@@ -4338,15 +4365,6 @@ function WorkoutLogger({
       pendingSchedules: new Set<Promise<void>>(),
     },
   );
-
-  useEffect(() => {
-    if (initialWorkout) return;
-    const update = () => setElapsed(activeElapsedSeconds(startedAt, pause));
-    update();
-    if (pause.pausedAt !== null) return;
-    const timer = window.setInterval(update, 1000);
-    return () => window.clearInterval(timer);
-  }, [initialWorkout, startedAt, pause]);
 
   useEffect(() => {
     if (initialWorkout) {
@@ -5337,11 +5355,22 @@ function WorkoutLogger({
     movement.sets.filter((item) => item.completed),
   );
   const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
-  const displayedDurationSeconds = initialWorkout
-    ? editedDurationMinutes * 60
-    : durationOverrideMinutes !== null
-      ? durationOverrideMinutes * 60
-      : previousDurationMinutes * 60 + elapsed;
+  const liveClock = useMemo<LiveWorkoutClock | undefined>(
+    () =>
+      initialWorkout
+        ? undefined
+        : {
+            startedAt,
+            pause,
+            previousDurationMinutes,
+            durationOverrideMinutes,
+          },
+    [initialWorkout, startedAt, pause, previousDurationMinutes, durationOverrideMinutes],
+  );
+  const priorHistoricalWorkouts = useMemo(
+    () => historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
+    [historicalWorkouts, workoutDate],
+  );
   const openNameEditor = () => {
     setNameDraft(name);
     setNameEditorOpen(true);
@@ -5477,11 +5506,7 @@ function WorkoutLogger({
         <LiveWorkoutHeader
           name={liveIdentity.name}
           dateLabel={workoutDate < localDate() ? shortDate(workoutDate) : null}
-          durationLabel={
-            workoutPaused
-              ? formatDuration(displayedDurationSeconds)
-              : `Live ${formatDuration(displayedDurationSeconds)}`
-          }
+          liveClock={liveClock}
           loggedSets={completedSets.length}
           paused={workoutPaused}
           menuButtonRef={deleteButtonRef}
@@ -5544,13 +5569,7 @@ function WorkoutLogger({
           title={liveIdentity.name}
           subtitle={
             <WorkoutHeaderMeta
-              durationLabel={
-                initialWorkout
-                  ? `${readOnly ? 'View only \u00b7 ' : ''}${formatDuration(displayedDurationSeconds)}`
-                  : workoutPaused
-                    ? formatDuration(elapsed)
-                    : `Live ${formatDuration(elapsed)}`
-              }
+              durationLabel={`${readOnly ? 'View only \u00b7 ' : ''}${formatDuration(editedDurationMinutes * 60)}`}
               paused={workoutPaused}
               onTogglePause={initialWorkout || readOnly ? undefined : toggleWorkoutPause}
             />
@@ -5802,7 +5821,13 @@ function WorkoutLogger({
             <div className="workout-summary-metrics" aria-label="Workout totals">
               <span>
                 <small>Time</small>
-                <strong>{formatDuration(displayedDurationSeconds)}</strong>
+                <strong>
+                  {liveClock ? (
+                    <LiveWorkoutDuration clock={liveClock} />
+                  ) : (
+                    formatDuration(editedDurationMinutes * 60)
+                  )}
+                </strong>
               </span>
               {workoutBodyweight !== null && (
                 <span>
@@ -5868,7 +5893,7 @@ function WorkoutLogger({
                 ) : undefined
               }
               history={recentExerciseHistory(
-                historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
+                priorHistoricalWorkouts,
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
@@ -6133,7 +6158,10 @@ function WorkoutLogger({
 
       {inForeground && timeEditorOpen && (
         <WorkoutTimeEditor
-          elapsedSeconds={workoutTimeSoFarSeconds(elapsed, previousDurationMinutes)}
+          elapsedSeconds={workoutTimeSoFarSeconds(
+            activeElapsedSeconds(startedAt, pause),
+            previousDurationMinutes,
+          )}
           savedMinutes={previousDurationMinutes}
           onClose={() => setTimeEditorOpen(false)}
           onSave={(seconds) => {
@@ -8539,11 +8567,26 @@ export function ProgressScreen({
     if (!exerciseId || libraryMode) return;
     let cancelled = false;
     setSessionPage(1);
+    const cacheKey = `exercise-progress:${exerciseId}:${blockId ?? 'all'}:${block?.start_date ?? ''}:${block?.end_date ?? ''}`;
+    const cached =
+      progressAttempt === 0
+        ? peekRevisionCached<ExerciseProgress>(cacheKey, dataRevision)
+        : undefined;
+    if (cached !== undefined) {
+      setProgress(cached);
+      setProgressError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setProgress(null);
     setProgressError(null);
-    void api
-      .exerciseProgress(exerciseId, blockId)
+    void readRevisionCached(
+      cacheKey,
+      dataRevision,
+      () => api.exerciseProgress(exerciseId, blockId),
+      { force: progressAttempt > 0 },
+    )
       .then((nextProgress) => {
         if (!cancelled) setProgress(nextProgress);
       })
@@ -8573,8 +8616,13 @@ export function ProgressScreen({
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
     let cancelled = false;
-    void api
-      .getWeightMapping(exerciseId)
+    const cacheKey = `weight-mapping:${exerciseId}`;
+    const cached = peekRevisionCached<WeightMapping>(cacheKey, dataRevision);
+    if (cached !== undefined) {
+      setMapping({ exerciseId, mapping: cached });
+      return;
+    }
+    void readRevisionCached(cacheKey, dataRevision, () => api.getWeightMapping(exerciseId))
       .then((next) => {
         if (!cancelled) setMapping({ exerciseId, mapping: next });
       })
@@ -8931,6 +8979,8 @@ export function ProgressScreen({
                 weightUnit={weightUnit}
                 onClose={() => setMappingOpen(false)}
                 onSaved={(next) => {
+                  invalidateRevisionCache(`weight-mapping:${progress.exercise.id}`);
+                  invalidateRevisionCache(`exercise-progress:${progress.exercise.id}:`);
                   setMapping({ exerciseId: progress.exercise.id, mapping: next });
                   setMappingOpen(false);
                   showToast('Machine weights saved');

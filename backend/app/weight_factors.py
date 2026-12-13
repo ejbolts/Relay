@@ -7,6 +7,8 @@ in ``tracker`` can convert weights without importing the mapping routes.
 from __future__ import annotations
 
 import json
+from collections import defaultdict
+from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,28 +18,9 @@ from .models import MachinePhoto, UserSetting
 KEY_PREFIX = "weight_mapping:"
 
 
-def normalising_factors(db: Session, user_id: str) -> dict[str, dict[str, float]]:
-    """For each exercise with normalising switched on, every machine photo's multiplier.
-
-    Photos missing from an exercise's result, and sets without a machine, count as the reference
-    machine (a multiplier of 1), matching how the progress chart's "All machines" view converts
-    weights. Merged photo ids resolve to the machine they were merged into.
-    """
-    rows = db.execute(
-        select(UserSetting.key, UserSetting.value).where(
-            UserSetting.user_id == user_id, UserSetting.key.startswith(KEY_PREFIX)
-        )
-    ).all()
-    if not rows:
-        return {}
-    canonical = {
-        photo_id: merged_into_id or photo_id
-        for photo_id, merged_into_id in db.execute(
-            select(MachinePhoto.id, MachinePhoto.merged_into_id).where(
-                MachinePhoto.user_id == user_id
-            )
-        )
-    }
+def _parse_factors(
+    rows: Sequence[tuple[str, str]], canonical: dict[str, str]
+) -> dict[str, dict[str, float]]:
     factors: dict[str, dict[str, float]] = {}
     for key, value in rows:
         try:
@@ -70,3 +53,43 @@ def normalising_factors(db: Session, user_id: str) -> dict[str, dict[str, float]
             if machine_id in by_machine
         }
     return factors
+
+
+def normalising_factors_for_users(
+    db: Session, user_ids: Sequence[str]
+) -> dict[str, dict[str, dict[str, float]]]:
+    """Batch version of ``normalising_factors`` across multiple accounts in two queries."""
+    unique_ids = list(dict.fromkeys(user_ids))
+    result: dict[str, dict[str, dict[str, float]]] = {uid: {} for uid in unique_ids}
+    if not unique_ids:
+        return result
+    rows_by_user: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for uid, key, value in db.execute(
+        select(UserSetting.user_id, UserSetting.key, UserSetting.value).where(
+            UserSetting.user_id.in_(unique_ids), UserSetting.key.startswith(KEY_PREFIX)
+        )
+    ):
+        rows_by_user[uid].append((key, value))
+    if not rows_by_user:
+        return result
+    canonical_by_user: dict[str, dict[str, str]] = defaultdict(dict)
+    for uid, photo_id, merged_into_id in db.execute(
+        select(MachinePhoto.user_id, MachinePhoto.id, MachinePhoto.merged_into_id).where(
+            MachinePhoto.user_id.in_(list(rows_by_user))
+        )
+    ):
+        if uid is not None:
+            canonical_by_user[uid][photo_id] = merged_into_id or photo_id
+    for uid, rows in rows_by_user.items():
+        result[uid] = _parse_factors(rows, canonical_by_user.get(uid, {}))
+    return result
+
+
+def normalising_factors(db: Session, user_id: str) -> dict[str, dict[str, float]]:
+    """For each exercise with normalising switched on, every machine photo's multiplier.
+
+    Photos missing from an exercise's result, and sets without a machine, count as the reference
+    machine (a multiplier of 1), matching how the progress chart's "All machines" view converts
+    weights. Merged photo ids resolve to the machine they were merged into.
+    """
+    return normalising_factors_for_users(db, [user_id]).get(user_id, {})

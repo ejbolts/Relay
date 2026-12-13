@@ -14,6 +14,7 @@ import type {
 } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
+import { TRAINING_STALE_TIME_MS } from '../../data/queries';
 
 /**
  * Training blocks, under `workouts` so `refreshTraining` re-reads their workout counts after a
@@ -28,6 +29,7 @@ export function useTrainingBlocks() {
   return useQuery({
     queryKey: blockKeys.all,
     queryFn: ({ signal }) => apiGet<TrainingBlocks>('/api/training-blocks', signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -40,6 +42,7 @@ export function useBlockSummary(id: string | undefined) {
         `/api/training-blocks/${encodeURIComponent(id!)}/summary`,
         signal,
       ),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 

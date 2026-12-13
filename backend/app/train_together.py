@@ -336,11 +336,23 @@ def refresh_shared_histories(db: Session, user_id: str, *, include_self: bool = 
     ):
         return
     mine, other = aliased(TrainTogetherMember), aliased(TrainTogetherMember)
+    revision = str(uuid.uuid4())
+    affected_query = (
+        select(other.user_id)
+        .join(mine, mine.session_id == other.session_id)
+        .where(mine.user_id == user_id)
+        .distinct()
+    )
+    if not include_self:
+        affected_query = affected_query.where(other.user_id != user_id)
+    affected_ids = list(db.scalars(affected_query))
+    if not affected_ids:
+        return
     accounts = (
         select(
             other.user_id,
             literal(WORKOUT_CACHE_REVISION_KEY),
-            literal(str(uuid.uuid4())),
+            literal(revision),
         )
         .join(mine, mine.session_id == other.session_id)
         .where(mine.user_id == user_id)
@@ -355,6 +367,9 @@ def refresh_shared_histories(db: Session, user_id: str, *, include_self: bool = 
             set_={"value": upsert.excluded.value},
         )
     )
+    pending = db.info.setdefault("pending_training_revisions", {})
+    for affected_id in affected_ids:
+        pending[affected_id] = revision
 
 
 # Exercises

@@ -77,7 +77,16 @@ export function EditWorkoutScreen({ workoutId }: { workoutId: string }) {
   const query = useSavedWorkout(workoutId);
   const logger = useLogger();
   const { colors } = useTheme();
-  const workout = query.data;
+  const [dirty, setDirty] = useState(false);
+  const [lockedWorkout, setLockedWorkout] = useState<TrackedWorkout | null>(null);
+  const liveWorkout = query.data;
+  // Once the user starts editing, freeze the opening snapshot so a background revision push
+  // cannot remount the editor and discard unsaved changes; Save still detects conflicts via
+  // `base_revision` and prompts "Load latest" vs "Keep my version".
+  if (liveWorkout && (!dirty || !lockedWorkout || lockedWorkout.id !== liveWorkout.id)) {
+    if (lockedWorkout !== liveWorkout) setLockedWorkout(liveWorkout);
+  }
+  const workout = dirty && lockedWorkout?.id === workoutId ? lockedWorkout : liveWorkout;
   return (
     <View style={[styles.page, { backgroundColor: colors.page }]}>
       {query.isPending || !logger ? (
@@ -85,8 +94,13 @@ export function EditWorkoutScreen({ workoutId }: { workoutId: string }) {
       ) : !workout ? (
         <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : (
-        // A newer revision loaded after "Load latest" starts the edit again from it.
-        <Editor key={`${workout.id}:${workout.revision ?? 0}`} workout={workout} logger={logger} />
+        // A newer revision loaded before any edit starts the editor from it.
+        <Editor
+          key={`${workout.id}:${workout.revision ?? 0}`}
+          workout={workout}
+          logger={logger}
+          onDirtyChange={setDirty}
+        />
       )}
       <ToastHost bottom={24} />
       <PromptHost />
@@ -177,7 +191,15 @@ function askConflict(name: string): Promise<WorkoutConflictChoice> {
   });
 }
 
-function Editor({ workout, logger }: { workout: TrackedWorkout; logger: LoggerApi }) {
+function Editor({
+  workout,
+  logger,
+  onDirtyChange,
+}: {
+  workout: TrackedWorkout;
+  logger: LoggerApi;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const router = useRouter();
   const client = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -198,6 +220,10 @@ function Editor({ workout, logger }: { workout: TrackedWorkout; logger: LoggerAp
   const identity = workoutIdentity(state, types);
   // Changed when anything differs from what was loaded (row keys aside).
   const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   const change = useCallback((update: (current: LoggerState) => LoggerState) => {
     const next = update(stateRef.current);

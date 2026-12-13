@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
+import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
+import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { TimelineItem } from './types';
 
 const PAGE_SIZE = 10;
 /** The most workouts one request returns; a longer feed refreshes only its newest part. */
 const MAX_PAGE_SIZE = 50;
-const REFRESH_MS = 60_000;
 
 export type TimelineState = 'loading' | 'ready' | 'locked' | 'error';
 
@@ -30,12 +31,15 @@ export function useTimeline(active: boolean, preload = false) {
   const shown = useRef(0);
   shown.current = items?.length ?? 0;
   const settled = useRef(false);
+  const lastLoadedAt = useRef(0);
+  const lastVersion = useRef(0);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the feed is shown.
     if (!active && (!preload || settled.current)) return;
     let cancelled = false;
     let request = 0;
+    let timer: number | undefined;
     function load() {
       if (document.visibilityState === 'hidden') return;
       const current = ++request;
@@ -45,6 +49,7 @@ export function useTimeline(active: boolean, preload = false) {
         .then((page) => {
           if (cancelled || current !== request) return;
           settled.current = true;
+          lastLoadedAt.current = Date.now();
           setItems((existing) => {
             // Workouts beyond the reloaded part stay as they were.
             const kept = existing && existing.length > size ? existing.slice(size) : [];
@@ -67,19 +72,34 @@ export function useTimeline(active: boolean, preload = false) {
           setError(authErrorMessage(reason));
         });
     }
-    load();
+    const manualRefresh = version !== lastVersion.current;
+    lastVersion.current = version;
+    if (
+      manualRefresh ||
+      !settled.current ||
+      shouldRefreshOnActivate(lastLoadedAt.current, Date.now())
+    ) {
+      load();
+    }
     if (!active) {
       return () => {
         cancelled = true;
       };
     }
-    const timer = window.setInterval(load, REFRESH_MS);
+    const schedule = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      if (cancelled) return;
+      timer = window.setInterval(load, pollIntervalMs('timeline', isPresenceConnected()));
+    };
+    schedule();
+    const stopConnection = onPresenceConnectionChange(schedule);
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopConnection();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);

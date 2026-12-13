@@ -44,7 +44,7 @@ from .sharing import (
 )
 from .tracker import hidden_exercise_ids
 from .training_metrics import estimated_one_rep_max, get_setting, is_pr_eligible, set_setting
-from .weight_factors import normalising_factors
+from .weight_factors import normalising_factors_for_users
 
 LIFT_SELECTION_KEY = "head_to_head_exercises"
 MAX_SELECTED_LIFTS = 20
@@ -120,10 +120,17 @@ def best_lifts(
         conditions.append(Exercise.id.in_(exercise_ids))
     rows = db.execute(
         select(
-            WorkoutSet,
+            WorkoutSet.weight_kg,
+            WorkoutSet.reps,
+            WorkoutSet.completed,
+            WorkoutSet.warmup,
+            WorkoutSet.set_type,
+            WorkoutSet.failed,
+            WorkoutSet.target_reps,
+            WorkoutSet.machine_photo_id,
             TrainingWorkout.user_id,
             TrainingWorkout.workout_date,
-            Exercise.id,
+            Exercise.id.label("exercise_id"),
             Exercise.name,
         )
         .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
@@ -133,26 +140,28 @@ def best_lifts(
         .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at, WorkoutSet.order_index)
     )
     # Each account's own multipliers, as its progress chart's "All machines" view applies them.
-    factors = {user_id: normalising_factors(db, user_id) for user_id in user_ids}
+    factors = normalising_factors_for_users(db, user_ids)
     bests: dict[str, dict[str, LiftBest]] = {}
-    for item, user_id, workout_date, exercise_id, name in rows:
-        if not is_pr_eligible(item):
+    for row in rows:
+        if not is_pr_eligible(row):
             continue
-        machines = factors[user_id].get(exercise_id)
-        weight = item.weight_kg
-        if machines is not None and item.machine_photo_id:
-            weight = round(weight * machines.get(item.machine_photo_id, 1.0), 1)
-        estimate = round(estimated_one_rep_max(weight, item.reps), 1)
+        user_id = row.user_id
+        exercise_id = row.exercise_id
+        machines = factors.get(user_id, {}).get(exercise_id)
+        weight = row.weight_kg
+        if machines is not None and row.machine_photo_id:
+            weight = round(weight * machines.get(row.machine_photo_id, 1.0), 1)
+        estimate = round(estimated_one_rep_max(weight, row.reps), 1)
         lifts = bests.setdefault(user_id, {})
-        key = lift_key(name)
+        key = lift_key(row.name)
         if key in lifts and lifts[key].estimated_1rm >= estimate:
             continue
         lifts[key] = LiftBest(
             exercise_id=exercise_id,
             weight_kg=weight,
-            reps=item.reps,
+            reps=row.reps,
             estimated_1rm=estimate,
-            achieved_date=workout_date,
+            achieved_date=row.workout_date,
             normalised=machines is not None,
         )
     return bests

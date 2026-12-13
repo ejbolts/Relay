@@ -50,9 +50,16 @@ def test_resending_a_saved_check_in_changes_nothing(client, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "change", [{"weight_kg": 84.3}, {"body_fat_pct": None}, {"notes": None}, {"notes": "Evening"}]
+    ("change", "rebuilt"),
+    [
+        ({"weight_kg": 84.3}, 1),
+        # Records read only the weight, so other changes leave them as they are.
+        ({"body_fat_pct": None}, 0),
+        ({"notes": None}, 0),
+        ({"notes": "Evening"}, 0),
+    ],
 )
-def test_a_changed_check_in_is_saved_and_tells_other_devices(client, monkeypatch, change):
+def test_a_changed_check_in_is_saved_and_tells_other_devices(client, monkeypatch, change, rebuilt):
     saved = client.post("/api/body-measurements", json=DAY).json()
     before = revision(client)
     rebuilds = count_rebuilds(monkeypatch)
@@ -61,7 +68,7 @@ def test_a_changed_check_in_is_saved_and_tells_other_devices(client, monkeypatch
 
     assert updated.status_code == 200, updated.text
     assert updated.json() == {**saved, **change}
-    assert len(rebuilds) == 1
+    assert len(rebuilds) == rebuilt
     assert revision(client) != before
 
 

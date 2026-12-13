@@ -34,3 +34,12 @@ it('round trips encrypted account records through IndexedDB transactions', async
   expect((await readOffline('history', 'sample-owner'))?.value).toEqual({ notes: 'Sample data' });
   expect(await readOffline('history', 'other-owner')).toBeNull();
 });
+
+it('reuses one open IndexedDB connection across sequential reads and writes', async () => {
+  const openSpy = vi.spyOn(indexedDB, 'open');
+  await writeOffline('k1', { n: 1 }, 'sample-owner');
+  await writeOffline('k2', { n: 2 }, 'sample-owner');
+  expect((await readOffline('k1', 'sample-owner'))?.value).toEqual({ n: 1 });
+  expect((await readOffline('k2', 'sample-owner'))?.value).toEqual({ n: 2 });
+  expect(openSpy).toHaveBeenCalledTimes(1);
+});
