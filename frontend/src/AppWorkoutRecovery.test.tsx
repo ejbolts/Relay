@@ -1542,6 +1542,32 @@ describe('rest time controls', () => {
     );
   });
 
+  it('shows Save notes for changed notes and confirms the save with a toast', async () => {
+    writeActiveWorkoutDraft(storedDraft());
+    await mount();
+    const saveNotes = () =>
+      [...container.querySelectorAll<HTMLButtonElement>('.workout-notes-save')].find(
+        (button) => button.textContent === 'Save notes',
+      );
+    expect(saveNotes()).toBeUndefined();
+    const notes = container.querySelector<HTMLTextAreaElement>('.workout-notes textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(
+        notes,
+        'Felt strong',
+      );
+      notes.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => saveNotes()!.click());
+    expect(readActiveWorkoutDraft()?.notes).toBe('Felt strong');
+    expect(
+      [...document.querySelectorAll('.toast')].some((toast) =>
+        toast.textContent?.includes('Notes saved'),
+      ),
+    ).toBe(true);
+    expect(saveNotes()).toBeUndefined();
+  });
+
   it('opens and folds the workout details from their own toggle', async () => {
     writeActiveWorkoutDraft(storedDraft());
     await mount();

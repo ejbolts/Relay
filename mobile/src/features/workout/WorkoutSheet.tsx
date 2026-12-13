@@ -13,6 +13,7 @@ import {
 import {
   Alert,
   Animated,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -27,6 +28,10 @@ import { machineAliases } from '../../../../frontend/src/exerciseHistory';
 import { exerciseLastDoneDates } from '../../../../frontend/src/exerciseLastDone';
 import { liveMuscleSets, type MuscleSetsWeek } from '../../../../frontend/src/liveMuscleSets';
 import { bodyweightOn } from '../../../../frontend/src/relativeStrength';
+import {
+  WORKOUT_NOTES_SAVED_MESSAGE,
+  workoutNotesUnsaved,
+} from '../../../../frontend/src/workoutNotesSave';
 import { setKindOf, type SetKind } from '../../../../frontend/src/setFieldValues';
 import type { ExerciseMachineChoices } from '../../../../frontend/src/exerciseMachineChoices';
 import type { Exercise } from '../../../../frontend/src/types';
@@ -1259,11 +1264,14 @@ function WorkoutDetails({
   const [open, setOpen] = useState(() => !!notes.trim());
   const [progress] = useState(() => new Animated.Value(open ? 1 : 0));
   const [text, setText] = useState(notes);
+  // The Save notes button shows while the notes differ from these.
+  const [savedText, setSavedText] = useState(notes);
   const latest = useRef(notes);
   useEffect(() => {
     if (notes === latest.current) return;
     latest.current = notes;
     setText(notes);
+    setSavedText(notes);
   }, [notes]);
   return (
     <View
@@ -1335,6 +1343,21 @@ function WorkoutDetails({
           accessibilityLabel="Workout notes"
           multiline
         />
+        {workoutNotesUnsaved(text, savedText) && (
+          <Button
+            label="Save notes"
+            variant="secondary"
+            size="small"
+            style={styles.saveNotes}
+            onPress={() => {
+              // The notes are stored with the workout as they are typed; this confirms it.
+              onChangeNotes(latest.current);
+              setSavedText(latest.current);
+              Keyboard.dismiss();
+              showToast(WORKOUT_NOTES_SAVED_MESSAGE);
+            }}
+          />
+        )}
       </Collapsible>
     </View>
   );
@@ -1414,6 +1437,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   detailsBody: { gap: 10, paddingHorizontal: 14, paddingBottom: 14 },
+  saveNotes: { alignSelf: 'flex-end' },
   typeRow: {
     minHeight: 44,
     flexDirection: 'row',

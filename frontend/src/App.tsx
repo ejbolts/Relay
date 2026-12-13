@@ -434,6 +434,11 @@ import {
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { WorkoutTimeEditor } from './WorkoutTimeEditor';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
+import {
+  WORKOUT_NOTES_SAVE_FAILED_MESSAGE,
+  WORKOUT_NOTES_SAVED_MESSAGE,
+  workoutNotesUnsaved,
+} from './workoutNotesSave';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import { useUnsavedWorkoutChanges } from './workoutEditChanges';
 
@@ -4184,6 +4189,10 @@ function WorkoutLogger({
   const [notes, setNotes] = useState(
     initialWorkout?.notes ?? restoredDraft?.notes ?? resumingWorkout?.notes ?? '',
   );
+  // The live workout's Save notes button shows while the notes differ from these.
+  const [savedNotes, setSavedNotes] = useState(notes);
+  const notesFieldRef = useRef<HTMLTextAreaElement>(null);
+  const { show: showNotesToast } = useToast();
   const [durationOverrideMinutes, setDurationOverrideMinutes] = useState<number | null>(
     restoredDraft?.durationOverrideMinutes ?? null,
   );
@@ -4333,6 +4342,7 @@ function WorkoutLogger({
       setWorkoutTypeExplicit(draft.workoutTypeExplicit ?? false);
       setSkipHighRepWarning(draft.skipHighRepWarning ?? false);
       setNotes(draft.notes);
+      setSavedNotes(draft.notes);
       setDurationOverrideMinutes(draft.durationOverrideMinutes ?? null);
       setMovements(restored);
       setPause(draftPause(draft));
@@ -5310,6 +5320,17 @@ function WorkoutLogger({
     persistDraftRef.current();
   }, [autoSaveMinutes, initialWorkout, startedAt]);
 
+  function saveWorkoutNotes() {
+    // The draft is stored as notes are typed; this stores it again at once to confirm it.
+    if (!persistDraftRef.current()) {
+      showNotesToast({ message: WORKOUT_NOTES_SAVE_FAILED_MESSAGE, variant: 'error' });
+      return;
+    }
+    setSavedNotes(notes);
+    notesFieldRef.current?.blur();
+    showNotesToast(WORKOUT_NOTES_SAVED_MESSAGE);
+  }
+
   function continueInactiveWorkout() {
     const now = Date.now();
     lastActiveAtRef.current = now;
@@ -5855,6 +5876,7 @@ function WorkoutLogger({
             <label className="workout-notes">
               Workout notes
               <textarea
+                ref={notesFieldRef}
                 readOnly={readOnly}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
@@ -5862,6 +5884,15 @@ function WorkoutLogger({
                 rows={3}
               />
             </label>
+            {!initialWorkout && workoutNotesUnsaved(notes, savedNotes) && (
+              <button
+                type="button"
+                className="pulse-button secondary small workout-notes-save"
+                onClick={saveWorkoutNotes}
+              >
+                Save notes
+              </button>
+            )}
           </div>
           <WorkoutNavigationArrows navigation={navigation} />
         </section>

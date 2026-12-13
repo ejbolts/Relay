@@ -10,6 +10,7 @@ import { useUpNext } from '../../data/queries';
 import { SessionProvider } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
+import { showToast } from '../../ui/Toast';
 import { pushDay, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
 import { WorkoutSheet } from './WorkoutSheet';
@@ -204,6 +205,19 @@ test('a logged set keeps the day’s bodyweight and shows its ratio', async () =
   await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
   expect(await screen.findByText('1.25× BW · at 80 kg BW')).toBeVisible();
   expect(draftSet(0, 0)).toMatchObject({ completed: true, weight_kg: 100, bodyweight_kg: 80 });
+});
+
+test('Save notes shows for changed notes and confirms the save with a toast', async () => {
+  await openLogger();
+  await fireEvent.press(screen.getByRole('button', { name: 'Workout details' }));
+  expect(screen.queryByRole('button', { name: 'Save notes' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Workout notes'), 'Felt strong');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save notes' }));
+  expect(readActiveWorkoutDraft(deviceStorage)?.notes).toBe('Felt strong');
+  expect(showToast).toHaveBeenCalledWith('Notes saved');
+  expect(screen.queryByRole('button', { name: 'Save notes' })).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText('Workout notes'), 'Felt strong, short on time');
+  expect(screen.getByRole('button', { name: 'Save notes' })).toBeVisible();
 });
 
 test('workout notes in the details card come back with the restored workout', async () => {
