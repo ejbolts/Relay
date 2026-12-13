@@ -20,6 +20,8 @@ import { useTheme } from './theme';
 
 export interface MenuOption {
   label: string;
+  /** A smaller second line. */
+  detail?: string;
   destructive?: boolean;
   onPress: () => void;
 }
@@ -186,6 +188,9 @@ function MenuSheet({ request, onClose }: { request: MenuRequest; onClose: () => 
               >
                 {option.label}
               </Text>
+              {!!option.detail && (
+                <Text style={[type.caption, { color: colors.muted }]}>{option.detail}</Text>
+              )}
             </Pressable>
           ))}
         </ScrollView>

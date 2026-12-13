@@ -1,7 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../../frontend/src/appShared';
 import { emptyBodySizeLog } from '../../../../../frontend/src/bodySizeEntries';
@@ -720,8 +719,7 @@ test('after a refusal, a refresh that fails on the network brings none of the ea
   await view.unmount();
 });
 
-test('training time toggles between All time and Past year, explains Combined, and tolerates older servers', async () => {
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+test('training time toggles between All time and Past year, with no help button, and tolerates older servers', async () => {
   const view = await show(<Stats profile={fullProfile} />);
   expect(screen.getByText('2h 5min')).toBeVisible();
   expect(screen.getByText('2 workouts')).toBeVisible();
@@ -730,16 +728,11 @@ test('training time toggles between All time and Past year, explains Combined, a
   expect(screen.getByText('1 workout')).toBeVisible();
   expect(screen.getByText('3 sessions')).toBeVisible();
 
-  await fireEvent.press(screen.getByRole('button', { name: 'About time trained' }));
-  expect(alertSpy).toHaveBeenCalledWith(
-    'Time trained',
-    expect.stringContaining('Cardio done during a workout counts once in Combined.'),
-  );
+  expect(screen.queryByRole('button', { name: 'About time trained' })).toBeNull();
 
   // Older server without past-year totals hides the segmented control.
   await view.rerender(<Stats profile={{ ...fullProfile, training_time_past_year: undefined }} />);
   expect(screen.queryByLabelText('Time trained range')).toBeNull();
-  alertSpy.mockRestore();
   await view.unmount();
 });
 

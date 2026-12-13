@@ -11,7 +11,7 @@ import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
-import { ProfileAccountId } from './ProfileAccountId';
+import { useCopyAccountId } from './useCopyAccountId';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -214,7 +214,7 @@ function FriendButton({
 
 /**
  * A profile page's friend control: Add friend, Accept or Decline, or Requested and Friends pills.
- * Its menu cancels a request, removes a friend or blocks the member.
+ * Its menu copies the member's account UUID, cancels a request, removes a friend or blocks them.
  */
 function ProfileFriendControl({
   profile,
@@ -231,6 +231,8 @@ function ProfileFriendControl({
   const [confirmBlock, setConfirmBlock] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const accountId = useRef<HTMLElement>(null);
+  const copyAccountId = useCopyAccountId();
   const menuId = useId();
   const viewerId = useUserSession().user?.id ?? null;
   // Remove friend waits out an Undo window before it is sent, so Undo keeps the friendship
@@ -369,6 +371,20 @@ function ProfileFriendControl({
           {open && (
             <div ref={menu} id={menuId} className="profile-follow-menu" role="menu">
               {since && <p>{since}</p>}
+              <button
+                type="button"
+                role="menuitem"
+                className="profile-follow-menu-copy"
+                onClick={() =>
+                  void copyAccountId(profile.id, accountId.current).then((copied) => {
+                    // Left open when the clipboard is refused, with the UUID selected to copy.
+                    if (copied) setOpen(false);
+                  })
+                }
+              >
+                Copy UUID
+                <code ref={accountId}>{profile.id}</code>
+              </button>
               {status === 'friends' && (
                 <button
                   type="button"
@@ -1746,7 +1762,6 @@ export function SharedProfileScreen({
                 : undefined
             }
           />
-          <ProfileAccountId accountId={profile.id} />
           <ProfileStats profile={profile} />
           {friendCollection && (
             <SharedCollectionDialog

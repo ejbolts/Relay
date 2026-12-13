@@ -212,16 +212,18 @@ describe('shared profile friend control', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
-  it('shows Friends with a menu holding the start month, Remove friend and Block', async () => {
+  it('shows Friends with a menu holding the start month, the UUID, Remove friend and Block', async () => {
     expect(container.textContent).not.toContain('Public');
     expect(container.querySelector('.profile-joined')?.textContent).toBe('Joined October 2026');
+    // The account UUID sits in the menu rather than on the profile.
+    expect(container.querySelector('.profile-account-id')).toBeNull();
     const friends = button('Friends');
     expect(friends.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('[role="menu"]')).toBeNull();
     await act(async () => friends.click());
     expect(friends.getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('[role="menu"]')?.textContent).toBe(
-      'Since Oct 2026Remove friendBlock',
+      'Since Oct 2026Copy UUIDfriendRemove friendBlock',
     );
     vi.spyOn(api.sharing, 'removeFriend').mockResolvedValue(undefined);
     vi.useFakeTimers();
@@ -237,6 +239,25 @@ describe('shared profile friend control', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('copies the account UUID from the menu, which then closes', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await act(async () => button('Friends').click());
+    await act(async () => button('Copy UUID').click());
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('friend');
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('leaves the menu open with the UUID selected when the clipboard is refused', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await act(async () => button('Friends').click());
+    await act(async () => button('Copy UUID').click());
+    expect(container.querySelector('[role="menu"]')).not.toBeNull();
+    expect(window.getSelection()?.toString()).toBe('friend');
+    window.getSelection()?.removeAllRanges();
   });
 
   it('keeps the friendship when Remove friend is undone', async () => {
@@ -822,22 +843,10 @@ describe('shared history filtering', () => {
   });
 });
 
-it('keeps the counting explanation in a help popup next to Time trained', async () => {
+it('shows Time trained without a help button', async () => {
   const card = container.querySelector('.profile-training-time')!;
-  expect(card.textContent).not.toContain('Totals use each');
-  const help = card.querySelector<HTMLButtonElement>('[aria-label="About time trained"]')!;
-  // PopupDialog returns focus to the control it opened from, as a browser focuses it.
-  help.focus();
-  await act(async () => help.click());
-  const dialog = document.querySelector('dialog[open]')!;
-  expect(dialog.textContent).toContain(
-    "Totals use each workout's logged duration and every cardio session. Cardio done during a workout counts once in Combined.",
-  );
-  await act(async () =>
-    dialog.querySelector<HTMLButtonElement>('[aria-label="Close Time trained"]')!.click(),
-  );
-  expect(document.querySelector('dialog[open]')).toBeNull();
-  expect(document.activeElement).toBe(help);
+  expect(card.querySelector('#shared-training-time-title')?.textContent).toBe('Time trained');
+  expect(card.querySelector('[aria-label="About time trained"]')).toBeNull();
   expect(card.textContent).toContain('4h 33min');
 });
 

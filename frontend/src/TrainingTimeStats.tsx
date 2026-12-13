@@ -7,18 +7,6 @@ import {
   type TrainingTimeRange,
 } from './trainingTimeDisplay';
 import { importedTime } from './utils';
-import { HelpPopup } from './HelpPopup';
-
-export function TrainingTimeHelp() {
-  return (
-    <HelpPopup title="Time trained">
-      <p>
-        Totals use each workout's logged duration and every cardio session. Cardio done during a
-        workout counts once in Combined.
-      </p>
-    </HelpPopup>
-  );
-}
 
 /** How much of a profile total came from a CSV import rather than being logged in Relay. */
 export function ImportedShare({ value }: { value: string }) {
@@ -60,10 +48,7 @@ export function TrainingTimeCard({
       <header>
         <div>
           <p className="section-kicker">ACTIVITY</p>
-          <div className="profile-help-row">
-            <h2 id="shared-training-time-title">Time trained</h2>
-            <TrainingTimeHelp />
-          </div>
+          <h2 id="shared-training-time-title">Time trained</h2>
         </div>
         {pastYear && (
           <div
