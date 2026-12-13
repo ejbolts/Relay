@@ -1530,6 +1530,8 @@ test('friends only see their shared collection, without wear or pin actions', as
   await show(<CollectionSheet profile={{ ...casey, can_view: true }} onClose={jest.fn()} />);
   expect(await screen.findByText(/Unlocked 10 Dec/)).toBeVisible();
   expect(apiGet).toHaveBeenCalledWith('/api/sharing/profiles/casey/collection', expect.anything());
+  // Casey wears no border, so the requirement comes from the collection itself.
+  expect(screen.getByText('Log five workouts')).toBeVisible();
   expect(screen.queryByText('Wear border')).toBeNull();
   await fireEvent.press(screen.getByText('Badges'));
   expect(await screen.findByText('Set a record')).toBeVisible();

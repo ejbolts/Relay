@@ -191,6 +191,8 @@ class SharedCollectionBorder(BaseModel):
     tier: int | None = None
     unlocked: bool
     unlocked_on: date | None = None
+    # At the member's standard, in the viewer's unit; older servers omit it.
+    requirement: str | None = None
 
 
 class SharedCollectionBadge(BaseModel):
@@ -1122,6 +1124,8 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
 def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedCollectionRead:
     member, _ = viewable_member(db, user, user_id)
     earned = sync_badges(db, member).earned
+    sex = known_sex(member.sex)
+    unit = preferred_weight_unit(db, user.id)
     return SharedCollectionRead(
         borders=[
             SharedCollectionBorder(
@@ -1129,6 +1133,9 @@ def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedColl
                     include={"key", "name", "group", "rarity", "family", "tier", "unlocked"}
                 ),
                 unlocked_on=border.unlocked_on,
+                requirement=requirement_for(catalogued, sex, unit)
+                if (catalogued := find_border(border.key))
+                else None,
             )
             for border in borders_for(db, member).borders
             # A coming event is still to earn; only past events the member earned are listed.

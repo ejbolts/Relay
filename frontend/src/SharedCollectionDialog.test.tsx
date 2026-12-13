@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api } from './api';
+import { SharedCollectionDialog } from './SharedCollectionDialog';
+import type { SharedCollection } from './types';
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const requirement = () =>
+  document.querySelector('.border-preview .border-preview-requirement')?.textContent ?? null;
+
+async function open(borders: SharedCollection['borders']) {
+  vi.spyOn(api.sharing, 'collection').mockResolvedValue({ borders, badges: [] });
+  await act(async () =>
+    root.render(
+      <SharedCollectionDialog
+        memberId="friend"
+        member={{ display_name: 'Sample Friend', username: '', profile_photo_url: null }}
+        initialTab="borders"
+        onClose={() => {}}
+      />,
+    ),
+  );
+}
+
+it("shows what each of a friend's borders takes, locked ones included", async () => {
+  await open([
+    {
+      key: 'first-steps',
+      name: 'First Steps',
+      group: 'Consistency',
+      rarity: 'common',
+      unlocked: true,
+      unlocked_on: '2026-11-12',
+      requirement: 'Log 5 workouts',
+    },
+    {
+      key: 'dawn-patrol',
+      name: 'Dawn Patrol',
+      group: 'Consistency',
+      rarity: 'rare',
+      unlocked: false,
+      requirement: 'Start 25 workouts before 7 am',
+    },
+  ]);
+  expect(requirement()).toBe('Log 5 workouts');
+
+  const locked = document.querySelector<HTMLButtonElement>(
+    'button[aria-label="Dawn Patrol, locked"]',
+  )!;
+  await act(async () => locked.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  expect(requirement()).toBe('Start 25 workouts before 7 am');
+  expect(document.body.textContent).toContain('Not unlocked yet');
+});
+
+it('leaves the requirement out when an older server does not send one', async () => {
+  await open([
+    {
+      key: 'first-steps',
+      name: 'First Steps',
+      group: 'Consistency',
+      rarity: 'common',
+      unlocked: true,
+      unlocked_on: '2026-11-12',
+    },
+  ]);
+  expect(document.body.textContent).toContain('Unlocked 12 Nov 2026');
+  expect(requirement()).toBeNull();
+});

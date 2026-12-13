@@ -68,7 +68,9 @@ async function loadCollection(profile: SharedProfile, signal: AbortSignal): Prom
       sex: null,
       borders: shared.borders.map((b) => ({
         ...b,
-        requirement: b.key === selected ? (profile.profile_border_requirement ?? '') : '',
+        // An older server sends only the worn border's requirement, on the profile.
+        requirement:
+          b.requirement ?? (b.key === selected ? (profile.profile_border_requirement ?? '') : ''),
         needs_sex: false,
         progress: null,
       })),
