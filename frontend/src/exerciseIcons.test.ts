@@ -209,13 +209,13 @@ describe('exerciseIconKey', () => {
   it.each([
     ['Machine Neck Flexion', 'Neck flexors', 'Machine', 'neck-curl'],
     ['Plate Neck Flexion', 'Neck flexors', 'Weight plate', 'neck-curl'],
-    ['Band Neck Flexion', 'Neck flexors', 'Resistance band', 'neck-curl'],
+    ['Band Neck Flexion', 'Neck flexors', 'Resistance band', 'band-neck-curl'],
     ['Machine Lateral Neck Flexion', 'Lateral neck flexors', 'Machine', 'neck-side-curl'],
     ['Plate Lateral Neck Flexion', 'Lateral neck flexors', 'Weight plate', 'neck-side-curl'],
-    ['Band Lateral Neck Flexion', 'Lateral neck flexors', 'Resistance band', 'neck-side-curl'],
+    ['Band Lateral Neck Flexion', 'Lateral neck flexors', 'Resistance band', 'band-neck-side-curl'],
     ['Machine Neck Extension', 'Neck extensors', 'Machine', 'neck-extension'],
     ['Plate Neck Extension', 'Neck extensors', 'Weight plate', 'neck-extension'],
-    ['Band Neck Extension', 'Neck extensors', 'Resistance band', 'neck-extension'],
+    ['Band Neck Extension', 'Neck extensors', 'Resistance band', 'band-neck-extension'],
   ])('gives the catalogue movement %s its neck illustration', (name, muscle, equipment, key) => {
     const movement = exercise(name, { category: 'upper', muscle_group: muscle, equipment });
     expect(exerciseIconKey(movement)).toBe(key);
@@ -242,6 +242,15 @@ describe('exerciseIconKey', () => {
       exerciseIconKey(exercise('Neck harness', { muscle_group: 'Lateral neck flexors' })),
     ).toBe('neck-side-curl');
     expect(exerciseIconKey(exercise('Neck harness'))).toBe('neck-curl');
+  });
+
+  it.each([
+    ['Banded neck curl', null, 'band-neck-curl'],
+    ['Band side neck curl', null, 'band-neck-side-curl'],
+    ['Neck harness extension', 'Resistance band', 'band-neck-extension'],
+    ['Neck harness extension', 'Weight plate', 'neck-extension'],
+  ])('uses the band picture only for band neck work: %s with %s', (name, equipment, key) => {
+    expect(exerciseIconKey(exercise(name, { equipment }))).toBe(key);
   });
 
   it('keeps similar non-neck movements on their own illustrations', () => {

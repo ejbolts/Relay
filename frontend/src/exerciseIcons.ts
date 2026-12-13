@@ -1,6 +1,9 @@
 import abCrunchMachineIcon from './assets/exercise-icons/ab-crunch-machine.webp';
 import backExtensionIcon from './assets/exercise-icons/back-extension.webp';
 import backSquatIcon from './assets/exercise-icons/back-squat.webp';
+import bandNeckCurlIcon from './assets/exercise-icons/band-neck-curl.webp';
+import bandNeckExtensionIcon from './assets/exercise-icons/band-neck-extension.webp';
+import bandNeckSideCurlIcon from './assets/exercise-icons/band-neck-side-curl.webp';
 import barbellRowIcon from './assets/exercise-icons/barbell-row.webp';
 import benchPressIcon from './assets/exercise-icons/bench-press.webp';
 import bicepsCurlIcon from './assets/exercise-icons/biceps-curl.webp';
@@ -69,6 +72,9 @@ export type ExerciseIconKey =
   | 'ab-crunch-machine'
   | 'back-extension'
   | 'back-squat'
+  | 'band-neck-curl'
+  | 'band-neck-extension'
+  | 'band-neck-side-curl'
   | 'barbell-row'
   | 'bench-press'
   | 'biceps-curl'
@@ -142,6 +148,9 @@ const iconUrls: Record<ExerciseIconKey, typeof abCrunchMachineIcon> = {
   'ab-crunch-machine': abCrunchMachineIcon,
   'back-extension': backExtensionIcon,
   'back-squat': backSquatIcon,
+  'band-neck-curl': bandNeckCurlIcon,
+  'band-neck-extension': bandNeckExtensionIcon,
+  'band-neck-side-curl': bandNeckSideCurlIcon,
   'barbell-row': barbellRowIcon,
   'bench-press': benchPressIcon,
   'biceps-curl': bicepsCurlIcon,
@@ -291,8 +300,16 @@ function includesAny(value: string, words: string[]) {
   return words.some((word) => value.includes(word));
 }
 
+type NeckIconKey = 'neck-curl' | 'neck-extension' | 'neck-side-curl';
+
+const bandNeckIcons: Record<NeckIconKey, ExerciseIconKey> = {
+  'neck-curl': 'band-neck-curl',
+  'neck-extension': 'band-neck-extension',
+  'neck-side-curl': 'band-neck-side-curl',
+};
+
 /** Neck work by direction: flexion (front), lateral flexion (side) or extension (back). */
-function neckIconKey(name: string, muscle: string): ExerciseIconKey | null {
+function neckIconKey(name: string, muscle: string): NeckIconKey | null {
   if (!/\bneck\b/.test(`${name} ${muscle}`)) return null;
   // The name decides when it says the direction; otherwise the muscle group does.
   for (const words of [name, muscle]) {
@@ -313,7 +330,8 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
     // Before the general rules: "neck curl" is not a biceps curl, and "lateral neck flexors" must
     // not reach the lat fallback.
     const neck = neckIconKey(name, normalized(exercise.muscle_group));
-    if (neck) return neck;
+    // A band version for band work; machines and plates share the plate picture.
+    if (neck) return /\b(bands?|banded)\b/.test(gear) ? bandNeckIcons[neck] : neck;
     if (gear.includes('smith')) {
       if (name.includes('squat')) return 'smith-squat';
       if (name.includes('press')) {
