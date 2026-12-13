@@ -79,16 +79,17 @@ describe('mergeSuggestions', () => {
     // An import names the exercise and credits its whole muscle group, with no equipment.
     const source = custom('Shoulder Press', 'Shoulders', null);
     const suggestions = mergeSuggestions(source, library);
+    // Equally close presses list the free weights first.
     expect(suggestions.map((item) => [item.exercise.name, item.score])).toEqual([
       ['Overhead Press', 1],
-      ['Machine Shoulder Press', 1],
       ['Dumbbell Shoulder Press', 1],
+      ['Machine Shoulder Press', 1],
     ]);
     expect(mergeSuggestions(source, library, { minimum: STRONG_MATCH })[0].exercise.name).toBe(
       'Overhead Press',
     );
     const words = 'Dumbbell Shoulder Press'.split(' ');
-    expect(words.filter((word) => isMatchedWord(word, suggestions[2].matchedWords))).toEqual([
+    expect(words.filter((word) => isMatchedWord(word, suggestions[1].matchedWords))).toEqual([
       'Shoulder',
       'Press',
     ]);
@@ -146,5 +147,125 @@ describe('mergeSuggestions', () => {
       'Dumbbell',
       'Bench',
     ]);
+  });
+});
+
+describe('mergeSuggestions for Strong and Hevy names', () => {
+  const lifts = [
+    exercise('Barbell Bench Press', 'Chest', 'Barbell', { alternative_names: ['Bench Press'] }),
+    exercise('Barbell Curl', 'Biceps', 'Barbell'),
+    exercise('EZ Bar Preacher Curl', 'Biceps', 'EZ bar'),
+    exercise('EZ Bar Skullcrusher', 'Triceps', 'EZ bar'),
+    exercise('Single-Arm Preacher Curl', 'Biceps', 'Dumbbell'),
+    exercise('Machine Bicep Preacher Curl', 'Biceps', 'Machine'),
+    exercise('Dumbbell Curl', 'Biceps', 'Dumbbell'),
+    exercise('Hammer Curl', 'Biceps', 'Dumbbell'),
+    exercise('Cable Hammer Curl', 'Biceps', 'Cable'),
+    exercise('Back Squat', 'Quads', 'Barbell', { alternative_names: ['Squat'] }),
+    exercise('Front Squat', 'Quads', 'Barbell'),
+    exercise('Hack Squat', 'Quads', 'Machine'),
+    exercise('Smith Machine Squat', 'Quads', 'Smith machine'),
+    exercise('Deadlift', 'Posterior chain', 'Barbell'),
+    exercise('Dumbbell Lunge', 'Quads', 'Dumbbell'),
+    exercise('Push-up', 'Chest', 'Bodyweight', { alternative_names: ['Push Ups'] }),
+    exercise('Hanging Leg Raise', 'Core', 'Bodyweight'),
+    exercise('Cable Fly', 'Chest', 'Cable', { alternative_names: ['Cable Crossover'] }),
+    exercise('Cable Lateral Raise', 'Shoulders', 'Cable'),
+    exercise('Dumbbell Row', 'Mid / Upper Back', 'Dumbbell'),
+    exercise('Seated Cable Row', 'Mid / Upper Back', 'Cable'),
+    exercise('Lat Pulldown', 'Lats', 'Cable'),
+    exercise('Single-Arm Cable Lat Pulldown', 'Lats', 'Cable'),
+    exercise('Triceps Pushdown', 'Triceps', 'Cable'),
+    exercise('Single-Arm Cable Triceps Pushdown', 'Triceps', 'Cable', {
+      alternative_names: ['One Arm Tricep Rope Pushdown'],
+    }),
+    exercise('Walking', 'Cardio', null, { kind: 'cardio', category: 'cardio' }),
+  ];
+  /** The "Looks like …" card's exercise for an imported custom exercise, if any. */
+  const card = (name: string, muscle: string, extra: Partial<Exercise> = {}) =>
+    mergeSuggestions(exercise(name, muscle, null, { is_custom: true, ...extra }), lifts, {
+      minimum: STRONG_MATCH,
+      limit: 1,
+    })[0]?.exercise.name ?? null;
+  const listed = (name: string, muscle: string) =>
+    mergeSuggestions(custom(name, muscle, null), lifts).map((item) => item.exercise.name);
+
+  it.each([
+    ['Decline Bench Press (Barbell)', 'Chest'],
+    ['Sumo Deadlift (Barbell)', 'Posterior chain'],
+    ['Reverse Curl (Barbell)', 'Forearms'],
+    ['Concentration Curl (Dumbbell)', 'Biceps'],
+    ['Zercher Squat (Barbell)', 'Quads'],
+    ['Squat (Dumbbell)', 'Quads'],
+    ['Flat Leg Raise', 'Core'],
+    ['Kipping Pull Up', 'Lats'],
+    ['Clap Push Ups', 'Chest'],
+    ['One Arm Push Up', 'Chest'],
+    ['Single Leg Extensions', 'Quads'],
+    ['Overhead Dumbbell Lunge', 'Quads'],
+  ])('points out no standard exercise for the variant %s', (name, muscle) => {
+    expect(card(name, muscle)).toBeNull();
+  });
+
+  it('still lists a variant’s nearest exercise under Suggested', () => {
+    expect(listed('Decline Bench Press (Barbell)', 'Chest')).toEqual(['Barbell Bench Press']);
+  });
+
+  it.each([
+    ['Preacher Curl (Barbell)', 'Biceps', 'EZ Bar Preacher Curl'],
+    ['Skullcrusher (Barbell)', 'Triceps', 'EZ Bar Skullcrusher'],
+    ['Preacher Curl (Dumbbell)', 'Biceps', 'Single-Arm Preacher Curl'],
+    ['Bicep Curl (Machine)', 'Biceps', 'Machine Bicep Preacher Curl'],
+    ['Reverse Lunge (Dumbbell)', 'Quads', 'Dumbbell Lunge'],
+    ['Pinwheel Curl (Dumbbell)', 'Biceps', 'Hammer Curl'],
+    ['Cross Body Hammer Curl', 'Biceps', 'Hammer Curl'],
+    ['Single Arm Cable Crossover', 'Chest', 'Cable Fly'],
+    ['Low Cable Fly Crossovers', 'Chest', 'Cable Fly'],
+    ['Seated Chest Flys (Cable)', 'Chest', 'Cable Fly'],
+    ['Single Arm Lateral Raise (Cable)', 'Shoulders', 'Cable Lateral Raise'],
+    ['Bent Over Row (Dumbbell)', 'Mid / Upper Back', 'Dumbbell Row'],
+    ['Seated Wide-Grip Row (Cable)', 'Mid / Upper Back', 'Seated Cable Row'],
+    ['Lat Pulldown - Close Grip (Cable)', 'Lats', 'Lat Pulldown'],
+    ['Bench Press - Wide Grip (Barbell)', 'Chest', 'Barbell Bench Press'],
+    ['Single Arm Lat Pulldown', 'Lats', 'Single-Arm Cable Lat Pulldown'],
+    ['Triceps Rope Pushdown', 'Triceps', 'Triceps Pushdown'],
+    ['Full Squat (Barbell)', 'Quads', 'Back Squat'],
+  ])('points %s to %s', (name, muscle, expected) => {
+    expect(card(name, muscle)).toBe(expected);
+  });
+
+  it('points a hike to walking', () => {
+    expect(card('Hiking', 'Cardio', { kind: 'cardio', category: 'cardio' })).toBe('Walking');
+  });
+
+  it('keeps a machine squat to Suggested, since the hack squat and Smith squat both fit', () => {
+    expect(card('Squat (Machine)', 'Quads')).toBeNull();
+    expect(listed('Squat (Machine)', 'Quads')[0]).toBe('Hack Squat');
+  });
+
+  it('reads another name in any order as a certain match', () => {
+    const [suggestion] = mergeSuggestions(custom('Squat', 'Quads', null), lifts);
+    expect(suggestion).toMatchObject({ score: 1 });
+    expect(mergeSuggestions(custom('Crossover cable', 'Chest', null), lifts)[0]).toMatchObject({
+      score: 1,
+      exercise: { name: 'Cable Fly' },
+    });
+  });
+
+  it('prefers free weights among equally close matches', () => {
+    expect(listed('Hammer curls', 'Biceps').slice(0, 2)).toEqual([
+      'Hammer Curl',
+      'Cable Hammer Curl',
+    ]);
+  });
+
+  it('marks both words of a one-arm name as matched', () => {
+    const [suggestion] = mergeSuggestions(custom('One arm lat pulldown', 'Lats', 'Cable'), lifts);
+    expect(suggestion.exercise.name).toBe('Single-Arm Cable Lat Pulldown');
+    expect(
+      ['Single', 'Arm', 'Cable', 'Lat', 'Pulldown'].filter((word) =>
+        isMatchedWord(word, suggestion.matchedWords),
+      ),
+    ).toEqual(['Single', 'Arm', 'Lat', 'Pulldown']);
   });
 });

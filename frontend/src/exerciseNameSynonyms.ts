@@ -16,8 +16,25 @@ const ACRONYMS: Record<string, string> = {
 /** Other names for the same movement, and the words they use in place of the standard ones. */
 const PHRASES: { pattern: RegExp; standard: string; words?: Record<string, string> }[] = [
   { pattern: /\bhamstrings? curls?\b/g, standard: 'leg curl' },
-  { pattern: /\bpec(?:toral)? fl(?:y|ies)\b/g, standard: 'pec deck' },
+  { pattern: /\bpec(?:toral)? fl(?:y|ys|ies|yes)\b/g, standard: 'pec deck' },
   { pattern: /\bskull[ -]+crushers?\b/g, standard: 'skullcrusher' },
+  // A crossover is a cable fly, and a chest fly is a fly.
+  { pattern: /\bcable(?: fl(?:y|ys|ies|yes))?[ -]+cross[ -]?overs?\b/g, standard: 'cable fly' },
+  { pattern: /\bchest fl(?:y|ys|ies|yes)\b/g, standard: 'fly' },
+  { pattern: /\bpress[ -]?downs?\b/g, standard: 'pushdown' },
+  { pattern: /\bplate[ -]+loaded\b/g, standard: 'machine' },
+  { pattern: /\b(?:cross[ -]?body hammer|pinwheel) curls?\b/g, standard: 'hammer curl' },
+  { pattern: /\bhik(?:e|es|ing)\b/g, standard: 'walking' },
+  { pattern: /\bnarrow\b/g, standard: 'close' },
+  { pattern: /\bt[ -]?bar\b/g, standard: 'tbar' },
+  // Words for how a move is set up that leave it the same exercise.
+  { pattern: /\biso[ -]?lateral\b/g, standard: '' },
+  { pattern: /\bbent[ -]+over\b/g, standard: '' },
+  { pattern: /\bv[ -]+(?:bar|grip|handle)\b/g, standard: '' },
+  { pattern: /\bchest[ -]+supported (?=(?:reverse|rear delt) fl)/g, standard: '' },
+  // One side at a time, written as one word so the two never read as separate matches.
+  { pattern: /\b(?:single|one)[ -]+arm(?:ed)?\b/g, standard: 'singlearm' },
+  { pattern: /\b(?:single|one)[ -]+leg(?:ged)?\b/g, standard: 'singleleg' },
   // A shoulder press is an overhead press with any equipment: "Shoulder Press" may be the
   // barbell Overhead Press or a dumbbell or machine press, which its equipment tells apart.
   {

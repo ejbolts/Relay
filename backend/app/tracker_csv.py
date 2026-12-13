@@ -15,7 +15,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from .cardio_zones import cardio_preferences, classify_session
 from .csv_text import TEXT_ENCODING, TEXT_ENCODING_HEADER, decode_text, encode_text
-from .exercise_aliases import canonical_exercise_name
+from .exercise_aliases import (
+    alternative_exercise_names,
+    canonical_exercise_name,
+    exercise_name_words,
+)
 from .models import (
     BodyMeasurement,
     CardioSession,
@@ -95,26 +99,100 @@ def assisted_exercise_name(name: str) -> str:
     return prefixed if len(prefixed) <= 160 else prefixed[:160].rstrip()
 
 
-def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[[str], Exercise | None]:
-    """Find an account's exercise for an imported name: by that exact name, else its standard one.
+# Equipment an app writes in brackets after a name, as "Bench Press (Barbell)": the equipment
+# values that fit it, and the words it adds to a name ("Barbell Bench Press").
+NAMED_EQUIPMENT: dict[str, tuple[frozenset[str], tuple[str, ...]]] = {
+    "barbell": (frozenset({"barbell"}), ("barbell",)),
+    "dumbbell": (frozenset({"dumbbell"}), ("dumbbell",)),
+    "machine": (frozenset({"machine"}), ("machine",)),
+    "plate loaded": (frozenset({"machine"}), ("machine",)),
+    "cable": (frozenset({"cable"}), ("cable",)),
+    "smith machine": (frozenset({"smith machine"}), ("smith", "machine")),
+    "band": (frozenset({"resistance band"}), ("band",)),
+    "ez bar": (frozenset({"ez bar"}), ("ez", "bar")),
+    "trap bar": (frozenset({"trap bar"}), ("trap", "bar")),
+    "kettlebell": (frozenset({"kettlebell"}), ("kettlebell",)),
+    "bodyweight": (frozenset({"bodyweight"}), ("bodyweight",)),
+    # Added load on a move done with body weight or a plate: weighted dips, a weighted neck curl.
+    "weighted": (frozenset({"bodyweight", "weight plate"}), ()),
+}
+EQUIPMENT_SPELLINGS = {
+    "body weight": "bodyweight",
+    "band": "resistance band",
+    "resistance bands": "resistance band",
+    "ez curl bar": "ez bar",
+    "hex bar": "trap bar",
+    "smith": "smith machine",
+    "plate": "weight plate",
+}
+NAME_WITH_EQUIPMENT = re.compile(r"(.+?)\s*\(([^()]+)\)")
+
+
+def equipment_value(equipment: str | None) -> str:
+    clean = " ".join(re.split(r"[\s_-]+", (equipment or "").casefold())).strip()
+    return EQUIPMENT_SPELLINGS.get(clean, clean)
+
+
+def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[..., Exercise | None]:
+    """Find an account's exercise for an imported name.
+
+    In order: the exact name; its standard name; then, for a name such as "Bench Press (Barbell)",
+    the exercise named with those words in any order, with or without the equipment, whose own
+    equipment fits ("Barbell Bench Press"). The equipment check keeps "Overhead Press (Dumbbell)"
+    off the barbell Overhead Press. A name without equipment matches only when its words name one
+    exercise exactly, in any order.
 
     An account can hold a custom exercise named for what later became another name for a
     standard exercise, such as "Barbell Overhead Press" beside Overhead Press. Rows under that
     name keep landing on it, and rows under the standard name on the standard exercise.
+
+    `earlier=True` finds by exact or standard name only, as imports did before the other steps,
+    to recognise sessions those imports saved. `kind` keeps the steps after those to exercises of
+    the row's kind, so a reworded name never lands on a cardio entry for a lift.
     """
+    items = list(owned)
     named: dict[str, Exercise] = {}
     standard: dict[str, Exercise] = {}
-    for item in owned:
+    for item in items:
         own = " ".join(item.name.split()).casefold()
         key = canonical_exercise_name(item.name).casefold()
         named.setdefault(own, item)
         if key not in standard or own == key:
             standard[key] = item
+    by_words: dict[frozenset[str], list[Exercise]] = defaultdict(list)
+    for item in items:
+        names = [item.name]
+        if standard.get(canonical_exercise_name(item.name).casefold()) is item:
+            names += alternative_exercise_names(item.name)
+        for other in names:
+            if item not in by_words[exercise_name_words(other)]:
+                by_words[exercise_name_words(other)].append(item)
 
-    def find(name: str) -> Exercise | None:
-        return named.get(" ".join(name.split()).casefold()) or standard.get(
-            canonical_exercise_name(name).casefold()
+    def by_name_words(name: str, kind: ExerciseKind | None) -> Exercise | None:
+        def candidates(key: frozenset[str]) -> list[Exercise]:
+            return [item for item in by_words.get(key, ()) if kind is None or item.kind == kind]
+
+        match = NAME_WITH_EQUIPMENT.fullmatch(name)
+        equipment = NAMED_EQUIPMENT.get(match.group(2).strip().casefold()) if match else None
+        if equipment and match:
+            fits, words = equipment
+            base = exercise_name_words(match.group(1))
+            for key in (base | set(words), base):
+                for item in candidates(key):
+                    if equipment_value(item.equipment) in fits:
+                        return item
+            return None
+        hits = candidates(exercise_name_words(name))
+        return hits[0] if len(hits) == 1 else None
+
+    def find(
+        name: str, *, earlier: bool = False, kind: ExerciseKind | None = None
+    ) -> Exercise | None:
+        clean = " ".join(name.split())
+        found = named.get(clean.casefold()) or standard.get(
+            canonical_exercise_name(clean).casefold()
         )
+        return found or (None if earlier else by_name_words(clean, kind))
 
     return find
 
@@ -169,6 +247,10 @@ class ParsedRow:
     exercise_kind: ExerciseKind | None = None
     cardio_values: dict[str, float | int | None] | None = None
     cardio_session_values: dict[str, float | int | None] | None = None
+    # The name the file used, when the import reads it as another, and the exercise (id, else
+    # standard name) earlier imports filed that name under, to recognise sessions they saved.
+    earlier_exercise_name: str | None = None
+    earlier_exercise_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -447,87 +529,174 @@ def parse_rows(
     return rows, warnings
 
 
+def has_any(text: str, *phrases: str) -> bool:
+    return any(phrase in text for phrase in phrases)
+
+
 def infer_exercise(name: str) -> tuple[WorkoutCategory, ExerciseKind, str, str | None]:
+    """Guess a new custom exercise's kind and muscle from its name.
+
+    Checked in order, most specific first: a leg curl is not a biceps curl, an upright row is a
+    shoulder exercise, and a walking lunge is not cardio.
+    """
     lowered = name.casefold()
+    strength = ExerciseKind.STRENGTH
     if "neck" in lowered:
         if any(word in lowered for word in ("lateral", "side")):
-            return WorkoutCategory.UPPER, ExerciseKind.STRENGTH, "Lateral neck flexors", None
+            return WorkoutCategory.UPPER, strength, "Lateral neck flexors", None
         if any(word in lowered for word in ("extension", "reverse")):
-            return WorkoutCategory.UPPER, ExerciseKind.STRENGTH, "Neck extensors", None
+            return WorkoutCategory.UPPER, strength, "Neck extensors", None
         if any(word in lowered for word in ("flexion", "curl")):
-            return WorkoutCategory.UPPER, ExerciseKind.STRENGTH, "Neck flexors", None
-    if any(
-        phrase in lowered
-        for phrase in ("crunch", "sit up", "sit-up", "knee raise", "leg raise", "plank")
+            return WorkoutCategory.UPPER, strength, "Neck flexors", None
+    if has_any(
+        lowered,
+        "crunch",
+        "sit up",
+        "sit-up",
+        "knee raise",
+        "leg raise",
+        "plank",
+        "ab wheel",
+        "rollout",
+        "russian twist",
+        "cable twist",
+        "torso rotation",
+        "side bend",
+        "v up",
+        "v-up",
+        "toes to bar",
+        "knees to elbow",
+        "elbow to knee",
+        "dead bug",
+        "hollow",
+        "flutter kick",
+        "dragon flag",
+        "l-sit",
+        "jack knife",
+        "bird dog",
+        "heel tap",
+        "toe touch",
+        "pallof",
+        "woodchop",
+        "wood chop",
+        "ab scissor",
     ):
-        return WorkoutCategory.FULL_BODY, ExerciseKind.STRENGTH, "Core", None
-    if (
-        re.search(
-            r"\b(treadmill|run|running|jog|jogging|walk|walking|cycling|bike|bicycle|cardio|rowing)\b",
-            lowered,
-        )
-        or "stair climber" in lowered
+        return WorkoutCategory.FULL_BODY, strength, "Core", None
+    if has_any(lowered, "lunge", "step up", "step-up"):
+        return WorkoutCategory.LOWER, strength, "Quads", None
+    if has_any(
+        lowered, "farmer", "carry", "wrist curl", "wrist extension", "wrist roller", "dead hang"
     ):
+        return WorkoutCategory.PULL, strength, "Forearms", None
+    if re.search(
+        r"\b(treadmill|run|running|jog|jogging|walk|walking|hike|hiking|cycling|bike|bicycle"
+        r"|spinning|cardio|rowing|elliptical|swimming|stairmaster)\b",
+        lowered,
+    ) or has_any(lowered, "stair climber", "stair machine", "ski erg"):
         return WorkoutCategory.CARDIO, ExerciseKind.CARDIO, "Cardio", None
-    if any(word in lowered for word in ("reverse fly", "face pull", "rear delt")):
-        return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Rear Delts", None
-    if any(
-        word in lowered
-        for word in (
-            "pulldown",
-            "pull down",
-            "pull-up",
-            "pullup",
-            "pull up",
-            "chin-up",
-            "chin up",
-            "chinup",
-            "pullover",
-            "pull over",
-        )
+    if has_any(lowered, "reverse fly", "face pull", "rear delt", "pull apart", "pullapart"):
+        return WorkoutCategory.PULL, strength, "Rear Delts", None
+    if "shrug" in lowered:
+        return WorkoutCategory.PULL, strength, "Upper traps", None
+    if has_any(
+        lowered,
+        "upright row",
+        "front raise",
+        "plate raise",
+        "y raise",
+        "arnold",
+        "landmine press",
+        "push press",
+        "handstand hold",
+        "halo",
     ):
-        return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Lats", None
+        return WorkoutCategory.PUSH, strength, "Shoulders", None
+    if has_any(
+        lowered,
+        "pulldown",
+        "pull down",
+        "pull-up",
+        "pullup",
+        "pull up",
+        "chin-up",
+        "chin up",
+        "chinup",
+        "pullover",
+        "pull over",
+        "muscle up",
+        "muscle-up",
+        "front lever",
+    ):
+        return WorkoutCategory.PULL, strength, "Lats", None
     if "row" in lowered:
-        return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Mid / Upper Back", None
-    if any(word in lowered for word in ("curl", "bicep", "grip squeezer")):
-        return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Biceps", None
-    if "tricep" in lowered:
-        return WorkoutCategory.PUSH, ExerciseKind.STRENGTH, "Triceps", None
-    if any(word in lowered for word in ("romanian deadlift", "leg curl", "hamstring")):
-        return WorkoutCategory.LOWER, ExerciseKind.STRENGTH, "Hamstrings", None
-    if any(word in lowered for word in ("hip thrust", "hip adduction", "hip abduction", "glute")):
-        return WorkoutCategory.LOWER, ExerciseKind.STRENGTH, "Glutes", None
-    if "back extension" in lowered:
-        return WorkoutCategory.LOWER, ExerciseKind.STRENGTH, "Lower Back", None
-    if "calf" in lowered:
-        return WorkoutCategory.LOWER, ExerciseKind.STRENGTH, "Calves", None
-    if any(word in lowered for word in ("squat", "leg press", "leg extension", "lunge")):
-        return WorkoutCategory.LOWER, ExerciseKind.STRENGTH, "Quads", None
-    if any(
-        word in lowered
-        for word in ("shoulder", "overhead press", "military press", "lateral raise")
+        return WorkoutCategory.PULL, strength, "Mid / Upper Back", None
+    if has_any(lowered, "leg curl", "nordic", "hamstring", "glute ham"):
+        return WorkoutCategory.LOWER, strength, "Hamstrings", None
+    if "reverse curl" in lowered:
+        return WorkoutCategory.PULL, strength, "Forearms", None
+    if has_any(lowered, "curl", "bicep", "grip squeezer"):
+        return WorkoutCategory.PULL, strength, "Biceps", None
+    if has_any(lowered, "tricep", "skull", "jm press", "bench dip") or (
+        "close grip" in lowered.replace("-", " ") and has_any(lowered, "bench", "press")
     ):
-        return WorkoutCategory.PUSH, ExerciseKind.STRENGTH, "Shoulders", None
-    if any(
-        word in lowered
-        for word in (
+        return WorkoutCategory.PUSH, strength, "Triceps", None
+    if has_any(
+        lowered, "romanian deadlift", "stiff leg", "stiff-leg", "straight leg", "good morning"
+    ):
+        return WorkoutCategory.LOWER, strength, "Hamstrings", None
+    if has_any(lowered, "adduction", "adductor"):
+        return WorkoutCategory.LOWER, strength, "Adductors", None
+    if has_any(
+        lowered,
+        "hip thrust",
+        "abduction",
+        "abductor",
+        "glute",
+        "kickback",
+        "pull through",
+        "bridge",
+        "clamshell",
+        "fire hydrant",
+        "frog pump",
+        "band walk",
+        "rear kick",
+    ):
+        return WorkoutCategory.LOWER, strength, "Glutes", None
+    if has_any(lowered, "back extension", "hyperextension", "superman"):
+        return WorkoutCategory.LOWER, strength, "Lower Back", None
+    # Olympic lifts and swings drive from the hips.
+    if has_any(lowered, "clean", "snatch", "high pull", "swing"):
+        return WorkoutCategory.FULL_BODY, strength, "Posterior chain", None
+    if "jerk" in lowered:
+        return WorkoutCategory.PUSH, strength, "Shoulders", None
+    if "calf" in lowered:
+        return WorkoutCategory.LOWER, strength, "Calves", None
+    if has_any(lowered, "squat", "leg press", "leg extension", "thruster", "wall ball", "wall sit"):
+        return WorkoutCategory.LOWER, strength, "Quads", None
+    if has_any(lowered, "shoulder", "overhead press", "military press", "lateral raise"):
+        return WorkoutCategory.PUSH, strength, "Shoulders", None
+    if (
+        has_any(
+            lowered,
             "bench",
             "chest",
             "pec ",
-            "dumbbell fly",
-            "machine fly",
+            "crossover",
+            "butterfly",
             "push up",
             "push-up",
             "pushup",
             "press",
         )
-    ) or re.search(r"\bdips?\b", lowered):
-        return WorkoutCategory.PUSH, ExerciseKind.STRENGTH, "Chest", None
-    if "deadlift" in lowered:
-        return WorkoutCategory.PULL, ExerciseKind.STRENGTH, "Posterior chain", None
+        or re.search(r"\bfl(?:y|ys|ye|yes|ies)\b", lowered)
+        or re.search(r"\bdips?\b", lowered)
+    ):
+        return WorkoutCategory.PUSH, strength, "Chest", None
+    if has_any(lowered, "deadlift", "rack pull"):
+        return WorkoutCategory.PULL, strength, "Posterior chain", None
     if "external rotation" in lowered:
-        return WorkoutCategory.UPPER, ExerciseKind.STRENGTH, "Shoulders", None
-    return WorkoutCategory.OTHER, ExerciseKind.STRENGTH, "Other", None
+        return WorkoutCategory.UPPER, strength, "Shoulders", None
+    return WorkoutCategory.OTHER, strength, "Other", None
 
 
 def sync_imported_bodyweights(
@@ -584,10 +753,29 @@ def same_number(left: float | None, right: float | None, *, from_lb: bool = Fals
     )
 
 
+def row_exercise_key(row: ParsedRow) -> str:
+    return row.exercise_id or canonical_exercise_name(row.exercise_name).casefold()
+
+
 def matching_session(
     rows: list[ParsedRow],
     workout: TrainingWorkout,
     cardio: dict[int, CardioSession] | None = None,
+) -> bool:
+    """Whether a workout holds these rows, as filed now or as an earlier import filed them."""
+    return same_session(rows, workout, cardio, row_exercise_key) or (
+        any(row.earlier_exercise_key for row in rows)
+        and same_session(
+            rows, workout, cardio, lambda row: row.earlier_exercise_key or row_exercise_key(row)
+        )
+    )
+
+
+def same_session(
+    rows: list[ParsedRow],
+    workout: TrainingWorkout,
+    cardio: dict[int, CardioSession] | None,
+    exercise_key: Callable[[ParsedRow], str],
 ) -> bool:
     if rows[0].workout_type_name:
         if workout.workout_type is None or (
@@ -604,9 +792,7 @@ def matching_session(
             for item in completed:
                 cardio_by_set[id(item)] = (cardio or {}).get(movement.order_index)
     for row in rows:
-        incoming[row.exercise_id or canonical_exercise_name(row.exercise_name).casefold()].append(
-            row
-        )
+        incoming[exercise_key(row)].append(row)
     if existing.keys() != incoming.keys():
         return False
     for name, set_rows in incoming.items():
@@ -687,9 +873,15 @@ def plan_import(
         bodyweights: dict[date, list[float]] = {}
         body_details: dict[date, tuple[float | None, str | None]] = {}
         if source in {"hevy", "strong"}:
-            from .workout_app_csv import parse_app_export
+            from .workout_app_csv import app_exercise_name, parse_app_export
 
             rows, warnings, bodyweights = parse_app_export(raw, source, weight_unit, distance_unit)
+            rows = [
+                replace(row, exercise_name=name, earlier_exercise_name=row.exercise_name)
+                if (name := app_exercise_name(source, row.exercise_name)) != row.exercise_name
+                else row
+                for row in rows
+            ]
         elif source == "gym" and is_body_measurement_export(raw):
             from .body_measurement_csv import parse_body_measurement_rows
 
@@ -713,7 +905,7 @@ def plan_import(
     matches = {}
     resolved_rows = []
     for row in rows:
-        target = find_exercise(row.exercise_name)
+        target = find_exercise(row.exercise_name, kind=row.exercise_kind)
         if row.exercise_name in mappings:
             target = by_id.get(mappings[row.exercise_name])
             if target is None:
@@ -734,6 +926,14 @@ def plan_import(
             "exercise_id": target.id if target else None,
             "exercise_name": target.name if target else canonical_exercise_name(row.exercise_name),
         }
+        if row.earlier_exercise_name:
+            earlier = find_exercise(row.earlier_exercise_name, earlier=True)
+            row = replace(
+                row,
+                earlier_exercise_key=earlier.id
+                if earlier
+                else canonical_exercise_name(row.earlier_exercise_name).casefold(),
+            )
         resolved_rows.append(
             replace(row, exercise_name=target.name, exercise_id=target.id) if target else row
         )
@@ -832,7 +1032,7 @@ def plan_import(
         )
         if not duplicate:
             for row in session_rows:
-                if find_exercise(row.exercise_name) is None:
+                if find_exercise(row.exercise_name, kind=row.exercise_kind) is None:
                     name = canonical_exercise_name(row.exercise_name)
                     new_exercises.setdefault(name.casefold(), name)
     for session in sessions:

@@ -418,7 +418,8 @@ def test_hevy_and_strong_negative_assisted_weights_avoid_duplicate_prefix(client
     assert hevy_moves["Assisted Dips"]["exercise"]["category"] == "push"
     strong_moves = {m["exercise"]["name"]: m for m in workouts["2026-10-11"]["movements"]}
     assert strong_moves["Chin Up (Assisted)"]["sets"][0]["weight_kg"] == 20
-    assert strong_moves["Assisted Pull-up"]["sets"][0]["weight_kg"] == 10
+    # "Assisted Pull-up" has the same words as the "Pull Up (Assisted)" the Hevy file created.
+    assert strong_moves["Pull Up (Assisted)"]["sets"][0]["weight_kg"] == 10
     assert upload(client, strong_raw, "strong", weight_unit="lb").json()["workouts_skipped"] == 1
 
 

@@ -37,3 +37,17 @@ it('lists the overhead press for the other names of a shoulder press', () => {
   expect(names('OHP')[0]).toBe('Overhead Press');
   expect(names('Shoulder Press (Dumbbell)')[0]).toBe('Dumbbell Shoulder Press');
 });
+
+it('lists the standard exercise for other ways apps word it', () => {
+  const library = [
+    'Cable Fly',
+    'Cable Lateral Raise',
+    'Triceps Pushdown',
+    'Walking',
+    'Running',
+  ].map((name, index) => ({ id: String(index), name }));
+  const first = (incoming: string) => bestExerciseMatches(incoming, library, 1)[0]?.name;
+  expect(first('Single Arm Cable Crossover')).toBe('Cable Fly');
+  expect(first('Triceps Pressdown')).toBe('Triceps Pushdown');
+  expect(first('Hiking')).toBe('Walking');
+});
