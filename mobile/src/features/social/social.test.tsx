@@ -140,16 +140,19 @@ jest.mock('../../ui/MenuButton', () => {
     ...actual,
     MenuButton: (props: {
       accessibilityLabel: string;
-      items: { label: string; onPress: () => void }[];
+      title?: string;
+      items: { label: string; detail?: string; onPress: () => void }[];
     }) =>
       createElement(
         View,
         { accessibilityLabel: props.accessibilityLabel },
+        props.title ? createElement(Text, null, props.title) : null,
         props.items.map((item) =>
           createElement(
             Pressable,
             { key: item.label, accessibilityRole: 'button', onPress: item.onPress },
             createElement(Text, null, item.label),
+            item.detail ? createElement(Text, null, item.detail) : null,
           ),
         ),
       ),
@@ -473,6 +476,20 @@ test('an invite that answers after another account signs in shows nothing there'
   expect(screen.queryByText('Friend request sent to Casey Kim')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   expect(apiSend).toHaveBeenCalledTimes(1);
+});
+
+test("a friend's account UUID is copied from the Friends menu, not shown on their profile", async () => {
+  jest.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/api/sharing/profiles/casey') return { ...casey, friend_status: 'friends' };
+    if (path.startsWith('/api/sharing/')) return [];
+    throw new Error(`Unexpected GET ${path}`);
+  });
+  await show(<ProfileScreen profileId="casey" />);
+  const copy = await screen.findByRole('button', { name: 'Copy UUID casey' });
+  expect(screen.queryByText('Account UUID')).toBeNull();
+  await fireEvent.press(copy);
+  await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith('casey'));
+  expect(await screen.findByText('UUID copied.')).toBeOnTheScreen();
 });
 
 test('a removed friend stays removed when the profile opens again, and is sent once', async () => {

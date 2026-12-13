@@ -4,21 +4,23 @@ import { Button } from '../../../ui/components';
 import { showToast, toastAccount } from '../../../ui/Toast';
 import { useTheme } from '../../../ui/theme';
 
+/** Copies an account UUID, confirming with a toast. */
+export async function copyAccountId(accountId: string) {
+  const account = toastAccount();
+  try {
+    await Clipboard.setStringAsync(accountId);
+    showToast('UUID copied.', undefined, { account });
+  } catch {
+    showToast('Could not copy the UUID.', undefined, { account, variant: 'error' });
+  }
+}
+
 /**
  * A stable account identifier that someone else can paste into people search, matching the web's
  * `ProfileAccountId`.
  */
 export function ProfileAccountId({ accountId }: { accountId: string }) {
   const { colors, type } = useTheme();
-  async function copy() {
-    const account = toastAccount();
-    try {
-      await Clipboard.setStringAsync(accountId);
-      showToast('UUID copied.', undefined, { account });
-    } catch {
-      showToast('Could not copy the UUID.', undefined, { account, variant: 'error' });
-    }
-  }
   return (
     <View style={[styles.container, { borderTopColor: colors.line }]}>
       <Text style={[type.caption, { color: colors.muted }]}>Account UUID</Text>
@@ -31,7 +33,7 @@ export function ProfileAccountId({ accountId }: { accountId: string }) {
           variant="link"
           size="small"
           accessibilityLabel="Copy account UUID"
-          onPress={() => void copy()}
+          onPress={() => void copyAccountId(accountId)}
         />
       </View>
     </View>

@@ -60,12 +60,6 @@
   white-space: nowrap;
 }
 
-/* On a friend's profile the account ID's own rule follows, so the row needs none above it. */
-.profile-badge-row:has(+ .profile-account-id) {
-  border-top: 0;
-  padding-top: 0;
-}
-
 .profile-collection-button .pulse-icon {
   width: 1rem;
   height: 1rem;

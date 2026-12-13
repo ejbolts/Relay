@@ -61,7 +61,7 @@ import { useLinkedScroll, type LinkedRow } from './linkedScroll';
 import { useSocialNavigation, type LinkedWorkout } from './navigation';
 import { ProfileHistory, useProfileHistoryState } from './ProfileHistory';
 import { SharingLocked, SmallButton } from './parts';
-import { ProfileAccountId } from './profile/ProfileAccountId';
+import { copyAccountId, ProfileAccountId } from './profile/ProfileAccountId';
 import { ProfileEditor } from './profile/ProfileEditor';
 import { ProfileStats } from './profile/ProfileStats';
 import { notFound, sharingRequired, socialApi } from './socialApi';
@@ -516,7 +516,7 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
               onClose={() => setCollection(null)}
             />
           )}
-          <ProfileAccountId accountId={profile.id} />
+          {profile.is_you && <ProfileAccountId accountId={profile.id} />}
         </>
       )}
       {profile.can_view && <StatRow boxed stats={profileStats(profile)} />}
@@ -655,6 +655,7 @@ function FriendControl({ profile, onBlocked }: { profile: SharedProfile; onBlock
   const pill = friendPill(status);
   const busy = change.isPending || block.isPending;
   const items: MenuItem[] = [
+    { label: 'Copy UUID', detail: profile.id, onPress: () => void copyAccountId(profile.id) },
     ...(status === 'friends'
       ? [{ label: 'Remove friend', destructive: true, onPress: remove }]
       : []),

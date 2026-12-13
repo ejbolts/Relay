@@ -23,9 +23,18 @@ import { splitStyle } from './components';
 import { showMenu, type MenuOption } from './prompts';
 import { useTheme } from './theme';
 
-/** A menu entry: an action (optionally ticked or destructive), or a submenu. */
+/**
+ * A menu entry: an action (optionally ticked or destructive, with a smaller second line), or a
+ * submenu.
+ */
 export type MenuItem =
-  | { label: string; onPress: () => void; checked?: boolean; destructive?: boolean }
+  | {
+      label: string;
+      onPress: () => void;
+      checked?: boolean;
+      destructive?: boolean;
+      detail?: string;
+    }
   | { label: string; items: MenuItem[] };
 
 /**
@@ -179,6 +188,16 @@ export function menuItems(items: MenuItem[]): ReactNode {
       <Menu key={`${index}-${item.label}`} label={item.label}>
         {menuItems(item.items)}
       </Menu>
+    ) : item.detail ? (
+      // A menu shows a button's second text as a subtitle under its label.
+      <Button
+        key={`${index}-${item.label}`}
+        role={item.destructive ? 'destructive' : undefined}
+        onPress={item.onPress}
+      >
+        <SwiftText>{item.label}</SwiftText>
+        <SwiftText>{item.detail}</SwiftText>
+      </Button>
     ) : (
       <Button
         key={`${index}-${item.label}`}
@@ -198,6 +217,7 @@ export function sheetOptions(items: MenuItem[]): MenuOption[] {
       ? { label: item.label, onPress: () => showMenu(item.label, sheetOptions(item.items)) }
       : {
           label: item.checked ? `${item.label} ✓` : item.label,
+          detail: item.detail,
           destructive: item.destructive,
           onPress: item.onPress,
         },
