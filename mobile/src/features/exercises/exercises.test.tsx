@@ -49,6 +49,11 @@ jest.mock('expo-router', () => ({
       options?.headerRight?.() ?? null,
   },
 }));
+jest.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
+  GestureDetector: ({ children }: { children: unknown }) => children,
+  usePinchGesture: (config: unknown) => config,
+}));
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),

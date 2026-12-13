@@ -46,7 +46,11 @@ jest.mock('../../data/api', () => ({
 }));
 jest.mock('../../ui/Toast', () => ({ showToast: jest.fn(), ToastHost: () => null }));
 // Pinches can't be made in a test; the timeline's pinch reaches its handlers through this stand-in.
-const mockPinches: { onUpdate?: (event: { scale: number; focalX: number }) => void }[] = [];
+const mockPinches: {
+  onActivate?: () => void;
+  onUpdate?: (event: { scale: number; focalX: number }) => void;
+  onFinalize?: () => void;
+}[] = [];
 jest.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: { children: unknown }) => children,
   GestureDetector: ({ children }: { children: unknown }) => children,
@@ -245,13 +249,17 @@ describe('the blocks overview', () => {
 });
 
 describe('the training timeline', () => {
-  test('pinching zooms the timeline in to months, and it opens in landscape', async () => {
+  test('pinching zooms the timeline in to months with a stable gesture config, and it opens in landscape', async () => {
     await open(<BlocksScreen />);
     await screen.findByLabelText('2026 training blocks');
     const hidden = { includeHiddenElements: true };
     expect(screen.queryByText('Mar', hidden)).toBeNull();
-    await act(async () => mockPinches.at(-1)!.onUpdate!({ scale: 2.5, focalX: 160 }));
+    const pinchConfig = mockPinches.at(-1)!;
+    await act(async () => pinchConfig.onUpdate!({ scale: 2.5, focalX: 160 }));
     expect(screen.getAllByText('Mar', hidden).length).toBeGreaterThan(0);
+    // Re-rendering on zoom keeps the same gesture config so native ScrollView relations stay intact.
+    expect(mockPinches.at(-1)).toBe(pinchConfig);
+    await act(async () => pinchConfig.onFinalize!());
 
     await fireEvent.press(
       screen.getByRole('button', { name: 'View Training timeline full screen in landscape' }),

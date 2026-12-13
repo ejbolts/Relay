@@ -197,6 +197,86 @@ describe('TrendChart day popup', () => {
     await touch('touchend', [125]);
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
+
+  it('starts a pinch when finger 2 lands on the tooltip, and recovers if touchstart was missed', async () => {
+    const onChange = vi.fn();
+    const onEnd = vi.fn();
+    await act(async () =>
+      root.render(
+        <TrendChart
+          points={points}
+          unit="kg"
+          label="Bodyweight"
+          seriesLabel="7-day average"
+          pinchZoom={{ onChange, onEnd }}
+        />,
+      ),
+    );
+    await press('ArrowLeft');
+    expect(tooltip()).not.toBeNull();
+
+    const dispatchTouch = async (target: Element, type: string, xs: number[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', {
+        value: xs.map((clientX, identifier) => ({ identifier, clientX, clientY: 80 })),
+      });
+      await act(async () => {
+        target.dispatchEvent(event);
+      });
+      return event;
+    };
+
+    // Finger 2 lands directly on the open tooltip sibling instead of the SVG.
+    expect((await dispatchTouch(tooltip()!, 'touchstart', [100, 200])).defaultPrevented).toBe(true);
+    expect(tooltip()).toBeNull();
+    await dispatchTouch(chart(), 'touchmove', [80, 220]);
+    expect(onChange).toHaveBeenLastCalledWith(1.4);
+    await dispatchTouch(chart(), 'touchend', [80]);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+
+    // If touchstart with 2 fingers was missed (e.g. started outside), touchmove still anchors.
+    await dispatchTouch(chart(), 'touchmove', [100, 200]);
+    await dispatchTouch(chart(), 'touchmove', [120, 180]);
+    expect(onChange).toHaveBeenLastCalledWith(0.6);
+    await dispatchTouch(chart(), 'touchend', []);
+    expect(onEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it('finishes a pinch cleanly even if the chart temporarily has no points mid-gesture', async () => {
+    const onChange = vi.fn();
+    const onEnd = vi.fn();
+    const renderWith = (shown: TrendPoint[]) =>
+      act(async () =>
+        root.render(
+          <TrendChart
+            points={shown}
+            unit="kg"
+            label="Bodyweight"
+            seriesLabel="7-day average"
+            pinchZoom={{ onChange, onEnd }}
+          />,
+        ),
+      );
+    await renderWith(points);
+    const container = () => host.querySelector<HTMLElement>('.pulse-chart')!;
+    const send = async (type: string, xs: number[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', {
+        value: xs.map((clientX, identifier) => ({ identifier, clientX, clientY: 80 })),
+      });
+      await act(async () => {
+        container().dispatchEvent(event);
+      });
+    };
+
+    await send('touchstart', [100, 200]);
+    await send('touchmove', [50, 250]);
+    // Mid-pinch, narrowed range temporarily has zero readings.
+    await renderWith([]);
+    expect(container().className).toContain('pulse-chart-empty');
+    await send('touchend', []);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('TrendChart year lines', () => {

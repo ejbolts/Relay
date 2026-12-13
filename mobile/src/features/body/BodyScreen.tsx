@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import {
   bodyGoalTarget,
   maintenanceRange,
@@ -106,6 +106,7 @@ export function BodyScreen() {
   const goalsQuery = useBodyGoals();
   const removal = useGoalRemoval();
   const [refreshing, setRefreshing] = useState(false);
+  const [pinchingChart, setPinchingChart] = useState(false);
   const [entry, setEntry] = useState<{ editing: BodyMeasurement | null } | null>(null);
   const [goalRequest, setGoalRequest] = useState<GoalRequest | null>(null);
   const maintainRequested = useMaintainGoalRequested();
@@ -194,6 +195,9 @@ export function BodyScreen() {
         }
         refreshing={refreshing}
         onRefresh={() => void refresh()}
+        // Toggling scrollEnabled on an iOS ScrollView with contentInsetAdjustmentBehavior="automatic"
+        // resets its top safe-area offset; Android needs scrolling paused so two-finger pinches hold.
+        scrollEnabled={Platform.OS === 'ios' || !pinchingChart}
       >
         <CheckInSyncCard />
         {measurementsQuery.isPending ? (
@@ -372,7 +376,13 @@ export function BodyScreen() {
                 style={{ flex: 1, backgroundColor: colors.surface }}
               />
             </View>
-            {count > 1 && <BodyTrendChart measurements={measurements} goals={goals} />}
+            {count > 1 && (
+              <BodyTrendChart
+                measurements={measurements}
+                goals={goals}
+                onPinchActiveChange={setPinchingChart}
+              />
+            )}
             <BodySizesCard />
             <BodyHistory
               measurements={measurements}
