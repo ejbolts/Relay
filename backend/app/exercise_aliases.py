@@ -1,3 +1,12 @@
+"""Every other name a standard exercise goes by, in one place.
+
+A name listed here is the same exercise as its standard one everywhere: imports file it under
+the standard exercise, new exercises take the standard name, the merge suggestions offer it with
+full confidence, and borders, badges and lift comparisons count it as that lift. List only names
+that cannot mean another exercise: "Shoulder Press" alone can be a dumbbell or machine press, so
+it is left to the merge suggestions, which ask the user first.
+"""
+
 EXERCISE_ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Barbell Bench Press", ("Bench Press",)),
     ("Incline Dumbbell Press", ("Incline Dumbbell Bench Press",)),
@@ -20,11 +29,24 @@ EXERCISE_ALIAS_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Seated Ab Crunch Machine", ("Machine Seated Crunch",)),
     ("Barbell Row", ("Bent Over Row",)),
     ("Seated Machine Row", ("Machine Row",)),
-    ("Back Squat", ("Squat",)),
+    ("Back Squat", ("Squat", "Barbell Squat", "Barbell Back Squat")),
     ("Bulgarian Split Squat", ("Dumbbell Bulgarian Split Squat",)),
     ("Lateral Raise", ("Dumbbell Lateral Raise", "Seated lateral raise")),
     ("Dumbbell Shoulder Press", ("Seated Dumbbell Shoulder Press",)),
-    ("Overhead Press", ("Military Press",)),
+    (
+        "Overhead Press",
+        (
+            "Military Press",
+            "Barbell Overhead Press",
+            "Standing Overhead Press",
+            "Barbell Military Press",
+            "Standing Military Press",
+            "Barbell Shoulder Press",
+            "Strict Press",
+            "OHP",
+        ),
+    ),
+    ("Deadlift", ("Conventional Deadlift", "Barbell Deadlift")),
     (
         "Single-Arm Cable Triceps Pushdown",
         ("Single Arm Tricep Pushdown (Cable)", "One Arm Tricep Rope Pushdown"),

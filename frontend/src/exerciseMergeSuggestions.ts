@@ -1,21 +1,9 @@
 import { equipmentSearchTerms, exerciseEquipment } from './exerciseEquipment';
 import { canMergeExercises, mergeChanges, muscles } from './exerciseMergeCompatibility';
 import { searchTokens } from './exerciseSearch';
+import { standardWord, standardWording } from './exerciseNameSynonyms';
 import type { Exercise } from './types';
 
-/** Short forms people use for a whole exercise name. */
-const ACRONYMS: Record<string, string> = {
-  rdl: 'romanian deadlift',
-  rdls: 'romanian deadlift',
-  sldl: 'stiff leg deadlift',
-  ohp: 'overhead press',
-};
-/** Other names for the same movement. */
-const PHRASES: [RegExp, string][] = [
-  [/\bhamstrings? curls?\b/g, 'leg curl'],
-  [/\bpec(?:toral)? fl(?:y|ies)\b/g, 'pec deck'],
-  [/\bskull[ -]+crushers?\b/g, 'skullcrusher'],
-];
 /** Words that describe the usual way of doing an exercise, so they never tell two apart. */
 const FILLER = new Set(['flat', 'the', 'a', 'an', 'and', 'with', 'on', 'of', 'exercise']);
 
@@ -36,17 +24,9 @@ function singular(word: string): string {
 }
 
 function nameWords(name: string): NameWords {
-  const expanded = PHRASES.reduce(
-    (text, [pattern, replacement]) => text.replace(pattern, replacement),
-    name
-      .toLocaleLowerCase()
-      .split(/([^\p{L}\p{N}]+)/u)
-      .map((part) => ACRONYMS[part] ?? part)
-      .join(''),
-  );
   const words: string[] = [];
   const equipment = new Set<string>();
-  for (const token of searchTokens(expanded)) {
+  for (const token of searchTokens(standardWording(name))) {
     if (equipmentSearchTerms[token]) equipment.add(equipmentSearchTerms[token]);
     else if (!FILLER.has(token)) words.push(singular(token));
   }
@@ -121,6 +101,9 @@ function wordSimilarity(mine: string[], theirs: string[]): { score: number; matc
   };
 }
 
+const sameGroup = (first: string, second: string) =>
+  !!first.trim() && first.trim().toLocaleLowerCase() === second.trim().toLocaleLowerCase();
+
 const sameName = (first: string, second: string) =>
   searchTokens(first).join(' ') === searchTokens(second).join(' ');
 
@@ -163,9 +146,12 @@ export function mergeSuggestion(source: Exercise, target: Exercise): MergeSugges
     [...theirs.words, ...equipmentWord(sourceEquipment.length ? [targetEquipment] : [])],
   );
   const matched = similarity.matched;
-  // A name match that works different muscles is most likely another exercise.
+  // A name match that works different muscles is most likely another exercise. A custom
+  // exercise credited only to a whole group, such as an imported "Shoulders", shares it.
   const targetMuscles = muscles(target);
-  const sharesMuscle = muscles(source).some((muscle) => targetMuscles.includes(muscle));
+  const sharesMuscle =
+    muscles(source).some((muscle) => targetMuscles.includes(muscle)) ||
+    sameGroup(source.muscle_group, target.muscle_group);
   const score = similarity.score * (sharesMuscle ? 1 : 0.75);
   const equipmentWords = searchTokens(target.name).filter(
     (token) => equipmentSearchTerms[token] && mine.equipment.has(equipmentSearchTerms[token]),
@@ -208,5 +194,8 @@ export function isMatchedWord(word: string, matchedWords: readonly string[]): bo
     ...words,
     ...searchTokens(word).filter((token) => equipmentSearchTerms[token] && equipment.size),
   ];
-  return tokens.length > 0 && tokens.every((token) => matchedWords.includes(token));
+  // "Shoulder" in Dumbbell Shoulder Press matched as "overhead".
+  const matched = (token: string) =>
+    matchedWords.includes(token) || matchedWords.includes(standardWord(token) ?? '');
+  return tokens.length > 0 && tokens.every(matched);
 }

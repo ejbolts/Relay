@@ -99,12 +99,13 @@ PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
 # The shortest on-foot effort kept for timing: There and Back's 3 km (see profile_badges).
 EFFORT_KM = 3.0
 
-# The barbell lifts the strength borders read, by canonical exercise name.
+# The barbell lifts the strength borders read, by standard exercise name. Other names for these
+# exercises, such as Military Press, belong in exercise_aliases, which every lift check reads.
 LIFT_NAMES = {
     "bench": {"barbell bench press"},
     "squat": {"back squat"},
-    "deadlift": {"deadlift", "conventional deadlift", "sumo deadlift"},
-    "press": {"overhead press", "barbell overhead press", "standing overhead press"},
+    "deadlift": {"deadlift", "sumo deadlift"},
+    "press": {"overhead press"},
 }
 # The lifts Pound for Pound adds up.
 TOTAL_LIFTS = ("bench", "squat", "deadlift")

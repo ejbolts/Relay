@@ -145,7 +145,7 @@ def test_library_counts_multiple_sessions_but_bounds_trend_to_one_point_per_day(
 
 
 def test_exercises_list_alternative_names_for_standard_exercises_only(client):
-    assert exercise(client, "Overhead Press")["alternative_names"] == ["Military Press"]
+    assert "Military Press" in exercise(client, "Overhead Press")["alternative_names"]
     assert exercise(client)["alternative_names"] == ["Bench Press"]
     created = client.post(
         "/api/exercises",
