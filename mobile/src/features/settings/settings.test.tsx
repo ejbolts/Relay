@@ -183,7 +183,14 @@ describe('Settings', () => {
     await show(<WhatsNewScreen />);
     const check = () => screen.getByRole('button', { name: 'Check for updates' });
     await screen.findByText(release.title);
-    responses['/release.json'] = { ...release, version: '99.0.0', title: 'New features' };
+    // A newer announced release, without the silent-patch fields the running file may carry.
+    responses['/release.json'] = {
+      ...release,
+      version: '99.0.0',
+      notesVersion: undefined,
+      silentChanges: undefined,
+      title: 'New features',
+    };
     await fireEvent.press(check());
     expect(await screen.findByText('New features')).toBeVisible();
     expect(showToast).toHaveBeenCalledWith('Relay 99.0.0 is live on the server.', undefined, {
