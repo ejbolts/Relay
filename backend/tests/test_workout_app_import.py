@@ -262,6 +262,192 @@ def test_strength_level_original_columns_and_bodyweights(client):
     assert client.get("/api/body-measurements").json()[0]["weight_kg"] == 85
 
 
+def test_strength_level_negative_assisted_weights_translate_and_round_trip(client, other_client):
+    raw = (
+        b"Date Lifted,Exercise,Weight (kg),Weight (lb),Reps,Bodyweight (kg),Warmup\n"
+        b"2024-10-14,Pull Ups,-44,-97,6,90,0\n"
+        b"2024-10-14,Pull Ups,-44,-97,6,90,0\n"
+        b"2024-10-14,Dips,-20,-44.1,8,90,0\n"
+        b"2024-10-14,Chin Ups,-15,-33.1,6,90,0\n"
+        b"2024-10-14,Muscle Ups,-12.5,-27.6,3,90,0\n"
+        b"2024-10-20,Pull Ups,,,8,90,0\n"
+        b"2024-10-20,Pull Ups,-0,-0,6,90,0\n"
+        b"2024-10-20,Pull Ups,10,22,5,90,0\n"
+    )
+    preview = upload(client, raw, "strengthlevel", preview=True)
+    assert preview.status_code == 200, preview.text
+    plan = preview.json()
+    assert plan["workouts_to_create"] == 2
+    assert plan["sets_to_import"] == 8
+    assert plan["body_measurements_to_create"] == 2
+    assert plan["new_exercises"] == [
+        "Assisted Pull-up",
+        "Assisted Dips",
+        "Assisted Chin-up",
+        "Assisted Muscle Ups",
+    ]
+    assert (
+        "Converted 5 negative assisted weights to positive assistance weights under "
+        "Assisted Pull-up, Assisted Dips, Assisted Chin-up, Assisted Muscle Ups."
+    ) in plan["warnings"]
+    assert not any(warning.startswith("Row ") for warning in plan["warnings"])
+
+    saved = upload(client, raw, "strengthlevel")
+    assert saved.status_code == 201, saved.text
+    batch_id = saved.json()["batch_id"]
+    workouts = {item["workout_date"]: item for item in client.get("/api/workouts").json()}
+
+    assisted_day = {
+        movement["exercise"]["name"]: movement for movement in workouts["2024-10-14"]["movements"]
+    }
+    assert set(assisted_day) == {
+        "Assisted Pull-up",
+        "Assisted Dips",
+        "Assisted Chin-up",
+        "Assisted Muscle Ups",
+    }
+    assert [s["weight_kg"] for s in assisted_day["Assisted Pull-up"]["sets"]] == [44, 44]
+    assert assisted_day["Assisted Pull-up"]["exercise"]["category"] == "pull"
+    assert assisted_day["Assisted Pull-up"]["exercise"]["muscle_group"] == "Lats"
+    assert assisted_day["Assisted Pull-up"]["exercise"]["equipment"] is None
+    assert assisted_day["Assisted Dips"]["sets"][0]["weight_kg"] == 20
+    assert assisted_day["Assisted Dips"]["exercise"]["category"] == "push"
+    assert assisted_day["Assisted Dips"]["exercise"]["muscle_group"] == "Chest"
+    assert assisted_day["Assisted Chin-up"]["sets"][0]["weight_kg"] == 15
+    assert assisted_day["Assisted Muscle Ups"]["sets"][0]["weight_kg"] == 12.5
+
+    unassisted_day = workouts["2024-10-20"]["movements"]
+    assert [movement["exercise"]["name"] for movement in unassisted_day] == ["Pull-up"]
+    assert [s["weight_kg"] for s in unassisted_day[0]["sets"]] == [None, 0, 10]
+
+    # Re-importing the exact same Strength Level file skips duplicates cleanly.
+    again = upload(client, raw, "strengthlevel")
+    assert again.status_code == 201
+    assert again.json()["workouts_created"] == 0
+    assert again.json()["workouts_skipped"] == 2
+
+    # Exported Relay CSV carries positive assisted weights and imports under the native source.
+    exported = client.get("/api/workouts/export.csv").content
+    imported_native = upload(other_client, exported, "gym")
+    assert imported_native.status_code == 201, imported_native.text
+    assert imported_native.json()["workouts_created"] == 2
+
+    # Undoing the batch removes both sessions and the created Assisted exercises.
+    undone = client.delete(f"/api/workouts/import/batches/{batch_id}")
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["workouts_removed"] == 2
+    assert undone.json()["exercises_removed"] == 4
+
+
+def test_strength_level_lb_only_negative_same_day_mixed_and_manual_mapping(client):
+    custom = client.post(
+        "/api/exercises",
+        json={
+            "name": "Gravitron Pull-up",
+            "category": "pull",
+            "kind": "strength",
+            "muscle_group": "Lats",
+            "equipment": "Machine",
+        },
+    ).json()
+    raw = (
+        b"Date Lifted,Exercise,Weight (kg),Weight (lb),Reps,Bodyweight (kg),Warmup\n"
+        b"2024-10-14,Pull Ups,,,8,90,0\n"
+        b"2024-10-14,Pull Ups,,-97,6,90,0\n"
+    )
+    preview = upload(client, raw, "strengthlevel", preview=True)
+    assert preview.status_code == 200, preview.text
+    warnings = preview.json()["warnings"]
+    assert "Converted Weight (lb) to kilograms on 1 row." in warnings
+    assert (
+        "Converted 1 negative assisted weight to positive assistance weights under "
+        "Assisted Pull-up." in warnings
+    )
+    match_names = [item["incoming_name"] for item in preview.json()["exercise_matches"]]
+    assert match_names == ["Pull Ups", "Assisted Pull-up"]
+
+    saved = upload(
+        client,
+        raw,
+        "strengthlevel",
+        exercise_mappings=f'{{"Assisted Pull-up": "{custom["id"]}"}}',
+    )
+    assert saved.status_code == 201, saved.text
+    workout = client.get("/api/workouts").json()[0]
+    by_name = {m["exercise"]["name"]: m for m in workout["movements"]}
+    assert set(by_name) == {"Pull-up", "Gravitron Pull-up"}
+    assert by_name["Pull-up"]["sets"][0]["weight_kg"] is None
+    assert by_name["Gravitron Pull-up"]["sets"][0]["weight_kg"] == pytest.approx(43.998)
+
+
+def test_hevy_and_strong_negative_assisted_weights_avoid_duplicate_prefix(client):
+    hevy_raw = csv_file(
+        HEVY,
+        hevy_row(exercise_title="Pull Up (Assisted)", weight_kg="-30", reps="8"),
+        hevy_row(exercise_title="Dip", weight_kg="-15", reps="10"),
+    )
+    hevy_preview = upload(client, hevy_raw, "hevy", preview=True)
+    assert hevy_preview.status_code == 200, hevy_preview.text
+    assert hevy_preview.json()["new_exercises"] == ["Pull Up (Assisted)", "Assisted Dips"]
+    assert upload(client, hevy_raw, "hevy").status_code == 201
+    assert upload(client, hevy_raw, "hevy").json()["workouts_skipped"] == 1
+
+    strong_raw = csv_file(
+        STRONG,
+        strong_row(
+            **{
+                "Date": "2026-10-11 08:30:00",
+                "Exercise Name": "Chin Up (Assisted)",
+                "Weight": "-44.092452436",
+            }
+        ),
+        strong_row(
+            **{
+                "Date": "2026-10-11 08:30:00",
+                "Exercise Name": "Pull Up",
+                "Weight": "-22.046226218",
+            }
+        ),
+    )
+    strong_saved = upload(client, strong_raw, "strong", weight_unit="lb")
+    assert strong_saved.status_code == 201, strong_saved.text
+    workouts = {item["workout_date"]: item for item in client.get("/api/workouts").json()}
+    hevy_moves = {m["exercise"]["name"]: m for m in workouts["2026-10-10"]["movements"]}
+    assert hevy_moves["Pull Up (Assisted)"]["sets"][0]["weight_kg"] == 30
+    assert hevy_moves["Assisted Dips"]["sets"][0]["weight_kg"] == 15
+    assert hevy_moves["Assisted Dips"]["exercise"]["category"] == "push"
+    strong_moves = {m["exercise"]["name"]: m for m in workouts["2026-10-11"]["movements"]}
+    assert strong_moves["Chin Up (Assisted)"]["sets"][0]["weight_kg"] == 20
+    assert strong_moves["Assisted Pull-up"]["sets"][0]["weight_kg"] == 10
+    assert upload(client, strong_raw, "strong", weight_unit="lb").json()["workouts_skipped"] == 1
+
+
+def test_negative_weights_stay_rejected_for_relay_csv_and_out_of_range_app_exports(client):
+    sl_row = (
+        b"Date Lifted,Exercise,Weight (kg),Weight (lb),Reps,Bodyweight (kg),Warmup\n"
+        b"2024-10-14,Pull Ups,-44,-97,6,90,0\n"
+    )
+    rejected = upload(client, sl_row, "gym", preview=True)
+    assert rejected.status_code == 422
+    assert "Strength Level, Hevy or Strong" in rejected.json()["error"]["message"]
+    assert upload(client, sl_row, "gym").status_code == 422
+
+    too_low_sl = b"Date Lifted,Exercise,Weight (kg),Reps\n2024-10-14,Pull Ups,-10001,6\n"
+    assert upload(client, too_low_sl, "strengthlevel", preview=True).status_code == 422
+    assert upload(client, too_low_sl, "strengthlevel").status_code == 422
+
+    too_low_strong = csv_file(
+        STRONG, strong_row(**{"Exercise Name": "Pull Up", "Weight": "-10001"})
+    )
+    assert upload(client, too_low_strong, "strong").status_code == 422
+
+    bad_bw = (
+        b"Date Lifted,Exercise,Weight (kg),Reps,Bodyweight (kg)\n2024-10-14,Pull Ups,-44,6,-90\n"
+    )
+    assert upload(client, bad_bw, "strengthlevel").status_code == 422
+    assert client.get("/api/workouts").json() == []
+
+
 def test_gym_bodyweight_export_uses_shared_preview_and_preserves_all_fields(client, other_client):
     for day, weight in [("2026-10-10", 81), ("2026-10-11", 82)]:
         assert (
