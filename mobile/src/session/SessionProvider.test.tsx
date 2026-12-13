@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Pressable, Text } from 'react-native';
-import { ApiError, currentUser, retryPendingSignOut, signOut } from '../data/api';
+import { ApiError, currentUser, retryPendingSignOut, signIn, signOut } from '../data/api';
 import { readJson } from '../data/deviceStorage';
 import { sessionToken } from '../data/session';
 import { memoryKv } from '../testing/memoryKvStore';
@@ -16,6 +16,7 @@ jest.mock('../data/api', () => ({
   apiOrigin: 'https://relay.test',
   currentUser: jest.fn(),
   retryPendingSignOut: jest.fn(async () => undefined),
+  signIn: jest.fn(),
   signOut: jest.fn(async () => undefined),
 }));
 
@@ -238,4 +239,110 @@ test("a session change while the offline account is checked at launch doesn't le
   jest.mocked(sessionToken).mockRejectedValue(new Error('Your account changed'));
   await open();
   expect(await screen.findByText('error')).toBeVisible();
+});
+
+test('proxy 502/503/504 responses open the cached account offline instead of locking it out', async () => {
+  rememberUser(user);
+  jest.mocked(currentUser).mockRejectedValueOnce(new ApiError(503, 'Service unavailable'));
+  await open();
+  expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
+});
+
+test('opens the cached account after a slow-network grace delay, and still signs out on a late 401', async () => {
+  jest.useFakeTimers();
+  try {
+    rememberUser(user);
+    let rejectMe!: (reason: unknown) => void;
+    jest
+      .mocked(currentUser)
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectMe = reject)));
+    await open();
+    expect(screen.getByText('loading')).toBeVisible();
+
+    await act(async () => jest.advanceTimersByTimeAsync(400));
+    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+
+    await act(async () => rejectMe(new ApiError(401, 'Sign in to continue.')));
+    expect(screen.getByText('signed-out')).toBeVisible();
+    expect(readJson(CACHE)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a delayed startup response cannot restore the previous account after sign-out and switch', async () => {
+  jest.useFakeTimers();
+  const userB = { id: 'u2', username: 'other' } as Awaited<ReturnType<typeof currentUser>>;
+  try {
+    rememberUser(user);
+    let resolveStartup!: (value: typeof user) => void;
+    jest
+      .mocked(currentUser)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveStartup = resolve)));
+    jest.mocked(signIn).mockResolvedValueOnce(userB);
+    function SwitchControls() {
+      const { signOut: doSignOut, signIn: doSignIn } = useSession();
+      return (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            onPress={() => void doSignOut()}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sign in B"
+            onPress={() => void doSignIn('other', 'password')}
+          />
+        </>
+      );
+    }
+    client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const view = await render(
+      <QueryClientProvider client={client}>
+        <SessionProvider>
+          <Probe />
+          <SwitchControls />
+        </SessionProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => jest.advanceTimersByTimeAsync(400));
+    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    await act(async () => jest.advanceTimersByTimeAsync(0));
+    expect(screen.getByText('signed-out')).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in B' }));
+    await act(async () => jest.advanceTimersByTimeAsync(0));
+    expect(screen.getByText('Signed in as other')).toBeVisible();
+
+    // Account A's delayed startup response resolves now -> must be ignored.
+    await act(async () => resolveStartup(user));
+    expect(screen.getByText('Signed in as other')).toBeVisible();
+    expect(readJson<{ user: { id: string } }>(CACHE)?.user.id).toBe('u2');
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a non-401 server error arriving after slow-start offline open keeps the session open offline', async () => {
+  jest.useFakeTimers();
+  try {
+    rememberUser(user);
+    let rejectMe!: (reason: unknown) => void;
+    jest
+      .mocked(currentUser)
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectMe = reject)));
+    const view = await open();
+    await act(async () => jest.advanceTimersByTimeAsync(400));
+    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+
+    await act(async () => rejectMe(new ApiError(500, 'Internal error')));
+    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });

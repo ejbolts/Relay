@@ -134,6 +134,10 @@ describe('profile viewing and editing', () => {
   it('opens the borders from the photo, where the photo opens for viewing', async () => {
     vi.spyOn(api, 'profileBorders').mockResolvedValue({ selected: null, sex: null, borders: [] });
     vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
+    vi.spyOn(api, 'profileCollection').mockImplementation(async () => ({
+      borders: await api.profileBorders(),
+      badges: await api.profileBadges(),
+    }));
     await act(async () =>
       container.querySelector<HTMLButtonElement>('.profile-border-view')!.click(),
     );

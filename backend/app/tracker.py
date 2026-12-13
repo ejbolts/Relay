@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -240,6 +241,7 @@ router = APIRouter(
 )
 DbSession = Annotated[Session, Depends(get_db)]
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
+EXTRA_REPS_SETTING = "extra_reps_enabled"
 WORKOUT_CACHE_REVISION_KEY = "workout_cache_revision"
 # Saves report the revision their data reached, and sign-in the revision it starts from, so the
 # app can read its data without first asking for the revision.
@@ -256,12 +258,29 @@ DEFAULT_WORKOUT_TYPE_COLORS = WorkoutTypeColors(
 )
 
 
+_PENDING_REVISIONS_INFO_KEY = "pending_training_revisions"
+
+
 def workout_cache_revision(db: Session, user_id: str) -> str:
     return get_setting(db, user_id, WORKOUT_CACHE_REVISION_KEY, "0")
 
 
 def bump_workout_cache_revision(db: Session, user_id: str) -> None:
     set_setting(db, user_id, WORKOUT_CACHE_REVISION_KEY, str(uuid.uuid4()))
+
+
+@sa_event.listens_for(Session, "after_commit")
+def _broadcast_training_revisions(session: Session) -> None:
+    pending = session.info.pop(_PENDING_REVISIONS_INFO_KEY, None)
+    if not pending:
+        return
+    for user_id, revision in pending.items():
+        presence_hub.training_revision_changed(user_id, revision)
+
+
+@sa_event.listens_for(Session, "after_rollback")
+def _discard_pending_training_revisions(session: Session) -> None:
+    session.info.pop(_PENDING_REVISIONS_INFO_KEY, None)
 
 
 def report_workout_revision(response: Response, db: Session, user_id: str) -> None:
@@ -840,14 +859,30 @@ def replace_workout_contents(
         workout.movements.append(movement)
 
 
-def sync_workout_cardio_sessions(db: Session, workout: TrainingWorkout) -> None:
+def sync_workout_cardio_sessions(
+    db: Session,
+    workout: TrainingWorkout,
+    *,
+    existing_by_movement: dict[int | None, CardioSession] | None = None,
+    personal_cardio: CardioPreferences | None = None,
+) -> None:
     """Mirror completed cardio movements into the cardio-session ledger."""
-    existing = {
-        session.source_movement_index: session
-        for session in db.scalars(
-            select(CardioSession).where(CardioSession.source_workout_id == workout.id)
-        )
-    }
+    has_cardio_movement = any(
+        movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
+    )
+    if existing_by_movement is not None:
+        existing = existing_by_movement
+        if not has_cardio_movement and not existing:
+            return
+    else:
+        existing = {
+            session.source_movement_index: session
+            for session in db.scalars(
+                select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+            )
+        }
+        if not has_cardio_movement and not existing:
+            return
     imported_indexes: set[int] = set()
     manual_metrics_by_exercise = {
         session.source_exercise_id: {
@@ -947,7 +982,7 @@ def sync_workout_cardio_sessions(db: Session, workout: TrainingWorkout) -> None:
             )
         )
         session.intensity = "Imported from workout"
-        classify_session(session, cardio_preferences(db, workout.user_id))
+        classify_session(session, personal_cardio or cardio_preferences(db, workout.user_id))
         session.notes = movement.notes
     for movement_index, session in existing.items():
         if movement_index not in imported_indexes:
@@ -956,11 +991,29 @@ def sync_workout_cardio_sessions(db: Session, workout: TrainingWorkout) -> None:
 
 def sync_all_workout_cardio_sessions(db: Session, user_id: str | None = None) -> None:
     query = select(TrainingWorkout).options(*workout_options())
+    existing_query = select(CardioSession).where(CardioSession.source_workout_id.is_not(None))
     if user_id is not None:
         query = query.where(TrainingWorkout.user_id == user_id)
+        existing_query = existing_query.where(CardioSession.user_id == user_id)
     workouts = list(db.scalars(query))
+    existing_by_workout: dict[str, dict[int | None, CardioSession]] = defaultdict(dict)
+    for session in db.scalars(existing_query):
+        if session.source_workout_id is not None:
+            existing_by_workout[session.source_workout_id][session.source_movement_index] = session
+    cardio_prefs_by_user: dict[str, CardioPreferences] = {}
     for workout in workouts:
-        sync_workout_cardio_sessions(db, workout)
+        prefs = None
+        if workout.user_id is not None:
+            prefs = cardio_prefs_by_user.get(workout.user_id)
+            if prefs is None:
+                prefs = cardio_preferences(db, workout.user_id)
+                cardio_prefs_by_user[workout.user_id] = prefs
+        sync_workout_cardio_sessions(
+            db,
+            workout,
+            existing_by_movement=existing_by_workout.get(workout.id, {}),
+            personal_cardio=prefs,
+        )
 
 
 HIDDEN_EXERCISES_KEY = "hidden_exercises"
@@ -993,15 +1046,23 @@ def list_exercises(
     user: CurrentUser,
     search: str | None = Query(default=None, max_length=100),
 ) -> list[ExerciseRead]:
-    query = select(Exercise).where(Exercise.user_id == user.id).order_by(Exercise.name)
+    query = (
+        select(Exercise)
+        .where(Exercise.user_id == user.id)
+        .options(selectinload(Exercise.muscle_contributions))
+        .order_by(Exercise.name)
+    )
     if search:
         query = query.where(Exercise.name.ilike(f"%{search.strip()}%"))
     aliases = exercise_aliases(db, user.id)
+    merged_by_target: dict[str, list[str]] = defaultdict(list)
+    for old_id, target_id in aliases.items():
+        merged_by_target[target_id].append(old_id)
     hidden = hidden_exercise_ids(db, user.id)
     return [
         ExerciseRead.model_validate(item).model_copy(
             update={
-                "merged_from_ids": [old for old, target in aliases.items() if target == item.id],
+                "merged_from_ids": merged_by_target.get(item.id, []),
                 "hidden": item.id in hidden,
             }
         )
@@ -1030,6 +1091,7 @@ def save_body_measurement(
             BodyMeasurement.measurement_date == payload.measurement_date,
         )
     )
+    weight_changed = True
     if measurement:
         if not measurement.is_sample and (
             measurement.weight_kg,
@@ -1040,6 +1102,7 @@ def save_body_measurement(
             # it. Nothing changed, so there are no records to rebuild and no revision to bump:
             # a new revision would make every open device reload its training data.
             return measurement
+        weight_changed = measurement.is_sample or measurement.weight_kg != payload.weight_kg
         measurement.weight_kg = payload.weight_kg
         measurement.body_fat_pct = payload.body_fat_pct
         measurement.notes = payload.notes
@@ -1048,7 +1111,8 @@ def save_body_measurement(
         measurement = BodyMeasurement(user_id=user.id, **payload.model_dump())
         db.add(measurement)
     db.flush()
-    rebuild_personal_records(db, user.id)
+    if weight_changed:
+        rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -1166,6 +1230,7 @@ def create_exercise(
         ]
     try:
         db.add(exercise)
+        bump_workout_cache_revision(db, user.id)
         db.commit()
         db.refresh(exercise)
         return exercise
@@ -1498,6 +1563,7 @@ async def upload_machine_photo(
             settings_key(db, user.id, exercise_id, photo.id),
             machine_values.model_dump_json(),
         )
+        bump_workout_cache_revision(db, user.id)
         db.commit()
         db.refresh(photo)
         return photo
@@ -1709,6 +1775,25 @@ def delete_workout_photo(
     delete_workout_photo_files(settings, files)
 
 
+def extra_reps_enabled(db: Session, user_id: str) -> bool:
+    """Whether the logger offers partial and assisted reps on every strength exercise.
+
+    Releases up to 1.4 switched them on one exercise at a time. Until the account saves the
+    setting, an account that switched them on for any exercise has them on.
+    """
+    saved = get_setting(db, user_id, EXTRA_REPS_SETTING, "")
+    if saved:
+        return saved == "1"
+    return (
+        db.scalar(
+            select(Exercise.id)
+            .where(Exercise.user_id == user_id, Exercise.extra_reps_enabled.is_(True))
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def training_preferences(db: Session, user_id: str) -> TrainingPreferencesRead:
     unit = preferred_weight_unit(db, user_id)
     week_start_value = get_setting(db, user_id, "week_start", "monday")
@@ -1750,6 +1835,7 @@ def training_preferences(db: Session, user_id: str) -> TrainingPreferencesRead:
     except ValueError:
         default_rest = None
     return TrainingPreferencesRead(
+        extra_reps_enabled=extra_reps_enabled(db, user_id),
         preferred_weight_unit=unit,
         week_start=week_start_value,
         zone2_goal_minutes=zone2_goal,
@@ -1856,7 +1942,7 @@ def update_training_split_position(
 ) -> TrainingSplitRead:
     """Move the active split to another day: Skip on Up next, or its Undo."""
     today = on_date or date.today()
-    split = shift_split(db, user.id, payload.step, payload.rest_saved, today)
+    split = shift_split(db, user.id, payload.step, today)
     bump_workout_cache_revision(db, user.id)
     db.commit()
     return split_read(db, user.id, split, today)
@@ -1962,6 +2048,7 @@ def remove_workout_type(type_id: str, db: DbSession, user: CurrentUser) -> None:
 def update_training_preferences(
     payload: TrainingPreferencesUpdate, db: DbSession, user: CurrentUser
 ) -> TrainingPreferencesRead:
+    previous_unit = preferred_weight_unit(db, user.id)
     set_setting(db, user.id, "preferred_weight_unit", payload.preferred_weight_unit)
     # Keep the achievement calendar once training exists, including the weekly late-entry cap.
     previous = get_setting(db, user.id, "week_start", "monday")
@@ -1984,8 +2071,12 @@ def update_training_preferences(
     if "default_rest_seconds" in payload.model_fields_set:
         rest = payload.default_rest_seconds
         set_setting(db, user.id, "default_rest_seconds", "" if rest is None else str(rest))
+    if payload.extra_reps_enabled is not None:
+        set_setting(db, user.id, EXTRA_REPS_SETTING, "1" if payload.extra_reps_enabled else "0")
     db.flush()
-    rebuild_personal_records(db, user.id)
+    if payload.preferred_weight_unit != previous_unit:
+        rebuild_personal_records(db, user.id)
+    bump_workout_cache_revision(db, user.id)
     db.commit()
     return training_preferences(db, user.id)
 
@@ -2458,25 +2549,51 @@ def list_personal_records(
     use_blocks = bool(include_blocks and config and config.blocks)
     use_fresh = bool(include_fresh_start and config and config.fresh_starts)
     if config and (use_blocks or use_fresh):
-        first = min(
-            ([config.blocks[0].start_date] if use_blocks else [])
-            + ([config.fresh_starts[0]] if use_fresh else [])
-        )
-        by_block = defaultdict(list)
-        by_fresh_start = defaultdict(list)
-        for workout in db.scalars(
-            workout_query(user.id).where(TrainingWorkout.workout_date >= first)
-        ):
-            block = block_on(config, workout.workout_date) if use_blocks else None
-            if block:
-                by_block[block.id].append(workout)
-            fresh_start = fresh_start_on(config, workout.workout_date) if use_fresh else None
-            if fresh_start:
-                by_fresh_start[fresh_start].append(workout)
-        for block in config.blocks if use_blocks else []:
-            records.extend(scoped_records(by_block[block.id], block=block))
-        for fresh_start in config.fresh_starts if use_fresh else []:
-            records.extend(scoped_records(by_fresh_start[fresh_start], fresh_start=fresh_start))
+        target_blocks = config.blocks if use_blocks else []
+        target_fresh = config.fresh_starts if use_fresh else []
+        upper_date: date | None = None
+        if workout_id:
+            target_date = db.scalar(
+                select(TrainingWorkout.workout_date).where(
+                    TrainingWorkout.id == workout_id, TrainingWorkout.user_id == user.id
+                )
+            )
+            if target_date is None:
+                target_blocks = []
+                target_fresh = []
+            else:
+                upper_date = target_date
+                if use_blocks:
+                    matched_block = block_on(config, target_date)
+                    target_blocks = [matched_block] if matched_block else []
+                if use_fresh:
+                    matched_fresh = fresh_start_on(config, target_date)
+                    target_fresh = [matched_fresh] if matched_fresh else []
+        if target_blocks or target_fresh:
+            first = min(
+                ([target_blocks[0].start_date] if target_blocks else [])
+                + ([target_fresh[0]] if target_fresh else [])
+            )
+            scoped_query = workout_query(user.id).where(TrainingWorkout.workout_date >= first)
+            if upper_date is not None:
+                scoped_query = scoped_query.where(TrainingWorkout.workout_date <= upper_date)
+            target_block_ids = {block.id for block in target_blocks}
+            target_fresh_set = set(target_fresh)
+            by_block = defaultdict(list)
+            by_fresh_start = defaultdict(list)
+            for workout in db.scalars(scoped_query):
+                block = block_on(config, workout.workout_date) if target_block_ids else None
+                if block and block.id in target_block_ids:
+                    by_block[block.id].append(workout)
+                fresh_start = (
+                    fresh_start_on(config, workout.workout_date) if target_fresh_set else None
+                )
+                if fresh_start and fresh_start in target_fresh_set:
+                    by_fresh_start[fresh_start].append(workout)
+            for block in target_blocks:
+                records.extend(scoped_records(by_block[block.id], block=block))
+            for fresh_start in target_fresh:
+                records.extend(scoped_records(by_fresh_start[fresh_start], fresh_start=fresh_start))
 
     # One achievement per metric/set, from the broadest scope: all-time, then a fresh start,
     # then the block. Fresh-start records are only listed when asked for, because older apps
@@ -2506,8 +2623,10 @@ RECORD_SCOPE_RANK = {"all_time": 0, "fresh_start": 1, "block": 2}
 def block_stats(
     block: TrainingBlock,
     workouts: list[TrainingWorkout],
-    records: list[PersonalRecordRead],
+    records: list[PersonalRecordRead] | None,
     today: date,
+    *,
+    pr_set_ids: set[str] | None = None,
 ) -> BlockStatsRead:
     """Totals for the days a block owns: from its start until the next block or today."""
 
@@ -2524,6 +2643,11 @@ def block_stats(
                 if is_working_set(item):
                     set_count += 1
                     volume += (item.weight_kg or 0) * (item.reps or 0)
+    pr_count = (
+        len(pr_set_ids)
+        if pr_set_ids is not None
+        else len({record.set_id for record in (records or ()) if owns(record.achieved_date)})
+    )
     return BlockStatsRead(
         block_id=block.id,
         name=block.name,
@@ -2533,7 +2657,7 @@ def block_stats(
         set_count=set_count,
         volume_kg=round(volume, 1),
         # A set can earn a weight and a relative-strength record at once; it counts once.
-        pr_count=len({record.set_id for record in records if owns(record.achieved_date)}),
+        pr_count=pr_count,
     )
 
 
@@ -2561,17 +2685,35 @@ def training_block_summary(
             )
         )
     )
-    records = list_personal_records(
-        db=db,
-        user=user,
-        exercise_id=None,
-        workout_id=None,
-        include_blocks=True,
-        include_fresh_start=False,
-    )
+    bodyweights = BodyweightHistory(db, user.id)
+    factors = normalising_factors(db, user.id)
+    all_time_rows = db.execute(
+        select(PersonalRecord.set_id, PersonalRecord.achieved_date).where(
+            PersonalRecord.user_id == user.id,
+            PersonalRecord.achieved_date >= first,
+            PersonalRecord.achieved_date <= today,
+        )
+    ).all()
+
+    def pr_set_ids_for(target: TrainingBlock) -> set[str]:
+        def owns(day: date) -> bool:
+            return target.start_date <= day <= today and (
+                target.end_date is None or day < target.end_date
+            )
+
+        owned = [workout for workout in workouts if owns(workout.workout_date)]
+        ids = {set_id for set_id, achieved_date in all_time_rows if owns(achieved_date)}
+        for event in personal_record_events(owned, bodyweights, factors):
+            ids.add(event.item.id)
+        return ids
+
     return TrainingBlockSummaryRead(
-        block=block_stats(block, workouts, records, today),
-        previous=block_stats(previous, workouts, records, today) if previous else None,
+        block=block_stats(block, workouts, None, today, pr_set_ids=pr_set_ids_for(block)),
+        previous=(
+            block_stats(previous, workouts, None, today, pr_set_ids=pr_set_ids_for(previous))
+            if previous
+            else None
+        ),
     )
 
 
@@ -2586,13 +2728,7 @@ def weekly_muscle_volume(
     start_date = start or start_of_week(end_date, training_preferences(db, user.id).week_start)
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
-    workouts = list(
-        db.scalars(
-            select(TrainingWorkout)
-            .where(TrainingWorkout.user_id == user.id)
-            .options(*workout_options())
-        )
-    )
+    workouts = workouts_between(db, user.id, start_date, end_date)
     totals = muscle_volume(workouts, start_date, end_date)
     return [
         MuscleVolumeRead(muscle_name=name, set_total=value)
@@ -3737,8 +3873,9 @@ def dashboard(
                 goals=cardio_goal_weeks(cardio_sessions, start, personal_cardio, today),
             )
         )
+    current_split = saved_training_split(db, user.id)
     return DashboardRead(
-        cardio_goals=cardio_goal_weeks(cardio_sessions, cardio_week_start, personal_cardio, today),
+        cardio_goals=cardio_weeks[0].goals,
         cardio_weeks=cardio_weeks,
         workouts_this_week=len(this_week),
         sets_this_week=sum(len(completed_working_sets(workout)) for workout in this_week),
@@ -3750,10 +3887,10 @@ def dashboard(
         heatmap=heatmap,
         weekly_days=weekly_days,
         recommendation=(
-            split_recommendation(db, user.id, today)
+            split_recommendation(db, user.id, today, split=current_split)
             or workout_recommendation(workouts, today, earlier_rotation)
         ),
-        training_split=split_read(db, user.id, saved_training_split(db, user.id), today),
+        training_split=split_read(db, user.id, current_split, today),
         weekly_sets=weekly_sets(workouts, today, preferences.week_start),
         weekly_sets_history=[
             weekly_sets(workouts, today, preferences.week_start, weeks_ago)
@@ -3767,7 +3904,7 @@ def dashboard(
             cardio_sessions,
             cardio_week_start,
             preferences.zone2_goal_minutes,
-            cardio_preferences(db, user.id),
+            personal_cardio,
         ),
         recent_workouts=workouts[:5],
         history=workout_history_summary(db, user.id),
@@ -3780,47 +3917,54 @@ def exercise_library_progress(
 ) -> list[ExerciseLibrarySummaryRead]:
     """Account-owned strength summaries, with an eight-week sparkline up to each lift's latest."""
     today = date.today()
-    rows = db.execute(
-        select(
-            WorkoutSet,
-            WorkoutMovement.exercise_id,
-            TrainingWorkout.workout_date,
-            TrainingWorkout.id,
-        )
-        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
-        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
-        .where(
-            Exercise.user_id == user.id,
-            TrainingWorkout.user_id == user.id,
-            Exercise.kind == ExerciseKind.STRENGTH,
-            TrainingWorkout.workout_date <= today,
-        )
-    )
     block = None
     if block_id:
         block = next((b for b in training_blocks(db, user.id).blocks if b.id == block_id), None)
         if block is None:
             raise HTTPException(404, "Training block was not found.")
+    conditions = [
+        Exercise.user_id == user.id,
+        TrainingWorkout.user_id == user.id,
+        Exercise.kind == ExerciseKind.STRENGTH,
+        TrainingWorkout.workout_date <= today,
+    ]
+    if block is not None:
+        conditions.append(TrainingWorkout.workout_date >= block.start_date)
+        if block.end_date is not None:
+            conditions.append(TrainingWorkout.workout_date < block.end_date)
+    rows = db.execute(
+        select(
+            WorkoutSet.weight_kg,
+            WorkoutSet.reps,
+            WorkoutSet.completed,
+            WorkoutSet.warmup,
+            WorkoutSet.set_type,
+            WorkoutSet.failed,
+            WorkoutSet.target_reps,
+            WorkoutSet.machine_photo_id,
+            WorkoutMovement.exercise_id,
+            TrainingWorkout.workout_date,
+            TrainingWorkout.id.label("workout_id"),
+        )
+        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
+        .where(*conditions)
+    )
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
-    for item, exercise_id, workout_date, workout_id in rows:
-        if block and (
-            workout_date < block.start_date or (block.end_date and workout_date >= block.end_date)
-        ):
+    for row in rows:
+        if not is_working_set(row):
             continue
-        if not is_working_set(item):
-            continue
-        key = (workout_date, workout_id)
+        exercise_id = row.exercise_id
+        key = (row.workout_date, row.workout_id)
         estimate = (
-            estimated_one_rep_max(item.weight_kg or 0, item.reps or 0)
-            if is_pr_eligible(item)
-            else 0.0
+            estimated_one_rep_max(row.weight_kg or 0, row.reps or 0) if is_pr_eligible(row) else 0.0
         )
-        if exercise_id in factors and item.machine_photo_id:
-            estimate *= factors[exercise_id].get(item.machine_photo_id, 1.0)
+        if exercise_id in factors and row.machine_photo_id:
+            estimate *= factors[exercise_id].get(row.machine_photo_id, 1.0)
         sessions[exercise_id][key] = max(sessions[exercise_id].get(key, 0), estimate)
     summaries = []
     for exercise_id, values in sessions.items():
@@ -3931,28 +4075,30 @@ def exercise_progress(
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
-    movements = list(
-        db.scalars(
-            select(WorkoutMovement)
-            .where(WorkoutMovement.exercise_id == exercise_id)
-            .options(
-                selectinload(WorkoutMovement.workout),
-                selectinload(WorkoutMovement.sets),
-                selectinload(WorkoutMovement.machine_photos),
-            )
-            .order_by(WorkoutMovement.workout_id)
-        )
-    )
+    block = None
     if block_id:
         block = next((b for b in training_blocks(db, user.id).blocks if b.id == block_id), None)
         if block is None:
             raise HTTPException(404, "Training block was not found.")
-        movements = [
-            m
-            for m in movements
-            if m.workout.workout_date >= block.start_date
-            and (block.end_date is None or m.workout.workout_date < block.end_date)
-        ]
+    movement_query = (
+        select(WorkoutMovement)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .where(
+            WorkoutMovement.exercise_id == exercise_id,
+            TrainingWorkout.user_id == user.id,
+        )
+        .options(
+            selectinload(WorkoutMovement.workout),
+            selectinload(WorkoutMovement.sets),
+            selectinload(WorkoutMovement.machine_photos),
+        )
+        .order_by(WorkoutMovement.workout_id)
+    )
+    if block is not None:
+        movement_query = movement_query.where(TrainingWorkout.workout_date >= block.start_date)
+        if block.end_date is not None:
+            movement_query = movement_query.where(TrainingWorkout.workout_date < block.end_date)
+    movements = list(db.scalars(movement_query))
     bodyweights = BodyweightHistory(db, user.id)
     grouped: dict[tuple[date, str], list[WorkoutSet]] = defaultdict(list)
     by_machine: dict[tuple[date, str, str | None], list[WorkoutSet]] = defaultdict(list)

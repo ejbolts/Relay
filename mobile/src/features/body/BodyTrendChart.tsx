@@ -1,6 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { GestureDetector, usePinchGesture } from 'react-native-gesture-handler';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { RANGE_LABELS } from '../../../../frontend/src/appShared';
 import { bodyGoalTarget, maintenanceRange } from '../../../../frontend/src/bodyMeasurementHistory';
@@ -38,7 +37,8 @@ import {
   YearPills,
 } from './ChartYearMarks';
 import { LandscapeButton, LandscapeChartView } from './LandscapeChart';
-import { useRangePinch } from './rangePinch';
+import { PinchWrapper } from './PinchWrapper';
+import { useRangePinch, type ChartPinchHandlers } from './rangePinch';
 import { useLatestFreshStart } from '../blocks/blockQueries';
 import { MarkerLineSvg, type ChartMarker } from '../training/ProgressChart';
 
@@ -141,9 +141,12 @@ function chartModel(
 export function BodyTrendChart({
   measurements,
   goals,
+  onPinchActiveChange,
 }: {
   measurements: BodyMeasurement[];
   goals: BodyWeightGoal[];
+  /** Lets the enclosing scroll view pause while a two-finger chart pinch is in progress. */
+  onPinchActiveChange?: (active: boolean) => void;
 }) {
   const { colors } = useTheme();
   const unit = useWeightUnit();
@@ -157,19 +160,31 @@ export function BodyTrendChart({
   const activeGoal = goals.find((goal) => goal.active) ?? null;
   const [landscape, setLandscape] = useState(false);
   const dates = useMemo(() => measurements.map((item) => item.measurement_date), [measurements]);
-  const rangePinch = useRangePinch(dates, range, (next) => {
+  const onPinchActiveChangeRef = useRef(onPinchActiveChange);
+  useLayoutEffect(() => {
+    onPinchActiveChangeRef.current = onPinchActiveChange;
+  });
+  // A range change (chip tap or pinch) leaves the fresh-start opening view and clears the readout.
+  const chooseRange = useCallback((next: BodyTrendRange) => {
+    setOpeningView(false);
     setRange(next);
     setSelected(null);
-  });
-  const { pinchStart } = rangePinch;
-  // A pinch chooses its own range, so the chart no longer opens at the fresh start.
-  const pinch = {
-    onPinch: (scale: number) => {
-      setOpeningView(false);
-      rangePinch.onPinch(scale);
-    },
-    onPinchEnd: rangePinch.onPinchEnd,
-  };
+  }, []);
+  const { onPinch, onPinchEnd, pinchStart, selectRange } = useRangePinch(dates, range, chooseRange);
+  const pinch = useMemo<ChartPinchHandlers>(
+    () => ({
+      onPinchStart: () => {
+        setSelected(null);
+        onPinchActiveChangeRef.current?.(true);
+      },
+      onPinch,
+      onPinchEnd: () => {
+        onPinchEnd();
+        onPinchActiveChangeRef.current?.(false);
+      },
+    }),
+    [onPinch, onPinchEnd],
+  );
   // Until a range is chosen, the chart opens at the latest fresh start when that is more recent.
   const rangeStart = dateRangeForDates(dates, range).start_date;
   const shownFrom =
@@ -203,11 +218,7 @@ export function BodyTrendChart({
                 label={RANGE_LABELS[option.value]}
                 accessibilityLabel={option.label}
                 selected={range === option.value}
-                onPress={() => {
-                  setOpeningView(false);
-                  setRange(option.value);
-                  setSelected(null);
-                }}
+                onPress={() => selectRange(option.value)}
               />
             ))}
           </ScrollView>
@@ -327,21 +338,6 @@ function RangeTab({
   );
 }
 
-function PinchWrapper({
-  pinch,
-  children,
-}: {
-  pinch: { onPinch: (scale: number) => void; onPinchEnd: () => void };
-  children: ReactNode;
-}) {
-  const gesture = usePinchGesture({
-    runOnJS: true,
-    onUpdate: (event) => pinch.onPinch(event.scale),
-    onFinalize: () => pinch.onPinchEnd(),
-  });
-  return <GestureDetector gesture={gesture}>{children}</GestureDetector>;
-}
-
 /**
  * The chart itself, at a height (the card's, or the landscape view's), touched to show a day
  * tooltip and optionally pinched to change the range.
@@ -372,7 +368,7 @@ export function TrendPlot({
   height: number;
   active: number | null;
   onSelect: (index: number | null) => void;
-  pinch?: { onPinch: (scale: number) => void; onPinchEnd: () => void };
+  pinch?: ChartPinchHandlers;
   /** Overrides the default tooltip/series label (e.g. "Body weight" on a shared profile). */
   seriesLabel?: string;
   /** Overrides the default screen-reader chart label. */
@@ -392,6 +388,7 @@ export function TrendPlot({
   const [width, setWidth] = useState(0);
   const [tipSize, setTipSize] = useState({ width: READOUT_WIDTH, height: 84 });
   const [pickedYear, setPickedYear] = usePickedYear(yearLines);
+  const pinchingRef = useRef(false);
   const model = chartModel(points, dots, goal, width, height, yearLines, marker);
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   // Muted at 75 % keeps the daily dots about 3:1 on the card in light and dark.
@@ -645,13 +642,23 @@ export function TrendPlot({
           if (next !== active) onSelect(next);
         }}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
+        onStartShouldSetResponder={(event) =>
+          !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
+        }
+        onMoveShouldSetResponder={(event) =>
+          !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
+        }
         onResponderTerminationRequest={() => true}
         // A scroll that started on the chart doesn't leave a day selected.
         onResponderTerminate={() => onSelect(null)}
-        onResponderGrant={(event) => select(event.nativeEvent.locationX)}
-        onResponderMove={(event) => select(event.nativeEvent.locationX)}
+        onResponderGrant={(event) => {
+          if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
+          select(event.nativeEvent.locationX);
+        }}
+        onResponderMove={(event) => {
+          if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
+          select(event.nativeEvent.locationX);
+        }}
       />
       {model && model.years.length > 0 && (
         <YearPills
@@ -715,7 +722,20 @@ export function TrendPlot({
       )}
     </View>
   );
-  return pinch ? <PinchWrapper pinch={pinch}>{chart}</PinchWrapper> : chart;
+  const handlePinchActive = useCallback(
+    (isActive: boolean) => {
+      pinchingRef.current = isActive;
+      if (isActive) onSelect(null);
+    },
+    [onSelect],
+  );
+  return pinch ? (
+    <PinchWrapper pinch={pinch} onActiveChange={handlePinchActive}>
+      {chart}
+    </PinchWrapper>
+  ) : (
+    chart
+  );
 }
 
 /**

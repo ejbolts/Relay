@@ -320,6 +320,9 @@ class CommentReaction(Base):
 
 class CommentNotification(Base):
     __tablename__ = "comment_notifications"
+    __table_args__ = (
+        Index("ix_comment_notifications_recipient_created", "recipient_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     comment_id: Mapped[str] = mapped_column(
@@ -493,6 +496,7 @@ movement_machine_photos = Table(
         ForeignKey("machine_photos.id", ondelete="RESTRICT"),
         primary_key=True,
     ),
+    Index("ix_movement_machine_photos_photo_movement", "machine_photo_id", "movement_id"),
 )
 
 
@@ -1031,6 +1035,7 @@ class TrainingWorkout(Base):
             "client_session_id",
             unique=True,
         ),
+        Index("ix_training_workouts_user_date", "user_id", "workout_date", "created_at"),
         CheckConstraint(
             "duration_minutes IS NULL OR duration_minutes >= 0",
             name="training_workout_duration_nonnegative",
@@ -1114,6 +1119,7 @@ class WorkoutMovement(Base):
 
     __table_args__ = (
         UniqueConstraint("workout_id", "order_index", name="uq_workout_movement_order"),
+        Index("ix_workout_movements_exercise_workout", "exercise_id", "workout_id"),
         CheckConstraint("order_index >= 0", name="workout_movement_order_nonnegative"),
     )
 
@@ -1370,6 +1376,7 @@ class CardioSession(Base):
         return self.average_mets if self.average_mets is not None else self.estimated_mets
 
     __table_args__ = (
+        Index("ix_cardio_sessions_user_date", "user_id", "session_date"),
         CheckConstraint(
             "calories_kcal IS NULL OR (calories_kcal >= 0 AND calories_kcal <= 100000)",
             name="cardio_calories_range",

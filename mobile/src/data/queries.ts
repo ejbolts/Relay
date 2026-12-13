@@ -23,6 +23,19 @@ import { heatmapWithoutWorkouts, type ExerciseByName } from '../../../frontend/s
 import { DEFAULT_WORKOUT_TYPES } from '../../../frontend/src/workoutTypes';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
+import { latestServerRevision, reportServerRevision } from './serverRevision';
+
+/**
+ * Revision-governed training reads stay fresh for 10 minutes while the revision sync manager
+ * invalidates them immediately whenever `workout_cache_revision` moves (local saves, WebSocket
+ * pushes, foreground checks) or the calendar day rolls over. Switching tabs or reopening screens
+ * hits warm memory cache instead of re-fetching unchanged data.
+ */
+export const TRAINING_STALE_TIME_MS = 10 * 60_000;
+
+function savedExercisesByType(saved: WorkoutTypeExercises[]): Record<string, RoutineMovement[]> {
+  return Object.fromEntries(saved.map((item) => [item.workout_type_id, item.movements]));
+}
 
 /**
  * The account data most screens share, read from the same endpoints the web app uses. Feature
@@ -37,6 +50,16 @@ export const queryKeys = {
   exercises: ['exercises'] as const,
   trainingPreferences: ['training-preferences'] as const,
   personalRecords: ['personal-records'] as const,
+};
+
+/**
+ * Your own borders and badges (features/social/collectionData) and the weekly review's
+ * collection progress. Both change when training does, so `refreshTraining` reloads them.
+ */
+export const collectionKeys = {
+  all: ['collection'] as const,
+  mine: (userId: string) => ['collection', 'mine', userId] as const,
+  progress: (start: string, end: string) => ['collection', 'progress', start, end] as const,
 };
 
 /**
@@ -107,6 +130,7 @@ export function dashboardSource(dashboard: unknown): unknown {
 
 export function useDashboard() {
   const today = localDate();
+  const start = initialHistoryStart();
   const client = useQueryClient();
   const ids = useDeletedWorkouts();
   const select = useCallback(
@@ -133,7 +157,9 @@ export function useDashboard() {
   );
   return useQuery({
     queryKey: queryKeys.dashboard(today),
-    queryFn: ({ signal }) => apiGet<DashboardData>(`/api/dashboard?on_date=${today}`, signal),
+    queryFn: ({ signal }) =>
+      apiGet<DashboardData>(`/api/dashboard?on_date=${today}&calendar_start=${start}`, signal),
+    staleTime: TRAINING_STALE_TIME_MS,
     // With nothing hidden, exactly as before: no select, the cached object itself.
     ...(ids.length ? { select, structuralSharing: shareDashboard } : {}),
   });
@@ -145,8 +171,20 @@ export function useWorkoutHistory() {
   const ids = useDeletedWorkouts();
   return useQuery({
     queryKey: queryKeys.workouts(start),
-    queryFn: ({ signal }) =>
-      apiGet<WorkoutSnapshot>(`/api/workouts/snapshot?start=${start}`, signal),
+    queryFn: async ({ signal }) => {
+      const epoch = sessionEpoch();
+      const snapshot = await apiGet<WorkoutSnapshot>(
+        `/api/workouts/snapshot?start=${start}`,
+        signal,
+      );
+      // Seed the revision only when no revision is known yet, so an older in-flight snapshot
+      // landing after a newer save cannot report an earlier UUID and trigger a ping-pong refresh.
+      if (snapshot?.revision && latestServerRevision() === null) {
+        reportServerRevision(String(snapshot.revision), epoch);
+      }
+      return snapshot;
+    },
+    staleTime: TRAINING_STALE_TIME_MS,
     select: useCallback(
       (snapshot: WorkoutSnapshot) =>
         ids.length && snapshot.workouts.some((item) => ids.includes(item.id))
@@ -162,6 +200,7 @@ export function useWorkoutTypes() {
     queryKey: queryKeys.workoutTypes,
     queryFn: ({ signal }) => apiGet<WorkoutType[]>('/api/workout-types', signal),
     placeholderData: DEFAULT_WORKOUT_TYPES,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -170,8 +209,8 @@ export function useSavedExercises() {
   return useQuery({
     queryKey: queryKeys.savedExercises,
     queryFn: ({ signal }) => apiGet<WorkoutTypeExercises[]>('/api/workout-type-exercises', signal),
-    select: (saved): Record<string, RoutineMovement[]> =>
-      Object.fromEntries(saved.map((item) => [item.workout_type_id, item.movements])),
+    select: savedExercisesByType,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -179,7 +218,7 @@ export function useExercises() {
   return useQuery({
     queryKey: queryKeys.exercises,
     queryFn: ({ signal }) => apiGet<Exercise[]>('/api/exercises', signal),
-    staleTime: 5 * 60_000,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -187,6 +226,7 @@ export function useTrainingPreferences() {
   return useQuery({
     queryKey: queryKeys.trainingPreferences,
     queryFn: ({ signal }) => apiGet<TrainingPreferences>('/api/training-preferences', signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -202,6 +242,7 @@ export function usePersonalRecords() {
         '/api/personal-records?include_blocks=true&include_fresh_start=true',
         signal,
       ),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -235,12 +276,45 @@ export function useUpNext() {
 /**
  * After a workout is saved or deleted, refresh everything derived from training history,
  * including saved machines' last use and counts (`['machine-photos']`), which choose the
- * last-used machine and order the machine filter.
+ * last-used machine and order the machine filter. Your collection reloads in the background
+ * even while it isn't open, so the next look shows any border or badge the change earned; the
+ * returned promise doesn't wait for it.
  */
 export function refreshTraining(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: collectionKeys.all, refetchType: 'all' });
   return Promise.all(
     [['dashboard'], ['workouts'], queryKeys.personalRecords, ['machine-photos']].map((queryKey) =>
       client.invalidateQueries({ queryKey }),
     ),
+  );
+}
+
+const TRAINING_REVISION_QUERY_KEYS = [
+  ['dashboard'],
+  ['workouts'],
+  queryKeys.workoutTypes,
+  queryKeys.savedExercises,
+  queryKeys.exercises,
+  queryKeys.trainingPreferences,
+  queryKeys.personalRecords,
+  ['machine-photos'],
+  ['body'],
+] as const;
+
+/**
+ * Cancels in-flight reads and invalidates every training-revision-governed query family when the
+ * server's `workout_cache_revision` moves (for example, edits on another device to workouts,
+ * workout types, exercises, preferences, blocks or body check-ins). Cancelling first ensures an
+ * initial fetch started before the revision bumped cannot resolve stale data as fresh.
+ */
+export async function refreshTrainingRevision(client: QueryClient) {
+  // As after a save here: the collection reloads in the background even while it isn't open,
+  // so a border or badge earned on another device shows on the next look.
+  void client.invalidateQueries({ queryKey: collectionKeys.all, refetchType: 'all' });
+  await Promise.all(
+    TRAINING_REVISION_QUERY_KEYS.map((queryKey) => client.cancelQueries({ queryKey })),
+  );
+  await Promise.all(
+    TRAINING_REVISION_QUERY_KEYS.map((queryKey) => client.invalidateQueries({ queryKey })),
   );
 }

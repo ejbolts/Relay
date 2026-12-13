@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import { hasCardioMetrics } from '../../../../frontend/src/cardioForm';
@@ -49,8 +49,8 @@ const shortDay = (value: string) =>
   });
 
 /** Cardio: the weekly trend, the session history and the weekly zone goals, as on the web. */
-export function CardioSection() {
-  const overview = useCardioOverview();
+export function CardioSection({ active = true }: { active?: boolean } = {}) {
+  const overview = useCardioOverview(active);
   const router = useRouter();
   const openingMenu = useRef(false);
   const mounted = useRef(true);
@@ -123,13 +123,25 @@ function CardioTrend({ overview }: { overview: CardioOverview }) {
   const [metricKey, setMetricKey] = useState<CardioTrendMetricKey>('time');
   const [selectedStart, setSelectedStart] = useState<string | null>(null);
   const [distanceKey, setDistanceKey] = useState<string | null>(null);
-  const view = cardioTrendSelection(
-    overview.sessions,
-    overview.current_week.week_start,
-    localDate(),
-    metricKey,
-    selectedStart,
-    distanceKey,
+  const today = localDate();
+  const view = useMemo(
+    () =>
+      cardioTrendSelection(
+        overview.sessions,
+        overview.current_week.week_start,
+        today,
+        metricKey,
+        selectedStart,
+        distanceKey,
+      ),
+    [
+      overview.sessions,
+      overview.current_week.week_start,
+      today,
+      metricKey,
+      selectedStart,
+      distanceKey,
+    ],
   );
   const { selected, metric, value, difference, maximum } = view;
   // The web's grey bars, darkened where needed to keep 3:1 on the card.
@@ -271,9 +283,15 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [sharing, setSharing] = useState<CardioSession | null>(null);
   const client = useQueryClient();
-  const sessions = filterCardioHistory(overview.sessions, filter);
+  const sessions = useMemo(
+    () => filterCardioHistory(overview.sessions, filter),
+    [overview.sessions, filter],
+  );
   // Deleting a session deletes its workout only when that is all the workout holds.
-  const perWorkout = cardioSessionsPerWorkout(overview.sessions);
+  const perWorkout = useMemo(
+    () => cardioSessionsPerWorkout(overview.sessions),
+    [overview.sessions],
+  );
   const remove = (session: CardioSession, deletion: CardioDeletion) =>
     Alert.alert(
       'Delete session?',
@@ -295,7 +313,11 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
         },
       ],
     );
-  const groups = groupCardioHistory(sessions, weekStartDayFrom(overview.current_week.week_start));
+  const weekStartDay = weekStartDayFrom(overview.current_week.week_start);
+  const groups = useMemo(
+    () => groupCardioHistory(sessions, weekStartDay),
+    [sessions, weekStartDay],
+  );
   return (
     <Card accessibilityLabel="Cardio history">
       <CardHeader title="History" />

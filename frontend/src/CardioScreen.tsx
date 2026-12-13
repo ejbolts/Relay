@@ -1,6 +1,11 @@
 import { useTips } from './Tips';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api';
+import {
+  invalidateRevisionCache,
+  peekRevisionCached,
+  readRevisionCached,
+} from './revisionReadCache';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type {
   CardioOverview,
@@ -71,10 +76,17 @@ export function CardioScreen({
   onEditWorkout?: (workoutId: string) => void;
 }) {
   const tips = useTips();
-  const cardioExercises = exercises.filter((exercise) => exercise.kind === 'cardio');
+  const cardioExercises = useMemo(
+    () => exercises.filter((exercise) => exercise.kind === 'cardio'),
+    [exercises],
+  );
   const weightUnit = useWeightUnit();
-  const empty = emptyCardioSession(cardioExercises, localDate());
-  const [overview, setOverview] = useState<CardioOverview | null>(null);
+  const today = localDate();
+  const cardioCacheKey = `cardio-overview:${today}`;
+  const empty = emptyCardioSession(cardioExercises, today);
+  const [overview, setOverview] = useState<CardioOverview | null>(
+    () => peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) ?? null,
+  );
   const [zoneSettingsOpen, setZoneSettingsOpen] = useState(false);
   const [draft, setDraft] = useState<CardioSessionInput>(empty);
   const [metricSession, setMetricSession] = useState<CardioSession | null>(null);
@@ -91,6 +103,7 @@ export function CardioScreen({
   const [formOpen, setFormOpen] = useState(false);
   const cardioFormRef = useRef<HTMLElement>(null);
   const historyRef = useRef<HTMLElement>(null);
+  const loadRequestRef = useRef(0);
   useEffect(() => {
     if (!editingId) return;
     const frame = window.requestAnimationFrame(() =>
@@ -98,23 +111,56 @@ export function CardioScreen({
     );
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
-  const load = () =>
-    api
-      .cardioOverview()
-      .then(setOverview)
-      .catch((reason) =>
-        setError(reason instanceof Error ? reason.message : 'Could not load cardio.'),
-      );
+  const load = useCallback(
+    (force = false) => {
+      const requestId = ++loadRequestRef.current;
+      return readRevisionCached(cardioCacheKey, dataRevision, () => api.cardioOverview(), {
+        force,
+      })
+        .then((next) => {
+          if (requestId === loadRequestRef.current) setOverview(next);
+        })
+        .catch((reason) => {
+          if (requestId === loadRequestRef.current) {
+            setError(reason instanceof Error ? reason.message : 'Could not load cardio.');
+          }
+        });
+    },
+    [cardioCacheKey, dataRevision],
+  );
   useEffect(() => {
-    void load();
-    const reloadPreferences = () => void load();
+    let cancelled = false;
+    let networkAnswered = false;
+    if (peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) === undefined) {
+      void api.saved
+        ?.cardioOverview?.()
+        .then((saved) => {
+          if (!cancelled && !networkAnswered && saved) setOverview((current) => current ?? saved);
+        })
+        .catch(() => undefined);
+    }
+    void load().then(() => {
+      networkAnswered = true;
+    });
+    const reloadPreferences = () => {
+      invalidateRevisionCache('cardio-overview');
+      void load(true);
+    };
     window.addEventListener('training-preferences-updated', reloadPreferences);
-    return () => window.removeEventListener('training-preferences-updated', reloadPreferences);
-  }, [dataRevision]);
-  const filteredSessions = filterCardioHistory(overview?.sessions ?? [], historyFilter);
-  const allHistoryGroups = groupCardioHistory(
-    filteredSessions,
-    weekStartDayFrom(overview?.current_week.week_start),
+    return () => {
+      cancelled = true;
+      window.removeEventListener('training-preferences-updated', reloadPreferences);
+    };
+  }, [cardioCacheKey, dataRevision, load]);
+  const allSessions = overview?.sessions;
+  const weekStartDay = weekStartDayFrom(overview?.current_week.week_start);
+  const filteredSessions = useMemo(
+    () => filterCardioHistory(allSessions ?? [], historyFilter),
+    [allSessions, historyFilter],
+  );
+  const allHistoryGroups = useMemo(
+    () => groupCardioHistory(filteredSessions, weekStartDay),
+    [filteredSessions, weekStartDay],
   );
   const historyPageCount = Math.max(
     1,
@@ -126,7 +172,10 @@ export function CardioScreen({
     currentHistoryPage * CARDIO_HISTORY_WEEKS_PER_PAGE,
   );
   // Sessions per workout: deleting a session deletes its workout only when that is all it holds.
-  const sessionsPerWorkout = cardioSessionsPerWorkout(overview?.sessions ?? []);
+  const sessionsPerWorkout = useMemo(
+    () => cardioSessionsPerWorkout(allSessions ?? []),
+    [allSessions],
+  );
 
   useEffect(() => {
     setHistoryPage((page) => Math.min(page, historyPageCount));
@@ -199,8 +248,9 @@ export function CardioScreen({
       setScanStatus(null);
       setEditingId(null);
       setFormOpen(false);
+      invalidateRevisionCache('cardio-overview');
       await onDataChange();
-      await load();
+      await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
     } finally {
@@ -212,15 +262,15 @@ export function CardioScreen({
       // A session logged on its own is saved as a cardio-only workout; deleting it deletes that.
       if (deletion.kind === 'workout') await api.deleteWorkout(deletion.id);
       else await api.deleteCardio(deletion.id);
+      invalidateRevisionCache('cardio-overview');
       await onDataChange();
-      await load();
+      await load(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
   }
   if (!overview) return <LoadingState />;
   const week = overview.current_week;
-  const today = localDate();
   const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
   return (
     <div className="cardio-screen">

@@ -20,11 +20,12 @@ import { PresenceAvatar } from './PresenceAvatar';
 import { presenceStatus } from './presence';
 import { ProfileAvatar } from './ProfileAvatar';
 import { Sparkline } from './PulseCharts';
+import { peekRevisionCached, readRevisionCached } from './revisionReadCache';
 import { shortDate } from './trainingSummary';
 import type {
   BodyMeasurement,
   BodyWeightGoal,
-  CardioSession,
+  CardioOverview,
   ExerciseLibrarySummary,
   FriendActivity,
   FriendFeedItem,
@@ -36,13 +37,22 @@ import './homeInsights.css';
 
 type Read<T> = { kind: 'loading' } | { kind: 'error' } | { kind: 'ready'; value: T };
 
-/** Loads once the card is shown, and again whenever `revision` changes. */
-function useRead<T>(load: () => Promise<T>, revision: unknown, enabled = true): Read<T> {
-  const [state, setState] = useState<Read<T>>({ kind: 'loading' });
+/** Loads once the card is shown, sharing revision-keyed responses with the full screens. */
+function useRead<T>(
+  cacheKey: string | null,
+  load: () => Promise<T>,
+  revision: unknown,
+  enabled = true,
+): Read<T> {
+  const [state, setState] = useState<Read<T>>(() => {
+    const cached = enabled && cacheKey ? peekRevisionCached<T>(cacheKey, revision) : undefined;
+    return cached !== undefined ? { kind: 'ready', value: cached } : { kind: 'loading' };
+  });
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void load()
+    const promise = cacheKey ? readRevisionCached(cacheKey, revision, load) : load();
+    void promise
       .then((value) => {
         if (!cancelled) setState({ kind: 'ready', value });
       })
@@ -53,14 +63,14 @@ function useRead<T>(load: () => Promise<T>, revision: unknown, enabled = true): 
     return () => {
       cancelled = true;
     };
-    // `load` is a module-level function; the revision decides when to read again.
+    // `load` is a module-level function; `cacheKey` and `revision` decide when to read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revision, enabled]);
+  }, [cacheKey, revision, enabled]);
   return state;
 }
 
 const listGoals = () => api.listBodyWeightGoals();
-const loadCardio = () => api.cardioOverview().then((overview) => overview.sessions);
+const loadCardioOverview = () => api.cardioOverview();
 
 export function BodyGoalCard({
   measurements,
@@ -76,7 +86,7 @@ export function BodyGoalCard({
   onOpenBody: () => void;
 }) {
   const titleId = useId();
-  const goals = useRead<BodyWeightGoal[]>(listGoals, revision);
+  const goals = useRead<BodyWeightGoal[]>('body-weight-goals', listGoals, revision);
   const goal = goals.kind === 'ready' ? (goals.value.find((item) => item.active) ?? null) : null;
   const latest = measurements[0] ?? null;
   const progress = goal && latest ? bodyGoalProgress(goal, latest.weight_kg, today) : null;
@@ -350,11 +360,18 @@ export function CardioDistanceCard({
   onOpenCardio: () => void;
 }) {
   const titleId = useId();
-  const sessions = useRead<CardioSession[]>(loadCardio, revision);
+  // Scope the cardio cache by local calendar date so a day/week rollover fetches fresh totals.
+  const overview = useRead<CardioOverview>(
+    `cardio-overview:${today}`,
+    loadCardioOverview,
+    revision,
+  );
   const start = distancePeriodStart(settings.period, today, weekStartDay);
   const groups =
-    sessions.kind === 'ready'
-      ? cardioDistanceGroups(sessions.value, start, today).filter((group) => group.distance > 0)
+    overview.kind === 'ready'
+      ? cardioDistanceGroups(overview.value.sessions, start, today).filter(
+          (group) => group.distance > 0,
+        )
       : [];
   const period = distancePeriodName(settings.period, today);
   const longest = Math.max(...groups.map((group) => group.distance), 0.1);
@@ -367,9 +384,9 @@ export function CardioDistanceCard({
         </button>
       </header>
       <p className="insight-label">{period}</p>
-      {sessions.kind === 'loading' ? (
+      {overview.kind === 'loading' ? (
         <p className="pulse-empty-line">Loading your cardio…</p>
-      ) : sessions.kind === 'error' ? (
+      ) : overview.kind === 'error' ? (
         <p className="pulse-empty-line">Your cardio could not be loaded.</p>
       ) : groups.length === 0 ? (
         <p className="pulse-empty-line">
@@ -476,7 +493,7 @@ export function FriendsWeekCard({
   onChooseSharing?: () => void;
 }) {
   const titleId = useId();
-  const friends = useRead(loadFriends, `${revision ?? ''}:${active}`, active);
+  const friends = useRead(null, loadFriends, `${revision ?? ''}:${active}`, active);
   const rows = useMemo(
     () =>
       friends.kind === 'ready' && !friends.value.locked

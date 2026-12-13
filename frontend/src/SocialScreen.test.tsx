@@ -167,7 +167,7 @@ it('shows a loading status on Friends until the initial friends response arrives
 });
 
 it('reads friends and the feed once in the background before Social is opened', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
   try {
     await act(async () =>
       root.render(
@@ -194,7 +194,8 @@ it('reads friends and the feed once in the background before Social is opened', 
     expect(api.sharing.friends).toHaveBeenCalledOnce();
     expect(api.sharing.timeline).toHaveBeenCalledOnce();
 
-    // Opening it shows the loaded friends straight away and refreshes them.
+    // Opening it once the background read is no longer fresh shows the loaded friends straight
+    // away and refreshes them.
     await render(true);
     expect(host.querySelector('.find-loading-skeleton')).toBeNull();
     expect(host.textContent).toContain('Alex Sample');
@@ -202,6 +203,27 @@ it('reads friends and the feed once in the background before Social is opened', 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('shows a fresh background read when Social is opened soon after, without reading again', async () => {
+  await act(async () =>
+    root.render(
+      <SocialScreen
+        active={false}
+        preload
+        onOpenProfile={openProfile}
+        onOpenOwnProfile={openOwnProfile}
+        onChooseSharing={chooseSharing}
+        onOpenSettings={vi.fn()}
+      />,
+    ),
+  );
+  expect(api.sharing.friends).toHaveBeenCalledOnce();
+
+  await render(true);
+  expect(host.querySelector('.find-loading-skeleton')).toBeNull();
+  expect(host.textContent).toContain('Alex Sample');
+  expect(api.sharing.friends).toHaveBeenCalledOnce();
 });
 
 it('does not read Social in the background without preload', async () => {

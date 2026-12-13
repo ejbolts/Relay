@@ -39,6 +39,27 @@ describe('account workout types', () => {
       removed,
     ]);
   });
+  it("lists the split's outlined types in the legend for the months on screen", () => {
+    const byId = (id: string) => DEFAULT_WORKOUT_TYPES.find((type) => type.id === id)!;
+    const lowerDay = { ...day([byId('lower')]), workout_date: '2026-12-12' };
+    const splitDays = new Map<string, string[]>([
+      // Upper was planned on the logged day, so that day shows Lower and not the plan.
+      ['2026-12-12', ['upper']],
+      ['2026-12-14', ['push', 'cardio']],
+      ['2026-12-15', ['missing-type']],
+      ['2027-01-02', ['pull']],
+    ]);
+    expect(
+      calendarLegendTypes([lowerDay], DEFAULT_WORKOUT_TYPES, splitDays, ['2026-12']).map(
+        (type) => type.id,
+      ),
+    ).toEqual(['lower', 'push', 'cardio']);
+    expect(
+      calendarLegendTypes([lowerDay], DEFAULT_WORKOUT_TYPES, splitDays, null).map(
+        (type) => type.id,
+      ),
+    ).toEqual(['lower', 'push', 'pull', 'cardio']);
+  });
   it('uses saved catalog colour edits immediately and handles cached legacy days', () => {
     const edited = { ...customTypes[0], color: '#123456' };
     expect(calendarDayTypes(day([customTypes[0]]), [edited])[0].color).toBe('#123456');

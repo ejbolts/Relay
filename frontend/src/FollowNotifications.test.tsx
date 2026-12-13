@@ -778,3 +778,31 @@ it("opens a person's shared profile from their name or photo, keeping Accept and
   expect(document.querySelector('.follow-notifications')).toBeNull();
   stop();
 });
+
+it('shares notifications across mounted tab headers and skips redundant fetches on quick tab switch', async () => {
+  vi.useFakeTimers();
+  snapshot = { requests: [person], accepted: [] };
+  await act(async () =>
+    root.render(
+      <>
+        <FollowNotifications active />
+        <FollowNotifications active={false} />
+      </>,
+    ),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(1);
+  // Both tab headers show the live unread badge immediately from the shared snapshot.
+  expect(host.querySelectorAll('[aria-label="Notifications, 1 unread"]')).toHaveLength(2);
+
+  // Switching tabs within the 15s activation window reuses the shared snapshot with 0 extra fetches.
+  await act(async () => vi.advanceTimersByTimeAsync(2_000));
+  await act(async () =>
+    root.render(
+      <>
+        <FollowNotifications active={false} />
+        <FollowNotifications active />
+      </>,
+    ),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(1);
+});

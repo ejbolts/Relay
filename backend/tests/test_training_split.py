@@ -324,45 +324,65 @@ def test_following_workouts_waits_after_an_unplanned_rest(client):
     assert up_next(client, "2026-10-29") == "lower"
 
 
-def test_an_unplanned_rest_uses_up_only_the_next_planned_rest(client):
+def test_an_unplanned_rest_keeps_the_next_planned_rest(client):
     save_split(client, "upper", "lower", None, "upper", "lower", None, progression="workouts")
     log_workout(client, "2026-10-26", "upper")
-    # 27th: unplanned rest. Lower stays next and one rest is saved.
+    # 27th: unplanned rest. Lower stays next, and no rest is saved to skip a planned one.
     item = recommended(client, "2026-10-28")
     assert item["category"] == "lower"
-    assert "already rested" in item["reason"]
+    assert item["reason"] == "Day 2 of your 6-day My split cycle."
     progress = client.get("/api/training-split", params={"on_date": "2026-10-28"}).json()
-    assert (progress["next_step"], progress["rest_saved"]) == (1, True)
+    assert (progress["next_step"], progress["rest_saved"]) == (1, False)
     assert progress["next_date"] == "2026-10-28"
     log_workout(client, "2026-10-28", "lower")
     progress = client.get("/api/training-split", params={"on_date": "2026-10-28"}).json()
-    assert (progress["next_step"], progress["next_date"]) == (3, "2026-10-29")
-    # The planned rest is skipped because the 27th already counted as it.
-    assert up_next(client, "2026-10-29") == "upper"
-    log_workout(client, "2026-10-29", "upper")
-    log_workout(client, "2026-10-30", "lower")
-    # No saved rest this time, so the next planned rest is shown, then completed by resting.
-    assert up_next(client, "2026-10-31") is None
-    assert up_next(client, "2026-11-01") == "upper"
+    assert (progress["next_step"], progress["next_date"]) == (2, "2026-10-29")
+    # The planned rest after Lower still comes, then Upper.
+    assert up_next(client, "2026-10-29") is None
+    assert up_next(client, "2026-10-30") == "upper"
 
 
-def test_at_most_one_rest_is_saved(client):
+def test_upper_and_lower_are_followed_by_the_planned_rest_after_an_extra_day_off(client):
+    save_split(client, "upper", "lower", "cardio", "upper", "lower", None, progression="workouts")
+    # Cardio on a planned rest, a mixed Upper and Cardio day and two unplanned days off (28th
+    # and 4th) never skip a split day, so Upper then Lower on the 5th and 6th leads to the rest.
+    for on_date, category in [
+        ("2026-10-26", "upper"),
+        ("2026-10-27", "lower"),
+        ("2026-10-29", "upper"),
+        ("2026-10-29", "cardio"),
+        ("2026-10-30", "lower"),
+        ("2026-10-31", "cardio"),
+        ("2026-11-01", "upper"),
+        ("2026-11-02", "lower"),
+        ("2026-11-03", "cardio"),
+        ("2026-11-05", "upper"),
+        ("2026-11-06", "lower"),
+    ]:
+        log_workout(client, on_date, category)
+    assert up_next(client, "2026-11-07") is None
+    assert missed_days(client, "2026-11-07") == []
+    assert up_next(client, "2026-11-08") == "upper"
+
+
+def test_days_off_wait_for_the_workout_and_keep_the_planned_rest(client):
     save_split(client, "push", None, "pull", None, progression="workouts")
     log_workout(client, "2026-10-26", "push")
-    # 27th: planned rest. 28th to 30th: three unplanned rests, which save only one.
+    # 27th: planned rest. 28th to 30th: Pull waits; only the first of those days off is a rest.
     assert up_next(client, "2026-10-31") == "pull"
     log_workout(client, "2026-10-31", "pull")
-    assert up_next(client, "2026-11-01") == "push"
-    log_workout(client, "2026-11-01", "push")
-    assert up_next(client, "2026-11-02") is None
+    assert missed_days(client, "2026-11-01") == [("2026-10-29", "pull"), ("2026-10-30", "pull")]
+    assert up_next(client, "2026-11-01") is None
+    assert up_next(client, "2026-11-02") == "push"
 
 
-def test_consecutive_planned_rests_only_lose_one_to_a_saved_rest(client):
+def test_an_unplanned_rest_keeps_consecutive_planned_rests(client):
     save_split(client, "full_body", None, None, progression="workouts")
-    # 26th: unplanned rest saved. Training on the 27th then skips one of the two rests.
+    # 26th: unplanned rest. Training on the 27th is still followed by both planned rests.
     log_workout(client, "2026-10-27", "full_body")
     assert up_next(client, "2026-10-28") is None
-    assert up_next(client, "2026-10-29") == "full_body"
+    assert up_next(client, "2026-10-29") is None
+    assert up_next(client, "2026-10-30") == "full_body"
 
 
 def test_training_on_a_planned_rest_or_out_of_order_moves_past_that_workout(client):
@@ -411,7 +431,7 @@ def test_progression_round_trips_through_routines(client):
         json={"start_date": "2026-10-26"},
         params={"on_date": "2026-10-27"},
     ).json()
-    assert (used["progression"], used["next_step"], used["rest_saved"]) == ("workouts", 0, True)
+    assert (used["progression"], used["next_step"], used["rest_saved"]) == ("workouts", 0, False)
 
 
 def missed_days(client, on_date):
@@ -419,15 +439,16 @@ def missed_days(client, on_date):
     return [(day["workout_date"], day["workout_type_id"]) for day in split["missed_days"]]
 
 
-def test_a_followed_split_misses_only_the_days_off_beyond_its_saved_rest(client):
+def test_a_followed_split_misses_only_the_days_off_after_the_first(client):
     save_split(client, "upper", "lower", None, progression="workouts")
     log_workout(client, "2026-10-26", "upper")
-    # 27th: the day off is the saved rest. 28th and 29th: Lower is still due, so both miss it.
+    # 27th: the first day off counts as a rest. 28th and 29th: Lower is still due, so both miss it.
     assert missed_days(client, "2026-10-28") == []
     assert missed_days(client, "2026-10-30") == [("2026-10-28", "lower"), ("2026-10-29", "lower")]
     log_workout(client, "2026-10-30", "lower")
-    # Today is never missed, and the planned rest after Lower is used up by the saved one.
+    # Today is never missed, and the planned rest after Lower still comes.
     assert missed_days(client, "2026-10-31") == [("2026-10-28", "lower"), ("2026-10-29", "lower")]
+    assert up_next(client, "2026-10-31") is None
     assert client.get("/api/training-split", params={"on_date": "2026-10-31"}).json()[
         "missed_days"
     ] == [

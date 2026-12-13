@@ -41,6 +41,7 @@ import {
 } from '../../../../frontend/src/finishedWorkoutSend';
 import { buildFinishSummary, type FinishSummary } from '../../../../frontend/src/finishSummary';
 import { readStoredRestTimer, writeStoredRestTimer } from '../../../../frontend/src/liveRestTimer';
+import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import { nextSetAfterRest } from '../../../../frontend/src/restComplete';
 import { typeSessionTemplate } from '../../../../frontend/src/routines';
 import { sessionTemplateFor, type SessionTemplate } from '../../../../frontend/src/trainingSummary';
@@ -72,6 +73,8 @@ import { DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { ApiError, apiGet, apiSend, currentUser } from '../../data/api';
 import { deviceStorage, newId, readJson, writeJson } from '../../data/deviceStorage';
 import { connectLivePresence } from '../../data/livePresence';
+import { isPresenceSocketOpen, onPresenceSocketState } from '../../data/presenceSocketState';
+import { createTrainingRevisionSync } from '../../data/trainingRevisionSync';
 import { getTrainState, subscribeTrainState } from '../train/trainStore';
 import {
   queryKeys,
@@ -543,13 +546,23 @@ const WorkoutEngine = memo(function WorkoutEngine({
     loggerRef.current = logger;
     restRef.current = rest;
   }, [logger, rest]);
+  const draftOwnerRef = useRef<string | null>(null);
+  const setDraftOwner = useCallback((owner: string | null) => {
+    if (owner !== null && draftOwnerRef.current === owner) return;
+    if (writeJson(DRAFT_OWNER_KEY, owner)) {
+      draftOwnerRef.current = owner;
+    } else if (owner === null) {
+      draftOwnerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (initial.kind !== 'stale') return;
     // Another account's, already finished, or abandoned with nothing logged.
     clearActiveWorkoutDraft(deviceStorage);
     writeStoredRestTimer(null, deviceStorage);
-    writeJson(DRAFT_OWNER_KEY, null);
-  }, [initial]);
+    setDraftOwner(null);
+  }, [initial, setDraftOwner]);
 
   const commitRest = useCallback((next: RestState) => {
     restRef.current = next;
@@ -596,16 +609,16 @@ const WorkoutEngine = memo(function WorkoutEngine({
             variant: 'error',
           });
         }
-        writeJson(DRAFT_OWNER_KEY, user.id);
+        setDraftOwner(user.id);
         rememberExercises(next);
       } else {
         clearActiveWorkoutDraft(deviceStorage);
-        writeJson(DRAFT_OWNER_KEY, null);
+        setDraftOwner(null);
       }
       setLogger(next);
       scheduleSync();
     },
-    [user.id, rememberExercises, scheduleSync],
+    [user.id, setDraftOwner, rememberExercises, scheduleSync],
   );
 
   // A rest that runs out becomes the "rest complete" prompt, with a buzz while the app is open.
@@ -1029,7 +1042,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
         records: null,
       });
       commitRest(NO_REST);
-      writeJson(DRAFT_OWNER_KEY, null);
+      setDraftOwner(null);
       loggerRef.current = null;
       setLogger(null);
       addedSetKeys.current.clear();
@@ -1038,7 +1051,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
       void syncRef.current?.sync();
       return { ok: true };
     },
-    [types, typesLoading, user.id, allExercises, history, commitRest],
+    [types, typesLoading, user.id, allExercises, history, commitRest, setDraftOwner],
   );
 
   const createExercise = useCallback(
@@ -1221,16 +1234,16 @@ const WorkoutEngine = memo(function WorkoutEngine({
         throw new Error('This workout needs a newer version of Relay.');
       if (draft) {
         if (!writeActiveWorkoutDraft(draft, deviceStorage)) return false;
-        writeJson(DRAFT_OWNER_KEY, user.id);
+        setDraftOwner(user.id);
       } else {
         clearActiveWorkoutDraft(deviceStorage);
         if (readActiveWorkoutDraft(deviceStorage) !== null) return false;
-        writeJson(DRAFT_OWNER_KEY, null);
+        setDraftOwner(null);
       }
       showRemote(draft);
       return true;
     },
-    [showRemote, user.id],
+    [showRemote, user.id, setDraftOwner],
   );
   const applyRef = useRef(applyRemote);
   // With auto-save on, each synced draft carries the workout the server would save at its
@@ -1309,24 +1322,43 @@ const WorkoutEngine = memo(function WorkoutEngine({
     );
     syncRef.current = sync;
     void sync.sync();
+    const revisionSync = createTrainingRevisionSync(client);
+    let openedOnce = false;
     const presence = connectLivePresence({
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
         void sync.sync();
         refreshFriendPresence(client);
+        if (openedOnce) void revisionSync.checkNow();
+        openedOnce = true;
       },
       onActiveWorkout: () => void sync.sync(),
       onFriendPresence: (event) => updateFriendPresence(client, event),
       // The bell refreshes at once, as the web's does, instead of on its next check.
       onNotifications: () => void client.invalidateQueries({ queryKey: socialKeys.notifications }),
+      onTrainingRevision: (revision) => revisionSync.noteRevision(revision),
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
     });
     presenceRef.current = presence;
-    // Keep pulling periodically in case the socket is down or silently drops an event.
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') void sync.sync();
-    }, 15_000);
+    // Keep pulling periodically in case the socket is down or silently drops an event, relaxing
+    // the fallback interval while the presence WebSocket is delivering live pushes.
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let pollStopped = false;
+    const scheduleSyncPoll = () => {
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      if (pollStopped) return;
+      const cadence = pollIntervalMs(
+        loggerRef.current ? 'active_workout_live' : 'active_workout_idle',
+        isPresenceSocketOpen(),
+      );
+      pollTimer = setTimeout(() => {
+        if (AppState.currentState === 'active') void sync.sync();
+        scheduleSyncPoll();
+      }, cadence);
+    };
+    const unsubSocket = onPresenceSocketState(scheduleSyncPoll);
+    scheduleSyncPoll();
     const app = AppState.addEventListener('change', (state) => {
       if (state === 'active') void sync.sync();
     });
@@ -1334,11 +1366,14 @@ const WorkoutEngine = memo(function WorkoutEngine({
       if (online) void sync.sync();
     });
     return () => {
+      pollStopped = true;
+      if (pollTimer !== undefined) clearTimeout(pollTimer);
+      unsubSocket();
+      revisionSync.stop();
       presence.stop();
       presenceRef.current = null;
       sync.stop();
       syncRef.current = null;
-      clearInterval(timer);
       clearTimeout(syncTimer.current);
       app?.remove();
       net();
@@ -1484,22 +1519,41 @@ const WorkoutEngine = memo(function WorkoutEngine({
 
   const identityName = logger ? workoutIdentity(logger, types).name : null;
   const loggedSets = logger ? setCounts(logger).ticked : 0;
+  const liveResumedWorkoutId = logger?.resumingWorkoutId ?? null;
+  const livePreviousDurationMinutes = logger?.previousDurationMinutes ?? 0;
+  const liveStartedAtMs = logger?.startedAt ?? 0;
+  const liveWorkoutDate = logger?.workoutDate ?? '';
+  const liveCategory = logger?.category ?? 'other';
+  const liveWorkoutTypeId = logger?.workoutTypeId ?? null;
+  const livePause = logger?.pause ?? null;
+  const liveActive = Boolean(logger && identityName && livePause);
   const live = useMemo<LiveWorkout | null>(
     () =>
-      logger && identityName
+      liveActive && identityName && livePause
         ? {
             name: identityName,
-            resumedWorkoutId: logger.resumingWorkoutId,
-            previousDurationMinutes: logger.previousDurationMinutes,
-            startedAt: logger.startedAt,
-            workoutDate: logger.workoutDate,
-            category: logger.category,
-            workoutTypeId: logger.workoutTypeId,
-            pause: logger.pause,
+            resumedWorkoutId: liveResumedWorkoutId,
+            previousDurationMinutes: livePreviousDurationMinutes,
+            startedAt: liveStartedAtMs,
+            workoutDate: liveWorkoutDate,
+            category: liveCategory,
+            workoutTypeId: liveWorkoutTypeId,
+            pause: livePause,
             loggedSets,
           }
         : null,
-    [logger, identityName, loggedSets],
+    [
+      liveActive,
+      identityName,
+      liveResumedWorkoutId,
+      livePreviousDurationMinutes,
+      liveStartedAtMs,
+      liveWorkoutDate,
+      liveCategory,
+      liveWorkoutTypeId,
+      livePause,
+      loggedSets,
+    ],
   );
 
   const workoutApi = useMemo<WorkoutApi>(

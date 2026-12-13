@@ -71,16 +71,27 @@ def test_a_followed_skip_after_todays_workout_applies_from_tomorrow(client):
     assert up_next(client, "2026-10-27") == "lower"
 
 
-def test_a_followed_skip_carries_the_saved_rest(client):
+def test_a_followed_skip_keeps_the_planned_rest(client):
     save_split(client, "push", "pull", "lower", None, progression="workouts")
     log_workout(client, "2026-10-26", "push")
-    # 27th: unplanned rest, saved. Skip Pull on the 28th and keep that rest.
-    assert read(client, "2026-10-28")["rest_saved"] is True
+    # 27th: unplanned rest, which saves nothing. Skip Pull on the 28th from an older app that
+    # still sends a saved rest.
+    assert read(client, "2026-10-28")["rest_saved"] is False
     saved = shift(client, 2, "2026-10-28", rest_saved=True)
-    assert (saved["next_step"], saved["rest_saved"]) == (2, True)
+    assert (saved["next_step"], saved["rest_saved"]) == (2, False)
+    assert saved["shift"] == {"from_date": "2026-10-28", "step": 2, "rest_saved": False}
     log_workout(client, "2026-10-28", "lower")
-    # The saved rest absorbs the planned one, so Push follows straight after.
-    assert up_next(client, "2026-10-29") == "push"
+    # The planned rest still follows Lower.
+    assert up_next(client, "2026-10-29") is None
+    assert up_next(client, "2026-10-30") == "push"
+
+
+def test_a_followed_skip_onto_a_planned_rest_allows_another_day_off(client):
+    save_split(client, "upper", "lower", None, progression="workouts")
+    # 26th: the first day off. Moving to the rest on the 27th reaches it, so the 28th is a free
+    # day off again and only the 29th misses Upper.
+    shift(client, 2, "2026-10-27")
+    assert missed_days(client, "2026-10-30") == [("2026-10-29", "upper")]
 
 
 def test_a_new_schedule_drops_shifts_but_a_rename_keeps_them(client):

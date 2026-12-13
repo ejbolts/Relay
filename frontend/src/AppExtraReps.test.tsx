@@ -13,7 +13,7 @@ import {
   type StoredDraftSet,
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
-import type { DashboardData, Exercise } from './types';
+import type { DashboardData, Exercise, TrainingPreferences } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -30,7 +30,7 @@ vi.mock('./api', async (importOriginal) => {
       getWorkoutTypeColors: vi.fn().mockResolvedValue({}),
       listMachinePhotos: vi.fn().mockResolvedValue([]),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
-      updateExercise: vi.fn(),
+      getTrainingPreferences: vi.fn(),
     },
     revisionAfterSave: vi.fn(() => null),
   };
@@ -52,10 +52,15 @@ const raise: Exercise = {
   is_custom: false,
   is_favorite: false,
   muscle_contributions: [],
-  extra_reps_enabled: false,
 };
-const tracked: Exercise = { ...raise, extra_reps_enabled: true };
 const run: Exercise = { ...raise, id: 'run', name: 'Running', category: 'cardio', kind: 'cardio' };
+const preferences = (extraReps: boolean): TrainingPreferences => ({
+  preferred_weight_unit: 'kg',
+  week_start: 'monday',
+  zone2_goal_minutes: 150,
+  weekly_muscle_set_goal: 10,
+  extra_reps_enabled: extraReps,
+});
 let root: Root;
 let container: HTMLDivElement;
 
@@ -125,11 +130,9 @@ async function click(element: Element | null | undefined) {
   });
 }
 
-const toast = () => document.querySelector('.toast')?.textContent;
-
 const menuItem = () =>
   [...container.querySelectorAll<HTMLButtonElement>('.movement-overflow-menu button')].find(
-    (button) => button.textContent?.includes('Partial & assisted reps'),
+    (button) => /partial/i.test(button.textContent ?? ''),
   );
 
 const draftSet = () => readActiveWorkoutDraft()!.movements[0].sets[0];
@@ -165,7 +168,7 @@ beforeEach(() => {
   });
   vi.mocked(api.listMachinePhotos).mockResolvedValue([]);
   vi.mocked(api.lastUsedMachinePhotos).mockResolvedValue([]);
-  vi.mocked(api.updateExercise).mockResolvedValue(tracked);
+  vi.mocked(api.getTrainingPreferences).mockResolvedValue(preferences(true));
   vi.mocked(readDashboardCache).mockResolvedValue(null);
   vi.mocked(writeDashboardCache).mockResolvedValue(undefined);
   container = document.createElement('div');
@@ -182,26 +185,27 @@ afterEach(async () => {
 });
 
 describe('partial and assisted reps in the logger', () => {
-  it('offers the two fields once the exercise tracks them, from its menu', async () => {
+  it('offers the two fields on every strength exercise once Settings turns them on', async () => {
+    liveDraft(raise, { weight_kg: 10, reps: 12 });
+    await mount();
+    expect(field('reps')).not.toBeNull();
+    expect(field('partial_reps')?.getAttribute('aria-label')).toBe('Partial reps for set 1');
+    expect(field('assisted_reps')?.getAttribute('aria-label')).toBe('Assisted reps for set 1');
+    // The switch lives in Settings, not on the exercise.
+    expect(container.querySelector('.movement-overflow-menu')).not.toBeNull();
+    expect(menuItem()).toBeUndefined();
+  });
+
+  it('leaves them out while Settings has them off', async () => {
+    vi.mocked(api.getTrainingPreferences).mockResolvedValue(preferences(false));
     liveDraft(raise, { weight_kg: 10, reps: 12 });
     await mount();
     expect(field('reps')).not.toBeNull();
     expect(field('partial_reps')).toBeNull();
-    expect(menuItem()?.getAttribute('aria-pressed')).toBe('false');
-
-    await click(menuItem());
-    expect(api.updateExercise).toHaveBeenCalledExactlyOnceWith('raise', {
-      extra_reps_enabled: true,
-    });
-    expect(menuItem()?.getAttribute('aria-pressed')).toBe('true');
-    expect(toast()).toContain('Partial and assisted reps on for Lateral Raise');
-    expect(field('partial_reps')?.getAttribute('aria-label')).toBe('Partial reps for set 1');
-    expect(field('assisted_reps')?.getAttribute('aria-label')).toBe('Assisted reps for set 1');
   });
 
   it('logs them with the set and shows them under the folded row', async () => {
-    vi.mocked(api.listExercises).mockResolvedValue([tracked]);
-    liveDraft(tracked, { weight_kg: 10, reps: 12 });
+    liveDraft(raise, { weight_kg: 10, reps: 12 });
     await mount();
     await type(field('partial_reps')!, '4');
     await type(field('assisted_reps')!, '2x');
@@ -223,8 +227,7 @@ describe('partial and assisted reps in the logger', () => {
   });
 
   it('logs a set of partial reps alone as 0 full reps instead of asking for reps', async () => {
-    vi.mocked(api.listExercises).mockResolvedValue([tracked]);
-    liveDraft(tracked, { weight_kg: 10 });
+    liveDraft(raise, { weight_kg: 10 });
     await mount();
     await click(container.querySelector('.row-complete-button'));
     expect(container.querySelector('.set-entry-error')?.textContent).toBe(
@@ -237,6 +240,7 @@ describe('partial and assisted reps in the logger', () => {
   });
 
   it('keeps showing reps a set already has after tracking is turned off', async () => {
+    vi.mocked(api.getTrainingPreferences).mockResolvedValue(preferences(false));
     liveDraft(raise, { weight_kg: 10, reps: 12, assisted_reps: 3 });
     await mount();
     expect(field('assisted_reps')?.value).toBe('3');
@@ -248,15 +252,6 @@ describe('partial and assisted reps in the logger', () => {
     await mount();
     expect(container.querySelector('.movement-overflow-menu')).not.toBeNull();
     expect(menuItem()).toBeUndefined();
-    expect(field('partial_reps')).toBeNull();
-  });
-
-  it('says so when the exercise could not be changed', async () => {
-    vi.mocked(api.updateExercise).mockRejectedValue(new Error('You are offline.'));
-    liveDraft(raise, { weight_kg: 10, reps: 12 });
-    await mount();
-    await click(menuItem());
-    expect(toast()).toContain('You are offline.');
     expect(field('partial_reps')).toBeNull();
   });
 });

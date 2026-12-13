@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, {
   Circle,
@@ -18,6 +18,8 @@ import {
   YearLinesSvg,
   YearPills,
 } from '../body/ChartYearMarks';
+import { PinchWrapper } from '../body/PinchWrapper';
+import type { ChartPinchHandlers } from '../body/rangePinch';
 
 export interface ChartPoint {
   date: string;
@@ -120,6 +122,7 @@ export function ProgressChart({
   formatValue,
   yearLines = false,
   marker = null,
+  pinch,
 }: {
   points: ChartPoint[];
   label: string;
@@ -130,17 +133,23 @@ export function ProgressChart({
   /** A dotted line at each 1 January and a pill per year, as on the web's landscape chart. */
   yearLines?: boolean;
   marker?: ChartMarker | null;
+  pinch?: ChartPinchHandlers;
 }) {
   const { colors, type } = useTheme();
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [pickedYear, setPickedYear] = usePickedYear(yearLines);
+  const pinchingRef = useRef(false);
   const model = chartModel(points, width, height, yearLines, marker);
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   const active = selected !== null && selected < points.length ? selected : null;
   const select = (x: number) => {
     if (model) setSelected(nearestPoint(model.coords, x));
   };
+  const handlePinchActive = useCallback((isActive: boolean) => {
+    pinchingRef.current = isActive;
+    if (isActive) setSelected(null);
+  }, []);
   const line = model?.coords
     .map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`)
     .join(' ');
@@ -149,24 +158,29 @@ export function ProgressChart({
       ? `${line} L ${model.coords.at(-1)!.x} ${model.baseline} L ${model.coords[0].x} ${model.baseline} Z`
       : null;
   const shown = active !== null ? points[active] : points.at(-1);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
-        {shown
-          ? `${shortDate(shown.date)} · ${formatValue(shown.value)} ${unit} · ${shown.detail}`
-          : ' '}
-      </Text>
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={label}
-        style={{ height }}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => true}
-        onResponderGrant={(event) => select(event.nativeEvent.locationX)}
-        onResponderMove={(event) => select(event.nativeEvent.locationX)}
-      >
+  const plot = (
+    <View
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={{ height }}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onStartShouldSetResponder={(event) =>
+        !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
+      }
+      onMoveShouldSetResponder={(event) =>
+        !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
+      }
+      onResponderTerminationRequest={() => true}
+      onResponderTerminate={() => setSelected(null)}
+      onResponderGrant={(event) => {
+        if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
+        select(event.nativeEvent.locationX);
+      }}
+      onResponderMove={(event) => {
+        if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
+        select(event.nativeEvent.locationX);
+      }}
+    >
         {model && (
           <Svg width={width} height={height}>
             <Defs>
@@ -284,7 +298,22 @@ export function ProgressChart({
             summaryTop={Math.max(model.baseline - 40, model.top)}
           />
         )}
-      </View>
+    </View>
+  );
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
+        {shown
+          ? `${shortDate(shown.date)} · ${formatValue(shown.value)} ${unit} · ${shown.detail}`
+          : ' '}
+      </Text>
+      {pinch ? (
+        <PinchWrapper pinch={pinch} onActiveChange={handlePinchActive}>
+          {plot}
+        </PinchWrapper>
+      ) : (
+        plot
+      )}
     </View>
   );
 }

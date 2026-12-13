@@ -145,6 +145,10 @@ let container: HTMLDivElement;
 async function open(loaded: ProfileBorders) {
   vi.spyOn(api, 'profileBorders').mockResolvedValue(loaded);
   vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
+  vi.spyOn(api, 'profileCollection').mockImplementation(async () => ({
+    borders: await api.profileBorders(),
+    badges: await api.profileBadges(),
+  }));
   await act(async () =>
     root.render(
       <ProfileBorderPicker user={user} onSaved={() => {}} onClose={() => {}} onSetSex={() => {}} />,

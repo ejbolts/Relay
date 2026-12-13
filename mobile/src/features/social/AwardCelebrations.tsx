@@ -15,19 +15,34 @@ import { Sheet, sheetShowing } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 import { Avatar } from './Avatar';
 
-export function AwardCelebrations({ updatedAt }: { updatedAt: number }) {
+export function AwardCelebrations({
+  updatedAt,
+  revisionKey,
+}: {
+  updatedAt: number;
+  /** Stable training revision or dashboard fingerprint so unchanged refetches skip `/unlocks`. */
+  revisionKey?: string | null;
+}) {
   const session = useOptionalSession();
   if (session?.status.kind !== 'signed-in') return null;
   const user = session.status.user;
-  return <Unlocks key={user.id} user={user} updatedAt={updatedAt} />;
+  return <Unlocks key={user.id} user={user} updatedAt={updatedAt} revisionKey={revisionKey} />;
 }
 
-function Unlocks({ user, updatedAt }: { user: User; updatedAt: number }) {
+function Unlocks({
+  user,
+  updatedAt,
+  revisionKey,
+}: {
+  user: User;
+  updatedAt: number;
+  revisionKey?: string | null;
+}) {
   const { colors, type } = useTheme();
   const [queue, setQueue] = useState<CelebrationQueue | null>(null);
   const [step, setStep] = useState(0);
   const [checked, setChecked] = useState('');
-  const revision = updatedAt + '-' + user.sex;
+  const revision = `${revisionKey ?? updatedAt}-${user.sex}`;
   useEffect(() => {
     if (queue || checked === revision) return;
     const controller = new AbortController();

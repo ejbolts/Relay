@@ -27,6 +27,7 @@ export function Screen({
   refreshing,
   onRefresh,
   scrollRef,
+  scrollEnabled = true,
   children,
 }: {
   title: string;
@@ -36,6 +37,8 @@ export function Screen({
   onRefresh?: () => void;
   /** For a screen that scrolls to something itself, such as Social revealing a workout. */
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
+  /** Pauses vertical page scrolling while a chart gesture such as pinch-zoom is active. */
+  scrollEnabled?: boolean;
   children: ReactNode;
 }) {
   const { colors, space, type } = useTheme();
@@ -46,6 +49,7 @@ export function Screen({
   const page = (
     <ScrollView
       ref={scrollRef}
+      scrollEnabled={scrollEnabled}
       style={{ flex: 1, backgroundColor: colors.page }}
       contentInsetAdjustmentBehavior="automatic"
       // The web's page: a 14 pt gutter and 12 pt between cards.

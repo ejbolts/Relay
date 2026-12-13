@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   calendarDayLook,
@@ -29,15 +29,14 @@ import type {
 import { localDate } from '../../../../frontend/src/utils';
 import { calendarLegendTypes } from '../../../../frontend/src/workoutTypes';
 import { useDashboard, useTrainingPreferences, useWorkoutHistory } from '../../data/queries';
-import { Card, CardHeader, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { useTrainingHistory } from '../training/trainingQueries';
+import { Button, Card, CardHeader, ErrorState, errorMessage, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Palette } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
 import { DayRing } from './DayRing';
 import { useTypeColors } from './homeData';
 import { prettyDate } from '../../../../frontend/src/appShared';
-
-const NO_ENTRIES: HeatmapDay[] = [];
 
 /** The type of the workout in progress. */
 export interface LiveWorkoutType {
@@ -65,6 +64,7 @@ export function ConsistencyCard({
   const today = localDate();
   const dashboard = useDashboard();
   const history = useWorkoutHistory();
+  const trainingHistory = useTrainingHistory();
   const preferences = useTrainingPreferences();
   const data = dashboard.data;
   const weekStartDay = weekStartDayFrom(data?.weekly_sets?.week_start ?? data?.zone2?.week_start);
@@ -102,7 +102,14 @@ export function ConsistencyCard({
             />
           </View>
           <TrainingCalendar
-            entries={data.heatmap ?? NO_ENTRIES}
+            entries={trainingHistory.heatmap}
+            firstWorkoutDate={data.history?.first_workout_date ?? null}
+            historyStart={trainingHistory.historyStart}
+            hasOlder={trainingHistory.hasOlder}
+            loadingOlder={trainingHistory.loadingOlder}
+            olderError={trainingHistory.olderError}
+            loadOlder={trainingHistory.loadOlder}
+            retryOlder={trainingHistory.retryOlder}
             split={data.training_split}
             weekStartDay={weekStartDayOf(preferences.data?.week_start)}
             liveDate={liveDate}
@@ -128,6 +135,13 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function TrainingCalendar({
   entries,
+  firstWorkoutDate,
+  historyStart,
+  hasOlder,
+  loadingOlder,
+  olderError,
+  loadOlder,
+  retryOlder,
   split,
   weekStartDay,
   liveDate,
@@ -136,6 +150,13 @@ function TrainingCalendar({
   onOpenLive,
 }: {
   entries: HeatmapDay[];
+  firstWorkoutDate: string | null;
+  historyStart: string;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  loadOlder: () => void;
+  retryOlder: () => void;
   split: Parameters<typeof splitCalendarDays>[0];
   weekStartDay: number;
   liveDate: string | null;
@@ -152,33 +173,53 @@ function TrainingCalendar({
     const now = new Date();
     now.setHours(12, 0, 0, 0);
     const count = monthCountFromOldestWorkout(
-      [...entries, ...(liveDate ? [{ workout_date: liveDate }] : [])],
+      [
+        ...entries,
+        ...(firstWorkoutDate ? [{ workout_date: firstWorkoutDate }] : []),
+        ...(liveDate ? [{ workout_date: liveDate }] : []),
+      ],
       now,
     );
     const oldest = new Date(now.getFullYear(), now.getMonth() - count + 1, 1, 12);
     return calendarMonths(isoLocalDate(oldest), count, 0, weekStartDay);
-  }, [entries, liveDate, weekStartDay]);
+  }, [entries, firstWorkoutDate, liveDate, weekStartDay]);
   const [shownMonth, setShownMonth] = useState<string | null>(null);
   const visibleMonth = shownMonth ?? months.at(-1)?.first.slice(0, 7) ?? null;
+  // Swiping back into months older than the initial dashboard window loads older calendar chunks,
+  // sharing them with Training's Sessions view via useTrainingHistory.
+  const needsOlder = Boolean(visibleMonth && hasOlder && `${visibleMonth}-01` < historyStart);
+  useEffect(() => {
+    if (needsOlder && !loadingOlder && !olderError) loadOlder();
+  }, [needsOlder, loadingOlder, olderError, loadOlder]);
   const map = useMemo(
     () => new Map(entries.map((entry) => [entry.workout_date, entry])),
     [entries],
   );
   // Six weeks ahead reaches the end of the current month, the newest one the calendar shows.
   const splitDays = useMemo(() => splitCalendarDays(split, today, 42), [split, today]);
-  const legend = calendarLegendTypes(
-    entriesInMonths(entries, visibleMonth ? [visibleMonth] : null),
-    types,
-  );
-  const weekdays = calendarWeekdays(weekStartDay);
+  const legend = useMemo(() => {
+    const shownMonths = visibleMonth ? [visibleMonth] : null;
+    return calendarLegendTypes(
+      entriesInMonths(entries, shownMonths),
+      types,
+      splitDays,
+      shownMonths,
+    );
+  }, [entries, visibleMonth, types, splitDays]);
+  const weekdays = useMemo(() => calendarWeekdays(weekStartDay), [weekStartDay]);
   // The live day takes the colour of the workout type being logged, as on the web.
   const liveColor = liveDate ? liveWorkoutColor(liveType, types, categoryColors) : null;
   const open = useCallback(
     (date: string) => {
-      if (date === liveDate) onOpenLive();
-      else onPressDay(date, map.get(date));
+      if (date === liveDate) {
+        onOpenLive();
+        return;
+      }
+      // Do not treat an unloaded older month's day as a confirmed empty day.
+      if (hasOlder && date < historyStart && !map.has(date)) return;
+      onPressDay(date, map.get(date));
     },
-    [liveDate, map, onPressDay, onOpenLive],
+    [liveDate, hasOlder, historyStart, map, onPressDay, onOpenLive],
   );
 
   return (
@@ -248,6 +289,14 @@ function TrainingCalendar({
             </View>
           )}
         />
+      )}
+      {needsOlder && (
+        <View style={styles.olderStatus}>
+          <Text style={[type.footnote, { color: olderError ? colors.danger : colors.muted }]}>
+            {olderError ?? 'Loading earlier months…'}
+          </Text>
+          {olderError && <Button label="Retry" variant="link" onPress={retryOlder} />}
+        </View>
       )}
       {legend.length > 0 && (
         <View style={styles.legend} accessibilityLabel="Workout types">
@@ -441,4 +490,5 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 8 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
+  olderStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

@@ -144,7 +144,7 @@ export interface CalendarMonthView {
   weekdays: string[];
   /** Always six weeks, so paging between months never changes the calendar's height. */
   weeks: (CalendarDay | null)[][];
-  /** The types trained this month, for the legend. */
+  /** The types trained or outlined by the split this month, for the legend. */
   legend: WorkoutType[];
 }
 
@@ -224,7 +224,7 @@ export function calendarMonthView({
     title: geometry.title,
     weekdays: calendarWeekdays(weekStartDay),
     weeks: Array.from({ length: 6 }, (_, row) => cells.slice(row * 7, row * 7 + 7)),
-    legend: calendarLegendTypes(entriesInMonths(entries, [month]), types),
+    legend: calendarLegendTypes(entriesInMonths(entries, [month]), types, splitDays, [month]),
   };
 }
 

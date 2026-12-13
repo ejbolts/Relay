@@ -10,6 +10,8 @@ import {
   startSignOut,
 } from './session';
 import { reportRequestOutcome } from './requestOutcome';
+import { reportServerRevision } from './serverRevision';
+import { sessionEpoch } from '../session/sessionEpoch';
 
 export const apiOrigin = process.env.EXPO_PUBLIC_RELAY_API_ORIGIN?.trim();
 
@@ -83,6 +85,7 @@ export async function request<T>(
   token?: string | null,
 ): Promise<T> {
   const origin = serverOrigin();
+  const requestEpoch = sessionEpoch();
   const bearer = token === undefined ? await sessionToken(origin) : token;
   // React Native's fetch has no timeout of its own, so a dropped connection would wait forever.
   const controller = new AbortController();
@@ -129,6 +132,13 @@ export async function request<T>(
       stale,
       errorMember(body?.error?.member),
     );
+  }
+  if (token === undefined) {
+    const method = (init.method ?? 'GET').toUpperCase();
+    const fromLocalWrite = method !== 'GET' && method !== 'HEAD';
+    reportServerRevision(response.headers?.get?.('X-Workout-Revision'), requestEpoch, {
+      fromLocalWrite,
+    });
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }

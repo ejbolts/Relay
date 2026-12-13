@@ -6,9 +6,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import releaseHistory from '../../../../frontend/release-history.json';
 import releaseMetadata from '../../../../frontend/release.json';
 import { releaseSeenKey, weeklyReviewShownKey } from '../../../../frontend/src/appNoticeRules';
+import { collectionProgressRows } from '../../../../frontend/src/collectionProgress';
 import { announcedRelease, parseRelease } from '../../../../frontend/src/releaseMetadata';
 import { addDays, weekStartFor } from '../../../../frontend/src/trainingSummary';
-import type { DashboardData, User } from '../../../../frontend/src/types';
+import type { CollectionProgress, DashboardData, User } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import {
   reviewCardioWeek,
@@ -16,7 +17,7 @@ import {
   reviewSet,
   reviewWorkout,
 } from '../../../../frontend/src/weeklyReviewFixtures';
-import { apiGet, request } from '../../data/api';
+import { ApiError, apiGet, request } from '../../data/api';
 import { sessionToken } from '../../data/session';
 import { recordAppNotices, resetAppNoticeSending, sendPending, useAppNotices } from './appNotices';
 import { NotificationsBell } from '../social/NotificationsBell';
@@ -266,6 +267,116 @@ it('reviews last week against the week before, steps between weeks and opens rec
   await fireEvent.press(screen.getByRole('button', { name: 'Next week' }));
   expect(screen.getByText('This week')).toBeVisible();
   expect(screen.getByText('Nothing logged yet this week.')).toBeVisible();
+});
+
+it('shows what the week earned and the borders it brought closer', async () => {
+  const lastWeekEnd = addDays(lastWeek, 6);
+  const border = (n: number) => ({
+    key: `border-${n}`,
+    name: `Border ${n}`,
+    group: 'Cardio',
+    rarity: 'rare' as const,
+    before: 1,
+    current: 10 - n,
+    target: 20,
+    unit: 'km',
+  });
+  const progress: CollectionProgress = {
+    start: lastWeek,
+    end: lastWeekEnd,
+    earned: [
+      {
+        type: 'badge',
+        key: 'first-5k',
+        name: 'First 5K',
+        badge_kind: 'badge',
+        earned_on: addDays(lastWeek, 3),
+      },
+      {
+        type: 'border',
+        key: 'seven-straight',
+        name: 'Seven Straight',
+        rarity: 'common',
+        earned_on: addDays(lastWeek, 1),
+      },
+    ],
+    progressed: [
+      {
+        key: 'deadlift-club-4',
+        name: 'Deadlift Club IV',
+        group: 'Strength',
+        rarity: 'legendary',
+        family: 'deadlift',
+        tier: 4,
+        before: 170,
+        current: 180,
+        target: 220,
+        unit: 'kg',
+      },
+      ...[1, 2, 3, 4].map(border),
+    ],
+  };
+  const fallback = jest.mocked(apiGet).getMockImplementation()!;
+  jest
+    .mocked(apiGet)
+    .mockImplementation(async (path: string, signal?: AbortSignal) =>
+      path.startsWith('/api/profile/collection/progress') ? progress : fallback(path, signal),
+    );
+  await show(<WeeklyReviewScreen />);
+  expect(await screen.findByText('Collection', {}, { timeout: 4000 })).toBeVisible();
+  expect(apiGet).toHaveBeenCalledWith(
+    `/api/profile/collection/progress?start=${lastWeek}&end=${lastWeekEnd}`,
+    expect.anything(),
+  );
+  expect(screen.getByText('2 earned')).toBeVisible();
+  // Earned oldest first, then the four closest borders and how many more moved.
+  const labels = screen
+    .getAllByLabelText(/earned|this week$/)
+    .map((row) => row.props.accessibilityLabel as string);
+  expect(labels[0]).toMatch(/^Seven Straight, Border earned/);
+  expect(labels[1]).toMatch(/^First 5K, Badge earned/);
+  const { rows } = collectionProgressRows(progress, 4);
+  expect(labels.slice(2)).toEqual(
+    rows.map((row) => `${row.name}, ${row.progress}, ${row.change} this week`),
+  );
+  expect(screen.getByText('Deadlift Club IV')).toBeVisible();
+  expect(screen.getByText(rows[0].progress)).toBeVisible();
+  expect(screen.getByText(rows[0].change)).toBeVisible();
+  expect(screen.queryByText('Border 4')).toBeNull();
+  expect(screen.getByText('+1 more')).toBeVisible();
+});
+
+it('leaves the collection out when nothing moved or the server can’t say', async () => {
+  const fallback = jest.mocked(apiGet).getMockImplementation()!;
+  let answer: () => unknown = () => {
+    throw new ApiError(404, 'Not Found');
+  };
+  jest
+    .mocked(apiGet)
+    .mockImplementation(async (path: string, signal?: AbortSignal) =>
+      path.startsWith('/api/profile/collection/progress') ? answer() : fallback(path, signal),
+    );
+  await show(<WeeklyReviewScreen />);
+  expect(await screen.findByText('Bench Press', {}, { timeout: 4000 })).toBeVisible();
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/api\/profile\/collection\/progress/),
+      expect.anything(),
+    ),
+  );
+  expect(screen.queryByText('Collection')).toBeNull();
+
+  // An earlier week with nothing earned or moved.
+  answer = () => ({ start: weekBefore, end: addDays(weekBefore, 6), earned: [], progressed: [] });
+  await fireEvent.press(screen.getByRole('button', { name: 'Previous week' }));
+  await waitFor(() =>
+    expect(apiGet).toHaveBeenCalledWith(
+      `/api/profile/collection/progress?start=${weekBefore}&end=${addDays(weekBefore, 6)}`,
+      expect.anything(),
+    ),
+  );
+  await act(async () => undefined);
+  expect(screen.queryByText('Collection')).toBeNull();
 });
 
 it('lists the release, the weekly review and an administrator’s requests in the bell', async () => {

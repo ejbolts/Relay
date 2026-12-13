@@ -557,3 +557,23 @@ test('a clock correction opened for one workout never reaches the workout that r
   expect(readActiveWorkoutDraft(deviceStorage)?.adjustedMs).toBeUndefined();
   expect(server.draft?.adjustedMs).toBeUndefined();
 });
+
+test('finishing a workout resets draft owner tracking so the next workout stays bound to the account', async () => {
+  const { captured } = await openApp();
+  await act(async () => {
+    captured.workout!.start({ kind: 'up-next' });
+  });
+  expect(deviceStorage.getItem('relay.mobile.active-workout-owner.v1')).toBe('"u1"');
+
+  // Mark one set complete and finish the workout.
+  await fireEvent.press(screen.getByRole('button', { name: /^Complete set 1/ }));
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Finish workout' })[0]);
+  await waitFor(() => expect(saved).toHaveLength(1));
+  expect(deviceStorage.getItem('relay.mobile.active-workout-owner.v1')).toBeNull();
+
+  // Starting a second workout in the same session must persist DRAFT_OWNER_KEY again.
+  await act(async () => {
+    captured.workout!.start({ kind: 'up-next' });
+  });
+  expect(deviceStorage.getItem('relay.mobile.active-workout-owner.v1')).toBe('"u1"');
+});

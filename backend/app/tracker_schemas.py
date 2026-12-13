@@ -106,7 +106,8 @@ class ExerciseRead(BaseModel):
     hidden: bool = False
     partial_sets_default: bool = Field(default=True, validation_alias="partial_sets_enabled")
     partial_set_weeks: list[ExercisePartialSetWeekRead] = []
-    # The logger offers partial and assisted reps on this exercise's sets.
+    # 1.4 and earlier offer partial and assisted reps on this exercise's sets. Later releases
+    # read the account's training preference instead.
     extra_reps_enabled: bool = False
     muscle_contributions: list[MuscleContributionRead] = []
 
@@ -156,7 +157,8 @@ class ExerciseUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=160)
     hidden: bool | None = None
-    # Strength exercises only: track partial and assisted reps on its sets.
+    # Strength exercises only: track partial and assisted reps on its sets. Used by 1.4 and
+    # earlier; later releases use the account's training preference instead.
     extra_reps_enabled: bool | None = None
     equipment: str | None = Field(default=None, max_length=100)
     muscle_set_credits: list[MuscleSetCreditCreate] | None = Field(
@@ -1033,8 +1035,8 @@ class SplitMissedDay(BaseModel):
 
 
 class SplitShift(BaseModel):
-    # From this date the split stands at this step, after a skipped day. ``rest_saved`` carries
-    # a workout-following split's saved rest across it.
+    # From this date the split stands at this step, after a skipped day. ``rest_saved`` is kept
+    # for older apps; a split no longer saves a rest that skips a planned one.
     from_date: date
     step: int = Field(ge=0, lt=28)
     rest_saved: bool = False
@@ -1042,16 +1044,18 @@ class SplitShift(BaseModel):
 
 class SplitPositionUpdate(BaseModel):
     step: int = Field(ge=0, lt=28)
+    # Sent by older apps and ignored.
     rest_saved: bool = False
 
 
 class TrainingSplitRead(TrainingSplit):
     # Where a workout-following split currently stands; unset for calendar splits.
     next_step: int | None = None
+    # Always false: older apps skip the first planned rest when it is set.
     rest_saved: bool = False
     next_date: date | None = None
     # Past days, within the last year, whose planned workout was not done. A workout-following
-    # split leaves out the one day off it absorbs as a rest.
+    # split leaves out the first day off before each planned rest.
     missed_days: list[SplitMissedDay] = Field(default_factory=list)
     # The latest skip, which calendar previews count from instead of the start.
     shift: SplitShift | None = None
@@ -1073,11 +1077,15 @@ class TrainingPreferencesUpdate(BaseModel):
     # The rest a new set gets when last time gives none. Unset by default; null clears it, and
     # omission (an older app) keeps the saved value.
     default_rest_seconds: int | None = Field(default=None, ge=1, le=7_200)
+    # Partial and assisted reps beside every strength set's reps. Omission (an older app) keeps
+    # the saved value.
+    extra_reps_enabled: bool | None = None
 
 
 class TrainingPreferencesRead(TrainingPreferencesUpdate):
     weekly_muscle_set_goal: int = 10
     weekly_muscle_set_goals: dict[str, int] = Field(default_factory=dict)
+    extra_reps_enabled: bool = False
 
 
 class WorkoutTypeColors(BaseModel):

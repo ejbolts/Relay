@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { Icon, type IconName } from './Icon';
-import { WorkoutHeaderMeta } from './WorkoutRestTimer';
+import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
 import './liveWorkout.css';
@@ -26,6 +26,7 @@ export function LiveWorkoutHeader({
   name,
   dateLabel = null,
   durationLabel,
+  liveClock,
   loggedSets,
   paused,
   menuButtonRef,
@@ -53,7 +54,8 @@ export function LiveWorkoutHeader({
   name: string;
   /** The workout's day when it is not today, such as a resumed session from last night. */
   dateLabel?: string | null;
-  durationLabel: string;
+  durationLabel?: string;
+  liveClock?: LiveWorkoutClock;
   loggedSets: number;
   paused: boolean;
   menuButtonRef: RefObject<HTMLButtonElement | null>;
@@ -232,6 +234,7 @@ export function LiveWorkoutHeader({
             )}
             <WorkoutHeaderMeta
               durationLabel={durationLabel}
+              liveClock={liveClock}
               paused={paused}
               onEditTime={onAdjustTime}
             />

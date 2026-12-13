@@ -119,7 +119,7 @@ function baseResponses(): Record<string, unknown> {
       workouts: [oldPush],
     },
     '/api/calendar?start=2026-02-01&end=2026-07-31': olderCalendar,
-    '/api/dashboard?on_date=2026-11-22': dashboard,
+    '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01': dashboard,
     '/api/workout-types': DEFAULT_WORKOUT_TYPES,
     '/api/training-preferences': preferences,
     '/api/personal-records?include_blocks=true&include_fresh_start=true': records,

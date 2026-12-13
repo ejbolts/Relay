@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { AccessibilityInfo, Alert, I18nManager } from 'react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -46,6 +46,19 @@ jest.mock('./TrainingHeaderActions', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { TrainingHeaderActions: () => createElement(Text, null, 'Header actions') };
 });
+const mockPinches: {
+  onActivate?: () => void;
+  onUpdate?: (event: { scale: number }) => void;
+  onFinalize?: () => void;
+}[] = [];
+jest.mock('react-native-gesture-handler', () => ({
+  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
+  GestureDetector: ({ children }: { children: unknown }) => children,
+  usePinchGesture: (config: (typeof mockPinches)[number]) => {
+    mockPinches.push(config);
+    return config;
+  },
+}));
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -94,7 +107,7 @@ const responses: Record<string, unknown> = {
   '/api/workouts/snapshot?start=2026-08-01': { revision: '1', workouts: recentWorkouts },
   '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31': { revision: '1', workouts: [oldPush] },
   '/api/calendar?start=2026-02-01&end=2026-07-31': olderCalendar,
-  '/api/dashboard?on_date=2026-11-22': dashboard,
+  '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01': dashboard,
   '/api/workout-types': DEFAULT_WORKOUT_TYPES,
   '/api/training-preferences': preferences,
   '/api/personal-records?include_blocks=true&include_fresh_start=true': records,
@@ -260,7 +273,7 @@ test('a live workout dated in an earlier month with no history there is still re
   } as never;
   // A new account: nothing logged, so only the live workout reaches back to October.
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
-    if (path === '/api/dashboard?on_date=2026-11-22')
+    if (path === '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01')
       return { ...dashboard, heatmap: [], history: null } as never;
     if (path === '/api/workouts/snapshot?start=2026-08-01')
       return { revision: '1', workouts: [] } as never;
@@ -463,6 +476,13 @@ test('Exercises searches the library and opens an exercise', async () => {
   await fireEvent.changeText(screen.getByLabelText('Search exercises'), '');
   await fireEvent.press(screen.getByRole('button', { name: 'Quads' }));
   expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
+
+  // Switching to Sessions and back to Exercises keeps the filter mounted without resetting it.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }));
+  expect(screen.getByText('This week')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Exercises' }));
+  expect(screen.getByRole('button', { name: /^Back Squat/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
 });
 
 test('Cardio shows the week, its sessions and zone goals, and opens its editors', async () => {
@@ -537,6 +557,27 @@ test('an exercise shows its progress, personal bests and sessions', async () => 
     pathname: '/training/session/[id]',
     params: { id: 'w-upper', exercise: 'bench' },
   });
+});
+
+test('pinching an exercise progress graph switches its range and holds it on release', async () => {
+  await open(<ExerciseDetailScreen exerciseId="bench" />);
+  expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  const rangeControl = screen.getByLabelText('Exercise progress graph range');
+  const rangeTab = (label: string) => within(rangeControl).getByRole('tab', { name: label });
+  expect(rangeTab('3M')).toBeSelected();
+
+  const pinch = mockPinches.at(-1)!;
+  await act(async () => pinch.onUpdate!({ scale: 1.18 }));
+  expect(rangeTab('1M')).toBeSelected();
+  await act(async () => pinch.onFinalize!());
+  expect(rangeTab('1M')).toBeSelected();
+
+  await act(async () => pinch.onUpdate!({ scale: 0.84 }));
+  expect(rangeTab('3M')).toBeSelected();
+  await act(async () => pinch.onUpdate!({ scale: 0.6 }));
+  expect(rangeTab('9M')).toBeSelected();
+  await act(async () => pinch.onFinalize!());
+  expect(rangeTab('9M')).toBeSelected();
 });
 
 test('a session opens in full and can be repeated', async () => {

@@ -1494,13 +1494,12 @@ test('collection wears a border, links its workout and pins an earned badge', as
   const profile = { ...casey, id: 'me', is_you: true, can_view: true };
   let selected: string | null = null;
   let pinned: string[] = [];
-  jest
-    .mocked(apiGet)
-    .mockImplementation(async (path) =>
-      path.endsWith('borders')
-        ? { borders: [firstBorder], selected }
-        : { badges: [firstBadge], pinned },
-    );
+  jest.mocked(apiGet).mockImplementation(async (path) => {
+    const frames = { borders: [firstBorder], selected };
+    const medals = { badges: [firstBadge], pinned };
+    if (path === '/api/profile/collection') return { borders: frames, badges: medals };
+    return path.endsWith('borders') ? frames : medals;
+  });
   jest.mocked(apiSend).mockImplementation(async (path, method, body) => {
     if (path.endsWith('border')) {
       selected = firstBorder.key;
@@ -1530,6 +1529,8 @@ test('friends only see their shared collection, without wear or pin actions', as
   await show(<CollectionSheet profile={{ ...casey, can_view: true }} onClose={jest.fn()} />);
   expect(await screen.findByText(/Unlocked 10 Dec/)).toBeVisible();
   expect(apiGet).toHaveBeenCalledWith('/api/sharing/profiles/casey/collection', expect.anything());
+  // Casey wears no border, so the requirement comes from the collection itself.
+  expect(screen.getByText('Log five workouts')).toBeVisible();
   expect(screen.queryByText('Wear border')).toBeNull();
   await fireEvent.press(screen.getByText('Badges'));
   expect(await screen.findByText('Set a record')).toBeVisible();

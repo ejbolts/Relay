@@ -37,16 +37,72 @@ export interface SavedCopy<T> {
   savedAt: number;
 }
 
+let openDbPromise: Promise<IDBDatabase | null> | null = null;
+let openDbFactory: IDBFactory | null = null;
+
+function closeCachedDatabase(target?: IDBDatabase) {
+  const current = openDbPromise;
+  if (!target) {
+    openDbPromise = null;
+    openDbFactory = null;
+    if (current) {
+      void current.then((db) => db?.close()).catch(() => undefined);
+    }
+    return;
+  }
+  target.close();
+  openDbPromise = null;
+  openDbFactory = null;
+}
+
 function openDatabase(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+  if (openDbPromise && openDbFactory === indexedDB) return openDbPromise;
+  closeCachedDatabase();
+  const factory = indexedDB;
+  openDbFactory = factory;
+  const promise = new Promise<IDBDatabase | null>((resolve, reject) => {
+    const request = factory.open(DATABASE_NAME, DATABASE_VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) database.createObjectStore(STORE_NAME);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      database.onversionchange = () => {
+        if (openDbPromise === promise) closeCachedDatabase(database);
+      };
+      database.onclose = () => {
+        if (openDbPromise === promise) {
+          openDbPromise = null;
+          openDbFactory = null;
+        }
+      };
+      resolve(database);
+    };
+    request.onerror = () => {
+      if (openDbPromise === promise) {
+        openDbPromise = null;
+        openDbFactory = null;
+      }
+      reject(request.error);
+    };
+  });
+  openDbPromise = promise;
+  return promise;
+}
+
+async function runTransaction<T>(
+  database: IDBDatabase,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T> | void,
+): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, mode);
+    const request = run(transaction.objectStore(STORE_NAME));
+    transaction.oncomplete = () => resolve(request ? request.result : undefined);
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error);
   });
 }
 
@@ -56,21 +112,32 @@ async function transact<T>(
 ): Promise<T | undefined> {
   const database = await openDatabase();
   if (!database) return undefined;
+  try {
+    return await runTransaction(database, mode, run);
+  } catch (error) {
+    // Re-open once if the browser closed an idle handle behind our back.
+    if (error instanceof DOMException && error.name === 'InvalidStateError') {
+      closeCachedDatabase();
+      const reopened = await openDatabase();
+      if (!reopened) return undefined;
+      return runTransaction(reopened, mode, run);
+    }
+    throw error;
+  }
+}
+
+async function runKeepDeviceKey(database: IDBDatabase, created: CryptoKey): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, mode);
-    const request = run(transaction.objectStore(STORE_NAME));
-    transaction.oncomplete = () => {
-      database.close();
-      resolve(request ? request.result : undefined);
+    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(DEVICE_KEY);
+    let kept: unknown;
+    request.onsuccess = () => {
+      kept = isCryptoKey(request.result) ? request.result : created;
+      if (kept === created) store.put(created, DEVICE_KEY);
     };
-    transaction.onerror = () => {
-      database.close();
-      reject(transaction.error);
-    };
-    transaction.onabort = () => {
-      database.close();
-      reject(transaction.error);
-    };
+    transaction.oncomplete = () => resolve(kept);
+    transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
 }
 
@@ -78,24 +145,17 @@ export const indexedDbBackend: OfflineBackend = {
   keepDeviceKey: async (created) => {
     const database = await openDatabase();
     if (!database) return null;
-    return new Promise((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.get(DEVICE_KEY);
-      let kept: unknown;
-      request.onsuccess = () => {
-        kept = isCryptoKey(request.result) ? request.result : created;
-        if (kept === created) store.put(created, DEVICE_KEY);
-      };
-      transaction.oncomplete = () => {
-        database.close();
-        resolve(kept);
-      };
-      transaction.onerror = transaction.onabort = () => {
-        database.close();
-        reject(transaction.error);
-      };
-    });
+    try {
+      return await runKeepDeviceKey(database, created);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'InvalidStateError') {
+        closeCachedDatabase();
+        const reopened = await openDatabase();
+        if (!reopened) return null;
+        return runKeepDeviceKey(reopened, created);
+      }
+      throw error;
+    }
   },
   get: (key) => transact('readonly', (store) => store.get(key)),
   put: async (key, value) => {
@@ -139,6 +199,7 @@ if (typeof window !== 'undefined') {
 
 /** Tests swap in an in-memory backend; the app always uses IndexedDB. */
 export function replaceOfflineBackend(next: OfflineBackend): void {
+  closeCachedDatabase();
   backend = next;
   ++generation;
   deviceKey = null;

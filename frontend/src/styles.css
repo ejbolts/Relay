@@ -7574,6 +7574,22 @@ body,
   margin-bottom: 0.75rem;
 }
 
+.export-time-frame > span {
+  color: var(--muted-ink);
+  font-size: 0.52rem;
+  font-weight: 850;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.export-time-frame .segmented-control {
+  margin: 0;
+}
+
+.export-time-frame .segmented-control button {
+  padding-inline: 0.25rem;
+}
+
 .export-time-frame > small {
   color: var(--muted-ink);
   font-size: 0.68rem;

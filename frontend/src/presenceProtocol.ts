@@ -35,8 +35,14 @@ export type FriendPresenceEvent = {
   presence: FriendPresence | null;
 };
 
+export type TrainingRevisionEvent = {
+  type: 'training_revision';
+  revision: string;
+};
+
 type PresenceEvent =
   | FriendPresenceEvent
+  | TrainingRevisionEvent
   | { type: 'active_workout' | 'notifications' | 'admin_activity_sync' | 'train_together' }
   | { type: 'admin_activity'; user_id: string; presence: FriendPresence };
 
@@ -53,6 +59,13 @@ export function decodePresenceEvent(data: unknown): PresenceEvent | null {
       type === 'train_together'
     )
       return { type };
+    if (
+      type === 'training_revision' &&
+      'revision' in message &&
+      typeof message.revision === 'string' &&
+      message.revision.length > 0
+    )
+      return { type, revision: message.revision };
     if (!('user_id' in message) || typeof message.user_id !== 'string' || !('presence' in message))
       return null;
     const { user_id, presence } = message;

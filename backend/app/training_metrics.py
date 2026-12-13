@@ -313,6 +313,8 @@ def set_setting(db: Session, user_id: str, key: str, value: str) -> None:
         setting.value = value
     else:
         db.add(UserSetting(user_id=user_id, key=key, value=value))
+    if key == "workout_cache_revision":
+        db.info.setdefault("pending_training_revisions", {})[user_id] = value
 
 
 def preferred_weight_unit(db: Session, user_id: str) -> str:

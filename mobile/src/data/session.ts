@@ -44,12 +44,15 @@ function inTurn<T>(change: () => Promise<T>): Promise<T> {
  * still the one that was saved when it was asked for.
  */
 let version = 0;
+let inFlightToken: { origin: string; at: number; promise: Promise<string | null> } | null = null;
 async function changeSession<T>(change: () => Promise<T>): Promise<T> {
   version += 1;
+  inFlightToken = null;
   try {
     return await change();
   } finally {
     version += 1;
+    inFlightToken = null;
   }
 }
 
@@ -68,10 +71,20 @@ export class SessionChanged extends Error {
  */
 export function sessionToken(origin: string): Promise<string | null> {
   const at = version;
-  return read(SESSION, origin).then((token) => {
-    if (at % 2 === 1 || version !== at) throw new SessionChanged();
-    return token;
-  });
+  if (at % 2 === 1) return Promise.reject(new SessionChanged());
+  if (inFlightToken && inFlightToken.origin === origin && inFlightToken.at === at) {
+    return inFlightToken.promise;
+  }
+  const promise = read(SESSION, origin)
+    .then((token) => {
+      if (version !== at) throw new SessionChanged();
+      return token;
+    })
+    .finally(() => {
+      if (inFlightToken?.promise === promise) inFlightToken = null;
+    });
+  inFlightToken = { origin, at, promise };
+  return promise;
 }
 export const saveSessionToken = (origin: string, token: string) =>
   inTurn(() => changeSession(() => write(SESSION, origin, token)));
@@ -104,26 +117,29 @@ const isSaved = (item: unknown): item is Saved =>
 
 type Slot = { slot: number; item: Saved | null } | { slot: number; unreadable: true };
 
+// Once a full scan has confirmed all 32 slots and the legacy key are readable and empty,
+// foreground resumes and reconnects can skip 33 Keychain reads until the next local sign-out.
+let journalKnownEmpty = false;
+
+async function readJournalSlot(slot: number): Promise<Slot> {
+  let raw: string | null;
+  try {
+    raw = await SecureStore.getItemAsync(journalSlot(slot));
+  } catch {
+    return { slot, unreadable: true };
+  }
+  let item: unknown = null;
+  try {
+    item = JSON.parse(raw ?? 'null');
+  } catch {
+    // Corrupt: nothing can be sent for it, so the slot counts as free.
+  }
+  return { slot, item: isSaved(item) ? item : null };
+}
+
 /** Every journal slot: what it holds, null when empty, or unreadable for now. */
 async function readJournal(): Promise<Slot[]> {
-  const slots: Slot[] = [];
-  for (let slot = 0; slot < JOURNAL_SLOTS; slot += 1) {
-    let raw: string | null;
-    try {
-      raw = await SecureStore.getItemAsync(journalSlot(slot));
-    } catch {
-      slots.push({ slot, unreadable: true });
-      continue;
-    }
-    let item: unknown = null;
-    try {
-      item = JSON.parse(raw ?? 'null');
-    } catch {
-      // Corrupt: nothing can be sent for it, so the slot counts as free.
-    }
-    slots.push({ slot, item: isSaved(item) ? item : null });
-  }
-  return slots;
+  return Promise.all(Array.from({ length: JOURNAL_SLOTS }, (_, slot) => readJournalSlot(slot)));
 }
 
 /**
@@ -136,6 +152,8 @@ async function journal(item: Saved, slots: Slot[]): Promise<boolean> {
     if (!('item' in entry) || entry.item) continue;
     try {
       await SecureStore.setItemAsync(journalSlot(entry.slot), JSON.stringify(item));
+      // Mark the slot occupied in memory so migrating multiple legacy items never overwrites it.
+      entry.item = item;
       return true;
     } catch {
       // Try the next free slot.
@@ -145,14 +163,14 @@ async function journal(item: Saved, slots: Slot[]): Promise<boolean> {
 }
 
 /** Moves sign-outs an earlier version saved under one key into the journal. */
-async function withLegacy(slots: Slot[]): Promise<Slot[]> {
+async function withLegacy(slots: Slot[]): Promise<{ slots: Slot[]; legacyClear: boolean }> {
   let raw: string | null;
   try {
     raw = await SecureStore.getItemAsync(LEGACY_PENDING);
   } catch {
-    return slots; // Left where it is until it can be read.
+    return { slots, legacyClear: false }; // Left where it is until it can be read.
   }
-  if (!raw) return slots;
+  if (!raw) return { slots, legacyClear: true };
   let saved: unknown = null;
   try {
     saved = JSON.parse(raw);
@@ -163,8 +181,15 @@ async function withLegacy(slots: Slot[]): Promise<Slot[]> {
   for (const item of (Array.isArray(saved) ? saved : [saved]).filter(isSaved))
     moved = (await journal(item, slots)) && moved;
   // Removed only once every sign-out in it is safe in the journal.
-  if (moved) await SecureStore.deleteItemAsync(LEGACY_PENDING).catch(() => undefined);
-  return moved ? readJournal() : slots;
+  let deleted = false;
+  if (moved) {
+    deleted = await SecureStore.deleteItemAsync(LEGACY_PENDING)
+      .then(() => true)
+      .catch(() => false);
+  }
+  return moved
+    ? { slots: await readJournal(), legacyClear: deleted }
+    : { slots, legacyClear: false };
 }
 
 /**
@@ -174,12 +199,14 @@ async function withLegacy(slots: Slot[]): Promise<Slot[]> {
  */
 export const startSignOut = (origin: string) =>
   inTurn(async () => {
+    journalKnownEmpty = false;
     const token = await read(SESSION, origin);
     if (!token) {
       await changeSession(() => SecureStore.deleteItemAsync(SESSION));
       return { token: null, journaled: true };
     }
-    const journaled = await journal({ origin, token }, await withLegacy(await readJournal()));
+    const { slots } = await withLegacy(await readJournal());
+    const journaled = await journal({ origin, token }, slots);
     if (journaled) await changeSession(() => SecureStore.deleteItemAsync(SESSION));
     return { token, journaled };
   });
@@ -187,7 +214,10 @@ export const startSignOut = (origin: string) =>
 /** The sessions on `origin` signed out here that the server has not ended yet, oldest first. */
 export const pendingSignOuts = (origin: string) =>
   inTurn(async () => {
-    const slots = await withLegacy(await readJournal());
+    if (journalKnownEmpty) return [];
+    const { slots, legacyClear } = await withLegacy(await readJournal());
+    const allEmpty = legacyClear && slots.every((entry) => 'item' in entry && entry.item === null);
+    journalKnownEmpty = allEmpty;
     return slots.flatMap((entry) =>
       'item' in entry && entry.item?.origin === origin
         ? [{ id: String(entry.slot), token: entry.item.token }]

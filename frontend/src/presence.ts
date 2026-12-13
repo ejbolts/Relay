@@ -35,6 +35,10 @@ const DEVICE_KEY = 'relay.presence-device';
 
 type PresenceListener = (friendId: string, presence: FriendPresence | null) => void;
 const listeners = new Set<PresenceListener>();
+type RevisionListener = (revision: string) => void;
+const revisionListeners = new Set<RevisionListener>();
+let openConnections = 0;
+const connectionListeners = new Set<() => void>();
 
 /** Live presence changes for friends, pushed while the presence connection is open. */
 export function onFriendPresence(listener: PresenceListener): () => void {
@@ -46,6 +50,37 @@ export function onFriendPresence(listener: PresenceListener): () => void {
 
 export function publishFriendPresence(friendId: string, presence: FriendPresence | null): void {
   for (const listener of listeners) listener(friendId, presence);
+}
+
+/** Training cache revision updates pushed over the presence socket when data changes. */
+export function onTrainingRevision(listener: RevisionListener): () => void {
+  revisionListeners.add(listener);
+  return () => {
+    revisionListeners.delete(listener);
+  };
+}
+
+export function publishTrainingRevision(revision: string): void {
+  for (const listener of revisionListeners) listener(revision);
+}
+
+/** True while a live presence WebSocket is open, so polling loops can relax their cadence. */
+export function isPresenceConnected(): boolean {
+  return openConnections > 0;
+}
+
+export function onPresenceConnectionChange(listener: () => void): () => void {
+  connectionListeners.add(listener);
+  return () => {
+    connectionListeners.delete(listener);
+  };
+}
+
+function updatePresenceConnected(wasOpen: boolean, nextOpen: boolean): boolean {
+  if (wasOpen === nextOpen) return nextOpen;
+  openConnections = Math.max(0, openConnections + (nextOpen ? 1 : -1));
+  for (const listener of connectionListeners) listener();
+  return nextOpen;
 }
 
 let fallbackDevice: string | null = null;
@@ -80,6 +115,7 @@ export function usePresenceConnection(userId: string | null): void {
     if (!userId || typeof WebSocket === 'undefined') return;
     const device = deviceId();
     let socket: WebSocket | null = null;
+    let socketMarkedOpen = false;
     let lastSent = '';
     let attempts = 0;
     let retryTimer: number | undefined;
@@ -115,6 +151,7 @@ export function usePresenceConnection(userId: string | null): void {
       current.onopen = () => {
         if (stopped || socket !== current) return;
         attempts = 0;
+        socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, true);
         send(true);
         adminSubscribed = false;
         sendAdminSubscription();
@@ -132,6 +169,9 @@ export function usePresenceConnection(userId: string | null): void {
           case 'train_together':
             window.dispatchEvent(new Event(TRAIN_TOGETHER_CHANGED));
             break;
+          case 'training_revision':
+            publishTrainingRevision(message.revision);
+            break;
           case 'admin_activity_sync':
             publishAdminActivity(null);
             break;
@@ -147,7 +187,10 @@ export function usePresenceConnection(userId: string | null): void {
         }
       };
       current.onclose = (event: CloseEvent) => {
-        if (socket === current) socket = null;
+        if (socket === current) {
+          socket = null;
+          socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
+        }
         if (stopped || event.code === PRESENCE_SIGNED_OUT || document.visibilityState === 'hidden')
           return;
         retryTimer = window.setTimeout(connect, presenceRetryDelay(attempts++));
@@ -181,6 +224,7 @@ export function usePresenceConnection(userId: string | null): void {
       window.removeEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, onWorkoutChange);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
+      socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
       socket?.close(1000);
       socket = null;
     };
