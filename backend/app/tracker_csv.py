@@ -5,7 +5,7 @@ import io
 import math
 import re
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from statistics import median
@@ -93,6 +93,30 @@ def assisted_exercise_name(name: str) -> str:
         return canonical
     prefixed = f"Assisted {canonical}"
     return prefixed if len(prefixed) <= 160 else prefixed[:160].rstrip()
+
+
+def owned_exercise_finder(owned: Iterable[Exercise]) -> Callable[[str], Exercise | None]:
+    """Find an account's exercise for an imported name: by that exact name, else its standard one.
+
+    An account can hold a custom exercise named for what later became another name for a
+    standard exercise, such as "Barbell Overhead Press" beside Overhead Press. Rows under that
+    name keep landing on it, and rows under the standard name on the standard exercise.
+    """
+    named: dict[str, Exercise] = {}
+    standard: dict[str, Exercise] = {}
+    for item in owned:
+        own = " ".join(item.name.split()).casefold()
+        key = canonical_exercise_name(item.name).casefold()
+        named.setdefault(own, item)
+        if key not in standard or own == key:
+            standard[key] = item
+
+    def find(name: str) -> Exercise | None:
+        return named.get(" ".join(name.split()).casefold()) or standard.get(
+            canonical_exercise_name(name).casefold()
+        )
+
+    return find
 
 
 def header_key(name: str) -> str:
@@ -680,7 +704,7 @@ def plan_import(
     except csv.Error as error:
         raise CsvImportError("The CSV has malformed quoting or an oversized field.") from error
     owned_exercises = list(db.scalars(select(Exercise).where(Exercise.user_id == user_id)))
-    exercises = {canonical_exercise_name(item.name).casefold(): item for item in owned_exercises}
+    find_exercise = owned_exercise_finder(owned_exercises)
     by_id = {item.id: item for item in owned_exercises}
     mappings = exercise_mappings or {}
     incoming_names = {row.exercise_name for row in rows}
@@ -689,7 +713,7 @@ def plan_import(
     matches = {}
     resolved_rows = []
     for row in rows:
-        target = exercises.get(canonical_exercise_name(row.exercise_name).casefold())
+        target = find_exercise(row.exercise_name)
         if row.exercise_name in mappings:
             target = by_id.get(mappings[row.exercise_name])
             if target is None:
@@ -728,9 +752,7 @@ def plan_import(
         if session.source_workout_id:
             cardio_by_workout[session.source_workout_id][session.source_movement_index] = session
         else:
-            workout = standalone_cardio_workout(
-                session, exercises.get(canonical_exercise_name(session.activity_type).casefold())
-            )
+            workout = standalone_cardio_workout(session, find_exercise(session.activity_type))
             existing[session.session_date].append(workout)
             cardio_by_workout[workout.id][0] = session
     standalone = any(row.session_id.startswith("cardio:") for row in rows)
@@ -810,8 +832,8 @@ def plan_import(
         )
         if not duplicate:
             for row in session_rows:
-                name = canonical_exercise_name(row.exercise_name)
-                if name.casefold() not in exercises:
+                if find_exercise(row.exercise_name) is None:
+                    name = canonical_exercise_name(row.exercise_name)
                     new_exercises.setdefault(name.casefold(), name)
     for session in sessions:
         if not session.duplicate:
