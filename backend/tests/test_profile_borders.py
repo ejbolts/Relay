@@ -701,6 +701,93 @@ def test_an_imported_body_weight_never_lowers_a_logged_days_pound_for_pound(clie
     assert borders(client)["pound-for-pound-1"]["unlocked"]
 
 
+def test_imported_workout_durations_count_towards_training_hours_borders(client):
+    from test_workout_app_import import STRONG, csv_file, strong_row, upload
+
+    start = date.today() - timedelta(days=20)
+    rows = [
+        strong_row(
+            Date=f"{(start + timedelta(days=day)).isoformat()} 08:30:00",
+            **{"Workout Name": f"Session {day}", "Duration": "2h 0m"},
+        )
+        for day in range(12)
+    ]
+    crossing_day = start + timedelta(days=12)
+    rows.append(
+        strong_row(
+            Date=f"{crossing_day.isoformat()} 08:30:00",
+            **{"Workout Name": "Session 12", "Duration": "1h 0m"},
+        )
+    )
+    response = upload(client, csv_file(STRONG, *rows), "strong")
+    assert response.status_code == 201, response.text
+
+    numbers = stats(client)
+    assert numbers["training_hours"] == 25.0
+    assert numbers["workouts"] == 0
+    assert numbers["tonnes"] == 0
+
+    listed = borders(client)
+    on_the_clock = listed["on-the-clock"]
+    assert on_the_clock["unlocked"]
+    assert on_the_clock["unlocked_on"] == str(crossing_day)
+    crossing_workout = next(
+        item
+        for item in client.get("/api/workouts").json()
+        if item["workout_date"] == str(crossing_day)
+    )
+    assert on_the_clock["unlocked_workout_id"] == crossing_workout["id"]
+    assert not listed["hundred-hours"]["unlocked"]
+    assert not listed["first-steps"]["unlocked"]
+
+
+def test_backdated_workout_durations_beyond_allowance_count_towards_training_hours(
+    client, backdates_allowed
+):
+    backdates_allowed.setattr(profile_borders, "BACKDATES_PER_WEEK", 0)
+    start = date.today() - timedelta(days=20)
+    for offset in range(12):
+        workout(client, start + timedelta(days=offset), BENCH, duration_minutes=120)
+    crossing_day = start + timedelta(days=12)
+    crossing = workout(client, crossing_day, BENCH, duration_minutes=60)
+
+    numbers = stats(client)
+    assert numbers["workouts"] == 0 and numbers["tonnes"] == 0
+    assert numbers["training_hours"] == 25.0
+    listed = borders(client)
+    assert listed["on-the-clock"]["unlocked_on"] == str(crossing_day)
+    assert listed["on-the-clock"]["unlocked_workout_id"] == crossing["id"]
+
+
+def test_existing_hours_border_holder_keeps_original_unlock_date_when_imports_added(client):
+    from test_workout_app_import import STRONG, csv_file, strong_row, upload
+
+    today = date.today()
+    for offset in range(13):
+        workout(client, today - timedelta(days=12 - offset), BENCH, duration_minutes=120)
+    assert borders(client)["on-the-clock"]["unlocked_on"] == str(today)
+    assert wear(client, "on-the-clock").status_code == 200
+
+    # Import older timed sessions: training_hours rises, while the worn border keeps its
+    # original stored unlock date.
+    earlier = today - timedelta(days=60)
+    rows = [
+        strong_row(
+            Date=f"{(earlier + timedelta(days=day)).isoformat()} 08:30:00",
+            **{"Workout Name": f"Old {day}", "Duration": "2h 0m"},
+        )
+        for day in range(15)
+    ]
+    assert upload(client, csv_file(STRONG, *rows), "strong").status_code == 201
+
+    assert stats(client)["training_hours"] == 56.0
+    payload = client.get("/api/profile/borders").json()
+    assert payload["selected"] == "on-the-clock"
+    by_key = {item["key"]: item for item in payload["borders"]}
+    assert by_key["on-the-clock"]["unlocked"]
+    assert by_key["on-the-clock"]["unlocked_on"] == str(today)
+
+
 def test_only_two_backdated_entries_a_week_count(client, backdates_allowed):
     backdates_allowed.setattr(profile_borders, "BACKDATES_PER_WEEK", 2)
     today = date.today()

@@ -6,11 +6,13 @@ earned for as long as the training behind it is logged. Sample workouts never co
 are earned by logging in Relay: nothing brought in by a CSV import counts, and while late logging
 is fine, only two backdated entries a week (saved more than two days after their date) count.
 
-The lift standards are the exception: a lift is as heavy whenever and however it was logged, so
-every set of a non-sample workout counts towards them, imported or backdated. They are the
-Bench, Squat, Deadlift and Press Clubs, Pound for Pound (with the body weight recorded on those
-sets) and Gravity Defier; see BorderHistory.lift_sets. Everything else they feed (tonnes, lifting
-days, regions trained) still counts only training logged in Relay.
+The lift standards and training-hours borders are the exceptions: a lift is as heavy and a
+session is as long whenever and however it was logged, so every non-sample workout counts towards
+them, imported or backdated. They are the Bench, Squat, Deadlift and Press Clubs, Pound for Pound
+(with the body weight recorded on those sets), Gravity Defier (see BorderHistory.lift_sets), and
+On the Clock, Hundred Hours, Clockwork and Thousand Hours (see BorderHistory.workout_durations).
+Everything else they feed (tonnes, lifting days, workout counts, regions trained) still counts
+only training logged in Relay.
 
 Strength and speed borders have a standard for each sex. That is why an account's sex is fixed
 once it is chosen: it decides which standard the account is measured against. Ability, lifting
@@ -839,6 +841,9 @@ class BorderHistory:
     # or a Gravity Defier movement in a non-sample workout, imported and backdated ones included.
     lift_sets: list[tuple[date, str | None, float, int, str | None]] = field(default_factory=list)
     lift_set_sources: list[str] = field(default_factory=list)
+    # Every non-sample workout's (day, duration_minutes, id) with logged time, imported and
+    # backdated ones included: what counts towards training_hours.
+    workout_durations: list[tuple[date, int, str]] = field(default_factory=list)
 
     # Stats already worked out, by day: one request can read the same day more than once.
     _stats: dict[date, Stats] = field(default_factory=dict, repr=False)
@@ -855,6 +860,7 @@ class BorderHistory:
             | {session.session_date for session in self.cardio}
             | set(self.weigh_in_days)
             | {day for day, *_ in self.lift_sets}
+            | {day for day, *_ in self.workout_durations}
         )
 
 
@@ -879,7 +885,7 @@ def load_border_history(
     def week_of(day: date) -> date:
         return start_of_week(day, week_start)
 
-    workout_rows = [
+    all_workout_rows = [
         row
         for row in db.execute(
             select(
@@ -894,7 +900,13 @@ def load_border_history(
                 TrainingWorkout.workout_date <= today,
             )
         )
-        if row.id not in excluded
+        if row.id != without
+    ]
+    workout_rows = [row for row in all_workout_rows if row.id not in imported_workouts]
+    workout_durations = [
+        (row.workout_date, row.duration_minutes, row.id)
+        for row in all_workout_rows
+        if row.duration_minutes and row.duration_minutes > 0
     ]
     all_cardio = db.scalars(
         select(CardioSession)
@@ -1089,6 +1101,7 @@ def load_border_history(
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
         lift_sets,
         lift_set_sources,
+        workout_durations,
     )
 
 
@@ -1183,6 +1196,8 @@ def border_source(
         return unique_source(
             wid for (d, lift, *_), wid in lift_sets if d == day and lift in TOTAL_LIFTS
         )
+    if border.metric == "training_hours":
+        return unique_source(wid for d, _, wid in history.workout_durations if d == day)
     if border.metric == "workouts":
         # The session that took the count across the threshold.
         index = int(target) - 1 - sum(len(ids) for d, ids in sources.items() if d < day)
@@ -1448,7 +1463,10 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         ),
         "same_workout": max(routines.values(), default=0),
         "tonnes": lifted_kg / 1000,
-        "training_hours": sum(minutes or 0 for _, _, minutes, _ in workouts) / 60,
+        "training_hours": sum(
+            minutes for day, minutes, _ in history.workout_durations if day <= through
+        )
+        / 60,
         "bench_kg": best_lift["bench"],
         "squat_kg": best_lift["squat"],
         "deadlift_kg": best_lift["deadlift"],
