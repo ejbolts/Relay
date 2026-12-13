@@ -523,7 +523,8 @@ import { canResumeWorkout } from './workoutResume';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
 import { readDashboardCache } from './workoutCache';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
-import { HomeRefresh } from './HomeRefresh';
+import { PullRefresh } from './PullRefresh';
+import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
 import {
   TRAINING_READS,
@@ -1751,11 +1752,15 @@ function AppContent() {
     }
   }
 
-  async function refreshHome() {
+  async function refreshScreen() {
     checkConnectionNow();
     void appUpdates.check();
-    home.retry();
-    await refreshData({ manual: true, activityLabel: null });
+    if (tab === 'dashboard') home.retry();
+    await Promise.allSettled([
+      // Social shows no training data.
+      tab === 'social' ? undefined : refreshData({ manual: true, activityLabel: null }),
+      reloadPullRefreshParts(),
+    ]);
   }
 
   useTrainingDataSync(
@@ -2940,9 +2945,12 @@ function AppContent() {
           className={`tracker-content ${tab === 'videos' ? 'video-content' : ''} ${nestedHeader || (tab === 'log' && !liveSheetOpen) ? 'with-overlay-header' : ''}`}
           data-nav-direction={navDirection}
         >
-          {tab === 'dashboard' && !home.editing && !loading && !workoutSaving && (
-            <HomeRefresh content={contentRef} onRefresh={refreshHome} />
-          )}
+          {isMainTabScreen(tab) &&
+            !(tab === 'dashboard' && home.editing) &&
+            !loading &&
+            !workoutSaving && (
+              <PullRefresh key={activeMainTab} content={contentRef} onRefresh={refreshScreen} />
+            )}
           {tab !== 'log' &&
             finishedQueue.items.map((finished) => {
               const key = finishedWorkoutKey(finished);

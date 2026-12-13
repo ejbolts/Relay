@@ -2,14 +2,6 @@
   align-items: center;
   gap: 12px;
 }
-.body-sizes-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.body-sizes-title h2 {
-  margin: 0;
-}
 /* Compact in the card header, so it stays beside the title. */
 .body-sizes-card .pulse-button.body-sizes-add {
   flex-shrink: 0;

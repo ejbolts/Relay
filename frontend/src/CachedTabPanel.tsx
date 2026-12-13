@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PanelShown, usePanelShown } from './panelShown';
 
 export function CachedTabPanel({
   active,
@@ -9,14 +10,17 @@ export function CachedTabPanel({
   children: ReactNode;
   inert?: boolean;
 }) {
+  const parentShown = usePanelShown();
   return (
-    <div
-      className="cached-tab-panel"
-      hidden={!active}
-      inert={inert}
-      aria-hidden={inert || undefined}
-    >
-      {children}
-    </div>
+    <PanelShown.Provider value={parentShown && active}>
+      <div
+        className="cached-tab-panel"
+        hidden={!active}
+        inert={inert}
+        aria-hidden={inert || undefined}
+      >
+        {children}
+      </div>
+    </PanelShown.Provider>
   );
 }

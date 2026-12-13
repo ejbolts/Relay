@@ -33,6 +33,8 @@ export function useTimeline(active: boolean, preload = false) {
   const settled = useRef(false);
   const lastLoadedAt = useRef(0);
   const lastVersion = useRef(0);
+  // The shown list's read, so a pull to refresh can read it again and wait for the answer.
+  const loader = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the feed is shown.
@@ -40,11 +42,11 @@ export function useTimeline(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
-    function load() {
-      if (document.visibilityState === 'hidden') return;
+    function load(): Promise<void> {
+      if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
       const size = Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current));
-      api.sharing
+      return api.sharing
         .timeline(0, size)
         .then((page) => {
           if (cancelled || current !== request) return;
@@ -79,11 +81,13 @@ export function useTimeline(active: boolean, preload = false) {
       !settled.current ||
       shouldRefreshOnActivate(lastLoadedAt.current, Date.now())
     ) {
-      load();
+      void load();
     }
+    loader.current = load;
     if (!active) {
       return () => {
         cancelled = true;
+        if (loader.current === load) loader.current = null;
       };
     }
     const schedule = () => {
@@ -98,6 +102,7 @@ export function useTimeline(active: boolean, preload = false) {
     document.addEventListener('visibilitychange', load);
     return () => {
       cancelled = true;
+      if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
       window.removeEventListener('focus', load);
@@ -107,6 +112,8 @@ export function useTimeline(active: boolean, preload = false) {
   }, [active, preload, version]);
 
   const refresh = useCallback(() => setVersion((current) => current + 1), []);
+  /** Reads the list again now, settling once it is on screen or the read has failed. */
+  const reload = useCallback(() => loader.current?.() ?? Promise.resolve(), []);
 
   const loadMore = useCallback(async () => {
     setLoadingMore(true);
@@ -131,5 +138,5 @@ export function useTimeline(active: boolean, preload = false) {
     [],
   );
 
-  return { items, hasMore, state, error, loadingMore, refresh, loadMore, update };
+  return { items, hasMore, state, error, loadingMore, refresh, reload, loadMore, update };
 }

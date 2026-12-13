@@ -181,25 +181,9 @@ export function BodySizesCard() {
 
   const header = (
     <View style={styles.headerRow}>
-      <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={[type.cardTitle, { color: colors.text }]}>
-          Body measurements
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="About body measurements"
-          hitSlop={10}
-          onPress={() => {
-            haptics.tap();
-            Alert.alert(
-              'Body measurements',
-              'Flex each muscle and measure around it with a relaxed tape, using the same position each time. All fields are optional; enter at least one.',
-            );
-          }}
-        >
-          <Icon name={bodyIcons.info} size={17} color={colors.muted} />
-        </Pressable>
-      </View>
+      <Text accessibilityRole="header" style={[type.cardTitle, { color: colors.text }]}>
+        Body measurements
+      </Text>
       <Button
         label="Log measurements"
         variant="tonal"
@@ -563,7 +547,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepperBar: {
     flexDirection: 'row',
     alignItems: 'center',
