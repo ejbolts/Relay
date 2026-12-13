@@ -240,13 +240,11 @@ export function ReleaseAnnouncement({
       kicker="WHAT'S NEW"
       className="release-announcement"
       onClose={onClose}
+      headerActions={updateCheck}
       actions={
-        <>
-          {updateCheck}
-          <button type="button" className="popup-primary-action" onClick={onClose}>
-            Got it
-          </button>
-        </>
+        <button type="button" className="popup-primary-action" onClick={onClose}>
+          Got it
+        </button>
       }
     >
       <div className="release-announcement-body">

@@ -202,21 +202,37 @@ html[data-reduce-motion] .release-confetti {
   line-height: 1.45;
 }
 
-.release-announcement .popup-dialog-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+.release-announcement .popup-dialog-header {
+  anchor-name: --release-header;
   gap: 0.5rem;
 }
 
-.release-announcement .popup-dialog-actions > button {
-  white-space: normal;
-  padding-inline: 0.5rem;
+/* Keep the check result clear of both header buttons, including while the notes scroll. */
+.release-announcement > .toast-viewport {
+  top: 6.5rem;
+  top: calc(anchor(--release-header bottom, 6rem) + 0.5rem);
 }
 
-@media (max-width: 359px) {
-  .release-announcement .popup-dialog-actions {
-    grid-template-columns: 1fr;
+.release-check-icon {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--p-surface-2);
+}
+
+.release-check-icon .pulse-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) .release-check-icon[aria-busy='true'] .pulse-icon {
+    animation: tracker-spin 0.8s linear infinite reverse;
   }
+}
+
+.release-announcement .popup-primary-action {
+  width: 100%;
 }
 
 .release-compact-toggle {

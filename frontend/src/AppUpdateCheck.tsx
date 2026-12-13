@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Icon } from './Icon';
 import { useToast } from './Toast';
 import type { UpdateCheckStatus } from './useAppUpdates';
 
@@ -15,6 +16,8 @@ export function AppUpdateCheck({
 }) {
   const requested = useRef(false);
   const { show } = useToast();
+  const checking = status === 'checking';
+  const label = checking ? 'Checking for updates…' : 'Check for updates';
 
   useEffect(() => {
     if (!requested.current || status === 'idle' || status === 'checking') return;
@@ -28,7 +31,7 @@ export function AppUpdateCheck({
       show(
         available
           ? inDialog
-            ? 'Update available. Close these notes to use the refresh arrow.'
+            ? 'Update available. Close these notes and choose Update.'
             : 'Update available. Use the refresh arrow above when you are ready.'
           : 'Up to date',
       );
@@ -38,14 +41,21 @@ export function AppUpdateCheck({
   return (
     <button
       type="button"
-      className={inDialog ? 'popup-secondary-action' : 'profile-secondary release-settings-action'}
-      disabled={status === 'checking'}
+      className={
+        inDialog
+          ? 'icon-button-pulse release-check-icon'
+          : 'profile-secondary release-settings-action'
+      }
+      aria-label={inDialog ? label : undefined}
+      title={inDialog ? label : undefined}
+      aria-busy={checking || undefined}
+      disabled={checking}
       onClick={() => {
         requested.current = true;
         onCheck();
       }}
     >
-      {status === 'checking' ? 'Checking for updates…' : 'Check for updates'}
+      {inDialog ? <Icon name="reset" /> : label}
     </button>
   );
 }

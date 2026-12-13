@@ -110,6 +110,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it('puts the update arrow beside Close and leaves Got it as the only footer action', async () => {
+  await mount();
+  const dialog = whatsNew()!;
+  const check = dialog.querySelector('header button[aria-label="Check for updates"]')!;
+  expect(check.querySelector('svg')).not.toBeNull();
+  expect(check.textContent).toBe('');
+  expect(check.nextElementSibling).toBe(dialog.querySelector('.popup-dialog-close'));
+  expect(dialog.querySelector('footer')?.textContent).toBe('Got it');
+});
+
 it('opens one prompt per visit: What’s new first, the Home Screen guide on a later visit', async () => {
   await mount();
   expect(whatsNew()?.open).toBe(true);
