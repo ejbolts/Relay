@@ -249,17 +249,9 @@ describe('the split library', () => {
   it('deletes a split only after confirming, and not the active one', async () => {
     const alert = jest.spyOn(Alert, 'alert');
     await show(<SplitLibraryScreen />);
-    await fireEvent.press(
-      await screen.findByRole('button', { name: 'Options for Push / Pull / Legs' }),
-    );
-    expect(jest.mocked(showMenu).mock.calls[0][1].map((item) => item.label)).toEqual([
-      'Show on my profile',
-    ]);
-    await fireEvent.press(screen.getByRole('button', { name: 'Options for Upper day' }));
-    jest
-      .mocked(showMenu)
-      .mock.calls[1][1].find((item) => item.label === 'Delete split')!
-      .onPress();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete Upper day' }));
+    expect(screen.queryByRole('button', { name: 'Delete Push / Pull / Legs' })).toBeNull();
+    expect(screen.queryByText(/Only you|On profile/)).toBeNull();
     expect(alert.mock.calls[0][0]).toBe('Delete split?');
     expect(apiSend).not.toHaveBeenCalled();
     alert.mock.calls[0][2]!.find((button) => button.style === 'destructive')!.onPress!();

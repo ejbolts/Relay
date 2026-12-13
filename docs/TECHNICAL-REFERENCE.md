@@ -439,19 +439,22 @@ contains planned fields only; capturing a split omits workout/set notes, body we
 photos, credentials and incomplete performance. Limits are 200 exercises and 1000 sets
 per routine, with 20 exercises per day and 50 sets per exercise.
 
-`/api/routines/profile/{user_id}` lists only explicitly shared routines and uses the
-existing profile audience, friendship, block and disabled-account checks. Copying through
-that profile rechecks access, maps exercises and types into the recipient's account,
-and creates an independent private routine; it never copies workout history or activates
-a schedule. Unsharing does not remove copies already saved by others.
+`/api/routines/profile/{user_id}` lists every saved routine, enabled or not, and uses the
+existing profile audience, friendship, block and disabled-account checks; profile sharing
+is the only visibility control. An account whose schedule predates the split library also
+shows that cycle as `current-split`, without exercises. Copying through that profile
+rechecks access, maps exercises and types into the recipient's account, and creates an
+independent routine; it never copies workout history or activates a schedule. Deleting a
+split does not remove copies already saved by others. `shared` is always `true` in
+responses; saves from older apps that still send `false` are accepted and ignored.
 
 `POST /api/routines/{id}/use` accepts a start date and replaces the active split.
 The unified **Your splits** page lists all owned copies, including private imports, with
 the active plan's week/calendar preview and inline templates. After copying, **View my splits**
 navigates to that copy and opens its card. The own profile links to this page from its
-consistency header; other profiles show only their shared plans. Importing does not publish
-or activate a split automatically. Templates remain disabled while a saved plan matches
-their ordered workout/rest days. Sharing is a separate saved-plan option, outside the editor.
+consistency header; other profiles show their saved plans. Importing does not activate a
+split automatically. Templates remain disabled while a saved plan matches their ordered
+workout/rest days. Each saved split other than the active one has a delete button.
 Recommendations include that day's planned movements; the logger prefills them as
 unchecked suggestions. On a rest day the recommendation also carries `next_training_day`, the
 cycle's next training day (with its routine day), which **Start > Up next** starts instead; Up

@@ -167,21 +167,11 @@ export function routineFromTemplate(id: string, types: WorkoutType[]): Routine {
   };
 }
 
-/** Why a split can't be shown on the profile yet, or null. */
-export function shareSplitError(routine: Routine): string | null {
-  return !routine.shared &&
-    routine.days.some((day) => day.workout_type_id !== null && !day.movements.length)
-    ? 'Add an exercise to each workout day in Edit split, then try again.'
-    : null;
-}
-
 /** The first reason an edited split can't be saved, or null. */
 export function routineSaveError(routine: Routine, types: WorkoutType[]): string | null {
   if (!routine.name.trim()) return 'Enter a split name.';
   const workoutDays = routine.days.filter((item) => item.workout_type_id !== null);
   if (!workoutDays.length) return 'Include at least one workout day.';
-  if (routine.shared && workoutDays.some((item) => item.movements.length === 0))
-    return 'Add exercises to every workout day before sharing.';
   if (
     routine.days.some((item) =>
       item.movements.some((m) => m.sets.some((set) => (set.weight_kg ?? 0) > 10000)),

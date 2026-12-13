@@ -3,6 +3,7 @@ import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { challengePace, challengeRestart } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
+import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { ProfileBadge } from './ProfileBadge';
@@ -12,6 +13,8 @@ import {
   BADGE_GROUPS,
   MAX_PINNED_BADGES,
   badgeEarnedLabel,
+  badgeGoals,
+  badgeProgressTier,
   badgeGoalLabel,
   badgeGoalPercent,
   badgeKindLabel,
@@ -28,9 +31,6 @@ import { useToast } from './Toast';
 import { isoLocalDate } from './trainingSummary';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
-
-const NUMERALS = ['I', 'II', 'III'];
-const numeral = (tier: number) => NUMERALS[tier - 1] ?? String(tier);
 
 function tileState(set: Badge[], pinned: readonly string[]): string {
   if (set.some((badge) => badge.earned_on)) return pinnedInSet(set, pinned) ? 'pinned' : 'earned';
@@ -98,8 +98,9 @@ export function ProfileBadgeCollection({
     onOpenWorkout && earnedWorkoutId && earnedOn
       ? () => onOpenWorkout(earnedWorkoutId, earnedOn)
       : null;
-  // The selected tier's own goals, while it is still to earn in a running challenge.
-  const goals = running && selected && !selected.earned_on ? (selected.run?.goals ?? []) : [];
+  const target = selected && selectedSet ? badgeProgressTier(selectedSet, selected) : undefined;
+  const progress = target?.progress;
+  const goals = progress ? [] : badgeGoals(target);
   const today = isoLocalDate(new Date());
   const paces = goals.map((goal) => (run ? challengePace(run, goal, today) : null));
   // Offered once for the run, when starting over beats carrying on.
@@ -164,26 +165,14 @@ export function ProfileBadgeCollection({
               <strong>{selected.name}</strong>
               <span className="badge-kind">{badgeKindLabel(selected)}</span>
             </p>
-            {selectedSet.length > 1 && (
-              <div className="border-tiers" role="group" aria-label="Tiers">
-                {selectedSet.map((tier) => (
-                  <button
-                    key={tier.key}
-                    type="button"
-                    className={tier.earned_on ? 'is-earned' : undefined}
-                    aria-pressed={tier.key === selected.key}
-                    aria-label={`Tier ${tier.tier}, ${tier.earned_on ? 'earned' : 'locked'}`}
-                    onClick={() => {
-                      setSelectedKey(tier.key);
-                      setError(null);
-                    }}
-                  >
-                    {numeral(tier.tier ?? 1)}
-                    {!tier.earned_on && <Icon name="lock" />}
-                  </button>
-                ))}
-              </div>
-            )}
+            <CollectionTiers
+              tiers={selectedSet}
+              selected={selected.key}
+              onSelect={(key) => {
+                setSelectedKey(key);
+                setError(null);
+              }}
+            />
             <p className="border-preview-requirement">{selected.requirement}</p>
             {selected.earned_on && (
               <p className="border-preview-unlocked">
@@ -202,6 +191,9 @@ export function ProfileBadgeCollection({
                 {challengeRunLabel(run)}
               </p>
             )}
+            {selected.earned_on && target && (progress || goals.length > 0) && (
+              <p className="border-preview-requirement">Next · {target.name}</p>
+            )}
             {goals.length > 0 && (
               <div className="border-progress badge-goals">
                 {goals.map((goal, index) => (
@@ -212,7 +204,7 @@ export function ProfileBadgeCollection({
                     <span
                       className="border-progress-track"
                       role="progressbar"
-                      aria-label={`${selected.name}: ${goal.label}`}
+                      aria-label={`${target?.name}: ${goal.label}`}
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={badgeGoalPercent(goal)}
@@ -226,20 +218,20 @@ export function ProfileBadgeCollection({
                 {restart && <small className="award-pace-restart">{restart}</small>}
               </div>
             )}
-            {!selected.earned_on && selected.progress && (
+            {progress && (
               <div className="border-progress">
                 <span
                   className="border-progress-track"
                   role="progressbar"
-                  aria-label={`${selected.name} progress`}
+                  aria-label={`${target?.name} progress`}
                   aria-valuemin={0}
-                  aria-valuemax={selected.progress.target}
-                  aria-valuenow={Math.min(selected.progress.current, selected.progress.target)}
-                  aria-valuetext={badgeGoalLabel(selected.progress)}
+                  aria-valuemax={progress.target}
+                  aria-valuenow={Math.min(progress.current, progress.target)}
+                  aria-valuetext={badgeGoalLabel(progress)}
                 >
-                  <span style={{ width: `${badgeGoalPercent(selected.progress)}%` }} />
+                  <span style={{ width: `${badgeGoalPercent(progress)}%` }} />
                 </span>
-                <small className="num">{badgeGoalLabel(selected.progress)}</small>
+                <small className="num">{badgeGoalLabel(progress)}</small>
               </div>
             )}
             {selected.earned_on &&
@@ -339,6 +331,7 @@ export function ProfileBadgeCollection({
                   const badge = shownBadgeTier(set);
                   const earned = set.filter((tier) => tier.earned_on).length;
                   const tierRun = setRun(set);
+                  const tileGoals = badgeGoals(badgeProgressTier(set, badge));
                   const state = tileState(set, data.pinned);
                   return (
                     <li key={badge.family ?? badge.key}>
@@ -387,9 +380,9 @@ export function ProfileBadgeCollection({
                             ))}
                           </span>
                         )}
-                        {!earned && badge.progress && (
+                        {tileGoals.length === 1 && (
                           <span className="border-tile-progress" aria-hidden="true">
-                            <span style={{ width: `${badgeGoalPercent(badge.progress)}%` }} />
+                            <span style={{ width: `${badgeGoalPercent(tileGoals[0])}%` }} />
                           </span>
                         )}
                       </button>

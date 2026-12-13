@@ -719,16 +719,18 @@ def _run_read(
     )
 
 
-def _count_progress(badge: Badge, state: BadgeState) -> BadgeGoal | None:
-    """Workouts together towards a Trained Together badge that takes more than one, or towards
-    a Gym Buddies badge with the friend trained with most, without saying who that is."""
+def _badge_progress(badge: Badge, state: BadgeState, longest_km: float) -> BadgeGoal | None:
+    if badge.key in FIRST_DISTANCES:
+        return BadgeGoal(
+            label="Best session", current=longest_km, target=FIRST_DISTANCES[badge.key], unit="km"
+        )
     if badge.key in BUDDY_WORKOUTS:
         target = BUDDY_WORKOUTS[badge.key]
         return BadgeGoal(
             label="Same friend", current=state.with_one_friend, target=target, unit="workouts"
         )
-    target = TOGETHER_WORKOUTS.get(badge.key, 1)
-    if target <= 1:
+    target = TOGETHER_WORKOUTS.get(badge.key)
+    if target is None:
         return None
     return BadgeGoal(label="Together", current=state.together, target=target, unit="workouts")
 
@@ -781,6 +783,14 @@ def badges_for(
     state = sync_badges(db, user, today, history)
     sources = workout_sources(history)
     pinned = pinned_keys(user, state.earned)
+    longest_km = max(
+        (
+            session.distance_km or 0
+            for session in history.cardio
+            if is_on_foot(session.activity_type)
+        ),
+        default=0,
+    )
     reads = []
     for badge in BADGES:
         earned_on = state.earned.get(badge.key)
@@ -803,7 +813,7 @@ def badges_for(
                 run=_run_read(run, result, today, state.reached.get(run.badge_key, 0))
                 if run and result and not earned_on
                 else None,
-                progress=_count_progress(badge, state) if not earned_on else None,
+                progress=_badge_progress(badge, state, longest_km) if not earned_on else None,
             )
         )
     return BadgesRead(badges=reads, pinned=pinned)
