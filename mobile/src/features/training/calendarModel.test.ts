@@ -58,6 +58,25 @@ test('outlines the split’s planned and missed days, a mixed day in each of its
   ).toEqual(['#8b5cf6']);
 });
 
+test('names the split’s outlined types in the legend, but not the plan of a logged day', () => {
+  const month = view(
+    [],
+    1,
+    new Map([
+      ['2026-11-21', ['push']],
+      ['2026-11-25', ['full_body']],
+      ['2026-12-01', ['other']],
+    ]),
+  );
+  expect(month.legend.map((type) => type.name)).toEqual([
+    'Upper body',
+    'Lower body',
+    'Pull',
+    'Full body',
+    'Cardio',
+  ]);
+});
+
 test('pages months across year ends', () => {
   expect(shiftMonth('2026-01', -1)).toBe('2025-12');
   expect(shiftMonth('2026-12', 1)).toBe('2027-01');

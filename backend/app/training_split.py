@@ -88,7 +88,6 @@ def validate_split_types(db: Session, user_id: str, split: TrainingSplit) -> Non
 @dataclass(frozen=True)
 class SplitProgress:
     step: int
-    rest_saved: bool
     # The first day the next step can happen: tomorrow once today's workout is logged.
     next_date: date
     # Past days whose planned workout was not done, with every type the day planned.
@@ -105,22 +104,23 @@ def follow_progress(
 
     Each logged workout moves the split past the next day of that type. A mixed day is done by
     any one of its types; its other types logged that same day count toward it rather than
-    moving the split again. A day with no split workout completes a planned rest, or else saves
-    one rest that the next planned rest absorbs. At most one rest is ever saved, so a further
-    day without the planned workout is missed. A shift puts the split on its step at the start
-    of its day, before that day's workouts.
+    moving the split again. A day with no split workout completes a planned rest; on a workout
+    day the split waits, so its days always come in order and a planned rest is never skipped.
+    The first such day off before the next planned rest counts as a rest, and further ones are
+    missed. A shift puts the split on its step at the start of its day, before that day's
+    workouts.
     """
     steps = [step.type_ids for step in split.steps]
     size = len(steps)
-    index, saved = 0, False
+    index, rested = 0, False
     missed: list[tuple[date, list[str]]] = []
     shift_on = {shift.from_date: shift for shift in shifts}
 
     def arrive(position: int) -> int:
-        nonlocal saved
-        if not steps[position] and saved:
-            saved = False
-            return (position + 1) % size
+        nonlocal rested
+        # Reaching a planned rest allows one more unplanned day off before days are missed.
+        if not steps[position]:
+            rested = False
         return position
 
     by_day = {
@@ -131,7 +131,7 @@ def follow_progress(
     while day <= today:
         progressed = False
         if (shift := shift_on.get(day)) is not None:
-            index, saved = shift.step, shift.rest_saved
+            index = arrive(shift.step)
         # The other types of mixed days done today, which further workouts today complete.
         unfinished: list[str] = []
         for type_id in by_day.get(day, []):
@@ -149,17 +149,15 @@ def follow_progress(
             planned = steps[index]
             if not planned:
                 index = (index + 1) % size
-            elif saved:
+            elif rested:
                 missed.append((day, planned))
             else:
-                saved = True
+                rested = True
         day += timedelta(days=1)
     # A day skipped after today's workout is logged takes effect tomorrow, where it is saved.
     if progressed and (shift := shift_on.get(today + timedelta(days=1))) is not None:
-        index, saved = shift.step, shift.rest_saved
-    return SplitProgress(
-        index, saved, today + timedelta(days=1) if progressed else today, tuple(missed)
-    )
+        index = shift.step
+    return SplitProgress(index, today + timedelta(days=1) if progressed else today, tuple(missed))
 
 
 def calendar_missed_days(
@@ -216,7 +214,7 @@ def split_progress(
     if split.progression != "workouts":
         return None
     if today < split.start_date:
-        return SplitProgress(0, False, split.start_date)
+        return SplitProgress(0, split.start_date)
     logged = logged_split_workouts(db, user_id, split.start_date, today)
     return follow_progress(split, logged, today, shifts)
 
@@ -240,7 +238,8 @@ def split_read(
     return TrainingSplitRead(
         **split.model_dump(),
         next_step=progress.step if progress else None,
-        rest_saved=progress.rest_saved if progress else False,
+        # No rest is skipped any more; older apps skip the first planned rest when this is set.
+        rest_saved=False,
         next_date=progress.next_date if progress else None,
         missed_days=[
             SplitMissedDay(workout_date=day, workout_type_id=type_ids[0], workout_type_ids=type_ids)
@@ -251,9 +250,7 @@ def split_read(
     )
 
 
-def shift_split(
-    db: Session, user_id: str, step: int, rest_saved: bool, today: date
-) -> TrainingSplit:
+def shift_split(db: Session, user_id: str, step: int, today: date) -> TrainingSplit:
     """Save that the active split's next day is ``step``: a skip or its Undo.
 
     A calendar split moves from today. A workout-following split moves from its next day, which
@@ -271,9 +268,9 @@ def shift_split(
         progress = split_progress(db, user_id, split, today, shifts)
         from_date = progress.next_date if progress else today
     else:
-        from_date, rest_saved = today, False
+        from_date = today
     kept = [shift for shift in shifts if shift.from_date != from_date]
-    kept.append(SplitShift(from_date=from_date, step=step, rest_saved=rest_saved))
+    kept.append(SplitShift(from_date=from_date, step=step))
     kept.sort(key=lambda shift: shift.from_date)
     # Older shifts only map days beyond the missed-day lookback, except the last one before it.
     cutoff = today - MISSED_DAYS_LOOKBACK
@@ -295,7 +292,7 @@ def split_recommendation(
     shifts = saved_shifts(db, user_id, split)
     progress = split_progress(db, user_id, split, today, shifts)
     index = progress.step if progress else calendar_step(split, shifts, scheduled_date)
-    recommendation = _split_day(db, user_id, split, index, scheduled_date, progress)
+    recommendation = _split_day(db, user_id, split, index, scheduled_date)
     if recommendation.is_rest_day:
         # What starting a workout on the rest day trains: the next training day of the cycle.
         for ahead in range(1, len(split.steps)):
@@ -307,7 +304,6 @@ def split_recommendation(
                 split,
                 (index + ahead) % len(split.steps),
                 scheduled_date + timedelta(days=ahead),
-                None,
             )
             if not following.needs_split_update:
                 recommendation.next_training_day = following
@@ -321,7 +317,6 @@ def _split_day(
     split: TrainingSplit,
     index: int,
     scheduled_date: date,
-    progress: SplitProgress | None,
 ) -> WorkoutRecommendationRead:
     step = split.steps[index]
     type_id = step.workout_type_id
@@ -346,8 +341,6 @@ def _split_day(
     else:
         name = f"{workout_type.name} workout"
         reason = f"Day {index + 1} of your {len(split.steps)}-day {split.name} cycle."
-        if progress and progress.rest_saved:
-            reason += " Your next rest day is skipped because you've already rested."
     routine_day = None
     if split.routine_id and not is_rest and not unavailable:
         from .routines import read_routine, routine_content
