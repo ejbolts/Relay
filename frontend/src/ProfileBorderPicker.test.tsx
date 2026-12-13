@@ -3,6 +3,10 @@ import { act, useState } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { api } from './api';
+import { borderPace } from './awardPace';
+import { cachedCollection, refreshCollection, resetCollectionStore } from './collectionStore';
+import { LAST_USER_KEY } from './deviceAccount';
+import { replaceOfflineBackend, type OfflineBackend } from './offlineStore';
 import { ProfileBorderPicker } from './ProfileBorderPicker';
 import { createToastRoot, toastText } from './toastTestUtils';
 import {
@@ -13,7 +17,13 @@ import {
   borderTimeLabel,
   shownTier,
 } from './profileBorderProgress';
-import type { ProfileBadges, ProfileBorder, ProfileBorders, User } from './types';
+import type {
+  ProfileBadges,
+  ProfileBorder,
+  ProfileBorders,
+  ProfileCollection,
+  User,
+} from './types';
 
 const user: User = {
   id: 'sample',
@@ -129,6 +139,13 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.append(container);
   root = createToastRoot(container);
+  resetCollectionStore();
+  // The Collection reads both lists at once; each test sets the lists it needs.
+  vi.spyOn(api, 'profileBadges').mockResolvedValue(badges);
+  vi.spyOn(api, 'profileCollection').mockImplementation(async () => {
+    const [borders, badges] = await Promise.all([api.profileBorders(), api.profileBadges()]);
+    return { borders, badges };
+  });
 });
 
 afterEach(async () => {
@@ -399,5 +416,127 @@ describe('limited editions', () => {
       ],
     });
     expect(preview().querySelector('.border-rarity.mythic')?.textContent).toBe('Mythic');
+  });
+});
+
+class MemoryBackend implements OfflineBackend {
+  values = new Map<string, unknown>();
+  async get(key: string) {
+    return this.values.get(key);
+  }
+  async put(key: string, value: unknown) {
+    this.values.set(key, value);
+  }
+  async delete(keys: string[]) {
+    for (const key of keys) this.values.delete(key);
+  }
+  async clear() {
+    this.values.clear();
+  }
+}
+
+describe('the copy kept on the device', () => {
+  const render = () =>
+    act(async () =>
+      root.render(
+        <ProfileBorderPicker user={user} onSaved={() => {}} onClose={closed} onSetSex={setSex} />,
+      ),
+    );
+  const earnedCenturion: ProfileBorders = {
+    ...borders,
+    borders: borders.borders.map((item) =>
+      item.key === 'centurion' ? { ...item, unlocked: true, progress: null } : item,
+    ),
+  };
+
+  beforeEach(async () => {
+    replaceOfflineBackend(new MemoryBackend());
+    localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: 'sample', display_name: 'Sample' }));
+    // A read made earlier, by the background prefetch or an earlier opening.
+    vi.spyOn(api, 'profileCollection').mockResolvedValueOnce({ borders, badges });
+    await refreshCollection();
+  });
+
+  afterEach(() => localStorage.clear());
+
+  it('opens on the copy at once and swaps in the fresh read', async () => {
+    let answer: (value: ProfileCollection) => void = () => undefined;
+    vi.spyOn(api, 'profileCollection').mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    await render();
+    expect(dialog().textContent).not.toContain('Loading borders…');
+    expect(tile('Centurion').classList.contains('is-locked')).toBe(true);
+
+    await act(async () => answer({ borders: earnedCenturion, badges }));
+    expect(tile('Centurion').classList.contains('is-locked')).toBe(false);
+    expect(cachedCollection()?.borders).toEqual(earnedCenturion);
+  });
+
+  it('keeps the copy, without an error, when the refresh fails', async () => {
+    vi.spyOn(api, 'profileCollection').mockRejectedValue(new TypeError('offline'));
+    await render();
+    expect(tile('First Steps')).toBeDefined();
+    expect(dialog().querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('keeps a worn border in the copy', async () => {
+    vi.spyOn(api, 'profileCollection').mockResolvedValue({ borders, badges });
+    vi.spyOn(api, 'chooseProfileBorder').mockResolvedValue({
+      ...user,
+      profile_border: 'first-steps',
+    });
+    await render();
+    await press(tile('First Steps'));
+    await press(preview().querySelector('.border-wear')!);
+    expect(cachedCollection()?.borders.selected).toBe('first-steps');
+  });
+});
+
+describe('pace on a time-limited border', () => {
+  const everest = border({
+    key: 'everest',
+    name: 'Everest',
+    group: 'Climbing',
+    rarity: 'legendary',
+    requirement: 'Climb 8,849 m within 45 days',
+    progress: { current: 3120, target: 8849, unit: 'm' },
+    attempt: {
+      kind: 'rolling',
+      days: 45,
+      starts_on: '2026-10-29',
+      ends_on: '2026-12-12',
+      current: 3120,
+      entries: [
+        ['2026-11-14', 420],
+        ['2026-12-01', 1310],
+        ['2026-12-10', 1390],
+      ],
+    },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 12, 12, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('shows whether a locked timed border is on track, under its bar', async () => {
+    const pace = borderPace(everest, '2026-12-12')!;
+    expect(pace).not.toBeNull();
+    await open({ ...borders, borders: [...borders.borders, everest] });
+    await press(tile('Everest'));
+    const note = preview().querySelector('.award-pace')!;
+    expect(note.classList.contains(`is-${pace.status}`)).toBe(true);
+    expect(note.querySelector('.award-pace-chip')?.textContent).toBe(pace.label);
+    expect(note.textContent).toContain(pace.detail);
+    expect(note.querySelector('.award-pace-restart')?.textContent ?? null).toBe(pace.restart);
+  });
+
+  it('shows no pace on a border without a time limit', async () => {
+    await open();
+    await press(tile('Centurion'));
+    expect(preview().querySelector('[role=progressbar]')).not.toBeNull();
+    expect(preview().querySelector('.award-pace')).toBeNull();
   });
 });

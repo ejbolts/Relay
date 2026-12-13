@@ -16,6 +16,7 @@ import { TipSyncHost } from '../features/guides/TipSyncHost';
 import { RemotePushSync } from '../features/push/RemotePushSync';
 import { OfflineNotice } from '../features/shell/OfflineNotice';
 import { TrainTogetherHost } from '../features/train/TrainTogetherHost';
+import { CollectionPrefetch } from '../features/social/collectionData';
 import { colourMode, useReduceMotion } from '../features/settings/devicePreferences';
 import { VideoUploadSessionSync } from '../features/videos';
 import { WorkoutProvider } from '../features/workout/WorkoutProvider';
@@ -80,6 +81,8 @@ function Navigation() {
         <WorkoutLinkOpener />
         {/* Keeps app-level video uploads bound to the active account across navigation. */}
         <VideoUploadSessionSync />
+        {/* Your borders and badges load in the background, so the Collection opens at once. */}
+        <CollectionPrefetch />
         {/* Remote push (C5): registers this phone for Phone alerts and opens tapped alerts. */}
         {signedIn && !mustChangePassword && <RemotePushSync userId={status.user.id} />}
         {/* Train together: the session, its notices, joining codes and partners' workouts. */}

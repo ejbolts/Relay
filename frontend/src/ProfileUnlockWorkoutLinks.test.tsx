@@ -116,6 +116,10 @@ describe('Collection unlock links', () => {
   async function open(onClose = vi.fn()) {
     vi.spyOn(api, 'profileBorders').mockResolvedValue(borders);
     vi.spyOn(api, 'profileBadges').mockResolvedValue(badges);
+    vi.spyOn(api, 'profileCollection').mockImplementation(async () => ({
+      borders: await api.profileBorders(),
+      badges: await api.profileBadges(),
+    }));
     await act(async () =>
       root.render(
         <ProfileBorderPicker

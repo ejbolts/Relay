@@ -1,6 +1,7 @@
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { weeklyReviewShownThisWeek } from '../../../../frontend/src/appNoticeRules';
-import type { CardioWeek } from '../../../../frontend/src/types';
+import type { CardioWeek, CollectionProgress } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import {
   lastWeekReview,
@@ -8,7 +9,9 @@ import {
   weeklyReviewNoticeFor,
   type WeeklyReviewData,
 } from '../../../../frontend/src/weeklyReview';
+import { apiGet } from '../../data/api';
 import {
+  collectionKeys,
   useDashboard,
   usePersonalRecords,
   useTrainingPreferences,
@@ -21,6 +24,26 @@ import { useLiveMuscleSources, withLiveMuscleSets } from './liveMuscleSources';
 import { useNoticeMemory, weeklyReviewShownFor } from './noticeMemory';
 
 const NO_CARDIO_WEEKS: CardioWeek[] = [];
+
+/**
+ * The borders that moved closer and the awards earned from `start` to `end`. An older server
+ * answers 404, and the review then leaves the section out.
+ */
+export function useCollectionProgress(start: string, end: string) {
+  return useQuery({
+    queryKey: collectionKeys.progress(start, end),
+    queryFn: async ({ signal }) => {
+      const progress = await apiGet<CollectionProgress | null>(
+        `/api/profile/collection/progress?start=${start}&end=${end}`,
+        signal,
+      );
+      // Anything but the lists (a proxy's page, say) reads as nothing to show.
+      return Array.isArray(progress?.earned) && Array.isArray(progress?.progressed)
+        ? progress
+        : null;
+    },
+  });
+}
 
 /**
  * The weekly review as the web works it out, from Home's data: every week's figures for the

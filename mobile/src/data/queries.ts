@@ -40,6 +40,16 @@ export const queryKeys = {
 };
 
 /**
+ * Your own borders and badges (features/social/collectionData) and the weekly review's
+ * collection progress. Both change when training does, so `refreshTraining` reloads them.
+ */
+export const collectionKeys = {
+  all: ['collection'] as const,
+  mine: (userId: string) => ['collection', 'mine', userId] as const,
+  progress: (start: string, end: string) => ['collection', 'progress', start, end] as const,
+};
+
+/**
  * Saved workouts deleted in this session (features/training/workoutDeletion), by id: those whose
  * Undo still shows, and those the server has since deleted. Every read below leaves them out, so
  * a refresh while the Undo shows can't bring one back, and a confirmed delete needs no rewrite of
@@ -235,9 +245,12 @@ export function useUpNext() {
 /**
  * After a workout is saved or deleted, refresh everything derived from training history,
  * including saved machines' last use and counts (`['machine-photos']`), which choose the
- * last-used machine and order the machine filter.
+ * last-used machine and order the machine filter. Your collection reloads in the background
+ * even while it isn't open, so the next look shows any border or badge the change earned; the
+ * returned promise doesn't wait for it.
  */
 export function refreshTraining(client: QueryClient) {
+  void client.invalidateQueries({ queryKey: collectionKeys.all, refetchType: 'all' });
   return Promise.all(
     [['dashboard'], ['workouts'], queryKeys.personalRecords, ['machine-photos']].map((queryKey) =>
       client.invalidateQueries({ queryKey }),

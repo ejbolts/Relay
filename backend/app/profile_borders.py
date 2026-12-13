@@ -2,10 +2,15 @@
 
 Each border is one challenge with a single number to reach. The numbers come from the account's
 whole history (its best streak, its heaviest lift, its biggest cardio week), so a border stays
-earned for as long as the training behind it is logged. Sample workouts never count, and
-neither does anything brought in by a CSV import: borders are earned by logging in Relay. Late
-logging is fine, but only two backdated entries a week (saved more than two days after their
-date) count towards borders.
+earned for as long as the training behind it is logged. Sample workouts never count. Borders
+are earned by logging in Relay: nothing brought in by a CSV import counts, and while late logging
+is fine, only two backdated entries a week (saved more than two days after their date) count.
+
+The lift standards are the exception: a lift is as heavy whenever and however it was logged, so
+every set of a non-sample workout counts towards them, imported or backdated. They are the
+Bench, Squat, Deadlift and Press Clubs, Pound for Pound (with the body weight recorded on those
+sets) and Gravity Defier; see BorderHistory.lift_sets. Everything else they feed (tonnes, lifting
+days, regions trained) still counts only training logged in Relay.
 
 Strength and speed borders have a standard for each sex. That is why an account's sex is fixed
 once it is chosen: it decides which standard the account is measured against. Ability, lifting
@@ -21,7 +26,7 @@ from __future__ import annotations
 import calendar
 import re
 from bisect import bisect_right
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -625,6 +630,20 @@ class BorderStreak(BaseModel):
     best_end: date | None = None
 
 
+class BorderAttempt(BaseModel):
+    """Where a time-boxed border stands now; see border_attempt."""
+
+    # "rolling": the last `days` days up to today. "period": this calendar month or week.
+    kind: Literal["rolling", "period"]
+    days: int
+    starts_on: date
+    ends_on: date
+    # The total from starts_on up to today, in the border's progress unit, floored like progress.
+    current: float
+    # Rolling only: (day, amount) for each day in the window with an amount, oldest first.
+    entries: list[tuple[date, float]] = []
+
+
 class BorderRead(BaseModel):
     key: str
     name: str
@@ -649,6 +668,8 @@ class BorderRead(BaseModel):
     days_left: int | None = None
     # A known qualifying workout only.
     unlocked_workout_id: str | None = None
+    # A locked border measured over a rolling window or a calendar period: the current attempt.
+    attempt: BorderAttempt | None = None
 
 
 class BordersRead(BaseModel):
@@ -787,7 +808,8 @@ class BorderHistory:
     workouts: list[tuple[date, time | None, int | None, datetime]]
     cardio: list[CardioSession]
     weigh_in_days: list[date]
-    # (day, lift, weight, reps, Gravity Defier movement)
+    # (day, lift, weight, reps, Gravity Defier movement) for each set of a counted workout:
+    # what counts as lifting (tonnes, lifting days).
     sets: list[tuple[date, str | None, float, int, str | None]]
     records: list[tuple[date, int]]
     # Each workout's exercises, sorted, when it has enough of them for The Specialist.
@@ -797,7 +819,8 @@ class BorderHistory:
     # Every weigh-in's (day, kg), oldest first: the body weight Pound for Pound divides by. An
     # imported weigh-in still says what the account weighed; a sample one does not.
     body_weights: list[tuple[date, float]] = field(default_factory=list)
-    # The heaviest body weight recorded on a set of the Pound for Pound lifts, by day.
+    # The heaviest body weight recorded on a set of the Pound for Pound lifts, by day, from the
+    # lift sets.
     set_body_weights: dict[date, float] = field(default_factory=dict)
     # Balanced Build's regions trained, by day.
     region_days: list[tuple[date, frozenset[str]]] = field(default_factory=list)
@@ -812,15 +835,26 @@ class BorderHistory:
     # Saved sources let a specific unlock link to the right session on a busy day.
     set_sources: list[str] = field(default_factory=list)
     pr_sources: list[tuple[date, str]] = field(default_factory=list)
+    # The sets the lift standards read, in the same shape as `sets`: every set of a barbell lift
+    # or a Gravity Defier movement in a non-sample workout, imported and backdated ones included.
+    lift_sets: list[tuple[date, str | None, float, int, str | None]] = field(default_factory=list)
+    lift_set_sources: list[str] = field(default_factory=list)
+
+    # Stats already worked out, by day: one request can read the same day more than once.
+    _stats: dict[date, Stats] = field(default_factory=dict, repr=False)
 
     def stats_on(self, day: date) -> Stats:
-        return compute_border_stats(self, day)
+        if day not in self._stats:
+            self._stats[day] = compute_border_stats(self, day)
+        return self._stats[day]
 
     def dates(self) -> list[date]:
+        """Every day something counted was logged: where an unlock can be dated."""
         return sorted(
             {day for day, *_ in self.workouts}
             | {session.session_date for session in self.cardio}
             | set(self.weigh_in_days)
+            | {day for day, *_ in self.lift_sets}
         )
 
 
@@ -945,6 +979,8 @@ def load_border_history(
     ).all()
     prepared_sets = []
     set_sources = []
+    lift_sets = []
+    lift_set_sources = []
     lift_for_name = cache(lift_of)
 
     @cache
@@ -953,18 +989,39 @@ def load_border_history(
 
     regions_of = exercise_regions(db, user.id)
     regions_by_day: dict[date, set[str]] = defaultdict(set)
-    set_body_weights: dict[date, float] = {}
+    # Body weights recorded on Pound for Pound lift sets, by day: from counted workouts, and from
+    # imported or backdated ones (used only on days without a counted Pound for Pound lift, so
+    # a day an account already earned on keeps the body weight it was earned at).
+    counted_body_weights: dict[date, float] = {}
+    other_body_weights: dict[date, float] = {}
+    counted_total_days: set[date] = set()
     for workout_id, day, exercise_id, name, weight, reps, body_weight in sets:
-        if workout_id in skipped_workouts:
+        if workout_id == without:
             continue
         # Assisted sets (negative weight) earn no Gravity Defier reps.
         movement = bodyweight_move(name) if weight is None or weight >= 0 else None
         lift = lift_for_name(name)
+        prepared = (day, lift, max(weight or 0, 0), reps, movement)
+        recorded = lift in TOTAL_LIFTS and body_weight is not None and body_weight > 0
+        # Imported and backdated sets count for the lift standards only.
+        if lift is not None or movement is not None:
+            lift_set_sources.append(workout_id)
+            lift_sets.append(prepared)
+        if workout_id in skipped_workouts:
+            if recorded:
+                other_body_weights[day] = max(body_weight, other_body_weights.get(day, 0))
+            continue
+        if lift in TOTAL_LIFTS:
+            counted_total_days.add(day)
+        if recorded:
+            counted_body_weights[day] = max(body_weight, counted_body_weights.get(day, 0))
         set_sources.append(workout_id)
-        prepared_sets.append((day, lift, max(weight or 0, 0), reps, movement))
+        prepared_sets.append(prepared)
         regions_by_day[day] |= regions_of.get(exercise_id, frozenset())
-        if lift in TOTAL_LIFTS and body_weight and body_weight > 0:
-            set_body_weights[day] = max(body_weight, set_body_weights.get(day, 0))
+    set_body_weights = {
+        **{day: kg for day, kg in other_body_weights.items() if day not in counted_total_days},
+        **counted_body_weights,
+    }
     body_weights = [
         (day, weight)
         for day, weight in db.execute(
@@ -1030,6 +1087,8 @@ def load_border_history(
         efforts,
         set_sources,
         [(day, wid) for day, wid in pr_sources if wid not in skipped_workouts],
+        lift_sets,
+        lift_set_sources,
     )
 
 
@@ -1104,19 +1163,25 @@ def border_source(
     target = border.target_for(sex)
     if target is None:
         return None
+    lift_sets = zip(history.lift_sets, history.lift_set_sources, strict=True)
     if border.metric in PLATE_LIFTS:
         return unique_source(
             wid
-            for (d, lift, weight, _, _), wid in zip(history.sets, history.set_sources, strict=True)
+            for (d, lift, weight, _, _), wid in lift_sets
             if d == day and lift == border.metric.removesuffix("_kg") and weight + 1e-9 >= target
         )
     if border.metric == "bodyweight_reps" and border.dip_target:
         dips = border.dip_target[sex == "female"]
         return unique_source(
             wid
-            for (d, _, _, reps, move), wid in zip(history.sets, history.set_sources, strict=True)
+            for (d, _, _, reps, move), wid in lift_sets
             if d == day
             and ((move == "pull-ups" and reps >= target) or (move == "dips" and reps >= dips))
+        )
+    if border.metric == "total_ratio":
+        # The day's workouts with the three lifts; imported ones count here too.
+        return unique_source(
+            wid for (d, lift, *_), wid in lift_sets if d == day and lift in TOTAL_LIFTS
         )
     if border.metric == "workouts":
         # The session that took the count across the threshold.
@@ -1302,11 +1367,14 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     # The heaviest set of each Pound for Pound lift, by day.
     total_days: dict[date, dict[str, float]] = defaultdict(dict)
     bodyweight_reps = {"pull-ups": 0, "dips": 0}
-    for day, lift, weight, reps, movement in history.sets:
+    for day, _, weight, reps, _ in history.sets:
+        if day <= through:
+            lifting_days.add(day)
+            lifted_kg += weight * reps
+    # The lift standards read every lift set, imported and backdated ones included.
+    for day, lift, weight, reps, movement in history.lift_sets:
         if day > through:
             continue
-        lifting_days.add(day)
-        lifted_kg += weight * reps
         if movement:
             bodyweight_reps[movement] = max(bodyweight_reps[movement], reps)
         if lift is not None:
@@ -1442,19 +1510,21 @@ def best_total_ratio(history: BorderHistory, total_days: dict[date, dict[str, fl
 
     The window keeps old bests from meeting a much lighter body weight years later.
     """
-    days = sorted(total_days)
+    # Each lift's (day, weight) inside the window, heaviest first: its best is at the front.
+    windows: dict[str, deque[tuple[date, float]]] = {lift: deque() for lift in TOTAL_LIFTS}
     best = 0.0
-    for index, day in enumerate(days):
+    for day in sorted(total_days):
         start = day - timedelta(days=TOTAL_DAYS - 1)
-        bests: dict[str, float] = {}
-        for earlier in reversed(days[: index + 1]):
-            if earlier < start:
-                break
-            for lift, weight in total_days[earlier].items():
-                bests[lift] = max(weight, bests.get(lift, 0))
-        weight = body_weight_on(history, day)
-        if weight and all(bests.get(lift, 0) > 0 for lift in TOTAL_LIFTS):
-            best = max(best, sum(bests[lift] for lift in TOTAL_LIFTS) / weight)
+        for lift, window in windows.items():
+            if (weight := total_days[day].get(lift)) is not None:
+                while window and window[-1][1] <= weight:
+                    window.pop()
+                window.append((day, weight))
+            while window and window[0][0] < start:
+                window.popleft()
+        if all(window and window[0][1] > 0 for window in windows.values()):
+            if body := body_weight_on(history, day):
+                best = max(best, sum(window[0][1] for window in windows.values()) / body)
     return best
 
 
@@ -1633,6 +1703,61 @@ def _read(border: Border, stats: Stats, sex: str | None, unit: str, today: date)
     return read
 
 
+def border_attempt(
+    border: Border, history: BorderHistory, today: date, unit: str
+) -> BorderAttempt | None:
+    """The current attempt at a border measured over a rolling window (Everest, Seven Summits) or
+    a calendar period (Marathon Month's month, Cardiomaniac's week), from the same counted cardio
+    the border's own progress reads. None for every other border."""
+    if border.window is not None:
+        return None
+    if border.metric in CLIMB_WINDOWS:
+        days = CLIMB_WINDOWS[border.metric][0]
+        starts = today - timedelta(days=days - 1)
+        climbed: dict[date, float] = defaultdict(float)
+        for session in history.cardio:
+            if starts <= session.session_date <= today and is_on_foot(session.activity_type):
+                climbed[session.session_date] += session.effective_elevation_gain_m or 0
+        entries = [
+            (day, amount)
+            for day, total in sorted(climbed.items())
+            if (amount := _progress_shown(border, total, unit)) > 0
+        ]
+        return BorderAttempt(
+            kind="rolling",
+            days=days,
+            starts_on=starts,
+            ends_on=today,
+            current=_progress_shown(border, sum(climbed.values()), unit),
+            entries=entries,
+        )
+    if border.metric == "cardio_month_km":
+        starts = today.replace(day=1)
+        ends = today.replace(day=calendar.monthrange(today.year, today.month)[1])
+        total = sum(
+            session.distance_km or 0
+            for session in history.cardio
+            if starts <= session.session_date <= today and is_on_foot(session.activity_type)
+        )
+    elif border.metric == "cardio_week_minutes":
+        starts = history.week_of(today)
+        ends = starts + timedelta(days=6)
+        total = sum(
+            session.duration_minutes or 0
+            for session in history.cardio
+            if starts <= session.session_date <= today
+        )
+    else:
+        return None
+    return BorderAttempt(
+        kind="period",
+        days=(ends - starts).days + 1,
+        starts_on=starts,
+        ends_on=ends,
+        current=_progress_shown(border, total, unit),
+    )
+
+
 def sync_unlock_dates(
     db: Session,
     user: User,
@@ -1729,6 +1854,8 @@ def borders_for(
             read.unlocked_workout_id = border_source(
                 history, sources, read.unlocked_on, border, user.sex
             )
+        elif not read.unlocked:
+            read.attempt = border_attempt(border, history, today, unit)
         if border.window is None:
             permanent.append(read)
         elif read.status == "ended":

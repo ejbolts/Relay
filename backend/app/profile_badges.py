@@ -13,8 +13,10 @@ while one still earned keeps the day it was first earned. A challenge tier is ch
 run that earned it, which is why a run that reached a tier can't be stopped: it runs to its end.
 
 Badges count training the way borders do: sample and imported training never counts, and only
-a few backdated entries a week do (see profile_borders.load_border_history). A challenge counts
-only cardio dated inside its run and logged by the day after the run's last day.
+a few backdated entries a week do (see profile_borders.load_border_history). Like the lift
+standards, the two lift badges, First Pull-up and Bodyweight Bar, read every set instead,
+imported and backdated ones included (BorderHistory.lift_sets). A challenge counts only cardio
+dated inside its run and logged by the day after the run's last day.
 """
 
 from __future__ import annotations
@@ -356,8 +358,9 @@ def trained_together(db: Session, user_id: str, eligible: set[str] | None = None
 
 
 def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> list[date]:
-    """Days of counted bench press sets at or above the account's body weight that day, or 0.7
-    of it for a woman. An account that hasn't said is held to the men's standard.
+    """Days of bench press sets at or above the account's body weight that day, or 0.7 of it for
+    a woman. An account that hasn't said is held to the men's standard. These are lift sets, so
+    imported and backdated ones count.
 
     Body weight is read as Pound for Pound reads it (see profile_borders.body_weight_on): a
     weight recorded on that day's sets, else the latest weigh-in up to 30 days before. A day
@@ -366,7 +369,7 @@ def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> lis
     share = BODYWEIGHT_BAR_SHARE[sex == "female"]
     return sorted(
         day
-        for day, lift, weight, _, _ in history.sets
+        for day, lift, weight, _, _ in history.lift_sets
         if lift == "bench"
         and (body := body_weight_on(history, day))
         and weight + 1e-9 >= body * share
@@ -399,7 +402,7 @@ def history_days(
         "first-pr": _first_day(day for day, _ in history.pr_sources),
         # Assisted sets carry no movement.
         "first-pull-up": _first_day(
-            day for day, _, _, _, movement in history.sets if movement == "pull-ups"
+            day for day, _, _, _, movement in history.lift_sets if movement == "pull-ups"
         ),
         "bodyweight-bar": _first_day(bodyweight_bench),
         **{
@@ -748,7 +751,7 @@ def badge_source(
         return unique_source(
             wid
             for (d, lift, weight, _, move), wid in zip(
-                history.sets, history.set_sources, strict=True
+                history.lift_sets, history.lift_set_sources, strict=True
             )
             if day == d
             and (
@@ -768,9 +771,13 @@ def badge_source(
     return unique_source(sources.get(day, []))
 
 
-def badges_for(db: Session, user: User, today: date | None = None) -> BadgesRead:
+def badges_for(
+    db: Session, user: User, today: date | None = None, history: BorderHistory | None = None
+) -> BadgesRead:
+    """Every badge, for the account's collection. A caller that already loaded the account's
+    history to `today` can pass it in."""
     today = today or date.today()
-    history = load_border_history(db, user, today)
+    history = history or load_border_history(db, user, today)
     state = sync_badges(db, user, today, history)
     sources = workout_sources(history)
     pinned = pinned_keys(user, state.earned)
