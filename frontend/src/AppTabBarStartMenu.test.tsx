@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTabBar, type StartMenuActions } from './AppTabBar';
+import { Icon, type IconName } from './Icon';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -47,6 +49,20 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+const glyph = (name: IconName) =>
+  renderToStaticMarkup(<Icon name={name} />).match(/ d="([^"]+)"/)![1];
+
+describe('Tabs', () => {
+  it('marks Training with a dumbbell rather than a calendar', () => {
+    const training = [...container.querySelectorAll('.app-tab')].find(
+      (tab) => tab.textContent === 'Training',
+    )!;
+    const drawn = training.querySelector('svg path')!.getAttribute('d');
+    expect(drawn).toBe(glyph('dumbbell'));
+    expect(drawn).not.toBe(glyph('calendar'));
+  });
 });
 
 describe('Start menu', () => {
