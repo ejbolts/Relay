@@ -703,6 +703,6 @@ test('offline with nothing saved, the import history says so instead of spinning
   await expectOfflineUntilOnline(
     jest.mocked(apiGet),
     () => renderWith(<ImportHistoryScreen />),
-    () => expect(screen.getByText(/^No tracked imports yet/)).toBeTruthy(),
+    () => expect(screen.getByText('No imports yet.')).toBeTruthy(),
   );
 });

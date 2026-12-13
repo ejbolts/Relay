@@ -7,7 +7,7 @@ import {
   importBatchDetails,
   importUndoneMessage,
   importUndoWarning,
-  NO_TRACKED_IMPORTS,
+  NO_IMPORTS,
   NOTHING_LEFT_TO_REMOVE,
 } from '../../../../frontend/src/workoutImport';
 import { errorMessage, ErrorState, Loading } from '../../ui/components';
@@ -77,7 +77,7 @@ export function ImportHistoryScreen() {
       }}
     >
       {list.length === 0 ? (
-        <Text style={[type.callout, { color: colors.secondary }]}>{NO_TRACKED_IMPORTS}</Text>
+        <Text style={[type.callout, { color: colors.secondary }]}>{NO_IMPORTS}</Text>
       ) : (
         <Section>
           {list.map((batch) => (
