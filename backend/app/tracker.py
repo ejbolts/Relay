@@ -240,6 +240,7 @@ router = APIRouter(
 )
 DbSession = Annotated[Session, Depends(get_db)]
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
+EXTRA_REPS_SETTING = "extra_reps_enabled"
 WORKOUT_CACHE_REVISION_KEY = "workout_cache_revision"
 # Saves report the revision their data reached, and sign-in the revision it starts from, so the
 # app can read its data without first asking for the revision.
@@ -1709,6 +1710,25 @@ def delete_workout_photo(
     delete_workout_photo_files(settings, files)
 
 
+def extra_reps_enabled(db: Session, user_id: str) -> bool:
+    """Whether the logger offers partial and assisted reps on every strength exercise.
+
+    Releases up to 1.4 switched them on one exercise at a time. Until the account saves the
+    setting, an account that switched them on for any exercise has them on.
+    """
+    saved = get_setting(db, user_id, EXTRA_REPS_SETTING, "")
+    if saved:
+        return saved == "1"
+    return (
+        db.scalar(
+            select(Exercise.id)
+            .where(Exercise.user_id == user_id, Exercise.extra_reps_enabled.is_(True))
+            .limit(1)
+        )
+        is not None
+    )
+
+
 def training_preferences(db: Session, user_id: str) -> TrainingPreferencesRead:
     unit = preferred_weight_unit(db, user_id)
     week_start_value = get_setting(db, user_id, "week_start", "monday")
@@ -1750,6 +1770,7 @@ def training_preferences(db: Session, user_id: str) -> TrainingPreferencesRead:
     except ValueError:
         default_rest = None
     return TrainingPreferencesRead(
+        extra_reps_enabled=extra_reps_enabled(db, user_id),
         preferred_weight_unit=unit,
         week_start=week_start_value,
         zone2_goal_minutes=zone2_goal,
@@ -1984,6 +2005,8 @@ def update_training_preferences(
     if "default_rest_seconds" in payload.model_fields_set:
         rest = payload.default_rest_seconds
         set_setting(db, user.id, "default_rest_seconds", "" if rest is None else str(rest))
+    if payload.extra_reps_enabled is not None:
+        set_setting(db, user.id, EXTRA_REPS_SETTING, "1" if payload.extra_reps_enabled else "0")
     db.flush()
     rebuild_personal_records(db, user.id)
     db.commit()

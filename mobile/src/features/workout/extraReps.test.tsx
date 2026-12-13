@@ -2,17 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Platform } from 'react-native';
-import type { Exercise } from '../../../../frontend/src/types';
 import { readActiveWorkoutDraft } from '../../../../frontend/src/workoutDraft';
-import { apiSend, currentUser } from '../../data/api';
+import { currentUser } from '../../data/api';
 import { deviceStorage } from '../../data/deviceStorage';
-import { queryKeys, useExercises, useUpNext } from '../../data/queries';
+import { useExercises, useTrainingPreferences, useUpNext } from '../../data/queries';
 import { SessionProvider } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
-import { showToast } from '../../ui/Toast';
-import { extraRepsOption } from '../exercises/extraRepsSetting';
-import { bench, exercises, press, pushDay, row, types } from './testFixtures';
+import { exercises, pushDay, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
 import { WorkoutSheet } from './WorkoutSheet';
 
@@ -83,21 +80,20 @@ jest.mock('../../data/queries', () => {
     }),
     useSavedExercises: () => ({ data: {} }),
     useExercises: jest.fn(),
-    useTrainingPreferences: () => ({
-      data: { preferred_weight_unit: 'kg', default_rest_seconds: 90 },
-    }),
+    useTrainingPreferences: jest.fn(),
     useUpNext: jest.fn(),
     refreshTraining: jest.fn(async () => undefined),
   };
 });
 
 const user = { id: 'u1', username: 'preview' } as Awaited<ReturnType<typeof currentUser>>;
-const tracked: Exercise = { ...bench, extra_reps_enabled: true };
 let client: QueryClient;
 
-/** The exercises the phone's catalogue holds, which the logger reads the setting from. */
-function catalogue(list: Exercise[]) {
-  jest.mocked(useExercises).mockReturnValue({ data: list } as ReturnType<typeof useExercises>);
+/** The account's training preferences, with partial and assisted reps switched on or off. */
+function extraRepsSwitch(enabled: boolean) {
+  jest.mocked(useTrainingPreferences).mockReturnValue({
+    data: { preferred_weight_unit: 'kg', default_rest_seconds: 90, extra_reps_enabled: enabled },
+  } as ReturnType<typeof useTrainingPreferences>);
 }
 
 beforeEach(() => {
@@ -105,7 +101,8 @@ beforeEach(() => {
   memoryKv.clear();
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.mocked(currentUser).mockResolvedValue(user);
-  catalogue(exercises);
+  jest.mocked(useExercises).mockReturnValue({ data: exercises } as ReturnType<typeof useExercises>);
+  extraRepsSwitch(true);
   jest.mocked(useUpNext).mockReturnValue({
     template: pushDay,
     label: 'Push',
@@ -147,14 +144,8 @@ const actionLabels = () =>
     .mocked(showMenu)
     .mock.calls.at(-1)![1]
     .map((item: MenuOption) => item.label);
-const action = (label: string) =>
-  jest
-    .mocked(showMenu)
-    .mock.calls.at(-1)![1]
-    .find((item: MenuOption) => item.label === label)!;
 
-test('an exercise that tracks them offers partial and assisted reps under each set', async () => {
-  catalogue([tracked, press, row]);
+test('with the switch on, each strength set offers partial and assisted reps', async () => {
   await openLogger();
   await fireEvent.changeText(screen.getByLabelText('Partial reps for set 1'), '4');
   await fireEvent.changeText(screen.getByLabelText('Assisted reps for set 1'), '2');
@@ -177,7 +168,6 @@ test('an exercise that tracks them offers partial and assisted reps under each s
 });
 
 test('a set of partial reps alone is logged as 0 full reps', async () => {
-  catalogue([tracked, press, row]);
   await openLogger();
   await fireEvent.changeText(screen.getByLabelText(/^Repetitions for set 1/), '');
   await fireEvent.changeText(screen.getByLabelText('Partial reps for set 1'), '15');
@@ -185,49 +175,15 @@ test('a set of partial reps alone is logged as 0 full reps', async () => {
   expect(draftSet()).toMatchObject({ completed: true, reps: 0, partial_reps: 15 });
 });
 
-test('an exercise that does not track them shows the fields only on a set that has some', async () => {
+test('with the switch off, the fields stay hidden', async () => {
+  extraRepsSwitch(false);
   await openLogger();
   expect(screen.queryByLabelText('Partial reps for set 1')).toBeNull();
   expect(screen.queryByLabelText('Assisted reps for set 1')).toBeNull();
 });
 
-test('the exercise’s menu turns tracking on and says so', async () => {
-  jest.mocked(apiSend).mockResolvedValue(tracked);
+test('the exercise’s menu no longer has its own switch', async () => {
   await openLogger();
   await fireEvent.press(screen.getByRole('button', { name: 'Actions for Bench Press' }));
-  expect(actionLabels()).toContain('Track partial & assisted reps');
-  await act(async () => action('Track partial & assisted reps').onPress());
-  expect(apiSend).toHaveBeenCalledWith('/api/exercises/bench', 'PATCH', {
-    extra_reps_enabled: true,
-  });
-  await waitFor(() =>
-    expect(showToast).toHaveBeenCalledWith('Partial and assisted reps on for Bench Press'),
-  );
-
-  // Once the catalogue has the change, the same option turns it off again.
-  client.setQueryData(queryKeys.exercises, [tracked, press, row]);
-  await fireEvent.press(screen.getByRole('button', { name: 'Actions for Bench Press' }));
-  expect(actionLabels()).toContain('Stop tracking partial & assisted reps');
-  jest.mocked(apiSend).mockResolvedValue(bench);
-  await act(async () => action('Stop tracking partial & assisted reps').onPress());
-  expect(apiSend).toHaveBeenLastCalledWith('/api/exercises/bench', 'PATCH', {
-    extra_reps_enabled: false,
-  });
-  await waitFor(() =>
-    expect(showToast).toHaveBeenCalledWith('Partial and assisted reps off for Bench Press'),
-  );
-});
-
-test('a change that could not be saved is reported, and cardio has no such option', async () => {
-  const queries = new QueryClient();
-  jest.mocked(apiSend).mockRejectedValue(new Error('Could not reach Relay.'));
-  const [option] = extraRepsOption(queries, bench);
-  await act(async () => option.onPress());
-  await waitFor(() =>
-    expect(showToast).toHaveBeenCalledWith('Could not reach Relay.', undefined, {
-      variant: 'error',
-    }),
-  );
-  expect(extraRepsOption(queries, row)).toEqual([]);
-  queries.clear();
+  expect(actionLabels().some((label: string) => /partial/i.test(label))).toBe(false);
 });
