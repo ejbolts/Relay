@@ -197,11 +197,15 @@ function TrainingCalendar({
   );
   // Six weeks ahead reaches the end of the current month, the newest one the calendar shows.
   const splitDays = useMemo(() => splitCalendarDays(split, today, 42), [split, today]);
-  const legend = useMemo(
-    () =>
-      calendarLegendTypes(entriesInMonths(entries, visibleMonth ? [visibleMonth] : null), types),
-    [entries, visibleMonth, types],
-  );
+  const legend = useMemo(() => {
+    const shownMonths = visibleMonth ? [visibleMonth] : null;
+    return calendarLegendTypes(
+      entriesInMonths(entries, shownMonths),
+      types,
+      splitDays,
+      shownMonths,
+    );
+  }, [entries, visibleMonth, types, splitDays]);
   const weekdays = useMemo(() => calendarWeekdays(weekStartDay), [weekStartDay]);
   // The live day takes the colour of the workout type being logged, as on the web.
   const liveColor = liveDate ? liveWorkoutColor(liveType, types, categoryColors) : null;

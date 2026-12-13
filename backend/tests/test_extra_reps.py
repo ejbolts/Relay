@@ -88,6 +88,53 @@ def test_cardio_exercises_have_no_reps_to_track(client):
     assert track_extra_reps(client, running, False)["extra_reps_enabled"] is False
 
 
+def preferences(client):
+    response = client.get("/api/training-preferences")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def save_preferences(client, **changes):
+    response = client.put("/api/training-preferences", json={**preferences(client), **changes})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_extra_reps_are_one_switch_for_the_account(client, other_client):
+    assert preferences(client)["extra_reps_enabled"] is False
+
+    assert save_preferences(client, extra_reps_enabled=True)["extra_reps_enabled"] is True
+    assert preferences(client)["extra_reps_enabled"] is True
+    assert preferences(other_client)["extra_reps_enabled"] is False
+    # Other preference changes keep it.
+    assert save_preferences(client, week_start="sunday")["extra_reps_enabled"] is True
+
+    assert save_preferences(client, extra_reps_enabled=False)["extra_reps_enabled"] is False
+
+
+def test_an_older_app_saving_its_preferences_keeps_the_switch(client):
+    save_preferences(client, extra_reps_enabled=True)
+    older = {
+        key: value for key, value in preferences(client).items() if key != "extra_reps_enabled"
+    }
+    response = client.put("/api/training-preferences", json=older, headers=VERSION)
+    assert response.status_code == 200, response.text
+    assert preferences(client)["extra_reps_enabled"] is True
+
+
+def test_an_account_that_tracked_them_on_any_exercise_starts_with_the_switch_on(
+    client, other_client
+):
+    track_extra_reps(client, exercise_named(client))
+    assert preferences(client)["extra_reps_enabled"] is True
+    assert preferences(other_client)["extra_reps_enabled"] is False
+
+    # Once saved, the switch is the account's choice, whatever older apps set per exercise.
+    save_preferences(client, extra_reps_enabled=False)
+    track_extra_reps(client, exercise_named(client, "Back Squat"))
+    assert preferences(client)["extra_reps_enabled"] is False
+
+
 def test_extra_reps_save_with_their_set_and_survive_turning_tracking_off(client):
     raise_ = track_extra_reps(client, exercise_named(client))
     created = saved(

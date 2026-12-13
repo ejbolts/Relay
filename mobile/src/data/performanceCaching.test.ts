@@ -81,6 +81,7 @@ describe('createTrainingRevisionSync', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['workouts'] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['personal-records'] });
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['body'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['collection'], refetchType: 'all' });
 
       invalidateSpy.mockClear();
       // Duplicate rev-2 arrival causes zero extra invalidations.

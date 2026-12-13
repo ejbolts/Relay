@@ -1,0 +1,54 @@
+html:has(.home-refresh) {
+  overscroll-behavior-y: contain;
+}
+
+.home-refresh {
+  position: fixed;
+  z-index: 110;
+  left: 50%;
+  top: calc(var(--app-banner-height, 0px) + max(0.75rem, env(safe-area-inset-top)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.home-refresh > span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  border: 1px solid var(--p-line);
+  border-radius: 999px;
+  background: var(--p-surface-solid, var(--p-surface));
+  color: var(--p-ink);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 16%);
+  font-size: 0.875rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.home-refresh .pulse-icon {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke: var(--p-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) .home-refresh > span {
+    transform: translateY(calc((var(--pull-progress) - 1) * 64px));
+  }
+
+  html:not([data-reduce-motion]) .home-refresh > span > span {
+    transform: rotate(calc(var(--pull-progress) * 1turn));
+  }
+
+  html:not([data-reduce-motion]) .home-refresh .spinning {
+    animation: home-refresh-spin 800ms linear infinite;
+  }
+}
+
+@keyframes home-refresh-spin {
+  to {
+    transform: rotate(720deg);
+  }
+}

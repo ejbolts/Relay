@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -220,10 +220,12 @@ function EarlierRelease({ release }: { release: Release }) {
 export function ReleaseAnnouncement({
   release,
   history = [],
+  updateCheck,
   onClose,
 }: {
   release: Release;
   history?: Release[];
+  updateCheck?: ReactNode;
   onClose: () => void;
 }) {
   const [compact, setCompact] = useState(false);
@@ -238,6 +240,7 @@ export function ReleaseAnnouncement({
       kicker="WHAT'S NEW"
       className="release-announcement"
       onClose={onClose}
+      headerActions={updateCheck}
       actions={
         <button type="button" className="popup-primary-action" onClick={onClose}>
           Got it

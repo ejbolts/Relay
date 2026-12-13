@@ -19,12 +19,12 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Social: Feed                                  | ✅     |                                                                                                                     |
 | Social: Friends and notifications             | ✅     |                                                                                                                     |
 | Social: Profiles                              | ✅     |                                                                                                                     |
-| Profile borders, badges and imported totals   | ✅     | Collections, challenge runs, pins, workout links and loss warnings. Static frames and unlock sheets on mobile.       |
+| Profile borders, badges and imported totals   | ✅     | Collections (kept on the device and refreshed in the background), pinned count, pace on timed borders and challenge runs, pins, workout links and loss warnings. Static frames and unlock sheets on mobile. |
 | Social: QR invites and sharing choices        | ✅     | Opening friend links from the phone's camera or browser is built; confirm it in a development build (below)         |
 | Body                                          | ✅     |                                                                                                                     |
 | Settings                                      | ✅     | Phone alerts (remote push) and connecting YouTube in the app are built; confirm them in a development build (below) |
 | Guides and tips                               | ✅     |                                                                                                                     |
-| Weekly review and What's new                  | ✅     |                                                                                                                     |
+| Weekly review and What's new                  | ✅     | Includes the week's borders and badges: earned, and closer to the next tier.                                        |
 | Split editor and split library                | ✅     |                                                                                                                     |
 | Imports, exports and backups                  | ✅     |                                                                                                                     |
 | Admin and video logger                        | ✅     | Connecting YouTube in the app is built; confirm its return in a development build (below)                           |
@@ -44,7 +44,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 ## Differences by design
 
 - **Saved equipment:** tap a tile on the web or a row in the app to select a machine. The web tile's corner button opens its photo. In the app, tap the thumbnail.
-- **Workout logging:** a set is picked up by holding its row (the web drags a dotted handle), and the logger doesn't show the reorder or cardio tips, whose text describes web-only controls. Moving a set still counts as learning to reorder. On an exercise that tracks partial and assisted reps, the app shows the two counts under every set, where the web shows them in the set once it is opened and as a line under it when folded; the app's exercise menu names the switch by what it does (Track, or Stop tracking, partial & assisted reps), because its menu has no tick to show.
+- **Workout logging:** a set is picked up by holding its row (the web drags a dotted handle), and the logger doesn't show the reorder or cardio tips, whose text describes web-only controls. Moving a set still counts as learning to reorder. With partial and assisted reps switched on, the app shows the two counts under every strength set, where the web shows them in the set once it is opened and as a line under it when folded.
 - **Social:** a friend's feed card opens their workout's own screen, whose owner row opens their profile at that workout. On the web, the feed card opens the profile directly. An exercise on a feed card opens the same place scrolled to that exercise, outlined; on the web, one of your own exercises opens in History.
 - **Social: Profiles:** a calendar day, a head-to-head lift or a friend's machine photo (All workouts on this machine) filters the history and brings it into view with the filter sheet closed, showing the count on the filter button; the web opens its inline filters too. Your own profile also shows your Account UUID with Copy; the web shows it on other people's profiles and in Settings.
 - **Split library:** after Save split on a friend's profile, the toast offers Edit; the web opens the editor at once.

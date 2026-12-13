@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { syncSetText } from './activeWorkoutSyncDiff';
 import {
-  extraRepsAction,
   extraRepsLabel,
   extraRepsNotice,
   extraRepsText,
@@ -37,7 +36,6 @@ const raise: Exercise = {
   is_custom: false,
   is_favorite: false,
   muscle_contributions: [],
-  extra_reps_enabled: true,
 };
 
 function set(values: Partial<WorkoutDraftSet> = {}): WorkoutDraftSet {
@@ -108,24 +106,18 @@ function savedSets(state: WorkoutFinishState, inactiveEndAt?: number) {
 }
 
 describe('tracking partial and assisted reps', () => {
-  it('is offered only on strength exercises whose owner turned it on', () => {
-    expect(tracksExtraReps(raise)).toBe(true);
-    expect(tracksExtraReps({ ...raise, extra_reps_enabled: false })).toBe(false);
-    // An exercise read before the setting existed has no value for it.
-    expect(tracksExtraReps({ kind: 'strength' })).toBe(false);
-    expect(tracksExtraReps({ kind: 'cardio', extra_reps_enabled: true })).toBe(false);
-    expect(tracksExtraReps(undefined)).toBe(false);
+  it('is offered on every strength exercise once the account turns it on', () => {
+    expect(tracksExtraReps(raise, true)).toBe(true);
+    expect(tracksExtraReps(raise, false)).toBe(false);
+    // Preferences read from a server before the switch existed have no value for it.
+    expect(tracksExtraReps(raise, undefined)).toBe(false);
+    expect(tracksExtraReps({ kind: 'cardio' }, true)).toBe(false);
+    expect(tracksExtraReps(undefined, true)).toBe(false);
   });
 
-  it('names the switch by what choosing it does, and confirms the change', () => {
-    expect(extraRepsAction(false)).toBe('Track partial & assisted reps');
-    expect(extraRepsAction(true)).toBe('Stop tracking partial & assisted reps');
-    expect(extraRepsNotice(true, 'Lateral Raise')).toBe(
-      'Partial and assisted reps on for Lateral Raise',
-    );
-    expect(extraRepsNotice(false, 'Lateral Raise')).toBe(
-      'Partial and assisted reps off for Lateral Raise',
-    );
+  it('confirms the change', () => {
+    expect(extraRepsNotice(true)).toBe('Partial and assisted reps on');
+    expect(extraRepsNotice(false)).toBe('Partial and assisted reps off');
   });
 });
 

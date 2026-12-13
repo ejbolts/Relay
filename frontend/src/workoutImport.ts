@@ -22,7 +22,7 @@ export const IMPORT_SOURCES: ReadonlyArray<{ id: ImportSource; name: string }> =
 
 export const IMPORT_SOURCE_HINTS: Record<ImportSource, string> = {
   strengthlevel:
-    'Choose your original Strength Level CSV. Weights, reps, warmups and body weight are read directly. Rows on the same date form one workout.',
+    'Choose your original Strength Level CSV. Weights, reps, warmups and body weight are read directly, and negative assisted weights import as separate Assisted exercises. Rows on the same date form one workout.',
   hevy: 'Choose your original Hevy workout CSV. Workout names, sessions, notes, RPE and timed sets are kept.',
   strong:
     'Choose a Strong workout or measurement CSV. Rest-timer rows are skipped. Body weights add missing check-ins without replacing yours.',
@@ -245,5 +245,4 @@ export function importUndoWarning(batch: ImportBatch): string {
   }`.trim();
 }
 
-export const NO_TRACKED_IMPORTS =
-  'No tracked imports yet. Earlier imports cannot be undone as a batch.';
+export const NO_IMPORTS = 'No imports yet.';

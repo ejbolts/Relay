@@ -272,6 +272,15 @@ describe('the Training calendar', () => {
     expect(titles()).toEqual(['Bike ride', 'Leg day']);
   });
 
+  it("names the split's planned types in the legend beside the logged ones", async () => {
+    await act(async () => root.render(<App />));
+    const labels = visible('.category-legend .category-legend-label').map(
+      (item) => item.textContent,
+    );
+    // Upper body is only planned, today and later, in the faint outline of its colour.
+    expect(labels).toEqual(['Upper body', 'Lower body', 'Cardio']);
+  });
+
   it("shows a later planned day and starts it today, never on that day's date", async () => {
     await act(async () => root.render(<App />));
     await click(visible<HTMLButtonElement>(`.calendar-day[data-date="${tomorrow}"]`)[0]);

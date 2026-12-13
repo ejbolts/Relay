@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
+import { challengePace, challengeRestart } from './awardPace';
+import { AwardPaceNote } from './AwardPaceNote';
 import { Icon } from './Icon';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { ProfileBadge } from './ProfileBadge';
@@ -16,11 +18,14 @@ import {
   badgeSets,
   challengeRunLabel,
   challengeRunShort,
+  pinnedCountLabel,
   pinnedInSet,
+  pinnedSlots,
   shownBadgeTier,
   togglePinned,
 } from './profileBadges';
 import { useToast } from './Toast';
+import { isoLocalDate } from './trainingSummary';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
@@ -48,11 +53,14 @@ export function ProfileBadgeCollection({
   const [selectedKey, setSelectedKey] = useState(() => startingKey(data, initialKey));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Which run action is asking to confirm; the other one waits hidden meanwhile.
+  const [confirmingRun, setConfirmingRun] = useState<'restart' | 'stop' | null>(null);
   const toast = useToast();
   const sets = useMemo(() => badgeSets(data.badges), [data.badges]);
   const selectedSet = sets.find((set) => set.some((badge) => badge.key === selectedKey)) ?? null;
   const selected = selectedSet?.find((badge) => badge.key === selectedKey) ?? null;
   const pinnedFull = data.pinned.length >= MAX_PINNED_BADGES;
+  useEffect(() => setConfirmingRun(null), [selectedKey]);
 
   async function save(action: () => Promise<ProfileBadges>, done: string) {
     if (saving) return;
@@ -92,9 +100,58 @@ export function ProfileBadgeCollection({
       : null;
   // The selected tier's own goals, while it is still to earn in a running challenge.
   const goals = running && selected && !selected.earned_on ? (selected.run?.goals ?? []) : [];
+  const today = isoLocalDate(new Date());
+  const paces = goals.map((goal) => (run ? challengePace(run, goal, today) : null));
+  // Offered once for the run, when starting over beats carrying on.
+  const restart = challengeRestart(paces);
+  // A refresh can take away the action being confirmed; then the other one shows again.
+  useEffect(() => {
+    if (!stoppable) setConfirmingRun(null);
+    else if (!restart) setConfirmingRun((open) => (open === 'restart' ? null : open));
+  }, [restart, stoppable]);
+  const slots = pinnedSlots(data);
+  const pinnedCount = pinnedCountLabel(data.pinned);
+
+  /** Ends the run and starts a fresh one from today. */
+  async function restartChallenge(key: string) {
+    const stopped = await api.stopChallenge(key);
+    try {
+      return await api.startChallenge(key);
+    } catch (reason) {
+      // The run did stop, so show it stopped, with Start challenge to try again.
+      onChange(stopped);
+      throw new Error(`The run stopped, but a new one didn't start. ${authErrorMessage(reason)}`);
+    }
+  }
 
   return (
     <>
+      <div className="badge-pins" role="group" aria-label={`Pinned badges, ${pinnedCount}`}>
+        <span className="badge-pins-label">
+          Pinned <b className="num">{pinnedCount}</b>
+        </span>
+        <ul>
+          {slots.map((badge, index) =>
+            badge ? (
+              <li key={badge.key}>
+                <button
+                  type="button"
+                  aria-label={badge.name}
+                  aria-pressed={badge.key === selectedKey}
+                  onClick={() => {
+                    setSelectedKey(badge.key);
+                    setError(null);
+                  }}
+                >
+                  <ProfileBadge badge={badge} className="badge-pins-art" />
+                </button>
+              </li>
+            ) : (
+              <li key={`empty-${index}`} className="badge-pins-empty" aria-hidden="true" />
+            ),
+          )}
+        </ul>
+      </div>
       {selected && selectedSet && (
         <section className="border-preview badge-preview" aria-label="Selected badge">
           <ProfileBadge
@@ -147,7 +204,7 @@ export function ProfileBadgeCollection({
             )}
             {goals.length > 0 && (
               <div className="border-progress badge-goals">
-                {goals.map((goal) => (
+                {goals.map((goal, index) => (
                   <div key={goal.label} className="badge-goal">
                     <small className="num">
                       {goal.label} · {badgeGoalLabel(goal)}
@@ -163,8 +220,10 @@ export function ProfileBadgeCollection({
                     >
                       <span style={{ width: `${badgeGoalPercent(goal)}%` }} />
                     </span>
+                    {paces[index] && <AwardPaceNote pace={paces[index]} restart={false} />}
                   </div>
                 ))}
+                {restart && <small className="award-pace-restart">{restart}</small>}
               </div>
             )}
             {!selected.earned_on && selected.progress && (
@@ -217,17 +276,36 @@ export function ProfileBadgeCollection({
               !setDone &&
               (running
                 ? stoppable && (
-                    <InlineConfirmButton
-                      label="Stop challenge"
-                      confirmLabel="Stop"
-                      workingLabel="Stopping…"
-                      confirmationMessage="This run's progress is lost."
-                      className="text-link"
-                      disabled={saving}
-                      onConfirm={() =>
-                        save(() => api.stopChallenge(selected.key), 'Challenge stopped')
-                      }
-                    />
+                    <div key={selected.key} className="badge-run-actions">
+                      {restart && confirmingRun !== 'stop' && (
+                        <InlineConfirmButton
+                          label="Restart challenge"
+                          confirmLabel="Restart"
+                          workingLabel="Restarting…"
+                          confirmationMessage="This run's progress is lost and a new run starts today."
+                          className="profile-secondary border-wear"
+                          disabled={saving}
+                          onConfirmingChange={(open) => setConfirmingRun(open ? 'restart' : null)}
+                          onConfirm={() =>
+                            save(() => restartChallenge(selected.key), 'Challenge restarted')
+                          }
+                        />
+                      )}
+                      {confirmingRun !== 'restart' && (
+                        <InlineConfirmButton
+                          label="Stop challenge"
+                          confirmLabel="Stop"
+                          workingLabel="Stopping…"
+                          confirmationMessage="This run's progress is lost."
+                          className="text-link"
+                          disabled={saving}
+                          onConfirmingChange={(open) => setConfirmingRun(open ? 'stop' : null)}
+                          onConfirm={() =>
+                            save(() => api.stopChallenge(selected.key), 'Challenge stopped')
+                          }
+                        />
+                      )}
+                    </div>
                   )
                 : !selected.earned_on && (
                     <button

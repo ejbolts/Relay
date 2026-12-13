@@ -123,6 +123,10 @@ describe('sex on the profile', () => {
   it('opens the borders from the profile and comes back to choose a sex', async () => {
     vi.spyOn(api, 'profileBorders').mockResolvedValue(borders);
     vi.spyOn(api, 'profileBadges').mockResolvedValue({ badges: [], pinned: [] });
+    vi.spyOn(api, 'profileCollection').mockImplementation(async () => ({
+      borders: await api.profileBorders(),
+      badges: await api.profileBadges(),
+    }));
     await show({ ...user, profile_border: 'first-steps', profile_border_name: 'First Steps' });
     // The border's name has no button of its own; Collection opens the borders.
     expect(container.querySelector('.profile-border-chip')).toBeNull();

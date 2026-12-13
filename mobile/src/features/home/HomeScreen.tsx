@@ -9,6 +9,7 @@ import { isoLocalDate } from '../../../../frontend/src/trainingSummary';
 import type { HeatmapDay } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { queryKeys, useDashboard } from '../../data/queries';
+import { connection } from '../../data/connectionStatus';
 import { useObservedTrainingRevision } from '../../data/serverRevision';
 import { Button } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
@@ -44,6 +45,7 @@ const HOME_QUERIES = [
   ['social', 'friends'],
   // Active only while a split with a routine keeps it warm (below).
   settingsKeys.routines,
+  settingsKeys.release,
 ];
 
 /**
@@ -81,6 +83,8 @@ export function HomeScreen() {
   const canEdit = home.confirmed;
 
   async function refresh() {
+    if (refreshing) return;
+    connection.checkConnectionNow();
     setRefreshing(true);
     try {
       await Promise.all(

@@ -13,7 +13,7 @@ import { freshStartDateError } from '../../../../frontend/src/trainingSettings';
 import type { TrainingBlocks } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
+import { collectionKeys, queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
 import { Button, errorMessage, ErrorState, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
@@ -73,6 +73,7 @@ function FreshStartKindSections({
       client.setQueryData(blockKeys.all, saved);
       void client.invalidateQueries({ queryKey: queryKeys.personalRecords });
       void client.invalidateQueries({ queryKey: ['dashboard'] });
+      void client.invalidateQueries({ queryKey: collectionKeys.all });
       showToast(`${label} fresh start ${remove ? 'removed' : 'saved'}`);
     },
     onError: (reason) => setError(errorMessage(reason)),

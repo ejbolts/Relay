@@ -21,6 +21,11 @@ export function useDefaultRest(): number | null {
   return useTrainingPreferences().preferences?.default_rest_seconds ?? null;
 }
 
+/** Whether the logger offers partial and assisted reps on strength sets. */
+export function useExtraRepsEnabled(): boolean {
+  return useTrainingPreferences().preferences?.extra_reps_enabled === true;
+}
+
 export function useWeightUnit() {
   return useTrainingPreferences().preferences?.preferred_weight_unit ?? 'kg';
 }

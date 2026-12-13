@@ -46,9 +46,28 @@ export function calendarDayTypes(day: HeatmapDay, types: WorkoutType[]): Workout
   ).map((type) => types.find((item) => item.id === type.id) ?? type);
 }
 
-export function calendarLegendTypes(days: HeatmapDay[], types: WorkoutType[]): WorkoutType[] {
+/**
+ * The types the calendar legend lists: those logged on `days`, and those a split outlines on the
+ * other days of `months` (every month when null), so each faint planned or missed outline has a
+ * label too.
+ */
+export function calendarLegendTypes(
+  days: HeatmapDay[],
+  types: WorkoutType[],
+  splitDays?: ReadonlyMap<string, readonly string[]>,
+  months?: readonly string[] | null,
+): WorkoutType[] {
   const present = new Map<string, WorkoutType>();
   days.forEach((day) => calendarDayTypes(day, types).forEach((type) => present.set(type.id, type)));
+  const logged = new Set(days.map((day) => day.workout_date));
+  splitDays?.forEach((ids, date) => {
+    // A logged day shows what was done instead of its plan.
+    if (logged.has(date) || (months && !months.includes(date.slice(0, 7)))) return;
+    ids.forEach((id) => {
+      const type = types.find((item) => item.id === id);
+      if (type) present.set(type.id, type);
+    });
+  });
   // Keep the familiar built-in order, then list every custom type present in the loaded history.
   const known = types.filter((type) => present.has(type.id));
   return [

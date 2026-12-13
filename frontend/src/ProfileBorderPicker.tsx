@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
+import { borderPace } from './awardPace';
+import { AwardPaceNote } from './AwardPaceNote';
+import {
+  cachedCollection,
+  refreshCollection,
+  savedCollection,
+  subscribeCollection,
+  updateCollection,
+} from './collectionStore';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { useToast } from './Toast';
@@ -18,13 +27,24 @@ import {
 } from './profileBorderProgress';
 import { streakLines } from './profileBorderStreak';
 import { requestSavedWorkout } from './savedWorkoutRequest';
-import type { ProfileBadges, ProfileBorders, User } from './types';
+import { isoLocalDate } from './trainingSummary';
+import type { ProfileBadges, ProfileBorders, ProfileCollection, User } from './types';
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
 
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V'];
 const numeral = (tier: number) => NUMERALS[tier - 1] ?? String(tier);
+
+/** The border to preview: the one shown already, else the worn one, else the first earned. */
+function startingBorder(data: ProfileBorders | null, previous: string | null): string | null {
+  if (!data) return previous;
+  const listed = (key: string | null) =>
+    data.borders.some((border) => border.key === key) ? key : null;
+  const sets = borderSets(data.borders).flatMap(([, groupSets]) => groupSets);
+  const earned = sets.find((set) => set.some((border) => border.unlocked)) ?? sets[0];
+  return listed(previous) ?? listed(data.selected) ?? (earned ? shownTier(earned, null).key : null);
+}
 
 /**
  * The account's collection: every border with its progress (earned ones can be worn), and every
@@ -48,62 +68,55 @@ export function ProfileBorderPicker({
   initialBadge?: string | null;
 }) {
   const [tab, setTab] = useState<CollectionTab>(initialTab);
-  const [badges, setBadges] = useState<ProfileBadges | null>(null);
-  const [badgesError, setBadgesError] = useState<string | null>(null);
-  const [data, setData] = useState<ProfileBorders | null>(null);
+  // Opens on the copy kept from the last read, and swaps in the fresh one when it comes back.
+  const [collection, setCollection] = useState<ProfileCollection | null>(cachedCollection);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [previewKey, setPreviewKey] = useState<string | null>(user.profile_border ?? null);
+  const [previewKey, setPreviewKey] = useState<string | null>(() =>
+    startingBorder(cachedCollection()?.borders ?? null, user.profile_border ?? null),
+  );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const toast = useToast();
+  const data = collection?.borders ?? null;
+  const badges = collection?.badges ?? null;
 
   useEffect(() => {
     let current = true;
     setLoadError(null);
-    api.profileBorders().then(
+    const unsubscribe = subscribeCollection((next) => {
+      if (current) setCollection(next);
+    });
+    void savedCollection().then((saved) => {
+      if (current && saved) setCollection((shown) => shown ?? saved);
+    });
+    refreshCollection().then(
       (loaded) => {
-        if (!current) return;
-        setData(loaded);
-        // Start on the worn border, or on the first one earned (its best tier) to try on.
-        const listed = (key: string | null) =>
-          loaded.borders.some((border) => border.key === key) ? key : null;
-        const sets = borderSets(loaded.borders).flatMap(([, groupSets]) => groupSets);
-        const earned = sets.find((set) => set.some((border) => border.unlocked)) ?? sets[0];
-        setPreviewKey(
-          (previous) =>
-            listed(previous) ??
-            listed(loaded.selected) ??
-            (earned ? shownTier(earned, null).key : null),
-        );
+        if (current) setCollection(loaded);
       },
       (reason) => {
+        // With a copy on screen a failed refresh just keeps it.
         if (current) setLoadError(authErrorMessage(reason));
       },
     );
     return () => {
       current = false;
+      unsubscribe();
     };
   }, [attempt]);
 
+  // Start on the worn border, or on the first one earned (its best tier) to try on.
   useEffect(() => {
-    let current = true;
-    setBadgesError(null);
-    api.profileBadges().then(
-      (loaded) => {
-        if (current) setBadges(loaded);
-      },
-      (reason) => {
-        if (current) setBadgesError(authErrorMessage(reason));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [attempt]);
+    if (data) setPreviewKey((previous) => startingBorder(data, previous));
+  }, [data]);
+
+  function changeCollection(change: (current: ProfileCollection) => ProfileCollection) {
+    setCollection((current) => current && change(current));
+    updateCollection(change);
+  }
 
   function badgesChanged(next: ProfileBadges) {
-    setBadges(next);
+    changeCollection((current) => ({ ...current, badges: next }));
     onSaved({ ...user, profile_badges: pinnedBadges(next) });
   }
 
@@ -132,6 +145,7 @@ export function ProfileBorderPicker({
         .sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0))
     : [];
   const worn = data?.selected ?? null;
+  const pace = preview ? borderPace(preview, isoLocalDate(new Date())) : null;
 
   async function wear(key: string | null) {
     if (saving) return;
@@ -139,7 +153,10 @@ export function ProfileBorderPicker({
     setSaveError(null);
     try {
       onSaved(await api.chooseProfileBorder(key));
-      setData((current) => (current ? { ...current, selected: key } : current));
+      changeCollection((current) => ({
+        ...current,
+        borders: { ...current.borders, selected: key },
+      }));
       toast.show(key ? 'Border updated' : 'Border removed');
     } catch (reason) {
       setSaveError(authErrorMessage(reason));
@@ -183,10 +200,10 @@ export function ProfileBorderPicker({
           />
         ) : (
           <div className="border-picker-loading">
-            {badgesError ? (
+            {loadError ? (
               <>
                 <p className="inline-error" role="alert">
-                  {badgesError}
+                  {loadError}
                 </p>
                 <button
                   type="button"
@@ -295,6 +312,7 @@ export function ProfileBorderPicker({
                       <span style={{ width: `${borderProgressPercent(preview.progress)}%` }} />
                     </span>
                     <small className="num">{borderProgressLabel(preview.progress)}</small>
+                    {pace && <AwardPaceNote pace={pace} />}
                     {preview.streak && (
                       <ul className="border-streak num">
                         {streakLines(preview.streak).map((line) => (

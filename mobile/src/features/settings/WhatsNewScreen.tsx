@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { Image, Linking, StyleSheet, Text, View } from 'react-native';
 import releaseHistory from '../../../../frontend/release-history.json';
 import {
@@ -12,6 +13,8 @@ import {
   type ReleaseImage,
 } from '../../../../frontend/src/releaseMetadata';
 import { Button, Card, errorMessage, ErrorState, Loading } from '../../ui/components';
+import { clientVersionHeaders } from '../../data/api';
+import { showToast, toastAccount } from '../../ui/Toast';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { useTheme } from '../../ui/theme';
 import { ReleaseTrailer } from '../review/ReleaseTrailer';
@@ -20,26 +23,36 @@ import { Row, Section, SettingsPage } from './SettingsList';
 
 /** The release notes of the Relay the server runs, as the web's What's new shows them. */
 export function WhatsNewScreen() {
-  const release = useServerRelease();
-  if (waitingForNetwork(release))
-    return <ErrorState message={OFFLINE_MESSAGE} onRetry={() => void release.refetch()} />;
-  if (release.isPending) return <Loading label="Loading release notes" />;
-  if (release.error)
-    return (
-      <ErrorState message={errorMessage(release.error)} onRetry={() => void release.refetch()} />
-    );
-  if (!release.data)
-    return (
-      <ErrorState
-        message="These release notes could not be read."
-        onRetry={() => void release.refetch()}
-      />
-    );
-  return <ReleaseNotes release={announcedRelease(release.data)} />;
-}
-
-function ReleaseNotes({ release }: { release: Release }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const query = useServerRelease();
+  if (waitingForNetwork(query))
+    return <ErrorState message={OFFLINE_MESSAGE} onRetry={() => void query.refetch()} />;
+  if (query.isPending) return <Loading label="Loading release notes" />;
+  if (!query.data)
+    return <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />;
+  async function check() {
+    const account = toastAccount();
+    const result = onlineManager.isOnline() ? await query.refetch({ cancelRefetch: false }) : null;
+    if (!result?.data || result.error) {
+      showToast('Could not check for updates. Check your connection and try again.', undefined, {
+        account,
+        variant: 'warning',
+      });
+      return;
+    }
+    // The server can announce a newer release before a native build reaches the stores.
+    const installed = clientVersionHeaders()['X-Relay-Version'];
+    const version = result.data.version;
+    showToast(
+      installed && compareVersions(version, installed) <= 0
+        ? 'Up to date'
+        : `Relay ${version} is live on the server.`,
+      undefined,
+      { account },
+    );
+  }
+
+  const release = announcedRelease(query.data);
   const history =
     parseReleaseHistory(
       releaseHistory.filter(({ version }) => compareVersions(version, release.version) < 0),
@@ -47,7 +60,14 @@ function ReleaseNotes({ release }: { release: Release }) {
     ) ?? [];
   return (
     <SettingsPage>
-      <ReleaseDetails release={release} />
+      <ReleaseDetails release={release}>
+        <Button
+          label="Check for updates"
+          variant="secondary"
+          loading={query.isFetching}
+          onPress={() => void check()}
+        />
+      </ReleaseDetails>
       {history.length > 0 && (
         <Section title="Earlier versions">
           {history.map((item) => (
@@ -71,7 +91,7 @@ function ReleaseNotes({ release }: { release: Release }) {
   );
 }
 
-function ReleaseDetails({ release }: { release: Release }) {
+function ReleaseDetails({ release, children }: { release: Release; children?: ReactNode }) {
   const { colors, type } = useTheme();
   const media = release.highlights?.length
     ? release.highlights.map((highlight) => ({
@@ -95,6 +115,7 @@ function ReleaseDetails({ release }: { release: Release }) {
       </View>
       {release.video && <ReleaseTrailer video={release.video} />}
       <Text style={[type.body, { color: colors.secondary }]}>{release.summary}</Text>
+      {children}
       {media.map((item) => (
         <Card key={item.image.url} style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
           <ReleasePicture image={item.image} />

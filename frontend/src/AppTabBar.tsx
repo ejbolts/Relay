@@ -10,7 +10,7 @@ import { RestOvertime, RingingBell } from './WorkoutRestTimer';
 
 const TABS: Array<{ tab: MainTab; label: string; icon: IconName }> = [
   { tab: 'dashboard', label: 'Home', icon: 'home' },
-  { tab: 'training', label: 'Training', icon: 'calendar' },
+  { tab: 'training', label: 'Training', icon: 'dumbbell' },
   { tab: 'social', label: 'Social', icon: 'people' },
   { tab: 'body', label: 'Body', icon: 'body' },
 ];

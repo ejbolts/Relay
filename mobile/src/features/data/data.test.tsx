@@ -16,7 +16,6 @@ import { apiGet, apiSend, clientVersionHeaders } from '../../data/api';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 import { uploadFile } from '../../data/uploadFile';
 import { memoryKv } from '../../testing/memoryKvStore';
-import { showMenu } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
 import { saveOfflineQueries } from '../workout/offlineQueries';
 import { DataSection } from './DataSection';
@@ -518,10 +517,30 @@ describe('exporting', () => {
   async function chooseBodyweightMonth() {
     await fireEvent(screen.getByLabelText('Workout history'), 'valueChange', false);
     await fireEvent(screen.getByLabelText('Bodyweight check-ins'), 'valueChange', true);
-    await fireEvent.press(screen.getByRole('button', { name: /^Export time frame/ }));
-    const [, options] = jest.mocked(showMenu).mock.calls.at(-1)!;
-    await act(async () => options.find((item) => item.label.startsWith('1 month'))!.onPress());
+    await fireEvent.press(screen.getByRole('radio', { name: '1M' }));
   }
+
+  it('exports one day or one week with a tap, ending at the latest workout', async () => {
+    await renderWith(<ExportScreen />);
+    for (const label of ['1D', '1W', '1M', '3M', '9M', '1Y', 'All'])
+      expect(screen.getByRole('radio', { name: label })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: '1D' }));
+    expect(
+      await screen.findByText('2026-10-13 · the day of your latest selected entry'),
+    ).toBeTruthy();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Share CSV' }));
+    await waitFor(() => expect(mockFiles.download).toHaveBeenCalledTimes(1));
+    expect(mockFiles.download.mock.calls[0][0]).toBe(
+      'https://relay.test/api/workouts/export.csv?start_date=2026-10-13&end_date=2026-10-13',
+    );
+    expect(String(mockFiles.download.mock.calls[0][1]).split('/').pop()).toBe(
+      'relay-workouts-2026-10-13.csv',
+    );
+    await fireEvent.press(screen.getByRole('radio', { name: '1W' }));
+    expect(
+      screen.getByText('2026-10-07 – 2026-10-13 · ends at your latest selected entry'),
+    ).toBeTruthy();
+  });
 
   it('waits for the check-ins before a bounded export, rather than exporting all time', async () => {
     const measurements = deferred<unknown>();
@@ -703,6 +722,6 @@ test('offline with nothing saved, the import history says so instead of spinning
   await expectOfflineUntilOnline(
     jest.mocked(apiGet),
     () => renderWith(<ImportHistoryScreen />),
-    () => expect(screen.getByText(/^No tracked imports yet/)).toBeTruthy(),
+    () => expect(screen.getByText('No imports yet.')).toBeTruthy(),
   );
 });

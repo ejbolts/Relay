@@ -1177,6 +1177,8 @@ function SharedConsistencyCalendar({
         presentTypes={calendarLegendTypes(
           entriesInMonths(data.heatmap, visibleMonths),
           data.workout_types,
+          splitDays,
+          visibleMonths,
         )}
         hiddenCategories={hidden}
         categoryColors={colors}

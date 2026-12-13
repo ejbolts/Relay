@@ -1,7 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { prettyDate, RANGE_LABELS } from '../../../../frontend/src/appShared';
 import { dateRangeForDates, type TimeRange } from '../../../../frontend/src/dateRanges';
 import {
@@ -50,6 +58,7 @@ import { exerciseInfoKeys } from './exerciseInfoQueries';
 import { ExerciseMuscleHelpButton, ExerciseMuscleHelpSheet } from './ExerciseMuscleHelp';
 import { trainingIcons } from './icons';
 import { LandscapeChartView } from '../body/LandscapeChart';
+import { useRangePinch, type ChartPinchHandlers } from '../body/rangePinch';
 import { crossesNewYear } from '../../../../frontend/src/chartYears';
 import { LiftLeaderboardCard } from './LiftLeaderboardCard';
 import { Badge, Divider, MoreButton, Note, Segmented } from './parts';
@@ -83,6 +92,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   // Only a pull shows the spinner; refreshes after a change happen quietly.
   const [refreshing, setRefreshing] = useState(false);
   const [landscape, setLandscape] = useState(false);
+  const [pinchingChart, setPinchingChart] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const today = localDate();
   const name = exercise?.name ?? progress.data?.exercise.name ?? 'Exercise';
@@ -112,10 +122,31 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const chartRange = progressChartRange(block, range);
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
-  const pointDates = points.map((point) => point.workout_date);
+  const pointDates = useMemo(() => points.map((point) => point.workout_date), [points]);
+  const choosePinchRange = useCallback((next: TimeRange) => {
+    setOpeningView(false);
+    setRange(next);
+  }, []);
+  const { onPinch, onPinchEnd, pinchStart, selectRange } = useRangePinch(
+    pointDates,
+    chartRange,
+    choosePinchRange,
+  );
+  const pinch = useMemo<ChartPinchHandlers>(
+    () => ({
+      onPinchStart: () => setPinchingChart(true),
+      onPinch,
+      onPinchEnd: () => {
+        onPinchEnd();
+        setPinchingChart(false);
+      },
+    }),
+    [onPinch, onPinchEnd],
+  );
   const rangeStart = dateRangeForDates(pointDates, chartRange).start_date;
   const shownFrom =
-    openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+    pinchStart ??
+    (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
   const inRange = progressPointsForChart(points, metric, chartRange, shownFrom);
   const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
   const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
@@ -163,8 +194,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
       return;
     }
     if (block) blocks.select('all');
-    setOpeningView(false);
-    setRange(next);
+    selectRange(next);
   };
   const scopeControl = (
     <Segmented
@@ -199,6 +229,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
       />
       <ScrollView
         testID="exercise-detail-scroll"
+        // Toggling scrollEnabled on an iOS ScrollView with contentInsetAdjustmentBehavior="automatic"
+        // resets its top safe-area offset; Android needs scrolling paused while pinching the chart.
+        scrollEnabled={Platform.OS === 'ios' || !pinchingChart}
         style={{ flex: 1, backgroundColor: colors.page }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
@@ -322,6 +355,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 markRecords={metric !== 'volume_kg'}
                 formatValue={formatMetric}
                 marker={marker}
+                pinch={block ? undefined : pinch}
               />
             </Card>
             {/* The web's 2 × 2 grid of bests, divided by hairlines in one card. */}
@@ -491,6 +525,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
               formatValue={formatMetric}
               yearLines={showYearLines}
               marker={marker}
+              pinch={block ? undefined : pinch}
             />
           )}
         </LandscapeChartView>

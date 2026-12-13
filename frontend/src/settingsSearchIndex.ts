@@ -111,6 +111,14 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     selector: '[aria-label="Default rest"]',
   },
   {
+    id: 'extra-reps',
+    group: 'training',
+    title: 'Partial & assisted reps',
+    page: 'settings',
+    keywords: 'partials half reps forced reps spotter help assistance extra reps sets logging',
+    selector: '[aria-label="Partial & assisted reps"]',
+  },
+  {
     id: 'alerts',
     group: 'notifications',
     title: 'Phone alerts',

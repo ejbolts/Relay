@@ -59,6 +59,8 @@ import type {
   TrainingBlocks,
   ProfileBadges,
   ProfileBorders,
+  ProfileCollection,
+  CollectionProgress,
   WorkoutBorderImpact,
   ProfileUnlocks,
   ProfileUpdateInput,
@@ -897,6 +899,21 @@ export const api = {
       body: JSON.stringify({ border }),
     }),
   profileBadges: () => request<ProfileBadges>('/api/profile/badges'),
+  /** Borders and badges in one read; an older server without it is asked for each list. */
+  profileCollection: async (): Promise<ProfileCollection> => {
+    try {
+      return await request<ProfileCollection>('/api/profile/collection');
+    } catch (reason) {
+      if (!(reason instanceof ApiError && reason.status === 404)) throw reason;
+      const [borders, badges] = await Promise.all([api.profileBorders(), api.profileBadges()]);
+      return { borders, badges };
+    }
+  },
+  /** The borders that moved closer and what was earned from `start` to `end`, both included. */
+  collectionProgress: (start: string, end: string) =>
+    request<CollectionProgress>(
+      `/api/profile/collection/progress?${new URLSearchParams({ start, end })}`,
+    ),
   /** Borders and badges earned since they were last celebrated. */
   profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
   /** Marks unlocks celebrated, so they are not shown again. */
@@ -1015,8 +1032,6 @@ export const api = {
     changes: {
       name?: string;
       hidden?: boolean;
-      /** Strength exercises only: log partial and assisted reps on its sets. */
-      extra_reps_enabled?: boolean;
       /** Custom exercises only. */
       equipment?: string | null;
       muscle_set_credits?: MuscleSetCreditInput[];

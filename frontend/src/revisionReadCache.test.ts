@@ -8,6 +8,12 @@ import {
   readRevisionCached,
 } from './revisionReadCache';
 
+// Vitest runs these tests in Node, but the app's tsconfig has no Node types.
+declare const process: {
+  on(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+  off(event: 'unhandledRejection', listener: (reason: unknown) => void): void;
+};
+
 function signInAs(id: string) {
   window.localStorage.setItem('gym-logger-last-user', JSON.stringify({ id, display_name: id }));
 }

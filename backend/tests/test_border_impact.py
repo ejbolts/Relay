@@ -280,3 +280,41 @@ def test_first_cardio_pr_counts_and_is_checked_before_delete(client):
     for row in [first, second]:
         lost = client.get("/api/workouts/" + row["id"] + "/border-impact").json()["badges"]
         assert "first-pr" in [item["key"] for item in lost]
+
+
+def test_deleting_an_imported_lift_costs_the_border_it_earned(client):
+    from test_profile_borders import import_csv
+
+    set_sex(client, "male")
+    day = date.today() - timedelta(days=30)
+    imported = import_csv(client, f"{day.isoformat()},{DEADLIFT},230,,1,90,,,FALSE\n")
+    assert borders(client)["deadlift-club-4"]["unlocked"]
+    assert "deadlift-club-4" in impact(client, imported[0]["id"])
+
+
+def test_deleting_an_imported_timed_workout_costs_the_hours_border_it_earned(client):
+    from test_workout_app_import import STRONG, csv_file, strong_row, upload
+
+    start = date.today() - timedelta(days=20)
+    rows = [
+        strong_row(
+            Date=f"{(start + timedelta(days=day)).isoformat()} 08:30:00",
+            **{"Workout Name": f"Session {day}", "Duration": "2h 0m"},
+        )
+        for day in range(12)
+    ]
+    crossing_day = start + timedelta(days=12)
+    rows.append(
+        strong_row(
+            Date=f"{crossing_day.isoformat()} 08:30:00",
+            **{"Workout Name": "Session 12", "Duration": "1h 0m"},
+        )
+    )
+    assert upload(client, csv_file(STRONG, *rows), "strong").status_code == 201
+    assert borders(client)["on-the-clock"]["unlocked"]
+    crossing = next(
+        item
+        for item in client.get("/api/workouts").json()
+        if item["workout_date"] == str(crossing_day)
+    )
+    assert "on-the-clock" in impact(client, crossing["id"])

@@ -177,6 +177,31 @@ async function pickMenu(label: string) {
 }
 
 describe('Settings', () => {
+  test("What's new checks the server even with fresh notes and keeps them on failure", async () => {
+    const release = jest.requireActual<{ title: string }>('../../../../frontend/release.json');
+    responses['/release.json'] = release;
+    await show(<WhatsNewScreen />);
+    const check = () => screen.getByRole('button', { name: 'Check for updates' });
+    await screen.findByText(release.title);
+    responses['/release.json'] = { ...release, version: '99.0.0', title: 'New features' };
+    await fireEvent.press(check());
+    expect(await screen.findByText('New features')).toBeVisible();
+    expect(showToast).toHaveBeenCalledWith('Relay 99.0.0 is live on the server.', undefined, {
+      account: mockAccount,
+    });
+    responses['/release.json'] = {};
+    await fireEvent.press(check());
+    await waitFor(() =>
+      expect(showToast).toHaveBeenLastCalledWith(
+        expect.stringContaining('Could not check'),
+        undefined,
+        expect.objectContaining({ variant: 'warning' }),
+      ),
+    );
+    expect(screen.getByText('New features')).toBeVisible();
+    expect(check()).toBeEnabled();
+  });
+
   it('applies the saved accent, mode and style through the visual selectors', async () => {
     await show(<AppearanceScreen />);
     const emerald = screen.getByRole('radio', { name: 'Emerald, Forest green' });
@@ -315,6 +340,16 @@ describe('Settings', () => {
         weekly_muscle_set_goal: 14,
       }),
     );
+  });
+
+  it('switches partial and assisted reps on for every exercise and says so', async () => {
+    await show(<SettingsScreen />);
+    await fireEvent(await screen.findByLabelText('Partial & assisted reps'), 'valueChange', true);
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Partial and assisted reps on'));
+    expect(apiSend).toHaveBeenCalledWith('/api/training-preferences', 'PUT', {
+      ...preferences,
+      extra_reps_enabled: true,
+    });
   });
 
   it('turns on auto-save at the web default and offers its times', async () => {

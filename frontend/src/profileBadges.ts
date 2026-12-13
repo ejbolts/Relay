@@ -137,6 +137,17 @@ export function pinnedBadges(data: ProfileBadges): PinnedBadge[] {
   });
 }
 
+/** How many badges are pinned of the most allowed: "2/4". */
+export function pinnedCountLabel(pinned: readonly string[]): string {
+  return `${Math.min(pinned.length, MAX_PINNED_BADGES)}/${MAX_PINNED_BADGES}`;
+}
+
+/** The profile row's slots in pin order, an empty slot as null, always MAX_PINNED_BADGES long. */
+export function pinnedSlots(data: ProfileBadges): (PinnedBadge | null)[] {
+  const shown = pinnedBadges(data).slice(0, MAX_PINNED_BADGES);
+  return [...shown, ...Array<null>(MAX_PINNED_BADGES - shown.length).fill(null)];
+}
+
 /** The pick to start on: the asked-for badge, else a pinned one, an earned one or the first. */
 export function startingKey(data: ProfileBadges, wanted?: string | null): string | null {
   const keys = data.badges.map((badge) => badge.key);
