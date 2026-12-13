@@ -177,6 +177,31 @@ async function pickMenu(label: string) {
 }
 
 describe('Settings', () => {
+  test("What's new checks the server even with fresh notes and keeps them on failure", async () => {
+    const release = jest.requireActual<{ title: string }>('../../../../frontend/release.json');
+    responses['/release.json'] = release;
+    await show(<WhatsNewScreen />);
+    const check = () => screen.getByRole('button', { name: 'Check for updates' });
+    await screen.findByText(release.title);
+    responses['/release.json'] = { ...release, version: '99.0.0', title: 'New features' };
+    await fireEvent.press(check());
+    expect(await screen.findByText('New features')).toBeVisible();
+    expect(showToast).toHaveBeenCalledWith('Relay 99.0.0 is live on the server.', undefined, {
+      account: mockAccount,
+    });
+    responses['/release.json'] = {};
+    await fireEvent.press(check());
+    await waitFor(() =>
+      expect(showToast).toHaveBeenLastCalledWith(
+        expect.stringContaining('Could not check'),
+        undefined,
+        expect.objectContaining({ variant: 'warning' }),
+      ),
+    );
+    expect(screen.getByText('New features')).toBeVisible();
+    expect(check()).toBeEnabled();
+  });
+
   it('applies the saved accent, mode and style through the visual selectors', async () => {
     await show(<AppearanceScreen />);
     const emerald = screen.getByRole('radio', { name: 'Emerald, Forest green' });

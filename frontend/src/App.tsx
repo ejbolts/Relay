@@ -510,7 +510,8 @@ import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
-import { isSavedCopy, isUsingSavedData } from './connectionStatus';
+import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
+import { HomeRefresh } from './HomeRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
 import {
   TRAINING_READS,
@@ -770,6 +771,11 @@ function AppContent() {
   const [tipBlocksOpen, setTipBlocksOpen] = useState(false);
   const announcement = useContext(ReleaseAnnouncementContext)!;
   const appUpdates = useAppUpdates();
+  const updateCheck = {
+    available: appUpdates.available,
+    status: appUpdates.status,
+    onCheck: appUpdates.check,
+  };
   const appNotices = useAppNoticesContext();
   /** The prompt that opened by itself this visit. Others then wait for the next app open. */
   const [launchPrompt, setLaunchPrompt] = useState<LaunchPrompt | null>(null);
@@ -795,6 +801,7 @@ function AppContent() {
   });
   const historyIndexRef = useRef(initialHistoryState?.index ?? 0);
   const home = useHomeLayout(tab === 'dashboard');
+  const contentRef = useRef<HTMLElement>(null);
   const openFeedback = useOpenFeedbackCount(
     tab === 'dashboard' ||
       tab === 'settings' ||
@@ -1534,11 +1541,13 @@ function AppContent() {
 
   async function refreshData({
     silent = false,
+    manual = false,
     activityLabel = trainingDataActivityLabel('startup'),
     knownRevision = null,
     onRevision,
   }: {
     silent?: boolean;
+    manual?: boolean;
     activityLabel?: string | null;
     /** A revision the server already reported, such as a save's, so the reads start at once. */
     knownRevision?: string | null;
@@ -1552,11 +1561,13 @@ function AppContent() {
       // Read before the data: a change during this refresh must trigger another pass. A save's
       // revision already precedes these reads, so they start without asking again. Offline,
       // there is no revision to confirm and saved copies answer the reads straight away.
-      const revision = isUsingSavedData()
-        ? null
-        : knownRevision
-          ? { revision: knownRevision }
-          : await api.workoutRevision().catch(() => null);
+      // A pull must try the server first even while the screen is using saved copies.
+      const revision =
+        isUsingSavedData() && !manual
+          ? null
+          : knownRevision
+            ? { revision: knownRevision }
+            : await api.workoutRevision().catch(() => null);
       if (!current()) return;
       if (revision) onRevision?.(revision.revision);
       const windowStart = historyStartRef.current;
@@ -1709,6 +1720,8 @@ function AppContent() {
           (index !== 1 || (activeWorkoutStartedAt === null && tab !== 'log')),
       );
 
+      if (manual && owed.length && !firstFailure)
+        showToast({ message: 'Showing saved data. Try refreshing again.', variant: 'warning' });
       if (!silent && firstFailure)
         showToast({
           message:
@@ -1727,6 +1740,13 @@ function AppContent() {
     } finally {
       refreshingDataRef.current -= 1;
     }
+  }
+
+  async function refreshHome() {
+    checkConnectionNow();
+    void appUpdates.check();
+    home.retry();
+    await refreshData({ manual: true, activityLabel: null });
   }
 
   useTrainingDataSync(
@@ -2513,7 +2533,8 @@ function AppContent() {
     tab,
     // Onboarding waits until a new member has seen the profile their invite opened.
     hasOtherDialog:
-      toastActive ||
+      // Let the result of a manual update check appear over the open notes.
+      (toastActive && !(announcement.open && launchPrompt === 'release')) ||
       unlockSpotlightOpen ||
       completionRecords.length > 0 ||
       (tab === 'shared-profile' && sharedProfile?.invite === true),
@@ -2755,6 +2776,7 @@ function AppContent() {
           <ReleaseAnnouncement
             release={announcement.release}
             history={announcement.history}
+            updateCheck={<AppUpdateCheck {...updateCheck} inDialog />}
             onClose={announcement.dismiss}
           />
         )}
@@ -2887,9 +2909,13 @@ function AppContent() {
         )}
 
         <main
+          ref={contentRef}
           className={`tracker-content ${tab === 'videos' ? 'video-content' : ''} ${nestedHeader || (tab === 'log' && !liveSheetOpen) ? 'with-overlay-header' : ''}`}
           data-nav-direction={navDirection}
         >
+          {tab === 'dashboard' && !home.editing && !loading && !workoutSaving && (
+            <HomeRefresh content={contentRef} onRefresh={refreshHome} />
+          )}
           {tab !== 'log' &&
             finishedQueue.items.map((finished) => {
               const key = finishedWorkoutKey(finished);
@@ -3446,13 +3472,7 @@ function AppContent() {
                 onOpenAdmin={isAdmin ? () => setTab('admin') : undefined}
                 releaseVersion={CLIENT_VERSION}
                 onOpenReleaseNotes={announcement.show}
-                updateCheck={
-                  <AppUpdateCheck
-                    available={appUpdates.available}
-                    status={appUpdates.status}
-                    onCheck={() => void appUpdates.check()}
-                  />
-                }
+                updateCheck={<AppUpdateCheck {...updateCheck} />}
                 onOpenHomeScreenGuide={homeScreenGuide.show}
                 onOpenAppGuide={() => {
                   guideReturnTab.current = tab;
@@ -9765,7 +9785,7 @@ function SettingsScreen({
                       View changes
                     </button>
                   </header>
-                  {updateCheck}
+                  <div className="release-update-check">{updateCheck}</div>
                 </section>
                 <section className="settings-panel panel" aria-labelledby="feedback-settings-title">
                   <header>

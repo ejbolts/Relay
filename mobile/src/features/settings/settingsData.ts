@@ -70,7 +70,12 @@ export function useSaveAutoSave() {
 export function useServerRelease() {
   return useQuery({
     queryKey: settingsKeys.release,
-    queryFn: async ({ signal }) => parseRelease(await apiGet<unknown>('/release.json', signal)),
+    queryFn: async ({ signal }) => {
+      const release = parseRelease(await apiGet<unknown>('/release.json', signal));
+      // A failed check must leave the last readable release in the cache.
+      if (!release) throw new Error('These release notes could not be read.');
+      return release;
+    },
     staleTime: 10 * 60_000,
   });
 }

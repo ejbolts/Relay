@@ -29,6 +29,7 @@ import { localDate } from '../../../../frontend/src/utils';
 import { workoutTypeColor } from '../../../../frontend/src/dayColors';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { ApiError, apiGet, apiSend } from '../../data/api';
+import { connection } from '../../data/connectionStatus';
 import { ToastHost } from '../../ui/Toast';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeScreen } from './HomeScreen';
@@ -954,7 +955,10 @@ test('a routine-backed planned day follows the routine after Home refreshes', as
   } | null;
   while (page && !page.props.refreshControl) page = page.parent;
   const pull = page!.props.refreshControl!.props.onRefresh;
+  const check = jest.spyOn(connection, 'checkConnectionNow').mockImplementation(() => {});
   await act(async () => pull());
+  expect(check).toHaveBeenCalledTimes(1);
+  check.mockRestore();
   // Until the new copy arrives, Start doesn't use the old one.
   const start = screen.getByRole('button', { name: 'Start Upper body' });
   expect(start).toBeDisabled();
