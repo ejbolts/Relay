@@ -6,10 +6,12 @@ export function AppUpdateCheck({
   available,
   status,
   onCheck,
+  inDialog = false,
 }: {
   available: boolean;
   status: UpdateCheckStatus;
   onCheck: () => void;
+  inDialog?: boolean;
 }) {
   const requested = useRef(false);
   const { show } = useToast();
@@ -25,25 +27,25 @@ export function AppUpdateCheck({
     } else {
       show(
         available
-          ? 'Update available. Use the refresh arrow above when you are ready.'
+          ? inDialog
+            ? 'Update available. Close these notes to use the refresh arrow.'
+            : 'Update available. Use the refresh arrow above when you are ready.'
           : 'Up to date',
       );
     }
-  }, [status, available, show]);
+  }, [status, available, show, inDialog]);
 
   return (
-    <div className="release-update-check">
-      <button
-        type="button"
-        className="profile-secondary release-settings-action"
-        disabled={status === 'checking'}
-        onClick={() => {
-          requested.current = true;
-          onCheck();
-        }}
-      >
-        {status === 'checking' ? 'Checking for updates…' : 'Check for updates'}
-      </button>
-    </div>
+    <button
+      type="button"
+      className={inDialog ? 'popup-secondary-action' : 'profile-secondary release-settings-action'}
+      disabled={status === 'checking'}
+      onClick={() => {
+        requested.current = true;
+        onCheck();
+      }}
+    >
+      {status === 'checking' ? 'Checking for updates…' : 'Check for updates'}
+    </button>
   );
 }

@@ -59,6 +59,24 @@ afterEach(async () => {
 });
 
 describe('update check notification', () => {
+  it('explains how to reach an available update from the release dialog', async () => {
+    const dialog = (state: UpdateCheckStatus) =>
+      root.render(
+        withToasts(
+          <AppUpdateCheck
+            inDialog
+            available={state === 'available'}
+            status={state}
+            onCheck={vi.fn()}
+          />,
+        ),
+      );
+    await act(async () => dialog('idle'));
+    await check();
+    await act(async () => dialog('available'));
+    expect(toastText()).toContain('Close these notes');
+  });
+
   it('confirms the result in the shared toast, which clears itself', async () => {
     await check();
     expect(onCheck).toHaveBeenCalledOnce();

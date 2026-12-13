@@ -202,8 +202,21 @@ html[data-reduce-motion] .release-confetti {
   line-height: 1.45;
 }
 
-.release-announcement .popup-primary-action {
-  width: 100%;
+.release-announcement .popup-dialog-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.release-announcement .popup-dialog-actions > button {
+  white-space: normal;
+  padding-inline: 0.5rem;
+}
+
+@media (max-width: 359px) {
+  .release-announcement .popup-dialog-actions {
+    grid-template-columns: 1fr;
+  }
 }
 
 .release-compact-toggle {
