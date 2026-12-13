@@ -9,7 +9,9 @@ import type {
   TrainingBlocks,
 } from '../../../../frontend/src/types';
 import { apiGet } from '../../data/api';
-import { useDashboard } from '../../data/queries';
+import { TRAINING_STALE_TIME_MS, useDashboard } from '../../data/queries';
+import { blockKeys } from '../blocks/blockQueries';
+import { settingsKeys } from '../settings/settingsData';
 
 /** Each exercise's history before `before`, the start of the loaded window, by exercise id. */
 export interface HistoryBaselines {
@@ -23,8 +25,10 @@ export interface HistoryBaselines {
  */
 export const loggerKeys = {
   baselines: (before: string) => ['workouts', 'baselines', before] as const,
-  trainingBlocks: ['training-blocks'] as const,
-  autoSave: ['workout-auto-save'] as const,
+  /** Shares `blockKeys.all` so block edits in Training/Settings immediately reach the logger. */
+  trainingBlocks: blockKeys.all,
+  /** Shares `settingsKeys.autoSave` so changing the cutoff in Settings updates the logger at once. */
+  autoSave: settingsKeys.autoSave,
   machines: (exerciseId: string) => ['machine-photos', exerciseId] as const,
   /** Every saved machine, for the exercise picker; a prefix of each exercise's own list. */
   allMachines: ['machine-photos'] as const,
@@ -47,7 +51,7 @@ export function useHistoryBaselines(): HistoryBaselines | null {
         `/api/exercise-history-baselines?before=${encodeURIComponent(before)}`,
         signal,
       ),
-    staleTime: 5 * 60_000,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
   const data = older ? query.data : undefined;
   return useMemo(
@@ -67,7 +71,7 @@ export function useTrainingBlocks() {
   return useQuery({
     queryKey: loggerKeys.trainingBlocks,
     queryFn: ({ signal }) => apiGet<TrainingBlocks>('/api/training-blocks', signal),
-    staleTime: 5 * 60_000,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -91,7 +95,7 @@ export function useMachinePhotos(exerciseId: string, enabled = true) {
         `/api/exercises/${encodeURIComponent(exerciseId)}/machine-photos`,
         signal,
       ),
-    staleTime: 5 * 60_000,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -101,7 +105,7 @@ export function useAllMachinePhotos(enabled = true) {
     queryKey: loggerKeys.allMachines,
     enabled,
     queryFn: ({ signal }) => apiGet<MachinePhotoUsage[]>('/api/machine-photos', signal),
-    staleTime: 5 * 60_000,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 

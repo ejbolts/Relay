@@ -13,7 +13,7 @@ import { freshStartDateError } from '../../../../frontend/src/trainingSettings';
 import type { TrainingBlocks } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys } from '../../data/queries';
+import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
 import { Button, errorMessage, ErrorState, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
@@ -24,7 +24,7 @@ import { blockKeys } from '../blocks/blockQueries';
 import { Row, Section, SectionError, SettingsPage } from './SettingsList';
 
 const PATH = '/api/training-blocks';
-const KEY = ['training-blocks'] as const;
+const KEY = blockKeys.all;
 
 const HELP =
   'Lifts from a training fresh start form a new baseline until the next one, and exercise graphs open at it. All-time records still count.\n\nBody graphs open at your latest body fresh start, such as the start of a cut or a bulk.';
@@ -33,6 +33,7 @@ export function FreshStartsScreen() {
   const query = useQuery({
     queryKey: KEY,
     queryFn: ({ signal }) => apiGet<TrainingBlocks>(PATH, signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
   if (waitingForNetwork(query))
     return <ErrorState message={OFFLINE_MESSAGE} onRetry={() => void query.refetch()} />;
@@ -68,10 +69,8 @@ function FreshStartKindSections({
         ? apiSend<TrainingBlocks>(`${freshStartPath(kind)}/${date}`, 'DELETE')
         : apiSend<TrainingBlocks>(freshStartPath(kind), 'POST', { start_date: date }),
     onSuccess: (saved, { remove }) => {
-      // The logger's PR badges and the graphs each keep a copy of the fresh starts.
-      client.setQueryData(KEY, saved);
+      // Logger PR badges, graphs and fresh starts all share `blockKeys.all`.
       client.setQueryData(blockKeys.all, saved);
-      void client.invalidateQueries({ queryKey: KEY });
       void client.invalidateQueries({ queryKey: queryKeys.personalRecords });
       void client.invalidateQueries({ queryKey: ['dashboard'] });
       showToast(`${label} fresh start ${remove ? 'removed' : 'saved'}`);

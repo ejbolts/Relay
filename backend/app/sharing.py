@@ -45,7 +45,9 @@ from .models import (
     BodyMeasurement,
     BodyWeightGoal,
     CardioSession,
+    CommentNotification,
     Exercise,
+    ExerciseKind,
     Friendship,
     MachinePhoto,
     PersonalRecord,
@@ -53,6 +55,7 @@ from .models import (
     ProfileBlock,
     ProfileBorderUnlock,
     ProfileSharing,
+    SetType,
     TrainingWorkout,
     User,
     UserSetting,
@@ -60,6 +63,7 @@ from .models import (
     WorkoutMovement,
     WorkoutPhoto,
     WorkoutReaction,
+    WorkoutSet,
     movement_machine_photos,
     utc_now,
 )
@@ -84,7 +88,7 @@ from .profile_borders import (
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .relative_strength import BodyweightHistory
-from .tracker import build_heatmap, training_preferences, workout_options, zone2_week
+from .tracker import training_preferences, workout_options, zone2_week
 from .tracker_schemas import (
     HeatmapDay,
     MachinePhotoRead,
@@ -97,7 +101,11 @@ from .tracker_schemas import (
 )
 from .training_metrics import preferred_weight_unit, start_of_week
 from .training_split import saved_training_split, split_read
-from .training_time import is_cardio_only_workout, past_year_start, training_time_totals
+from .training_time import (
+    is_cardio_only_workout,
+    past_year_start,
+    training_time_totals_pair,
+)
 from .workout_types import workout_type_catalog
 
 Db = Annotated[Session, Depends(get_db)]
@@ -1028,24 +1036,111 @@ def list_shared_profiles(
     return profiles
 
 
+def _day_categories(
+    items: list[tuple[str, date, WorkoutCategory, str | None]],
+    movement_categories_by_workout: dict[str, set[WorkoutCategory]],
+) -> list[WorkoutCategory]:
+    has_cardio = False
+    strength_categories: list[WorkoutCategory] = []
+    for workout_id, _workout_date, category, _type_id in items:
+        movement_categories = movement_categories_by_workout.get(workout_id, set())
+        has_cardio = has_cardio or WorkoutCategory.CARDIO in movement_categories
+        non_cardio = movement_categories - {WorkoutCategory.CARDIO}
+        if non_cardio:
+            resolved = category
+            if resolved == WorkoutCategory.CARDIO:
+                resolved = (
+                    next(iter(non_cardio)) if len(non_cardio) == 1 else WorkoutCategory.FULL_BODY
+                )
+            strength_categories.append(resolved)
+        elif category == WorkoutCategory.CARDIO:
+            has_cardio = True
+        else:
+            strength_categories.append(category)
+    unique_strength = list(dict.fromkeys(strength_categories))
+    if len(unique_strength) > 1:
+        unique_strength = [WorkoutCategory.FULL_BODY]
+    return [*unique_strength, *([WorkoutCategory.CARDIO] if has_cardio else [])]
+
+
 def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     # Calendar history must not depend on the paginated/filtered shared workout list.
-    workouts = list(
-        db.scalars(
-            select(TrainingWorkout)
-            .where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
-            # Within a day, match Home's order so a mixed day's colours sit in the same places.
-            .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at.desc())
-            .options(*workout_options())
+    # Project lightweight rows instead of hydrating full workout/set/photo graphs that are cleared.
+    workout_rows = db.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.workout_date,
+            TrainingWorkout.category,
+            TrainingWorkout.workout_type_id,
         )
-    )
+        .where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
+        # Within a day, match Home's order so a mixed day's colours sit in the same places.
+        .order_by(TrainingWorkout.workout_date, TrainingWorkout.created_at.desc())
+    ).all()
     catalog = workout_type_catalog(db, user_id)
-    heatmap = build_heatmap(workouts, [], catalog)
-    # The grid needs counts and type colours only. Do not expose exercise/bodyweight details.
-    for day in heatmap:
-        day.workouts = []
+    builtin_types = {item.id: item for item in catalog if not item.is_custom}
+    custom_types = {item.id: item for item in catalog if item.is_custom}
+    workout_ids = [row.id for row in workout_rows]
+    movement_categories_by_workout: dict[str, set[WorkoutCategory]] = defaultdict(set)
+    cardio_kind_workouts: set[str] = set()
+    working_sets_by_workout: dict[str, int] = {}
+    if workout_ids:
+        for wid, exercise_category, exercise_kind in db.execute(
+            select(WorkoutMovement.workout_id, Exercise.category, Exercise.kind)
+            .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+            .where(WorkoutMovement.workout_id.in_(workout_ids))
+            .distinct()
+        ):
+            movement_categories_by_workout[wid].add(exercise_category)
+            if exercise_kind == ExerciseKind.CARDIO:
+                cardio_kind_workouts.add(wid)
+        working_sets_by_workout = dict(
+            db.execute(
+                select(WorkoutMovement.workout_id, func.count(WorkoutSet.id))
+                .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+                .where(
+                    WorkoutMovement.workout_id.in_(workout_ids),
+                    WorkoutSet.completed.is_(True),
+                    WorkoutSet.warmup.is_(False),
+                    WorkoutSet.set_type != SetType.WARMUP,
+                    or_(WorkoutSet.failed.is_(False), func.coalesce(WorkoutSet.reps, 0) > 0),
+                )
+                .group_by(WorkoutMovement.workout_id)
+            ).all()
+        )
+
+    day_groups: dict[date, list[tuple[str, date, WorkoutCategory, str | None]]] = defaultdict(list)
+    for row in workout_rows:
+        day_groups[row.workout_date].append(
+            (row.id, row.workout_date, row.category, row.workout_type_id)
+        )
+
+    heatmap: list[HeatmapDay] = []
+    for workout_date, items in sorted(day_groups.items()):
+        distinct: dict[str, WorkoutTypeRead] = {}
+        for item in items:
+            wid, _day, _cat, type_id = item
+            custom = custom_types.get(type_id) if type_id is not None else None
+            if custom is not None:
+                distinct[custom.id] = custom
+                if wid in cardio_kind_workouts:
+                    distinct["cardio"] = builtin_types["cardio"]
+            else:
+                for category in _day_categories([item], movement_categories_by_workout):
+                    distinct[category.value] = builtin_types[category.value]
+        heatmap.append(
+            HeatmapDay(
+                workout_date=workout_date,
+                categories=_day_categories(items, movement_categories_by_workout),
+                workout_types=list(distinct.values()),
+                workout_count=len(items),
+                set_count=sum(working_sets_by_workout.get(item[0], 0) for item in items),
+                # The grid needs counts and type colours only; never expose details.
+                workouts=[],
+            )
+        )
     today = date.today()
-    dates = {workout.workout_date for workout in workouts if workout.workout_date <= today}
+    dates = {row.workout_date for row in workout_rows if row.workout_date <= today}
     cursor = today if today in dates else today - timedelta(days=1)
     streak = 0
     while cursor in dates:
@@ -1101,6 +1196,7 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
         else None
     )
     cardio = shared_cardio(db, member.id, sharing)
+    all_time, past_year = training_time_totals_pair(db, member.id, past_year_start(date.today()))
     return SharedProfileRead(
         **summary.model_dump(),
         profile_border_requirement=border_requirement,
@@ -1110,10 +1206,8 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
         # Cardio is shared with workouts; its notes still follow the notes choice.
         cardio_sessions=cardio.sessions,
         cardio_total=cardio.total,
-        training_time=training_time_totals(db, member.id),
-        training_time_past_year=training_time_totals(
-            db, member.id, since=past_year_start(date.today())
-        ),
+        training_time=all_time,
+        training_time_past_year=past_year,
         consistency=shared_consistency(db, member.id),
     )
 
@@ -1295,29 +1389,32 @@ def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWor
 
 @sharing_router.get("/profiles/{user_id}/photo")
 def get_shared_profile_photo(
-    user_id: str, user: CurrentUser, db: Db, settings: AppSettings
-) -> FileResponse:
+    user_id: str, request: Request, user: CurrentUser, db: Db, settings: AppSettings
+) -> Response:
     # The profile photo is always shared, including on friends-only profiles of non-friends.
     member, _sharing = visible_member(db, user, user_id)
     filename = member.profile_photo_filename
     path = profile_photo_path(settings, filename) if filename else None
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "This profile has no photo.")
-    # Revalidated on every use, so it disappears as soon as the owner stops sharing.
-    return FileResponse(
-        path, media_type="image/webp", headers={"Cache-Control": "private, no-cache"}
-    )
+    # Revalidated on every use, so it disappears as soon as the owner stops sharing. Each upload
+    # gets a new filename, so an unchanged photo can answer 304 without resending the bytes.
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{filename}"'}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type="image/webp", headers=headers)
 
 
 @sharing_router.get("/profiles/{user_id}/machine-photos/{photo_id}")
 def get_shared_machine_photo(
     user_id: str,
     photo_id: str,
+    request: Request,
     user: CurrentUser,
     db: Db,
     settings: AppSettings,
     variant: Annotated[str, Query(pattern="^(thumbnail|full)$")] = "full",
-) -> FileResponse:
+) -> Response:
     member, sharing = viewable_member(db, user, user_id)
     in_shared_workout = exists(
         select(movement_machine_photos.c.movement_id)
@@ -1346,9 +1443,12 @@ def get_shared_machine_photo(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error(404, "machine_photo_not_found", "That machine photo is not shared.")
-    return FileResponse(
-        path, media_type=photo.media_type, headers={"Cache-Control": "private, no-cache"}
-    )
+    # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
+    # invalidate any previously cached ETag.
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
+    if headers["ETag"] in request.headers.get("if-none-match", ""):
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type=photo.media_type, headers=headers)
 
 
 @sharing_router.get("/profiles/{user_id}/workout-photos/{photo_id}")
@@ -1381,7 +1481,9 @@ def get_shared_workout_photo(
         raise api_error(404, "workout_photo_not_found", "That workout photo is not shared.")
     # Checked again on every use, so it disappears as soon as the owner stops sharing. A stored
     # photo never changes, so a browser that already holds it is told so instead of sent it again.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{variant}"'}
+    # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
+    # invalidate any previously cached ETag.
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=photo.media_type, headers=headers)
@@ -1457,24 +1559,26 @@ def friendship_key(user_id: str, other_id: str):
 
 
 def reaction_summaries(
-    db: Session, viewer_id: str, workout_ids: list[str]
+    db: Session,
+    viewer_id: str,
+    workout_ids: list[str],
+    *,
+    comment_counts: dict[str, int] | None = None,
 ) -> dict[str, WorkoutReactions]:
     """Reaction totals for each workout, plus the viewer's own reaction."""
     summaries = {workout_id: WorkoutReactions(counts=[]) for workout_id in workout_ids}
+    if not workout_ids:
+        return summaries
     counts: dict[str, Counter[str]] = {workout_id: Counter() for workout_id in workout_ids}
-    rows = (
-        db.execute(
-            select(WorkoutReaction.workout_id, WorkoutReaction.user_id, WorkoutReaction.reaction)
-            .join(User, User.id == WorkoutReaction.user_id)
-            .where(
-                WorkoutReaction.workout_id.in_(workout_ids),
-                User.disabled_at.is_(None),
-                User.id.not_in(blocked_member_ids(db, viewer_id)),
-            )
-        ).all()
-        if workout_ids
-        else []
-    )
+    rows = db.execute(
+        select(WorkoutReaction.workout_id, WorkoutReaction.user_id, WorkoutReaction.reaction)
+        .join(User, User.id == WorkoutReaction.user_id)
+        .where(
+            WorkoutReaction.workout_id.in_(workout_ids),
+            User.disabled_at.is_(None),
+            User.id.not_in(blocked_member_ids(db, viewer_id)),
+        )
+    ).all()
     for workout_id, user_id, reaction in rows:
         counts[workout_id][reaction] += 1
         if user_id == viewer_id:
@@ -1484,11 +1588,13 @@ def reaction_summaries(
             ReactionCount(reaction=reaction, count=count)
             for reaction, count in ordered_counts(counter)
         ]
-    from .comments import visible_comments
+    if comment_counts is None:
+        from .comments import visible_comment_counts
 
-    viewer = db.get(User, viewer_id)
+        viewer = db.get(User, viewer_id)
+        comment_counts = visible_comment_counts(db, viewer, workout_ids)
     for workout_id in workout_ids:
-        summaries[workout_id].comment_count = len(visible_comments(db, viewer, workout_id))
+        summaries[workout_id].comment_count = comment_counts.get(workout_id, 0)
     return summaries
 
 
@@ -1509,9 +1615,8 @@ def shared_friend_ids(db: Session, user_id: str):
     )
 
 
-def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, ProfileSharing]]:
-    """Each member's newest real workout, newest first."""
-    newest = (
+def _latest_workout_subquery(user_ids):
+    return (
         select(
             TrainingWorkout.id,
             func.row_number()
@@ -1528,6 +1633,11 @@ def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, 
         .where(TrainingWorkout.user_id.in_(user_ids), TrainingWorkout.is_sample.is_(False))
         .subquery()
     )
+
+
+def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, ProfileSharing]]:
+    """Each member's newest real workout, newest first."""
+    newest = _latest_workout_subquery(user_ids)
     return [
         tuple(row)
         for row in db.execute(
@@ -1554,21 +1664,53 @@ def friend_feed(
     require_sharing(db, user)
     friend_ids = shared_friend_ids(db, user.id)
     friends = db.scalar(select(func.count()).select_from(friend_ids.subquery())) or 0
-    sessions = latest_workouts(db, friend_ids)
-    presence = presence_by_member(db, [(member, sharing) for _, member, sharing in sessions])
+    newest = _latest_workout_subquery(friend_ids)
+    # Rank lightweight latest-session headers first, then hydrate full movements/sets only for
+    # the returned slice instead of every friend's latest workout.
+    candidates = list(
+        db.execute(
+            select(TrainingWorkout.id, User, ProfileSharing)
+            .join(newest, newest.c.id == TrainingWorkout.id)
+            .join(User, User.id == TrainingWorkout.user_id)
+            .join(ProfileSharing, ProfileSharing.user_id == TrainingWorkout.user_id)
+            .where(newest.c.position == 1)
+            .order_by(
+                TrainingWorkout.workout_date.desc(),
+                TrainingWorkout.created_at.desc(),
+                TrainingWorkout.id.desc(),
+            )
+        ).all()
+    )
+    presence = presence_by_member(db, [(member, sharing) for _, member, sharing in candidates])
 
-    def live_since(row: tuple[TrainingWorkout, User, ProfileSharing]) -> float:
+    def live_since(row: tuple[str, User, ProfileSharing]) -> float:
         current = presence[row[1].id]
         return -current.workout.started_at.timestamp() if current and current.workout else 0
 
     # Friends working out now come first, most recently started first; the rest stay newest first.
-    sessions.sort(key=live_since)
-    rows = sessions[:limit]
+    candidates.sort(key=live_since)
+    selected = candidates[:limit]
+    selected_ids = [workout_id for workout_id, _, _ in selected]
+    hydrated = (
+        {
+            workout.id: workout
+            for workout in db.scalars(
+                select(TrainingWorkout)
+                .where(TrainingWorkout.id.in_(selected_ids))
+                .options(*workout_options())
+            )
+        }
+        if selected_ids
+        else {}
+    )
+    rows = [
+        (hydrated[wid], member, sharing) for wid, member, sharing in selected if wid in hydrated
+    ]
     reactions = reaction_summaries(db, user.id, [workout.id for workout, _, _ in rows])
     with_trained_with(db, user, [workout for workout, _, _ in rows])
     return FriendFeedRead(
         friends=friends,
-        with_sessions=len(sessions),
+        with_sessions=len(candidates),
         items=[
             FriendFeedItem(
                 friend=FeedFriend(
@@ -2004,16 +2146,24 @@ def mark_notifications_read(payload: NotificationsSeen, user: CurrentUser, db: D
             .where(TrainingWorkout.user_id == user.id, WorkoutReaction.workout_id.in_(workout_ids))
         )
     }
+    comment_notice_ids = {item.id for item in payload.items if item.kind == "comment"}
+    comment_notices_by_id = (
+        {
+            notice.id: notice
+            for notice in db.scalars(
+                select(CommentNotification).where(
+                    CommentNotification.id.in_(comment_notice_ids),
+                    CommentNotification.recipient_id == user.id,
+                )
+            )
+        }
+        if comment_notice_ids
+        else {}
+    )
     for item in payload.items:
         if item.kind == "comment":
-            from .models import CommentNotification
-
-            notice = db.get(CommentNotification, item.id)
-            if (
-                notice
-                and notice.recipient_id == user.id
-                and as_utc(notice.created_at) == as_utc(item.since)
-            ):
+            notice = comment_notices_by_id.get(item.id)
+            if notice and as_utc(notice.created_at) == as_utc(item.since):
                 notice.is_read = True
         elif item.kind == "reaction":
             reaction = reactions.get((item.workout_id, item.id))

@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useIsFocused } from 'expo-router';
+import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import type { FriendPresenceEvent } from '../../../../frontend/src/presenceProtocol';
 import {
   NO_SHARED_WORKOUT_FILTERS,
@@ -35,6 +36,7 @@ import type {
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
+import { usePresenceSocketOpen } from '../../data/presenceSocketState';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { accessRevoked, socialApi } from './socialApi';
 
@@ -72,14 +74,17 @@ const TIMELINE_PAGE = 10;
 
 export function updateFriendPresence(client: QueryClient, event: FriendPresenceEvent) {
   const { user_id: id, presence } = event;
+  let liveWorkoutEnded = false;
   client.setQueryData<FriendConnections>(
     socialKeys.friends,
     (current) =>
       current && {
         ...current,
-        friends: current.friends.map((friend) =>
-          friend.id === id ? { ...friend, presence } : friend,
-        ),
+        friends: current.friends.map((friend) => {
+          if (friend.id !== id) return friend;
+          if (friend.presence?.workout && !presence?.workout) liveWorkoutEnded = true;
+          return { ...friend, presence };
+        }),
       },
   );
   client.setQueriesData<FriendFeed>(
@@ -87,11 +92,18 @@ export function updateFriendPresence(client: QueryClient, event: FriendPresenceE
     (current) =>
       current && {
         ...current,
-        items: current.items.map((item) =>
-          item.friend.id === id ? { ...item, friend: { ...item.friend, presence } } : item,
-        ),
+        items: current.items.map((item) => {
+          if (item.friend.id !== id) return item;
+          if (item.friend.presence?.workout && !presence?.workout) liveWorkoutEnded = true;
+          return { ...item, friend: { ...item.friend, presence } };
+        }),
       },
   );
+  // When a friend finishes a live workout, refresh feed and timeline so the saved session appears.
+  if (liveWorkoutEnded) {
+    void client.invalidateQueries({ queryKey: ['social', 'feed'] });
+    void client.invalidateQueries({ queryKey: socialKeys.timeline });
+  }
 }
 
 /** Recover any presence changes missed while the socket was closed. */
@@ -101,29 +113,39 @@ export function refreshFriendPresence(client: QueryClient) {
 }
 
 /**
- * Friends, requests, sent requests and blocks. Refreshed every 30 seconds while the screen is in
- * front, and whenever the app comes back to the foreground. The socket patches presence directly.
+ * Friends, requests, sent requests and blocks. Polls slower while the presence socket is pushing
+ * live updates (60 s vs 30 s fallback) and refreshes whenever the app comes back to the foreground.
  */
 export function useFriendConnections() {
   const focused = useIsFocused();
+  const socketOpen = usePresenceSocketOpen();
   return useQuery({
     queryKey: socialKeys.friends,
     queryFn: ({ signal }) => socialApi.friends(signal),
-    refetchInterval: focused ? 30_000 : false,
+    refetchInterval: focused ? pollIntervalMs('friends', socketOpen) : false,
   });
 }
 
-/** Social's feed, a page at a time, newest first; it refreshes every minute while shown. */
+function selectTimelineItems(data: InfiniteData<Timeline>): TimelineItem[] {
+  return withoutRepeats(data.pages.flatMap((page) => page.items));
+}
+
+function selectOtherProfiles<T extends { is_you?: boolean }>(profiles: T[]): T[] {
+  return profiles.filter((profile) => !profile.is_you);
+}
+
+/** Social's feed, a page at a time, newest first; cadence adapts when the live socket is open. */
 export function useTimeline() {
   const focused = useIsFocused();
+  const socketOpen = usePresenceSocketOpen();
   return useInfiniteQuery({
     queryKey: socialKeys.timeline,
     queryFn: ({ pageParam, signal }) => socialApi.timeline(pageParam, TIMELINE_PAGE, signal),
     initialPageParam: 0,
     getNextPageParam: (last: Timeline, pages) =>
       last.has_more ? pages.reduce((total, page) => total + page.items.length, 0) : undefined,
-    select: (data) => withoutRepeats(data.pages.flatMap((page) => page.items)),
-    refetchInterval: focused ? 60_000 : false,
+    select: selectTimelineItems,
+    refetchInterval: focused ? pollIntervalMs('timeline', socketOpen) : false,
   });
 }
 
@@ -135,11 +157,12 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
 /** Each friend's latest session, for Home's Recent Friends Activity card. */
 export function useFriendFeed(limit: number) {
   const focused = useIsFocused();
+  const socketOpen = usePresenceSocketOpen();
   return useQuery({
     queryKey: socialKeys.feed(limit),
     queryFn: ({ signal }) => socialApi.feed(limit, signal),
     placeholderData: keepPreviousData,
-    refetchInterval: focused ? 30_000 : false,
+    refetchInterval: focused ? pollIntervalMs('friend_feed', socketOpen) : false,
   });
 }
 
@@ -155,7 +178,7 @@ export function usePeopleSearch(term: string) {
     queryKey: socialKeys.search(term),
     queryFn: ({ signal }) => socialApi.search(term, signal),
     enabled: term.length > 0,
-    select: (profiles) => profiles.filter((profile) => !profile.is_you),
+    select: selectOtherProfiles,
   });
 }
 
@@ -545,10 +568,11 @@ export function useSharedWorkout(workoutId: string, memberId: string, date: stri
  */
 export function useNotifications() {
   const focused = useIsFocused();
+  const socketOpen = usePresenceSocketOpen();
   return useQuery({
     queryKey: socialKeys.notifications,
     queryFn: ({ signal }) => socialApi.notifications(signal),
-    refetchInterval: focused ? 30_000 : false,
+    refetchInterval: focused ? pollIntervalMs('notifications', socketOpen) : false,
   });
 }
 

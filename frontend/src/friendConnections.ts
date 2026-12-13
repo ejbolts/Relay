@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
-import { onFriendPresence } from './presence';
+import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
+import { isPresenceConnected, onFriendPresence, onPresenceConnectionChange } from './presence';
 import type { FriendConnections, WorkoutReactions } from './types';
 
 export type FriendConnectionsState = 'loading' | 'ready' | 'locked' | 'error';
@@ -18,12 +19,15 @@ export function useFriendConnections(active: boolean, preload = false) {
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const settled = useRef(false);
+  const lastLoadedAt = useRef(0);
+  const lastVersion = useRef(0);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the screen is shown.
     if (!active && (!preload || settled.current)) return;
     let cancelled = false;
     let request = 0;
+    let timer: number | undefined;
     function load() {
       if (document.visibilityState === 'hidden') return;
       const current = ++request;
@@ -32,6 +36,7 @@ export function useFriendConnections(active: boolean, preload = false) {
         .then((next) => {
           if (cancelled || current !== request) return;
           settled.current = true;
+          lastLoadedAt.current = Date.now();
           setConnections(next);
           setState(next.locked ? 'locked' : 'ready');
           setError(null);
@@ -49,19 +54,34 @@ export function useFriendConnections(active: boolean, preload = false) {
           setError(authErrorMessage(reason));
         });
     }
-    load();
+    const manualRefresh = version !== lastVersion.current;
+    lastVersion.current = version;
+    if (
+      manualRefresh ||
+      !settled.current ||
+      shouldRefreshOnActivate(lastLoadedAt.current, Date.now())
+    ) {
+      load();
+    }
     if (!active) {
       return () => {
         cancelled = true;
       };
     }
-    const timer = window.setInterval(load, 30_000);
+    const schedule = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      if (cancelled) return;
+      timer = window.setInterval(load, pollIntervalMs('friends', isPresenceConnected()));
+    };
+    schedule();
+    const stopConnection = onPresenceConnectionChange(schedule);
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopConnection();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);

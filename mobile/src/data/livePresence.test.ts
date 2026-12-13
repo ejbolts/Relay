@@ -1,6 +1,11 @@
 import { onlineManager } from '@tanstack/react-query';
 import { AppState, type AppStateStatus } from 'react-native';
-import { connectLivePresence, onAdminActivity, onTrainTogether } from './livePresence';
+import {
+  connectLivePresence,
+  isPresenceSocketOpen,
+  onAdminActivity,
+  onTrainTogether,
+} from './livePresence';
 import { sessionToken } from './session';
 
 jest.mock('./api', () => ({
@@ -47,6 +52,7 @@ const listeners = () => ({
   onActiveWorkout: jest.fn(),
   onFriendPresence: jest.fn(),
   onNotifications: jest.fn(),
+  onTrainingRevision: jest.fn(),
   onSignedOut: jest.fn(),
 });
 let changeAppState: (state: AppStateStatus) => void;
@@ -101,8 +107,12 @@ test('uses bearer auth, sends foreground state and relays server updates', async
   expect(callbacks.onFriendPresence).toHaveBeenCalledWith(presence);
   socket.onmessage?.({ data: '{"type":"notifications"}' });
   expect(callbacks.onNotifications).toHaveBeenCalledTimes(1);
+  socket.onmessage?.({ data: '{"type":"training_revision","revision":"rev-9"}' });
+  expect(callbacks.onTrainingRevision).toHaveBeenCalledWith('rev-9');
+  expect(isPresenceSocketOpen()).toBe(true);
 
   changeAppState('background');
+  expect(isPresenceSocketOpen()).toBe(false);
   expect(socket.close).toHaveBeenCalledWith(1000);
   socket.onmessage?.({ data: '{"type":"active_workout"}' });
   expect(callbacks.onActiveWorkout).toHaveBeenCalledTimes(1);

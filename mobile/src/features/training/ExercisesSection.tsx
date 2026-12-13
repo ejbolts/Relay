@@ -40,7 +40,7 @@ import { Chip, Divider, MoreButton, Note, Segmented } from './parts';
 const PAGE = 20;
 
 /** Exercises: the strength exercise library, searchable and filtered as on the web. */
-export function ExercisesSection() {
+export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
   const { colors, radius, scheme, type } = useTheme();
   const router = useRouter();
   const unit = useWeightUnit();
@@ -48,7 +48,7 @@ export function ExercisesSection() {
   const exercises = useExercises();
   const blocks = useBlockScope();
   // Trends are read for the chosen block, so the first read waits until the blocks are known.
-  const library = useScopedExerciseLibrary(blocks.block, blocks.known);
+  const library = useScopedExerciseLibrary(blocks.block, blocks.known && active);
   const currentBlock = blockOn(blocks.config.blocks, localDate());
   const blockChoice = blocks.block
     ? blocks.block.id === currentBlock?.id

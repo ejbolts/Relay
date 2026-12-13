@@ -219,6 +219,19 @@ class PresenceHub:
                         deliver(window, {"type": "train_together"}), window.loop
                     )
 
+    def training_revision_changed(self, user_id: str, revision: str) -> None:
+        """Push the new training revision to this account's open windows after commit.
+
+        Additive event: older clients ignore unknown message types and keep polling.
+        """
+        for window in self.windows_for([user_id]):
+            if not window.loop.is_closed():
+                with contextlib.suppress(RuntimeError):
+                    asyncio.run_coroutine_threadsafe(
+                        deliver(window, {"type": "training_revision", "revision": revision}),
+                        window.loop,
+                    )
+
 
 hub = PresenceHub()
 
@@ -304,8 +317,8 @@ def admin_presence_update(user_id: str) -> FriendPresence | None:
         )
 
 
-def signed_in_user_id(token: str, *, admin_only: bool = False) -> str | None:
-    """The account behind a live session cookie, without extending the session."""
+def signed_in_session(token: str) -> tuple[str, bool] | None:
+    """Return ``(user_id, is_admin)`` for a live session token without extending it."""
     with SessionLocal() as db:
         row = db.execute(
             select(UserSession.expires_at, User.id, User.disabled_at, User.is_admin)
@@ -315,11 +328,18 @@ def signed_in_user_id(token: str, *, admin_only: bool = False) -> str | None:
     if row is None:
         return None
     expires_at, user_id, disabled_at, is_admin = row
-    return (
-        user_id
-        if as_utc(expires_at) > utc_now() and disabled_at is None and (not admin_only or is_admin)
-        else None
-    )
+    if as_utc(expires_at) <= utc_now() or disabled_at is not None:
+        return None
+    return user_id, bool(is_admin)
+
+
+def signed_in_user_id(token: str, *, admin_only: bool = False) -> str | None:
+    """The account behind a live session cookie, without extending the session."""
+    session = signed_in_session(token)
+    if session is None:
+        return None
+    user_id, is_admin = session
+    return user_id if (not admin_only or is_admin) else None
 
 
 def save_live_workout(user_id: str, device: str, report: LiveWorkoutReport | None) -> bool:
@@ -418,14 +438,11 @@ async def broadcast(user_id: str) -> None:
 async def deliver(window: Window, message: dict, *, admin_only: bool = False) -> None:
     # A socket closing mid-send is cleaned up by its own handler.
     with contextlib.suppress(Exception):
-        if await run_in_threadpool(signed_in_user_id, window.token) != window.user_id:
+        session = await run_in_threadpool(signed_in_session, window.token)
+        if session is None or session[0] != window.user_id:
             await window.socket.close(code=SIGNED_OUT)
             return
-        if (
-            admin_only
-            and await run_in_threadpool(signed_in_user_id, window.token, admin_only=True)
-            != window.user_id
-        ):
+        if admin_only and not session[1]:
             return
         await window.socket.send_json(message)
 

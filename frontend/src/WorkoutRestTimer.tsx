@@ -3,6 +3,40 @@ import { Icon } from './Icon';
 import { restOvertimeLabel, type RestNextSet } from './restComplete';
 import { restTimerProgress } from './restProgress';
 import { formatSeconds } from './utils';
+import { activeElapsedSeconds, type WorkoutPause } from './workoutPause';
+
+/** Live workout clock inputs kept in leaf components so 1 s ticks never re-render the logger. */
+export interface LiveWorkoutClock {
+  startedAt: number;
+  pause: WorkoutPause;
+  previousDurationMinutes: number;
+  durationOverrideMinutes: number | null;
+}
+
+function liveClockSeconds(clock: LiveWorkoutClock): number {
+  if (clock.durationOverrideMinutes !== null) return clock.durationOverrideMinutes * 60;
+  return clock.previousDurationMinutes * 60 + activeElapsedSeconds(clock.startedAt, clock.pause);
+}
+
+/** Ticks every second only while the live clock is unpaused and not manually overridden. */
+function useLiveClockSeconds(clock: LiveWorkoutClock | undefined): number {
+  const [seconds, setSeconds] = useState(() => (clock ? liveClockSeconds(clock) : 0));
+  useEffect(() => {
+    if (!clock) return;
+    const update = () => setSeconds(liveClockSeconds(clock));
+    update();
+    if (clock.durationOverrideMinutes !== null || clock.pause.pausedAt !== null) return;
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [clock]);
+  return seconds;
+}
+
+/** Isolated live duration text (`HH:MM:SS` or `M:SS`) for summary metric cells. */
+export function LiveWorkoutDuration({ clock }: { clock: LiveWorkoutClock }) {
+  const seconds = useLiveClockSeconds(clock);
+  return <>{formatSeconds(seconds)}</>;
+}
 
 /**
  * The live time under the workout title, marked while the workout is paused. A live workout gets a
@@ -10,16 +44,24 @@ import { formatSeconds } from './utils';
  */
 export function WorkoutHeaderMeta({
   durationLabel,
+  liveClock,
   paused = false,
   onTogglePause,
   onEditTime,
 }: {
-  durationLabel: string;
+  durationLabel?: string;
+  liveClock?: LiveWorkoutClock;
   paused?: boolean;
   onTogglePause?: () => void;
   /** Opens the correction for a live clock that was started late or left running. */
   onEditTime?: () => void;
 }) {
+  const liveSeconds = useLiveClockSeconds(liveClock);
+  const resolvedLabel = liveClock
+    ? paused
+      ? formatSeconds(liveSeconds)
+      : `Live ${formatSeconds(liveSeconds)}`
+    : (durationLabel ?? '');
   const label = `${paused ? 'Resume' : 'Pause'} workout`;
   return (
     <span className={`workout-header-meta${paused ? ' is-paused' : ''}`}>
@@ -27,13 +69,13 @@ export function WorkoutHeaderMeta({
         <button
           type="button"
           className="workout-header-duration workout-header-time-button"
-          aria-label={`Correct workout time, ${durationLabel}`}
+          aria-label={`Correct workout time, ${resolvedLabel}`}
           onClick={onEditTime}
         >
-          {durationLabel}
+          {resolvedLabel}
         </button>
       ) : (
-        <span className="workout-header-duration">{durationLabel}</span>
+        <span className="workout-header-duration">{resolvedLabel}</span>
       )}
       {paused && (
         <>

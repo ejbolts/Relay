@@ -8,7 +8,7 @@ import type {
   WeightMapping,
 } from '../../../../frontend/src/types';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys, refreshTraining } from '../../data/queries';
+import { queryKeys, refreshTraining, TRAINING_STALE_TIME_MS } from '../../data/queries';
 
 /**
  * Exercise reads, under `workouts` so `refreshTraining` refreshes them after a workout is saved.
@@ -36,6 +36,7 @@ export function useScopedExerciseLibrary(block: TrainingBlock | null, enabled: b
     queryFn: ({ signal }) =>
       apiGet<ExerciseLibrarySummary[]>(scoped('/api/progress', block), signal),
     enabled,
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
@@ -49,6 +50,7 @@ export function useScopedExerciseProgress(
     queryFn: ({ signal }) =>
       apiGet<ExerciseProgress>(scoped(`/api/progress/${encodeURIComponent(id)}`, block), signal),
     enabled,
+    staleTime: TRAINING_STALE_TIME_MS,
     // Switching between the block and a time range keeps the chart and its tabs until the new
     // scope arrives, as the web does, instead of a full loading screen.
     placeholderData: keepPreviousData,
@@ -61,6 +63,7 @@ export function useWeightMapping(id: string) {
     queryKey: exerciseKeys.mapping(id),
     queryFn: ({ signal }) =>
       apiGet<WeightMapping>(`/api/exercises/${encodeURIComponent(id)}/weight-mapping`, signal),
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 

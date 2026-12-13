@@ -285,12 +285,19 @@ def shift_split(
     return split
 
 
+_UNSET = object()
+
+
 def split_recommendation(
-    db: Session, user_id: str, today: date
+    db: Session,
+    user_id: str,
+    today: date,
+    split: TrainingSplit | None | object = _UNSET,
 ) -> WorkoutRecommendationRead | None:
-    split = saved_training_split(db, user_id)
-    if split is None or not split.enabled:
+    resolved_split = saved_training_split(db, user_id) if split is _UNSET else split
+    if resolved_split is None or not resolved_split.enabled:
         return None
+    split = resolved_split
     scheduled_date = max(today, split.start_date)
     shifts = saved_shifts(db, user_id, split)
     progress = split_progress(db, user_id, split, today, shifts)

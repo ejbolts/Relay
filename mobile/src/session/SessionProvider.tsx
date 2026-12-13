@@ -18,6 +18,7 @@ import {
   signIn as requestSignIn,
   signOut as requestSignOut,
 } from '../data/api';
+import { clearAuthorisedImageCache } from '../data/authorisedImage';
 import { forgetSessionToken } from '../data/session';
 import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
 import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
@@ -63,8 +64,13 @@ export function useUser(): User {
 // session signed in now alone.
 const signedOutError = (error: unknown) =>
   error instanceof ApiError && error.status === 401 && !error.staleSession;
-// A request that never reached the server fails with a plain error; an answer is an ApiError.
-const unreachable = (error: unknown) => !(error instanceof ApiError);
+// A request that never reached Relay (no connection, timeout, or a 502/503/504 from a proxy
+// while Relay restarts) keeps the cached account reachable instead of locking out a workout.
+const unreachable = (error: unknown) =>
+  !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
+// On slow gym networks, open the cached account after a brief grace window while /api/auth/me
+// finishes confirming in the background (a 401 still ends the session at once).
+const SLOW_START_OFFLINE_MS = 350;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
@@ -72,13 +78,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const signedIn = useRef(false);
   const generation = useRef(0);
+  const startupController = useRef<AbortController | null>(null);
   useEffect(() => {
     signedIn.current = status.kind === 'signed-in';
   }, [status]);
 
   const endSession = useCallback(() => {
     generation.current += 1;
+    startupController.current?.abort();
+    startupController.current = null;
     nextSessionEpoch();
+    clearAuthorisedImageCache();
     signedIn.current = false;
     forgetCachedUser();
     setStatus({ kind: 'signed-out' });
@@ -87,32 +97,78 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    startupController.current = controller;
+    const startedGen = generation.current;
+    let settled = false;
+    let openedOffline = false;
+    const isStale = () => controller.signal.aborted || generation.current !== startedGen;
+    const openCachedOffline = async () => {
+      const user = await offlineUser();
+      if (isStale() || settled || !user) return false;
+      openedOffline = true;
+      setStatus({ kind: 'signed-in', user, offline: true });
+      return true;
+    };
+    const slowTimer = onlineManager.isOnline()
+      ? setTimeout(() => {
+          void openCachedOffline();
+        }, SLOW_START_OFFLINE_MS)
+      : undefined;
+    if (!onlineManager.isOnline()) {
+      void openCachedOffline();
+    }
     currentUser(controller.signal).then(
       (user) => {
+        settled = true;
+        clearTimeout(slowTimer);
+        if (isStale()) return;
         rememberUser(user);
-        setStatus({ kind: 'signed-in', user });
+        setStatus((current) =>
+          current.kind === 'signed-in' &&
+          !current.offline &&
+          JSON.stringify(current.user) === JSON.stringify(user)
+            ? current
+            : { kind: 'signed-in', user },
+        );
       },
       async (error) => {
-        if (controller.signal.aborted) return;
+        settled = true;
+        clearTimeout(slowTimer);
+        if (isStale()) return;
         if (signedOutError(error)) {
-          forgetCachedUser();
-          setStatus({ kind: 'signed-out' });
+          if (openedOffline) endSession();
+          else {
+            forgetCachedUser();
+            setStatus({ kind: 'signed-out' });
+          }
           return;
         }
-        // Offline with this phone's last account and its session still saved: open signed in,
-        // so a workout in progress stays reachable. The server confirms it once reachable.
-        const user = unreachable(error) ? await offlineUser() : null;
-        if (controller.signal.aborted) return;
-        if (user) setStatus({ kind: 'signed-in', user, offline: true });
-        else
-          setStatus({
-            kind: 'error',
-            message: error instanceof Error ? error.message : '',
-          });
+        // Once the app is already open offline, never replace a live session with an error screen
+        // on a transient startup failure; foreground/online recheck will confirm the session.
+        if (openedOffline) return;
+        // Offline or proxy restart with this phone's last account and its session still saved:
+        // open signed in, so a workout in progress stays reachable. The server confirms it once
+        // reachable.
+        if (unreachable(error)) {
+          const user = await offlineUser();
+          if (isStale()) return;
+          if (user) {
+            setStatus({ kind: 'signed-in', user, offline: true });
+            return;
+          }
+        }
+        setStatus({
+          kind: 'error',
+          message: error instanceof Error ? error.message : '',
+        });
       },
     );
-    return () => controller.abort();
-  }, [attempt]);
+    return () => {
+      clearTimeout(slowTimer);
+      controller.abort();
+      if (startupController.current === controller) startupController.current = null;
+    };
+  }, [attempt, endSession]);
 
   // Confirm the session with the server when the connection returns and when the app comes
   // back to the foreground. Screens stay as they are unless the session has ended.
@@ -175,7 +231,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (username: string, password: string) => {
       const user = publicUser(await requestSignIn(username, password));
       generation.current += 1;
+      startupController.current?.abort();
+      startupController.current = null;
       nextSessionEpoch();
+      clearAuthorisedImageCache();
       client.clear();
       rememberUser(user);
       setStatus({ kind: 'signed-in', user });

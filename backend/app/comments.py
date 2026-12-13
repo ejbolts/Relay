@@ -1,6 +1,7 @@
 """Workout discussion, always checked against current sharing access."""
 
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -12,6 +13,7 @@ from .errors import api_error
 from .models import (
     CommentNotification,
     CommentReaction,
+    ProfileSharing,
     TrainingWorkout,
     User,
     WorkoutComment,
@@ -22,6 +24,9 @@ from .presence import hub
 from .profile_borders import worn_border
 from .reactions import ordered_counts
 from .sharing import (
+    ACCEPTED,
+    PRIVATE,
+    PUBLIC,
     Db,
     FeedFriend,
     Reaction,
@@ -29,8 +34,10 @@ from .sharing import (
     ReactionCount,
     WorkoutReactions,
     blocked_member_ids,
+    friendships_of,
     photo_url,
     reaction_summaries,
+    sharing_choices,
     sharing_router,
     viewable_member,
 )
@@ -61,6 +68,49 @@ def discussion_workout(db, user, workout_id):
     return workout
 
 
+def member_visibility_map(
+    db, user: User, member_ids: Iterable[str]
+) -> tuple[dict[str, bool], dict[str, User]]:
+    """Batch-resolve which ``member_ids`` ``user`` can view, matching ``viewable_member`` rules."""
+    unique_ids = set(member_ids)
+    visible: dict[str, bool] = {}
+    users: dict[str, User] = {}
+    if user.id in unique_ids:
+        visible[user.id] = True
+        users[user.id] = user
+    others = unique_ids - {user.id}
+    if not others:
+        return visible, users
+    if sharing_choices(db, user.id).visibility == PRIVATE:
+        for member_id in others:
+            visible[member_id] = False
+        return visible, users
+    blocked = blocked_member_ids(db, user.id)
+    friendships = friendships_of(db, user.id)
+    rows = db.execute(
+        select(User, ProfileSharing)
+        .outerjoin(ProfileSharing, ProfileSharing.user_id == User.id)
+        .where(User.id.in_(others))
+    ).all()
+    for member, sharing in rows:
+        users[member.id] = member
+        if (
+            member.disabled_at is not None
+            or sharing is None
+            or sharing.visibility == PRIVATE
+            or member.id in blocked
+        ):
+            visible[member.id] = False
+            continue
+        friendship = friendships.get(member.id)
+        visible[member.id] = sharing.visibility == PUBLIC or (
+            friendship is not None and friendship.status == ACCEPTED
+        )
+    for member_id in others:
+        visible.setdefault(member_id, False)
+    return visible, users
+
+
 def member_visible(db, user, member_id):
     if member_id == user.id:
         return True
@@ -71,19 +121,16 @@ def member_visible(db, user, member_id):
         return False
 
 
-def visible_comments(db, user, workout_id):
-    rows = list(db.scalars(select(WorkoutComment).where(WorkoutComment.workout_id == workout_id)))
-    visible_members = {
-        member_id: member_visible(db, user, member_id)
-        for member_id in {row.user_id for row in rows}
-    }
-    cache = {}
+def _filter_visible_comments(
+    rows: list[WorkoutComment], visible_members: dict[str, bool]
+) -> list[WorkoutComment]:
+    cache: dict[str, bool] = {}
     pending = list(rows)
     while pending:
         remaining = []
         for row in pending:
             targets = {row.parent_id, row.reply_to_id} - {None}
-            if not visible_members[row.user_id]:
+            if not visible_members.get(row.user_id, False):
                 cache[row.id] = False
             elif targets.issubset(cache):
                 cache[row.id] = all(cache[target] for target in targets)
@@ -95,6 +142,37 @@ def visible_comments(db, user, workout_id):
     return [row for row in rows if cache.get(row.id, False)]
 
 
+def visible_comments_by_workout(
+    db, user: User | None, workout_ids: list[str]
+) -> dict[str, list[WorkoutComment]]:
+    """Batch-resolve visible comments for multiple workouts in a fixed number of queries."""
+    grouped: dict[str, list[WorkoutComment]] = {workout_id: [] for workout_id in workout_ids}
+    if not workout_ids or user is None:
+        return grouped
+    all_rows = list(
+        db.scalars(select(WorkoutComment).where(WorkoutComment.workout_id.in_(workout_ids)))
+    )
+    if not all_rows:
+        return grouped
+    visible_members, _ = member_visibility_map(db, user, {row.user_id for row in all_rows})
+    by_workout: dict[str, list[WorkoutComment]] = defaultdict(list)
+    for row in all_rows:
+        by_workout[row.workout_id].append(row)
+    for workout_id, rows in by_workout.items():
+        grouped[workout_id] = _filter_visible_comments(rows, visible_members)
+    return grouped
+
+
+def visible_comment_counts(db, user: User | None, workout_ids: list[str]) -> dict[str, int]:
+    """Visible comment counts for a batch of workouts."""
+    by_workout = visible_comments_by_workout(db, user, workout_ids)
+    return {workout_id: len(by_workout.get(workout_id, ())) for workout_id in workout_ids}
+
+
+def visible_comments(db, user, workout_id):
+    return visible_comments_by_workout(db, user, [workout_id]).get(workout_id, [])
+
+
 def checked_comment(db, user, comment_id):
     comment = db.get(WorkoutComment, comment_id)
     if comment is not None:
@@ -104,8 +182,7 @@ def checked_comment(db, user, comment_id):
     raise api_error(404, "comment_not_found", "That comment is not available.")
 
 
-def person(db, user_id):
-    member = db.get(User, user_id)
+def _friend_from_user(member: User) -> FeedFriend:
     return FeedFriend(
         id=member.id,
         display_name=member.display_name,
@@ -114,58 +191,123 @@ def person(db, user_id):
     )
 
 
-def read_comment(db, user, row):
-    counts = Counter()
-    yours = None
+def person(db, user_id):
+    return _friend_from_user(db.get(User, user_id))
+
+
+def read_comments(
+    db,
+    user: User,
+    rows: list[WorkoutComment],
+    *,
+    workout_owner_id: str | None = None,
+    all_comments_by_id: dict[str, WorkoutComment] | None = None,
+) -> list[dict]:
+    """Serialize a batch of comments without per-row reaction, author or workout lookups."""
+    if not rows:
+        return []
+    comment_ids = [row.id for row in rows]
     blocked = blocked_member_ids(db, user.id)
-    for reaction, actor in db.execute(
-        select(CommentReaction, User)
+    counts_by_comment: dict[str, Counter[str]] = {cid: Counter() for cid in comment_ids}
+    yours_by_comment: dict[str, str | None] = {cid: None for cid in comment_ids}
+    for comment_id, actor_id, reaction_kind in db.execute(
+        select(CommentReaction.comment_id, CommentReaction.user_id, CommentReaction.reaction)
         .join(User, User.id == CommentReaction.user_id)
         .where(
-            CommentReaction.comment_id == row.id,
+            CommentReaction.comment_id.in_(comment_ids),
             User.disabled_at.is_(None),
             User.id.not_in(blocked),
         )
     ):
-        counts[reaction.reaction] += 1
-        if actor.id == user.id:
-            yours = reaction.reaction
-    target = db.get(WorkoutComment, row.reply_to_id) if row.reply_to_id else None
-    return dict(
-        id=row.id,
-        author=person(db, row.user_id),
-        body=row.body,
-        reaction=row.reaction,
-        parent_id=row.parent_id,
-        reply_to=person(db, target.user_id) if target else None,
-        created_at=as_utc(row.created_at),
-        edited_at=as_utc(row.edited_at) if row.edited_at else None,
-        can_edit=row.user_id == user.id,
-        can_delete=row.user_id == user.id
-        or db.get(TrainingWorkout, row.workout_id).user_id == user.id,
-        reactions=WorkoutReactions(
-            counts=[
-                ReactionCount(reaction=kind, count=count) for kind, count in ordered_counts(counts)
-            ],
-            yours=yours,
-        ),
-    )
+        counts_by_comment[comment_id][reaction_kind] += 1
+        if actor_id == user.id:
+            yours_by_comment[comment_id] = reaction_kind
+
+    targets: dict[str, WorkoutComment] = dict(all_comments_by_id or {})
+    missing_targets = {
+        row.reply_to_id for row in rows if row.reply_to_id and row.reply_to_id not in targets
+    }
+    if missing_targets:
+        for target in db.scalars(
+            select(WorkoutComment).where(WorkoutComment.id.in_(missing_targets))
+        ):
+            targets[target.id] = target
+
+    user_ids = {row.user_id for row in rows}
+    for row in rows:
+        target = targets.get(row.reply_to_id) if row.reply_to_id else None
+        if target is not None:
+            user_ids.add(target.user_id)
+    users_by_id = {
+        member.id: member for member in db.scalars(select(User).where(User.id.in_(user_ids)))
+    }
+
+    workout_owners: dict[str, str | None] = {}
+    if workout_owner_id is not None:
+        for row in rows:
+            workout_owners[row.workout_id] = workout_owner_id
+    else:
+        workout_ids = {row.workout_id for row in rows}
+        for wid, owner_id in db.execute(
+            select(TrainingWorkout.id, TrainingWorkout.user_id).where(
+                TrainingWorkout.id.in_(workout_ids)
+            )
+        ):
+            workout_owners[wid] = owner_id
+
+    result = []
+    for row in rows:
+        target = targets.get(row.reply_to_id) if row.reply_to_id else None
+        result.append(
+            dict(
+                id=row.id,
+                author=_friend_from_user(users_by_id[row.user_id]),
+                body=row.body,
+                reaction=row.reaction,
+                parent_id=row.parent_id,
+                reply_to=_friend_from_user(users_by_id[target.user_id]) if target else None,
+                created_at=as_utc(row.created_at),
+                edited_at=as_utc(row.edited_at) if row.edited_at else None,
+                can_edit=row.user_id == user.id,
+                can_delete=row.user_id == user.id or workout_owners.get(row.workout_id) == user.id,
+                reactions=WorkoutReactions(
+                    counts=[
+                        ReactionCount(reaction=kind, count=count)
+                        for kind, count in ordered_counts(counts_by_comment[row.id])
+                    ],
+                    yours=yours_by_comment[row.id],
+                ),
+            )
+        )
+    return result
+
+
+def read_comment(db, user, row):
+    return read_comments(db, user, [row])[0]
 
 
 @sharing_router.get("/workouts/{workout_id}/comments")
 def comments(workout_id: str, user: CurrentUser, db: Db, offset: int = Query(0, ge=0)):
-    discussion_workout(db, user, workout_id)
+    workout = discussion_workout(db, user, workout_id)
     rows = sorted(visible_comments(db, user, workout_id), key=lambda row: (row.created_at, row.id))
     roots = [row for row in rows if row.parent_id is None]
     page = roots[offset : offset + 20]
     ids = {row.id for row in page}
+    page_rows = [row for row in rows if row.id in ids or row.parent_id in ids]
+    summary = reaction_summaries(db, user.id, [workout_id], comment_counts={workout_id: len(rows)})[
+        workout_id
+    ]
     return dict(
         total=len(rows),
-        reactions=reaction_summaries(db, user.id, [workout_id])[workout_id],
+        reactions=summary,
         next_offset=offset + 20 if len(roots) > offset + 20 else None,
-        items=[
-            read_comment(db, user, row) for row in rows if row.id in ids or row.parent_id in ids
-        ],
+        items=read_comments(
+            db,
+            user,
+            page_rows,
+            workout_owner_id=workout.user_id,
+            all_comments_by_id={row.id: row for row in rows},
+        ),
     )
 
 
@@ -299,34 +441,87 @@ def notice_recipients(db, workout_id):
 
 
 def comment_notices(db, user):
-    result = []
-    for notice in db.scalars(
-        select(CommentNotification)
-        .where(CommentNotification.recipient_id == user.id)
-        .order_by(CommentNotification.created_at.desc())
-        .limit(100)
-    ):
-        try:
-            row = checked_comment(db, user, notice.comment_id)
-            if not member_visible(db, user, notice.actor_id):
-                continue
-            actor = person(db, notice.actor_id)
-            result.append(
-                dict(
-                    **actor.model_dump(),
-                    notice_id=notice.id,
-                    kind=notice.kind,
-                    since=as_utc(notice.created_at),
-                    is_read=notice.is_read,
-                    comment_id=row.id,
-                    workout_id=row.workout_id,
-                    workout_name=db.get(TrainingWorkout, row.workout_id).name,
-                    body=row.body,
-                    reaction=notice.reaction,
-                )
+    notices = list(
+        db.scalars(
+            select(CommentNotification)
+            .where(CommentNotification.recipient_id == user.id)
+            .order_by(CommentNotification.created_at.desc())
+            .limit(100)
+        )
+    )
+    if not notices:
+        return []
+    comment_ids = {notice.comment_id for notice in notices}
+    target_comments = {
+        row.id: row
+        for row in db.scalars(select(WorkoutComment).where(WorkoutComment.id.in_(comment_ids)))
+    }
+    workout_ids = {row.workout_id for row in target_comments.values()}
+    workouts = {
+        workout.id: workout
+        for workout in db.scalars(
+            select(TrainingWorkout).where(
+                TrainingWorkout.id.in_(workout_ids),
+                TrainingWorkout.is_sample.is_(False),
+                TrainingWorkout.user_id.is_not(None),
             )
-        except HTTPException:
+        )
+    }
+    valid_workout_ids = list(workouts)
+    all_workout_comments = (
+        list(
+            db.scalars(
+                select(WorkoutComment).where(WorkoutComment.workout_id.in_(valid_workout_ids))
+            )
+        )
+        if valid_workout_ids
+        else []
+    )
+    member_ids = (
+        {notice.actor_id for notice in notices}
+        | {workout.user_id for workout in workouts.values() if workout.user_id is not None}
+        | {row.user_id for row in all_workout_comments}
+    )
+    visible_members, users = member_visibility_map(db, user, member_ids)
+    comments_by_workout: dict[str, list[WorkoutComment]] = defaultdict(list)
+    for row in all_workout_comments:
+        comments_by_workout[row.workout_id].append(row)
+    visible_ids_by_workout = {
+        wid: {row.id for row in _filter_visible_comments(rows, visible_members)}
+        for wid, rows in comments_by_workout.items()
+    }
+    result = []
+    for notice in notices:
+        row = target_comments.get(notice.comment_id)
+        if row is None:
             continue
+        workout = workouts.get(row.workout_id)
+        if workout is None or workout.user_id is None:
+            continue
+        if workout.user_id != user.id and not visible_members.get(workout.user_id, False):
+            continue
+        if row.id not in visible_ids_by_workout.get(row.workout_id, ()):
+            continue
+        if not visible_members.get(notice.actor_id, False):
+            continue
+        actor_user = users.get(notice.actor_id)
+        if actor_user is None:
+            continue
+        actor = _friend_from_user(actor_user)
+        result.append(
+            dict(
+                **actor.model_dump(),
+                notice_id=notice.id,
+                kind=notice.kind,
+                since=as_utc(notice.created_at),
+                is_read=notice.is_read,
+                comment_id=row.id,
+                workout_id=row.workout_id,
+                workout_name=workout.name,
+                body=row.body,
+                reaction=notice.reaction,
+            )
+        )
         if len(result) == 20:
             break
     return result

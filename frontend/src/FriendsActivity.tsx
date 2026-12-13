@@ -4,9 +4,12 @@ import { friendSession, loggedTime, relativeDay } from './friendFeedData';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { PresenceAvatar } from './PresenceAvatar';
 import { ShowMoreButton } from './ShowMoreButton';
+import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import {
   byLiveActivity,
+  isPresenceConnected,
   onFriendPresence,
+  onPresenceConnectionChange,
   presenceStatus,
   useNow,
   workoutElapsed,
@@ -51,12 +54,14 @@ export function FriendsActivityCard({
   const [moreError, setMoreError] = useState(false);
   const shown = useRef(5);
   const inFlightMore = useRef(false);
+  const lastLoadedAt = useRef(0);
   const refresh = useRef<(limit?: number, more?: boolean) => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     let request = 0;
+    let timer: number | undefined;
     async function load(limit = shown.current, more = false) {
       if (document.visibilityState === 'hidden' || (inFlightMore.current && !more)) return;
       const current = ++request;
@@ -64,6 +69,7 @@ export function FriendsActivityCard({
         const feed = await api.sharing.feed(limit);
         if (cancelled || current !== request) return;
         shown.current = limit;
+        lastLoadedAt.current = Date.now();
         setState({ kind: 'ready', ...feed });
         setPicking((id) => (feed.items.some((item) => item.workout.id === id) ? id : null));
         setMoreError(false);
@@ -82,15 +88,24 @@ export function FriendsActivityCard({
     }
     refresh.current = load;
     const reload = () => void load();
-    reload();
-    const timer = window.setInterval(reload, 30_000);
+    if (shouldRefreshOnActivate(lastLoadedAt.current, Date.now())) {
+      reload();
+    }
+    const schedule = () => {
+      if (timer !== undefined) window.clearInterval(timer);
+      if (cancelled) return;
+      timer = window.setInterval(reload, pollIntervalMs('friend_feed', isPresenceConnected()));
+    };
+    schedule();
+    const stopConnection = onPresenceConnectionChange(schedule);
     window.addEventListener('focus', reload);
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', reload);
     return () => {
       cancelled = true;
       refresh.current = async () => undefined;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearInterval(timer);
+      stopConnection();
       window.removeEventListener('focus', reload);
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', reload);
@@ -117,7 +132,7 @@ export function FriendsActivityCard({
   );
   const items =
     state.kind === 'ready' ? byLiveActivity(state.items, (item) => item.friend.presence) : [];
-  const now = useNow(items.some((item) => item.friend.presence?.workout));
+  const now = useNow(active && items.some((item) => item.friend.presence?.workout));
 
   function updateReactions(workoutId: string, reactions: WorkoutReactions) {
     setState((current) =>

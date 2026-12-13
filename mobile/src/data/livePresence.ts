@@ -13,7 +13,15 @@ import type { FriendPresence } from '../../../frontend/src/types';
 import type { ActiveWorkoutDraft } from '../../../frontend/src/workoutDraft';
 import { apiOrigin, clientVersionHeaders, serverOrigin } from './api';
 import { newId, readJson, writeJson } from './deviceStorage';
+import {
+  isPresenceSocketOpen,
+  onPresenceSocketState,
+  reportPresenceSocketOpen,
+  usePresenceSocketOpen,
+} from './presenceSocketState';
 import { sessionToken } from './session';
+
+export { isPresenceSocketOpen, onPresenceSocketState, usePresenceSocketOpen };
 
 const DEVICE_KEY = 'relay.presence-device';
 let device: string | undefined;
@@ -32,6 +40,8 @@ interface Listeners {
   onFriendPresence: (event: FriendPresenceEvent) => void;
   /** The inbox changed (a request, reaction or comment), as the web's bell hears it. */
   onNotifications?: () => void;
+  /** The account's training data revision moved (saved workout, block, preferences, etc.). */
+  onTrainingRevision?: (revision: string) => void;
   onSignedOut: () => void;
 }
 
@@ -77,6 +87,7 @@ function publishTrainTogether() {
 /** One socket for the signed-in engine, while the app is visible and the network is available. */
 export function connectLivePresence(listeners: Listeners) {
   let socket: WebSocket | null = null;
+  let socketMarkedOpen = false;
   let generation = 0;
   let connecting = false;
   let stopped = false;
@@ -139,6 +150,7 @@ export function connectLivePresence(listeners: Listeners) {
       current.onopen = () => {
         if (socket !== current) return;
         attempts = 0;
+        socketMarkedOpen = reportPresenceSocketOpen(socketMarkedOpen, true);
         report(true);
         adminSubscribed = false;
         sendAdminSubscription();
@@ -151,6 +163,7 @@ export function connectLivePresence(listeners: Listeners) {
         if (message?.type === 'active_workout') listeners.onActiveWorkout();
         if (message?.type === 'presence') listeners.onFriendPresence(message);
         if (message?.type === 'notifications') listeners.onNotifications?.();
+        if (message?.type === 'training_revision') listeners.onTrainingRevision?.(message.revision);
         if (message?.type === 'train_together') publishTrainTogether();
         if (message?.type === 'admin_activity_sync') publishAdminActivity(null);
         if (message?.type === 'admin_activity')
@@ -159,6 +172,7 @@ export function connectLivePresence(listeners: Listeners) {
       current.onclose = (event) => {
         if (socket !== current) return;
         socket = null;
+        socketMarkedOpen = reportPresenceSocketOpen(socketMarkedOpen, false);
         if (event.code === PRESENCE_SIGNED_OUT) {
           signedOut = true;
           listeners.onSignedOut();
@@ -179,6 +193,7 @@ export function connectLivePresence(listeners: Listeners) {
     clearTimeout(retryTimer);
     const current = socket;
     socket = null;
+    socketMarkedOpen = reportPresenceSocketOpen(socketMarkedOpen, false);
     current?.close(1000);
   }
 

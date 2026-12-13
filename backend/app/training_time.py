@@ -53,10 +53,17 @@ def training_time_totals(db: Session, user_id: str, since: date | None = None) -
     """
     has_strength = has_strength_movement()
     workout_query = select(
-        TrainingWorkout.id, TrainingWorkout.duration_minutes, has_strength
+        TrainingWorkout.id,
+        TrainingWorkout.duration_minutes,
+        has_strength,
+        TrainingWorkout.workout_date,
     ).where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
     session_query = (
-        select(CardioSession.source_workout_id, CardioSession.duration_minutes)
+        select(
+            CardioSession.source_workout_id,
+            CardioSession.duration_minutes,
+            CardioSession.session_date,
+        )
         .outerjoin(TrainingWorkout, CardioSession.source_workout_id == TrainingWorkout.id)
         .where(
             CardioSession.user_id == user_id,
@@ -69,6 +76,43 @@ def training_time_totals(db: Session, user_id: str, since: date | None = None) -
     workouts = db.execute(workout_query).all()
     sessions = db.execute(session_query).all()
     imported, _ = imported_ids(db, user_id)
+    return _build_totals(workouts, sessions, imported)
+
+
+def training_time_totals_pair(
+    db: Session, user_id: str, since: date
+) -> tuple[TrainingTimeRead, TrainingTimeRead]:
+    """Compute all-time and ``since``-filtered training time totals in one pass."""
+    has_strength = has_strength_movement()
+    workouts = db.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.duration_minutes,
+            has_strength,
+            TrainingWorkout.workout_date,
+        ).where(TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(False))
+    ).all()
+    sessions = db.execute(
+        select(
+            CardioSession.source_workout_id,
+            CardioSession.duration_minutes,
+            CardioSession.session_date,
+        )
+        .outerjoin(TrainingWorkout, CardioSession.source_workout_id == TrainingWorkout.id)
+        .where(
+            CardioSession.user_id == user_id,
+            or_(TrainingWorkout.id.is_(None), TrainingWorkout.is_sample.is_(False)),
+        )
+    ).all()
+    imported, _ = imported_ids(db, user_id)
+    all_time = _build_totals(workouts, sessions, imported)
+    recent_workouts = [row for row in workouts if row[3] >= since]
+    recent_sessions = [row for row in sessions if row[2] >= since]
+    past_year = _build_totals(recent_workouts, recent_sessions, imported)
+    return all_time, past_year
+
+
+def _build_totals(workouts: list, sessions: list, imported: set[str]) -> TrainingTimeRead:
     totals = _totals(workouts, sessions)
     shares = _totals(
         [row for row in workouts if row[0] in imported],
@@ -81,16 +125,16 @@ def training_time_totals(db: Session, user_id: str, since: date | None = None) -
 
 def _totals(workouts: list, sessions: list) -> dict[str, int]:
     cardio_by_workout: defaultdict[str | None, int] = defaultdict(int)
-    for workout_id, minutes in sessions:
+    for workout_id, minutes, *_ in sessions:
         cardio_by_workout[workout_id] += minutes
-    strength = [minutes or 0 for _, minutes, strength_workout in workouts if strength_workout]
+    strength = [minutes or 0 for _, minutes, strength_workout, *_ in workouts if strength_workout]
     return {
         "workout_minutes": sum(strength),
         "workout_count": len(strength),
-        "cardio_minutes": sum(minutes for _, minutes in sessions),
+        "cardio_minutes": sum(minutes for _, minutes, *_ in sessions),
         "cardio_count": len(sessions),
         "total_minutes": cardio_by_workout[None]
         + sum(
-            max(minutes or 0, cardio_by_workout[workout_id]) for workout_id, minutes, _ in workouts
+            max(minutes or 0, cardio_by_workout[workout_id]) for workout_id, minutes, *_ in workouts
         ),
     }

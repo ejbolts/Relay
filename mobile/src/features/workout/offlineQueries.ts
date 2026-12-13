@@ -1,10 +1,11 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { readJson, writeJson } from '../../data/deviceStorage';
 
-// The account data a workout needs keeps a copy on the phone, so a workout started or restored
-// offline after the app was closed still has its exercises, weight unit, workout types and
-// last-session suggestions. Copies belong to one account and are refreshed whenever the queries
-// load; they only fill in until the server answers.
+// The account data a workout and primary tabs need keeps a copy on the phone, so a workout
+// started or restored offline after the app was closed still has its exercises, weight unit,
+// workout types and last-session suggestions, and Home/Training/Body open without empty flashes.
+// Copies belong to one account and are refreshed whenever their data actually changes; they only
+// fill in until the server answers.
 
 const INDEX = 'relay.mobile.query-cache.v1';
 const entryKey = (queryKey: QueryKey) => `${INDEX}:${JSON.stringify(queryKey)}`;
@@ -15,26 +16,49 @@ export const OFFLINE_QUERIES = [
   'workout-types',
   'workout-type-exercises',
   'training-preferences',
+  'personal-records',
   'workouts',
   'dashboard',
+  'body',
+  'settings',
   'training-blocks',
   'workout-auto-save',
 ] as const;
 
 /** Reads under `workouts` kept besides the history window itself (`['workouts', start]`). */
-const KEPT_WORKOUT_READS = ['baselines', 'body-measurements'];
+const KEPT_WORKOUT_READS = ['baselines', 'training-blocks', 'cardio'];
+
+/**
+ * Reads under `body` kept for instant Body & Home rendering. Body check-ins (`measurements`) keep
+ * their own queue-aware device copy in `bodyCheckInQueue.ts` so they are intentionally excluded.
+ */
+const KEPT_BODY_READS = ['goals', 'sizes'];
 
 /**
  * The copy a query keeps, one per family so a newer day's dashboard replaces yesterday's, or null
- * for a query that is not kept (such as one saved workout or an older page of history).
+ * for a query that is not kept (such as one saved workout, per-exercise detail, or social feeds).
  */
 function familyOf(queryKey: QueryKey): string | null {
-  const [first, second] = queryKey;
+  const [first, second, third] = queryKey;
   if (first === 'workouts') {
     if (typeof second === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(second)) return 'workouts';
+    if (second === 'training-blocks') {
+      // Keep the block list itself, not individual block summaries.
+      return queryKey.length === 2 ? 'workouts/training-blocks' : null;
+    }
+    if (second === 'progress') {
+      // Keep the exercise library summary, not individual exercise progress graphs.
+      return third === 'library' ? 'workouts/progress-library' : null;
+    }
     return typeof second === 'string' && KEPT_WORKOUT_READS.includes(second)
       ? `workouts/${second}`
       : null;
+  }
+  if (first === 'body') {
+    return typeof second === 'string' && KEPT_BODY_READS.includes(second) ? `body/${second}` : null;
+  }
+  if (first === 'settings') {
+    return second === 'workout-auto-save' ? 'workout-auto-save' : null;
   }
   return OFFLINE_QUERIES.includes(first as (typeof OFFLINE_QUERIES)[number]) ? String(first) : null;
 }
@@ -58,6 +82,10 @@ interface Entry {
   updatedAt: number;
 }
 
+// Incremented whenever `forgetOfflineQueries` runs so an active subscriber re-reads a clean index
+// instead of re-inserting deleted keys from a stale in-memory copy.
+let forgetGeneration = 0;
+
 function readIndex(): Index | null {
   const index = readJson<Index>(INDEX);
   return index && typeof index.userId === 'string' && Array.isArray(index.keys) ? index : null;
@@ -65,6 +93,7 @@ function readIndex(): Index | null {
 
 /** Removes every saved copy, as when the account signs out. */
 export function forgetOfflineQueries() {
+  forgetGeneration += 1;
   for (const key of readIndex()?.keys ?? []) writeJson(key, null);
   writeJson(INDEX, null);
 }
@@ -89,16 +118,35 @@ export function seedOfflineQueries(client: QueryClient, userId: string) {
   }
 }
 
-/** Saves each kept query for `userId` whenever it loads. Returns the unsubscribe function. */
+/** Saves each kept query for `userId` whenever its data actually changes. Returns unsubscribe. */
 export function saveOfflineQueries(client: QueryClient, userId: string): () => void {
-  const existing = readIndex();
-  const index: Index = existing?.userId === userId ? existing : { userId, keys: [] };
+  let seenGeneration = forgetGeneration;
+  let existing = readIndex();
+  let index: Index = existing?.userId === userId ? existing : { userId, keys: [] };
+  // React Query's structural sharing preserves the exact `state.data` reference when a refetch
+  // returns unchanged JSON. Tracking the last saved reference skips JSON.stringify + SQLite I/O.
+  let lastSavedData = new WeakMap<object, unknown>();
   return client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;
+    if (seenGeneration !== forgetGeneration) {
+      seenGeneration = forgetGeneration;
+      existing = readIndex();
+      index = existing?.userId === userId ? existing : { userId, keys: [] };
+      lastSavedData = new WeakMap<object, unknown>();
+    }
     const { queryKey, state } = event.query;
     const family = familyOf(queryKey);
     if (!family || state.data === undefined || state.dataUpdatedAt === 0) return;
     const key = entryKey(queryKey);
+    const alreadyIndexed = index.keys.includes(key);
+    // Only skip if the key is still present in the persisted index AND the data reference matches.
+    if (
+      alreadyIndexed &&
+      lastSavedData.has(event.query) &&
+      lastSavedData.get(event.query) === state.data
+    ) {
+      return;
+    }
     const stale = index.keys.filter((item) => item !== key && familyOfEntry(item) === family);
     for (const item of stale) writeJson(item, null);
     if (
@@ -109,7 +157,16 @@ export function saveOfflineQueries(client: QueryClient, userId: string): () => v
       })
     )
       return;
-    index.keys = [...index.keys.filter((item) => !stale.includes(item) && item !== key), key];
-    writeJson(INDEX, index);
+    const nextKeys = [...index.keys.filter((item) => !stale.includes(item) && item !== key), key];
+    if (stale.length > 0 || !alreadyIndexed) {
+      const nextIndex: Index = { userId: index.userId, keys: nextKeys };
+      if (!writeJson(INDEX, nextIndex)) {
+        // Avoid leaving an unindexed entry behind that sign-out would not know to delete.
+        writeJson(key, null);
+        return;
+      }
+      index.keys = nextKeys;
+    }
+    lastSavedData.set(event.query, state.data);
   });
 }
