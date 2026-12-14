@@ -154,45 +154,87 @@ describe('swapping a movement', () => {
     set({ weight_kg: 26, reps: 8, fromPrevious: true }),
   ];
 
-  it('keeps logged sets on the original and moves planned sets with the new loads', () => {
-    const logged = set({ weight_kg: 60, reps: 10, rpe: 8, completed: true });
+  it('replaces the movement in place, carrying logged sets and planning the rest anew', () => {
+    const logged = set({
+      weight_kg: 60,
+      reps: 10,
+      rpe: 8,
+      completed: true,
+      machine_photo_id: 'photo',
+    });
     const plannedWarmup = set({ set_type: 'warmup', warmup: true, weight_kg: 30, reps: 12 });
     const planned = [
       set({ weight_kg: 60, reps: 10, rest_seconds: 120, notes: 'Pause' }),
       set({ weight_kg: 60, reps: 8, set_type: 'drop' }),
-      set({ weight_kg: 60, reps: 6 }),
     ];
-    const [original, replacement] = swapMovementExercise(
-      [movement([logged, plannedWarmup, ...planned])],
+    const next = swapMovementExercise(
+      [movement([logged, plannedWarmup, ...planned]), movement([], { key: 'other' })],
       'press',
       dumbbellBench,
       lastSession,
     );
 
-    expect(original).toMatchObject({ key: 'press', exercise: chestPress, isComplete: true });
-    expect(original.sets).toEqual([logged]);
-    expect(original.machinePhotoIds).toEqual(['photo']);
-
-    expect(replacement.key).not.toBe('press');
+    expect(next.map((item) => item.key)).toEqual(['press', 'other']);
+    const [replacement] = next;
     expect(replacement).toMatchObject({
       exercise: dumbbellBench,
-      notes: '',
+      notes: 'Seat 4',
       machinePhotoIds: [],
       machinePhotosInitialized: false,
       machineSettings: undefined,
       isComplete: false,
       swappedFrom: chestPress.name,
     });
+    // The logged set keeps what was done, and the old machine is dropped.
+    expect(replacement.sets[0]).toEqual({ ...logged, machine_photo_id: null });
+    // It took the first working load, so the planned working sets follow on from the second.
     expect(
       replacement.sets.map((item) => [item.set_type, item.weight_kg, item.reps, item.completed]),
     ).toEqual([
+      ['normal', 60, 10, true],
       ['warmup', 10, 12, false],
-      ['normal', 24, 10, false],
+      ['normal', 26, 10, false],
       ['drop', 26, 8, false],
-      ['normal', 26, 6, false],
     ]);
-    expect(replacement.sets[1]).toMatchObject({ rest_seconds: 120, notes: 'Pause' });
+    expect(replacement.sets[2]).toMatchObject({ rest_seconds: 120, notes: 'Pause' });
     expect(new Set(replacement.sets.map((item) => item.key)).size).toBe(4);
+  });
+
+  it('keeps a finished exercise finished when every carried set was logged', () => {
+    const done = [set({ weight_kg: 60, completed: true }), set({ weight_kg: 62, completed: true })];
+    const [replacement] = swapMovementExercise(
+      [movement(done, { isComplete: true })],
+      'press',
+      dumbbellBench,
+      lastSession,
+    );
+    expect(replacement).toMatchObject({ key: 'press', exercise: dumbbellBench, isComplete: true });
+    expect(replacement.sets).toEqual(done);
+
+    // Two machines pinned and the logged sets on neither: it has to be finished again.
+    const [unassigned] = swapMovementExercise(
+      [movement(done, { isComplete: true })],
+      'press',
+      dumbbellBench,
+      lastSession,
+      { machinePhotoIds: ['a', 'b'], machinePhotosInitialized: true, machineSettings: undefined },
+    );
+    expect(unassigned.isComplete).toBe(false);
+  });
+
+  it('keeps logged sets on the original when the replacement is the other kind', () => {
+    const logged = set({ weight_kg: 60, reps: 10, completed: true });
+    const [original, replacement] = swapMovementExercise(
+      [movement([logged, set({ weight_kg: 60 })])],
+      'press',
+      treadmill,
+      [],
+    );
+    expect(original).toMatchObject({ key: 'press', exercise: chestPress, isComplete: true });
+    expect(original.sets).toEqual([logged]);
+    expect(replacement.key).not.toBe('press');
+    expect(replacement).toMatchObject({ exercise: treadmill, notes: '', isComplete: false });
+    expect(replacement.sets).toEqual([]);
   });
 
   it('replaces the movement in place when nothing is logged yet', () => {
@@ -214,15 +256,11 @@ describe('swapping a movement', () => {
     expect(next[0].sets.map((item) => [item.weight_kg, item.reps])).toEqual([[null, 10]]);
   });
 
-  it('uses the replacement plan when every set is logged or the kind changes', () => {
-    const allLogged = swapMovementExercise(
-      [movement([set({ completed: true })])],
-      'press',
-      dumbbellBench,
-      lastSession,
-    );
-    expect(allLogged).toHaveLength(2);
-    expect(allLogged[1].sets).toBe(lastSession);
+  it('uses the replacement plan when there are no sets to carry or the kind changes', () => {
+    const empty = swapMovementExercise([movement([])], 'press', dumbbellBench, lastSession);
+    expect(empty).toHaveLength(1);
+    expect(empty[0].sets).toBe(lastSession);
+    expect(empty[0].isComplete).toBe(false);
 
     const toCardio = swapMovementExercise(
       [movement([set({ weight_kg: 60 })])],
@@ -270,15 +308,28 @@ describe('the swap sheet', () => {
 
   it('makes new keys with the given maker', () => {
     let next = 0;
+    const logged = set({ completed: true, reps: 8 });
     const swapped = swapMovementExercise(
-      [movement([set({ completed: true, reps: 8 }), set({ reps: 8 })])],
+      [movement([logged, set({ reps: 8 })])],
       'press',
       pecDeck,
       [set({ weight_kg: 50 })],
       undefined,
       () => `key-${++next}`,
     );
-    expect(swapped[1].key).toBe('key-2');
-    expect(swapped[1].sets.map((item) => item.key)).toEqual(['key-1']);
+    // The row and its logged set keep their keys; the planned set is new.
+    expect(swapped[0].key).toBe('press');
+    expect(swapped[0].sets.map((item) => item.key)).toEqual([logged.key, 'key-1']);
+
+    next = 0;
+    const toCardio = swapMovementExercise(
+      [movement([logged])],
+      'press',
+      treadmill,
+      [],
+      undefined,
+      () => `key-${++next}`,
+    );
+    expect(toCardio[1].key).toBe('key-1');
   });
 });

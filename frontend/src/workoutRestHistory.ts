@@ -47,19 +47,21 @@ export function restToAdd(
 }
 
 /**
- * Whether a set's rest shows between it and the next set: with Show rest times on, a strength
- * set's rest shows once the set is logged, or straight away on a set that isn't a suggestion
- * from last time, unless "+" slotted the set in (`restRevealed`).
+ * Whether a set's rest shows between it and the next set: with Show rest times on, every strength
+ * set with a rest shows it, sets still to come included, as {@link restIsSuggestion} dims it.
  */
 export function restRowShown(
-  item: Pick<WorkoutDraftSet, 'completed' | 'restRevealed' | 'fromPrevious' | 'rest_seconds'>,
+  item: Pick<WorkoutDraftSet, 'rest_seconds'>,
   cardio: boolean,
   showRestTimes: boolean,
 ): boolean {
-  return (
-    !cardio &&
-    showRestTimes &&
-    (item.completed || (item.restRevealed ?? !item.fromPrevious)) &&
-    (item.rest_seconds ?? 0) > 0
-  );
+  return !cardio && showRestTimes && (item.rest_seconds ?? 0) > 0;
+}
+
+/**
+ * Whether a set's rest is still a suggestion, shown dim like a suggested weight: the set isn't
+ * logged and its rest hasn't been chosen.
+ */
+export function restIsSuggestion(item: Pick<WorkoutDraftSet, 'completed' | 'restConfirmed'>) {
+  return !item.completed && !item.restConfirmed;
 }

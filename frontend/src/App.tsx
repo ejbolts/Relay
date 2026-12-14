@@ -214,6 +214,7 @@ import { ExerciseMergeDialog } from './ExerciseMergeDialog';
 import { ExerciseMergeNudge } from './ExerciseMergeNudge';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { ExerciseEditDialog } from './ExerciseEditDialog';
+import { ExerciseReorderSheet } from './ExerciseReorderSheet';
 import { ExerciseSwapSheet } from './ExerciseSwapSheet';
 import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
@@ -457,7 +458,7 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { completeRemainingSets, hasRecordedPerformance } from './workoutSets';
-import { restRowShown, restToAdd } from './workoutRestHistory';
+import { restIsSuggestion, restRowShown, restToAdd } from './workoutRestHistory';
 import { movementWithAddedSet } from './workoutSetInsert';
 import { pinnedAfterMerge } from './machinePhotoMerge';
 import { completionRecordDetail, recordTypeLabel } from './recordLabels';
@@ -473,6 +474,7 @@ import { suggestedSetsForPickedExercise, templateDraftMovements } from './workou
 import { workoutNameForCategory } from './workoutCategory';
 import {
   machineSelection,
+  moveMovementTo,
   restoreWorkoutDraftMovements,
   savedWorkoutMovements,
   type WorkoutDraftMovement as DraftMovement,
@@ -4223,6 +4225,8 @@ function WorkoutLogger({
   );
   const [switchingMovementKey, setSwitchingMovementKey] = useState<string | null>(null);
   const [swapSheetMovementKey, setSwapSheetMovementKey] = useState<string | null>(null);
+  // The exercise whose menu opened the reorder sheet, marked in its list.
+  const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
   const [swapUndo, setSwapUndo] = useState<{
     id: number;
     movements: DraftMovement[];
@@ -4751,7 +4755,7 @@ function WorkoutLogger({
     setSwitchingMovementKey(null);
   }
 
-  /** Logged sets stay with the original exercise; planned sets move to the replacement. */
+  /** The replacement takes the exercise's place and its sets, as `swapMovementExercise` says. */
   function swapExercise(
     movementKey: string,
     replacement: Exercise,
@@ -4786,10 +4790,6 @@ function WorkoutLogger({
     if (!swapUndo) return;
     setMovements(swapUndo.movements);
     setSwapUndo(null);
-  }
-
-  function moveMovement(index: number, direction: -1 | 1) {
-    setMovements((current) => moveItem(current, index, index + direction));
   }
 
   function moveSet(movementKey: string, fromIndex: number, toIndex: number) {
@@ -5926,10 +5926,8 @@ function WorkoutLogger({
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
               onRemove={() => removeMovement(movement.key)}
-              onMoveUp={() => moveMovement(movementIndex, -1)}
-              onMoveDown={() => moveMovement(movementIndex, 1)}
-              canMoveUp={movementIndex > 0}
-              canMoveDown={movementIndex < movements.length - 1}
+              onReorder={() => setReorderFromKey(movement.key)}
+              canReorder={movements.length > 1}
               onMoveSet={(fromIndex, toIndex) => moveSet(movement.key, fromIndex, toIndex)}
               onDeleteSet={(index) => deleteSet(movement, index)}
               onRemoveRestTime={(item) => removeRestTime(movement, item)}
@@ -6265,6 +6263,17 @@ function WorkoutLogger({
         />
       )}
 
+      {inForeground && reorderFromKey && (
+        <ExerciseReorderSheet
+          movements={movements}
+          focusKey={reorderFromKey}
+          onMove={(movementKey, targetKey) =>
+            setMovements((current) => moveMovementTo(current, movementKey, targetKey))
+          }
+          onClose={() => setReorderFromKey(null)}
+        />
+      )}
+
       {inForeground && pickerOpen && (
         <ExercisePicker
           key={switchingMovementKey ? `switch-${switchingMovementKey}` : 'add-exercises'}
@@ -6434,10 +6443,8 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
-  onMoveUp,
-  onMoveDown,
-  canMoveUp,
-  canMoveDown,
+  onReorder,
+  canReorder,
   onMoveSet,
   onDeleteSet,
   onRemoveRestTime,
@@ -6473,10 +6480,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
+  onReorder: () => void;
+  canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
   onDeleteSet: (index: number) => void;
   onRemoveRestTime: (item: DraftSet) => void;
@@ -7440,29 +7445,17 @@ function MovementCard({
               </button>
               <button
                 type="button"
-                disabled={!canMoveUp}
+                aria-haspopup="dialog"
+                disabled={!canReorder}
                 onClick={() => {
-                  onMoveUp();
+                  onReorder();
                   closeMovementMenu();
                 }}
               >
                 <span aria-hidden="true">
-                  <Icon name="up" />
+                  <Icon name="reorder" />
                 </span>
-                Move earlier
-              </button>
-              <button
-                type="button"
-                disabled={!canMoveDown}
-                onClick={() => {
-                  onMoveDown();
-                  closeMovementMenu();
-                }}
-              >
-                <span aria-hidden="true">
-                  <Icon name="down" />
-                </span>
-                Move later
+                Reorder exercises
               </button>
               <button
                 type="button"
@@ -7688,9 +7681,7 @@ function MovementCard({
                   <SetRestControl
                     seconds={item.rest_seconds!}
                     setIndex={index}
-                    sets={movement.sets}
-                    history={restHistory}
-                    suggested={!item.completed && !item.restConfirmed}
+                    suggested={restIsSuggestion(item)}
                     onChange={(seconds) => {
                       clearRestEdit(item.key);
                       if (seconds === 0) removeRest(item);

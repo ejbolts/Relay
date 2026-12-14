@@ -52,7 +52,7 @@ import type {
   WorkoutDraftSet,
 } from '../../../../frontend/src/workoutMovements';
 import {
-  previousSetRests,
+  restIsSuggestion,
   restRowShown,
   restToAdd,
 } from '../../../../frontend/src/workoutRestHistory';
@@ -533,12 +533,7 @@ export const MovementCard = memo(function MovementCard({
                   <SetRestRow
                     setNumber={number}
                     seconds={item.rest_seconds!}
-                    ghost={
-                      !item.completed &&
-                      !item.restConfirmed &&
-                      previousSetRests(movement.sets, index, restHistory)[0]?.seconds ===
-                        item.rest_seconds
-                    }
+                    ghost={restIsSuggestion(item)}
                     onChange={(seconds) => update({ rest_seconds: seconds })}
                     onRemove={removeRest}
                     onInsert={onInsert}

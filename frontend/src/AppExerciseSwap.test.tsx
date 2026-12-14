@@ -221,7 +221,7 @@ afterEach(async () => {
 });
 
 describe('swapping an exercise mid-workout', () => {
-  it('offers same-muscle alternatives, carries planned sets over and can be undone', async () => {
+  it('offers same-muscle alternatives, replaces the exercise with its sets and can be undone', async () => {
     await act(async () => root.render(<App />));
     expect(cardTitles()).toEqual([chestPress.name]);
 
@@ -250,22 +250,26 @@ describe('swapping an exercise mid-workout', () => {
     );
     await click(benchOption);
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
-    expect(cardTitles()).toEqual([chestPress.name, dumbbellBench.name]);
+    // The logged set moves with the swap, so the chest press is gone rather than kept beside it.
+    expect(cardTitles()).toEqual([dumbbellBench.name]);
     expect(container.querySelector('.movement-swapped-from')?.textContent).toContain(
       `Swapped from ${chestPress.name}`,
     );
     expect(toastText()).toBe(`Swapped to ${dumbbellBench.name}`);
     expect(toastButton('Undo')).toBeDefined();
 
-    const [original, replacement] = readActiveWorkoutDraft()!.movements;
-    expect(original).toMatchObject({ key: 'press', exerciseId: chestPress.id, isComplete: true });
-    expect(original.sets.map((set) => set.completed)).toEqual([true]);
+    const [replacement, ...others] = readActiveWorkoutDraft()!.movements;
+    expect(others).toEqual([]);
     expect(replacement).toMatchObject({
+      key: 'press',
       exerciseId: dumbbellBench.id,
       swappedFrom: chestPress.name,
+      isComplete: false,
     });
+    // The logged set keeps what was done; the planned ones follow on from last time's second set.
     expect(replacement.sets.map((set) => [set.weight_kg, set.reps, set.completed])).toEqual([
-      [24, 10, false],
+      [60, 10, true],
+      [26, 10, false],
       [26, 8, false],
     ]);
 
@@ -306,7 +310,7 @@ describe('swapping an exercise mid-workout', () => {
     await type(search, 'legpress');
     await click(sheet.querySelector<HTMLButtonElement>('.exercise-swap-option')!);
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
-    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(cardTitles()).toEqual([legPress.name]);
   });
 
   it('falls back to the full exercise picker', async () => {

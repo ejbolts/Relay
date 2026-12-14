@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Exercise } from './types';
 import {
+  moveMovementTo,
   replaceMovementExercise,
   restoreWorkoutDraftMovements,
   type WorkoutDraftMovement,
@@ -87,5 +88,22 @@ describe('switching an exercise', () => {
     expect(switched.machinePhotosInitialized).toBe(false);
     expect(switched.machineSettings).toBeUndefined();
     expect(switched.isComplete).toBe(false);
+  });
+});
+
+describe('reordering exercises', () => {
+  const order = (items: { key: string }[]) => items.map((item) => item.key).join('');
+  const movements = ['a', 'b', 'c', 'd', 'e'].map((key) => ({ key }));
+
+  it("moves an exercise into another one's place, several places at once", () => {
+    expect(order(moveMovementTo(movements, 'd', 'a'))).toBe('dabce');
+    expect(order(moveMovementTo(movements, 'b', 'e'))).toBe('acdeb');
+    expect(order(moveMovementTo(movements, 'c', 'd'))).toBe('abdce');
+  });
+
+  it('leaves the order as it is for itself or an unknown exercise', () => {
+    expect(moveMovementTo(movements, 'c', 'c')).toBe(movements);
+    expect(moveMovementTo(movements, 'missing', 'a')).toBe(movements);
+    expect(moveMovementTo(movements, 'a', 'missing')).toBe(movements);
   });
 });

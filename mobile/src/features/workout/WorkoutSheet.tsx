@@ -100,6 +100,7 @@ import { MovementCard, type MovementActions } from './MovementCard';
 import { PrDetailSheet } from './PrDetailSheet';
 import { RestBar } from './RestBar';
 import { MachineSheet } from './MachineSheet';
+import { ReorderSheet } from './ReorderSheet';
 import { SwapSheet } from './SwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
@@ -254,6 +255,8 @@ function LiveLogger({
   // The exercise picker adds exercises, or picks a replacement for the exercise being swapped.
   const [picker, setPicker] = useState<{ swapping: string | null } | null>(null);
   const [swapping, setSwapping] = useState<string | null>(null);
+  // The exercise whose menu opened the reorder sheet, marked in its list.
+  const [reorderFrom, setReorderFrom] = useState<string | null>(null);
   const [machinesFor, setMachinesFor] = useState<string | null>(null);
   const { change, types, context, getState, updateSet: applySetUpdate } = logger;
   // The web's tip pop-ups beside logger controls, fed by the same events.
@@ -504,16 +507,8 @@ function LiveLogger({
           ? []
           : [{ label: 'Machines', onPress: () => openMachines(movementKey) }]),
       ];
-      if (index > 0)
-        options.push({
-          label: 'Move up',
-          onPress: () => change((latest) => moveMovement(latest, index, -1)),
-        });
-      if (index < current.movements.length - 1)
-        options.push({
-          label: 'Move down',
-          onPress: () => change((latest) => moveMovement(latest, index, 1)),
-        });
+      if (current.movements.length > 1)
+        options.push({ label: 'Reorder exercises', onPress: () => setReorderFrom(movementKey) });
       const candidates = others.filter((item) => !partners.includes(item.key));
       if (candidates.length)
         options.push({
@@ -1135,6 +1130,15 @@ function LiveLogger({
           );
           closeTimeEditor();
         }}
+      />
+      <ReorderSheet
+        visible={!!reorderFrom}
+        movements={state.movements}
+        focusKey={reorderFrom}
+        onMove={(movementKey, targetKey) =>
+          change((latest) => moveMovement(latest, movementKey, targetKey))
+        }
+        onClose={() => setReorderFrom(null)}
       />
       <SwapSheet
         exercise={swapMovement?.exercise ?? null}
