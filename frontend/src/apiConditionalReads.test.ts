@@ -264,3 +264,87 @@ describe('copies the app opens with', () => {
     ).toEqual(['W/"dash-1"', 'W/"ex-1"', 'W/"pr-1"']);
   });
 });
+
+describe('Home’s reads at an opening', () => {
+  const WINDOW = '2026-09-01';
+
+  /** Reads Home's data once, saving each copy (with the server's labels, if it sends any). */
+  async function openOnce(labels: boolean) {
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      const tag = (etag: string): Record<string, string> => (labels ? { ETag: etag } : {});
+      if (url === '/api/exercises') return json([bench], tag('W/"ex-1"'));
+      if (url === RECORDS_PATH) return json([record], tag('W/"pr-1"'));
+      if (url.startsWith('/api/dashboard')) return json({ heatmap: [] }, tag('W/"dash-1"'));
+      throw new TypeError(`Unexpected request: ${url}`);
+    });
+    await Promise.all([api.listExercises(), api.listPersonalRecords(), api.dashboard(WINDOW)]);
+    await savedWith(`response:${RECORDS_PATH}`, labels ? 'W/"pr-1"' : undefined);
+    await savedWith(DASHBOARD_CACHE_KEY, labels ? 'W/"dash-1"' : undefined);
+    await savedWith(EXERCISES, labels ? 'W/"ex-1"' : undefined);
+    await api.rememberStartupData('rev-1', '2026-12-16');
+    // The next visit: nothing held in memory, and the server not yet asked anything.
+    forgetAnswers();
+    fetchMock.mockReset();
+  }
+
+  it('wait for the revision when this device has no labelled copies (a server without ETags)', async () => {
+    await openOnce(false);
+    const early = api.startOpeningReads(WINDOW);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const load = vi.fn(async () => [record]);
+    expect(await early.take('records', 'rev-1', WINDOW, load)).toEqual([record]);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('start at once and stand for the revision when it has not moved', async () => {
+    await openOnce(true);
+    fetchMock.mockImplementation(async () => notModified());
+    const early = api.startOpeningReads(WINDOW);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    const load = vi.fn(async () => [] as PersonalRecord[]);
+    expect(await early.take('records', 'rev-1', WINDOW, load)).toEqual([record]);
+    expect(await early.take('exercises', 'rev-1', WINDOW, vi.fn())).toEqual([bench]);
+    expect(load).not.toHaveBeenCalled();
+    expect(
+      sent()
+        .map((request) => request.ifNoneMatch)
+        .sort(),
+    ).toEqual(['W/"dash-1"', 'W/"ex-1"', 'W/"pr-1"']);
+  });
+
+  it('are read again once the revision is known when it moved meanwhile', async () => {
+    await openOnce(true);
+    fetchMock.mockImplementation(async () => notModified());
+    const early = api.startOpeningReads(WINDOW);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    // A change landed: an early read may have run just before it.
+    const load = vi.fn(() => api.listPersonalRecords());
+    expect(await early.take('records', 'rev-2', WINDOW, load)).toEqual([record]);
+    expect(load).toHaveBeenCalledOnce();
+    // The second read asks with the label the first one confirmed: a short answer.
+    expect(sent()[3]).toMatchObject({ url: RECORDS_PATH, ifNoneMatch: 'W/"pr-1"' });
+  });
+
+  it('stand as they are when no revision is known (offline or using saved data)', async () => {
+    await openOnce(true);
+    fetchMock.mockImplementation(async () => notModified());
+    const early = api.startOpeningReads(WINDOW);
+    const load = vi.fn();
+    expect(await early.take('records', null, WINDOW, load)).toEqual([record]);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('are not used for another window', async () => {
+    await openOnce(true);
+    fetchMock.mockImplementation(async () => notModified());
+    const early = api.startOpeningReads(WINDOW);
+    const load = vi.fn(async () => [] as PersonalRecord[]);
+    expect(await early.take('records', 'rev-1', '2026-06-01', load)).toEqual([]);
+    expect(load).toHaveBeenCalledOnce();
+  });
+});

@@ -46,3 +46,17 @@ export function sameReadTag(a: ReadTag | null | undefined, b: ReadTag | null | u
 export function ifNoneMatchFor(tag: ReadTag | null | undefined, path: string): string | null {
   return tag && tag.path === path ? tag.etag : null;
 }
+
+/**
+ * Whether reads started before the server's data revision was known can stand for that revision.
+ * Revisions never repeat, so when the server still reports the revision this device saw before
+ * the reads were sent, nothing they depend on changed in between: each read saw that revision or
+ * a later one. Otherwise a read may have run just before a change the revision already includes,
+ * and is read again (cheaply, with its new label) once the revision is known.
+ */
+export function earlyReadsHold(
+  seenBefore: string | null | undefined,
+  serverRevision: string | null | undefined,
+): boolean {
+  return !!seenBefore && seenBefore === serverRevision;
+}
