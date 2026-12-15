@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 from conftest import make_user
-from sqlalchemy import delete, insert, text, update
+from sqlalchemy import delete, insert, select, text, update
 
 from app import read_cache
 from app.database import SessionLocal, engine
@@ -17,6 +17,7 @@ from app.models import (
     Friendship,
     LiveWorkout,
     MuscleRole,
+    PersonalRecord,
     ProfileBorderUnlock,
     ServerSetting,
     TrainingWorkout,
@@ -28,6 +29,7 @@ from app.models import (
     WorkoutReaction,
     WorkoutSet,
 )
+from app.training_metrics import rebuild_personal_records
 
 
 def generation(user_id: str) -> tuple[int, int, int]:
@@ -534,3 +536,52 @@ def test_an_archive_restore_moves_every_account(client, other_client):
     before = generation(other_client.user["id"])
     assert send(client, archive).status_code == 200
     assert "everyone" in moved(before, generation(other_client.user["id"]))
+
+
+def test_rebuilt_records_move_only_their_owner_and_include_unflushed_edits():
+    """The rebuild writes records with one insert of the table, which the ORM's flush doesn't
+    report; its rows must still move their owner's key, and nobody else's."""
+    owner, bystander = make_user("rebuilder"), make_user("bystander")
+    with SessionLocal() as db:
+        first = workout_for(db, owner)
+        db.flush()
+        later = TrainingWorkout(
+            user_id=owner,
+            name="Push",
+            workout_date=date(2026, 1, 12),
+            category=WorkoutCategory.PUSH,
+        )
+        later.movements = [
+            WorkoutMovement(
+                exercise_id=first.movements[0].exercise_id,
+                order_index=0,
+                sets=[WorkoutSet(order_index=0, weight_kg=70, reps=5, completed=True)],
+            )
+        ]
+        db.add(later)
+        db.commit()
+        later_set = later.movements[0].sets[0].id
+    before, others = generation(owner), generation(bystander)
+
+    with SessionLocal() as db:
+        # Nothing stored yet and nothing else written: only the records' insert moves the key.
+        rebuild_personal_records(db, owner)
+        db.commit()
+
+    assert moved(before, generation(owner)) == {"account"}
+    assert moved(others, generation(bystander)) == set()
+
+    def records():
+        with SessionLocal() as db:
+            return db.execute(
+                select(PersonalRecord.set_id, PersonalRecord.normalized_weight).where(
+                    PersonalRecord.user_id == owner
+                )
+            ).all()
+
+    assert records() == [(later_set, 70)]
+    with SessionLocal() as db:
+        db.get(WorkoutSet, later_set).weight_kg = 80
+        rebuild_personal_records(db, owner)
+        db.commit()
+    assert records() == [(later_set, 80)]

@@ -567,35 +567,41 @@ def replay_workouts(
 
 
 def rebuild_personal_records(db: Session, user_id: str) -> None:
-    """Rebuild one user's derived milestone rows after any of their workout mutations."""
+    """Rebuild one user's derived milestone rows after any of their workout mutations.
+
+    The history is replayed as rows (``replay_workouts``) and the records written in one
+    statement: building an ORM object for every set and every record was most of the time a
+    workout save took. The session is flushed first, so the rows include its own changes.
+    """
+    db.flush()
     db.execute(delete(PersonalRecord).where(PersonalRecord.user_id == user_id))
     unit = preferred_weight_unit(db, user_id)
-    workouts = list(
-        db.scalars(
-            workout_query(user_id).order_by(
-                TrainingWorkout.workout_date, TrainingWorkout.created_at
-            )
-        )
-    )
     bodyweights = BodyweightHistory(db, user_id)
     factors = normalising_factors(db, user_id)
-    for event in personal_record_events(workouts, bodyweights, factors):
-        reading = record_reading(
-            event, unit, bodyweights.on(event.workout.workout_date, event.item.bodyweight_kg)
+    records = []
+    for event in personal_record_events(
+        replay_workouts(db, user_id, date.min), bodyweights, factors
+    ):
+        achieved = event.workout.workout_date
+        reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
+        records.append(
+            {
+                "user_id": user_id,
+                "exercise_id": event.movement.exercise_id,
+                "workout_id": event.workout.id,
+                "set_id": event.item.id,
+                "achieved_date": achieved,
+                "record_type": event.record_type,
+                "value": reading.value,
+                "unit": reading.unit,
+                "normalized_weight": reading.normalized_weight,
+                "formula": reading.formula,
+            }
         )
-        db.add(
-            _pr(
-                event.workout,
-                event.movement,
-                event.item,
-                event.record_type,
-                reading.value,
-                reading.unit,
-                reading.normalized_weight,
-                reading.formula,
-            )
-        )
-    db.flush()
+    if records:
+        # The table's own insert, in event order: ids and created_at come from its defaults as
+        # before, and the read cache sees which account the rows belong to.
+        db.execute(PersonalRecord.__table__.insert(), records)
 
 
 class RecordEvent(NamedTuple):
