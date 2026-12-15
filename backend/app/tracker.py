@@ -1042,11 +1042,17 @@ def exercise_read(db: Session, user_id: str, exercise: Exercise) -> ExerciseRead
 
 
 @router.get("/exercises", response_model=list[ExerciseRead])
-def list_exercises(
+def read_exercises(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     search: str | None = Query(default=None, max_length=100),
-) -> list[ExerciseRead]:
+) -> Response:
+    return conditional_read(request, response, db, user, lambda: list_exercises(db, user, search))
+
+
+def list_exercises(db: Session, user: User, search: str | None) -> list[ExerciseRead]:
     query = (
         select(Exercise)
         .where(Exercise.user_id == user.id)
@@ -1072,7 +1078,13 @@ def list_exercises(
 
 
 @router.get("/body-measurements", response_model=list[BodyMeasurementRead])
-def list_body_measurements(db: DbSession, user: CurrentUser) -> list[BodyMeasurement]:
+def read_body_measurements(
+    request: Request, response: Response, db: DbSession, user: CurrentUser
+) -> Response:
+    return conditional_read(request, response, db, user, lambda: list_body_measurements(db, user))
+
+
+def list_body_measurements(db: Session, user: User) -> list[BodyMeasurement]:
     return list(
         db.scalars(
             select(BodyMeasurement)
@@ -2102,7 +2114,14 @@ def update_cardio_preferences(
 
 
 @router.get("/cardio", response_model=CardioOverviewRead)
-def cardio_overview(db: DbSession, user: CurrentUser) -> CardioOverviewRead:
+def read_cardio_overview(
+    request: Request, response: Response, db: DbSession, user: CurrentUser
+) -> Response:
+    # Counts weeks and periods from the server's today, which is in the key.
+    return conditional_read(request, response, db, user, lambda: cardio_overview(db, user))
+
+
+def cardio_overview(db: Session, user: User) -> CardioOverviewRead:
     preferences = training_preferences(db, user.id)
     sessions = list(
         db.scalars(
@@ -2822,10 +2841,25 @@ def get_workout_cache_revision(db: DbSession, user: CurrentUser) -> WorkoutCache
 
 
 @router.get("/workouts/snapshot", response_model=WorkoutSnapshotRead)
-def get_workout_snapshot(
-    db: DbSession, user: CurrentUser, start: date | None = None, end: date | None = None
-) -> WorkoutSnapshotRead:
+def read_workout_snapshot(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    start: date | None = None,
+    end: date | None = None,
+) -> Response:
     """Workouts with the cache revision; ``start``/``end`` load long histories in windows."""
+    # Train together partners' names and photos come from other accounts: the social
+    # generation in the key covers them.
+    return conditional_read(
+        request, response, db, user, lambda: get_workout_snapshot(db, user, start, end)
+    )
+
+
+def get_workout_snapshot(
+    db: Session, user: User, start: date | None, end: date | None
+) -> WorkoutSnapshotRead:
     return WorkoutSnapshotRead(
         revision=workout_cache_revision(db, user.id),
         workouts=with_trained_with(db, user, workouts_between(db, user.id, start, end)),
@@ -2833,10 +2867,21 @@ def get_workout_snapshot(
 
 
 @router.get("/calendar", response_model=list[HeatmapDay])
-def calendar_days(
-    db: DbSession, user: CurrentUser, start: date, end: date | None = None
-) -> list[HeatmapDay]:
+def read_calendar_days(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    start: date,
+    end: date | None = None,
+) -> Response:
     """Calendar days for a window older than the one the dashboard loaded."""
+    return conditional_read(
+        request, response, db, user, lambda: calendar_days(db, user, start, end)
+    )
+
+
+def calendar_days(db: Session, user: User, start: date, end: date | None) -> list[HeatmapDay]:
     workouts = workouts_between(db, user.id, start, end)
     return build_heatmap(
         workouts, body_measurements_by_date(db, user.id), workout_type_catalog(db, user.id)
@@ -3936,10 +3981,22 @@ def dashboard(
 
 
 @router.get("/progress", response_model=list[ExerciseLibrarySummaryRead])
-def exercise_library_progress(
-    db: DbSession, user: CurrentUser, block_id: str | None = None
-) -> list[ExerciseLibrarySummaryRead]:
+def read_exercise_library_progress(
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    block_id: str | None = None,
+) -> Response:
     """Account-owned strength summaries, with an eight-week sparkline up to each lift's latest."""
+    return conditional_read(
+        request, response, db, user, lambda: exercise_library_progress(db, user, block_id)
+    )
+
+
+def exercise_library_progress(
+    db: Session, user: User, block_id: str | None
+) -> list[ExerciseLibrarySummaryRead]:
     today = date.today()
     block = None
     if block_id:
@@ -4093,8 +4150,21 @@ def progress_point(
 
 
 @router.get("/progress/{exercise_id}", response_model=ExerciseProgressRead)
+def read_exercise_progress(
+    exercise_id: str,
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    block_id: str | None = None,
+) -> Response:
+    return conditional_read(
+        request, response, db, user, lambda: exercise_progress(exercise_id, db, user, block_id)
+    )
+
+
 def exercise_progress(
-    exercise_id: str, db: DbSession, user: CurrentUser, block_id: str | None = None
+    exercise_id: str, db: Session, user: User, block_id: str | None
 ) -> ExerciseProgressRead:
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
