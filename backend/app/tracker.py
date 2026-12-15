@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import case, delete, func, select, update
@@ -98,6 +98,7 @@ from .photo_storage import (
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
+from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
     carries_bodyweight,
@@ -192,6 +193,7 @@ from .tracker_schemas import (
 )
 from .training_blocks import TrainingBlock, block_on, fresh_start_on, training_blocks
 from .training_metrics import (
+    ReplayWorkout,
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
@@ -202,6 +204,8 @@ from .training_metrics import (
     preferred_weight_unit,
     rebuild_personal_records,
     record_reading,
+    refresh_records_after_weigh_in,
+    replay_workouts,
     seed_muscle_mappings,
     set_setting,
     start_of_week,
@@ -1112,7 +1116,8 @@ def save_body_measurement(
         db.add(measurement)
     db.flush()
     if weight_changed:
-        rebuild_personal_records(db, user.id)
+        refresh_records_after_weigh_in(db, user.id, measurement.measurement_date)
+    # Both apps also refresh their body check-ins when the revision moves.
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -1186,9 +1191,10 @@ def delete_body_measurement(measurement_id: str, db: DbSession, user: CurrentUse
     measurement = get_owned(db, BodyMeasurement, measurement_id, user.id)
     if not measurement:
         raise HTTPException(status_code=404, detail="Body measurement was not found.")
+    day = measurement.measurement_date
     db.delete(measurement)
     db.flush()
-    rebuild_personal_records(db, user.id)
+    refresh_records_after_weigh_in(db, user.id, day)
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -2473,12 +2479,35 @@ def delete_body_weight_goal(goal_id: str, db: DbSession, user: CurrentUser) -> N
 
 @router.get("/personal-records", response_model=list[PersonalRecordRead])
 def list_personal_records(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     exercise_id: str | None = None,
     workout_id: str | None = None,
     include_blocks: bool = False,
     include_fresh_start: bool = False,
+) -> Response:
+    # Replaying every block's and fresh start's workouts is the costliest read the apps make on
+    # opening; it only changes when the account's data does.
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: personal_records(
+            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        ),
+    )
+
+
+def personal_records(
+    db: Session,
+    user: User,
+    exercise_id: str | None,
+    workout_id: str | None,
+    include_blocks: bool,
+    include_fresh_start: bool,
 ) -> list[PersonalRecordRead]:
     query = (
         select(PersonalRecord)
@@ -2506,7 +2535,7 @@ def list_personal_records(
     factors = normalising_factors(db, user.id)
 
     def scoped_records(
-        workouts: list[TrainingWorkout],
+        workouts: list[ReplayWorkout],
         block: TrainingBlock | None = None,
         fresh_start: date | None = None,
     ) -> Iterator[PersonalRecordRead]:
@@ -2574,14 +2603,11 @@ def list_personal_records(
                 ([target_blocks[0].start_date] if target_blocks else [])
                 + ([target_fresh[0]] if target_fresh else [])
             )
-            scoped_query = workout_query(user.id).where(TrainingWorkout.workout_date >= first)
-            if upper_date is not None:
-                scoped_query = scoped_query.where(TrainingWorkout.workout_date <= upper_date)
             target_block_ids = {block.id for block in target_blocks}
             target_fresh_set = set(target_fresh)
             by_block = defaultdict(list)
             by_fresh_start = defaultdict(list)
-            for workout in db.scalars(scoped_query):
+            for workout in replay_workouts(db, user.id, first, upper_date):
                 block = block_on(config, workout.workout_date) if target_block_ids else None
                 if block and block.id in target_block_ids:
                     by_block[block.id].append(workout)
