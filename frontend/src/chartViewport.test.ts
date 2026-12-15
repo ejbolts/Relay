@@ -7,6 +7,7 @@ import {
   chartLinePath,
   chartRecordIndexes,
   chartTimeAt,
+  chartValueAt,
   chartVisibleRange,
   chartWindowHas,
   chartWindowLabel,
@@ -215,5 +216,14 @@ describe('labels and range', () => {
     expect(sameChartWindow({ start: 0, end: DAY }, { start: 0, end: 2 * DAY })).toBe(false);
     expect(sameChartWindow(null, null)).toBe(true);
     expect(sameChartWindow(null, { start: 0, end: DAY })).toBe(false);
+  });
+
+  it('reads the line between points, and nothing beyond its ends', () => {
+    const times = [10, 20, 40];
+    const values = [1, 3, 7];
+    expect(chartValueAt(times, values, 20)).toBe(3);
+    expect(chartValueAt(times, values, 30)).toBe(5);
+    expect(chartValueAt(times, values, 5)).toBeNull();
+    expect(chartValueAt(times, values, 41)).toBeNull();
   });
 });

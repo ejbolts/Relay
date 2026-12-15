@@ -10,6 +10,7 @@ import {
   chartLowerBound,
   chartRecordIndexes,
   chartTimeAt,
+  chartValueAt,
   chartVisibleRange,
   chartWindowLabel,
   chartX,
@@ -289,6 +290,11 @@ export function TrendChart({
       ...series.values.slice(first, last + 1),
       ...background.values.slice(backFirst, backLast + 1),
     ];
+    // Where the line crosses the window's edges, so a zoomed line stays inside the axis.
+    for (const edge of [committed.start, committed.end]) {
+      const value = chartValueAt(series.times, series.values, edge);
+      if (value !== null) values.push(value);
+    }
     if (goal !== null) values.push(goal);
     if (goalPath && goalStart !== null && goalEnd !== null) {
       const visible = goalInWindow(goalPath, goalStart, goalEnd, committed);
@@ -336,7 +342,7 @@ export function TrendChart({
     const [first, last] = chartIndexRange(series.times, shown.start, shown.end);
     const line = chartLinePath(series.times, series.values, first, last, frame);
     const baseline = y(scale.yMin);
-    const [backFirst, backLast] = chartIndexRange(background.times, shown.start, shown.end);
+    const [backFirst, backLast] = chartVisibleRange(background.times, shown.start, shown.end);
     const markers: TrendLayout['markers'] = [];
     for (let index = first; index <= last; index += 1) {
       const time = series.times[index];
@@ -1099,11 +1105,12 @@ const TrendSeries = memo(function TrendSeries({
   return (
     <>
       <defs>
+        {/* The line stops at the plot's sides (it runs on to the points beyond them). */}
         <clipPath id={clipId}>
           <rect
-            x={frame.left - PLOT_BLEED}
+            x={frame.left - 1}
             y={top - PLOT_BLEED}
-            width={frame.width + PLOT_BLEED * 2}
+            width={frame.width + 2}
             height={Math.max(baseline - top, 0) + PLOT_BLEED * 2}
           />
         </clipPath>
@@ -1111,6 +1118,8 @@ const TrendSeries = memo(function TrendSeries({
       <g clipPath={`url(#${clipId})`}>
         {layout.area && <path className="pulse-chart-area" d={layout.area} />}
         <path className="pulse-chart-line" d={layout.line} />
+      </g>
+      <g>
         {layout.markers.map((point) => (
           <circle
             className="pulse-chart-marker"

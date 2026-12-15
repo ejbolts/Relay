@@ -3307,6 +3307,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .pulse-chart-tooltip strong {
+  /* The popup is dark in both colour modes, so its value is always light. */
+  color: #fff;
   font-size: 0.875rem;
   font-weight: 650;
 }

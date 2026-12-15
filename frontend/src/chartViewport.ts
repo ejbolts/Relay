@@ -128,6 +128,22 @@ export function chartLowerBound(times: readonly number[], time: number): number 
   return low;
 }
 
+/** The line's value at a time, between the points either side; null beyond its ends. */
+export function chartValueAt(
+  times: readonly number[],
+  values: readonly number[],
+  time: number,
+): number | null {
+  'worklet';
+  const index = chartLowerBound(times, time);
+  if (index >= times.length) return null;
+  if (times[index] === time) return values[index];
+  if (index === 0) return null;
+  const before = times[index - 1];
+  const share = (time - before) / (times[index] - before);
+  return values[index - 1] + share * (values[index] - values[index - 1]);
+}
+
 /**
  * The indexes to draw for a window: every point inside it plus the neighbour just outside each
  * edge, so the line runs on to the plot's edges. `[0, -1]` when there are no points.
