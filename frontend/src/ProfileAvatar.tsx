@@ -12,6 +12,21 @@ export type AvatarUser = Pick<
   'display_name' | 'username' | 'profile_photo_url' | 'profile_border'
 >;
 
+// Avatars drawn larger than a list's: they always use the full 512 px photo.
+const LARGE_AVATAR = /\b(unlock-avatar|today-profile-avatar|border-(loss|preview|info)-avatar)\b/;
+// Avatars in lists and rails, at most 3.25rem across (see the stylesheets).
+const LIST_AVATAR =
+  /\b(small|tt-with-face|border-tile-avatar|weekly-review-earned-avatar|profile-button-initial)\b/;
+
+/**
+ * How wide the avatar is drawn, so the browser picks the small copy only where it covers it on
+ * this screen; none for large avatars. Other avatars are at most 4.5rem across.
+ */
+function avatarSizes(className: string, animated: boolean) {
+  if (animated || LARGE_AVATAR.test(className)) return null;
+  return LIST_AVATAR.test(className) ? '3.25rem' : '4.5rem';
+}
+
 /**
  * The account's photo, or its initial when there is no photo or it cannot load, inside the
  * profile border the account wears.
@@ -33,6 +48,7 @@ export function ProfileAvatar({
   const [viewerFailed, setViewerFailed] = useState(false);
   const viewButton = useRef<HTMLButtonElement>(null);
   const url = user.profile_photo_url ?? null;
+  const sizes = avatarSizes(className, animated);
   const showPhoto = url !== null && url !== failedUrl;
   const border = hasProfileBorderArt(user.profile_border) ? user.profile_border : null;
   // The art's grade sets how far a frame reaches, so layouts can make room for it.
@@ -48,9 +64,8 @@ export function ProfileAvatar({
       {showPhoto ? (
         <img
           src={url}
-          srcSet={avatarSrcSet(url)}
-          // Lists draw avatars at up to 4rem, which the small copy covers on a 3× screen.
-          sizes={animated ? '7rem' : '4rem'}
+          srcSet={sizes ? avatarSrcSet(url) : undefined}
+          sizes={sizes ?? undefined}
           alt=""
           loading={animated ? undefined : 'lazy'}
           decoding="async"
