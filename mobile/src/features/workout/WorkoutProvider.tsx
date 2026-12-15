@@ -74,6 +74,7 @@ import { ApiError, apiGet, apiSend, currentUser } from '../../data/api';
 import { deviceStorage, newId, readJson, writeJson } from '../../data/deviceStorage';
 import { connectLivePresence } from '../../data/livePresence';
 import { isPresenceSocketOpen, onPresenceSocketState } from '../../data/presenceSocketState';
+import { latestServerRevision, onServerRevision } from '../../data/serverRevision';
 import { createTrainingRevisionSync } from '../../data/trainingRevisionSync';
 import { getTrainState, subscribeTrainState } from '../train/trainStore';
 import {
@@ -115,7 +116,12 @@ import {
   type LoggerState,
 } from './loggerState';
 import { useHistoryBaselines, useWorkoutAutoSave } from './loggerQueries';
-import { forgetOfflineQueries, saveOfflineQueries, seedOfflineQueries } from './offlineQueries';
+import {
+  confirmSavedCopies,
+  forgetOfflineQueries,
+  saveOfflineQueries,
+  seedOfflineQueries,
+} from './offlineQueries';
 import { askForRestAlerts, syncRestAlert } from './restAlerts';
 import { syncRestActivity, useRestActivity } from './restActivity';
 import {
@@ -312,6 +318,8 @@ const EMPTY_QUEUE: QueueStatus = {
   conflicts: [],
   outdated: false,
 };
+/** How long opening waits for the session check to report the training revision. */
+const REVISION_FALLBACK_MS = 4000;
 /** Which account the active draft belongs to, so another account never opens it. */
 const DRAFT_OWNER_KEY = 'relay.mobile.active-workout-owner.v1';
 /** The exercises the active draft uses, so it restores offline after the app was closed. */
@@ -475,6 +483,13 @@ const WorkoutEngine = memo(function WorkoutEngine({
   // Offline copies fill the cache before the queries below first read it.
   useState(() => seedOfflineQueries(client, user.id));
   useEffect(() => saveOfflineQueries(client, user.id), [client, user.id]);
+  // The first training revision the server reports (with the session check, or asked for)
+  // says which of those copies are current; only the others are read again.
+  useEffect(() => {
+    const known = latestServerRevision();
+    if (known !== null) confirmSavedCopies(client, known);
+    return onServerRevision((revision) => confirmSavedCopies(client, revision));
+  }, [client]);
 
   const dashboard = useDashboard();
   const historyQuery = useWorkoutHistory();
@@ -529,11 +544,23 @@ const WorkoutEngine = memo(function WorkoutEngine({
   }, [draftExercises, fetchedExercises]);
 
   // A draft naming an exercise the phone had not cached (restored, or from another device)
-  // waits for the exercise list to load from the server after it arrived.
-  const [waiting, setWaiting] = useState<{ draft: ActiveWorkoutDraft; since: number } | null>(
-    initial.kind === 'waiting' ? { draft: initial.draft, since: 1 } : null,
-  );
-  if (waiting && fetchedExercises && exercisesQuery.dataUpdatedAt >= waiting.since) {
+  // waits for the exercise list to load from the server after it arrived. A restored one waits
+  // for a read after opening, since the phone's copy can be current for everything else.
+  const [waiting, setWaiting] = useState<{
+    draft: ActiveWorkoutDraft;
+    since: number | 'opening';
+  } | null>(initial.kind === 'waiting' ? { draft: initial.draft, since: 'opening' } : null);
+  useEffect(() => {
+    if (initial.kind === 'waiting')
+      void client.invalidateQueries({ queryKey: queryKeys.exercises, exact: true });
+  }, [client, initial]);
+  if (
+    waiting &&
+    fetchedExercises &&
+    (waiting.since === 'opening'
+      ? exercisesQuery.isFetchedAfterMount
+      : exercisesQuery.dataUpdatedAt >= waiting.since)
+  ) {
     setWaiting(null);
     const restored = loggerFromDraft(waiting.draft, allExercises);
     if (restored) {
@@ -1323,6 +1350,11 @@ const WorkoutEngine = memo(function WorkoutEngine({
     syncRef.current = sync;
     void sync.sync();
     const revisionSync = createTrainingRevisionSync(client);
+    // The session check normally reports the revision at once; when it hasn't (an older server,
+    // or a failed check), ask for it, so the copies shown since opening are confirmed.
+    const revisionFallback = setTimeout(() => {
+      if (latestServerRevision() === null) void revisionSync.checkNow({ force: true });
+    }, REVISION_FALLBACK_MS);
     let openedOnce = false;
     const presence = connectLivePresence({
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
@@ -1368,6 +1400,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
     return () => {
       pollStopped = true;
       if (pollTimer !== undefined) clearTimeout(pollTimer);
+      clearTimeout(revisionFallback);
       unsubSocket();
       revisionSync.stop();
       presence.stop();

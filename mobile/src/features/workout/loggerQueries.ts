@@ -9,6 +9,7 @@ import type {
   TrainingBlocks,
 } from '../../../../frontend/src/types';
 import { apiGet } from '../../data/api';
+import { conditionalGet } from '../../data/conditionalReads';
 import { TRAINING_STALE_TIME_MS, useDashboard } from '../../data/queries';
 import { blockKeys } from '../blocks/blockQueries';
 import { settingsKeys } from '../settings/settingsData';
@@ -46,10 +47,10 @@ export function useHistoryBaselines(): HistoryBaselines | null {
   const query = useQuery({
     queryKey: loggerKeys.baselines(before),
     enabled: older,
-    queryFn: ({ signal }) =>
-      apiGet<ExerciseHistoryBaseline[]>(
+    queryFn: (context) =>
+      conditionalGet<ExerciseHistoryBaseline[]>(
+        context,
         `/api/exercise-history-baselines?before=${encodeURIComponent(before)}`,
-        signal,
       ),
     staleTime: TRAINING_STALE_TIME_MS,
   });

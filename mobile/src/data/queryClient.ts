@@ -2,6 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { focusManager, onlineManager, QueryClient } from '@tanstack/react-query';
 import { AppState, Platform } from 'react-native';
 import { ApiError } from './api';
+import { trackEtags } from './conditionalReads';
 
 // Refetch stale data when the app comes back to the foreground, as the web does on focus.
 focusManager.setEventListener((setFocused) => {
@@ -17,7 +18,7 @@ onlineManager.setEventListener((setOnline) =>
 );
 
 export function createQueryClient() {
-  return new QueryClient({
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -28,4 +29,7 @@ export function createQueryClient() {
       },
     },
   });
+  // Unchanged answers come back as 304s with no body (src/data/conditionalReads.ts).
+  trackEtags(client);
+  return client;
 }

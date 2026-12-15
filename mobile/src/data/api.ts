@@ -9,6 +9,7 @@ import {
   sessionToken,
   startSignOut,
 } from './session';
+import { heardEtag } from './etagCapture';
 import { reportRequestOutcome } from './requestOutcome';
 import { reportServerRevision } from './serverRevision';
 import { sessionEpoch } from '../session/sessionEpoch';
@@ -73,6 +74,15 @@ export function clientVersionHeaders(): Record<string, string> {
   };
 }
 
+/** Asks a conditional GET's ETag, and hears the answer's (see `apiGetConditional`). */
+interface Conditional {
+  etag: string | null;
+  answer?: string | null;
+}
+
+/** What `request` returns for a conditional GET the server answered `304 Not Modified`. */
+const NOT_MODIFIED = Symbol('not modified');
+
 /**
  * Sends the saved session as a bearer header. Cookies are never sent or kept, so the session is
  * exactly the token in secure storage. `token` overrides it: null for none, or a given token.
@@ -83,6 +93,7 @@ export async function request<T>(
   path: string,
   init: RequestInit = {},
   token?: string | null,
+  conditional?: Conditional,
 ): Promise<T> {
   const origin = serverOrigin();
   const requestEpoch = sessionEpoch();
@@ -102,6 +113,7 @@ export async function request<T>(
         ...(init.headers as Record<string, string> | undefined),
         ...clientVersionHeaders(),
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        ...(conditional?.etag ? { 'If-None-Match': conditional.etag } : {}),
       },
       credentials: 'omit',
       signal: controller.signal,
@@ -115,6 +127,12 @@ export async function request<T>(
     caller?.removeEventListener('abort', cancel);
   }
   reportRequestOutcome({ kind: 'answered', status: response.status });
+  // Unchanged since the answer the app already holds: no body to read.
+  if (response.status === 304 && conditional?.etag) {
+    if (token === undefined)
+      reportServerRevision(response.headers?.get?.('X-Workout-Revision'), requestEpoch);
+    return NOT_MODIFIED as T;
+  }
   if (!response.ok) {
     // The session ended on the server (signed out elsewhere, password changed or expired).
     // Only while it is still the saved one: a late refusal of a previous account's token mustn't
@@ -139,8 +157,30 @@ export async function request<T>(
     reportServerRevision(response.headers?.get?.('X-Workout-Revision'), requestEpoch, {
       fromLocalWrite,
     });
+    if (!fromLocalWrite) heardEtag(path, response.headers?.get?.('ETag'));
   }
+  if (conditional) conditional.answer = response.headers?.get?.('ETag') ?? null;
   return response.status === 204 ? (undefined as T) : response.json();
+}
+
+/** A conditional GET's answer: unchanged, or the server's data with the ETag it came with. */
+export type ConditionalAnswer<T> =
+  { notModified: true } | { notModified: false; data: T; etag: string | null };
+
+/**
+ * A signed-in GET that sends `etag` (the ETag of the data the app already holds) as
+ * `If-None-Match`. The server answers `304 Not Modified` while that data is current; a server
+ * without ETags answers in full, as a plain GET.
+ */
+export async function apiGetConditional<T>(
+  path: string,
+  etag: string | null,
+  signal?: AbortSignal,
+): Promise<ConditionalAnswer<T>> {
+  const conditional: Conditional = { etag };
+  const data = await request<T | typeof NOT_MODIFIED>(path, { signal }, undefined, conditional);
+  if (data === NOT_MODIFIED) return { notModified: true };
+  return { notModified: false, data, etag: conditional.answer ?? null };
 }
 
 async function sendPendingSignOut(origin: string) {
