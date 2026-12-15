@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import threading
+from collections.abc import Callable
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
@@ -24,6 +25,12 @@ class SessionEvents:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._windows: dict[str, dict[asyncio.Event, asyncio.AbstractEventLoop]] = {}
+        self._listeners: list[Callable[[str], None]] = []
+
+    def on_change(self, listener: Callable[[str], None]) -> None:
+        """Also tell ``listener`` about every change, synchronously, before windows wake."""
+        with self._lock:
+            self._listeners.append(listener)
 
     def connect(self, user_id: str, wake: asyncio.Event) -> None:
         with self._lock:
@@ -39,6 +46,9 @@ class SessionEvents:
     def changed(self, user_id: str) -> None:
         with self._lock:
             windows = list(self._windows.get(user_id, {}).items())
+            listeners = list(self._listeners)
+        for listener in listeners:
+            listener(user_id)
         for wake, loop in windows:
             with contextlib.suppress(RuntimeError):
                 loop.call_soon_threadsafe(wake.set)

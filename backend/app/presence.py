@@ -17,6 +17,13 @@ status or live-activity sharing choices.
 Admin windows can subscribe to an additional activity feed on the same socket. Its snapshot and
 events include all accounts independently of friend-sharing settings. Each delivery rechecks the
 receiver's administrator role and session. Closing the admin screen unsubscribes that window.
+
+Keeping sockets cheap: each socket re-checks its session every ``SESSION_CHECK_SECONDS`` and at
+once when the account's sessions change (logout, password change, disabling), and closes when it
+has ended. A report that would change something re-checks it first, so an ended session never
+writes. A heartbeat that repeats the socket's last report changes nothing, so it touches nothing.
+Deliveries trust the socket's last check until that session's expiry or the next session change,
+so a broadcast does not query the database once per receiver.
 """
 
 from __future__ import annotations
@@ -25,7 +32,7 @@ import asyncio
 import contextlib
 import threading
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -37,6 +44,7 @@ from starlette.concurrency import run_in_threadpool
 from .auth import as_utc, hash_token, origin_matches_host, session_token
 from .database import SessionLocal
 from .models import LiveWorkout, ProfileSharing, User, UserSession, utc_now
+from .session_events import session_events
 
 PRIVATE = "private"
 # Longer than any real session; caps a workout whose app never reports again.
@@ -92,10 +100,33 @@ class PresenceReport(BaseModel):
     workout: LiveWorkoutReport | None = None
 
 
+class SignedInSession(NamedTuple):
+    user_id: str
+    is_admin: bool
+    expires_at: datetime
+
+
+class SessionRequest(BaseModel):
+    """Asks which account the socket belongs to, so a window can tell it was signed out."""
+
+    type: Literal["session"]
+
+
 class Window:
     """An open presence socket, the event loop serving it, and whether its window is visible."""
 
-    __slots__ = ("loop", "socket", "visible", "user_id", "token", "admin_activity")
+    __slots__ = (
+        "loop",
+        "socket",
+        "visible",
+        "user_id",
+        "token",
+        "admin_activity",
+        "wake",
+        "changes",
+        "checked",
+        "session_expires_at",
+    )
 
     def __init__(self, socket: WebSocket, user_id: str, token: str) -> None:
         self.socket = socket
@@ -104,6 +135,21 @@ class Window:
         self.admin_activity = False
         self.user_id = user_id
         self.token = token
+        # Set when the account's sessions change, so the socket checks its own at once.
+        self.wake: asyncio.Event | None = None
+        # How many session changes the account has had while this window was open, and how many
+        # the last successful session check had seen. Until they match, deliveries check again.
+        self.changes = 0
+        self.checked = -1
+        self.session_expires_at: datetime | None = None
+
+    def trusted(self) -> bool:
+        """Whether the last session check still holds, without asking the database."""
+        return (
+            self.checked == self.changes
+            and self.session_expires_at is not None
+            and utc_now() < self.session_expires_at
+        )
 
 
 class PresenceHub:
@@ -113,9 +159,26 @@ class PresenceHub:
         self._lock = threading.Lock()
         self._windows: dict[str, dict[str, Window]] = {}
 
-    def connect(self, user_id: str, socket_id: str, socket: WebSocket, token: str) -> None:
+    def connect(self, user_id: str, socket_id: str, socket: WebSocket, token: str) -> Window:
+        window = Window(socket, user_id, token)
         with self._lock:
-            self._windows.setdefault(user_id, {})[socket_id] = Window(socket, user_id, token)
+            self._windows.setdefault(user_id, {})[socket_id] = window
+        return window
+
+    def sessions_changed(self, user_id: str) -> None:
+        """The account's sessions changed: distrust its windows' checks and wake their sockets.
+
+        Runs synchronously from ``session_events.changed`` after the change commits, so any
+        delivery that starts afterwards checks the session again.
+        """
+        with self._lock:
+            windows = list(self._windows.get(user_id, {}).values())
+            for window in windows:
+                window.changes += 1
+        for window in windows:
+            if window.wake is not None and not window.loop.is_closed():
+                with contextlib.suppress(RuntimeError):
+                    window.loop.call_soon_threadsafe(window.wake.set)
 
     def _online(self, user_id: str) -> bool:
         return any(window.visible for window in self._windows.get(user_id, {}).values())
@@ -234,6 +297,7 @@ class PresenceHub:
 
 
 hub = PresenceHub()
+session_events.on_change(hub.sessions_changed)
 
 
 def friend_presence(
@@ -317,8 +381,8 @@ def admin_presence_update(user_id: str) -> FriendPresence | None:
         )
 
 
-def signed_in_session(token: str) -> tuple[str, bool] | None:
-    """Return ``(user_id, is_admin)`` for a live session token without extending it."""
+def session_details(token: str) -> SignedInSession | None:
+    """The live session behind a token, without extending it."""
     with SessionLocal() as db:
         row = db.execute(
             select(UserSession.expires_at, User.id, User.disabled_at, User.is_admin)
@@ -328,9 +392,16 @@ def signed_in_session(token: str) -> tuple[str, bool] | None:
     if row is None:
         return None
     expires_at, user_id, disabled_at, is_admin = row
-    if as_utc(expires_at) <= utc_now() or disabled_at is not None:
+    expires_at = as_utc(expires_at)
+    if expires_at <= utc_now() or disabled_at is not None:
         return None
-    return user_id, bool(is_admin)
+    return SignedInSession(user_id, bool(is_admin), expires_at)
+
+
+def signed_in_session(token: str) -> tuple[str, bool] | None:
+    """Return ``(user_id, is_admin)`` for a live session token without extending it."""
+    session = session_details(token)
+    return None if session is None else (session.user_id, session.is_admin)
 
 
 def signed_in_user_id(token: str, *, admin_only: bool = False) -> str | None:
@@ -343,7 +414,11 @@ def signed_in_user_id(token: str, *, admin_only: bool = False) -> str | None:
 
 
 def save_live_workout(user_id: str, device: str, report: LiveWorkoutReport | None) -> bool:
-    """Store or clear a device's workout in progress; whether friends would see a change."""
+    """Store or clear a device's workout in progress; whether friends would see a change.
+
+    Nothing is written when the stored workout already matches, so a repeated report costs one
+    read rather than a committed (synced to disk) write.
+    """
     with SessionLocal() as db:
         current = db.get(LiveWorkout, user_id)
         before = (current.name, current.kind, as_utc(current.started_at)) if current else None
@@ -360,6 +435,13 @@ def save_live_workout(user_id: str, device: str, report: LiveWorkoutReport | Non
             db.delete(current)
             db.commit()
             return True
+        if (
+            current is not None
+            and current.device_id == device
+            and before == (report.name, report.kind, started_at)
+            and as_utc(current.expires_at) == expires_at
+        ):
+            return False
         if current is None:
             current = LiveWorkout(user_id=user_id)
             db.add(current)
@@ -408,13 +490,16 @@ async def broadcast(user_id: str) -> None:
         "presence": presence.model_dump(mode="json") if presence else None,
     }
     current = asyncio.get_running_loop()
+    here = []
     for window in hub.windows_for(viewers):
         # Production serves every socket from one loop; test clients give each socket its own.
         if window.loop is current:
-            await deliver(window, message)
+            here.append(deliver(window, message))
         elif not window.loop.is_closed():
             with contextlib.suppress(RuntimeError):
                 asyncio.run_coroutine_threadsafe(deliver(window, message), window.loop)
+    # One slow receiver must not hold up the others.
+    await asyncio.gather(*here)
 
     admins = hub.admin_windows()
     if admins:
@@ -425,25 +510,41 @@ async def broadcast(user_id: str) -> None:
                 "user_id": user_id,
                 "presence": activity.model_dump(mode="json"),
             }
+            here = []
             for window in admins:
                 if window.loop is current:
-                    await deliver(window, message, admin_only=True)
+                    here.append(deliver(window, message, admin_only=True))
                 elif not window.loop.is_closed():
                     with contextlib.suppress(RuntimeError):
                         asyncio.run_coroutine_threadsafe(
                             deliver(window, message, admin_only=True), window.loop
                         )
+            await asyncio.gather(*here)
+
+
+async def confirm_session(window: Window) -> SignedInSession | None:
+    """Check the window's session in the database; close the socket if it has ended."""
+    changes = window.changes
+    session = await run_in_threadpool(session_details, window.token)
+    if session is None or session.user_id != window.user_id:
+        # It may already be closing; its own handler cleans up either way.
+        with contextlib.suppress(Exception):
+            await window.socket.close(code=SIGNED_OUT)
+        return None
+    # A session change during the check leaves the window distrusted, to be checked again.
+    window.checked = changes
+    window.session_expires_at = session.expires_at
+    return session
 
 
 async def deliver(window: Window, message: dict, *, admin_only: bool = False) -> None:
     # A socket closing mid-send is cleaned up by its own handler.
     with contextlib.suppress(Exception):
-        session = await run_in_threadpool(signed_in_session, window.token)
-        if session is None or session[0] != window.user_id:
-            await window.socket.close(code=SIGNED_OUT)
-            return
-        if admin_only and not session[1]:
-            return
+        # Admin activity checks the role every time; other messages trust a recent check.
+        if admin_only or not window.trusted():
+            session = await confirm_session(window)
+            if session is None or (admin_only and not session.is_admin):
+                return
         await window.socket.send_json(message)
 
 
@@ -471,34 +572,59 @@ async def presence_socket(websocket: WebSocket) -> None:
         return
     socket_id = uuid4().hex
     # Registered before the handshake completes, so the window counts as soon as it opens.
-    hub.connect(user_id, socket_id, websocket, token)
+    window = hub.connect(user_id, socket_id, websocket, token)
+    window.wake = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    receive: asyncio.Future[str] | None = None
+    # The last report this socket acted on. Heartbeats repeat it unchanged.
+    last_report: str | None = None
     try:
         await websocket.accept()
+        # Checked again at once: a sign-out may have landed between the first check and
+        # registering, before this window could hear about it.
+        next_check = loop.time()
         while True:
-            try:
-                message = await asyncio.wait_for(
-                    websocket.receive_text(), timeout=SESSION_CHECK_SECONDS
-                )
-            except TimeoutError:
-                message = None
             # Open sockets must obey logout, password changes, account disabling and expiry.
-            if await run_in_threadpool(signed_in_user_id, token) != user_id:
-                await websocket.close(code=SIGNED_OUT)
-                break
-            if message is None:
+            if window.wake.is_set() or loop.time() >= next_check:
+                window.wake.clear()
+                if await confirm_session(window) is None:
+                    break
+                next_check = loop.time() + SESSION_CHECK_SECONDS
+            if receive is None:
+                receive = asyncio.ensure_future(websocket.receive_text())
+            woken = asyncio.ensure_future(window.wake.wait())
+            try:
+                await asyncio.wait(
+                    {receive, woken},
+                    timeout=max(0.0, next_check - loop.time()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                woken.cancel()
+            if not receive.done():
                 continue
-            if len(message) > MAX_MESSAGE_CHARACTERS:
+            message = receive.result()
+            receive = None
+            if len(message) > MAX_MESSAGE_CHARACTERS or message == last_report:
+                continue
+            # Anything that may write or reply checks the session first.
+            session = await confirm_session(window)
+            if session is None:
+                break
+            next_check = loop.time() + SESSION_CHECK_SECONDS
+            try:
+                SessionRequest.model_validate_json(message)
+            except ValidationError:
+                pass
+            else:
+                await websocket.send_json({"type": "session", "user_id": user_id})
                 continue
             try:
                 subscription = AdminActivitySubscription.model_validate_json(message)
             except ValidationError:
                 subscription = None
             if subscription is not None:
-                enabled = (
-                    subscription.enabled
-                    and await run_in_threadpool(signed_in_user_id, token, admin_only=True)
-                    == user_id
-                )
+                enabled = subscription.enabled and session.is_admin
                 hub.subscribe_admin(user_id, socket_id, enabled)
                 if enabled:
                     await websocket.send_json({"type": "admin_activity_sync"})
@@ -510,6 +636,7 @@ async def presence_socket(websocket: WebSocket) -> None:
             workout_changed = await run_in_threadpool(
                 save_live_workout, user_id, report.device, report.workout
             )
+            last_report = message
             online_changed = hub.set_visible(user_id, socket_id, report.visible)
             if online_changed:
                 await run_in_threadpool(record_last_active, user_id)
@@ -518,4 +645,9 @@ async def presence_socket(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
+        if receive is not None:
+            # Collected even when it already failed, so its error is not reported as unread.
+            receive.cancel()
+            with contextlib.suppress(Exception, asyncio.CancelledError):
+                await receive
         await leave(user_id, socket_id)
