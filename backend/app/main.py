@@ -40,6 +40,7 @@ from .auth import (
 from .client_versions import ClientVersion, ClientVersionGateMiddleware, normalized_version
 from .config import Settings, get_settings
 from .database import Base, SessionLocal, engine, get_db
+from .derived_data import refresh_derived_data
 from .errors import api_error, format_validation_errors
 from .expo_delivery import expo_dispatcher
 from .expo_push import expo_push_router
@@ -53,7 +54,6 @@ from .models import (
     ClipUploadStatus,
     PushSubscription,
     SessionStatus,
-    User,
     WorkoutSession,
 )
 from .notifications import (
@@ -92,10 +92,8 @@ from .storage import (
 )
 from .tip_state import router as tip_state_router
 from .tracker import router as tracker_router
-from .tracker import seed_default_exercises, sync_all_workout_cardio_sessions
 from .train_together import router as train_together_router
 from .training_blocks import router as training_blocks_router
-from .training_metrics import rebuild_personal_records
 from .username_reminder_requests import admin_username_request_router, username_request_router
 from .weight_mapping import router as weight_mapping_router
 from .workout_type_exercises import router as workout_type_exercises_router
@@ -178,13 +176,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.ensure_directories()
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
-            user_ids = list(db.scalars(select(User.id)))
-            for user_id in user_ids:
-                seed_default_exercises(db, user_id)
-            sync_all_workout_cardio_sessions(db)
-            for user_id in user_ids:
-                rebuild_personal_records(db, user_id)
-            db.commit()
+            refresh_derived_data(db)
         removed = clean_abandoned_partials(settings)
         if removed:
             logger.info("Removed abandoned partial uploads", extra={"count": removed})
