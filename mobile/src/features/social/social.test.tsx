@@ -399,6 +399,15 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
   });
 });
 
+test('offline with nothing saved, Social says so instead of spinning, then loads', async () => {
+  await expectOfflineUntilOnline(
+    jest.mocked(apiGet),
+    () => show(<SocialScreen />),
+    () => expect(screen.getByText('Upper body')).toBeVisible(),
+  );
+  expect(screen.queryByLabelText('Loading the feed')).toBeNull();
+});
+
 test('a shown feed stays calm while Relay cannot be reached; older pages and refusals say why', async () => {
   await show(<SocialScreen />);
   expect(await screen.findByText('Upper body')).toBeVisible();
