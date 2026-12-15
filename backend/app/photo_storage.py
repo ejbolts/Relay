@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -74,8 +76,37 @@ async def _receive_upload(upload: UploadFile, target_path: Path, max_bytes: int)
     return total
 
 
-def _decode_photo(path: Path) -> Image.Image:
-    """Open a received photo, refusing unsupported or oversized images, upright and in RGB(A)."""
+# From a stored photo's size, the smallest size its caller will use. The boxes below are square,
+# so a photo turned upright afterwards needs the same.
+Needed = Callable[[int, int], tuple[int, int]]
+
+
+def _within(box: tuple[int, int]) -> Needed:
+    """The size a photo shrinks to inside `box` (never larger than it is)."""
+
+    def needed(width: int, height: int) -> tuple[int, int]:
+        scale = min(box[0] / width, box[1] / height, 1)
+        return ceil(width * scale), ceil(height * scale)
+
+    return needed
+
+
+def _covering(side: int) -> Needed:
+    """The size a photo shrinks to while its shorter side still covers `side`."""
+
+    def needed(width: int, height: int) -> tuple[int, int]:
+        scale = min(side / min(width, height), 1)
+        return ceil(width * scale), ceil(height * scale)
+
+    return needed
+
+
+def _decode_photo(path: Path, needed: Needed | None = None) -> Image.Image:
+    """Open a received photo, refusing unsupported or oversized images, upright and in RGB(A).
+
+    With `needed`, a JPEG is decoded at the smallest of 1/1, 1/2, 1/4 or 1/8 scale that is still
+    at least that size: a phone photo shrunk for display then takes a quarter of the memory.
+    """
     try:
         with Image.open(path, formats=sorted(ALLOWED_IMAGE_FORMATS)) as source:
             if source.format not in ALLOWED_IMAGE_FORMATS:
@@ -90,6 +121,8 @@ def _decode_photo(path: Path) -> Image.Image:
                     "The selected photo has more than 50 megapixels.",
                     status_code=413,
                 )
+            if needed is not None:
+                source.draft(None, needed(source.width, source.height))
             source.load()
             oriented = ImageOps.exif_transpose(source)
             if oriented.mode not in {"RGB", "RGBA"}:
@@ -166,7 +199,7 @@ def profile_photo_path(settings: Settings, filename: str) -> Path | None:
 
 
 def _write_machine_variants(source: Path, full_path: Path, thumbnail_path: Path) -> tuple[int, int]:
-    with _decode_photo(source) as full:
+    with _decode_photo(source, _within(FULL_MAX_SIZE)) as full:
         full.thumbnail(FULL_MAX_SIZE, Image.Resampling.LANCZOS)
         full.save(full_path, format="WEBP", quality=90, method=6)
         with full.copy() as thumbnail:
@@ -176,7 +209,7 @@ def _write_machine_variants(source: Path, full_path: Path, thumbnail_path: Path)
 
 
 def _write_profile_variant(source: Path, target: Path) -> None:
-    with _decode_photo(source) as oriented:
+    with _decode_photo(source, _covering(PROFILE_PHOTO_SIZE[0])) as oriented:
         side = min(PROFILE_PHOTO_SIZE[0], oriented.width, oriented.height)
         with ImageOps.fit(oriented, (side, side), Image.Resampling.LANCZOS) as square:
             square.save(target, format="WEBP", quality=88, method=6)
