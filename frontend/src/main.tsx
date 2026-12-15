@@ -11,21 +11,8 @@ import { captureFriendInvite } from './friendInvite';
 import { captureTrainInvite, installTrainInviteHashCapture } from './trainTogetherInvite';
 import { captureInstallPrompt } from './installPrompt';
 import { preventIosInputZoom } from './iosInputZoom';
-import { applyReduceMotion, reduceMotionPreference } from './motion';
-import {
-  applyColourMode,
-  applyColourTheme,
-  applyDarkStyle,
-  applyGlass,
-  applyLightStyle,
-  colourModePreference,
-  colourThemePreference,
-  darkStylePreference,
-  followSystemColourMode,
-  glassPreference,
-  resetAppearanceOnce,
-  lightStylePreference,
-} from './colourThemes';
+import { followSystemColourMode } from './colourThemes';
+import { applySavedAppearance } from './startupAppearance';
 
 // Before the app reads its screen from the address, keep any friend or train-together invite through sign-in.
 captureFriendInvite();
@@ -36,14 +23,8 @@ installTrainInviteHashCapture();
 registerAppUpdates(preloadApp());
 captureInstallPrompt();
 preventIosInputZoom();
-// Apply before the first paint so the opening screen respects the setting.
-applyReduceMotion(reduceMotionPreference());
-resetAppearanceOnce();
-applyDarkStyle(darkStylePreference());
-applyLightStyle(lightStylePreference());
-applyGlass(glassPreference());
-applyColourMode(colourModePreference());
-applyColourTheme(colourThemePreference());
+// A built page has already applied these before it first drew; the development server hasn't.
+applySavedAppearance();
 followSystemColourMode();
 
 createRoot(document.getElementById('root')!).render(
