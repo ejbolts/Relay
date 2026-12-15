@@ -32,7 +32,7 @@ test('kept queries come back for the same account after the app closes, marked s
   await load(first, ['workouts', 'cardio'], { sessions: [] });
   await load(first, ['workouts', 'progress', 'library', 'all'], [{ exercise_id: 'bench' }]);
   await load(first, ['settings', 'workout-auto-save'], { workout_auto_save_minutes: 90 });
-  await load(first, ['social', 'timeline'], ['not kept']);
+  await load(first, ['social', 'profile', 'alex'], { id: 'alex' });
   stop();
 
   const next = newClient();
@@ -52,8 +52,49 @@ test('kept queries come back for the same account after the app closes, marked s
   expect(next.getQueryData(['settings', 'workout-auto-save'])).toEqual({
     workout_auto_save_minutes: 90,
   });
-  expect(next.getQueryData(['social', 'timeline'])).toBeUndefined();
+  expect(next.getQueryData(['social', 'profile', 'alex'])).toBeUndefined();
   expect(next.getQueryState(['exercises'])?.dataUpdatedAt).toBe(0);
+});
+
+test('Social keeps the friends list and the newest feed page, without live status', async () => {
+  const page = (id: string, hasMore: boolean) => ({
+    items: [{ workout: { id } }],
+    has_more: hasMore,
+  });
+  const live = { online: true, last_active_at: '2026-12-16T07:00:00Z', workout: { name: 'Push' } };
+  const client = newClient();
+  const stop = saveOfflineQueries(client, 'u1');
+  await load(client, ['social', 'timeline'], {
+    pages: [page('newest', true), page('older', false)],
+    pageParams: [0, 10],
+  });
+  await load(client, ['social', 'friends'], {
+    friends: [{ id: 'alex', presence: live }, { id: 'sam' }],
+    incoming: [],
+  });
+  await load(client, ['social', 'feed', 3], { items: [] });
+  stop();
+  // The query that was shown keeps its pages and live status; only the copy is trimmed.
+  expect(client.getQueryData<{ pages: unknown[] }>(['social', 'timeline'])?.pages).toHaveLength(2);
+
+  const next = newClient();
+  seedOfflineQueries(next, 'u1');
+  expect(next.getQueryData(['social', 'timeline'])).toEqual({
+    pages: [page('newest', true)],
+    pageParams: [0],
+  });
+  expect(next.getQueryData(['social', 'friends'])).toEqual({
+    friends: [
+      {
+        id: 'alex',
+        presence: { online: null, last_active_at: '2026-12-16T07:00:00Z', workout: null },
+      },
+      { id: 'sam' },
+    ],
+    incoming: [],
+  });
+  expect(next.getQueryData(['social', 'feed', 3])).toBeUndefined();
+  expect(next.getQueryState(['social', 'timeline'])?.dataUpdatedAt).toBe(0);
 });
 
 test('one copy per query: a new day replaces yesterday', async () => {

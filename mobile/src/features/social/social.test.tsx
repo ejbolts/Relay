@@ -399,6 +399,32 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
   });
 });
 
+test('a shown feed stays calm while Relay cannot be reached; older pages and refusals say why', async () => {
+  await show(<SocialScreen />);
+  expect(await screen.findByText('Upper body')).toBeVisible();
+  const unreachable = new Error('Could not reach Relay. Check your connection, then try again.');
+  jest.mocked(apiGet).mockRejectedValue(unreachable);
+  // A background refresh that reaches nothing keeps the feed, with no error under it: the offline
+  // notice already says Relay can't be reached.
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(client.getQueryState(['social', 'timeline'])?.status).toBe('error');
+  expect(screen.getByText('Upper body')).toBeVisible();
+  expect(screen.queryByText(unreachable.message)).toBeNull();
+  // A proxy saying Relay is down reads the same.
+  jest.mocked(apiGet).mockRejectedValue(new ApiError(503, 'Relay is down.'));
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(screen.queryByText('Relay is down.')).toBeNull();
+  // Asking for older workouts is the person's own request, so its failure shows.
+  jest.mocked(apiGet).mockRejectedValue(unreachable);
+  await fireEvent.press(screen.getByRole('button', { name: 'Show older workouts' }));
+  expect(await screen.findByText(unreachable.message)).toBeVisible();
+  // Relay's own refusal of a refresh still shows.
+  jest.mocked(apiGet).mockRejectedValue(new ApiError(500, 'Relay could not load the feed.'));
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(await screen.findByText('Relay could not load the feed.')).toBeVisible();
+  expect(screen.getByText('Upper body')).toBeVisible();
+});
+
 test('Friends lists requests and friends, and accepting a request asks the server', async () => {
   jest.mocked(apiSend).mockResolvedValue({ status: 'friends' });
   await show(<SocialScreen />);

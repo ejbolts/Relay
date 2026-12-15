@@ -1,11 +1,17 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import {
+  savedFriendConnections,
+  savedTimelinePages,
+} from '../../../../frontend/src/socialSavedCopy';
+import type { FriendConnections, Timeline } from '../../../../frontend/src/types';
 import { readJson, writeJson } from '../../data/deviceStorage';
 
 // The account data a workout and primary tabs need keeps a copy on the phone, so a workout
 // started or restored offline after the app was closed still has its exercises, weight unit,
 // workout types and last-session suggestions, and Home/Training/Body open without empty flashes.
-// Copies belong to one account and are refreshed whenever their data actually changes; they only
-// fill in until the server answers.
+// Social keeps its friends list and the feed's newest page, so it opens offline and while a slow
+// refresh retries. Copies belong to one account and are refreshed whenever their data actually
+// changes; they only fill in until the server answers.
 
 const INDEX = 'relay.mobile.query-cache.v1';
 const entryKey = (queryKey: QueryKey) => `${INDEX}:${JSON.stringify(queryKey)}`;
@@ -34,12 +40,20 @@ const KEPT_WORKOUT_READS = ['baselines', 'training-blocks', 'cardio'];
  */
 const KEPT_BODY_READS = ['goals', 'sizes'];
 
+/** Social reads kept: the friends list and the feed (see socialKeys). */
+const KEPT_SOCIAL_READS = ['friends', 'timeline'];
+
 /**
  * The copy a query keeps, one per family so a newer day's dashboard replaces yesterday's, or null
- * for a query that is not kept (such as one saved workout, per-exercise detail, or social feeds).
+ * for a query that is not kept (such as one saved workout, per-exercise detail, or a profile).
  */
 function familyOf(queryKey: QueryKey): string | null {
   const [first, second, third] = queryKey;
+  if (first === 'social') {
+    return queryKey.length === 2 && typeof second === 'string' && KEPT_SOCIAL_READS.includes(second)
+      ? `social/${second}`
+      : null;
+  }
   if (first === 'workouts') {
     if (typeof second === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(second)) return 'workouts';
     if (second === 'training-blocks') {
@@ -61,6 +75,22 @@ function familyOf(queryKey: QueryKey): string | null {
     return second === 'workout-auto-save' ? 'workout-auto-save' : null;
   }
   return OFFLINE_QUERIES.includes(first as (typeof OFFLINE_QUERIES)[number]) ? String(first) : null;
+}
+
+/** What a family keeps of its data: the feed's newest page, and friends without live status. */
+function keptData(family: string, data: unknown): unknown {
+  if (family === 'social/timeline' && isPagedTimeline(data)) return savedTimelinePages(data);
+  if (family === 'social/friends' && isFriendConnections(data)) return savedFriendConnections(data);
+  return data;
+}
+
+function isPagedTimeline(data: unknown): data is InfiniteData<Timeline> {
+  const value = data as Partial<InfiniteData<Timeline>> | null;
+  return !!value && Array.isArray(value.pages) && Array.isArray(value.pageParams);
+}
+
+function isFriendConnections(data: unknown): data is FriendConnections {
+  return !!data && Array.isArray((data as Partial<FriendConnections>).friends);
 }
 
 const familyOfEntry = (key: string) => {
@@ -152,7 +182,7 @@ export function saveOfflineQueries(client: QueryClient, userId: string): () => v
     if (
       !writeJson(key, {
         queryKey,
-        data: state.data,
+        data: keptData(family, state.data),
         updatedAt: state.dataUpdatedAt,
       })
     )
