@@ -18,14 +18,14 @@ Rules:
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import Row, delete, select
+from sqlalchemy import Row, delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -36,6 +36,7 @@ from .cardio_records import (
     time_over,
 )
 from .models import (
+    BodyMeasurement,
     Exercise,
     ExerciseKind,
     ExerciseMuscleContribution,
@@ -745,6 +746,131 @@ def _pr(
         normalized_weight=weight,
         formula=formula,
     )
+
+
+def bodyweight_reach(db: Session, user_id: str, day: date) -> tuple[date | None, date | None]:
+    """The user's weigh-ins either side of ``day`` (None when there is none).
+
+    Training dated strictly between them is all a weigh-in on ``day`` can change: dated
+    lookups (``BodyweightHistory.on``) reach from ``day`` to the next weigh-in, and cardio
+    estimates dated before the first weigh-in use the first one.
+    """
+    dates = BodyMeasurement.measurement_date
+    mine = BodyMeasurement.user_id == user_id
+    return (
+        db.scalar(select(func.max(dates)).where(mine, dates < day)),
+        db.scalar(select(func.min(dates)).where(mine, dates > day)),
+    )
+
+
+def refresh_records_after_weigh_in(db: Session, user_id: str, day: date) -> bool:
+    """Bring the stored records in line with a weigh-in on ``day`` saved, changed or deleted
+    (and flushed), as ``rebuild_personal_records`` would; returns whether any changed.
+
+    Only training between the weigh-ins either side can read a different bodyweight, and only
+    records after the previous weigh-in can follow from it, so the rest is left alone.
+    """
+    after, before = bodyweight_reach(db, user_id, day)
+    reached = [TrainingWorkout.user_id == user_id]
+    if after is not None:
+        reached.append(TrainingWorkout.workout_date > after)
+    if before is not None:
+        reached.append(TrainingWorkout.workout_date < before)
+    if db.scalar(select(TrainingWorkout.id).where(*reached).limit(1)) is None:
+        return False
+    return refresh_personal_records(db, user_id, after)
+
+
+def refresh_personal_records(db: Session, user_id: str, after: date | None = None) -> bool:
+    """Make the stored records achieved after ``after`` (all, when None) what
+    ``rebuild_personal_records`` would store, deleting and adding only rows that differ, and
+    return whether any did.
+
+    Replays the history as rows (``replay_workouts``), so it is for changes that leave the
+    workouts as they are, such as weigh-ins; unchanged records keep their rows.
+    """
+    unit = preferred_weight_unit(db, user_id)
+    bodyweights = BodyweightHistory(db, user_id)
+    factors = normalising_factors(db, user_id)
+    wanted: Counter[tuple] = Counter()
+    for event in personal_record_events(
+        replay_workouts(db, user_id, date.min), bodyweights, factors
+    ):
+        achieved = event.workout.workout_date
+        if after is not None and achieved <= after:
+            continue
+        reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
+        wanted[
+            (
+                event.movement.exercise_id,
+                event.workout.id,
+                event.item.id,
+                achieved,
+                event.record_type,
+                reading.value,
+                reading.unit,
+                reading.normalized_weight,
+                reading.formula,
+            )
+        ] += 1
+    stored = [PersonalRecord.user_id == user_id]
+    if after is not None:
+        stored.append(PersonalRecord.achieved_date > after)
+    stale = []
+    for row in db.execute(
+        select(
+            PersonalRecord.id,
+            PersonalRecord.exercise_id,
+            PersonalRecord.workout_id,
+            PersonalRecord.set_id,
+            PersonalRecord.achieved_date,
+            PersonalRecord.record_type,
+            PersonalRecord.value,
+            PersonalRecord.unit,
+            PersonalRecord.normalized_weight,
+            PersonalRecord.formula,
+        ).where(*stored)
+    ):
+        key = tuple(row[1:])
+        if wanted[key] > 0:
+            wanted[key] -= 1
+        else:
+            stale.append(row.id)
+    if stale:
+        db.execute(
+            delete(PersonalRecord).where(
+                PersonalRecord.user_id == user_id, PersonalRecord.id.in_(stale)
+            )
+        )
+    added = [
+        PersonalRecord(
+            user_id=user_id,
+            exercise_id=exercise_id,
+            workout_id=workout_id,
+            set_id=set_id,
+            achieved_date=achieved,
+            record_type=record_type,
+            value=value,
+            unit=record_unit,
+            normalized_weight=weight,
+            formula=formula,
+        )
+        for (
+            exercise_id,
+            workout_id,
+            set_id,
+            achieved,
+            record_type,
+            value,
+            record_unit,
+            weight,
+            formula,
+        ), count in wanted.items()
+        for _ in range(count)
+    ]
+    db.add_all(added)
+    db.flush()
+    return bool(stale or added)
 
 
 def start_of_week(day: date, preference: str = "monday") -> date:

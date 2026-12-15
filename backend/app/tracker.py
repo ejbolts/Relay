@@ -204,6 +204,7 @@ from .training_metrics import (
     preferred_weight_unit,
     rebuild_personal_records,
     record_reading,
+    refresh_records_after_weigh_in,
     replay_workouts,
     seed_muscle_mappings,
     set_setting,
@@ -1115,7 +1116,8 @@ def save_body_measurement(
         db.add(measurement)
     db.flush()
     if weight_changed:
-        rebuild_personal_records(db, user.id)
+        refresh_records_after_weigh_in(db, user.id, measurement.measurement_date)
+    # Both apps also refresh their body check-ins when the revision moves.
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -1189,9 +1191,10 @@ def delete_body_measurement(measurement_id: str, db: DbSession, user: CurrentUse
     measurement = get_owned(db, BodyMeasurement, measurement_id, user.id)
     if not measurement:
         raise HTTPException(status_code=404, detail="Body measurement was not found.")
+    day = measurement.measurement_date
     db.delete(measurement)
     db.flush()
-    rebuild_personal_records(db, user.id)
+    refresh_records_after_weigh_in(db, user.id, day)
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()

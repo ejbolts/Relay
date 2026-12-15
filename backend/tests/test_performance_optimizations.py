@@ -331,14 +331,20 @@ def test_preferences_and_body_measurement_skip_unrelated_pr_rebuilds(
     import app.tracker as tracker_module
 
     rebuilds = 0
-    real_rebuild = tracker_module.rebuild_personal_records
 
-    def spy_rebuild(*args, **kwargs):
-        nonlocal rebuilds
-        rebuilds += 1
-        return real_rebuild(*args, **kwargs)
+    def spy(name):
+        real = getattr(tracker_module, name)
 
-    monkeypatch.setattr(tracker_module, "rebuild_personal_records", spy_rebuild)
+        def counted(*args, **kwargs):
+            nonlocal rebuilds
+            rebuilds += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(tracker_module, name, counted)
+
+    # Weigh-ins bring records up to date with refresh_records_after_weigh_in.
+    spy("rebuild_personal_records")
+    spy("refresh_records_after_weigh_in")
 
     # Initial weigh-in DOES rebuild PRs (new bodyweight history point).
     today = str(date.today())
