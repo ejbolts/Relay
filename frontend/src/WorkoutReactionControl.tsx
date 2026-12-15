@@ -5,6 +5,7 @@ import { reactionChoice, reactionSummary } from './friendFeedData';
 import { Icon } from './Icon';
 import { useHeightAnimation } from './motionHooks';
 import { pendingReactionLabel } from './pendingReactionQueue';
+import { usePanelShown } from './panelShown';
 import { queueReaction, usePendingReaction } from './pendingReactions';
 import type { WorkoutReactionKind, WorkoutReactions, WorkoutComment } from './types';
 import { WorkoutComments } from './WorkoutComments';
@@ -63,7 +64,11 @@ export function WorkoutReactionControl({
   closeRef.current = onOpenChange;
   const shown = open ? panel : null;
   const layout = useRef<HTMLElement | null>(null);
+  const panelShown = usePanelShown();
   useLayoutEffect(() => {
+    // A hidden tab's cards have nothing to animate; reading their styles would make the page
+    // work out its layout in the middle of a tab switch.
+    if (!panelShown) return;
     // Home and feed place the buttons and panels in a parent grid with display: contents.
     // Animate the first real layout box so the card and everything below it glide together.
     let element: HTMLElement | null = container.current;

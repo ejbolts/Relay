@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { motionReduced } from './motion';
+import { usePanelShown } from './panelShown';
 
 const ACTIVE_CHILD =
   ':scope > .active, :scope > [aria-checked="true"], :scope > [aria-selected="true"]';
@@ -71,13 +72,15 @@ export function useFlipAnimation(
   const positions = useRef(new Map<string, number>());
   const previousOrder = useRef(orderKey);
   const entrancePending = useRef(false);
+  const panelShown = usePanelShown();
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     const announcedEntrance = entrancePending.current;
     entrancePending.current = false;
     if (!container) return;
-    if (container.offsetWidth === 0) {
+    // A hidden tab is known to measure as zero without asking the page to lay itself out.
+    if (!panelShown || container.offsetWidth === 0) {
       // Hidden screens measure as zero; start fresh once visible.
       positions.current = new Map();
       previousOrder.current = orderKey;
@@ -158,11 +161,12 @@ const EXPAND_ANIMATION_ID = 'expand';
  */
 export function useExpandAnimation(containerRef: RefObject<HTMLElement | null>) {
   const heights = useRef(new Map<string, { expanded: string; height: number }>());
+  const panelShown = usePanelShown();
 
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    if (container.offsetWidth === 0) {
+    if (!panelShown || container.offsetWidth === 0) {
       heights.current = new Map();
       return;
     }
@@ -220,12 +224,13 @@ const HEIGHT_ANIMATION_ID = 'height';
 export function useHeightAnimation(ref: RefObject<HTMLElement | null>, key: string) {
   const height = useRef<number | null>(null);
   const previousKey = useRef(key);
+  const panelShown = usePanelShown();
 
   useLayoutEffect(() => {
     const element = ref.current;
     const changed = previousKey.current !== key;
     previousKey.current = key;
-    if (!element || element.offsetWidth === 0) {
+    if (!element || !panelShown || element.offsetWidth === 0) {
       // Hidden or unmounted elements measure as zero; start fresh once visible.
       height.current = null;
       return;

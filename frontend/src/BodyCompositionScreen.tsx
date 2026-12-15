@@ -13,7 +13,7 @@ import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, weightDecimals, weightFromKg } from './weightUnits';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
-import { clipBodyWeightGoalPath, trailingWeekAverageKg } from './bodyTrend';
+import { clipBodyWeightGoalPath, trailingWeekAveragesKg } from './bodyTrend';
 import {
   FRESH_START_MARKER_LABEL,
   freshStartMarker,
@@ -840,15 +840,17 @@ function BodyTrendChart({
     ? clipBodyWeightGoalPath(activeGoal, selectedDateRange.start_date)
     : null;
   const averagePoints = useMemo<TrendPoint[]>(
-    () =>
-      ordered.map((item) => {
-        const average = trailingWeekAverageKg(measurements, item.measurement_date);
-        return {
-          date: item.measurement_date,
-          value: weightFromKg(average, weightUnit),
-          detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
-        };
-      }),
+    () => {
+      const averages = trailingWeekAveragesKg(
+        measurements,
+        ordered.map((item) => item.measurement_date),
+      );
+      return ordered.map((item, index) => ({
+        date: item.measurement_date,
+        value: weightFromKg(averages[index], weightUnit),
+        detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
+      }));
+    },
     // ordered is derived from measurements and the range.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [measurements, shownFrom, weightUnit],
