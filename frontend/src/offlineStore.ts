@@ -8,6 +8,8 @@
  * account change) also discards the key.
  */
 
+import { isReadTag, type ReadTag } from './conditionalReads';
+
 const DATABASE_NAME = 'gym-video-logger-cache';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'snapshots';
@@ -30,11 +32,26 @@ interface StoredRecord {
   /** Legacy records without encryption metadata are refused on read. */
   iv?: Uint8Array;
   bytes: ArrayBuffer;
+  /**
+   * The server's label (ETag) for exactly this answer, when it sent one. Kept beside the
+   * ciphertext so it can be read without decrypting, and bound into it, so it can never be
+   * paired with another copy.
+   */
+  tag?: ReadTag;
 }
 
 export interface SavedCopy<T> {
   value: T;
   savedAt: number;
+  /** The server's label for this copy, when it is exactly a server answer that had one. */
+  tag?: ReadTag;
+}
+
+/** A saved record whose label is known before it is decrypted. */
+export interface PeekedCopy<T> {
+  tag: ReadTag | null;
+  /** Decrypts this very record; null when it can no longer be read (signed out, key gone). */
+  open: () => Promise<SavedCopy<T> | null>;
 }
 
 let openDbPromise: Promise<IDBDatabase | null> | null = null;
@@ -258,8 +275,9 @@ async function pipeBytes(
 const canCompress = () =>
   typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
 
-function associatedData(owner: string, key: string): Uint8Array {
-  return new TextEncoder().encode(`${owner}\n${key}`);
+function associatedData(owner: string, key: string, tag?: ReadTag): Uint8Array {
+  const label = tag ? `\n${tag.path}\n${tag.etag}` : '';
+  return new TextEncoder().encode(`${owner}\n${key}${label}`);
 }
 
 export async function writeOffline(
@@ -268,6 +286,8 @@ export async function writeOffline(
   owner: string,
   isCurrent = () => true,
   required = false,
+  /** The server's label for `value`, when it is exactly a server answer that had one. */
+  tag: ReadTag | null = null,
 ): Promise<void> {
   const started = generation;
   try {
@@ -289,10 +309,11 @@ export async function writeOffline(
       compressed,
       bytes: plain,
     };
+    if (tag) record.tag = { etag: tag.etag, path: tag.path };
     if (cryptoKey) {
       record.iv = crypto.getRandomValues(new Uint8Array(12));
       record.bytes = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: record.iv, additionalData: associatedData(owner, key) },
+        { name: 'AES-GCM', iv: record.iv, additionalData: associatedData(owner, key, record.tag) },
         cryptoKey,
         new Uint8Array(plain),
       );
@@ -317,33 +338,72 @@ function isStoredRecord(value: unknown): value is StoredRecord {
     typeof record.owner === 'string' &&
     typeof record.savedAt === 'number' &&
     typeof record.compressed === 'boolean' &&
-    isArrayBuffer(record.bytes)
+    isArrayBuffer(record.bytes) &&
+    (record.tag === undefined || isReadTag(record.tag))
   );
+}
+
+/** Decrypts a record read for `owner`, unless the store was cleared since `started`. */
+async function openRecord<T>(
+  record: StoredRecord,
+  key: string,
+  owner: string,
+  started: number,
+): Promise<SavedCopy<T> | null> {
+  let plain = record.bytes;
+  if (record.iv) {
+    const cryptoKey = await currentDeviceKey();
+    if (!cryptoKey) return null;
+    plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: record.iv, additionalData: associatedData(owner, key, record.tag) },
+      cryptoKey,
+      new Uint8Array(plain),
+    );
+  }
+  if (record.compressed) {
+    if (!canCompress()) return null;
+    plain = await pipeBytes(new Uint8Array(plain), new DecompressionStream('gzip'));
+  }
+  if (started !== generation) return null;
+  const copy: SavedCopy<T> = {
+    value: JSON.parse(new TextDecoder().decode(plain)) as T,
+    savedAt: record.savedAt,
+  };
+  if (record.tag) copy.tag = record.tag;
+  return copy;
+}
+
+/** The stored record for `owner`, or null when missing, from another account, or malformed. */
+async function ownRecord(key: string, owner: string): Promise<StoredRecord | null> {
+  await clearing;
+  const record = await backend.get(key);
+  return isStoredRecord(record) && record.iv && record.owner === owner ? record : null;
 }
 
 /** The saved copy for `owner`, or null when missing, from another account, or unreadable. */
 export async function readOffline<T>(key: string, owner: string): Promise<SavedCopy<T> | null> {
   const started = generation;
   try {
-    await clearing;
-    const record = await backend.get(key);
-    if (!isStoredRecord(record) || !record.iv || record.owner !== owner) return null;
-    let plain = record.bytes;
-    if (record.iv) {
-      const cryptoKey = await currentDeviceKey();
-      if (!cryptoKey) return null;
-      plain = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: record.iv, additionalData: associatedData(owner, key) },
-        cryptoKey,
-        new Uint8Array(plain),
-      );
-    }
-    if (record.compressed) {
-      if (!canCompress()) return null;
-      plain = await pipeBytes(new Uint8Array(plain), new DecompressionStream('gzip'));
-    }
-    if (started !== generation) return null;
-    return { value: JSON.parse(new TextDecoder().decode(plain)) as T, savedAt: record.savedAt };
+    const record = await ownRecord(key, owner);
+    return record ? await openRecord<T>(record, key, owner, started) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The server's label for the copy saved for `owner`, without decrypting it, and a way to decrypt
+ * that same record later. Null when there is no readable record.
+ */
+export async function peekOffline<T>(key: string, owner: string): Promise<PeekedCopy<T> | null> {
+  const started = generation;
+  try {
+    const record = await ownRecord(key, owner);
+    if (!record || started !== generation) return null;
+    return {
+      tag: record.tag ?? null,
+      open: () => openRecord<T>(record, key, owner, started).catch(() => null),
+    };
   } catch {
     return null;
   }

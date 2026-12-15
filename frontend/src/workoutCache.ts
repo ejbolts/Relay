@@ -1,4 +1,5 @@
 import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
+import { offerSavedAnswer } from './confirmedAnswers';
 import { clearOffline, deleteOffline, readOffline, writeOffline } from './offlineStore';
 import type { DashboardData, TrackedWorkout } from './types';
 
@@ -21,7 +22,10 @@ async function readAccountValue<T>(key: string): Promise<T | null> {
   const owner = scope.owner;
   if (!owner) return null;
   const saved = await readOffline<T>(key, owner);
-  return scope.isCurrent() ? (saved?.value ?? null) : null;
+  if (!saved || !scope.isCurrent()) return null;
+  // A copy shown first: a "not modified" answer for it hands back this same object.
+  offerSavedAnswer(key, owner, saved.tag, saved.value);
+  return saved.value;
 }
 
 async function writeAccountValue(
