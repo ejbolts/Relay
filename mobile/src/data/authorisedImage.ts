@@ -52,11 +52,15 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The address an image is fetched from, and its cache key: the API origin plus its path. */
+/**
+ * The address an image is fetched from, and its cache key: the API origin plus its path. An
+ * address on another server gets none, so the session token is never sent anywhere else.
+ */
 export function authorisedImageUri(url: string): string | null {
-  if (/^https?:/.test(url)) return url;
   if (!apiOrigin) return null;
-  return new URL(apiOrigin).origin + url;
+  const origin = new URL(apiOrigin).origin;
+  if (!/^https?:/.test(url)) return origin + url;
+  return new URL(url).origin === origin ? url : null;
 }
 
 /**

@@ -229,6 +229,17 @@ describe('authorisedImage session isolation', () => {
     expect(mockImage.prefetch).not.toHaveBeenCalled();
   });
 
+  test('the session token is only sent to the API server', async () => {
+    const elsewhere = await renderHook(() =>
+      useAuthorisedImageSource('https://elsewhere.test/api/profile/photo?v=1'),
+    );
+    await waitFor(() => expect(elsewhere.result.current.unavailable).toBe(true));
+    expect(elsewhere.result.current.source).toBeNull();
+    const absolute = `${origin}/api/profile/photo?v=1`;
+    const own = await renderHook(() => useAuthorisedImageSource(absolute));
+    await waitFor(() => expect(own.result.current.source).toMatchObject({ uri: absolute }));
+  });
+
   test('prefetching sends the session headers to the disk cache', async () => {
     await expect(prefetchAuthorisedImages(['/api/profile/photo?v=1', null])).resolves.toBe(true);
     expect(mockImage.prefetch).toHaveBeenCalledWith([`${origin}/api/profile/photo?v=1`], {
