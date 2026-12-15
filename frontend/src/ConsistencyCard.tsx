@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { averagePerWeek, CONSISTENCY_WEEKS } from './consistencyWeeks';
 import { Icon } from './Icon';
+import { PendingValue } from './PendingValue';
 export function ConsistencyCard({
   streak,
   trainingDays,
@@ -9,7 +10,8 @@ export function ConsistencyCard({
   onOpenSplits,
 }: {
   streak: number;
-  trainingDays: number;
+  /** Null while the workouts it counts are still on their way. */
+  trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
   weeks?: number;
   children: ReactNode;
@@ -38,11 +40,11 @@ export function ConsistencyCard({
         </div>
         <div>
           <span>Training days</span>
-          <b>{trainingDays}</b>
+          <b>{trainingDays ?? <PendingValue />}</b>
         </div>
         <div>
           <span>Avg / week</span>
-          <b>{averagePerWeek(trainingDays, weeks)}</b>
+          <b>{trainingDays === null ? <PendingValue /> : averagePerWeek(trainingDays, weeks)}</b>
         </div>
       </div>
       {children}
