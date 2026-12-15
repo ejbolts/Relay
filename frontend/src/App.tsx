@@ -41,7 +41,7 @@ import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { MachinePhotoMergePicker } from './MachinePhotoMergePicker';
 import { MachineSettingsEditor, MachineSettingsSummary } from './MachineSettingsEditor';
-import { MachineWeightsDialog } from './MachineWeightsDialog';
+import { MachineWeightsDialog } from './lazyScreens';
 import { type MachineView } from './machineWeights';
 import { WorkoutBrowser, WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
 import { saveBodyFatCheckIn, saveBodyweightCheckIn } from './bodyweightCheckIn';
@@ -52,12 +52,13 @@ import { DefaultRestSetting } from './DefaultRestSetting';
 import { WorkoutTypesProvider } from './WorkoutTypesProvider';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { WorkoutTypesSettings } from './WorkoutTypesSettings';
-import { TrainingSplitEditor } from './TrainingSplitEditor';
+import { TrainingSplitEditor } from './lazyScreens';
 import { builtinTypeColors, calendarLegendTypes, effectiveWorkoutType } from './workoutTypes';
 import { entriesInMonths } from './calendarRange';
 import { splitCalendarDays } from './trainingSplit';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
-import { PlannedDaySheet, type PlannedStart } from './PlannedDaySheet';
+import { PlannedDaySheet } from './lazyScreens';
+import type { PlannedStart } from './PlannedDaySheet';
 // W3 (mobile Home): the calendar's day rule, shared with the app.
 import { calendarDayTarget } from './plannedDay';
 import {
@@ -133,7 +134,7 @@ import { PopupDialog } from './PopupDialog';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
 import { WorkoutNameDialog } from './WorkoutNameDialog';
-import { CalendarDayDetail } from './CalendarDayDetail';
+import { CalendarDayDetail } from './lazyScreens';
 import { ExerciseIcon } from './ExerciseIcon';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { ExercisePicker } from './ExercisePicker';
@@ -149,7 +150,7 @@ import {
   tipWorkoutCount,
   type TipRemoval,
 } from './tipTriggers';
-import { PlateCalculatorDialog } from './PlateCalculator';
+import { PlateCalculatorDialog } from './lazyScreens';
 import { barTypeForExercise } from './plateLoading';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
@@ -170,7 +171,7 @@ import {
   type MachineFilter,
 } from './MachineHistoryFilter';
 import { lastDoneShort, machineDate, machineUsedShort } from './machineHistory';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { useReleaseAnnouncement } from './useReleaseAnnouncement';
 import { onTrainingRevision, usePresenceConnection } from './presence';
 import {
@@ -186,11 +187,11 @@ import { AppUpdateCheck } from './AppUpdateCheck';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { CLIENT_VERSION } from './clientVersion';
 import { canShowReleaseAnnouncement } from './releaseAnnouncements';
-import { HomeScreenGuide, HomeScreenShortcut } from './HomeScreenGuide';
+import { HomeScreenGuide, HomeScreenShortcut } from './lazyScreens';
 import { WeeklyReviewPrompt } from './WeeklyReviewPrompt';
 import { useHomeScreenGuide } from './useHomeScreenGuide';
 import { runningAsInstalledApp } from './homeScreenGuideState';
-import { AppGuide } from './AppGuide';
+import { AppGuide } from './lazyScreens';
 import {
   appGuideWaiting,
   finishAppGuide,
@@ -198,24 +199,25 @@ import {
   importStepWaiting,
   nextOnboardingPrompt,
 } from './appGuideState';
-import { ImportHistoryPrompt } from './ImportHistoryPrompt';
+import { ImportHistoryPrompt } from './lazyScreens';
 import { CONTRIBUTING_URL, PROJECT_URL } from './appGuideSteps';
-import { CreateExerciseDialog } from './CreateExerciseDialog';
+import { CreateExerciseDialog } from './lazyScreens';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
 import { cardioSetUpdateFromScan } from './cardioScreenshot';
 import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
 import { CachedTabPanel } from './CachedTabPanel';
+import { usePrefetchScreens } from './screenPrefetch';
 import { optimisePhoto } from './photoOptimise';
 import { ConfettiBurst } from './ConfettiBurst';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { closeTopOverlay } from './overlayBack';
 import { ExerciseLibraryList } from './ExerciseLibraryList';
-import { ExerciseMergeDialog } from './ExerciseMergeDialog';
+import { ExerciseMergeDialog } from './lazyScreens';
 import { ExerciseMergeNudge } from './ExerciseMergeNudge';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
-import { ExerciseEditDialog } from './ExerciseEditDialog';
-import { ExerciseReorderSheet } from './ExerciseReorderSheet';
-import { ExerciseSwapSheet } from './ExerciseSwapSheet';
+import { ExerciseEditDialog } from './lazyScreens';
+import { ExerciseReorderSheet } from './lazyScreens';
+import { ExerciseSwapSheet } from './lazyScreens';
 import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
@@ -286,13 +288,13 @@ import { useHomeLayout } from './useHomeLayout';
 import { Icon } from './Icon';
 import { TrendChart, type TrendPoint } from './PulseCharts';
 import { PageHeader, SettingsButton, TodayScreen, TodaySkeleton } from './TodayScreen';
-import { FeedbackForm } from './FeedbackForm';
-import { WorkoutCsvImport } from './WorkoutCsvImport';
+import { FeedbackForm } from './lazyScreens';
+import { WorkoutCsvImport } from './lazyScreens';
 // B5 (data): the import's confirmations, shared with the app.
 import { importSavedMessage, importUndoneMessage } from './workoutImport';
 import { exportWorkoutDates } from './dataExport';
-import { DataExportDialog } from './DataExportDialog';
-import { WorkoutShareCard } from './WorkoutShareCard';
+import { DataExportDialog } from './lazyScreens';
+import { WorkoutShareCard } from './lazyScreens';
 import { WorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
 import { useWorkoutPhotos } from './workoutPhotoState';
 import { WorkoutShareMenu } from './WorkoutShareMenu';
@@ -342,25 +344,22 @@ import {
   workoutDurationMinutes,
   workoutTimeInputValue,
 } from './utils';
-import { VideoUpload } from './VideoUpload';
-import { YouTubeConnectionPanel } from './YouTubeConnectionPanel';
-import { ProfileScreen } from './ProfileScreen';
-import { AccountArchivePanel } from './AccountArchivePanel';
+import { VideoUpload } from './lazyScreens';
+import { YouTubeConnectionPanel } from './lazyScreens';
+import { ProfileScreen } from './lazyScreens';
+import { AccountArchivePanel } from './lazyScreens';
 import { AccountSettings, AccountSessionSettings } from './AccountSettings';
 import { ProfileAccountId } from './ProfileAccountId';
-import {
-  SharedProfileScreen,
-  type LinkedWorkout,
-  type SharedWorkoutListProps,
-} from './SharedProfiles';
-import { LiftLeaderboardCard } from './LiftComparison';
+import { SharedProfileScreen } from './lazyScreens';
+import type { LinkedWorkout, SharedWorkoutListProps } from './SharedProfiles';
+import { LiftLeaderboardCard } from './lazyScreens';
 import { SharedSetList } from './SharedWorkoutDetail';
 import { sharedSetCount } from './sharedProfileDisplay';
 import { onSharedProfileRequested } from './sharedProfileRequest';
 import { FriendsActivityCard } from './FriendsActivity';
-import { SocialScreen } from './SocialScreen';
-import { SettingsHub } from './SettingsHub';
-import { ColourThemePanel } from './ColourThemePanel';
+import { SocialScreen } from './lazyScreens';
+import { SettingsHub } from './lazyScreens';
+import { ColourThemePanel } from './lazyScreens';
 import {
   SettingsNavigationContext,
   SETTINGS_DESTINATIONS,
@@ -371,7 +370,7 @@ import {
 } from './settingsNavigation';
 import { useOpenFeedbackCount } from './friendsActivityData';
 import { AccountHeaderActions } from './AccountHeaderActions';
-import { AdminScreen } from './AdminScreen';
+import { AdminScreen } from './lazyScreens';
 import {
   onAdminAccountFocusRequested,
   requestAdminAccountFocus,
@@ -404,7 +403,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
-import { InactiveWorkoutDialog } from './InactiveWorkoutDialog';
+import { InactiveWorkoutDialog } from './lazyScreens';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import {
   LiveWorkoutDuration,
@@ -422,7 +421,7 @@ import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast, useToastPlacement } from './Toast';
 import { UnlockCelebrations } from './UnlockSpotlight';
 import { CollectionPrefetch } from './CollectionPrefetch';
-import { TrainingBlockDialog } from './TrainingBlockDialog';
+import { TrainingBlockDialog } from './lazyScreens';
 import {
   buildFinishSummary,
   finishSummaryIsFor,
@@ -433,7 +432,7 @@ import {
   type FinishSummary,
 } from './finishSummary';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
-import { WorkoutTimeEditor } from './WorkoutTimeEditor';
+import { WorkoutTimeEditor } from './lazyScreens';
 import { correctedSessionSeconds, workoutTimeSoFarSeconds } from './workoutTimeCorrection';
 import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import { useUnsavedWorkoutChanges } from './workoutEditChanges';
@@ -497,7 +496,7 @@ import {
   upsertWorkoutByRecency,
   weekGroupPage,
 } from './workoutHistory';
-import { PrDetailDialog } from './PrDetailDialog';
+import { PrDetailDialog } from './lazyScreens';
 import {
   calculateScopedDraftPrs,
   draftPrDetail,
@@ -566,8 +565,8 @@ import {
   wholeNumberOrNull,
 } from './appShared';
 import { LoadingState } from './LoadingState';
-import { BodyCompositionScreen } from './BodyCompositionScreen';
-import { CardioScreen } from './CardioScreen';
+import { BodyCompositionScreen } from './lazyScreens';
+import { CardioScreen } from './lazyScreens';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { onWorkoutFocusRequested } from './workoutFocus';
@@ -597,8 +596,8 @@ import {
 } from './useTrainTogether';
 import { TrainTogetherDeck, TrainTogetherEntryButton } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
-import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
-import { TrainTogetherSheet } from './TrainTogetherSheet';
+import { TrainTogetherPartnerView } from './lazyScreens';
+import { TrainTogetherSheet } from './lazyScreens';
 import { TrainTogetherStartSheet } from './TrainTogetherStartSheet';
 import { TrainedWithPill } from './TrainedWithPill';
 
@@ -966,6 +965,8 @@ function AppContent() {
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
   const [workoutStartType, setWorkoutStartType] = useState<WorkoutType | null>(null);
   const [loading, setLoading] = useState(true);
+  // Screens and dialogs in files of their own download once the first screen is showing.
+  usePrefetchScreens(!loading || dashboard !== null);
   // The revision the server reported when it confirmed who is signed in. With it, the first
   // reads and the other tabs' background loads all start together instead of in turn.
   const [startRevision] = useState(() => (user ? revisionAtSignIn(user) : null));
@@ -2803,7 +2804,6 @@ function AppContent() {
         {prompt === 'release' && (
           <ReleaseAnnouncement
             release={announcement.release}
-            history={announcement.history}
             updateCheck={<AppUpdateCheck {...updateCheck} inDialog />}
             onClose={announcement.dismiss}
           />

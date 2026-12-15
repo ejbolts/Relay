@@ -1,0 +1,79 @@
+import { useEffect } from 'react';
+import { preloadLazyComponents } from './lazyComponent';
+
+/** How long the offline worker waits at most for the first screen and its files. */
+export const PAGE_FILES_WAIT_MS = 30_000;
+
+let markShown = () => {};
+const firstScreenShown = new Promise<void>((resolve) => {
+  markShown = resolve;
+});
+let prefetching: Promise<void> | null = null;
+let appOpened = false;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** After the next frame is drawn (or a moment, where frames do not run, such as a hidden page). */
+function afterPaint(): Promise<void> {
+  return Promise.race([
+    new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    ),
+    delay(200),
+  ]);
+}
+
+/** When the page has nothing else to do, or after `timeoutMs` at the latest. */
+function idle(timeoutMs = 1000): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof window.requestIdleCallback === 'function')
+      window.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
+    else setTimeout(resolve, 1);
+  });
+}
+
+/**
+ * Downloads the screens and dialogs that are files of their own (`lazyScreens.tsx`), one at a
+ * time in idle moments, so later taps open them at once. Runs once.
+ */
+export function prefetchScreens(): Promise<void> {
+  prefetching ??= afterPaint()
+    .then(() => idle())
+    .then(() => preloadLazyComponents(() => idle()));
+  return prefetching;
+}
+
+/**
+ * Starts `prefetchScreens` once the app's first screen is showing, so that screen never waits
+ * for files it does not use.
+ */
+export function usePrefetchScreens(firstScreenShowing: boolean) {
+  useEffect(() => {
+    appOpened = true;
+  }, []);
+  useEffect(() => {
+    if (!firstScreenShowing) return;
+    markShown();
+    void prefetchScreens();
+  }, [firstScreenShowing]);
+}
+
+/**
+ * Settles once the page's own downloads are done: the signed-in app's file and, when the app has
+ * opened, its first screen and the screens fetched after it (at most `PAGE_FILES_WAIT_MS`). The
+ * offline worker starts after this, so its first download never shares the connection with
+ * them, and finds those files already in the browser's cache.
+ */
+export function pageFilesSettled(
+  appFile: Promise<void>,
+  maxWaitMs = PAGE_FILES_WAIT_MS,
+): Promise<void> {
+  return appFile
+    .then(() => idle())
+    .then(() => {
+      if (!appOpened) return;
+      return Promise.race([firstScreenShown.then(prefetchScreens), delay(maxWaitMs)]);
+    });
+}

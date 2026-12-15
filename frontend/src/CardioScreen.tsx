@@ -43,7 +43,7 @@ import { CardioZoneSettings } from './CardioZoneSettings';
 import { DEFAULT_CARDIO_PREFERENCES } from './cardioZones';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
-import { WorkoutShareCard } from './WorkoutShareCard';
+import { WorkoutShareCard } from './lazyScreens';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
 import { useToast } from './Toast';
 import { cardioWorkoutForSharing } from './workoutCard';
