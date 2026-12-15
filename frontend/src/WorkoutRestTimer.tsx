@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { restOvertimeLabel, type RestNextSet } from './restComplete';
 import { restTimerProgress } from './restProgress';
+import { useRestSecondsShown } from './restTimer';
 import { formatSeconds } from './utils';
 import { activeElapsedSeconds, type WorkoutPause } from './workoutPause';
 
@@ -123,6 +124,7 @@ function SkipIcon({ direction }: { direction: 'back' | 'forward' }) {
  */
 export function WorkoutTimerDock({
   restSeconds,
+  restEndsAt = null,
   restTotal,
   restHidden,
   paused,
@@ -133,7 +135,10 @@ export function WorkoutTimerDock({
   onEnd,
   joined = false,
 }: {
+  /** The rest left; above zero while there is one, and the seconds frozen by a pause. */
   restSeconds: number;
+  /** When a running rest ends. The pill counts down to it itself, a second at a time. */
+  restEndsAt?: number | null;
   restTotal: number;
   restHidden: boolean;
   paused: boolean;
@@ -154,16 +159,19 @@ export function WorkoutTimerDock({
     focusNext.current?.current?.focus({ preventScroll: true });
     focusNext.current = null;
   });
-  const time = formatSeconds(restSeconds);
+  const counting = useRestSecondsShown(restSeconds > 0 ? restEndsAt : null);
+  // The workout ends the rest and shows what comes next, so the pill never reads 0:00 first.
+  const seconds = counting === null ? restSeconds : Math.max(1, counting);
+  const time = formatSeconds(seconds);
   const verb = paused ? 'Resume' : 'Pause';
-  const progress = `scaleX(${restTimerProgress(restSeconds, restTotal)})`;
+  const progress = `scaleX(${restTimerProgress(seconds, restTotal)})`;
   const state = paused ? ' is-paused' : '';
   // The fill glides through each second, but snaps quickly to a jump such as -30 or +30.
-  const [shownSeconds, setShownSeconds] = useState(restSeconds);
+  const [shownSeconds, setShownSeconds] = useState(seconds);
   const [jumped, setJumped] = useState(false);
-  if (restSeconds !== shownSeconds) {
-    setShownSeconds(restSeconds);
-    setJumped(Math.abs(restSeconds - shownSeconds) > 1);
+  if (seconds !== shownSeconds) {
+    setShownSeconds(seconds);
+    setJumped(Math.abs(seconds - shownSeconds) > 1);
   }
 
   if (restSeconds <= 0) return null;

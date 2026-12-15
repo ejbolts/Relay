@@ -73,7 +73,7 @@ describe('workout timer dock', () => {
 
   type DockState = Pick<
     Parameters<typeof WorkoutTimerDock>[0],
-    'restSeconds' | 'restTotal' | 'restHidden' | 'paused'
+    'restSeconds' | 'restEndsAt' | 'restTotal' | 'restHidden' | 'paused'
   >;
 
   async function render(props: Partial<DockState> = {}) {
@@ -191,6 +191,26 @@ describe('workout timer dock', () => {
   it('says a hidden paused rest is paused', async () => {
     await render({ restHidden: true, paused: true });
     expect(button('Show paused rest timer, 0:45 left')).not.toBeNull();
+  });
+
+  it('counts a running rest down by itself, and leaves ending it to the workout', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-16T09:00:00Z'));
+      const endsAt = Date.now() + 45_000;
+      await render({ restSeconds: 45, restEndsAt: endsAt });
+      const time = () => container.querySelector('[role="timer"]')?.textContent;
+      expect(time()).toBe('0:45');
+      await act(async () => vi.advanceTimersByTime(5_000));
+      expect(time()).toBe('0:40');
+      // Past the end, the pill holds 0:01 until the workout marks the rest over.
+      await act(async () => vi.advanceTimersByTime(45_000));
+      expect(time()).toBe('0:01');
+      await render({ restSeconds: 0, restEndsAt: null });
+      expect(container.querySelector('.rest-pill')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows nothing when no rest is running, paused or not', async () => {

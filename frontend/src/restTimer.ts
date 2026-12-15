@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 
 export async function cancelRestTimerPushSchedule(
   cancel: () => Promise<void>,
@@ -29,4 +29,28 @@ export function useRestCountdown(endsAt: number | null): number {
     return () => window.clearInterval(timer);
   }, [endsAt]);
   return endsAt === null ? 0 : restSecondsLeft(endsAt, now);
+}
+
+/**
+ * Whole seconds left of a running rest, for the countdown on screen; null without one. Only the
+ * component that shows it re-renders, once a second, and the value is worked out as it renders,
+ * so it never shows a second that has already passed.
+ */
+export function useRestSecondsShown(endsAt: number | null): number | null {
+  const [, showNextSecond] = useReducer((count: number) => count + 1, 0);
+  const shown = endsAt === null ? null : restSecondsLeft(endsAt);
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    shownRef.current = shown;
+  });
+  useEffect(() => {
+    if (endsAt === null) return;
+    const timer = window.setInterval(() => {
+      const left = restSecondsLeft(endsAt);
+      if (left !== shownRef.current) showNextSecond();
+      if (left <= 0) window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [endsAt]);
+  return shown;
 }
