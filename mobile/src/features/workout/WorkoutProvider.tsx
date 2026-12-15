@@ -1350,18 +1350,13 @@ const WorkoutEngine = memo(function WorkoutEngine({
     syncRef.current = sync;
     void sync.sync();
     const revisionSync = createTrainingRevisionSync(client);
-    // The session check normally reports the revision at once; when it hasn't (an older server,
-    // or a failed check), ask for it, so the copies shown since opening are confirmed.
-    const revisionFallback = setTimeout(() => {
-      if (latestServerRevision() === null) void revisionSync.checkNow({ force: true });
-    }, REVISION_FALLBACK_MS);
     let openedOnce = false;
     const presence = connectLivePresence({
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
         void sync.sync();
         refreshFriendPresence(client);
-        if (openedOnce) void revisionSync.checkNow();
+        if (openedOnce) revisionSync.checkSoon();
         openedOnce = true;
       },
       onActiveWorkout: () => void sync.sync(),
@@ -1373,6 +1368,11 @@ const WorkoutEngine = memo(function WorkoutEngine({
       onSignedOut: () => checkSession(client, user.id),
     });
     presenceRef.current = presence;
+    // The session check normally reports the revision at once; when it hasn't (an older server,
+    // or a failed check), ask for it, so the copies shown since opening are confirmed.
+    const revisionFallback = setTimeout(() => {
+      if (latestServerRevision() === null) void revisionSync.checkNow({ force: true });
+    }, REVISION_FALLBACK_MS);
     // Keep pulling periodically in case the socket is down or silently drops an event, relaxing
     // the fallback interval while the presence WebSocket is delivering live pushes.
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1400,11 +1400,11 @@ const WorkoutEngine = memo(function WorkoutEngine({
     return () => {
       pollStopped = true;
       if (pollTimer !== undefined) clearTimeout(pollTimer);
-      clearTimeout(revisionFallback);
       unsubSocket();
       revisionSync.stop();
       presence.stop();
       presenceRef.current = null;
+      clearTimeout(revisionFallback);
       sync.stop();
       syncRef.current = null;
       clearTimeout(syncTimer.current);

@@ -13,19 +13,34 @@ import type {
 } from '../../../../frontend/src/types';
 import { ApiError, apiGet, apiOrigin } from '../../data/api';
 import { readJson, writeJson } from '../../data/deviceStorage';
+import { whenOpeningSettled } from '../../data/openingPhase';
 import { collectionKeys } from '../../data/queries';
+import { latestServerRevision } from '../../data/serverRevision';
 import { useOptionalSession } from '../../session/SessionProvider';
 
 // Your own borders and badges load in the background once the app has settled, and this phone
-// keeps the last copy, so the Collection opens at once and refreshes behind the scenes.
+// keeps the last copy, so the Collection opens at once and refreshes behind the scenes. A copy
+// read at the server's current training revision is kept without a background read for a while.
 
 export type Collection = { frames: ProfileBorders; medals: ProfileBadges };
 
 const COPY_KEY = 'relay.mobile.collection.v1';
-type Copy = { origin: string; userId: string; savedAt: number; collection: Collection };
+type Copy = {
+  origin: string;
+  userId: string;
+  savedAt: number;
+  collection: Collection;
+  /** The training revision known when it was saved. */
+  revision?: string | null;
+};
 
-/** How long after signing in (or opening the app) the background load waits. */
+/** How long after signing in (or opening the app, once Home has opened) the background load waits. */
 export const COLLECTION_SETTLE_MS = 3000;
+/**
+ * How long a copy saved at the current training revision needs no background read. Awards that
+ * don't follow training (a challenge's) are read when the Collection opens, as always.
+ */
+const COPY_CURRENT_MS = 6 * 60 * 60_000;
 
 function origin(): string | null {
   try {
@@ -50,6 +65,7 @@ export function writeCollectionCopy(userId: string, collection: Collection) {
       userId,
       savedAt: Date.now(),
       collection,
+      revision: latestServerRevision(),
     } satisfies Copy);
 }
 
@@ -108,6 +124,10 @@ export function updateOwnCollection(
 /** Loads the collection in the background, unless the phone is offline or the app is away. */
 export function prefetchOwnCollection(client: QueryClient, userId: string) {
   if (!onlineManager.isOnline() || AppState.currentState === 'background') return;
+  const copy = readCollectionCopy(userId);
+  const revision = latestServerRevision();
+  if (copy && revision && copy.revision === revision && Date.now() - copy.savedAt < COPY_CURRENT_MS)
+    return;
   void client.prefetchQuery(ownCollectionQuery(userId)).catch(() => undefined);
 }
 
@@ -126,8 +146,14 @@ export function CollectionPrefetch() {
   useEffect(() => {
     if (!userId) return;
     forgetCollectionCopy(userId);
-    const timer = setTimeout(() => prefetchOwnCollection(client, userId), COLLECTION_SETTLE_MS);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const cancel = whenOpeningSettled(() => {
+      timer = setTimeout(() => prefetchOwnCollection(client, userId), COLLECTION_SETTLE_MS);
+    });
+    return () => {
+      cancel();
+      clearTimeout(timer);
+    };
   }, [client, userId]);
   return null;
 }

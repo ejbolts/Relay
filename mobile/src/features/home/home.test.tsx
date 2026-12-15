@@ -30,6 +30,7 @@ import { workoutTypeColor } from '../../../../frontend/src/dayColors';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { ApiError, apiGet, apiSend } from '../../data/api';
 import { connection } from '../../data/connectionStatus';
+import { beginOpening, homeDrawn, openingSettled } from '../../data/openingPhase';
 import { ToastHost } from '../../ui/Toast';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeScreen } from './HomeScreen';
@@ -336,6 +337,26 @@ async function open() {
   await renderHome();
   await screen.findByText('Upper body day');
 }
+
+test('while it loads, Up next keeps its shape, and opening moves on once Home has drawn', async () => {
+  beginOpening();
+  const answer = jest.mocked(apiGet).getMockImplementation()!;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  jest.mocked(apiGet).mockImplementation(async (path, signal) => {
+    if (path.startsWith('/api/dashboard')) await held;
+    return answer(path, signal);
+  });
+  await renderHome();
+  const placeholder = screen.getByLabelText('Loading Up next');
+  expect(within(placeholder).getByText('Up next')).toBeVisible();
+  expect(homeDrawn()).toBe(false);
+  await act(async () => release());
+  expect(await screen.findByText('Upper body day')).toBeVisible();
+  expect(screen.queryByLabelText('Loading Up next')).toBeNull();
+  expect(homeDrawn()).toBe(true);
+  await waitFor(() => expect(openingSettled()).toBe(true));
+});
 
 test('Up next shows the split day and its exercises, and starts it', async () => {
   await open();

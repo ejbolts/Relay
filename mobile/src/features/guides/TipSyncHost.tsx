@@ -9,6 +9,7 @@ import {
   tipSyncPath,
 } from '../../../../frontend/src/tipSync';
 import { ApiError, request, serverOrigin } from '../../data/api';
+import { useOpeningSettled } from '../../data/openingPhase';
 import { forgetSessionTokenIf, sessionToken } from '../../data/session';
 import { useUser } from '../../session/SessionProvider';
 import { sessionEpoch } from '../../session/sessionEpoch';
@@ -57,12 +58,15 @@ export async function sendTips(
 }
 
 /**
- * Keeps the signed-in account's tips in step with the server and the web: on sign-in, on coming
- * back to the app, and after each change on this phone. Older servers leave tips on the phone.
+ * Keeps the signed-in account's tips in step with the server and the web: on sign-in (once Home
+ * has opened), on coming back to the app, and after each change on this phone. Older servers
+ * leave tips on the phone.
  */
 export function TipSyncHost() {
   const account = useUser().id;
+  const settled = useOpeningSettled();
   useEffect(() => {
+    if (!settled) return;
     const epoch = sessionEpoch();
     const sync = startTipSync(account, {
       send: (state, generation) => sendTips(epoch, account, state, generation),
@@ -80,6 +84,6 @@ export function TipSyncHost() {
       subscription.remove();
       sync.stop();
     };
-  }, [account]);
+  }, [account, settled]);
   return null;
 }

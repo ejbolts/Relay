@@ -5,7 +5,7 @@ import { splitSkipMessage, splitSkipMove } from '../../../../frontend/src/splitS
 import { latestTopSets, shortDate, upNextSetLabel } from '../../../../frontend/src/trainingSummary';
 import { localDate } from '../../../../frontend/src/utils';
 import { useDashboard, useUpNext, useWeightUnit, useWorkoutHistory } from '../../data/queries';
-import { Button, Card, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { Button, Card, ErrorState, errorMessage } from '../../ui/components';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
@@ -84,12 +84,7 @@ export function UpNextCard() {
         />
       </Card>
     );
-  if (upNext.loading)
-    return (
-      <Card>
-        <Loading label="Loading Up next" />
-      </Card>
-    );
+  if (upNext.loading) return <UpNextPlaceholder />;
   if (upNext.error && !dashboard.data)
     return (
       <Card>
@@ -295,7 +290,42 @@ const styles = StyleSheet.create({
   emptyLabel: { fontWeight: '500' },
   pressed: { opacity: 0.8 },
   rule: { borderBottomWidth: 1 },
+  // The title's and an exercise row's line heights.
+  titleBar: { height: 20, width: '55%', marginVertical: 4 },
+  exerciseBar: { flex: 1, height: 11, marginVertical: 3 },
 });
+
+/**
+ * Up next's usual shape while it loads (its header, title, three rows of exercises and the start
+ * buttons), so the cards below stay where they are when it arrives.
+ */
+function UpNextPlaceholder() {
+  const { colors, type } = useTheme();
+  const bar = { backgroundColor: colors.surface3, borderRadius: 6 };
+  return (
+    <Card accessibilityLabel="Loading Up next">
+      <View style={[styles.row, styles.link]}>
+        <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>Up next</Text>
+      </View>
+      <View style={[bar, styles.titleBar]} />
+      <View style={styles.exercises}>
+        {[0, 1, 2].map((row) => (
+          <View key={row} style={styles.pair}>
+            {[0, 1].map((column) => (
+              <View
+                key={column}
+                style={[styles.exercise, styles.rule, { borderBottomColor: colors.line }]}
+              >
+                <View style={[bar, styles.exerciseBar]} />
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+      <View style={[styles.actions, styles.action, { backgroundColor: colors.surface2 }]} />
+    </Card>
+  );
+}
 
 type ShownExercise = { exercise: { id: number | string; name: string } };
 
