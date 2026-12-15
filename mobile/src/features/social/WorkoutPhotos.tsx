@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import {
   Alert,
+  PixelRatio,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { photoUrlFor } from '../../../../frontend/src/imageCopies';
 import {
   JPEG_QUALITY,
   jpegFileName,
@@ -78,7 +80,7 @@ export function WorkoutPhotos({
             onPress={() => setViewing(position)}
           >
             <AuthImage
-              url={full ? photo.full_url : photo.thumbnail_url}
+              url={photoUrlFor(photo, PixelRatio.getPixelSizeForLayoutSize(width), { full })}
               style={{ width, height }}
             />
           </Pressable>

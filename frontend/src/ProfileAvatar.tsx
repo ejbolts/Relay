@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { avatarSrcSet } from './imageCopies';
 import { ProfileBorderArt } from './ProfileBorderArt';
 import { hasProfileBorderArt, profileBorderGrade } from './profileBorderShapes';
 import { profileInitial } from './profileDisplay';
@@ -45,7 +46,16 @@ export function ProfileAvatar({
   const avatar = (
     <span className={classes.filter(Boolean).join(' ')} aria-hidden="true">
       {showPhoto ? (
-        <img src={url} alt="" decoding="async" onError={() => setFailedUrl(url)} />
+        <img
+          src={url}
+          srcSet={avatarSrcSet(url)}
+          // Lists draw avatars at up to 4rem, which the small copy covers on a 3× screen.
+          sizes={animated ? '7rem' : '4rem'}
+          alt=""
+          loading={animated ? undefined : 'lazy'}
+          decoding="async"
+          onError={() => setFailedUrl(url)}
+        />
       ) : (
         profileInitial(user)
       )}
