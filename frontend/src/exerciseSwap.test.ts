@@ -183,7 +183,6 @@ describe('swapping a movement', () => {
       machinePhotosInitialized: false,
       machineSettings: undefined,
       isComplete: false,
-      swappedFrom: chestPress.name,
     });
     // The logged set keeps what was done, and the old machine is dropped.
     expect(replacement.sets[0]).toEqual({ ...logged, machine_photo_id: null });
@@ -271,12 +270,12 @@ describe('swapping a movement', () => {
     expect(toCardio[0].sets).toBe(lastSession);
   });
 
-  it('remembers the first exercise across swaps and forgets it when swapped back', () => {
+  it('keeps no note of the exercise it replaced', () => {
     const once = swapMovementExercise([movement([set({})])], 'press', pecDeck, [set({})]);
     const twice = swapMovementExercise(once, 'press', dumbbellBench, [set({})]);
-    expect(twice[0].swappedFrom).toBe(chestPress.name);
-    const back = swapMovementExercise(twice, 'press', chestPress, [set({})]);
-    expect(back[0].swappedFrom).toBeUndefined();
+    expect(twice[0].exercise).toBe(dumbbellBench);
+    expect('swappedFrom' in once[0]).toBe(false);
+    expect('swappedFrom' in twice[0]).toBe(false);
   });
 
   it('leaves the workout unchanged for an unknown movement', () => {

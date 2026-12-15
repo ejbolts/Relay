@@ -4421,7 +4421,6 @@ function WorkoutLogger({
           machineSettings: movement.machineSettings,
           supersetKey: movement.supersetKey,
           isComplete: movement.isComplete,
-          ...(movement.swappedFrom && { swappedFrom: movement.swappedFrom }),
           ...(movement.repRange && { repRange: movement.repRange }),
           sets: movement.sets,
         })),
@@ -7292,11 +7291,6 @@ function MovementCard({
               <time dateTime={history[0].workoutDate}>
                 {lastDoneShort(history[0].workoutDate, localDate())}
               </time>
-            </p>
-          )}
-          {movement.swappedFrom && (
-            <p className="movement-last-session movement-swapped-from">
-              Swapped from {movement.swappedFrom}
             </p>
           )}
           {!expanded && (

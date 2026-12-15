@@ -26,8 +26,6 @@ export type WorkoutDraftMovement = {
   machineSettings?: MachineSetting[];
   supersetKey: string | null;
   isComplete: boolean;
-  /** The exercise this movement replaced mid-workout, shown on its card. */
-  swappedFrom?: string;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
   sets: WorkoutDraftSet[];
@@ -55,7 +53,6 @@ export function restoreWorkoutDraftMovements(
       Boolean(movement.isComplete) &&
       movement.sets.every((set) => set.completed) &&
       !hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
-    ...(typeof movement.swappedFrom === 'string' && { swappedFrom: movement.swappedFrom }),
     ...(isRepRange(movement.repRange) && { repRange: movement.repRange }),
     sets: movement.sets,
   }));

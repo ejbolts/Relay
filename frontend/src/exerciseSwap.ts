@@ -210,7 +210,6 @@ export function swapMovementExercise(
       : suggestedSets;
   // The other kind can't take the logged sets, so they stay behind on the original.
   const split = !sameKind && logged.length > 0;
-  const originName = original.swappedFrom ?? original.exercise.name;
   const replacementMovement: WorkoutDraftMovement = {
     ...original,
     key: split ? newKey() : original.key,
@@ -224,7 +223,6 @@ export function swapMovementExercise(
       sets.length > 0 &&
       sets.every((set) => set.completed) &&
       !hasUnassignedMachineSets(machine.machinePhotoIds, sets),
-    swappedFrom: originName === replacement.name ? undefined : originName,
     sets,
   };
   if (!split) {

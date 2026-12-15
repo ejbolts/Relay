@@ -315,11 +315,6 @@ export const MovementCard = memo(function MovementCard({
               {lastDoneShort(lastDone, localDate())}
             </Text>
           )}
-          {!!movement.swappedFrom && (
-            <Text style={[type.footnote, { color: colors.muted }]}>
-              Swapped from {movement.swappedFrom}
-            </Text>
-          )}
           {!!target && <Text style={[type.footnote, { color: colors.secondary }]}>{target}</Text>}
           {!!movement.notes.trim() && (
             <Text style={[type.footnote, { color: colors.muted }]} numberOfLines={3}>

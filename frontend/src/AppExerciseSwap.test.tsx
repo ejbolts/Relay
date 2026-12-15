@@ -252,9 +252,8 @@ describe('swapping an exercise mid-workout', () => {
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
     // The logged set moves with the swap, so the chest press is gone rather than kept beside it.
     expect(cardTitles()).toEqual([dumbbellBench.name]);
-    expect(container.querySelector('.movement-swapped-from')?.textContent).toContain(
-      `Swapped from ${chestPress.name}`,
-    );
+    // The card shows only the new exercise, with no note of the one it replaced.
+    expect(container.textContent).not.toContain('Swapped from');
     expect(toastText()).toBe(`Swapped to ${dumbbellBench.name}`);
     expect(toastButton('Undo')).toBeDefined();
 
@@ -263,9 +262,9 @@ describe('swapping an exercise mid-workout', () => {
     expect(replacement).toMatchObject({
       key: 'press',
       exerciseId: dumbbellBench.id,
-      swappedFrom: chestPress.name,
       isComplete: false,
     });
+    expect(replacement).not.toHaveProperty('swappedFrom');
     // The logged set keeps what was done; the planned ones follow on from last time's second set.
     expect(replacement.sets.map((set) => [set.weight_kg, set.reps, set.completed])).toEqual([
       [60, 10, true],
@@ -276,7 +275,6 @@ describe('swapping an exercise mid-workout', () => {
     await click(button('Undo'));
     expect(cardTitles()).toEqual([chestPress.name]);
     expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
-    expect(container.querySelector('.movement-swapped-from')).toBeNull();
   });
 
   it('searches the whole library from the sheet', async () => {

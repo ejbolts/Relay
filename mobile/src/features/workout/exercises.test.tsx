@@ -247,7 +247,9 @@ describe('swapping an exercise', () => {
     expect(swapped.movements.map((item) => [item.key, item.exercise.id, item.sets.length])).toEqual(
       [[key, 'press', 2]],
     );
-    expect(swapped.movements[0]).toMatchObject({ swappedFrom: 'Bench Press', isComplete: false });
+    expect(swapped.movements[0]).toMatchObject({ isComplete: false });
+    // Nothing records the exercise it replaced.
+    expect(swapped.movements[0]).not.toHaveProperty('swappedFrom');
     // The logged set moves as it was done.
     expect(swapped.movements[0].sets[0]).toEqual(logged.movements[0].sets[0]);
     // The planned set keeps its reps; the load comes from the replacement's own history (none).
@@ -294,7 +296,9 @@ describe('swapping an exercise', () => {
       await screen.findByRole('button', { name: 'Show machines for Rowing Machine' }),
     ).toBeVisible();
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Overhead Press' }));
-    expect(screen.getByText('Swapped from Bench Press')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Actions for Overhead Press' })).toBeVisible();
+    // The card shows only the new exercise, with no note of the one it replaced.
+    expect(screen.queryByText(/Swapped from/)).toBeNull();
     expect(readActiveWorkoutDraft(deviceStorage)?.movements.map((item) => item.exerciseId)).toEqual(
       ['press'],
     );
@@ -322,7 +326,7 @@ describe('swapping an exercise', () => {
     await fireEvent.changeText(search, 'overhed');
     expect(screen.getByText('Search results')).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Overhead Press' }));
-    expect(await screen.findByText('Swapped from Bench Press')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Actions for Overhead Press' })).toBeVisible();
     expect(readActiveWorkoutDraft(deviceStorage)?.movements.map((item) => item.exerciseId)).toEqual(
       ['press'],
     );

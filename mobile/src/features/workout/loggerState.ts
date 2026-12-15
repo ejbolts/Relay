@@ -244,7 +244,6 @@ export function loggerToDraft(state: LoggerState, now: number): ActiveWorkoutDra
       machineSettings: movement.machineSettings,
       supersetKey: movement.supersetKey,
       isComplete: movement.isComplete,
-      ...(movement.swappedFrom && { swappedFrom: movement.swappedFrom }),
       ...(movement.repRange && { repRange: movement.repRange }),
       sets: movement.sets,
     })),
