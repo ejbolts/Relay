@@ -186,3 +186,33 @@ export function trailingWeekAverageKg(measurements: WeightedMeasurement[], date:
   });
   return window.reduce((total, candidate) => total + candidate.weight_kg, 0) / window.length;
 }
+
+/**
+ * `trailingWeekAverageKg` for every check-in date at once, by date. One pass over the history
+ * instead of one per date, so a chart can hold years of daily check-ins. Each week is summed in
+ * the history's own order, so every value matches `trailingWeekAverageKg` exactly.
+ */
+export function trailingWeekAveragesKg(measurements: WeightedMeasurement[]): Map<string, number> {
+  const entries = measurements
+    .map((candidate, order) => ({
+      date: candidate.measurement_date,
+      time: new Date(`${candidate.measurement_date}T12:00:00`).getTime(),
+      weight: candidate.weight_kg,
+      order,
+    }))
+    .sort((left, right) => left.time - right.time || left.order - right.order);
+  const averages = new Map<string, number>();
+  let first = 0;
+  let end = 0;
+  for (const entry of entries) {
+    if (averages.has(entry.date)) continue;
+    while (end < entries.length && entries[end].time <= entry.time) end += 1;
+    while (first < end && entries[first].time <= entry.time - WEEK_MS) first += 1;
+    const week = entries.slice(first, end).sort((left, right) => left.order - right.order);
+    averages.set(
+      entry.date,
+      week.reduce((total, candidate) => total + candidate.weight, 0) / week.length,
+    );
+  }
+  return averages;
+}

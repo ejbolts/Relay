@@ -551,7 +551,7 @@ import {
   progressScopeBlock,
   progressScopes,
 } from './exerciseProgressScope';
-import { useRangePinchZoom } from './rangePinchZoom';
+import { chartWindowHas, chartWindowRange, type ChartWindow } from './chartViewport';
 import {
   captureFriendInvite,
   clearFriendInvite,
@@ -8652,22 +8652,49 @@ export function ProgressScreen({
     setOpeningView(false);
     setDisplayRange(next);
   }, []);
-  const { pinchZoom, pinchStart, selectRange } = useRangePinchZoom(
-    viewDates,
-    chartRange,
-    chooseRange,
+  // A pinched or panned graph, kept for this exercise, block and machine view.
+  const zoomKey = `${exerciseId}:${blockId ?? ''}:${machineChoice}`;
+  const [savedZoom, setSavedZoom] = useState<{ key: string; zoom: ChartWindow } | null>(null);
+  const chartZoom = savedZoom?.key === zoomKey ? savedZoom.zoom : null;
+  const selectRange = useCallback(
+    (next: BodyTrendRange) => {
+      setSavedZoom(null);
+      chooseRange(next);
+    },
+    [chooseRange],
+  );
+  const changeChartZoom = useCallback(
+    (next: ChartWindow | null) => {
+      setSavedZoom(next ? { key: zoomKey, zoom: next } : null);
+      // The range chips follow a pinch to the nearest range; a block keeps its own tab.
+      if (next && !blockId) chooseRange(chartWindowRange(next, viewDates));
+    },
+    [zoomKey, blockId, chooseRange, viewDates],
   );
   const metricInfo = PROGRESS_METRICS.find((item) => item.value === metric)!;
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
   const rangeStart = dateRangeForDates(viewDates, chartRange).start_date;
   const shownFrom =
-    pinchStart ??
-    (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
-  const inRange = progress ? progressPointsForChart(viewPoints, metric, chartRange, shownFrom) : [];
-  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
+    openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+  const allSessions = useMemo(
+    () => (progress ? progressPointsForChart(viewPoints, metric, 'all') : []),
+    [progress, viewPoints, metric],
+  );
+  // The sessions in view: the range's, or a zoomed graph's.
+  const inRange = chartZoom
+    ? allSessions.filter((point) => chartWindowHas(chartZoom, point.workout_date))
+    : progress
+      ? progressPointsForChart(viewPoints, metric, chartRange, shownFrom)
+      : [];
+  // The graph holds every session, so a pinch can reach earlier ones; it marks a fresh start
+  // whenever its view reaches it.
+  const freshStartLine = freshStartMarker(freshStart, undefined, block);
   const weekly = !browseFirst && metric !== 'volume_kg' && chartRange !== '1m';
-  const charted = weekly ? weeklyBestPoints(inRange, (point) => point[metric]) : inRange;
+  const charted = useMemo(
+    () => (weekly ? weeklyBestPoints(allSessions, (point) => point[metric]) : allSessions),
+    [weekly, allSessions, metric],
+  );
   const latestPoint = inRange.at(-1) ?? null;
   const firstPoint = inRange[0] ?? null;
   const change =
@@ -8692,12 +8719,20 @@ export function ProgressScreen({
       ? Math.round(value).toLocaleString('en-GB')
       : Number(value.toFixed(1)).toLocaleString('en-GB');
   const formatMetricKg = (value: number) => formatMetric(weightFromKg(value, weightUnit));
-  const chartPoints: TrendPoint[] = charted.map((point) => ({
-    date: point.workout_date,
-    value: weightFromKg(point[metric], weightUnit),
-    id: point.workout_id,
-    detail: `${formatWeight(point.raw_best_weight_kg, weightUnit)} × ${point.best_reps}${point.best_rpe === null ? '' : ` @ RPE ${point.best_rpe}`}`,
-  }));
+  const chartPoints = useMemo<TrendPoint[]>(
+    () =>
+      charted.map((point) => ({
+        date: point.workout_date,
+        value: weightFromKg(point[metric], weightUnit),
+        id: point.workout_id,
+        detail: `${formatWeight(point.raw_best_weight_kg, weightUnit)} × ${point.best_reps}${point.best_rpe === null ? '' : ` @ RPE ${point.best_rpe}`}`,
+      })),
+    [charted, metric, weightUnit],
+  );
+  const chartMarker = useMemo(
+    () => (freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null),
+    [freshStartLine],
+  );
 
   const friendsRanking = (
     <LiftLeaderboardCard
@@ -9017,7 +9052,7 @@ export function ProgressScreen({
                   <LandscapeChartFrame
                     title={`${progress.exercise.name} · ${metricInfo.series}${weekly ? ' (best per week)' : ''}`}
                     controls={null}
-                    yearLines={crossesNewYear(chartPoints.map((point) => point.date))}
+                    yearLines={crossesNewYear(inRange.map((point) => point.workout_date))}
                   >
                     {(expanded, close, showYearLines) => (
                       <TrendChart
@@ -9033,14 +9068,11 @@ export function ProgressScreen({
                         fillHeight={expanded}
                         markRecords={metric !== 'volume_kg'}
                         formatValue={formatMetric}
-                        // A block is shown whole, so pinching has no range to zoom to.
-                        pinchZoom={block ? undefined : pinchZoom}
+                        viewStart={shownFrom}
+                        zoom={chartZoom}
+                        onZoomChange={changeChartZoom}
                         yearLines={showYearLines}
-                        marker={
-                          freshStartLine
-                            ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL }
-                            : null
-                        }
+                        marker={chartMarker}
                         onSelect={
                           browseFirst
                             ? undefined

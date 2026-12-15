@@ -309,6 +309,8 @@ function MachineWeightsEditor({
               unit={weightUnit}
               area={false}
               height={130}
+              // A small live preview beside the sliders: it stays still.
+              zoomable={false}
               marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
             />
           </PreviewDrawer>

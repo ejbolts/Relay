@@ -6,6 +6,8 @@ import {
   filterMeasurementsByRange,
   nearestChartPointIndex,
   summarizeBodyWeightTrend,
+  trailingWeekAverageKg,
+  trailingWeekAveragesKg,
 } from './bodyTrend';
 
 describe('body-composition chart ranges and scrubbing', () => {
@@ -110,5 +112,33 @@ describe('bodyweight trend summary', () => {
     expect(bodyTrendCutoffDate('2026-08-31', '6m')).toBe('2026-02-28');
     expect(bodyTrendCutoffDate('2024-08-31', '6m')).toBe('2024-02-29');
     expect(bodyTrendCutoffDate('2026-09-02', '1y')).toBe('2025-09-02');
+  });
+});
+
+describe('trailingWeekAveragesKg', () => {
+  it('matches trailingWeekAverageKg for every date, including repeated dates and gaps', () => {
+    const measurements: Array<{ id: string; measurement_date: string; weight_kg: number }> = [];
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const day = new Date(2025, 9, 20, 12);
+    for (let index = 0; index < 160; index += 1) {
+      day.setDate(day.getDate() + (random() < 0.2 ? 3 : 1));
+      const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      measurements.push({ id: `m${index}`, measurement_date: date, weight_kg: 80 + random() * 5 });
+      if (random() < 0.1) {
+        measurements.push({ id: `d${index}`, measurement_date: date, weight_kg: 81.15 });
+      }
+    }
+    // The app keeps check-ins newest first.
+    measurements.reverse();
+    const averages = trailingWeekAveragesKg(measurements);
+    for (const item of measurements) {
+      expect(averages.get(item.measurement_date)).toBe(
+        trailingWeekAverageKg(measurements, item.measurement_date),
+      );
+    }
   });
 });

@@ -37,8 +37,8 @@ dialog.popup-dialog.machine-weights-dialog > header {
 }
 
 /* The line follows the slider as it moves, so it never replays the chart's draw-in. */
-.machine-weights-preview .pulse-chart-line,
-.machine-weights-preview .pulse-chart-marker {
+.machine-weights-preview .pulse-chart-series,
+.machine-weights-preview .pulse-chart-series-wipe {
   animation: none;
 }
 

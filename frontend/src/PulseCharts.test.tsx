@@ -159,123 +159,185 @@ describe('TrendChart day popup', () => {
     );
     expect(onSelect).toHaveBeenCalledWith(points[1]);
   });
+});
 
-  it('reports a two-finger pinch as a scale and closes the popup', async () => {
-    const onChange = vi.fn();
-    const onEnd = vi.fn();
-    await act(async () =>
+describe('TrendChart zoom', () => {
+  const DAY = 86_400_000;
+  let root: Root;
+  let host: HTMLDivElement;
+  let frames: FrameRequestCallback[];
+  // Ten readings, ten days apart: 90 days in all.
+  const points: TrendPoint[] = Array.from({ length: 10 }, (_, index) => ({
+    date: new Date(2026, 6, 1 + index * 10).toLocaleDateString('en-CA'),
+    value: 80 + index,
+  }));
+  // Readings sit at local noon on their day.
+  const first = new Date(2026, 6, 1, 12).getTime();
+  const last = new Date(2026, 6, 91, 12).getTime();
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    // The chart's screen geometry: one SVG unit per CSS pixel from the page's top left.
+    Object.defineProperty(SVGSVGElement.prototype, 'getScreenCTM', {
+      configurable: true,
+      value: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+    delete (SVGSVGElement.prototype as { getScreenCTM?: unknown }).getScreenCTM;
+  });
+
+  const render = (props: Partial<Parameters<typeof TrendChart>[0]> = {}) =>
+    act(async () =>
       root.render(
         <TrendChart
           points={points}
           unit="kg"
           label="Bodyweight"
           seriesLabel="7-day average"
-          pinchZoom={{ onChange, onEnd }}
+          {...props}
         />,
       ),
     );
-    await press('ArrowLeft');
-    expect(tooltip()).not.toBeNull();
-    const touch = async (type: string, xs: number[]) => {
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(event, 'touches', {
-        value: xs.map((clientX) => ({ clientX, clientY: 80 })),
-      });
-      await act(async () => {
-        chart().dispatchEvent(event);
-      });
-      return event;
-    };
+  const chart = () => host.querySelector<SVGSVGElement>('svg')!;
+  const container = () => host.querySelector<HTMLElement>('.pulse-chart')!;
+  const tooltip = () => host.querySelector<HTMLElement>('.pulse-chart-tooltip');
+  const pill = () => host.querySelector<HTMLButtonElement>('.pulse-chart-zoom');
+  const flushFrames = () =>
+    act(async () => {
+      for (const callback of frames.splice(0)) callback(0);
+    });
+  const touch = async (target: Element, type: string, xs: number[]) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'touches', {
+      value: xs.map((clientX, identifier) => ({ identifier, clientX, clientY: 80 })),
+    });
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  };
+  const press = (key: string) =>
+    act(async () => {
+      chart().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  /** The time at a plot fraction (the plot runs from x 40 to 328 in the 340px fallback). */
+  const timeAt = (window: { start: number; end: number }, clientX: number) =>
+    window.start + ((clientX - 40) / 288) * (window.end - window.start);
 
-    expect((await touch('touchstart', [100, 200])).defaultPrevented).toBe(true);
-    expect(tooltip()).toBeNull();
-    expect((await touch('touchmove', [50, 250])).defaultPrevented).toBe(true);
-    expect(onChange).toHaveBeenLastCalledWith(2);
-    await touch('touchmove', [125, 175]);
-    expect(onChange).toHaveBeenLastCalledWith(0.5);
-    expect(onEnd).not.toHaveBeenCalled();
-    await touch('touchend', [125]);
-    expect(onEnd).toHaveBeenCalledTimes(1);
-  });
-
-  it('starts a pinch when finger 2 lands on the tooltip, and recovers if touchstart was missed', async () => {
-    const onChange = vi.fn();
-    const onEnd = vi.fn();
-    await act(async () =>
-      root.render(
-        <TrendChart
-          points={points}
-          unit="kg"
-          label="Bodyweight"
-          seriesLabel="7-day average"
-          pinchZoom={{ onChange, onEnd }}
-        />,
-      ),
-    );
+  it('zooms about the fingers, holding the popup closed, and shows the dates with a reset', async () => {
+    await render();
     await press('ArrowLeft');
     expect(tooltip()).not.toBeNull();
 
-    const dispatchTouch = async (target: Element, type: string, xs: number[]) => {
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(event, 'touches', {
-        value: xs.map((clientX, identifier) => ({ identifier, clientX, clientY: 80 })),
-      });
-      await act(async () => {
-        target.dispatchEvent(event);
-      });
-      return event;
-    };
-
-    // Finger 2 lands directly on the open tooltip sibling instead of the SVG.
-    expect((await dispatchTouch(tooltip()!, 'touchstart', [100, 200])).defaultPrevented).toBe(true);
+    expect((await touch(chart(), 'touchstart', [100, 200])).defaultPrevented).toBe(true);
     expect(tooltip()).toBeNull();
-    await dispatchTouch(chart(), 'touchmove', [80, 220]);
-    expect(onChange).toHaveBeenLastCalledWith(1.4);
-    await dispatchTouch(chart(), 'touchend', [80]);
-    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect((await touch(chart(), 'touchmove', [50, 250])).defaultPrevented).toBe(true);
+    await touch(chart(), 'touchmove', [0, 300]);
+    // Several moves in one frame draw once, at the next frame.
+    expect(frames).toHaveLength(1);
+    await flushFrames();
+    expect(container().className).toContain('is-zoomed');
+    await touch(chart(), 'touchend', [0]);
+    await touch(chart(), 'touchend', []);
 
-    // If touchstart with 2 fingers was missed (e.g. started outside), touchmove still anchors.
-    await dispatchTouch(chart(), 'touchmove', [100, 200]);
-    await dispatchTouch(chart(), 'touchmove', [120, 180]);
-    expect(onChange).toHaveBeenLastCalledWith(0.6);
-    await dispatchTouch(chart(), 'touchend', []);
-    expect(onEnd).toHaveBeenCalledTimes(2);
+    expect(pill()?.textContent).toMatch(/Jul.*–.*2026/);
+    expect(host.querySelector('[aria-live]')?.textContent).toMatch(/^Showing /);
+    // A tap on the reset shows the whole range again.
+    await act(async () => pill()!.click());
+    expect(pill()).toBeNull();
+    expect(container().className).not.toContain('is-zoomed');
   });
 
-  it('finishes a pinch cleanly even if the chart temporarily has no points mid-gesture', async () => {
-    const onChange = vi.fn();
-    const onEnd = vi.fn();
-    const renderWith = (shown: TrendPoint[]) =>
-      act(async () =>
-        root.render(
-          <TrendChart
-            points={shown}
-            unit="kg"
-            label="Bodyweight"
-            seriesLabel="7-day average"
-            pinchZoom={{ onChange, onEnd }}
-          />,
-        ),
-      );
-    await renderWith(points);
-    const container = () => host.querySelector<HTMLElement>('.pulse-chart')!;
-    const send = async (type: string, xs: number[]) => {
-      const event = new Event(type, { bubbles: true, cancelable: true });
-      Object.defineProperty(event, 'touches', {
-        value: xs.map((clientX, identifier) => ({ identifier, clientX, clientY: 80 })),
-      });
-      await act(async () => {
-        container().dispatchEvent(event);
-      });
-    };
+  it('reports the settled window to a controlled parent, keeping the time under the fingers', async () => {
+    const onZoomChange = vi.fn();
+    await render({ zoom: null, onZoomChange });
+    await touch(container(), 'touchstart', [100, 200]);
+    await touch(container(), 'touchmove', [50, 250]);
+    await flushFrames();
+    expect(onZoomChange).not.toHaveBeenCalled();
+    await touch(container(), 'touchend', []);
 
-    await send('touchstart', [100, 200]);
-    await send('touchmove', [50, 250]);
-    // Mid-pinch, narrowed range temporarily has zero readings.
-    await renderWith([]);
+    expect(onZoomChange).toHaveBeenCalledTimes(1);
+    const window = onZoomChange.mock.calls[0][0] as { start: number; end: number };
+    expect((window.end - window.start) / DAY).toBeCloseTo(45, 5);
+    // The day under the fingers' centre stays under it.
+    expect(timeAt(window, 150)).toBeCloseTo(timeAt({ start: first, end: last }, 150), -3);
+
+    // Pinching back out past the whole range settles on the usual view.
+    await render({ zoom: window, onZoomChange });
+    await touch(container(), 'touchstart', [50, 250]);
+    await touch(container(), 'touchmove', [140, 160]);
+    await touch(container(), 'touchend', []);
+    expect(onZoomChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('starts a pinch when finger 2 lands on the popup, and when the touchstart was missed', async () => {
+    const onZoomChange = vi.fn();
+    await render({ zoom: null, onZoomChange });
+    await press('ArrowLeft');
+    expect((await touch(tooltip()!, 'touchstart', [100, 200])).defaultPrevented).toBe(true);
+    expect(tooltip()).toBeNull();
+    await touch(chart(), 'touchmove', [80, 220]);
+    await touch(chart(), 'touchend', [80]);
+    expect(onZoomChange).toHaveBeenCalledTimes(1);
+
+    // Finger 2 landed outside the chart: the first two-finger move anchors the pinch.
+    await touch(chart(), 'touchmove', [100, 200]);
+    await touch(chart(), 'touchmove', [50, 250]);
+    await touch(chart(), 'touchend', []);
+    expect(onZoomChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('finishes a pinch cleanly if the chart loses its points mid-gesture', async () => {
+    await render();
+    await touch(container(), 'touchstart', [100, 200]);
+    await touch(container(), 'touchmove', [50, 250]);
+    await render({ points: [] });
     expect(container().className).toContain('pulse-chart-empty');
-    await send('touchend', []);
-    expect(onEnd).toHaveBeenCalledTimes(1);
+    await touch(container(), 'touchend', []);
+    await flushFrames();
+
+    await render();
+    expect(container().className).not.toContain('pulse-chart-empty');
+  });
+
+  it('zooms with plus and minus, and a double click resets it', async () => {
+    await render();
+    await press('+');
+    expect(pill()).not.toBeNull();
+    await press('-');
+    expect(pill()).toBeNull();
+
+    await press('=');
+    await act(async () => {
+      chart().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(pill()).toBeNull();
+  });
+
+  it('does not zoom a chart marked as fixed, or one spanning a week or less', async () => {
+    await render({ zoomable: false });
+    expect(chart().getAttribute('aria-label')).not.toContain('zoom');
+    await press('+');
+    expect(pill()).toBeNull();
+
+    await render({ points: points.slice(0, 1).concat({ date: '2026-07-05', value: 81 }) });
+    await press('+');
+    expect(pill()).toBeNull();
   });
 });
 
