@@ -193,6 +193,7 @@ from .tracker_schemas import (
 )
 from .training_blocks import TrainingBlock, block_on, fresh_start_on, training_blocks
 from .training_metrics import (
+    ReplayWorkout,
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
@@ -203,6 +204,7 @@ from .training_metrics import (
     preferred_weight_unit,
     rebuild_personal_records,
     record_reading,
+    replay_workouts,
     seed_muscle_mappings,
     set_setting,
     start_of_week,
@@ -2530,7 +2532,7 @@ def personal_records(
     factors = normalising_factors(db, user.id)
 
     def scoped_records(
-        workouts: list[TrainingWorkout],
+        workouts: list[ReplayWorkout],
         block: TrainingBlock | None = None,
         fresh_start: date | None = None,
     ) -> Iterator[PersonalRecordRead]:
@@ -2598,14 +2600,11 @@ def personal_records(
                 ([target_blocks[0].start_date] if target_blocks else [])
                 + ([target_fresh[0]] if target_fresh else [])
             )
-            scoped_query = workout_query(user.id).where(TrainingWorkout.workout_date >= first)
-            if upper_date is not None:
-                scoped_query = scoped_query.where(TrainingWorkout.workout_date <= upper_date)
             target_block_ids = {block.id for block in target_blocks}
             target_fresh_set = set(target_fresh)
             by_block = defaultdict(list)
             by_fresh_start = defaultdict(list)
-            for workout in db.scalars(scoped_query):
+            for workout in replay_workouts(db, user.id, first, upper_date):
                 block = block_on(config, workout.workout_date) if target_block_ids else None
                 if block and block.id in target_block_ids:
                     by_block[block.id].append(workout)
