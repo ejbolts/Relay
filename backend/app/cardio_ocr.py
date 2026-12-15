@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import io
+import json
 import re
+import subprocess
+import sys
 import threading
 from dataclasses import dataclass
 from datetime import date, timedelta
+from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -15,6 +20,10 @@ from .image_workers import run_image_task
 MAX_SCREENSHOT_BYTES = 15 * 1024 * 1024
 MAX_SCREENSHOT_PIXELS = 50_000_000
 MAX_OCR_SIZE = (3000, 3000)
+# A scan takes several seconds; on a slow server allow it well over that before giving up.
+OCR_TIMEOUT_SECONDS = 180
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+OCR_CHILD = ("-m", "app.ocr_child")
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "HEIF"}
 
 register_heif_opener()
@@ -46,17 +55,32 @@ class OcrLine:
         return self.bottom - self.top
 
 
-_engine = None
+# One scan at a time: each holds the engine's memory while it reads.
 _engine_lock = threading.Lock()
 
 
-def _ocr_engine():
-    global _engine
-    if _engine is None:
-        from rapidocr import RapidOCR
+def _recognize_in_child(image: Image.Image) -> SimpleNamespace:
+    """Reads the image's text in a short-lived process (`ocr_child`).
 
-        _engine = RapidOCR()
-    return _engine
+    The engine takes a few hundred megabytes while it reads and keeps much of it, so the server
+    never loads it: the process returns all of that memory when it exits.
+    """
+    completed = subprocess.run(
+        [sys.executable, *OCR_CHILD],
+        input=f"{image.width} {image.height}\n".encode() + image.convert("RGB").tobytes(),
+        capture_output=True,
+        cwd=BACKEND_DIR,
+        timeout=OCR_TIMEOUT_SECONDS,
+        check=False,
+    )
+    if completed.returncode:
+        detail = completed.stderr.decode(errors="replace").strip()[-1000:]
+        raise RuntimeError(f"OCR process exited with {completed.returncode}: {detail}")
+    return SimpleNamespace(**json.loads(completed.stdout))
+
+
+def _ocr_engine():
+    return _recognize_in_child
 
 
 async def read_cardio_screenshot(upload: UploadFile) -> bytes:
