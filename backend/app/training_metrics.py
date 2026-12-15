@@ -19,12 +19,13 @@ Rules:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
-from datetime import date, timedelta
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import Row, delete, select
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -465,6 +466,106 @@ def workout_query(user_id: str):
     )
 
 
+class ReplayExercise(NamedTuple):
+    kind: ExerciseKind
+    name: str
+    equipment: str | None
+
+
+@dataclass(slots=True, eq=False)
+class ReplayMovement:
+    exercise_id: str
+    order_index: int
+    exercise: ReplayExercise
+    # Rows of REPLAY_SET_COLUMNS, read by attribute like a WorkoutSet.
+    sets: list[Row] = field(default_factory=list)
+
+
+@dataclass(slots=True, eq=False)
+class ReplayWorkout:
+    id: str
+    workout_date: date
+    created_at: datetime
+    movements: list[ReplayMovement] = field(default_factory=list)
+
+
+# What personal_record_events and record_reading read from a set.
+REPLAY_SET_COLUMNS = (
+    WorkoutSet.movement_id,
+    WorkoutSet.id,
+    WorkoutSet.order_index,
+    WorkoutSet.completed,
+    WorkoutSet.warmup,
+    WorkoutSet.set_type,
+    WorkoutSet.failed,
+    WorkoutSet.target_reps,
+    WorkoutSet.reps,
+    WorkoutSet.weight_kg,
+    WorkoutSet.bodyweight_kg,
+    WorkoutSet.duration_seconds,
+    WorkoutSet.distance_km,
+    WorkoutSet.machine_photo_id,
+)
+
+
+def replay_workouts(
+    db: Session, user_id: str, start: date, end: date | None = None
+) -> list[ReplayWorkout]:
+    """The user's workouts from ``start`` (to ``end``, inclusive), with only what
+    ``personal_record_events`` reads, in the order ``workout_query`` lists them.
+
+    Read as plain rows: building ORM objects for every movement and set was most of the time
+    replaying a block's or fresh start's records took. Sees what is flushed, not objects changed
+    in this session since, so code that saves and replays in one go keeps ``workout_query``.
+    """
+    scope = [TrainingWorkout.user_id == user_id, TrainingWorkout.workout_date >= start]
+    if end is not None:
+        scope.append(TrainingWorkout.workout_date <= end)
+    connection = db.connection()
+    workouts = {
+        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at)
+        for row in connection.execute(
+            select(
+                TrainingWorkout.id, TrainingWorkout.workout_date, TrainingWorkout.created_at
+            ).where(*scope)
+        )
+    }
+    exercises: dict[str, ReplayExercise] = {}
+    movements: dict[str, ReplayMovement] = {}
+    for row in connection.execute(
+        select(
+            WorkoutMovement.id,
+            WorkoutMovement.workout_id,
+            WorkoutMovement.exercise_id,
+            WorkoutMovement.order_index,
+            Exercise.kind,
+            Exercise.name,
+            Exercise.equipment,
+        )
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .where(*scope)
+        .order_by(WorkoutMovement.order_index)
+    ):
+        exercise = exercises.get(row.exercise_id)
+        if exercise is None:
+            exercise = ReplayExercise(row.kind, row.name, row.equipment)
+            exercises[row.exercise_id] = exercise
+        movement = ReplayMovement(row.exercise_id, row.order_index, exercise)
+        movements[row.id] = movement
+        workouts[row.workout_id].movements.append(movement)
+    for row in connection.execute(
+        select(*REPLAY_SET_COLUMNS)
+        .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope)
+        .order_by(WorkoutSet.order_index)
+    ):
+        if (movement := movements.get(row.movement_id)) is not None:
+            movement.sets.append(row)
+    return list(workouts.values())
+
+
 def rebuild_personal_records(db: Session, user_id: str) -> None:
     """Rebuild one user's derived milestone rows after any of their workout mutations."""
     db.execute(delete(PersonalRecord).where(PersonalRecord.user_id == user_id))
@@ -498,9 +599,10 @@ def rebuild_personal_records(db: Session, user_id: str) -> None:
 
 
 class RecordEvent(NamedTuple):
-    workout: TrainingWorkout
-    movement: WorkoutMovement
-    item: WorkoutSet
+    workout: TrainingWorkout | ReplayWorkout
+    movement: WorkoutMovement | ReplayMovement
+    # A WorkoutSet, or a row of REPLAY_SET_COLUMNS.
+    item: WorkoutSet | Row
     record_type: PersonalRecordType
     # The set distance (km) a pace record covers; None for every other record.
     pace_km: float | None = None
@@ -553,7 +655,7 @@ def machine_factor(
 
 
 def personal_record_events(
-    workouts: list[TrainingWorkout],
+    workouts: Sequence[TrainingWorkout] | Sequence[ReplayWorkout],
     bodyweights: BodyweightHistory | None = None,
     factors: dict[str, dict[str, float]] | None = None,
 ) -> Iterator[RecordEvent]:
