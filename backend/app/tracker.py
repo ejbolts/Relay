@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import case, delete, func, select, update
@@ -98,6 +98,7 @@ from .photo_storage import (
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
+from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
     carries_bodyweight,
@@ -2473,12 +2474,35 @@ def delete_body_weight_goal(goal_id: str, db: DbSession, user: CurrentUser) -> N
 
 @router.get("/personal-records", response_model=list[PersonalRecordRead])
 def list_personal_records(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     exercise_id: str | None = None,
     workout_id: str | None = None,
     include_blocks: bool = False,
     include_fresh_start: bool = False,
+) -> Response:
+    # Replaying every block's and fresh start's workouts is the costliest read the apps make on
+    # opening; it only changes when the account's data does.
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: personal_records(
+            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        ),
+    )
+
+
+def personal_records(
+    db: Session,
+    user: User,
+    exercise_id: str | None,
+    workout_id: str | None,
+    include_blocks: bool,
+    include_fresh_start: bool,
 ) -> list[PersonalRecordRead]:
     query = (
         select(PersonalRecord)
@@ -3719,14 +3743,25 @@ def workout_history_summary(db: Session, user_id: str) -> WorkoutHistorySummaryR
 
 
 @router.get("/dashboard", response_model=DashboardRead)
-def dashboard(
+def read_dashboard(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     calendar_start: date | None = None,
     on_date: date | None = None,
-) -> DashboardRead:
+) -> Response:
     """Today's summary. ``calendar_start`` limits the calendar to recent days so long histories
     open quickly; ``/calendar`` serves older days. Without it, every day is included."""
+    # Read on every opening; it changes with the account's data and the date (both in the key).
+    return conditional_read(
+        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date)
+    )
+
+
+def dashboard(
+    db: Session, user: User, calendar_start: date | None, on_date: date | None
+) -> DashboardRead:
     today = on_date or date.today()
     preferences = training_preferences(db, user.id)
     week_start = start_of_week(today, preferences.week_start)
@@ -3739,6 +3774,8 @@ def dashboard(
     workouts = workouts_between(db, user.id, window_start)
     this_week = [workout for workout in workouts if week_start <= workout.workout_date <= today]
     measurements = body_measurements_by_date(db, user.id)
+    # The calendar and the split's day both name workout types: read them once.
+    catalog = workout_type_catalog(db, user.id)
 
     volume_this_week = sum(
         (item.weight_kg or 0) * (item.reps or 0)
@@ -3752,7 +3789,7 @@ def dashboard(
             if calendar_start is None or workout.workout_date >= calendar_start
         ],
         measurements,
-        workout_type_catalog(db, user.id),
+        catalog,
     )
 
     weekly_groups: dict[date, list[TrainingWorkout]] = defaultdict(list)
@@ -3887,7 +3924,7 @@ def dashboard(
         heatmap=heatmap,
         weekly_days=weekly_days,
         recommendation=(
-            split_recommendation(db, user.id, today, split=current_split)
+            split_recommendation(db, user.id, today, split=current_split, catalog=catalog)
             or workout_recommendation(workouts, today, earlier_rotation)
         ),
         training_split=split_read(db, user.id, current_split, today),
