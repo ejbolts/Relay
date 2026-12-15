@@ -173,9 +173,11 @@ test('sets can be added, retyped, deleted (never the last) and put back', () => 
 
 test('exercises reorder, and finishing one logs its entered sets', () => {
   let state = addExercises(start(), [bench, press], context());
-  state = moveMovement(state, 1, -1);
+  const [first, second] = state.movements;
+  state = moveMovement(state, second.key, first.key);
   expect(state.movements.map((movement) => movement.exercise.id)).toEqual(['press', 'bench']);
-  expect(moveMovement(state, 0, -1)).toBe(state);
+  expect(moveMovement(state, second.key, second.key)).toBe(state);
+  expect(moveMovement(state, 'gone', first.key)).toBe(state);
   state = completeExercise(state, state.movements[1].key, true);
   expect(state.movements[1].isComplete).toBe(true);
   expect(state.movements[1].sets.every((set) => set.completed)).toBe(true);

@@ -668,8 +668,8 @@ describe('mixed-session timelines', () => {
       'Exercise bike',
       'Bench press',
     ]);
-    const move = [...cards()[0].querySelectorAll<HTMLButtonElement>('button')].find((button) =>
-      button.textContent?.includes('Move later'),
+    const reorder = [...cards()[0].querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('Reorder exercises'),
     )!;
     // The exercise menu reads in sentence case, and removing names what it removes.
     expect(
@@ -682,11 +682,21 @@ describe('mixed-session timelines', () => {
       'Muscle credits',
       'Group as superset',
       'Swap exercise',
-      'Move earlier',
-      'Move later',
+      'Reorder exercises',
       'Remove exercise',
     ]);
-    await act(async () => move.click());
+    await act(async () => reorder.click());
+    // The sheet lists the exercises by name; the bike's handle moves it a place with the keys.
+    const sheet = document.querySelector('.exercise-reorder')!;
+    expect(
+      [...sheet.querySelectorAll('.exercise-reorder-name')].map((name) => name.textContent),
+    ).toEqual(['Exercise bike', 'Bench press']);
+    const handle = sheet.querySelector<HTMLButtonElement>(
+      '[aria-label="Move Exercise bike, place 1 of 2"]',
+    )!;
+    await act(async () =>
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })),
+    );
     expect(heading()).toBe('Upper body + Cardio workout');
     expect(cards().map((card) => card.querySelector('h2')?.textContent)).toEqual([
       'Bench press',
@@ -1371,7 +1381,7 @@ describe('rest time controls', () => {
     expect(shelf()).toBeNull();
   });
 
-  it('reveals rests only for newly added or completed sets and keeps that state after reload', async () => {
+  it("shows a suggested set's rest dim until the set is logged, and after reload", async () => {
     const draft = storedDraft();
     const suggested = draft.movements[0].sets[0];
     suggested.completed = false;
@@ -1379,12 +1389,13 @@ describe('rest time controls', () => {
     suggested.restRevealed = false;
     writeActiveWorkoutDraft(draft);
     await mount();
-    expect(restControl()).toBeNull();
+    expect(restControl()?.value).toBe('180');
+    expect(restSuggested()).toBe(true);
     await act(async () => container.querySelector<HTMLButtonElement>('.add-set-button')!.click());
-    expect(restControl()).toBeNull();
     expect(container.querySelector('[aria-label="Rest after set 2"]')).not.toBeNull();
     await click('Complete set 1');
     expect(restControl()?.value).toBe('180');
+    expect(restSuggested()).toBe(false);
     expect(container.querySelector('[role="timer"]')).not.toBeNull();
     await click('Mark set 1 incomplete');
     expect(restControl()).not.toBeNull();
@@ -1395,7 +1406,7 @@ describe('rest time controls', () => {
     expect(container.querySelector('[aria-label="Rest after set 2"]')).not.toBeNull();
   });
 
-  it('does not reveal a suggested rest just because its weight is edited', async () => {
+  it('keeps a suggested rest dim when only its weight is edited', async () => {
     const draft = storedDraft();
     const set = draft.movements[0].sets[0];
     set.completed = false;
@@ -1410,9 +1421,9 @@ describe('rest time controls', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].fromPrevious).toBe(false);
-    expect(restControl()).toBeNull();
+    expect(restSuggested()).toBe(true);
     await click('Complete set 1');
-    expect(restControl()).not.toBeNull();
+    expect(restSuggested()).toBe(false);
   });
 
   function restControl() {
@@ -1421,6 +1432,10 @@ describe('rest time controls', () => {
         .querySelector('.movement-card')
         ?.querySelector<HTMLSelectElement>('[aria-label="Rest after set 1"]') ?? null
     );
+  }
+
+  function restSuggested() {
+    return restControl()?.closest('.rest-between')?.classList.contains('rest-is-suggested');
   }
 
   const headerMeta = () => container.querySelector('.logger-screen .workout-header-meta');
@@ -2084,9 +2099,14 @@ describe('inserting sets', () => {
     let sets = readActiveWorkoutDraft()!.movements[0].sets;
     expect(sets.map((set) => set.key).slice(1)).toEqual(['first', 'second']);
     expect(sets[0]).toMatchObject({ weight_kg: 60, reps: 10, completed: false });
-    // The inserted set adds no rest divider: its gap is a plain insert line until it is ticked.
-    expect(container.querySelector('.movement-card [aria-label="Rest after set 1"]')).toBeNull();
-    expect(insertButton('Add set before set 2')?.closest('.set-insert-row')).not.toBeNull();
+    // The inserted set copies the rest too, shown dim until it is ticked.
+    expect(
+      container
+        .querySelector('.movement-card [aria-label="Rest after set 1"]')
+        ?.closest('.rest-between')
+        ?.classList.contains('rest-is-suggested'),
+    ).toBe(true);
+    expect(insertButton('Add set before set 2')?.closest('.rest-between')).not.toBeNull();
 
     await act(async () => insertButton('Add set before set 3')!.click());
     sets = readActiveWorkoutDraft()!.movements[0].sets;
@@ -2096,7 +2116,7 @@ describe('inserting sets', () => {
     expect(sets[3].key).toBe('second');
   });
 
-  it('offers an insert line between sets with no rest divider', async () => {
+  it("slots a set in between suggestions, showing each one's rest dim until it is ticked", async () => {
     const draft = storedDraft();
     const movement = draft.movements[0];
     draft.movements = [movement];
@@ -2111,20 +2131,27 @@ describe('inserting sets', () => {
     writeActiveWorkoutDraft(draft);
     await mount();
 
+    const restAfter = (number: number) =>
+      container.querySelector<HTMLSelectElement>(
+        `.movement-card [aria-label="Rest after set ${number}"]`,
+      );
+    const dim = (number: number) =>
+      restAfter(number)?.closest('.rest-between')?.classList.contains('rest-is-suggested');
+    // Last time's rest shows dim under each suggestion, with the between-sets "+" on it.
     const between = insertButton('Add set before set 2');
-    expect(between?.closest('.set-insert-row')).not.toBeNull();
+    expect(between?.closest('.rest-between')).not.toBeNull();
+    expect(dim(1)).toBe(true);
     await act(async () => between!.click());
     const sets = readActiveWorkoutDraft()!.movements[0].sets;
     expect(sets.map((set) => set.weight_kg)).toEqual([40, 40, 80]);
     expect(sets[1].key).not.toMatch(/^suggested-/);
-    expect(container.querySelector('.movement-card [aria-label="Rest after set 2"]')).toBeNull();
+    expect(restAfter(2)?.value).toBe(String(sets[0].rest_seconds));
+    expect(dim(2)).toBe(true);
 
-    // Ticking the inserted set reveals the rest it copied and starts the timer.
+    // Ticking the inserted set confirms the rest it copied and starts the timer.
     await act(async () => insertButton('Complete set 2')!.click());
-    expect(
-      container.querySelector<HTMLSelectElement>('.movement-card [aria-label="Rest after set 2"]')
-        ?.value,
-    ).toBe(String(sets[0].rest_seconds));
+    expect(restAfter(2)?.value).toBe(String(sets[0].rest_seconds));
+    expect(dim(2)).toBe(false);
     expect(container.querySelector('[role="timer"]')).not.toBeNull();
   });
 

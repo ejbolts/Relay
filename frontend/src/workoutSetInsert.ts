@@ -3,8 +3,8 @@ import { emptyDraftSet } from './workoutStartMovements';
 
 /**
  * The exercise with a set added at `position` (the end by default), copying the set above it, or
- * set 1 when it goes at the start. A set slotted in with "+" keeps its neighbour's rest hidden,
- * like a suggested set, until it is ticked; only Add set at the end shows its rest straight away.
+ * set 1 when it goes at the start. A set slotted in with "+" is marked like a suggested set for
+ * older releases, which hide its rest until it is ticked (`restRevealed`).
  */
 export function movementWithAddedSet(
   movement: WorkoutDraftMovement,
