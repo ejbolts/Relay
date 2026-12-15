@@ -1,4 +1,6 @@
 from calendar import monthrange
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from .models import CardioSession
@@ -12,28 +14,59 @@ def months_before(today: date, months: int) -> date:
     return date(year, month, min(today.day, monthrange(year, month)[1]))
 
 
+@dataclass(frozen=True, slots=True)
+class _Reading:
+    """What the period figures read from one session, with its estimates worked out once."""
+
+    session_date: date
+    duration_minutes: float
+    calories_kcal: float | None
+    average_heart_rate_bpm: float | None
+    distance_km: float | None
+    average_speed_kph: float | None
+    incline_percent: float | None
+    effective_mets: float | None
+    effective_elevation_gain_m: float | None
+
+
+def _reading(session: CardioSession) -> _Reading:
+    return _Reading(
+        session_date=session.session_date,
+        duration_minutes=session.duration_minutes,
+        calories_kcal=session.calories_kcal,
+        average_heart_rate_bpm=session.average_heart_rate_bpm,
+        distance_km=session.distance_km,
+        average_speed_kph=session.average_speed_kph,
+        incline_percent=session.incline_percent,
+        effective_mets=session.effective_mets,
+        effective_elevation_gain_m=session.effective_elevation_gain_m,
+    )
+
+
 def cardio_energy_periods(
     sessions: list[CardioSession], today: date, week_start: str
 ) -> list[CardioEnergyPeriodRead]:
     """Sum recorded cardio energy only, including all zones and excluding future dates."""
+    # Twelve periods (six and the ones before them) read each session's estimates many times.
+    readings = [_reading(session) for session in sessions]
     starts = {
         "week": start_of_week(today, week_start),
         "month": today.replace(day=1),
         "3m": months_before(today, 3),
         "6m": months_before(today, 6),
         "year": today.replace(month=1, day=1),
-        "all": min((session.session_date for session in sessions), default=today),
+        "all": min((session.session_date for session in readings), default=today),
     }
     summaries = []
     for period, start in starts.items():
         start = min(start, today)
-        selected = [session for session in sessions if start <= session.session_date <= today]
+        selected = [session for session in readings if start <= session.session_date <= today]
         logged = [session for session in selected if session.calories_kcal is not None]
         previous_start, previous_end = previous_period_range(period, start)
         previous = (
             [
                 session
-                for session in sessions
+                for session in readings
                 if previous_start <= session.session_date <= previous_end
             ]
             if previous_start is not None and previous_end is not None
@@ -113,7 +146,7 @@ def previous_period_range(period: str, start: date) -> tuple[date | None, date |
     return months_before(start, 3 if period == "3m" else 6), end
 
 
-def weighted_average(sessions: list[CardioSession], field: str) -> float | None:
+def weighted_average(sessions: Sequence[CardioSession | _Reading], field: str) -> float | None:
     recorded = [session for session in sessions if getattr(session, field) is not None]
     if not recorded:
         return None
@@ -124,7 +157,9 @@ def weighted_average(sessions: list[CardioSession], field: str) -> float | None:
     )
 
 
-def cardio_performance_metrics(sessions: list[CardioSession]) -> dict[str, float | int | None]:
+def cardio_performance_metrics(
+    sessions: Sequence[CardioSession | _Reading],
+) -> dict[str, float | int | None]:
     return {
         "average_heart_rate_bpm": weighted_average(sessions, "average_heart_rate_bpm"),
         "distance_km": round(sum(session.distance_km or 0 for session in sessions), 2),

@@ -1,6 +1,6 @@
 """Account-owned split cycles, pinned to calendar days or following logged workouts."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import groupby
@@ -18,6 +18,7 @@ from .tracker_schemas import (
     TrainingSplit,
     TrainingSplitRead,
     WorkoutRecommendationRead,
+    WorkoutTypeRead,
 )
 from .training_metrics import get_setting, set_setting
 from .workout_types import workout_type_catalog
@@ -290,16 +291,19 @@ def split_recommendation(
     user_id: str,
     today: date,
     split: TrainingSplit | None | object = _UNSET,
+    catalog: Sequence[WorkoutTypeRead] | None = None,
 ) -> WorkoutRecommendationRead | None:
+    """``catalog``, when the caller has read it already, is the account's workout types."""
     resolved_split = saved_training_split(db, user_id) if split is _UNSET else split
     if resolved_split is None or not resolved_split.enabled:
         return None
     split = resolved_split
+    types = {item.id: item for item in catalog or workout_type_catalog(db, user_id)}
     scheduled_date = max(today, split.start_date)
     shifts = saved_shifts(db, user_id, split)
     progress = split_progress(db, user_id, split, today, shifts)
     index = progress.step if progress else calendar_step(split, shifts, scheduled_date)
-    recommendation = _split_day(db, user_id, split, index, scheduled_date)
+    recommendation = _split_day(db, user_id, types, split, index, scheduled_date)
     if recommendation.is_rest_day:
         # What starting a workout on the rest day trains: the next training day of the cycle.
         for ahead in range(1, len(split.steps)):
@@ -308,6 +312,7 @@ def split_recommendation(
             following = _split_day(
                 db,
                 user_id,
+                types,
                 split,
                 (index + ahead) % len(split.steps),
                 scheduled_date + timedelta(days=ahead),
@@ -321,6 +326,7 @@ def split_recommendation(
 def _split_day(
     db: Session,
     user_id: str,
+    catalog: Mapping[str, WorkoutTypeRead],
     split: TrainingSplit,
     index: int,
     scheduled_date: date,
@@ -328,7 +334,6 @@ def _split_day(
     step = split.steps[index]
     type_id = step.workout_type_id
     is_rest = type_id is None
-    catalog = {item.id: item for item in workout_type_catalog(db, user_id)}
     workout_type = catalog.get(type_id) if type_id else None
     extra_types = [catalog.get(item) for item in step.extra_workout_type_ids]
     unavailable = not is_rest and any(
