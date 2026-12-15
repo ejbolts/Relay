@@ -278,6 +278,28 @@ test('a live invalidation fetches a remote workout without polling or reconnecti
   expect(readActiveWorkoutDraft(deviceStorage)?.clientSessionId).toBe(sessionId);
 });
 
+test('the socket opening as the app opens reads nothing twice; a later reopen catches up', async () => {
+  await openApp();
+  await waitFor(() => expect(connectLivePresence).toHaveBeenCalledTimes(1));
+  const reads = () =>
+    jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/active-workout').length;
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+  await waitFor(() => expect(reads()).toBeGreaterThan(0));
+  await settle();
+  const opened = reads();
+  const live = jest.mocked(connectLivePresence).mock.calls[0][0];
+  await act(async () => live.onOpen());
+  await settle();
+  expect(reads()).toBe(opened);
+
+  // A minute later the socket drops and opens again: what it missed is read.
+  jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+  server = { revision: 1, draft: remoteDraft(), refuseNextEdit: false };
+  await act(async () => live.onOpen());
+  expect(reads()).toBeGreaterThan(opened);
+  expect(await screen.findByText('Bench Press')).toBeVisible();
+});
+
 test("another device's change shows up here, and its finish closes the workout", async () => {
   server = { revision: 3, draft: remoteDraft(), refuseNextEdit: false };
   await openApp();

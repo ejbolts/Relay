@@ -1,5 +1,6 @@
 import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { AppState, type AppStateStatus } from 'react-native';
+import { POLL_INTERVALS_MS } from '../../../frontend/src/pollCadence';
 import { nextSessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
 import {
@@ -99,12 +100,13 @@ describe('createTrainingRevisionSync', () => {
     let socketOpen = false;
     try {
       sync.noteRevision('rev-1');
-      // Socket open: fallback cadence relaxes to 60s instead of 5s.
+      // Socket open: the pushed revision leaves only a slow safety check.
       socketOpen = reportPresenceSocketOpen(socketOpen, true);
-      await jest.advanceTimersByTimeAsync(20_000);
+      const { connected } = POLL_INTERVALS_MS.training_revision_mobile;
+      await jest.advanceTimersByTimeAsync(connected - 1_000);
       expect(apiGet).not.toHaveBeenCalled();
 
-      await jest.advanceTimersByTimeAsync(40_000);
+      await jest.advanceTimersByTimeAsync(1_000);
       expect(apiGet).toHaveBeenCalledTimes(1);
       expect(apiGet).toHaveBeenCalledWith('/api/workouts/revision');
 

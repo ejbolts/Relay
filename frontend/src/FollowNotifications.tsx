@@ -177,6 +177,22 @@ function patchSharedInboxIfOwner(
   for (const listener of inboxSubscribers) listener();
 }
 
+// The inbox read on its way, if any. The reading effect restarts whenever what it shows changes
+// (the release notice, weekly review or page arrive just after opening), and a restarted read
+// joins this one instead of sending the same request again. Reads for a change always send anew.
+let inboxRead: { owner: string | null; read: Promise<SharingNotifications> } | null = null;
+
+function readInbox(owner: string | null, join: boolean): Promise<SharingNotifications> {
+  if (join && inboxRead?.owner === owner) return inboxRead.read;
+  const entry = { owner, read: api.sharing.notifications() };
+  inboxRead = entry;
+  const done = () => {
+    if (inboxRead === entry) inboxRead = null;
+  };
+  entry.read.then(done, done);
+  return entry.read;
+}
+
 /** Opening the compact inbox reads displayed notices; requests remain actionable. */
 export function FollowNotifications({ active }: { active: boolean }) {
   const announcement = useContext(ReleaseAnnouncementContext);
@@ -243,7 +259,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
     let refreshAgain = false;
     let timer: number | undefined;
     const visible = () => document.visibilityState !== 'hidden';
-    async function refresh() {
+    async function refresh(join = false) {
       if (cancelled || !visible()) return;
       if (refreshing) {
         refreshAgain = true;
@@ -253,7 +269,8 @@ export function FollowNotifications({ active }: { active: boolean }) {
       try {
         do {
           refreshAgain = false;
-          const next = await api.sharing.notifications();
+          const next = await readInbox(userId, join);
+          join = false;
           if (cancelled) return;
           updateSharedInbox(userId, (current) => ({
             ...current,
@@ -294,7 +311,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
       currentShared.items === null ||
       shouldRefreshOnActivate(currentShared.lastFetchedAt, Date.now())
     ) {
-      void refresh();
+      void refresh(true);
     }
     const schedule = () => {
       if (timer !== undefined) window.clearInterval(timer);

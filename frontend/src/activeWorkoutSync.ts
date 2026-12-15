@@ -14,6 +14,8 @@ import {
   type WorkoutSyncConflict,
   type WorkoutSyncStatus,
 } from './activeWorkoutSynchronizer';
+import { pollIntervalMs } from './pollCadence';
+import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { WorkoutInput } from './types';
 import { workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
 import {
@@ -156,9 +158,22 @@ export function useActiveWorkoutSync(userId: string | null) {
       if (document.visibilityState === 'visible') wake();
     };
     wake();
-    const fallback = window.setInterval(() => {
-      if (document.visibilityState === 'visible') wake();
-    }, 30_000);
+    // The presence socket pushes `active_workout` when the shared workout changes, so the timed
+    // read is a safety net: slow while the socket is open, quicker while it is not.
+    let fallback: number | undefined;
+    const schedulePoll = () => {
+      window.clearTimeout(fallback);
+      const kind = readActiveWorkoutDraft() ? 'active_workout_live' : 'active_workout_idle';
+      fallback = window.setTimeout(
+        () => {
+          if (document.visibilityState === 'visible') wake();
+          schedulePoll();
+        },
+        pollIntervalMs(kind, isPresenceConnected()),
+      );
+    };
+    schedulePoll();
+    const stopConnectionWatch = onPresenceConnectionChange(schedulePoll);
     window.addEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, changed);
     window.addEventListener(SHARED_WORKOUT_CHANGED, wake);
     window.addEventListener(FINISHED_WORKOUTS_CHANGE_EVENT, wake);
@@ -171,7 +186,8 @@ export function useActiveWorkoutSync(userId: string | null) {
       if (currentSync === sync) currentSync = null;
       controller.current = null;
       window.clearTimeout(timer);
-      window.clearInterval(fallback);
+      window.clearTimeout(fallback);
+      stopConnectionWatch();
       window.removeEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, changed);
       window.removeEventListener(SHARED_WORKOUT_CHANGED, wake);
       window.removeEventListener(FINISHED_WORKOUTS_CHANGE_EVENT, wake);

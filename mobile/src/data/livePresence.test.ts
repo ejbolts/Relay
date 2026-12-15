@@ -184,8 +184,10 @@ test('tells train-together listeners about its message and every reconnect, unti
   socket.open();
   // Opening the socket is a reason to read the session again: messages sent while down are lost.
   expect(heard).toHaveBeenCalledTimes(1);
+  expect(heard).toHaveBeenLastCalledWith('reconnect');
   socket.onmessage?.({ data: '{"type":"train_together"}' });
   expect(heard).toHaveBeenCalledTimes(2);
+  expect(heard).toHaveBeenLastCalledWith('message');
   socket.onmessage?.({ data: '{"type":"active_workout"}' });
   expect(heard).toHaveBeenCalledTimes(2);
   stopListening();

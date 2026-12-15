@@ -10,11 +10,13 @@ import { notifyNotificationsChanged } from './notificationEvents';
 import {
   decodePresenceEvent,
   PRESENCE_HEARTBEAT_MS,
+  PRESENCE_SESSION_REQUEST,
   PRESENCE_SIGNED_OUT,
   PRESENCE_SOCKET_PATH,
   presenceRetryDelay,
   workoutPresence,
 } from './presenceProtocol';
+import { shouldCatchUpOnOpen } from './socketCatchUp';
 import type { FriendPresence } from './types';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -83,6 +85,31 @@ function updatePresenceConnected(wasOpen: boolean, nextOpen: boolean): boolean {
   return nextOpen;
 }
 
+/** What the presence socket says about this window's sign-in (see `watchPresenceSession`). */
+export type PresenceSessionState =
+  { status: 'confirmed'; userId: string } | { status: 'signed_out' } | { status: 'lost' };
+type PresenceSessionListener = (state: PresenceSessionState) => void;
+const sessionListeners = new Set<PresenceSessionListener>();
+let askPresenceSession: (() => void) | null = null;
+
+/**
+ * Hears which account the open presence socket is signed in as, and when that socket closes,
+ * so the session check can ride on it instead of keeping a socket of its own. The socket asks
+ * the server once per connection while anyone listens. Servers that do not answer leave the
+ * session unconfirmed, and the listener keeps its own check.
+ */
+export function watchPresenceSession(listener: PresenceSessionListener): () => void {
+  sessionListeners.add(listener);
+  askPresenceSession?.();
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+function publishPresenceSession(state: PresenceSessionState) {
+  for (const listener of sessionListeners) listener(state);
+}
+
 let fallbackDevice: string | null = null;
 
 /** A stable id for this browser, so another device cannot end the workout logged here. */
@@ -114,6 +141,9 @@ export function usePresenceConnection(userId: string | null): void {
   useEffect(() => {
     if (!userId || typeof WebSocket === 'undefined') return;
     const device = deviceId();
+    let sessionAsked = false;
+    // When the screens last read everything themselves: at start, on return and back online.
+    let freshAt = Date.now();
     let socket: WebSocket | null = null;
     let socketMarkedOpen = false;
     let lastSent = '';
@@ -142,6 +172,13 @@ export function usePresenceConnection(userId: string | null): void {
       adminSubscribed = enabled;
     }
 
+    function askSession() {
+      if (sessionAsked || !sessionListeners.size || socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(PRESENCE_SESSION_REQUEST);
+      sessionAsked = true;
+    }
+    askPresenceSession = askSession;
+
     function connect() {
       window.clearTimeout(retryTimer);
       if (stopped || socket) return;
@@ -155,6 +192,11 @@ export function usePresenceConnection(userId: string | null): void {
         send(true);
         adminSubscribed = false;
         sendAdminSubscription();
+        sessionAsked = false;
+        askSession();
+        // Pushes sent while the socket was closed are lost, so read again, unless the screens
+        // are reading the same data already (just started, shown again or back online).
+        if (!shouldCatchUpOnOpen(freshAt, Date.now())) return;
         notifyNotificationsChanged();
         window.dispatchEvent(new Event(SHARED_WORKOUT_CHANGED));
         window.dispatchEvent(new Event(TRAIN_TOGETHER_CHANGED));
@@ -163,6 +205,9 @@ export function usePresenceConnection(userId: string | null): void {
         if (stopped || socket !== current) return;
         const message = decodePresenceEvent(event.data);
         switch (message?.type) {
+          case 'session':
+            publishPresenceSession({ status: 'confirmed', userId: message.user_id });
+            break;
           case 'active_workout':
             window.dispatchEvent(new Event(SHARED_WORKOUT_CHANGED));
             break;
@@ -190,6 +235,10 @@ export function usePresenceConnection(userId: string | null): void {
         if (socket === current) {
           socket = null;
           socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
+          if (!stopped)
+            publishPresenceSession({
+              status: event.code === PRESENCE_SIGNED_OUT ? 'signed_out' : 'lost',
+            });
         }
         if (stopped || event.code === PRESENCE_SIGNED_OUT || document.visibilityState === 'hidden')
           return;
@@ -198,8 +247,15 @@ export function usePresenceConnection(userId: string | null): void {
     }
 
     function onVisibility() {
-      if (document.visibilityState === 'visible') connect();
+      if (document.visibilityState === 'visible') {
+        freshAt = Date.now();
+        connect();
+      }
       send();
+    }
+    function onOnline() {
+      freshAt = Date.now();
+      connect();
     }
     const onWorkoutChange = () => send();
     function onStorage(event: StorageEvent) {
@@ -211,7 +267,7 @@ export function usePresenceConnection(userId: string | null): void {
 
     connect();
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('online', connect);
+    window.addEventListener('online', onOnline);
     window.addEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, onWorkoutChange);
     window.addEventListener('storage', onStorage);
     window.addEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
@@ -220,11 +276,13 @@ export function usePresenceConnection(userId: string | null): void {
       window.clearTimeout(retryTimer);
       window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('online', connect);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, onWorkoutChange);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
       socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
+      if (askPresenceSession === askSession) askPresenceSession = null;
+      if (socket) publishPresenceSession({ status: 'lost' });
       socket?.close(1000);
       socket = null;
     };
