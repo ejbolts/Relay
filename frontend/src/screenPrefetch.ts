@@ -15,8 +15,12 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Both read the functions from globalThis: a prefetch still running when a test's page has been
+// torn down must not throw.
+
 /** After the next frame is drawn (or a moment, where frames do not run, such as a hidden page). */
 function afterPaint(): Promise<void> {
+  if (typeof globalThis.requestAnimationFrame !== 'function') return delay(1);
   return Promise.race([
     new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
@@ -28,8 +32,8 @@ function afterPaint(): Promise<void> {
 /** When the page has nothing else to do, or after `timeoutMs` at the latest. */
 function idle(timeoutMs = 1000): Promise<void> {
   return new Promise((resolve) => {
-    if (typeof window.requestIdleCallback === 'function')
-      window.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
+    if (typeof globalThis.requestIdleCallback === 'function')
+      globalThis.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
     else setTimeout(resolve, 1);
   });
 }

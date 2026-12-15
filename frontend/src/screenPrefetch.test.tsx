@@ -72,3 +72,24 @@ it('stops holding the offline worker after the longest wait, even if no screen s
   await expect(pageFilesSettled(Promise.resolve(), 50)).resolves.toBeUndefined();
   expect(load).not.toHaveBeenCalled();
 });
+
+it('finishes quietly when the page goes away while it is still fetching', async () => {
+  const { lazyComponent } = await import('./lazyComponent');
+  const { prefetchScreens } = await setup();
+  const second = vi.fn(async () => () => <p>Second</p>);
+  lazyComponent(second);
+  // As when a test's page is torn down mid-prefetch: no window, frames or idle callbacks.
+  const page = Object.fromEntries(
+    ['window', 'requestAnimationFrame', 'requestIdleCallback'].map((name) => [
+      name,
+      (globalThis as Record<string, unknown>)[name],
+    ]),
+  );
+  for (const name of Object.keys(page)) vi.stubGlobal(name, undefined);
+  try {
+    await expect(prefetchScreens()).resolves.toBeUndefined();
+    expect(second).toHaveBeenCalledTimes(1);
+  } finally {
+    for (const [name, value] of Object.entries(page)) vi.stubGlobal(name, value);
+  }
+});
