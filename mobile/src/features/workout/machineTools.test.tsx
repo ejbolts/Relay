@@ -17,7 +17,11 @@ jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light' },
 }));
 jest.mock('expo-image-picker', () => ({}));
-jest.mock('../../data/authorisedImage', () => ({ useAuthorisedImage: () => null }));
+jest.mock('../../data/authorisedImage', () => ({
+  useAuthorisedImage: () => null,
+  useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
+  prefetchAuthorisedImages: jest.fn(async () => true),
+}));
 jest.mock('../../data/uploadFile', () => ({ uploadFile: jest.fn() }));
 jest.mock('../social/PhotoViewer', () => ({
   PhotoViewer: ({ photos }: { photos: { label: string }[] }) => {

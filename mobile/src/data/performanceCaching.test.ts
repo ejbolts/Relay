@@ -1,11 +1,14 @@
 import { onlineManager, QueryClient } from '@tanstack/react-query';
+import { renderHook, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { nextSessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
 import {
+  authorisedImageHeaders,
   clearAuthorisedImageCache,
-  loadAuthorisedImage,
+  prefetchAuthorisedImages,
   rememberAuthorisedImage,
+  useAuthorisedImageSource,
 } from './authorisedImage';
 import { reportPresenceSocketOpen } from './presenceSocketState';
 import { reportServerRevision } from './serverRevision';
@@ -15,6 +18,18 @@ jest.mock('./api', () => ({
   apiOrigin: 'https://relay.test',
   clientVersionHeaders: () => ({ 'X-Relay-Version': '1.0.0' }),
   apiGet: jest.fn(),
+}));
+
+const mockImage = {
+  prefetch: jest.fn(async () => true),
+  clearMemoryCache: jest.fn(async () => true),
+  clearDiskCache: jest.fn(async () => true),
+};
+// Read when used: this file's imports load expo-image before mockImage is set.
+jest.mock('expo-image', () => ({
+  get Image() {
+    return mockImage;
+  },
 }));
 
 const mockKeychain = new Map<string, string>();
@@ -133,59 +148,93 @@ describe('createTrainingRevisionSync', () => {
 });
 
 describe('authorisedImage session isolation', () => {
-  const originalXhr = globalThis.XMLHttpRequest;
-  const originalFileReader = globalThis.FileReader;
+  const origin = 'https://relay.test';
+  const saveToken = (token: string) =>
+    mockKeychain.set('relay.session', JSON.stringify({ origin, token }));
 
   beforeEach(() => {
     nextSessionEpoch();
     clearAuthorisedImageCache();
     mockKeychain.clear();
-    mockKeychain.set(
-      'relay.session',
-      JSON.stringify({ origin: 'https://relay.test', token: 'tok-1' }),
+    saveToken('tok-1');
+    jest.clearAllMocks();
+  });
+
+  test('images go out with the session token and are cached under their address alone', async () => {
+    const url = '/api/sharing/profiles/u1/photo?v=abc&variant=small';
+    const { result } = await renderHook(() => useAuthorisedImageSource(url));
+    await waitFor(() => expect(result.current.source).not.toBeNull());
+    expect(result.current).toEqual({
+      source: {
+        uri: `${origin}${url}`,
+        headers: { Authorization: 'Bearer tok-1', 'X-Relay-Version': '1.0.0' },
+        cacheKey: `${origin}${url}`,
+      },
+      unavailable: false,
+    });
+  });
+
+  test('a session change clears the image caches, and the next session reads its own token', async () => {
+    await expect(authorisedImageHeaders()).resolves.toMatchObject({
+      Authorization: 'Bearer tok-1',
+    });
+    nextSessionEpoch();
+    clearAuthorisedImageCache();
+    expect(mockImage.clearMemoryCache).toHaveBeenCalledTimes(1);
+    expect(mockImage.clearDiskCache).toHaveBeenCalledTimes(1);
+    saveToken('tok-2');
+    await expect(authorisedImageHeaders()).resolves.toMatchObject({
+      Authorization: 'Bearer tok-2',
+    });
+  });
+
+  test('a token read that answers after the session changed is discarded', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    mockGetItemSpy.mockImplementationOnce(async (key: string) => {
+      await gate;
+      return mockKeychain.get(key) ?? null;
+    });
+    const late = authorisedImageHeaders();
+    nextSessionEpoch();
+    answer();
+    await expect(late).resolves.toBeNull();
+    saveToken('tok-2');
+    await expect(authorisedImageHeaders()).resolves.toMatchObject({
+      Authorization: 'Bearer tok-2',
+    });
+  });
+
+  test('a just-uploaded photo shows from its file, but never in the next session', async () => {
+    const url = '/api/profile/photo?v=new';
+    rememberAuthorisedImage(url, 'file:///picked.jpg');
+    const first = await renderHook(() => useAuthorisedImageSource(url));
+    expect(first.result.current.source).toEqual({ uri: 'file:///picked.jpg' });
+    // It is already on screen, so it isn't downloaded ahead.
+    await expect(prefetchAuthorisedImages([url])).resolves.toBe(true);
+    expect(mockImage.prefetch).not.toHaveBeenCalled();
+    nextSessionEpoch();
+    const next = await renderHook(() => useAuthorisedImageSource(url));
+    await waitFor(() =>
+      expect(next.result.current.source).toMatchObject({ uri: `${origin}${url}` }),
     );
   });
 
-  afterEach(() => {
-    globalThis.XMLHttpRequest = originalXhr;
-    globalThis.FileReader = originalFileReader;
+  test('nothing loads without a session, and views are told so', async () => {
+    mockKeychain.clear();
+    const { result } = await renderHook(() => useAuthorisedImageSource('/api/profile/photo?v=1'));
+    await waitFor(() => expect(result.current.unavailable).toBe(true));
+    expect(result.current.source).toBeNull();
+    await expect(prefetchAuthorisedImages(['/api/profile/photo?v=1'])).resolves.toBe(false);
+    expect(mockImage.prefetch).not.toHaveBeenCalled();
   });
 
-  test('drops cached images on session change and discards late XHR completions', async () => {
-    rememberAuthorisedImage('/api/profile-photos/p1', 'data:image/png;base64,AAA');
-    await expect(loadAuthorisedImage('/api/profile-photos/p1')).resolves.toBe(
-      'data:image/png;base64,AAA',
-    );
-
-    // Next session must not see previous session's image.
-    nextSessionEpoch();
-    let finishXhr!: () => void;
-    class ControlledXhr {
-      status = 200;
-      response = {};
-      onload?: () => void;
-      open() {}
-      setRequestHeader() {}
-      send() {
-        finishXhr = () => this.onload?.();
-      }
-    }
-    class MockFileReader {
-      result = 'data:image/png;base64,STALE';
-      onload?: () => void;
-      readAsDataURL() {
-        this.onload?.();
-      }
-    }
-    globalThis.XMLHttpRequest = ControlledXhr as unknown as typeof XMLHttpRequest;
-    globalThis.FileReader = MockFileReader as unknown as typeof FileReader;
-
-    const pending = loadAuthorisedImage('/api/profile-photos/p1');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    // Session switches again before the XHR resolves -> late response must be discarded.
-    nextSessionEpoch();
-    finishXhr();
-    await expect(pending).resolves.toBeNull();
+  test('prefetching sends the session headers to the disk cache', async () => {
+    await expect(prefetchAuthorisedImages(['/api/profile/photo?v=1', null])).resolves.toBe(true);
+    expect(mockImage.prefetch).toHaveBeenCalledWith([`${origin}/api/profile/photo?v=1`], {
+      headers: { Authorization: 'Bearer tok-1', 'X-Relay-Version': '1.0.0' },
+      cachePolicy: 'disk',
+    });
   });
 });
 

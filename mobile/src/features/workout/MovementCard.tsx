@@ -1,14 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import {
-  Alert,
-  Animated,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type TextInput,
-} from 'react-native';
+import { Alert, Animated, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {
   historyOnMachine,
@@ -58,11 +49,11 @@ import {
 } from '../../../../frontend/src/workoutRestHistory';
 import { hasRecordedPerformance } from '../../../../frontend/src/workoutSets';
 import { supersetGroupName } from '../../../../frontend/src/workoutSupersets';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { useTrainingPreferences } from '../../data/queries';
 import { cardSurface } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon, type IconPair } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { MenuButton, type MenuItem } from '../../ui/MenuButton';
 import { promptText } from '../../ui/prompts';
 import { useTheme } from '../../ui/theme';
@@ -598,14 +589,10 @@ export const MovementCard = memo(function MovementCard({
 /** The pinned machine's photo at the start of the machine strip, as on the web. */
 function MachineThumb({ url }: { url: string | null }) {
   const { colors, radius } = useTheme();
-  const image = useAuthorisedImage(url);
   return (
     <View style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}>
-      {image ? (
-        <Image source={{ uri: image }} style={styles.thumbImage} />
-      ) : (
-        <Icon name={{ sf: 'wrench.adjustable', md: 'build' }} size={16} color={colors.secondary} />
-      )}
+      <Icon name={{ sf: 'wrench.adjustable', md: 'build' }} size={16} color={colors.secondary} />
+      <ServerImage url={url} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
@@ -1401,7 +1388,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thumbImage: { width: 36, height: 36 },
   record: {
     flexDirection: 'row',
     alignItems: 'center',

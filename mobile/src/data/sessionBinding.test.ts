@@ -6,6 +6,8 @@ type Upload = typeof import('./uploadFile');
 type Image = typeof import('./authorisedImage');
 
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0', extra: {} } }));
+const mockPrefetch = jest.fn(async (..._args: unknown[]) => true);
+jest.mock('expo-image', () => ({ Image: { prefetch: mockPrefetch } }));
 
 const mockKeychain = new Map<string, string>();
 // When set, the next read answers only once this gate opens, with what is saved by then.
@@ -48,6 +50,7 @@ const original = globalThis.XMLHttpRequest;
 
 beforeEach(() => {
   process.env.EXPO_PUBLIC_RELAY_API_ORIGIN = 'https://relay.test';
+  mockPrefetch.mockClear();
   mockKeychain.clear();
   mockKeychain.set(
     'relay.session',
@@ -93,19 +96,20 @@ test('an upload asked for under one account is never sent as the next', async ()
 
 test('a signed-in image asked for under one account is never loaded as the next', async () => {
   const loaded = switchAccountsDuringNextRead(() =>
-    image.loadAuthorisedImage('/api/profile-photos/p1'),
+    image.prefetchAuthorisedImages(['/api/profile-photos/p1']),
   );
-  await expect(loaded).resolves.toBeNull();
-  expect(Xhr.opened).toEqual([]);
+  await expect(loaded).resolves.toBe(false);
+  expect(mockPrefetch).not.toHaveBeenCalled();
 });
 
 test('with no change, the upload and the image go out with the session saved when asked', async () => {
   const file = { uri: 'file:///set.mp4', name: 'set.mp4', type: 'video/mp4' };
   void upload.uploadFile('/api/sessions/s1/clips', 'POST', file);
-  void image.loadAuthorisedImage('/api/profile-photos/p2');
+  void image.prefetchAuthorisedImages(['/api/profile-photos/p2']);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(Xhr.opened.map((xhr) => xhr.headers.Authorization)).toEqual([
-    'Bearer first-token',
-    'Bearer first-token',
-  ]);
+  expect(Xhr.opened.map((xhr) => xhr.headers.Authorization)).toEqual(['Bearer first-token']);
+  expect(mockPrefetch).toHaveBeenCalledWith(['https://relay.test/api/profile-photos/p2'], {
+    headers: expect.objectContaining({ Authorization: 'Bearer first-token' }),
+    cachePolicy: 'disk',
+  });
 });

@@ -7,8 +7,10 @@ import {
   profilePrefetchTargets,
 } from '../../../../frontend/src/profilePrefetch';
 import type { FriendActivity } from '../../../../frontend/src/types';
+import { prefetchAuthorisedImages } from '../../data/authorisedImage';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { useUser } from '../../session/SessionProvider';
+import { avatarPhotoUrl, profileHeaderSlot } from './Avatar';
 import { sharedProfileQuery, sharedWorkoutsQuery } from './socialQueries';
 
 // The first few friends' profiles load in the background while Social's feed is on screen, so
@@ -58,6 +60,14 @@ export async function prefetchProfile(client: QueryClient, viewer: string, targe
       client.prefetchQuery({ ...sharedProfileQuery(target.id), staleTime }),
       client.prefetchInfiniteQuery({ ...sharedWorkoutsQuery(target.id), staleTime }),
     ]);
+    if (sessionEpoch() !== startedEpoch) return;
+    // Its photo at the size the profile shows it, which the feed's small avatars don't cover.
+    const profile = client.getQueryData(sharedProfileQuery(target.id).queryKey);
+    if (profile) {
+      await prefetchAuthorisedImages([
+        avatarPhotoUrl(profile, profileHeaderSlot(profile.profile_border)),
+      ]);
+    }
     if (sessionEpoch() !== startedEpoch) return;
     copies.delete(key);
     copies.set(key, { fetchedAt: Date.now(), signature: target.signature });

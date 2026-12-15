@@ -3,7 +3,6 @@ import { Stack, useRouter } from 'expo-router';
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -52,10 +51,10 @@ import type {
 } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { weightFromKg, type WeightUnit } from '../../../../frontend/src/weightUnits';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { useWeightUnit } from '../../data/queries';
 import { Button, Card, ErrorState, errorMessage, Loading } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { showToast } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { HeaderTextButton } from '../blocks/parts';
@@ -443,14 +442,10 @@ function MachineWeightsEditor({
 
 function MachineThumb({ machine }: { machine: MachineWeight }) {
   const { colors } = useTheme();
-  const uri = useAuthorisedImage(machine.thumbnail_url);
   return (
     <View style={[styles.thumb, { backgroundColor: colors.surface2 }]}>
-      {uri ? (
-        <Image source={{ uri }} style={styles.thumbImage} accessibilityIgnoresInvertColors />
-      ) : (
-        <Icon name="dumbbell" size={18} color={colors.muted} />
-      )}
+      <Icon name="dumbbell" size={18} color={colors.muted} />
+      <ServerImage url={machine.thumbnail_url} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
@@ -528,7 +523,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thumbImage: { width: 48, height: 48 },
   equation: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   box: {
     flexDirection: 'row',

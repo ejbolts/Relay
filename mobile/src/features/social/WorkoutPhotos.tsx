@@ -43,6 +43,7 @@ export function WorkoutPhotos({
   subject,
   inset,
   full = false,
+  priority,
   onRemove,
 }: {
   photos: WorkoutPhoto[];
@@ -50,6 +51,8 @@ export function WorkoutPhotos({
   /** The horizontal space around the strip, so a photo spans the card. */
   inset: number;
   full?: boolean;
+  /** `high` for the first photo on screen, `low` for ones far down a list. */
+  priority?: 'low' | 'normal' | 'high';
   /** Given for your own workout: removes the photo being viewed. */
   onRemove?: (photo: WorkoutPhoto) => Promise<void>;
 }) {
@@ -61,6 +64,9 @@ export function WorkoutPhotos({
   const width = screen - inset;
   const first = photos[0];
   const height = Math.min(width * 1.25, Math.round((width * first.height) / first.width) || width);
+  // The copy each photo is drawn from here, which also stands in while the viewer loads.
+  const shownUrl = (photo: WorkoutPhoto) =>
+    photoUrlFor(photo, PixelRatio.getPixelSizeForLayoutSize(width), { full });
   return (
     <View>
       <ScrollView
@@ -80,8 +86,10 @@ export function WorkoutPhotos({
             onPress={() => setViewing(position)}
           >
             <AuthImage
-              url={photoUrlFor(photo, PixelRatio.getPixelSizeForLayoutSize(width), { full })}
+              url={shownUrl(photo)}
               style={{ width, height }}
+              // Later photos of a strip are off screen until swiped to.
+              priority={position === 0 ? priority : 'low'}
             />
           </Pressable>
         ))}
@@ -102,6 +110,7 @@ export function WorkoutPhotos({
           photos={photos.map((photo, position) => ({
             id: photo.id,
             url: photo.full_url,
+            placeholderUrl: shownUrl(photo),
             label: `Photo ${position + 1} of ${subject}`,
           }))}
           initialIndex={Math.min(viewing, photos.length - 1)}
