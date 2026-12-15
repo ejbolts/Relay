@@ -4,8 +4,8 @@
  * Pure module (zero packages, zero browser/native APIs) so both clients conserve server, battery
  * and radio resources with the exact same rules:
  * - While the live presence WebSocket is connected and delivering push events (`active_workout`,
- *   `notifications`, `presence`, `training_revision`), periodic HTTP polling acts as a relaxed
- *   safety net.
+ *   `notifications`, `presence`, `training_revision`, `friend_activity`), periodic HTTP polling
+ *   acts as a relaxed safety net.
  * - When the socket is disconnected, polling falls back to responsive intervals.
  * - Switching tabs back to a screen that loaded moments ago skips an immediate redundant refetch.
  */
@@ -32,11 +32,12 @@ export const POLL_INTERVALS_MS: Readonly<
   active_workout_live: { disconnected: 15_000, connected: 60_000 },
   // Inbox notifications: WS pushes `notifications` immediately on changes.
   notifications: { disconnected: 30_000, connected: 180_000 },
-  // Friends / feed / timeline: presence pushes live workouts; keep 60–90 s connected so new
-  // finished sessions and accepted requests stay fresh while cutting idle polling in half.
-  friends: { disconnected: 30_000, connected: 60_000 },
-  friend_feed: { disconnected: 30_000, connected: 60_000 },
-  timeline: { disconnected: 60_000, connected: 90_000 },
+  // Friends / feed / timeline: the socket pushes live workouts (`presence`) and a hint whenever a
+  // friend's shared activity changes (`friend_activity`), so the connected read is only a safety
+  // net for a missed message.
+  friends: { disconnected: 30_000, connected: 300_000 },
+  friend_feed: { disconnected: 30_000, connected: 300_000 },
+  timeline: { disconnected: 60_000, connected: 300_000 },
 };
 
 /** Returns the polling interval in ms for `kind` given whether the presence socket is connected. */

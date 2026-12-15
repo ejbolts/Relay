@@ -416,7 +416,8 @@ def test_training_revision_pushes_over_presence_websocket_after_commit(client: T
         )
         assert res.status_code == 201
         expected_revision = res.headers["X-Workout-Revision"]
-        messages = [ws.receive_json(), ws.receive_json()]
+        # Also active_workout and the account's own friend_activity hint, in any order.
+        messages = [ws.receive_json() for _ in range(3)]
         assert {"type": "training_revision", "revision": expected_revision} in messages
 
 
