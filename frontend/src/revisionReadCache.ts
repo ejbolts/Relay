@@ -64,6 +64,43 @@ export function peekRevisionCached<T>(key: string, revision: unknown): T | undef
   return hit.value as T;
 }
 
+/** Marks a value that was not confirmed at any revision: shown at once, but always read again. */
+const UNCONFIRMED = '';
+
+/**
+ * The newest value read for `key` by the current account, whatever revision it was read at, or a
+ * copy given to `rememberRevisionCached`. For showing a screen in its final shape at once while
+ * the usual read (which only reuses a value of the same revision) checks it.
+ */
+export function peekLatestRevisionCached<T>(key: string): T | undefined {
+  const { owner } = ensureScope();
+  if (!owner) return undefined;
+  const hit = entries.get(key);
+  return hit && hit.owner === owner ? (hit.value as T) : undefined;
+}
+
+/**
+ * Keeps `value` as the latest known copy of `key` without confirming it for any revision, such as
+ * this device's saved copy, or a list just changed here. Unless `replace`, a value already read
+ * from the server is kept.
+ */
+export function rememberRevisionCached(
+  key: string,
+  value: unknown,
+  { replace = false }: { replace?: boolean } = {},
+): void {
+  const { owner } = ensureScope();
+  if (!owner) return;
+  if (!replace && entries.get(key)?.owner === owner) return;
+  entries.delete(key);
+  entries.set(key, { owner, revision: UNCONFIRMED, value });
+  while (entries.size > MAX_ENTRIES) {
+    const oldest = entries.keys().next().value;
+    if (!oldest) break;
+    entries.delete(oldest);
+  }
+}
+
 /**
  * Reads `key` for the current account and `revision`, deduplicating concurrent in-flight requests
  * and reusing resolved values while the training revision has not moved. Bypasses the cache when

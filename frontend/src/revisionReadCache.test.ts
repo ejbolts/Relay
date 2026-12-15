@@ -4,8 +4,10 @@ import { reportSavedDataUsed } from './connectionStatus';
 import { clearOffline } from './offlineStore';
 import {
   invalidateRevisionCache,
+  peekLatestRevisionCached,
   peekRevisionCached,
   readRevisionCached,
+  rememberRevisionCached,
 } from './revisionReadCache';
 
 // Vitest runs these tests in Node, but the app's tsconfig has no Node types.
@@ -147,4 +149,32 @@ it('never promotes an offline saved copy into confirmed revision cache', async (
   );
   expect(result).toBe(savedFallback);
   expect(peekRevisionCached('cardio-overview:2026-12-13', 'rev-1')).toBeUndefined();
+});
+
+it('keeps the latest copy across revisions without confirming it for a new one', async () => {
+  signInAs('user-a');
+  expect(peekLatestRevisionCached('body-sizes')).toBeUndefined();
+  // A copy saved on this device is shown at once, but never counts as read at a revision.
+  rememberRevisionCached('body-sizes', ['saved']);
+  expect(peekLatestRevisionCached('body-sizes')).toEqual(['saved']);
+  expect(peekRevisionCached('body-sizes', 'rev-1')).toBeUndefined();
+  const loader = vi.fn().mockResolvedValue(['server']);
+  await expect(readRevisionCached('body-sizes', 'rev-1', loader)).resolves.toEqual(['server']);
+  expect(loader).toHaveBeenCalledOnce();
+
+  // A later saved copy does not replace the server's answer unless asked to.
+  rememberRevisionCached('body-sizes', ['older saved']);
+  expect(peekRevisionCached('body-sizes', 'rev-1')).toEqual(['server']);
+  // At the next revision the server's answer is still the latest copy to show.
+  expect(peekRevisionCached('body-sizes', 'rev-2')).toBeUndefined();
+  expect(peekLatestRevisionCached('body-sizes')).toEqual(['server']);
+
+  // A change made here replaces it, and the next read asks the server again.
+  rememberRevisionCached('body-sizes', ['edited'], { replace: true });
+  expect(peekLatestRevisionCached('body-sizes')).toEqual(['edited']);
+  expect(peekRevisionCached('body-sizes', 'rev-1')).toBeUndefined();
+
+  // Another account never sees it.
+  signInAs('user-b');
+  expect(peekLatestRevisionCached('body-sizes')).toBeUndefined();
 });

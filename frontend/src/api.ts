@@ -1012,6 +1012,7 @@ export const api = {
       savedAccountRead<WorkoutTypeExercises[]>('/api/workout-type-exercises'),
     cardioOverview: () => savedAccountRead<CardioOverview>('/api/cardio'),
     bodyWeightGoals: () => savedAccountRead<BodyWeightGoal[]>('/api/body-weight-goals'),
+    bodySizes: () => savedAccountRead<BodySizeLog[]>('/api/body-sizes'),
   },
   savedStartupData,
   rememberStartupData,
