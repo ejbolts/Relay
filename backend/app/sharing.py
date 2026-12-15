@@ -1413,6 +1413,8 @@ def get_shared_profile_photo(
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "This profile has no photo.")
     if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = small_profile_copy(path)
     # Revalidated on every use, so it disappears as soon as the owner stops sharing. Each upload
     # gets a new filename, so an unchanged photo can answer 304 without resending the bytes.
@@ -1461,6 +1463,8 @@ def get_shared_machine_photo(
     if root not in path.parents or not path.is_file():
         raise api_error(404, "machine_photo_not_found", "That machine photo is not shared.")
     if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = medium_copy(path)
     # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
     # invalidate any previously cached ETag.
@@ -1499,6 +1503,8 @@ def get_shared_workout_photo(
     if root not in path.parents or not path.is_file():
         raise api_error(404, "workout_photo_not_found", "That workout photo is not shared.")
     if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = medium_copy(path)
     # Checked again on every use, so it disappears as soon as the owner stops sharing. A stored
     # photo never changes, so a browser that already holds it is told so instead of sent it again.

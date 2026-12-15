@@ -9,8 +9,9 @@ from test_auth import named
 from test_sharing import befriend, detailed_workout, share
 from test_workout_photos import log_workout
 
+from app import photo_variants
 from app.config import get_settings
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models import MachinePhoto, User, WorkoutPhoto
 from app.photo_variants import medium_filename, small_profile_filename
 
@@ -97,6 +98,42 @@ def test_older_photos_get_their_medium_copy_on_first_request(client):
     assert size_of(client.get(photo["medium_url"])) == (810, 1080)
     assert medium.stat().st_mtime_ns == made
     assert not [path for path in photos_dir().iterdir() if path.suffix == ".partial"]
+
+
+def test_copies_made_on_request_hold_no_database_connection(client, other_client, monkeypatch):
+    """A burst of first views waits for the two copy slots without holding connections."""
+    share(client, "followers")
+    share(other_client, "followers")
+    befriend(other_client, client)
+    workout = log_workout(client)
+    photo = add_workout_photo(client, workout["id"], jpeg(2400, 1800))
+    url = upload_profile_photo(client, jpeg(1200, 1600))
+    with SessionLocal() as db:
+        full_name = db.get(WorkoutPhoto, photo["id"]).full_filename
+        profile_name = db.get(User, client.user["id"]).profile_photo_filename
+    base = f"/api/sharing/profiles/{client.user['id']}"
+    [shared] = other_client.get(f"{base}/workouts").json()["workouts"]
+    friend_url = other_client.get(base).json()["profile_photo_url"]
+
+    held = []
+    write = photo_variants.write_scaled_copy
+
+    def counted(*args):
+        held.append(engine.pool.checkedout())
+        return write(*args)
+
+    monkeypatch.setattr(photo_variants, "write_scaled_copy", counted)
+    for request in (
+        lambda: client.get(photo["medium_url"]),
+        lambda: other_client.get(shared["photos"][0]["medium_url"]),
+        lambda: client.get(f"{url}&variant=small"),
+        lambda: other_client.get(f"{friend_url}&variant=small"),
+    ):
+        # As for photos stored before their copies existed.
+        (photos_dir() / medium_filename(full_name)).unlink(missing_ok=True)
+        (profile_dir() / small_profile_filename(profile_name)).unlink(missing_ok=True)
+        assert request().status_code == 200
+    assert held == [0, 0, 0, 0]
 
 
 def test_small_photos_and_unreadable_files_are_served_without_a_copy(client):

@@ -840,6 +840,7 @@ def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSetti
 def get_profile_photo(
     user: CurrentUser,
     settings: AppSettings,
+    db: DbDependency,
     variant: str = Query(default="full", pattern="^(small|full)$"),
 ) -> FileResponse:
     path = (
@@ -850,6 +851,8 @@ def get_profile_photo(
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "No profile photo has been added.")
     if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = small_profile_copy(path)
     # Each upload has a new URL, so the browser may keep this one; it is never shared.
     return FileResponse(

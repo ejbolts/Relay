@@ -1628,6 +1628,8 @@ def get_machine_photo_image(
     if root not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Machine photo file was not found.")
     if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = medium_copy(path)
     return FileResponse(
         path,
@@ -1758,6 +1760,8 @@ def get_workout_photo_image(
     if root not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Workout photo file was not found.")
     if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
         path = medium_copy(path)
     return FileResponse(
         path,
