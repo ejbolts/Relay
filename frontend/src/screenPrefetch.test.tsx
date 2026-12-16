@@ -44,6 +44,22 @@ it('waits for the first screen before downloading the other screens', async () =
   await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
 });
 
+it('downloads the background tabs as soon as the first screen shows, before the idle prefetch', async () => {
+  const { lazyComponent } = await import('./lazyComponent');
+  const { load, Opened } = await setup();
+  const tab = vi.fn(async () => () => <p>Tab</p>);
+  lazyComponent(tab, { soon: true });
+  // The page never goes idle, so only the files that do not wait for it download.
+  vi.stubGlobal('requestIdleCallback', () => 0);
+  await act(async () => root.render(<Opened shown={false} />));
+  expect(tab).not.toHaveBeenCalled();
+
+  await act(async () => root.render(<Opened shown />));
+  await vi.waitFor(() => expect(tab).toHaveBeenCalledTimes(1));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(load).not.toHaveBeenCalled();
+});
+
 it('lets the offline worker start straight after the app file when the app never opened', async () => {
   const { pageFilesSettled, load } = await setup();
   await expect(pageFilesSettled(Promise.resolve())).resolves.toBeUndefined();

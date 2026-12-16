@@ -19,14 +19,13 @@ function dialog<P extends { onClose?: () => void }>(): LazyOptions<P> {
   return { failed: (props) => <DialogLoadFailed onClose={props.onClose} /> };
 }
 /**
- * A tab that stays mounted in the background. It downloads with the rest unless it is open or
- * reads its data ahead of being opened (`preload`, `preloadReady`): that read starts once the
- * file is in, so the file comes first.
+ * A tab that stays mounted in the background and reads its data ahead of being opened, once its
+ * file is in. Unless it is open, the file downloads as soon as the first screen shows.
  */
 const backgroundTab = {
   ...screen,
-  needed: (props: { active: boolean; preload?: boolean; preloadReady?: boolean }) =>
-    props.active || Boolean(props.preload) || Boolean(props.preloadReady),
+  needed: ({ active }: { active: boolean }) => active,
+  soon: true,
 };
 
 // Home's calendar.

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { preloadLazyComponents } from './lazyComponent';
+import { preloadLazyComponents, preloadSoonComponents } from './lazyComponent';
 
 /** How long the offline worker waits at most for the first screen and its files. */
 export const PAGE_FILES_WAIT_MS = 30_000;
@@ -45,13 +45,17 @@ function idle(timeoutMs = 1000): Promise<void> {
 export const PREFETCH_AT_ONCE = 3;
 
 /**
- * Downloads the screens and dialogs that are files of their own (`lazyScreens.tsx`) in idle
- * moments, a few at a time, so later taps open them at once. Runs once.
+ * Downloads the screens and dialogs that are files of their own (`lazyScreens.tsx`), so later
+ * taps open them at once: the `soon` ones straight away, the rest a few at a time in idle
+ * moments. Runs once.
  */
 export function prefetchScreens(): Promise<void> {
-  prefetching ??= afterPaint()
-    .then(() => idle())
-    .then(() => preloadLazyComponents(() => idle(), PREFETCH_AT_ONCE));
+  prefetching ??= Promise.all([
+    preloadSoonComponents(),
+    afterPaint()
+      .then(() => idle())
+      .then(() => preloadLazyComponents(() => idle(), PREFETCH_AT_ONCE)),
+  ]).then(() => undefined);
   return prefetching;
 }
 

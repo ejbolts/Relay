@@ -15,6 +15,11 @@ export interface LazyOptions<P> {
    * the first screen has the connection to itself.
    */
   needed?: (props: P) => boolean;
+  /**
+   * Download as soon as the first screen shows (`preloadSoonComponents`), ahead of the idle
+   * prefetch: for a hidden tab that reads its data in the background once its file is in.
+   */
+  soon?: boolean;
 }
 
 export interface LazyComponent<P extends object> {
@@ -24,6 +29,7 @@ export interface LazyComponent<P extends object> {
 }
 
 const preloads: Array<() => Promise<void>> = [];
+const soonPreloads: Array<() => Promise<void>> = [];
 
 /**
  * A component whose code is a file of its own, downloaded the first time it is needed or when
@@ -82,6 +88,7 @@ export function lazyComponent<P extends object>(
   }
   Lazy.preload = preload;
   preloads.push(preload);
+  if (options.soon) soonPreloads.push(preload);
   return Lazy;
 }
 
@@ -102,6 +109,11 @@ export async function preloadLazyComponents(
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, atOnce) }, next));
+}
+
+/** Downloads the files of the components declared with `soon`, all at once. Settles either way. */
+export async function preloadSoonComponents(): Promise<void> {
+  await Promise.all(soonPreloads.map((preload) => preload()));
 }
 
 /** Downloads every lazy component's file at once. For tests, which render them all at once. */
