@@ -4,11 +4,8 @@ import { BodySizesCard } from './BodySizesCard';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from './api';
-import {
-  invalidateRevisionCache,
-  peekRevisionCached,
-  readRevisionCached,
-} from './revisionReadCache';
+import { invalidateRevisionCache } from './revisionReadCache';
+import { BODY_GOALS_KEY, readBodyWeightGoals, shownBodyWeightGoals } from './bodyScreenData';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, weightDecimals, weightFromKg } from './weightUnits';
@@ -86,7 +83,8 @@ export function BodyCompositionScreen({
   accountActions?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
-  const initialGoals = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
+  // Read ahead at opening (or saved on this device), so the goal shows on Body's first frame.
+  const initialGoals = shownBodyWeightGoals(dataRevision);
   const [goalsReady, setGoalsReady] = useState(initialGoals !== undefined);
   const [entryOpen, setEntryOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -114,7 +112,7 @@ export function BodyCompositionScreen({
   const goalRemoval = useGoalRemoval<BodyWeightGoal>({
     remove: (id) =>
       api.deleteBodyWeightGoal(id).then(() => {
-        invalidateRevisionCache('body-weight-goals');
+        invalidateRevisionCache(BODY_GOALS_KEY);
       }),
     onRemoved: () => void onDataChange(),
     onRestore: ({ goal, index }) =>
@@ -194,9 +192,10 @@ export function BodyCompositionScreen({
   useEffect(() => {
     let cancelled = false;
     let networkAnswered = false;
-    const cached = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
-    if (cached !== undefined) {
-      setGoals(cached.filter((goal) => goal.id !== pendingGoalId()));
+    // A copy from an earlier revision stays on screen while this revision's read checks it.
+    const latest = shownBodyWeightGoals(dataRevision);
+    if (latest !== undefined) {
+      setGoals(latest.filter((goal) => goal.id !== pendingGoalId()));
       setGoalsReady(true);
     } else {
       setGoalsReady(false);
@@ -209,7 +208,7 @@ export function BodyCompositionScreen({
         })
         .catch(() => undefined);
     }
-    void readRevisionCached('body-weight-goals', dataRevision, () => api.listBodyWeightGoals())
+    void readBodyWeightGoals(dataRevision)
       .then((next) => {
         // A goal waiting out its Undo window stays hidden when the list reloads.
         networkAnswered = true;
@@ -319,7 +318,7 @@ export function BodyCompositionScreen({
         const goal = await api.createBodyWeightGoal(payload);
         setGoals((current) => [goal, ...current.map((item) => ({ ...item, active: false }))]);
       }
-      invalidateRevisionCache('body-weight-goals');
+      invalidateRevisionCache(BODY_GOALS_KEY);
       await onDataChange();
       setEditingGoal(null);
       setGoalTarget(null);
