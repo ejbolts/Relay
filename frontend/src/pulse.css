@@ -3064,7 +3064,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   stroke-width: 2;
 }
 
-/* Background readings are one path of zero-length segments; round caps draw each as a dot. */
+/* Background readings are one path of tiny segments; round caps draw each as a dot. */
 .pulse-chart-bg-dot {
   fill: none;
   stroke: #6b7177;
