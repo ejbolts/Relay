@@ -7,6 +7,7 @@ import { AppLoader } from './AppLoader';
 import { AuthGate } from './AuthGate';
 import { ToastProvider } from './Toast';
 import { registerAppUpdates } from './appUpdates';
+import { pageFilesSettled } from './screenPrefetch';
 import { captureFriendInvite } from './friendInvite';
 import { captureTrainInvite, installTrainInviteHashCapture } from './trainTogetherInvite';
 import { captureInstallPrompt } from './installPrompt';
@@ -32,8 +33,9 @@ captureFriendInvite();
 captureTrainInvite();
 installTrainInviteHashCapture();
 // The signed-in app downloads from now, behind whichever screen shows first. The offline
-// worker starts once it has, so the two never share the connection.
-registerAppUpdates(preloadApp());
+// worker starts once it and the screens fetched after the first one are in, so they never share
+// the connection.
+registerAppUpdates(pageFilesSettled(preloadApp()));
 captureInstallPrompt();
 preventIosInputZoom();
 // Apply before the first paint so the opening screen respects the setting.
