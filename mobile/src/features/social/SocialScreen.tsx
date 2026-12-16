@@ -304,8 +304,6 @@ function Feed({
   const nav = useSocialNavigation();
   const [pickingId, setPickingId] = useState<string | null>(null);
   const today = localDate();
-  // The first card with photos near the top loads its photo first; those far down wait.
-  const firstPhotoCard = items?.slice(0, 3).findIndex((item) => item.workout.photos?.length);
   if (!items) {
     return pending ? (
       <Loading label="Loading the feed" />
@@ -313,6 +311,8 @@ function Feed({
       <ErrorState message={errorMessage(error)} onRetry={onRetry} />
     );
   }
+  // The first card with photos near the top loads its photo first; those far down wait.
+  const firstPhotoCard = items.slice(0, 3).findIndex((item) => item.workout.photos?.length);
   return (
     <>
       <FriendsRail friends={friends ?? []} today={today} onOpenFriend={nav.openProfile} />
