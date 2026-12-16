@@ -3,8 +3,10 @@ nothing they read has changed, and caching never changes who holds what."""
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from test_profile_borders import (  # backdates_allowed applies to these tests too
     BENCH,
     backdates_allowed,  # noqa: F401
@@ -16,7 +18,9 @@ from test_read_cache import assert_not_modified, fresh_etag
 
 from app import read_cache
 from app.database import SessionLocal
-from app.models import ProfileBorderUnlock
+from app.models import ProfileBorderUnlock, User
+from app.profile_badges import sync_badges
+from app.profile_borders import borders_for, load_border_history
 
 AWARD_READS = (
     "/api/profile/borders",
@@ -116,3 +120,42 @@ def test_the_sex_and_the_progress_range_are_in_the_key(client):
     week = fresh_etag(client, progress.format(day(0), day(6)))
     assert fresh_etag(client, progress.format(day(0), day(13))) != week
     assert_not_modified(client, progress.format(day(0), day(6)), week)
+
+
+def account_generation(client) -> tuple[int, int, int]:
+    return read_cache.generations.of(client.user["id"])
+
+
+def test_reading_awards_that_changed_nothing_keeps_every_key(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    workout(client, day(0), BENCH, [{"weight_kg": 45, "reps": 1}])
+    bodies(client)  # records bench-club-1 and any badges
+    generation = account_generation(client)
+    records = fresh_etag(client, "/api/personal-records")
+    # Every award read, and the syncs behind them, find their rows already recorded.
+    bodies(client)
+    with SessionLocal() as db:
+        user = db.get(User, client.user["id"])
+        history = load_border_history(db, user, date.today())
+        borders_for(db, user, date.today(), history)  # syncs the unlock dates
+        sync_badges(db, user, date.today(), history)
+    assert account_generation(client) == generation
+    assert_not_modified(client, "/api/personal-records", records)
+
+
+def test_recording_a_new_unlock_still_moves_the_key(client):
+    celebrate_from(client, day(-1))
+    set_sex(client, "male")
+    workout(client, day(0), BENCH, [{"weight_kg": 45, "reps": 1}])
+    bodies(client)
+    with SessionLocal() as db:
+        db.execute(
+            delete(ProfileBorderUnlock).where(ProfileBorderUnlock.user_id == client.user["id"])
+        )
+        db.commit()
+    generation = account_generation(client)
+    etag = fresh_etag(client, "/api/profile/borders")
+    assert account_generation(client) != generation
+    assert unlock_dates(client)["bench-club-1"] == day(0).isoformat()
+    assert fresh_etag(client, "/api/profile/borders") != etag
