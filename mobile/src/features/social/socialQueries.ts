@@ -158,6 +158,10 @@ export function useTimeline() {
       last.has_more ? pages.reduce((total, page) => total + page.items.length, 0) : undefined,
     select: selectTimelineItems,
     refetchInterval: focused ? pollIntervalMs('timeline', socketOpen) : false,
+    // Friends' new workouts arrive as hints only while the socket is open, so coming back to the
+    // app or back online reads the feed again however recently it was read, as the web does.
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
 }
 
