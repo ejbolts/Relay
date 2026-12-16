@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, ApiError } from './api';
+import { isSavedCopy } from './connectionStatus';
 import { friendSession, loggedTime, relativeDay } from './friendFeedData';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { PresenceAvatar } from './PresenceAvatar';
@@ -14,7 +15,7 @@ import {
   useNow,
   workoutElapsed,
 } from './presence';
-import type { FriendFeedItem, WorkoutReactions } from './types';
+import type { FriendFeed, FriendFeedItem, WorkoutReactions } from './types';
 import { localDate } from './utils';
 
 type ActivityState =
@@ -23,9 +24,18 @@ type ActivityState =
   | { kind: 'error' }
   | { kind: 'ready'; items: FriendFeedItem[]; friends: number; with_sessions: number };
 
+const readyFrom = (feed: FriendFeed): ActivityState => ({ kind: 'ready', ...feed });
+
+/** This device's copy when it is already in memory, so the card opens in its final size. */
+function initialState(): ActivityState {
+  const saved = api.saved?.friendFeedNow?.();
+  return saved ? readyFrom(saved) : { kind: 'loading' };
+}
+
 /**
  * Home's Friends card: each friend's latest session, with one button to react to it. Friends
- * working out now come first, showing the workout in progress instead.
+ * working out now come first, showing the workout in progress instead. This device's copy shows
+ * until the first read answers, and stays when the server cannot be reached.
  */
 export function FriendsActivityCard({
   active,
@@ -48,7 +58,7 @@ export function FriendsActivityCard({
   today?: string;
 }) {
   const titleId = useId();
-  const [state, setState] = useState<ActivityState>({ kind: 'loading' });
+  const [state, setState] = useState<ActivityState>(initialState);
   const [picking, setPicking] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
@@ -62,14 +72,25 @@ export function FriendsActivityCard({
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    let answered = false;
+    // Not in memory yet: this device's copy fills the card, in its final shape, until the read.
+    void api.saved
+      ?.friendFeed?.()
+      .then((saved) => {
+        if (cancelled || answered || !saved) return;
+        setState((current) => (current.kind === 'loading' ? readyFrom(saved) : current));
+      })
+      .catch(() => undefined);
     async function load(limit = shown.current, more = false) {
       if (document.visibilityState === 'hidden' || (inFlightMore.current && !more)) return;
       const current = ++request;
       try {
         const feed = await api.sharing.feed(limit);
         if (cancelled || current !== request) return;
+        answered = true;
         shown.current = limit;
-        lastLoadedAt.current = Date.now();
+        // A saved copy (offline, or the server too slow) is not a fresh read.
+        if (!isSavedCopy(feed)) lastLoadedAt.current = Date.now();
         setState({ kind: 'ready', ...feed });
         setPicking((id) => (feed.items.some((item) => item.workout.id === id) ? id : null));
         setMoreError(false);
@@ -77,12 +98,13 @@ export function FriendsActivityCard({
         if (cancelled || current !== request) return;
         if (more && !(reason instanceof ApiError && reason.code === 'sharing_required')) {
           setMoreError(true);
+        } else if (reason instanceof ApiError && reason.code === 'sharing_required') {
+          answered = true;
+          setState({ kind: 'locked' });
         } else {
-          setState(
-            reason instanceof ApiError && reason.code === 'sharing_required'
-              ? { kind: 'locked' }
-              : { kind: 'error' },
-          );
+          answered = true;
+          // Sessions already shown (saved or read earlier) stay rather than turning into an error.
+          setState((shownState) => (shownState.kind === 'ready' ? shownState : { kind: 'error' }));
         }
       }
     }

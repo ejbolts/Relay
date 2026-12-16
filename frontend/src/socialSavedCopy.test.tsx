@@ -5,11 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { reportServerReached, resetConnectionStatus } from './connectionStatus';
 import { LAST_USER_KEY } from './deviceAccount';
+import { FriendsActivityCard } from './FriendsActivity';
 import { replaceOfflineBackend, type OfflineBackend } from './offlineStore';
 import { SocialFeed } from './SocialFeed';
-import { savedFriendConnections, savedTimelinePages } from './socialSavedCopy';
+import {
+  SAVED_FRIEND_FEED_ITEMS,
+  savedFriendConnections,
+  savedFriendFeed,
+  savedTimelinePages,
+} from './socialSavedCopy';
 import { createToastRoot } from './toastTestUtils';
-import type { FriendActivity, FriendConnections, Timeline, TrackedWorkout } from './types';
+import type {
+  FriendActivity,
+  FriendConnections,
+  FriendFeed,
+  Timeline,
+  TrackedWorkout,
+} from './types';
 
 class MemoryBackend implements OfflineBackend {
   values = new Map<string, unknown>();
@@ -213,5 +225,115 @@ describe('the Social feed on a flaky link', () => {
     expect(host.querySelector('.feed-loading-skeleton')).toBeNull();
     await act(async () => answer(json(page('Pull day', 'Leg day', 'Push day'))));
     await vi.waitFor(() => expect(shownNames()).toHaveLength(3));
+  });
+});
+
+/** Home's friends card: one session per friend, the first of them training now. */
+function friendFeed(count: number): FriendFeed {
+  return {
+    items: Array.from({ length: count }, (_, index) => ({
+      friend: {
+        id: `friend-${index}`,
+        display_name: `Friend ${index}`,
+        profile_photo_url: null,
+        presence: index === 0 ? training.presence : null,
+      },
+      workout: workout(`f${index}`, `Session ${index}`),
+      reactions: { counts: [], yours: null, comment_count: 0 },
+    })),
+    friends: count,
+    with_sessions: count,
+  };
+}
+
+describe("Home's friends card from this device's copy", () => {
+  let root: Root;
+  let host: HTMLDivElement;
+  let memory: MemoryBackend;
+
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    memory = new MemoryBackend();
+    replaceOfflineBackend(memory);
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createToastRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    document.body.innerHTML = '';
+  });
+
+  /** Reads the card once online (after "Show more"), so this device keeps a copy. */
+  async function saveOnline(feed: FriendFeed) {
+    fetchMock.mockResolvedValueOnce(json(feed));
+    await api.sharing.feed(10);
+    await vi.waitFor(async () => expect(await api.saved.friendFeed()).not.toBeNull());
+    fetchMock.mockReset();
+  }
+
+  /** A reopened page: the copy is on the device but not yet read into memory. */
+  function reopen() {
+    const next = new MemoryBackend();
+    next.values = new Map(memory.values);
+    replaceOfflineBackend(next);
+    expect(api.saved.friendFeedNow()).toBeNull();
+  }
+
+  async function render() {
+    await act(async () =>
+      root.render(
+        <FriendsActivityCard
+          active
+          today={TODAY}
+          onOpenFriend={() => undefined}
+          onOpenFriends={() => undefined}
+        />,
+      ),
+    );
+  }
+
+  const sessions = () => host.querySelectorAll('.friend-activity-list > li').length;
+
+  it('keeps the first sessions without live status a copy cannot vouch for', () => {
+    const saved = savedFriendFeed(friendFeed(8));
+    expect(saved.items).toHaveLength(SAVED_FRIEND_FEED_ITEMS);
+    expect(saved.items[0].friend.presence).toEqual({
+      online: null,
+      last_active_at: '2026-11-15T09:00:00Z',
+      workout: null,
+    });
+    expect(saved.friends).toBe(8);
+  });
+
+  it('opens offline on the saved sessions, without an error', async () => {
+    await saveOnline(friendFeed(8));
+    reopen();
+    offline();
+    await render();
+    await vi.waitFor(() => expect(sessions()).toBe(SAVED_FRIEND_FEED_ITEMS));
+    expect(host.textContent).not.toContain('could not be loaded');
+    expect(host.textContent).not.toContain('Working out');
+  });
+
+  it('starts from the copy in its final size, then shows the fresh read in place', async () => {
+    await saveOnline(friendFeed(5));
+    reopen();
+    // Home's opening reads the copy alongside its other saved data.
+    await api.savedStartupData(TODAY);
+    await vi.waitFor(() => expect(api.saved.friendFeedNow()).not.toBeNull());
+    let answer!: (response: Response) => void;
+    fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    await render();
+    // The first frame already has the sessions: no "Loading" line that grows when they land.
+    expect(host.textContent).not.toContain('Loading your friends');
+    expect(sessions()).toBe(5);
+    const fresh = friendFeed(5);
+    fresh.items[4].workout = workout('f-new', 'Fresh session');
+    await act(async () => answer(json(fresh)));
+    await vi.waitFor(() => expect(host.textContent).toContain('Fresh session'));
+    expect(sessions()).toBe(5);
   });
 });
