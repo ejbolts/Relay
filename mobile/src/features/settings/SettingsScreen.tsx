@@ -51,6 +51,7 @@ import { useWorkout } from '../workout/WorkoutProvider';
 import { restTimerPreference, restTimesPreference, useReduceMotion } from './devicePreferences';
 import { settingsIcons } from './icons';
 import {
+  SETTINGS_STALE_TIME_MS,
   useAutoSave,
   useSaveAutoSave,
   useSavePreferences,
@@ -102,7 +103,7 @@ function SettingsList({ preferences }: { preferences: TrainingPreferences }) {
   // Optional, so Settings renders outside a navigator in tests.
   const headerHeight = useContext(HeaderHeightContext) ?? 0;
   const types = useWorkoutTypes();
-  const split = useTrainingSplit();
+  const split = useTrainingSplit({ staleTime: SETTINGS_STALE_TIME_MS });
   const save = useSavePreferences();
   const [trainingError, setTrainingError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
