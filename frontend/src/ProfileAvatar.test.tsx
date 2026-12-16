@@ -31,8 +31,16 @@ describe('ProfileAvatar', () => {
     expect(img('shared-profile-avatar small')).toContain(small);
     expect(img('shared-profile-avatar small')).toContain('sizes="3.25rem"');
     expect(img('profile-avatar')).toContain('sizes="4.5rem"');
+    // A profile header's moving border does not make its 4.5rem avatar any larger.
+    expect(img('profile-avatar', true)).toContain(small);
+    expect(img('profile-avatar', true)).toContain('sizes="4.5rem"');
     // Spotlights and border previews are drawn larger than the small copy covers.
-    for (const large of [img('profile-avatar border-loss-avatar'), img('profile-avatar', true)]) {
+    for (const large of [
+      img('profile-avatar border-loss-avatar'),
+      img('profile-avatar border-preview-avatar', true),
+      img('profile-avatar today-profile-avatar', true),
+      img('profile-avatar unlock-avatar', true),
+    ]) {
       expect(large).toContain(`src="${photo}"`);
       expect(large).not.toContain('srcSet');
       expect(large).not.toContain('sizes=');

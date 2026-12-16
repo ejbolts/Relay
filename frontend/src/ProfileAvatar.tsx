@@ -20,10 +20,11 @@ const LIST_AVATAR =
 
 /**
  * How wide the avatar is drawn, so the browser picks the small copy only where it covers it on
- * this screen; none for large avatars. Other avatars are at most 4.5rem across.
+ * this screen; none for large avatars. Other avatars, animated profile headers included, are at
+ * most 4.5rem across.
  */
-function avatarSizes(className: string, animated: boolean) {
-  if (animated || LARGE_AVATAR.test(className)) return null;
+function avatarSizes(className: string) {
+  if (LARGE_AVATAR.test(className)) return null;
   return LIST_AVATAR.test(className) ? '3.25rem' : '4.5rem';
 }
 
@@ -48,7 +49,7 @@ export function ProfileAvatar({
   const [viewerFailed, setViewerFailed] = useState(false);
   const viewButton = useRef<HTMLButtonElement>(null);
   const url = user.profile_photo_url ?? null;
-  const sizes = avatarSizes(className, animated);
+  const sizes = avatarSizes(className);
   const showPhoto = url !== null && url !== failedUrl;
   const border = hasProfileBorderArt(user.profile_border) ? user.profile_border : null;
   // The art's grade sets how far a frame reaches, so layouts can make room for it.
