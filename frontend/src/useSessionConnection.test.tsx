@@ -109,12 +109,20 @@ describe('live session connection', () => {
     'checks a resumed app on %s',
     async (event) => {
       vi.mocked(api.auth.me).mockRejectedValue(new ApiError('Sign in', 'not_authenticated', 401));
-      (event === 'visibilitychange' ? document : window).dispatchEvent(new Event(event));
+      const target = event === 'visibilitychange' ? document : window;
+      // pageshow checks a page restored from the back/forward cache.
+      target.dispatchEvent(Object.assign(new Event(event), { persisted: event === 'pageshow' }));
       await act(async () => undefined);
       expect(api.auth.me).toHaveBeenCalledOnce();
       expect(expired).toHaveBeenCalledOnce();
     },
   );
+
+  it('does not check again on the pageshow of a page just loaded', async () => {
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    await act(async () => undefined);
+    expect(api.auth.me).not.toHaveBeenCalled();
+  });
 
   it.each([new TypeError('offline'), new ApiError('Server unavailable', 'http_error', 503)])(
     'preserves the session on a connection/server failure: %s',

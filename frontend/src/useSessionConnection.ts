@@ -124,6 +124,12 @@ export function useSessionConnection(userId: string | null): void {
       waitForPresence();
     }
 
+    // A page restored from the back/forward cache has slept; a page just loaded has already
+    // asked the server (AuthGate), so its first pageshow needs no second check.
+    function restored(event: PageTransitionEvent) {
+      if (event.persisted) resume();
+    }
+
     waitForPresence();
     // HTTP also covers blocked sockets while the presence socket has not confirmed the account.
     const interval = window.setInterval(() => {
@@ -131,7 +137,7 @@ export function useSessionConnection(userId: string | null): void {
     }, CHECK_MS);
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('online', resume);
-    window.addEventListener('pageshow', resume);
+    window.addEventListener('pageshow', restored);
     return () => {
       stopped = true;
       stopWatching();
@@ -140,7 +146,7 @@ export function useSessionConnection(userId: string | null): void {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('online', resume);
-      window.removeEventListener('pageshow', resume);
+      window.removeEventListener('pageshow', restored);
       socket?.close();
     };
   }, [userId]);
