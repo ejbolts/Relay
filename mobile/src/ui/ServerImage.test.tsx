@@ -11,9 +11,10 @@ jest.mock('expo-image', () => ({
 }));
 
 type Source = { uri: string; headers?: Record<string, string>; cacheKey?: string };
-const mockSources = new Map<string, { source: Source | null; unavailable: boolean }>();
+type Found = { source: Source | null; unavailable: boolean; shared?: boolean };
+const mockSources = new Map<string, Found>();
 jest.mock('../data/authorisedImage', () => {
-  const find = (url: string | null | undefined) =>
+  const find = (url: string | null | undefined): Found =>
     (url && mockSources.get(url)) || { source: null, unavailable: false };
   return {
     useAuthorisedImageSource: find,
@@ -44,8 +45,41 @@ it('loads through the memory and disk cache, with the copy on screen standing in
     contentFit: 'contain',
     placeholderContentFit: 'contain',
     cachePolicy: 'memory-disk',
-    recyclingKey: full.cacheKey,
+    recyclingKey: '/full',
   });
+});
+
+it("draws a friend's photo from its confirmed file, kept out of the disk cache", async () => {
+  const file = { uri: 'file:///cache/shared-images/abc', cacheKey: 'https://relay.test/p#"e1"' };
+  mockSources.set('/friend', { source: file, unavailable: false, shared: true });
+  await render(<ServerImage url="/friend" />);
+  expect(mockDrawn.at(-1)).toMatchObject({
+    source: file,
+    cachePolicy: 'memory',
+    recyclingKey: '/friend',
+  });
+});
+
+it("shows the copy on screen while a friend's photo is being confirmed", async () => {
+  const small = { uri: 'file:///cache/shared-images/small', cacheKey: 'small#"e2"' };
+  mockSources.set('/large', { source: null, unavailable: false, shared: true });
+  mockSources.set('/small', { source: small, unavailable: false, shared: true });
+  await render(<ServerImage url="/large" placeholderUrl="/small" />);
+  expect(mockDrawn.at(-1)).toMatchObject({
+    source: small,
+    placeholder: null,
+    recyclingKey: '/large',
+  });
+});
+
+it("draws neither copy once a friend's photo is no longer shared", async () => {
+  const small = { uri: 'file:///cache/shared-images/small', cacheKey: 'small#"e2"' };
+  mockSources.set('/revoked', { source: null, unavailable: true, shared: true });
+  mockSources.set('/small', { source: small, unavailable: false, shared: true });
+  const onError = jest.fn();
+  await render(<ServerImage url="/revoked" placeholderUrl="/small" onError={onError} />);
+  expect(mockDrawn).toEqual([]);
+  expect(onError).toHaveBeenCalledTimes(1);
 });
 
 it('draws nothing until the session can ask for it', async () => {

@@ -1,15 +1,24 @@
 import { Image, type ImageSource } from 'expo-image';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiOrigin, clientVersionHeaders } from './api';
 import { sessionToken } from './session';
+import {
+  type SharedImageResult,
+  clearSharedImages,
+  confirmedSharedImage,
+  isSharedImage,
+  revalidateSharedImage,
+} from './sharedImages';
 
 // Images the API serves only to signed-in members (profile, workout and machine photos). expo-image
-// loads them natively with the session's bearer header and keeps them in memory and on disk, so a
-// photo seen once shows at once on the next visit and after a restart, without asking the server
-// again. Each upload gets a new URL (profile photos carry a version, other photos a new id), so a
-// cached copy never goes stale. The cache key is the URL alone, never the token, and the whole
-// cache is cleared when the account signs out or another signs in, so photos never cross accounts.
+// loads the account's own photos natively with the session's bearer header and keeps them in
+// memory and on disk, so a photo seen once shows at once on the next visit and after a restart,
+// without asking the server again. Each upload gets a new URL (profile photos carry a version,
+// other photos a new id), so a cached copy never goes stale. Friends' shared photos are asked
+// about again every time they show (see data/sharedImages), so they disappear as soon as their
+// owner stops sharing them. The cache key is the URL alone, never the token, and everything is
+// cleared when the account signs out or another signs in, so photos never cross accounts.
 
 type Headers = Record<string, string>;
 /** `missing` once the session turned out to have no token: nothing can load until the next. */
@@ -98,6 +107,7 @@ export function clearAuthorisedImageCache() {
   // Best effort: a cache that can't be cleared now is cleared at the next sign-out.
   void Image.clearMemoryCache().catch(() => false);
   void Image.clearDiskCache().catch(() => false);
+  clearSharedImages();
 }
 
 /** Shows a just-uploaded photo from the file it was picked from, without downloading it again. */
@@ -114,28 +124,55 @@ export function rememberAuthorisedImage(url: string, uri: string) {
 }
 
 /**
- * The expo-image source for a signed-in image, or null until the session's headers are read.
- * `unavailable` when it can't load at all: no server is set, or nobody is signed in. The cache
- * key is the image's address, so it is shared across screens and starts.
+ * The expo-image source for a signed-in image, or null until it can be drawn. `unavailable` when
+ * it can't load: no server is set, nobody is signed in, or a friend's photo is no longer shared or
+ * couldn't be confirmed with the server. The cache key is the image's address, so it is shared
+ * across screens and starts. `shared` marks a friend's photo, drawn from its confirmed file.
  */
 export function useAuthorisedImageSource(url: string | null | undefined): {
   source: ImageSource | null;
   unavailable: boolean;
+  shared: boolean;
 } {
   const { epoch, headers, missing } = useSyncExternalStore(subscribe, currentState, currentState);
   const preview = url ? currentPreviews().get(url) : undefined;
   const uri = url ? authorisedImageUri(url) : null;
+  const shared = !!uri && !preview && isSharedImage(uri);
+  const [answer, setAnswer] = useState<{ uri: string; result: SharedImageResult } | null>(null);
   useEffect(() => {
     if (uri && !preview && !headers && !missing) void authorisedImageHeaders();
   }, [uri, preview, headers, missing, epoch]);
+  useEffect(() => {
+    if (!shared || !uri || !headers) return;
+    let live = true;
+    void revalidateSharedImage(uri, headers).then((result) => {
+      if (live) setAnswer({ uri, result });
+    });
+    return () => {
+      live = false;
+    };
+  }, [shared, uri, headers]);
+  const answered = shared && answer?.uri === uri;
+  const confirmed = answered && answer.result !== 'gone' ? answer.result : null;
   const source = useMemo(() => {
     if (preview) return { uri: preview };
     if (!uri || !headers) return null;
+    if (shared) return confirmed && { uri: confirmed.uri, cacheKey: confirmed.cacheKey };
     return { uri, headers, cacheKey: uri };
-  }, [uri, preview, headers]);
-  return { source, unavailable: !!url && !source && (!uri || !!missing) };
+  }, [uri, preview, headers, shared, confirmed]);
+  const refused = answered && !confirmed;
+  return { source, unavailable: !!url && !source && (!uri || !!missing || refused), shared };
 }
 
-/** The source alone: see useAuthorisedImageSource. */
-export const useAuthorisedImage = (url: string | null | undefined) =>
-  useAuthorisedImageSource(url).source;
+/**
+ * A source for a placeholder: a copy already on screen elsewhere. A friend's photo is drawn only
+ * when it was confirmed with the server this session, and never asked about again for this.
+ */
+export function useAuthorisedImage(url: string | null | undefined): ImageSource | null {
+  const uri = url ? authorisedImageUri(url) : null;
+  const shared = !!uri && isSharedImage(uri) && !(url && currentPreviews().has(url));
+  const { source } = useAuthorisedImageSource(shared ? null : url);
+  if (!shared || !uri) return source;
+  const kept = confirmedSharedImage(uri);
+  return kept && { uri: kept.uri, cacheKey: kept.cacheKey };
+}

@@ -158,8 +158,8 @@ describe('authorisedImage session isolation', () => {
     jest.clearAllMocks();
   });
 
-  test('images go out with the session token and are cached under their address alone', async () => {
-    const url = '/api/sharing/profiles/u1/photo?v=abc&variant=small';
+  test('own images go out with the session token and are cached under their address alone', async () => {
+    const url = '/api/profile/photo?v=abc&variant=small';
     const { result } = await renderHook(() => useAuthorisedImageSource(url));
     await waitFor(() => expect(result.current.source).not.toBeNull());
     expect(result.current).toEqual({
@@ -169,6 +169,7 @@ describe('authorisedImage session isolation', () => {
         cacheKey: `${origin}${url}`,
       },
       unavailable: false,
+      shared: false,
     });
   });
 
