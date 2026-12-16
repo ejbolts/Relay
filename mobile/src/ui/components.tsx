@@ -1,6 +1,7 @@
 import type { ComponentRef, ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Platform,
   Pressable,
   RefreshControl,
@@ -8,6 +9,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type FlatListProps,
+  type ListRenderItem,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -15,6 +18,84 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptics } from './haptics';
 import { Icon, type IconName, type IconPair } from './Icon';
 import { useTheme, type Palette } from './theme';
+
+type PageProps = {
+  title: string;
+  eyebrow?: string;
+  actions?: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+};
+
+/** The page's scroll content: the web's 14 pt gutter, clear of the status and gesture bars. */
+function usePageContent() {
+  const { colors, space } = useTheme();
+  // iOS insets the first scroll view in a native tab itself; Android needs the status bar room.
+  const insets = useSafeAreaInsets();
+  const top = Platform.OS === 'ios' ? 0 : insets.top;
+  const bottom = Platform.OS === 'ios' ? 0 : insets.bottom;
+  return {
+    style: { flex: 1, backgroundColor: colors.page },
+    contentContainerStyle: {
+      padding: space.gutter,
+      paddingTop: top + space.lg,
+      // iOS insets the scroll view itself; Android keeps the last card clear of the gesture bar.
+      paddingBottom: Math.max(space.xxl * 2, bottom + space.xl),
+    },
+  };
+}
+
+function PageRefresh({ refreshing, onRefresh }: { refreshing?: boolean; onRefresh: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <RefreshControl
+      refreshing={!!refreshing}
+      onRefresh={onRefresh}
+      tintColor={colors.muted}
+      colors={[colors.accent]}
+      progressBackgroundColor={colors.surface2}
+    />
+  );
+}
+
+function PageHeader({ title, eyebrow, actions }: Pick<PageProps, 'title' | 'eyebrow' | 'actions'>) {
+  const { colors, type } = useTheme();
+  return (
+    <View style={styles.pageHeader}>
+      {/* The full width, so header buttons never cut it short. */}
+      {!!eyebrow && (
+        <Text style={[type.footnote, styles.eyebrow, { color: colors.muted }]} numberOfLines={1}>
+          {eyebrow}
+        </Text>
+      )}
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={[type.largeTitle, { color: colors.text, flex: 1 }]}>
+          {title}
+        </Text>
+        {actions}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Android draws edge to edge under a transparent status bar: keep a page-coloured band behind it
+ * so scrolled content doesn't run under the clock and icons.
+ */
+function PageFrame({ children }: { children: ReactNode }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  if (Platform.OS === 'ios') return children;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.page }}>
+      {children}
+      <View
+        pointerEvents="none"
+        style={[styles.statusBand, { height: insets.top, backgroundColor: colors.page }]}
+      />
+    </View>
+  );
+}
 
 /**
  * A tab's scrolling page with a large title, like the web's page headers. On iOS the scroll view
@@ -29,80 +110,100 @@ export function Screen({
   scrollRef,
   scrollEnabled = true,
   children,
-}: {
-  title: string;
-  eyebrow?: string;
-  actions?: ReactNode;
-  refreshing?: boolean;
-  onRefresh?: () => void;
-  /** For a screen that scrolls to something itself, such as Social revealing a workout. */
+}: PageProps & {
+  /** For a screen that scrolls to something itself. */
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
   /** Pauses vertical page scrolling while a chart gesture such as pinch-zoom is active. */
   scrollEnabled?: boolean;
   children: ReactNode;
 }) {
-  const { colors, space, type } = useTheme();
-  // iOS insets the first scroll view in a native tab itself; Android needs the status bar room.
-  const insets = useSafeAreaInsets();
-  const top = Platform.OS === 'ios' ? 0 : insets.top;
-  const bottom = Platform.OS === 'ios' ? 0 : insets.bottom;
-  const page = (
-    <ScrollView
-      ref={scrollRef}
-      scrollEnabled={scrollEnabled}
-      style={{ flex: 1, backgroundColor: colors.page }}
-      contentInsetAdjustmentBehavior="automatic"
-      // The web's page: a 14 pt gutter and 12 pt between cards.
-      contentContainerStyle={{
-        padding: space.gutter,
-        paddingTop: top + space.lg,
-        gap: space.stack,
-        // iOS insets the scroll view itself; Android keeps the last card clear of the gesture bar.
-        paddingBottom: Math.max(space.xxl * 2, bottom + space.xl),
-      }}
-      refreshControl={
-        onRefresh ? (
-          <RefreshControl
-            refreshing={!!refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.muted}
-            colors={[colors.accent]}
-            progressBackgroundColor={colors.surface2}
-          />
-        ) : undefined
-      }
-    >
-      <View style={styles.pageHeader}>
-        {/* The full width, so header buttons never cut it short. */}
-        {!!eyebrow && (
-          <Text style={[type.footnote, styles.eyebrow, { color: colors.muted }]} numberOfLines={1}>
-            {eyebrow}
-          </Text>
-        )}
-        <View style={styles.header}>
-          <Text
-            accessibilityRole="header"
-            style={[type.largeTitle, { color: colors.text, flex: 1 }]}
-          >
-            {title}
-          </Text>
-          {actions}
-        </View>
-      </View>
-      {children}
-    </ScrollView>
-  );
-  if (Platform.OS === 'ios') return page;
-  // Android draws edge to edge under a transparent status bar: keep a page-coloured band behind
-  // it so scrolled content doesn't run under the clock and icons.
+  const { space } = useTheme();
+  const content = usePageContent();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.page }}>
-      {page}
-      <View
-        pointerEvents="none"
-        style={[styles.statusBand, { height: insets.top, backgroundColor: colors.page }]}
+    <PageFrame>
+      <ScrollView
+        ref={scrollRef}
+        scrollEnabled={scrollEnabled}
+        style={content.style}
+        contentInsetAdjustmentBehavior="automatic"
+        // The web's page: a 14 pt gutter and 12 pt between cards.
+        contentContainerStyle={[content.contentContainerStyle, { gap: space.stack }]}
+        refreshControl={
+          onRefresh ? <PageRefresh refreshing={refreshing} onRefresh={onRefresh} /> : undefined
+        }
+      >
+        <PageHeader title={title} eyebrow={eyebrow} actions={actions} />
+        {children}
+      </ScrollView>
+    </PageFrame>
+  );
+}
+
+/** The 12 pt between a list page's cards. */
+function ListGap() {
+  const { space } = useTheme();
+  return <View style={{ height: space.stack }} />;
+}
+
+/**
+ * A `Screen` whose cards are a long list (the Social feed): the same title, gutter and spacing,
+ * but only the cards near the screen are drawn, and Android detaches those scrolled out of view,
+ * so long lists scroll smoothly. `header` sits between the title and the first card, `footer`
+ * after the last.
+ */
+export function ListScreen<T>({
+  title,
+  eyebrow,
+  actions,
+  refreshing,
+  onRefresh,
+  listRef,
+  header,
+  footer,
+  ...list
+}: PageProps & {
+  listRef?: Ref<FlatList<T>>;
+  header?: ReactNode;
+  footer?: ReactNode;
+  data: readonly T[];
+  keyExtractor: (item: T) => string;
+  renderItem: ListRenderItem<T>;
+  extraData?: unknown;
+  CellRendererComponent?: FlatListProps<T>['CellRendererComponent'];
+  onScrollToIndexFailed?: FlatListProps<T>['onScrollToIndexFailed'];
+}) {
+  const { space } = useTheme();
+  const content = usePageContent();
+  return (
+    <PageFrame>
+      <FlatList
+        ref={listRef}
+        {...list}
+        style={content.style}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={content.contentContainerStyle}
+        ListHeaderComponent={
+          <View style={{ gap: space.stack, marginBottom: list.data.length ? space.stack : 0 }}>
+            <PageHeader title={title} eyebrow={eyebrow} actions={actions} />
+            {header}
+          </View>
+        }
+        ItemSeparatorComponent={ListGap}
+        ListFooterComponent={
+          footer ? (
+            <View style={{ gap: space.stack, marginTop: space.stack }}>{footer}</View>
+          ) : undefined
+        }
+        refreshControl={
+          onRefresh ? <PageRefresh refreshing={refreshing} onRefresh={onRefresh} /> : undefined
+        }
+        // A screenful or two of cards at a time: each feed card is a large view tree.
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
       />
-    </View>
+    </PageFrame>
   );
 }
 
