@@ -36,7 +36,14 @@ import {
 } from 'react';
 import type { ContextType, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { ApiError, api, revisionAfterSave, revisionAtSignIn, type SavedStartupData } from './api';
+import {
+  ApiError,
+  api,
+  revisionAfterSave,
+  revisionAtSignIn,
+  type OpeningRead,
+  type SavedStartupData,
+} from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
 import { MachinePhotoMergePicker } from './MachinePhotoMergePicker';
@@ -1558,6 +1565,7 @@ function AppContent() {
     activityLabel = trainingDataActivityLabel('startup'),
     knownRevision = null,
     onRevision,
+    opening = false,
   }: {
     silent?: boolean;
     manual?: boolean;
@@ -1566,11 +1574,16 @@ function AppContent() {
     knownRevision?: string | null;
     /** Told the revision the reads start from, as soon as it is known. */
     onRevision?: (revision: string) => void;
+    /** The app's opening: Home's reads with labelled copies start alongside the revision. */
+    opening?: boolean;
   } = {}) {
     const generation = ++refreshGenerationRef.current;
     const cacheScope = captureAccountCacheScope();
     const current = () => generation === refreshGenerationRef.current && cacheScope.isCurrent();
     const refresh = async () => {
+      const early =
+        opening && !knownRevision ? api.startOpeningReads(historyStartRef.current) : null;
+      const editsAtStart = exerciseEditsRef.current;
       // Read before the data: a change during this refresh must trigger another pass. A save's
       // revision already precedes these reads, so they start without asking again. Offline,
       // there is no revision to confirm and saved copies answer the reads straight away.
@@ -1606,11 +1619,16 @@ function AppContent() {
       };
       const when = <T,>(read: TrainingRead, start: () => Promise<T>): Promise<T | void> =>
         wanted.has(read) ? start() : Promise.resolve();
+      // An exercise changed here since the early read began is read again, like any later read.
+      const takeEarly = <T,>(read: OpeningRead, load: () => Promise<T>): Promise<T> =>
+        early && (read !== 'exercises' || exerciseEditsRef.current === editsAtStart)
+          ? early.take(read, target.revision, windowStart, load)
+          : load();
       const exerciseEditsBefore = exerciseEditsRef.current;
       let loadedWorkouts: TrackedWorkout[] = [];
       const results = await Promise.allSettled([
         when('dashboard', () =>
-          api.dashboard(windowStart).then((nextDashboard) => {
+          takeEarly('dashboard', () => api.dashboard(windowStart)).then((nextDashboard) => {
             if (!current()) return;
             fromServer('dashboard', nextDashboard);
             dashboardDateRef.current = dashboardRequestDate;
@@ -1644,8 +1662,7 @@ function AppContent() {
           }),
         ),
         when('exercises', () =>
-          api
-            .listExercises()
+          takeEarly('exercises', () => api.listExercises())
             .then((nextExercises) => {
               if (!current()) return;
               // An exercise was added or changed here after this read began. Its answer may not
@@ -1693,7 +1710,7 @@ function AppContent() {
           }),
         ),
         when('records', () =>
-          api.listPersonalRecords().then((nextRecords) => {
+          takeEarly('records', () => api.listPersonalRecords()).then((nextRecords) => {
             if (!current()) return;
             fromServer('records', nextRecords);
             answeredRef.current.records = true;
@@ -1937,7 +1954,7 @@ function AppContent() {
     // they start at once; otherwise they ask for it first.
     void Promise.resolve().then(() => {
       if (!cancelled)
-        void refreshData({ knownRevision: startRevision, onRevision: opening }).then(
+        void refreshData({ knownRevision: startRevision, onRevision: opening, opening: true }).then(
           refreshed,
           refreshed,
         );
