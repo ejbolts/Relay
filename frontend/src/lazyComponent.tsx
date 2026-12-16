@@ -86,17 +86,22 @@ export function lazyComponent<P extends object>(
 }
 
 /**
- * Downloads every lazy component's file, one at a time in the order they were declared, so the
- * screens and dialogs open at once later without crowding a slow connection. `between` runs
+ * Downloads every lazy component's file in the order they were declared, `atOnce` at a time, so
+ * the screens and dialogs open at once later without crowding a slow connection. `between` runs
  * after each file, to leave the page time to respond.
  */
 export async function preloadLazyComponents(
   between: () => Promise<void> = () => Promise.resolve(),
+  atOnce = 1,
 ): Promise<void> {
-  for (const preload of [...preloads]) {
-    await preload();
-    await between();
-  }
+  const queue = [...preloads];
+  const next = async () => {
+    for (let preload = queue.shift(); preload; preload = queue.shift()) {
+      await preload();
+      await between();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, atOnce) }, next));
 }
 
 /** Downloads every lazy component's file at once. For tests, which render them all at once. */

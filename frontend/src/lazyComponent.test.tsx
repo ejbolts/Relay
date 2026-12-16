@@ -143,3 +143,30 @@ it('downloads every registered file one at a time, in the order they were declar
   await all;
   expect(order).toEqual(['start first', 'done first', 'start second', 'done second']);
 });
+
+it('downloads several files at once when asked, still starting them in declaration order', async () => {
+  const order: string[] = [];
+  const pending = new Map<string, () => void>();
+  const file = (name: string) => () => {
+    order.push(`start ${name}`);
+    return new Promise<typeof Greeting>((resolve) =>
+      pending.set(name, () => {
+        order.push(`done ${name}`);
+        resolve(Greeting);
+      }),
+    );
+  };
+  lazyComponent(file('one'));
+  lazyComponent(file('two'));
+  lazyComponent(file('three'));
+
+  const all = preloadLazyComponents(() => Promise.resolve(), 2);
+  await vi.waitFor(() => expect(pending.size).toBe(2));
+  expect(order).toEqual(['start one', 'start two']);
+  pending.get('two')!();
+  await vi.waitFor(() => expect(pending.size).toBe(3));
+  expect(order).toEqual(['start one', 'start two', 'done two', 'start three']);
+  pending.get('one')!();
+  pending.get('three')!();
+  await all;
+});

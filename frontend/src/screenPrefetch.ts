@@ -39,13 +39,19 @@ function idle(timeoutMs = 1000): Promise<void> {
 }
 
 /**
- * Downloads the screens and dialogs that are files of their own (`lazyScreens.tsx`), one at a
- * time in idle moments, so later taps open them at once. Runs once.
+ * How many screen files the prefetch downloads at once. Most are a few kilobytes, so one at a time
+ * spends more on the connection's round trips than on the files.
+ */
+export const PREFETCH_AT_ONCE = 3;
+
+/**
+ * Downloads the screens and dialogs that are files of their own (`lazyScreens.tsx`) in idle
+ * moments, a few at a time, so later taps open them at once. Runs once.
  */
 export function prefetchScreens(): Promise<void> {
   prefetching ??= afterPaint()
     .then(() => idle())
-    .then(() => preloadLazyComponents(() => idle()));
+    .then(() => preloadLazyComponents(() => idle(), PREFETCH_AT_ONCE));
   return prefetching;
 }
 
