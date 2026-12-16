@@ -21,12 +21,14 @@ import { WeighInSheet } from './WeighInSheet';
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
+  ...jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+    '../../testing/chartGestureMock',
+  ).chartGestureStubs,
   GestureStateManager: { fail: jest.fn() },
-  usePinchGesture: (config: unknown) => config,
   useLongPressGesture: (config: unknown) => config,
 }));
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),

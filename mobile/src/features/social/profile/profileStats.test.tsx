@@ -23,6 +23,8 @@ import { ProfileScreen } from '../ProfileScreen';
 import { socialKeys } from '../socialQueries';
 import { TrendPlot } from '../../body/BodyTrendChart';
 import { ProfileStats } from './ProfileStats';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -33,11 +35,13 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   Stack: { Screen: () => null },
 }));
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: () => ({}),
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../../testing/chartGestureMock')>(
+      '../../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),

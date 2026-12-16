@@ -17,6 +17,7 @@ import { tipStorageKey } from '../../../../frontend/src/tipsState';
 import { localDate } from '../../../../frontend/src/utils';
 import { formatWeight } from '../../../../frontend/src/weightUnits';
 import { apiGet, apiSend } from '../../data/api';
+import { chartGesture } from '../../testing/chartGestureMock';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { ToastHost } from '../../ui/Toast';
 import { tipAnchorLayout } from '../guides/LoggerTips';
@@ -26,22 +27,17 @@ import { bodyTrendPreference, chartYearLines } from '../settings/devicePreferenc
 import { bodyCheckInStatus, setBodyCheckInOwner, syncBodyCheckIns } from './bodyCheckInQueue';
 import { BodyScreen, summaryFits } from './BodyScreen';
 import { clearMaintainGoalRequest, requestMaintainGoal } from './maintainGoalRequest';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
-// Pinches can't be made in a test; the chart's pinch reaches its handlers through this stand-in.
-const mockPinches: {
-  onActivate?: () => void;
-  onUpdate?: (event: { scale: number }) => void;
-  onFinalize?: () => void;
-}[] = [];
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: (typeof mockPinches)[number]) => {
-    mockPinches.push(config);
-    return config;
-  },
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -630,32 +626,27 @@ test('the maintenance tip never shows once a goal has used a range', async () =>
   expect(screen.queryByLabelText('Quick tip')).toBeNull();
 });
 
-test('pinching the trend changes its range without snapping back, and it opens full screen in landscape', async () => {
+test('pinching the trend zooms through the readings and lights the nearest range, and it opens full screen in landscape', async () => {
   await renderBody();
   const chip = (name: string) => screen.getByRole('button', { name });
   expect(chip('3 months')).toBeSelected();
-  const firstConfig = mockPinches.at(-1)!;
-  // A moderate spread zooms in to 1 month; a moderate squeeze zooms out to 9 months, and the
-  // pinch gesture config stays referentially stable across re-renders so the native recogniser
-  // is never reconfigured mid-pinch.
-  await act(async () => firstConfig.onUpdate!({ scale: 1.18 }));
-  expect(chip('1 month')).toBeSelected();
-  expect(mockPinches.at(-1)).toBe(firstConfig);
-  await act(async () => firstConfig.onUpdate!({ scale: 0.15 }));
-  expect(chip('All time')).toBeSelected();
-  expect(mockPinches.at(-1)).toBe(firstConfig);
-  await act(async () => firstConfig.onFinalize!());
-  expect(chip('All time')).toBeSelected();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
-  // Two-finger touches on the plot do not open the single-finger day readout.
-  const plot = screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
-  await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
-  expect(
-    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}, {}] } }),
-  ).toBe(false);
-  expect(
-    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}] } }),
-  ).toBe(true);
+  // Spreading two fingers zooms in about them; on release the range chips follow the zoom.
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+  await act(async () => pinch.onUpdate!({ scale: 3, focalX: 300 }));
+  await act(async () => pinch.onFinalize!({}));
+  expect(chip('1 month')).toBeSelected();
+  // A double tap zooms back out.
+  expect(screen.getByRole('button', { name: /Zoom out to the whole range$/ })).toBeVisible();
+  await act(async () => chartGesture(plot(), 'tap').onActivate!({}));
+  expect(screen.queryByRole('button', { name: /Zoom out to the whole range$/ })).toBeNull();
+
+  // A second finger on the plot doesn't open the day readout.
+  await act(async () => chartGesture(plot(), 'pan').onUpdate!({ x: 300, numberOfPointers: 2 }));
+  expect(screen.queryByRole('button', { name: /^Close .+ details$/ })).toBeNull();
 
   await fireEvent.press(
     screen.getByRole('button', { name: 'View Bodyweight trend full screen in landscape' }),
@@ -675,7 +666,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   const newest = shortDate(today);
   await fireEvent(plot()[0], 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
   // Unevenly spaced check-ins (10 days, then 2): each edge reads its own day.
-  await fireEvent(plot()[0], 'responderGrant', { nativeEvent: { locationX: 0 } });
+  await act(async () => chartGesture(plot()[0], 'pan').onBegin!({ x: 0, y: 100 }));
   expect(plot()[0]).toHaveAccessibilityValue({
     text: `${oldest}, 85.4 kg 7-day average, weighed 85.4 kg`,
   });
@@ -683,7 +674,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   const drawn = { includeHiddenElements: true };
   expect(screen.getByText(oldest, drawn)).toBeOnTheScreen();
   expect(screen.getByText('weighed 85.4 kg', drawn)).toBeOnTheScreen();
-  await fireEvent(plot()[0], 'responderMove', { nativeEvent: { locationX: 340 } });
+  await act(async () => chartGesture(plot()[0], 'pan').onUpdate!({ x: 340, numberOfPointers: 1 }));
   expect(screen.getByText(newest, drawn)).toBeOnTheScreen();
   expect(plot()[0]).toHaveAccessibilityValue({
     text: `${newest}, 84.4 kg 7-day average, weighed 84.2 kg`,
@@ -705,7 +696,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   await screen.findByRole('button', { name: 'Exit full-screen Bodyweight trend' });
   const wide = plot().at(-1)!;
   await fireEvent(wide, 'layout', { nativeEvent: { layout: { width: 700, height: 300 } } });
-  await fireEvent(wide, 'responderGrant', { nativeEvent: { locationX: 0 } });
+  await act(async () => chartGesture(wide, 'pan').onBegin!({ x: 0, y: 100 }));
   expect(plot().at(-1)).toHaveAccessibilityValue({
     text: `${oldest}, 85.4 kg 7-day average, weighed 85.4 kg`,
   });

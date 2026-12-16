@@ -1,14 +1,30 @@
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import Svg, {
   Circle,
+  ClipPath,
   Defs,
+  G,
   Line,
   LinearGradient,
   Path,
+  Rect,
   Stop,
   Text as SvgText,
 } from 'react-native-svg';
+import {
+  chartAreaPath,
+  chartIndexRange,
+  chartLinePath,
+  chartRecordIndexes,
+  chartViews,
+  chartVisibleRange,
+  chartWindowValues,
+  chartX,
+  chartY,
+  type ChartFrame,
+  type ChartWindow,
+} from '../../../../frontend/src/chartViewport';
 import { niceTicks, parseLocalDate, shortDate } from '../../../../frontend/src/trainingSummary';
 import { useTheme } from '../../ui/theme';
 import {
@@ -17,9 +33,9 @@ import {
   YEAR_PILL_SPACE,
   YearLinesSvg,
   YearPills,
+  type YearMark,
 } from '../body/ChartYearMarks';
-import { PinchWrapper } from '../body/PinchWrapper';
-import type { ChartPinchHandlers } from '../body/rangePinch';
+import { ChartGestureArea, useChartZoom, type ChartZoomProps } from '../charts/ChartGestures';
 
 export interface ChartPoint {
   date: string;
@@ -38,79 +54,129 @@ export interface ChartMarker {
   label: string;
 }
 
-/** Where each point, gridline and date label sits in a chart of the given size. */
+/** The chart's points as times and values, oldest first. */
+function seriesOf(points: ChartPoint[]) {
+  return {
+    times: points.map((point) => parseLocalDate(point.date).getTime()),
+    values: points.map((point) => point.value),
+  };
+}
+
+/** The value axis and records for the window settled on. */
+function scaleFor(
+  series: { times: number[]; values: number[] },
+  window: ChartWindow,
+  markRecords: boolean,
+) {
+  const { values, first, last } = chartWindowValues(series.times, series.values, [], [], window);
+  const ticks = niceTicks(Math.min(...values), Math.max(...values), 4);
+  // A record is a session that beat every earlier one in view.
+  const records = new Set(markRecords ? chartRecordIndexes(series.values, first, last, 'up') : []);
+  return { ticks, yMin: ticks[0], yMax: ticks[ticks.length - 1], records };
+}
+
+/**
+ * Where each point, gridline and date label sits in a chart of the given size, for a window of
+ * time (`shown`, with its axis from `settled`); both default to every point and the marker.
+ */
 export function chartModel(
   points: ChartPoint[],
   width: number,
   height: number,
   yearLines = false,
   marker: ChartMarker | null = null,
+  shown?: ChartWindow | null,
+  settled?: ChartWindow | null,
 ) {
   if (!points.length || width <= 0) return null;
-  const times = points.map((point) => parseLocalDate(point.date).getTime());
+  const series = seriesOf(points);
   const markerTime = marker ? parseLocalDate(marker.date).getTime() : null;
-  const values = points.map((point) => point.value);
-  const ticks = niceTicks(Math.min(...values), Math.max(...values), 4);
-  const yMin = ticks[0];
-  const yMax = ticks[ticks.length - 1];
-  const markerTimes = markerTime === null ? [] : [markerTime];
-  const tMin = Math.min(...times, ...markerTimes);
-  const tMax = Math.max(...times, ...markerTimes);
-  const span = Math.max(tMax - tMin, 1);
+  const whole = chartViews(series.times, [], null, markerTime, null).domain!;
+  const view = shown ?? whole;
+  const scale = scaleFor(series, settled ?? view, true);
+  return layoutFor(series, points, scale, view, width, height, yearLines, marker, markerTime);
+}
+
+function layoutFor(
+  series: { times: number[]; values: number[] },
+  points: ChartPoint[],
+  scale: ReturnType<typeof scaleFor>,
+  view: ChartWindow,
+  width: number,
+  height: number,
+  yearLines: boolean,
+  marker: ChartMarker | null,
+  markerTime: number | null,
+) {
   const plotWidth = Math.max(width - PAD.left - PAD.right, 10);
-  const x = (time: number) =>
-    points.length === 1 && markerTime === null
-      ? PAD.left + plotWidth / 2
-      : PAD.left + ((time - tMin) / span) * plotWidth;
-  const years = chartYearMarks(yearLines, tMin, tMax, x);
+  const across: ChartFrame = {
+    left: PAD.left,
+    width: plotWidth,
+    top: 0,
+    height: 0,
+    start: view.start,
+    end: view.end,
+    yMin: 0,
+    yMax: 1,
+  };
+  const x = (time: number) => chartX(across, time);
+  const years: YearMark[] = chartYearMarks(yearLines, view.start, view.end, x);
   // The year pills sit above the plot, so it starts lower while they show.
   const top = years.length ? YEAR_PILL_SPACE : PAD.top;
-  const plotHeight = height - top - PAD.bottom;
-  const y = (value: number) => top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
-  const coords = points.map((point, index) => ({
-    x: x(times[index]),
-    y: y(point.value),
-  }));
-  // A record is a session that beat every earlier one in range.
-  const records = new Set<number>();
-  let best = -Infinity;
-  points.forEach((point, index) => {
-    if (point.value > best) {
-      best = point.value;
-      records.add(index);
+  const frame: ChartFrame = {
+    left: PAD.left,
+    width: plotWidth,
+    top,
+    height: height - top - PAD.bottom,
+    start: view.start,
+    end: view.end,
+    yMin: scale.yMin,
+    yMax: scale.yMax,
+  };
+  const y = (value: number) => chartY(frame, value);
+  const [first, last] = chartIndexRange(series.times, view.start, view.end);
+  const line = chartLinePath(series.times, series.values, first, last, frame);
+  const baseline = y(scale.yMin);
+  const [visibleFirst, visibleLast] = chartVisibleRange(series.times, view.start, view.end);
+  const dots: { index: number; x: number; y: number; record: boolean }[] = [];
+  for (let index = visibleFirst; index <= visibleLast; index += 1) {
+    const record = scale.records.has(index);
+    if (record || index === points.length - 1) {
+      dots.push({ index, x: x(series.times[index]), y: y(series.values[index]), record });
     }
-  });
+  }
+  const span = Math.max(view.end - view.start, 1);
   const count = Math.min(4, Math.max(2, Math.floor(plotWidth / 80)));
-  const dates =
-    points.length === 1 && markerTime === null
-      ? [{ x: coords[0].x, label: shortDate(points[0].date) }]
-      : Array.from({ length: count }, (_, index) => {
-          const time = tMin + (span * index) / (count - 1);
-          const date = new Date(time);
-          return {
-            x: x(time),
-            label: `${date.getDate()} ${MONTHS[date.getMonth()]}`,
-          };
-        });
+  const single = points.length === 1 && markerTime === null;
+  const dates = single
+    ? [{ x: x(series.times[0]), label: shortDate(points[0].date) }]
+    : Array.from({ length: count }, (_, index) => {
+        const time = view.start + (span * index) / (count - 1);
+        const date = new Date(time);
+        return { x: x(time), label: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
+      });
+  const markerX = markerTime === null ? null : x(markerTime);
   return {
-    coords,
-    records,
-    gridlines: ticks.map((value) => ({ y: y(value), value })),
+    frame,
+    line,
+    area: chartAreaPath(series.times, first, last, frame, line, baseline),
+    dots,
+    /** Every point's position (for tests and readers). */
+    coords: series.times.map((time, index) => ({ x: x(time), y: y(series.values[index]) })),
+    records: scale.records,
+    gridlines: scale.ticks.map((value) => ({ y: y(value), value })),
     dates,
-    baseline: y(yMin),
+    baseline,
     top,
     years,
-    marker: marker && markerTime !== null ? { x: x(markerTime), label: marker.label } : null,
+    marker:
+      marker && markerX !== null && markerX >= PAD.left - 1 && markerX <= width - PAD.right + 1
+        ? { x: markerX, label: marker.label }
+        : null,
   };
 }
 
-/** Index of the point nearest to `x`, for tapping or dragging along the chart. */
-export function nearestPoint(coords: { x: number }[], x: number) {
-  return coords.reduce(
-    (best, point, index) => (Math.abs(point.x - x) < Math.abs(coords[best].x - x) ? index : best),
-    0,
-  );
-}
+type ProgressModel = ReturnType<typeof layoutFor>;
 
 /** A session-by-session line chart; touching it shows the session under the finger. */
 export function ProgressChart({
@@ -122,7 +188,11 @@ export function ProgressChart({
   formatValue,
   yearLines = false,
   marker = null,
-  pinch,
+  viewStart,
+  zoomable,
+  zoom,
+  onZoomChange,
+  onPinchActiveChange,
 }: {
   points: ChartPoint[];
   label: string;
@@ -133,190 +203,210 @@ export function ProgressChart({
   /** A dotted line at each 1 January and a pill per year, as on the web's landscape chart. */
   yearLines?: boolean;
   marker?: ChartMarker | null;
-  pinch?: ChartPinchHandlers;
-}) {
+  /** The first date of the usual view (the range chip's); earlier points are a pinch away. */
+  viewStart?: string;
+  onPinchActiveChange?: (active: boolean) => void;
+} & ChartZoomProps) {
   const { colors, type } = useTheme();
   const [width, setWidth] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [pickedYear, setPickedYear] = usePickedYear(yearLines);
-  const pinchingRef = useRef(false);
-  const model = chartModel(points, width, height, yearLines, marker);
-  const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
-  const active = selected !== null && selected < points.length ? selected : null;
-  const select = (x: number) => {
-    if (model) setSelected(nearestPoint(model.coords, x));
-  };
-  const handlePinchActive = useCallback((isActive: boolean) => {
-    pinchingRef.current = isActive;
-    if (isActive) setSelected(null);
-  }, []);
-  const line = model?.coords
-    .map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`)
-    .join(' ');
-  const area =
-    model && model.coords.length > 1
-      ? `${line} L ${model.coords.at(-1)!.x} ${model.baseline} L ${model.coords[0].x} ${model.baseline} Z`
-      : null;
-  const shown = active !== null ? points[active] : points.at(-1);
-  const plot = (
-    <View
-      accessibilityRole="image"
-      accessibilityLabel={label}
-      style={{ height }}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      onStartShouldSetResponder={(event) =>
-        !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
-      }
-      onMoveShouldSetResponder={(event) =>
-        !pinchingRef.current && (event?.nativeEvent?.touches?.length ?? 1) === 1
-      }
-      onResponderTerminationRequest={() => true}
-      onResponderTerminate={() => setSelected(null)}
-      onResponderGrant={(event) => {
-        if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
-        select(event.nativeEvent.locationX);
-      }}
-      onResponderMove={(event) => {
-        if (pinchingRef.current || (event?.nativeEvent?.touches?.length ?? 1) !== 1) return;
-        select(event.nativeEvent.locationX);
-      }}
-    >
-        {model && (
-          <Svg width={width} height={height}>
-            <Defs>
-              <LinearGradient id="progress-fill" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colors.accent} stopOpacity={0.28} />
-                <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            {model.gridlines.map((grid) => (
-              <Line
-                key={grid.value}
-                x1={PAD.left}
-                x2={width - PAD.right}
-                y1={grid.y}
-                y2={grid.y}
-                stroke={colors.grid}
-                strokeWidth={1}
-              />
-            ))}
-            {model.gridlines.map((grid) => (
-              <SvgText
-                key={`label-${grid.value}`}
-                x={PAD.left - 6}
-                y={grid.y + 4}
-                fontSize={10}
-                fill={colors.muted}
-                textAnchor="end"
-              >
-                {formatValue(grid.value)}
-              </SvgText>
-            ))}
-            {model.dates.map((date, index) => (
-              <SvgText
-                key={`date-${index}`}
-                x={date.x}
-                y={height - 6}
-                fontSize={10}
-                fill={colors.muted}
-                textAnchor={
-                  index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle'
-                }
-              >
-                {date.label}
-              </SvgText>
-            ))}
-            <YearLinesSvg
-              years={model.years}
-              picked={pickedMark}
-              top={model.top}
-              baseline={model.baseline}
-            />
-            {model.marker && (
-              <MarkerLineSvg
-                marker={model.marker}
-                top={model.top}
-                baseline={model.baseline}
-                width={width}
-              />
-            )}
-            {area && <Path d={area} fill="url(#progress-fill)" />}
-            {line && (
-              <Path
-                d={line}
-                fill="none"
-                stroke={colors.accent}
-                strokeWidth={2.2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            )}
-            {model.coords.map((point, index) =>
-              (markRecords && model.records.has(index)) || index === model.coords.length - 1 ? (
-                <Circle
-                  key={index}
-                  cx={point.x}
-                  cy={point.y}
-                  r={markRecords && model.records.has(index) ? 3.5 : 4}
-                  fill={markRecords && model.records.has(index) ? colors.gold : colors.accent}
-                  stroke={colors.surface}
-                  strokeWidth={1.5}
-                />
-              ) : null,
-            )}
-            {active !== null && (
-              <>
-                <Line
-                  x1={model.coords[active].x}
-                  x2={model.coords[active].x}
-                  y1={model.top}
-                  y2={model.baseline}
-                  stroke={colors.lineStrong}
-                  strokeWidth={1}
-                />
-                <Circle
-                  cx={model.coords[active].x}
-                  cy={model.coords[active].y}
-                  r={5.5}
-                  fill={colors.accent}
-                  stroke={colors.surface}
-                  strokeWidth={2}
-                />
-              </>
-            )}
-          </Svg>
-        )}
-        {model && model.years.length > 0 && (
-          <YearPills
-            years={model.years}
-            pickedYear={pickedYear}
-            onPick={setPickedYear}
-            points={points}
-            format={formatValue}
-            unit={unit}
-            width={width}
-            summaryTop={Math.max(model.baseline - 40, model.top)}
-          />
-        )}
-    </View>
+  // The session picked on the graph, for these points; new points start with none.
+  const [picked, setPicked] = useState<{ points: ChartPoint[]; index: number } | null>(null);
+  const selected = picked?.points === points ? picked.index : null;
+  const setSelected = useCallback(
+    (index: number | null) => setPicked(index === null ? null : { points, index }),
+    [points],
   );
+  const [pickedYear, setPickedYear] = usePickedYear(yearLines);
+  const series = useMemo(() => seriesOf(points), [points]);
+  const markerTime = marker ? parseLocalDate(marker.date).getTime() : null;
+  const { domain, base } = useMemo(
+    () =>
+      chartViews(
+        series.times,
+        [],
+        null,
+        markerTime,
+        viewStart ? parseLocalDate(viewStart).getTime() : null,
+      ),
+    [series, markerTime, viewStart],
+  );
+  const chartZoom = useChartZoom(domain, base, { zoomable, zoom, onZoomChange }, points.length);
+  const { committed, shown } = chartZoom;
+  const scale = useMemo(
+    () => (committed && points.length ? scaleFor(series, committed, markRecords) : null),
+    [series, committed, markRecords, points.length],
+  );
+  const model = useMemo(
+    () =>
+      shown && scale && width > 0
+        ? layoutFor(series, points, scale, shown, width, height, yearLines, marker, markerTime)
+        : null,
+    [series, points, scale, shown, width, height, yearLines, marker, markerTime],
+  );
+  const inView = (index: number) =>
+    committed !== null &&
+    series.times[index] >= committed.start &&
+    series.times[index] <= committed.end;
+  const active =
+    selected !== null && selected < points.length && inView(selected) ? selected : null;
+  const [, lastInView] = committed
+    ? chartVisibleRange(series.times, committed.start, committed.end)
+    : [0, -1];
+  const reading = active !== null ? points[active] : lastInView >= 0 ? points[lastInView] : null;
+  const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   return (
     <View style={{ gap: 6 }}>
       <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
-        {shown
-          ? `${shortDate(shown.date)} · ${formatValue(shown.value)} ${unit} · ${shown.detail}`
+        {reading
+          ? `${shortDate(reading.date)} · ${formatValue(reading.value)} ${unit} · ${reading.detail}`
           : ' '}
       </Text>
-      {pinch ? (
-        <PinchWrapper pinch={pinch} onActiveChange={handlePinchActive}>
-          {plot}
-        </PinchWrapper>
-      ) : (
-        plot
-      )}
+      <ChartGestureArea
+        frame={model?.frame ?? null}
+        times={series.times}
+        values={series.values}
+        selected={active}
+        onSelect={setSelected}
+        zoom={chartZoom}
+        onPinchActiveChange={onPinchActiveChange}
+        cursor={{ line: colors.lineStrong, dot: colors.accent, ring: colors.surface, radius: 5.5 }}
+        height={height}
+        onWidth={setWidth}
+        accessibility={{ accessibilityRole: 'image', accessibilityLabel: label }}
+        overlay={
+          model && model.years.length > 0 ? (
+            <YearPills
+              years={model.years}
+              pickedYear={pickedYear}
+              onPick={setPickedYear}
+              points={points}
+              format={formatValue}
+              unit={unit}
+              width={width}
+              summaryTop={Math.max(model.baseline - 40, model.top)}
+            />
+          ) : null
+        }
+      >
+        {model && (
+          <ProgressPlot
+            model={model}
+            width={width}
+            height={height}
+            picked={pickedMark}
+            formatValue={formatValue}
+          />
+        )}
+      </ChartGestureArea>
     </View>
   );
 }
+
+/** The drawing, redrawn only when the view or data change (not while a finger reads values). */
+const ProgressPlot = memo(function ProgressPlot({
+  model,
+  width,
+  height,
+  picked,
+  formatValue,
+}: {
+  model: ProgressModel;
+  width: number;
+  height: number;
+  picked: YearMark | null;
+  formatValue: (value: number) => string;
+}) {
+  const { colors } = useTheme();
+  const clipId = `progress-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const { frame } = model;
+  return (
+    <Svg width={width} height={height}>
+      <Defs>
+        <LinearGradient id="progress-fill" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={colors.accent} stopOpacity={0.28} />
+          <Stop offset="1" stopColor={colors.accent} stopOpacity={0} />
+        </LinearGradient>
+        {/* The line stops at the plot's sides; it runs on to the sessions beyond them. */}
+        <ClipPath id={clipId}>
+          <Rect
+            x={frame.left - 1}
+            y={frame.top - 5}
+            width={frame.width + 2}
+            height={Math.max(model.baseline - frame.top, 0) + 10}
+          />
+        </ClipPath>
+      </Defs>
+      {model.gridlines.map((grid) => (
+        <Line
+          key={grid.value}
+          x1={PAD.left}
+          x2={width - PAD.right}
+          y1={grid.y}
+          y2={grid.y}
+          stroke={colors.grid}
+          strokeWidth={1}
+        />
+      ))}
+      {model.gridlines.map((grid) => (
+        <SvgText
+          key={`label-${grid.value}`}
+          x={PAD.left - 6}
+          y={grid.y + 4}
+          fontSize={10}
+          fill={colors.muted}
+          textAnchor="end"
+        >
+          {formatValue(grid.value)}
+        </SvgText>
+      ))}
+      {model.dates.map((date, index) => (
+        <SvgText
+          key={`date-${index}`}
+          x={date.x}
+          y={height - 6}
+          fontSize={10}
+          fill={colors.muted}
+          textAnchor={index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle'}
+        >
+          {date.label}
+        </SvgText>
+      ))}
+      <YearLinesSvg years={model.years} picked={picked} top={model.top} baseline={model.baseline} />
+      {model.marker && (
+        <MarkerLineSvg
+          marker={model.marker}
+          top={model.top}
+          baseline={model.baseline}
+          width={width}
+        />
+      )}
+      <G clipPath={`url(#${clipId})`}>
+        {model.area ? <Path d={model.area} fill="url(#progress-fill)" /> : null}
+        {model.line ? (
+          <Path
+            d={model.line}
+            fill="none"
+            stroke={colors.accent}
+            strokeWidth={2.2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ) : null}
+      </G>
+      {model.dots.map((dot) => (
+        <Circle
+          key={dot.index}
+          cx={dot.x}
+          cy={dot.y}
+          r={dot.record ? 3.5 : 4}
+          fill={dot.record ? colors.gold : colors.accent}
+          stroke={colors.surface}
+          strokeWidth={1.5}
+        />
+      ))}
+    </Svg>
+  );
+});
 
 /** A dated event's dotted accent line and label, as on the web's charts. */
 export function MarkerLineSvg({
