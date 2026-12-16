@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { useOpeningSettled } from './openingSettled';
 import { pendingFriendRequests } from './profileButton';
 
 /**
@@ -44,7 +45,11 @@ export function useFriendRequestCount(active: boolean, enabled: boolean): number
 
 const loadOpenFeedbackCount = () => api.admin.feedbackSummary().then((summary) => summary.open);
 
-/** App feedback an administrator has not resolved yet, refreshed whenever `active` turns on. */
+/**
+ * App feedback an administrator has not resolved yet, refreshed whenever `active` turns on. Home
+ * doesn't need it to open, so it is first read once the opening reads have settled.
+ */
 export function useOpenFeedbackCount(active: boolean, isAdmin: boolean): number {
-  return useRefreshedCount(loadOpenFeedbackCount, active, isAdmin);
+  const openingSettled = useOpeningSettled();
+  return useRefreshedCount(loadOpenFeedbackCount, active && openingSettled, isAdmin);
 }
