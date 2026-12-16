@@ -207,6 +207,7 @@ export function ChartGestureArea({
   const pinchFrom = useSharedValue<ChartWindow | null>(null);
   const pinchStart = useSharedValue({ scale: 1, anchor: 0.5 });
   const liveWindow = useSharedValue<ChartWindow | null>(null);
+  const lastPinch = useSharedValue({ focalX: 0, scale: 1 });
   const domainValue = useSharedValue<ChartWindow | null>(zoom.domain);
   const zoomedValue = useSharedValue(zoom.zoomed);
   const panStart = useSharedValue({ y: 0, active: false });
@@ -325,10 +326,19 @@ export function ChartGestureArea({
             scale: event.scale || 1,
             anchor: (event.focalX - shown.left) / shown.width,
           });
+          lastPinch.set({ focalX: event.focalX, scale: event.scale || 1 });
           scheduleOnRN(pinchBegan);
         },
-        onUpdate: (event: { scale: number; focalX: number }) => {
+        onUpdate: (event: { scale: number; focalX: number; numberOfPointers?: number }) => {
           'worklet';
+          // A finger lifting before the other moves the centre to the remaining finger in one
+          // step (and can jump the spread). Skip that update so the view stays where both fingers
+          // left it; each window is worked out from the pinch's start, so nothing is lost.
+          const previous = lastPinch.get();
+          lastPinch.set({ focalX: event.focalX, scale: event.scale });
+          if (event.numberOfPointers !== undefined && event.numberOfPointers < 2) return;
+          if (Math.abs(event.focalX - previous.focalX) > 40) return;
+          if (previous.scale > 0 && Math.abs(event.scale / previous.scale - 1) > 0.3) return;
           const from = pinchFrom.get();
           const shown = frameValue.get();
           const whole = domainValue.get();
@@ -363,6 +373,7 @@ export function ChartGestureArea({
         pinchFrom,
         pinchStart,
         liveWindow,
+        lastPinch,
         pinchBegan,
         pinchMoved,
         pinchEnded,

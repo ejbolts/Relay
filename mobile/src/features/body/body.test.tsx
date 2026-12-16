@@ -636,7 +636,9 @@ test('pinching the trend zooms through the readings and lights the nearest range
   // Spreading two fingers zooms in about them; on release the range chips follow the zoom.
   const pinch = chartGesture(plot(), 'pinch');
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
-  await act(async () => pinch.onUpdate!({ scale: 3, focalX: 300 }));
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 300 }));
+  }
   await act(async () => pinch.onFinalize!({}));
   expect(chip('1 month')).toBeSelected();
   // A double tap zooms back out.
@@ -657,6 +659,31 @@ test('pinching the trend zooms through the readings and lights the nearest range
   await waitFor(() =>
     expect(jest.requireMock('expo-screen-orientation').unlockAsync).toHaveBeenCalled(),
   );
+});
+
+test('a finger lifting before the other leaves the zoomed trend where both fingers left it', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const zoomTo = async (lift: boolean) => {
+    // Start each pinch from the 3-month view.
+    await fireEvent.press(screen.getByRole('button', { name: '3 months' }));
+    const pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+    for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 300, numberOfPointers: 2 }));
+    }
+    if (lift) {
+      // Android moves the centre to the remaining finger; iOS reports one finger left.
+      await act(async () => pinch.onUpdate!({ scale: 3, focalX: 200, numberOfPointers: 2 }));
+      await act(async () => pinch.onUpdate!({ scale: 3, focalX: 200, numberOfPointers: 1 }));
+    }
+    await act(async () => pinch.onFinalize!({}));
+    return screen.getByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ }).props
+      .accessibilityLabel as string;
+  };
+  const steady = await zoomTo(false);
+  expect(await zoomTo(true)).toBe(steady);
 });
 
 test('touching the trend reads the day under the finger, in the card and full screen', async () => {

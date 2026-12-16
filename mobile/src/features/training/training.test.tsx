@@ -571,7 +571,9 @@ test('pinching an exercise progress graph zooms it, lights the nearest range and
   // Spreading two fingers zooms in about them; on release the range tabs follow the zoom.
   const pinch = chartGesture(graph(), 'pinch');
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
-  await act(async () => pinch.onUpdate!({ scale: 2, focalX: 200 }));
+  for (const scale of [1.25, 1.6, 2]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 200 }));
+  }
   await act(async () => pinch.onFinalize!({}));
   expect(rangeTab('1M')).toBeSelected();
   const zoomOut = screen.getByRole('button', {
