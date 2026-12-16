@@ -171,16 +171,24 @@ it('downloads several files at once when asked, still starting them in declarati
   await all;
 });
 
-it("starts a soon component's reads with its file, unless the file is already on its way", async () => {
-  const early = { load: vi.fn(async () => Greeting), readAhead: vi.fn() };
-  const opened = { load: vi.fn(() => new Promise<typeof Greeting>(() => {})), readAhead: vi.fn() };
-  lazyComponent(early.load, { soon: true, readAhead: early.readAhead });
-  const Opened = lazyComponent(opened.load, { soon: true, readAhead: opened.readAhead });
-  await act(async () => root.render(<Opened name="Sam" />));
-  expect(opened.load).toHaveBeenCalledTimes(1);
+it('starts the reads of a hidden component when it mounts, unless its file is already in', async () => {
+  const hidden = { load: vi.fn(() => new Promise<typeof Greeting>(() => {})), readAhead: vi.fn() };
+  const Hidden = lazyComponent(hidden.load, { needed: () => false, readAhead: hidden.readAhead });
+  await act(async () => root.render(<Hidden name="Sam" />));
+  expect(hidden.readAhead).toHaveBeenCalledTimes(1);
+  expect(hidden.load).not.toHaveBeenCalled();
 
-  void preloadSoonComponents();
-  expect(early.readAhead).toHaveBeenCalledTimes(1);
-  expect(early.load).toHaveBeenCalledTimes(1);
-  expect(opened.readAhead).not.toHaveBeenCalled();
+  const loaded = { readAhead: vi.fn() };
+  const Loaded = lazyComponent(async () => Greeting, { readAhead: loaded.readAhead });
+  await Loaded.preload();
+  await act(async () => root.render(<Loaded name="Sam" />));
+  expect(container.textContent).toBe('Hello Sam');
+  expect(loaded.readAhead).not.toHaveBeenCalled();
+});
+
+it('downloads the soon components with preloadSoonComponents', async () => {
+  const early = vi.fn(async () => Greeting);
+  lazyComponent(early, { soon: true });
+  await preloadSoonComponents();
+  expect(early).toHaveBeenCalledTimes(1);
 });

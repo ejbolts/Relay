@@ -21,9 +21,8 @@ export interface LazyOptions<P> {
    */
   soon?: boolean;
   /**
-   * With `soon`: starts the component's first data reads at the same moment, so they need not wait
-   * for its file (`readAhead.ts`). Skipped once the file is on its way, as the component then
-   * reads for itself.
+   * Starts the component's first data reads when it mounts, so they need not wait for its file
+   * (`readAhead.ts`). Skipped when the file is already in, as the component then reads for itself.
    */
   readAhead?: () => void;
 }
@@ -82,6 +81,9 @@ export function lazyComponent<P extends object>(
     const current = useSyncExternalStore(subscribe, snapshot, snapshot);
     const needed = options.needed?.(props) ?? true;
     useEffect(() => {
+      if (state.status !== 'loaded') options.readAhead?.();
+    }, []);
+    useEffect(() => {
       if (needed && current.status === 'idle') void preload();
     }, [needed, current.status]);
     if (current.status === 'loaded') {
@@ -94,11 +96,7 @@ export function lazyComponent<P extends object>(
   }
   Lazy.preload = preload;
   preloads.push(preload);
-  if (options.soon)
-    soonPreloads.push(() => {
-      if (state.status === 'idle') options.readAhead?.();
-      return preload();
-    });
+  if (options.soon) soonPreloads.push(preload);
   return Lazy;
 }
 

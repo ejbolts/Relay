@@ -45,7 +45,8 @@ export const SocialScreen = lazyComponent(
   () => import('./SocialScreen').then((module) => module.SocialScreen),
   {
     ...backgroundTab,
-    // Its feed and friends list are read in the background at startup, as before the split.
+    // Its feed and friends list are read in the background when the app opens, as before the
+    // split, without waiting for its file.
     readAhead: () => {
       readTimelineAhead();
       readFriendConnectionsAhead();
