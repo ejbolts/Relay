@@ -31,6 +31,8 @@ import {
 import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { resetTipsForTests, tipsFor } from '../guides/tips';
 import { MachineWeightsScreen } from './MachineWeightsScreen';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = {
   push: jest.fn(),
@@ -49,11 +51,13 @@ jest.mock('expo-router', () => ({
       options?.headerRight?.() ?? null,
   },
 }));
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: unknown) => config,
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),

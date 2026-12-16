@@ -4,13 +4,14 @@ import { chartDateTicks, chartPointerX, goalLabelY } from './chartLayout';
 import {
   CHART_DAY_MS,
   chartAreaPath,
+  chartGoalInWindow,
   chartDotsPath,
   chartIndexRange,
   chartLinePath,
-  chartLowerBound,
   chartRecordIndexes,
   chartTimeAt,
-  chartValueAt,
+  chartViews,
+  chartWindowValues,
   chartVisibleRange,
   chartWindowLabel,
   chartX,
@@ -150,23 +151,6 @@ function seriesOf(points: TrendPoint[]): Series {
   };
 }
 
-/** The part of a sloped goal inside a window, with its values at the cut ends. */
-function goalInWindow(
-  goal: GoalPath,
-  start: number,
-  end: number,
-  window: ChartWindow,
-): { start: number; end: number; startValue: number; endValue: number } | null {
-  const from = Math.max(start, window.start);
-  const to = Math.min(end, window.end);
-  if (from > to) return null;
-  const valueAt = (time: number) =>
-    end === start
-      ? goal.endValue
-      : goal.startValue + ((time - start) / (end - start)) * (goal.endValue - goal.startValue);
-  return { start: from, end: to, startValue: valueAt(from), endValue: valueAt(to) };
-}
-
 /** Where everything in a trend chart's plot sits for one view. */
 interface TrendLayout {
   frame: ChartFrame;
@@ -232,36 +216,29 @@ export function TrendChart({
   const goalEnd = goalPath ? parseLocalDate(goalPath.endDate).getTime() : null;
   const markerTime = marker ? parseLocalDate(marker.date).getTime() : null;
 
-  // Everything the chart can show, and its usual view: from `viewStart` on, beginning at the
-  // first thing drawn there, as a range of the data does.
-  const { domain, base } = useMemo(() => {
-    const ends = [
-      series.times[0],
-      series.times.at(-1),
-      background.times[0],
-      background.times.at(-1),
-      goalStart,
-      goalEnd,
-      markerTime,
-    ].filter((time): time is number => typeof time === 'number');
-    if (!series.times.length || !ends.length) return { domain: null, base: null };
-    const whole = { start: Math.min(...ends), end: Math.max(...ends) };
-    if (!viewStart) return { domain: whole, base: whole };
-    const cutoff = parseLocalDate(viewStart).getTime();
-    const firstShown = chartLowerBound(series.times, cutoff);
-    // Nothing of the series in the range: the chart says so, as it did before zooming existed.
-    if (firstShown >= series.times.length) return { domain: whole, base: null };
-    const firsts = [
-      series.times[firstShown],
-      background.times[chartLowerBound(background.times, cutoff)],
-      goalEnd !== null && goalStart !== null && goalEnd >= cutoff
-        ? Math.max(goalStart, cutoff)
-        : undefined,
-      markerTime !== null && markerTime >= cutoff ? markerTime : undefined,
-    ].filter((time): time is number => typeof time === 'number');
-    const start = firsts.length ? Math.min(...firsts) : whole.end;
-    return { domain: whole, base: { start, end: whole.end } };
-  }, [series, background, goalStart, goalEnd, markerTime, viewStart]);
+  const goalLine = useMemo(
+    () =>
+      goalPath && goalStart !== null && goalEnd !== null
+        ? {
+            start: goalStart,
+            end: goalEnd,
+            startValue: goalPath.startValue,
+            endValue: goalPath.endValue,
+          }
+        : null,
+    [goalPath, goalStart, goalEnd],
+  );
+  const { domain, base } = useMemo(
+    () =>
+      chartViews(
+        series.times,
+        background.times,
+        goalLine,
+        markerTime,
+        viewStart ? parseLocalDate(viewStart).getTime() : null,
+      ),
+    [series, background, goalLine, markerTime, viewStart],
+  );
 
   const committed = useMemo(
     () =>
@@ -279,30 +256,19 @@ export function TrendChart({
   // The value axis and records follow the settled view, and hold still while fingers move.
   const scale = useMemo(() => {
     if (!committed || !series.times.length) return null;
-    let [first, last] = chartVisibleRange(series.times, committed.start, committed.end);
-    if (last < first) [first, last] = chartIndexRange(series.times, committed.start, committed.end);
-    const [backFirst, backLast] = chartVisibleRange(
+    const { values, first, last } = chartWindowValues(
+      series.times,
+      series.values,
       background.times,
-      committed.start,
-      committed.end,
+      background.values,
+      committed,
     );
-    const values = [
-      ...series.values.slice(first, last + 1),
-      ...background.values.slice(backFirst, backLast + 1),
-    ];
-    // Where the line crosses the window's edges, so a zoomed line stays inside the axis.
-    for (const edge of [committed.start, committed.end]) {
-      const value = chartValueAt(series.times, series.values, edge);
-      if (value !== null) values.push(value);
-    }
     if (goal !== null) values.push(goal);
-    if (goalPath && goalStart !== null && goalEnd !== null) {
-      const visible = goalInWindow(goalPath, goalStart, goalEnd, committed);
-      if (visible) {
-        values.push(visible.startValue, visible.endValue);
-        if (goalPath.minValue != null && goalPath.maxValue != null) {
-          values.push(goalPath.minValue, goalPath.maxValue);
-        }
+    const visibleGoal = goalLine ? chartGoalInWindow(goalLine, committed) : null;
+    if (goalPath && visibleGoal) {
+      values.push(visibleGoal.startValue, visibleGoal.endValue);
+      if (goalPath.minValue != null && goalPath.maxValue != null) {
+        values.push(goalPath.minValue, goalPath.maxValue);
       }
     }
     const ticks = niceTicks(Math.min(...values), Math.max(...values), 4);
@@ -310,17 +276,7 @@ export function TrendChart({
       ? new Set(chartRecordIndexes(series.values, first, last, recordDirection))
       : new Set<number>();
     return { ticks, yMin: ticks[0], yMax: ticks[ticks.length - 1], records };
-  }, [
-    committed,
-    series,
-    background,
-    goal,
-    goalPath,
-    goalStart,
-    goalEnd,
-    markRecords,
-    recordDirection,
-  ]);
+  }, [committed, series, background, goal, goalPath, goalLine, markRecords, recordDirection]);
 
   const layout = useMemo((): TrendLayout | null => {
     if (!shown || !scale) return null;
@@ -353,10 +309,7 @@ export function TrendChart({
     }
     // Month labels cover a long span even with one reading; a short single reading names its day.
     const monthTicks = (shown.end - shown.start) / CHART_DAY_MS > 45;
-    const goalSegment =
-      goalPath && goalStart !== null && goalEnd !== null
-        ? goalInWindow(goalPath, goalStart, goalEnd, shown)
-        : null;
+    const goalSegment = goalLine ? chartGoalInWindow(goalLine, shown) : null;
     const markerX = markerTime === null ? null : x(markerTime);
     return {
       frame,
@@ -405,8 +358,7 @@ export function TrendChart({
     points,
     goal,
     goalPath,
-    goalStart,
-    goalEnd,
+    goalLine,
     markerTime,
     marker,
   ]);

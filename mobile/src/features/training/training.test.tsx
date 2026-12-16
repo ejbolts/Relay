@@ -5,8 +5,10 @@ import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
+import { shortDate } from '../../../../frontend/src/trainingSummary';
 import { DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { apiGet } from '../../data/api';
+import { chartGesture } from '../../testing/chartGestureMock';
 import { showMenu } from '../../ui/prompts';
 import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 import { SessionDetailScreen } from './SessionDetailScreen';
@@ -27,6 +29,8 @@ import {
   TODAY,
   upper,
 } from './trainingFixtures';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), back: jest.fn() };
 const mockWorkout = {
@@ -46,19 +50,13 @@ jest.mock('./TrainingHeaderActions', () => {
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
   return { TrainingHeaderActions: () => createElement(Text, null, 'Header actions') };
 });
-const mockPinches: {
-  onActivate?: () => void;
-  onUpdate?: (event: { scale: number }) => void;
-  onFinalize?: () => void;
-}[] = [];
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: (typeof mockPinches)[number]) => {
-    mockPinches.push(config);
-    return config;
-  },
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -559,25 +557,34 @@ test('an exercise shows its progress, personal bests and sessions', async () => 
   });
 });
 
-test('pinching an exercise progress graph switches its range and holds it on release', async () => {
+test('pinching an exercise progress graph zooms it, lights the nearest range and zooms back out', async () => {
   await open(<ExerciseDetailScreen exerciseId="bench" />);
   expect(await screen.findByLabelText('Personal bests')).toBeVisible();
   const rangeControl = screen.getByLabelText('Exercise progress graph range');
   const rangeTab = (label: string) => within(rangeControl).getByRole('tab', { name: label });
   expect(rangeTab('3M')).toBeSelected();
+  // The card's graph, under the card that shares its name.
+  const graph = () =>
+    screen.getAllByLabelText('Bench Press Est. 1RM').find((view) => view.props.gestures)!;
+  await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
-  const pinch = mockPinches.at(-1)!;
-  await act(async () => pinch.onUpdate!({ scale: 1.18 }));
+  // Spreading two fingers zooms in about them; on release the range tabs follow the zoom.
+  const pinch = chartGesture(graph(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  for (const scale of [1.25, 1.6, 2]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 200 }));
+  }
+  await act(async () => pinch.onFinalize!({}));
   expect(rangeTab('1M')).toBeSelected();
-  await act(async () => pinch.onFinalize!());
-  expect(rangeTab('1M')).toBeSelected();
+  const zoomOut = screen.getByRole('button', {
+    name: /^Showing .+\. Zoom out to the whole range$/,
+  });
+  await fireEvent.press(zoomOut);
+  expect(screen.queryByRole('button', { name: /Zoom out to the whole range$/ })).toBeNull();
 
-  await act(async () => pinch.onUpdate!({ scale: 0.84 }));
-  expect(rangeTab('3M')).toBeSelected();
-  await act(async () => pinch.onUpdate!({ scale: 0.6 }));
-  expect(rangeTab('9M')).toBeSelected();
-  await act(async () => pinch.onFinalize!());
-  expect(rangeTab('9M')).toBeSelected();
+  // A finger reads the session under it.
+  await act(async () => chartGesture(graph(), 'pan').onBegin!({ x: 0, y: 100 }));
+  expect(screen.getByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeVisible();
 });
 
 test('a session opens in full and can be repeated', async () => {

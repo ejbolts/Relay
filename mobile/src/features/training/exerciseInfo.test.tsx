@@ -24,6 +24,8 @@ import {
   squat,
   TODAY,
 } from './trainingFixtures';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -33,11 +35,13 @@ jest.mock('expo-router', () => ({
       options?.headerRight?.() ?? null,
   },
 }));
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: unknown) => config,
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),

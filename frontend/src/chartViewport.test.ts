@@ -3,12 +3,15 @@ import {
   CHART_DAY_MS,
   chartCirclesPath,
   chartDotsPath,
+  chartGoalInWindow,
   chartIndexRange,
   chartLinePath,
   chartRecordIndexes,
   chartTimeAt,
   chartValueAt,
+  chartViews,
   chartVisibleRange,
+  chartWindowValues,
   chartWindowHas,
   chartWindowLabel,
   chartWindowRange,
@@ -159,7 +162,7 @@ describe('paths', () => {
   it('draws a dot once per pixel cell', () => {
     const times = [0, 0.001 * DAY, 50 * DAY];
     const values = [50, 50, 50];
-    expect(chartDotsPath(times, values, 0, 2, frame)).toBe('M40,60h0M90,60h0');
+    expect(chartDotsPath(times, values, 0, 2, frame)).toBe('M40,60h0.1M90,60h0.1');
   });
 
   it('draws circles as arcs', () => {
@@ -225,5 +228,47 @@ describe('labels and range', () => {
     expect(chartValueAt(times, values, 30)).toBe(5);
     expect(chartValueAt(times, values, 5)).toBeNull();
     expect(chartValueAt(times, values, 41)).toBeNull();
+  });
+
+  it('finds the domain and the usual view from a start date', () => {
+    const times = [100, 200, 300];
+    const background = [90, 310];
+    expect(chartViews(times, background, null, null, null)).toEqual({
+      domain: { start: 90, end: 310 },
+      base: { start: 90, end: 310 },
+    });
+    // From 150: the first thing drawn there is the series point at 200.
+    expect(chartViews(times, background, null, null, 150).base).toEqual({ start: 200, end: 310 });
+    // A goal running into the range starts the view at the cut-off; a later marker does not.
+    expect(chartViews(times, [], { start: 50, end: 400 }, 250, 150)).toEqual({
+      domain: { start: 50, end: 400 },
+      base: { start: 150, end: 400 },
+    });
+    // Nothing of the series in range: no usual view (the chart says it has no values).
+    expect(chartViews(times, [], null, 350, 320).base).toBeNull();
+  });
+
+  it('holds the visible values and the line at the window edges on the axis', () => {
+    const times = [0, 100, 200];
+    const values = [10, 20, 40];
+    const result = chartWindowValues(times, values, [150], [99], { start: 50, end: 150 });
+    expect(result.first).toBe(1);
+    expect(result.last).toBe(1);
+    expect(result.values).toEqual([20, 99, 15, 30]);
+    // No point inside: the neighbours either side.
+    expect(chartWindowValues(times, values, [], [], { start: 110, end: 120 }).values).toEqual([
+      20, 40, 22, 24,
+    ]);
+  });
+
+  it('cuts a goal line to a window', () => {
+    const goal = { start: 0, end: 100, startValue: 80, endValue: 70 };
+    expect(chartGoalInWindow(goal, { start: 50, end: 200 })).toEqual({
+      start: 50,
+      end: 100,
+      startValue: 75,
+      endValue: 70,
+    });
+    expect(chartGoalInWindow(goal, { start: 150, end: 200 })).toBeNull();
   });
 });
