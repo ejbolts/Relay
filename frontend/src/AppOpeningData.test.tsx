@@ -12,7 +12,14 @@ import {
   writeDashboardCache,
   writeWorkoutCache,
 } from './workoutCache';
-import type { DashboardData, Exercise, PersonalRecord, TrackedWorkout, User } from './types';
+import type {
+  BodyMeasurement,
+  DashboardData,
+  Exercise,
+  PersonalRecord,
+  TrackedWorkout,
+  User,
+} from './types';
 import { UserContext, type UserSession } from './userContext';
 
 vi.mock('./workoutCache', () => ({
@@ -409,4 +416,104 @@ it('says it is updating while saved copies that are behind the server are being 
   expect(host.textContent).not.toContain('Saved press');
   expect(waitingNotice()).toBe('');
   expect(window.location.hash).toBe('#log');
+});
+
+const prCount = () =>
+  [...host.querySelectorAll('.today-profile-stats > div')]
+    .find((row) => row.textContent?.includes('PRs'))
+    ?.querySelector('dd');
+
+const record = (id: string): PersonalRecord =>
+  ({
+    id,
+    exercise_id: 'server-press',
+    exercise_name: 'Server press',
+    workout_id: `workout-${id}`,
+    set_id: `set-${id}`,
+    record_type: 'weight',
+    value: 100,
+    weight_kg: 100,
+    reps: 5,
+    achieved_date: '2026-11-01',
+  }) as unknown as PersonalRecord;
+
+it('opens Home from the saved dashboard only together with the other saved copies', async () => {
+  vi.mocked(api.dashboard).mockReturnValue(new Promise(() => {}));
+  vi.mocked(api.listPersonalRecords).mockReturnValue(new Promise(() => {}));
+  vi.mocked(readDashboardCache).mockResolvedValue(dashboard);
+  const copies = held<SavedStartupData | null>();
+  vi.mocked(api.savedStartupData).mockReturnValue(copies.promise);
+  await open(await signedIn('rev-1'));
+
+  // The saved dashboard alone would show counts from lists not read yet ("PRs 0").
+  expect(host.querySelector('.today-loading-skeleton')).not.toBeNull();
+  expect(prCount()).toBeUndefined();
+
+  await act(async () =>
+    copies.answer({ ...saved('Saved press'), personalRecords: [record('a'), record('b')] }),
+  );
+  expect(host.querySelector('.today-loading-skeleton')).toBeNull();
+  expect(prCount()?.textContent).toBe('2');
+});
+
+it('shows a placeholder, never 0, for figures whose read is still on its way', async () => {
+  const records = held<PersonalRecord[]>();
+  vi.mocked(api.listPersonalRecords).mockReturnValue(records.promise);
+  await open(await signedIn('rev-1'));
+
+  // The dashboard has arrived, so Home shows, but the records have not.
+  expect(host.querySelector('.today-loading-skeleton')).toBeNull();
+  expect(prCount()?.querySelector('.pending-value')).not.toBeNull();
+  expect(prCount()?.textContent).toBe('Loading');
+  expect(host.querySelector('.record-list.is-pending')).not.toBeNull();
+  expect(host.textContent).not.toContain('Your next strength milestone will appear here.');
+
+  await act(async () => records.answer([record('a')]));
+  expect(prCount()?.querySelector('.pending-value')).toBeNull();
+  expect(prCount()?.textContent).toBe('1');
+  expect(host.querySelector('.record-list.is-pending')).toBeNull();
+});
+
+it('sizes the records placeholder like rows that show body weight, for anyone who logs it', async () => {
+  const bodyweightLines = () =>
+    host.querySelectorAll('.record-list.is-pending .record-bodyweight').length;
+  vi.mocked(api.listPersonalRecords).mockReturnValue(held<PersonalRecord[]>().promise);
+
+  // Check-ins still on their way: records may well show "at 80.4 kg BW", so keep two lines.
+  const checkIns = held<BodyMeasurement[]>();
+  vi.mocked(api.listBodyMeasurements).mockReturnValue(checkIns.promise);
+  await open(await signedIn('rev-1'));
+  expect(bodyweightLines()).toBe(3);
+
+  await act(async () =>
+    checkIns.answer([
+      {
+        id: 'm1',
+        measurement_date: '2026-12-01',
+        weight_kg: 80.4,
+        body_fat_pct: null,
+        notes: null,
+        is_sample: false,
+        created_at: '2026-12-01T08:00:00Z',
+      },
+    ]),
+  );
+  expect(bodyweightLines()).toBe(3);
+});
+
+it('sizes the records placeholder as one line for an account with no body weight', async () => {
+  vi.mocked(api.listPersonalRecords).mockReturnValue(held<PersonalRecord[]>().promise);
+  await open(await signedIn('rev-1'));
+
+  expect(host.querySelector('.record-list.is-pending')).not.toBeNull();
+  expect(host.querySelector('.record-list.is-pending .record-bodyweight')).toBeNull();
+});
+
+it('stops waiting for a figure once its read has failed', async () => {
+  vi.mocked(api.listPersonalRecords).mockRejectedValue(new Error('Could not load records.'));
+  await open(await signedIn('rev-1'));
+
+  expect(host.querySelector('.today-loading-skeleton')).toBeNull();
+  expect(prCount()?.querySelector('.pending-value')).toBeNull();
+  expect(host.querySelector('.record-list.is-pending')).toBeNull();
 });
