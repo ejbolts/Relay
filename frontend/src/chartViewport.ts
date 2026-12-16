@@ -6,7 +6,9 @@ import type { TimeRange } from './dateRanges';
 // A chart shows a window of time (ms since the epoch) out of its data's domain. Pinching scales
 // the window about the pinch centre and moving the fingers pans it; the window stays inside the
 // domain and no narrower than a week. The functions marked 'worklet' also run on the app's UI
-// thread (Reanimated), so they use plain numbers and arrays, and call only other worklets.
+// thread (Reanimated), so they use plain numbers and arrays, and call only other worklets. Their
+// default parameters must not name module constants: a worklet doesn't capture those, and the
+// app crashes when the default is used.
 
 export const CHART_DAY_MS = 86_400_000;
 /** The narrowest window a pinch reaches. */
@@ -62,11 +64,12 @@ export function clampChartWindow(
   end: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
+  const least = minSpan ?? MIN_CHART_WINDOW_MS;
   const domainSpan = Math.max(domainEnd - domainStart, 0);
-  const span = Math.min(Math.max(end - start, Math.min(minSpan, domainSpan)), domainSpan);
+  const span = Math.min(Math.max(end - start, Math.min(least, domainSpan)), domainSpan);
   const first = Math.min(Math.max(start, domainStart), domainEnd - span);
   return { start: first, end: first + span };
 }
@@ -84,16 +87,17 @@ export function pinchChartWindow(
   anchorTo: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
+  const least = minSpan ?? MIN_CHART_WINDOW_MS;
   const span = Math.max(from.end - from.start, 0);
   const safeScale = Number.isFinite(scale) && scale > 0 ? Math.max(scale, 0.01) : 1;
   const domainSpan = Math.max(domainEnd - domainStart, 0);
-  const nextSpan = Math.min(Math.max(span / safeScale, Math.min(minSpan, domainSpan)), domainSpan);
+  const nextSpan = Math.min(Math.max(span / safeScale, Math.min(least, domainSpan)), domainSpan);
   const anchorTime = from.start + anchorFrom * span;
   const start = anchorTime - anchorTo * nextSpan;
-  return clampChartWindow(start, start + nextSpan, domainStart, domainEnd, minSpan);
+  return clampChartWindow(start, start + nextSpan, domainStart, domainEnd, least);
 }
 
 /** The window moved by a fraction of its width (positive shows later dates). */
@@ -102,7 +106,7 @@ export function panChartWindow(
   fraction: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
   const shift = (from.end - from.start) * fraction;
