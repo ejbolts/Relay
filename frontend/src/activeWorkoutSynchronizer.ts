@@ -125,6 +125,16 @@ export class ActiveWorkoutSynchronizer {
             this.report('conflict');
             return;
           }
+          // That read is the server's copy: unless this device holds a different workout to
+          // send, it is in step without asking again (a first open read it twice).
+          const now = this.deps.local();
+          if (
+            draftSignature(now) === draftSignature(remote.draft) ||
+            (!now && this.deps.queued(remote.draft?.clientSessionId))
+          ) {
+            this.report('synced');
+            continue;
+          }
         }
         const base = (this.base ?? this.replacement)!;
         // The completion queue owns a finished draft until the save succeeds or needs review.

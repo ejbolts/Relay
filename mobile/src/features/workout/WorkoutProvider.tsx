@@ -44,6 +44,7 @@ import { readStoredRestTimer, writeStoredRestTimer } from '../../../../frontend/
 import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import { nextSetAfterRest } from '../../../../frontend/src/restComplete';
 import { typeSessionTemplate } from '../../../../frontend/src/routines';
+import { shouldCatchUpOnOpen } from '../../../../frontend/src/socketCatchUp';
 import { sessionTemplateFor, type SessionTemplate } from '../../../../frontend/src/trainingSummary';
 import type {
   Exercise,
@@ -1282,6 +1283,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
     // The shared copy is read and written for this session only, as the finished queue is: a
     // reply after a sign-out or another sign-in never lands in this account's workout.
     const session = sessionBound({ onEnded: () => checkSession(client, user.id) });
+    // When the shared workout was last read: as the engine starts and the app returns. A read
+    // that went unanswered does not count.
+    let syncedAt = 0;
     const sync = new ActiveWorkoutSynchronizer(
       {
         read: async () =>
@@ -1312,7 +1316,10 @@ const WorkoutEngine = memo(function WorkoutEngine({
               (item) => item.pendingSave.userId === user.id && item.clientSessionId === sessionId,
             ),
           ),
-        changed: (status, conflict) => setSyncState({ status, conflict }),
+        changed: (status, conflict) => {
+          if (status === 'offline') syncedAt = 0;
+          setSyncState({ status, conflict });
+        },
         // Only an answer from Relay itself is a refusal; no answer, or a proxy's, is offline.
         connectionFailure: (reason) =>
           !(reason instanceof ApiError) || [502, 503, 504].includes(reason.status),
@@ -1321,13 +1328,18 @@ const WorkoutEngine = memo(function WorkoutEngine({
       base,
     );
     syncRef.current = sync;
-    void sync.sync();
+    const syncNow = () => {
+      syncedAt = Date.now();
+      void sync.sync();
+    };
+    syncNow();
     const revisionSync = createTrainingRevisionSync(client);
     let openedOnce = false;
     const presence = connectLivePresence({
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
-        void sync.sync();
+        // Missed pushes are read again, unless the app is reading the same just now.
+        if (shouldCatchUpOnOpen(syncedAt, Date.now())) syncNow();
         refreshFriendPresence(client);
         if (openedOnce) void revisionSync.checkNow();
         openedOnce = true;
@@ -1360,10 +1372,10 @@ const WorkoutEngine = memo(function WorkoutEngine({
     const unsubSocket = onPresenceSocketState(scheduleSyncPoll);
     scheduleSyncPoll();
     const app = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sync.sync();
+      if (state === 'active') syncNow();
     });
     const net = onlineManager.subscribe((online) => {
-      if (online) void sync.sync();
+      if (online) syncNow();
     });
     return () => {
       pollStopped = true;

@@ -19,6 +19,7 @@ import {
 } from '../../../../frontend/src/trainTogether';
 import { ApiError } from '../../data/api';
 import { onTrainTogether } from '../../data/livePresence';
+import { needsSocketCatchUp } from '../../data/socketCatchUp';
 import { haptics } from '../../ui/haptics';
 import { dismissActionToasts, showToast, toastAccountFor } from '../../ui/Toast';
 import { socialApi } from '../social/socialApi';
@@ -440,10 +441,14 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
     };
     setTrainActions(actions);
     followRef.current = follow;
-    // Socket messages and reconnects read the session again.
-    const stopListening = onTrainTogether(
-      () => void latest.current.client.invalidateQueries({ queryKey: readKey }),
-    );
+    // Socket messages and reconnects read the session again; a reconnect skips a fresh read.
+    const stopListening = onTrainTogether((reason) => {
+      const now = Date.now();
+      void latest.current.client.invalidateQueries({
+        queryKey: readKey,
+        predicate: reason === 'reconnect' ? (query) => needsSocketCatchUp(query, now) : undefined,
+      });
+    });
     // A partner's unsent edit goes as soon as the connection is back.
     const stopNet = onlineManager.subscribe((online) => {
       if (online) loops.forEach((loop) => void loop.sync.retry());

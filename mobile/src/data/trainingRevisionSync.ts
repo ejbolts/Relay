@@ -23,7 +23,7 @@ export interface TrainingRevisionSync {
  * - Reacts instantaneously to WebSocket `training_revision` events and `X-Workout-Revision`
  *   response headers.
  * - Checks `GET /api/workouts/revision` on foreground return, reconnect and a socket-aware
- *   fallback cadence (60 s while the presence socket is open, 5 s while disconnected).
+ *   fallback cadence (5 min while the presence socket is open, 20 s while disconnected).
  * - Invalidates cached queries only when the revision actually changes or the calendar date rolls.
  */
 export function createTrainingRevisionSync(client: QueryClient): TrainingRevisionSync {

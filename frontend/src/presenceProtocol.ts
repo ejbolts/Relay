@@ -11,8 +11,14 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
 // Rounding expiry keeps routine set logging from resending otherwise unchanged state.
 const EXPIRY_STEP_MS = 5 * 60_000;
 
-export function presenceRetryDelay(attempt: number) {
-  return RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+/**
+ * How long to wait before reconnecting. A server restart drops every socket at once, so each
+ * client waits a random half to all of the step, spreading the reconnects and their catch-up
+ * reads instead of sending them together.
+ */
+export function presenceRetryDelay(attempt: number, random = Math.random) {
+  const step = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)];
+  return Math.round(step * (0.5 + Math.min(Math.max(random(), 0), 1) / 2));
 }
 
 export function workoutPresence(draft: ActiveWorkoutDraft | null, now: number) {
@@ -46,12 +52,22 @@ type PresenceEvent =
   | { type: 'active_workout' | 'notifications' | 'admin_activity_sync' | 'train_together' }
   | { type: 'admin_activity'; user_id: string; presence: FriendPresence };
 
-export function decodePresenceEvent(data: unknown): PresenceEvent | null {
+/** The server's answer to `{"type": "session"}`: the account this socket is signed in as. */
+export type PresenceSessionEvent = { type: 'session'; user_id: string };
+
+/** Asks the server which account the socket belongs to; servers without the answer ignore it. */
+export const PRESENCE_SESSION_REQUEST = JSON.stringify({ type: 'session' });
+
+export function decodePresenceEvent(data: unknown): PresenceEvent | PresenceSessionEvent | null {
   if (typeof data !== 'string') return null;
   try {
     const message: unknown = JSON.parse(data);
     if (!message || typeof message !== 'object' || !('type' in message)) return null;
     const { type } = message;
+    if (type === 'session')
+      return 'user_id' in message && typeof message.user_id === 'string' && message.user_id
+        ? { type, user_id: message.user_id }
+        : null;
     if (
       type === 'active_workout' ||
       type === 'notifications' ||
