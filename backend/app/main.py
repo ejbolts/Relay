@@ -24,8 +24,8 @@ from .active_workouts import (
     WorkoutAutoSave,
     auto_save_minutes,
     change_draft,
+    read_draft,
     set_auto_save_minutes,
-    snapshot,
 )
 from .admin import admin_router
 from .app_links import router as app_links_router
@@ -48,7 +48,6 @@ from .frontend import FrontendFiles
 from .home_layout import router as home_layout_router
 from .machine_settings import router as machine_settings_router
 from .models import (
-    ActiveWorkoutSync,
     Clip,
     ClipUploadStatus,
     PushSubscription,
@@ -265,7 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @protected.get("/api/active-workout")
     def active_workout(user: CurrentUser, db: Session = Depends(get_db)) -> dict:
-        return snapshot(db.get(ActiveWorkoutSync, user.id))
+        return read_draft(db, user.id)
 
     @protected.put("/api/active-workout")
     def save_active_workout(
