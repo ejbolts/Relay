@@ -4,8 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { useFriendRequestCount, useOpenFeedbackCount } from './friendsActivityData';
+import { setOpeningSettled } from './openingSettled';
 
 afterEach(() => {
+  setOpeningSettled(false);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -66,6 +68,9 @@ describe('Home friend and feedback counts', () => {
       expect(container.textContent).toBe('0');
       expect(summary).not.toHaveBeenCalled();
       await act(async () => root.render(<Badge isAdmin />));
+      // Home's opening reads come first.
+      expect(summary).not.toHaveBeenCalled();
+      await act(async () => setOpeningSettled(true));
       expect(container.textContent).toBe('4');
       summary.mockResolvedValue({ open: 1 });
       await act(async () => window.dispatchEvent(new Event('focus')));
