@@ -19,6 +19,7 @@ import {
   signOut as requestSignOut,
 } from '../data/api';
 import { clearAuthorisedImageCache } from '../data/authorisedImage';
+import { beginOpening } from '../data/openingPhase';
 import { forgetSessionToken } from '../data/session';
 import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
 import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
@@ -237,6 +238,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearAuthorisedImageCache();
       client.clear();
       rememberUser(user);
+      // A first open after signing in: Home's reads go first, as on an app launch.
+      beginOpening();
       setStatus({ kind: 'signed-in', user });
     },
     [client],

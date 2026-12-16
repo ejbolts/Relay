@@ -73,11 +73,12 @@ export function HomeScreen() {
   const historyStatus = useWorkoutHistory().status;
   const observedRevision = useObservedTrainingRevision();
   const settled = useOpeningSettled();
-  // Opening: once Home has drawn with its data (or found it can't), the reads that wait follow.
+  // Opening: once Home has drawn with its data (or found it can't) and its other reads have
+  // finished, the reads that wait follow.
   const drawn = dashboard.status !== 'pending' && historyStatus !== 'pending';
   useEffect(() => {
-    if (drawn) markHomeDrawn();
-  }, [drawn]);
+    if (drawn) markHomeDrawn(client);
+  }, [drawn, client]);
   const [revisionWaitOver, setRevisionWaitOver] = useState(false);
   useEffect(() => {
     if (!settled || observedRevision) return;

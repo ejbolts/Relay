@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import {
   beginOpening,
   homeDrawn,
@@ -45,4 +46,53 @@ test('when Home never draws (the app opened elsewhere), they start after a few s
   await jest.advanceTimersByTimeAsync(1000);
   expect(run).toHaveBeenCalledTimes(1);
   expect(homeDrawn()).toBe(true);
+});
+
+test("after Home has drawn, they also wait for Home's other reads to finish", async () => {
+  const client = new QueryClient();
+  let finish!: (value: string) => void;
+  void client.fetchQuery({
+    queryKey: ['history'],
+    queryFn: () => new Promise<string>((resolve) => (finish = resolve)),
+  });
+  beginOpening();
+  const run = jest.fn();
+  whenOpeningSettled(run);
+  markHomeDrawn(client);
+  expect(homeDrawn()).toBe(true);
+  // Past the opening's own fallback: drawing Home replaced it.
+  await jest.advanceTimersByTimeAsync(7500);
+  expect(run).not.toHaveBeenCalled();
+
+  finish('done');
+  await jest.advanceTimersByTimeAsync(1500);
+  expect(run).toHaveBeenCalledTimes(1);
+  client.clear();
+});
+
+test("they start after a few seconds even while one of Home's reads hangs", async () => {
+  const client = new QueryClient();
+  // Cleared at the end, which cancels it.
+  client
+    .fetchQuery({ queryKey: ['hangs'], queryFn: () => new Promise<string>(() => {}) })
+    .catch(() => undefined);
+  beginOpening();
+  const run = jest.fn();
+  whenOpeningSettled(run);
+  markHomeDrawn(client);
+  await jest.advanceTimersByTimeAsync(7900);
+  expect(run).not.toHaveBeenCalled();
+  await jest.advanceTimersByTimeAsync(1500);
+  expect(run).toHaveBeenCalledTimes(1);
+  client.clear();
+});
+
+test('with nothing in flight, they start as soon as Home has drawn', async () => {
+  const client = new QueryClient();
+  beginOpening();
+  const run = jest.fn();
+  whenOpeningSettled(run);
+  markHomeDrawn(client);
+  await jest.advanceTimersByTimeAsync(1500);
+  expect(run).toHaveBeenCalledTimes(1);
 });

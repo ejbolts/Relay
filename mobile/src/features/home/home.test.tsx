@@ -360,10 +360,13 @@ test('while it loads, Up next keeps its shape, and opening moves on once Home ha
 
 test('the loading Up next keeps room for the day the dashboard says is next', async () => {
   const answer = jest.mocked(apiGet).getMockImplementation()!;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
+  let releaseDashboard!: () => void;
+  let releaseHistory!: () => void;
+  const dashboardHeld = new Promise<void>((resolve) => (releaseDashboard = resolve));
+  const historyHeld = new Promise<void>((resolve) => (releaseHistory = resolve));
   jest.mocked(apiGet).mockImplementation(async (path, signal) => {
-    if (path.startsWith('/api/workouts/snapshot')) await held;
+    if (path.startsWith('/api/dashboard')) await dashboardHeld;
+    if (path.startsWith('/api/workouts/snapshot')) await historyHeld;
     return answer(path, signal);
   });
   responses['/api/dashboard'] = dashboard({
@@ -373,9 +376,10 @@ test('the loading Up next keeps room for the day the dashboard says is next', as
   // Before the dashboard: two rows of exercises.
   expect(screen.getAllByTestId('up-next-placeholder-row')).toHaveLength(2);
   // The dashboard says rest day while the history still loads: a rest day has no exercises.
+  await act(async () => releaseDashboard());
   await waitFor(() => expect(screen.queryAllByTestId('up-next-placeholder-row')).toHaveLength(0));
   expect(screen.getByLabelText('Loading Up next')).toBeVisible();
-  await act(async () => release());
+  await act(async () => releaseHistory());
   expect(await screen.findByText('Rest day')).toBeVisible();
 });
 
