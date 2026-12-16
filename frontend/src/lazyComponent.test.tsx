@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { lazyComponent, preloadLazyComponents } from './lazyComponent';
+import { lazyComponent, preloadLazyComponents, preloadSoonComponents } from './lazyComponent';
 
 let root: Root;
 let container: HTMLDivElement;
@@ -169,4 +169,18 @@ it('downloads several files at once when asked, still starting them in declarati
   pending.get('one')!();
   pending.get('three')!();
   await all;
+});
+
+it("starts a soon component's reads with its file, unless the file is already on its way", async () => {
+  const early = { load: vi.fn(async () => Greeting), readAhead: vi.fn() };
+  const opened = { load: vi.fn(() => new Promise<typeof Greeting>(() => {})), readAhead: vi.fn() };
+  lazyComponent(early.load, { soon: true, readAhead: early.readAhead });
+  const Opened = lazyComponent(opened.load, { soon: true, readAhead: opened.readAhead });
+  await act(async () => root.render(<Opened name="Sam" />));
+  expect(opened.load).toHaveBeenCalledTimes(1);
+
+  void preloadSoonComponents();
+  expect(early.readAhead).toHaveBeenCalledTimes(1);
+  expect(early.load).toHaveBeenCalledTimes(1);
+  expect(opened.readAhead).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { preloadLazyComponents, preloadSoonComponents } from './lazyComponent';
+import { clearReadAheads } from './readAhead';
 
 /** How long the offline worker waits at most for the first screen and its files. */
 export const PAGE_FILES_WAIT_MS = 30_000;
@@ -66,6 +67,8 @@ export function prefetchScreens(): Promise<void> {
 export function usePrefetchScreens(firstScreenShowing: boolean) {
   useEffect(() => {
     appOpened = true;
+    // Reads started ahead belong to this account's app.
+    return clearReadAheads;
   }, []);
   useEffect(() => {
     if (!firstScreenShowing) return;

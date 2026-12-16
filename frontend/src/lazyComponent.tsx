@@ -20,6 +20,12 @@ export interface LazyOptions<P> {
    * prefetch: for a hidden tab that reads its data in the background once its file is in.
    */
   soon?: boolean;
+  /**
+   * With `soon`: starts the component's first data reads at the same moment, so they need not wait
+   * for its file (`readAhead.ts`). Skipped once the file is on its way, as the component then
+   * reads for itself.
+   */
+  readAhead?: () => void;
 }
 
 export interface LazyComponent<P extends object> {
@@ -88,7 +94,11 @@ export function lazyComponent<P extends object>(
   }
   Lazy.preload = preload;
   preloads.push(preload);
-  if (options.soon) soonPreloads.push(preload);
+  if (options.soon)
+    soonPreloads.push(() => {
+      if (state.status === 'idle') options.readAhead?.();
+      return preload();
+    });
   return Lazy;
 }
 

@@ -7,8 +7,10 @@
  * Styles are not split: every stylesheet still loads first, in one order, from `appStyles.ts`.
  */
 import type { ComponentProps } from 'react';
+import { readFriendConnectionsAhead } from './friendConnections';
 import { lazyComponent, type LazyOptions } from './lazyComponent';
 import { DialogLoadFailed, LoadFailed, ScreenSkeleton } from './lazyFallbacks';
+import { readTimelineAhead } from './timeline';
 
 /** A tab or full screen: its outline while it downloads. */
 const screen = { placeholder: () => <ScreenSkeleton />, failed: () => <LoadFailed /> };
@@ -41,7 +43,14 @@ export const PlannedDaySheet = lazyComponent(
 // Tabs and screens.
 export const SocialScreen = lazyComponent(
   () => import('./SocialScreen').then((module) => module.SocialScreen),
-  backgroundTab,
+  {
+    ...backgroundTab,
+    // Its feed and friends list are read in the background at startup, as before the split.
+    readAhead: () => {
+      readTimelineAhead();
+      readFriendConnectionsAhead();
+    },
+  },
 );
 export const BodyCompositionScreen = lazyComponent(
   () => import('./BodyCompositionScreen').then((module) => module.BodyCompositionScreen),
