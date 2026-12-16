@@ -3064,9 +3064,30 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   stroke-width: 2;
 }
 
+/* Background readings are one path of zero-length segments; round caps draw each as a dot. */
 .pulse-chart-bg-dot {
-  fill: #6b7177;
+  fill: none;
+  stroke: #6b7177;
+  stroke-width: 4.8;
+  stroke-linecap: round;
   opacity: 0.75;
+}
+
+.pulse-chart-series {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pulse-chart-series-wipe {
+  width: 100%;
+  height: 100%;
+}
+
+.pulse-chart-series svg {
+  display: block;
+  overflow: visible;
 }
 
 .pulse-chart-goal line {
@@ -3228,6 +3249,39 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   outline-offset: 2px;
 }
 
+/* The dates a zoomed chart shows; tapping it zooms back out. */
+.pulse-chart .pulse-chart-zoom {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 1.5rem;
+  min-height: 0;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 999px;
+  padding: 0 0.375rem 0 0.625rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pulse-chart .pulse-chart-zoom .pulse-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.pulse-chart .pulse-chart-zoom:focus-visible {
+  outline: 2px solid var(--p-focus-ring);
+  outline-offset: 2px;
+}
+
 .pulse-chart-year-summary {
   position: absolute;
   z-index: 2;
@@ -3253,6 +3307,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .pulse-chart-tooltip strong {
+  /* The popup is dark in both colour modes, so its value is always light. */
+  color: #fff;
   font-size: 0.875rem;
   font-weight: 650;
 }
@@ -4008,7 +4064,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   touch-action: none;
 }
 
-.landscape-chart-expanded .pulse-chart svg {
+.landscape-chart-expanded .pulse-chart > svg {
   width: 100%;
   height: 100%;
   touch-action: none;
@@ -5716,16 +5772,35 @@ button.pulse-card:active,
   animation: grow-x 760ms var(--ease-out) 120ms backwards;
 }
 
-.pulse-chart-line,
 .pulse-sparkline path {
   stroke-dasharray: 1 1;
   animation: draw-line 950ms var(--ease-out) backwards;
 }
 
-.pulse-chart-area,
-.pulse-chart-marker,
 .pulse-sparkline circle {
   animation: fade-in 420ms ease 520ms backwards;
+}
+
+/* A trend chart's series wipes in from the left: the layer slides in while its content slides
+   the other way and so holds still. Only transforms change, so the compositor runs it. */
+.pulse-chart-series {
+  animation: chart-wipe 950ms var(--ease-out) backwards;
+}
+
+.pulse-chart-series-wipe {
+  animation: chart-wipe-hold 950ms var(--ease-out) backwards;
+}
+
+@keyframes chart-wipe {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes chart-wipe-hold {
+  from {
+    transform: translateX(100%);
+  }
 }
 
 .pulse-chart-tooltip {

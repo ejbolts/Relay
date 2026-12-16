@@ -98,7 +98,7 @@
   background: rgb(16 24 32 / 38%);
 }
 :root[data-colour-mode='light'] .pulse-chart-bg-dot {
-  fill: var(--p-axis);
+  stroke: var(--p-axis);
 }
 :root[data-colour-mode='light'] .chart-legend .legend-dot {
   background: var(--p-axis);

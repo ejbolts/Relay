@@ -65,6 +65,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 
 ## Known platform gaps
 
+- **Chart zoom:** on the web, the exercise progress chart (Block included) and the Body trend zoom and pan continuously with two fingers (or a trackpad pinch, a sideways scroll, or the plus and minus keys), show the dates in view in a pill that zooms back out, and zoom out on a double tap. The app still steps between the range chips when pinched, and not on Block. Being ported in the follow-up native charts PR.
 - **Built, but needs a development build to confirm.** Expo Go can't run most of these, and this PC can't build iOS:
   - opening friend links from the camera or browser (universal links and App Links, from `RELAY_APP_LINK_HOSTS` and the server's well-known settings). Android's App Links can't match the `#friend=` fragment, so they match the server's whole root address: on a configured Android phone, any link to Relay's web address opens the app, which then reads the fragment itself. Train-together links (`#train=`) are matched and opened the same way, and joined once signed in;
   - remote push delivery (an EAS project, FCM and APNs credentials, `RELAY_GOOGLE_SERVICES_FILE`), and that an alert sent twice shows once;
