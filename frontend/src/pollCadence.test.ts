@@ -19,9 +19,9 @@ describe('pollCadence', () => {
     expect(pollIntervalMs('active_workout_live', true)).toBe(60_000);
     expect(pollIntervalMs('notifications', false)).toBe(30_000);
     expect(pollIntervalMs('notifications', true)).toBe(180_000);
-    expect(pollIntervalMs('friends', true)).toBe(60_000);
-    expect(pollIntervalMs('friend_feed', true)).toBe(60_000);
-    expect(pollIntervalMs('timeline', true)).toBe(90_000);
+    expect(pollIntervalMs('friends', true)).toBe(300_000);
+    expect(pollIntervalMs('friend_feed', true)).toBe(300_000);
+    expect(pollIntervalMs('timeline', true)).toBe(300_000);
     for (const cadence of Object.values(POLL_INTERVALS_MS)) {
       expect(cadence.connected).toBeGreaterThan(cadence.disconnected);
     }

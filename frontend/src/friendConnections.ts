@@ -2,16 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onFriendPresence, onPresenceConnectionChange } from './presence';
+import {
+  isPresenceConnected,
+  onFriendActivity,
+  onFriendPresence,
+  onPresenceConnectionChange,
+} from './presence';
 import type { FriendConnections, WorkoutReactions } from './types';
 
 export type FriendConnectionsState = 'loading' | 'ready' | 'locked' | 'error';
 
 /**
  * Friends, requests and blocks for Social, refreshed while `active`: on focus, when the app is
- * shown again or comes back online, and every 30 seconds. Friends' live activity updates as soon
- * as the presence connection reports it. With `preload`, the list is read once in the background
- * before Social is first opened, so it opens without waiting.
+ * shown again or comes back online, when a friend's shared activity or a friendship changes, and
+ * every few minutes in case a change was missed. Friends' live activity updates as soon as the
+ * presence connection reports it. With `preload`, the list is read once in the background before
+ * Social is first opened, so it opens without waiting.
  */
 export function useFriendConnections(active: boolean, preload = false) {
   const [connections, setConnections] = useState<FriendConnections | null>(null);
@@ -79,6 +85,7 @@ export function useFriendConnections(active: boolean, preload = false) {
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    const stopActivity = onFriendActivity(() => void load());
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
@@ -87,6 +94,7 @@ export function useFriendConnections(active: boolean, preload = false) {
       if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
 import { FriendsActivityCard } from './FriendsActivity';
 import { friendSession, nextReaction, reactionSummary, relativeDay } from './friendFeedData';
-import { publishFriendPresence } from './presence';
+import { publishFriendActivity, publishFriendPresence } from './presence';
 import type { FriendFeedItem, TrackedWorkout } from './types';
 
 const strength = {
@@ -410,6 +410,25 @@ it('pauses background refresh while hidden or away from Home', async () => {
     window.dispatchEvent(new Event('focus'));
     await vi.advanceTimersByTimeAsync(30_000);
   });
+  expect(feed).toHaveBeenCalledTimes(2);
+});
+
+it("reads again when a friend's shared activity changes, only while shown", async () => {
+  const feed = vi
+    .spyOn(api.sharing, 'feed')
+    .mockResolvedValueOnce({ items: [jordan], friends: 2, with_sessions: 1 })
+    .mockResolvedValue({ items: [alex, jordan], friends: 2, with_sessions: 2 });
+  await render();
+  expect(host.querySelectorAll('.friend-activity-list li')).toHaveLength(1);
+  await act(async () => publishFriendActivity(new Set(['alex'])));
+  expect(feed).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('.friend-activity-list li')?.textContent).toContain('Alex Preview');
+  await act(async () =>
+    root.render(
+      <FriendsActivityCard active={false} onOpenFriend={vi.fn()} onOpenFriends={vi.fn()} />,
+    ),
+  );
+  await act(async () => publishFriendActivity(new Set(['alex'])));
   expect(feed).toHaveBeenCalledTimes(2);
 });
 

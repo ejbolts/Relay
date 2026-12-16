@@ -6,6 +6,7 @@ import {
   hasAdminActivitySubscribers,
   publishAdminActivity,
 } from './adminActivity';
+import { createFriendActivityBatch } from './friendActivity';
 import { notifyNotificationsChanged } from './notificationEvents';
 import {
   decodePresenceEvent,
@@ -37,6 +38,8 @@ type PresenceListener = (friendId: string, presence: FriendPresence | null) => v
 const listeners = new Set<PresenceListener>();
 type RevisionListener = (revision: string) => void;
 const revisionListeners = new Set<RevisionListener>();
+type FriendActivityListener = (memberIds: ReadonlySet<string>) => void;
+const friendActivityListeners = new Set<FriendActivityListener>();
 let openConnections = 0;
 const connectionListeners = new Set<() => void>();
 
@@ -62,6 +65,21 @@ export function onTrainingRevision(listener: RevisionListener): () => void {
 
 export function publishTrainingRevision(revision: string): void {
   for (const listener of revisionListeners) listener(revision);
+}
+
+/**
+ * What this account can see of these members changed (their workouts, photos, reactions,
+ * comments, profile or sharing). Hints are gathered briefly first; see `friendActivity.ts`.
+ */
+export function onFriendActivity(listener: FriendActivityListener): () => void {
+  friendActivityListeners.add(listener);
+  return () => {
+    friendActivityListeners.delete(listener);
+  };
+}
+
+export function publishFriendActivity(memberIds: ReadonlySet<string>): void {
+  for (const listener of friendActivityListeners) listener(memberIds);
 }
 
 /** True while a live presence WebSocket is open, so polling loops can relax their cadence. */
@@ -121,6 +139,10 @@ export function usePresenceConnection(userId: string | null): void {
     let retryTimer: number | undefined;
     let stopped = false;
     let adminSubscribed = false;
+    const friendActivity = createFriendActivityBatch(publishFriendActivity, {
+      set: (run, delayMs) => window.setTimeout(run, delayMs),
+      clear: (handle) => window.clearTimeout(handle),
+    });
 
     function send(force = false) {
       if (socket?.readyState !== WebSocket.OPEN) return;
@@ -184,6 +206,9 @@ export function usePresenceConnection(userId: string | null): void {
           case 'presence':
             publishFriendPresence(message.user_id, message.presence);
             break;
+          case 'friend_activity':
+            friendActivity.add(message.user_id);
+            break;
         }
       };
       current.onclose = (event: CloseEvent) => {
@@ -217,6 +242,7 @@ export function usePresenceConnection(userId: string | null): void {
     window.addEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
     return () => {
       stopped = true;
+      friendActivity.stop();
       window.clearTimeout(retryTimer);
       window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisibility);

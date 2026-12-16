@@ -40,6 +40,7 @@ import {
   reviewedFinishedWorkout,
 } from '../../../../frontend/src/finishedWorkoutSend';
 import { buildFinishSummary, type FinishSummary } from '../../../../frontend/src/finishSummary';
+import { createFriendActivityBatch } from '../../../../frontend/src/friendActivity';
 import { readStoredRestTimer, writeStoredRestTimer } from '../../../../frontend/src/liveRestTimer';
 import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import { nextSetAfterRest } from '../../../../frontend/src/restComplete';
@@ -91,7 +92,12 @@ import { useOptionalSession } from '../../session/SessionProvider';
 import { isToastAccountCurrent, showToast, toastAccountFor, ToastHost } from '../../ui/Toast';
 import { rememberSavedWorkout } from '../review/justSavedWorkouts';
 import { restTimerPreference } from '../settings/devicePreferences';
-import { refreshFriendPresence, socialKeys, updateFriendPresence } from '../social/socialQueries';
+import {
+  refreshFriendActivity,
+  refreshFriendPresence,
+  socialKeys,
+  updateFriendPresence,
+} from '../social/socialQueries';
 import { FinishedQueueSender, type QueueStatus } from './finishedQueueSender';
 import { sessionBound } from './sessionBound';
 import {
@@ -1323,6 +1329,10 @@ const WorkoutEngine = memo(function WorkoutEngine({
     syncRef.current = sync;
     void sync.sync();
     const revisionSync = createTrainingRevisionSync(client);
+    const friendActivity = createFriendActivityBatch(
+      (memberIds) => refreshFriendActivity(client, memberIds),
+      { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle) },
+    );
     let openedOnce = false;
     const presence = connectLivePresence({
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
@@ -1337,6 +1347,8 @@ const WorkoutEngine = memo(function WorkoutEngine({
       // The bell refreshes at once, as the web's does, instead of on its next check.
       onNotifications: () => void client.invalidateQueries({ queryKey: socialKeys.notifications }),
       onTrainingRevision: (revision) => revisionSync.noteRevision(revision),
+      // A friend's shared activity changed: Social and Home read it again shortly.
+      onFriendActivity: (memberId) => friendActivity.add(memberId),
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
     });
@@ -1369,6 +1381,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
       pollStopped = true;
       if (pollTimer !== undefined) clearTimeout(pollTimer);
       unsubSocket();
+      friendActivity.stop();
       revisionSync.stop();
       presence.stop();
       presenceRef.current = null;

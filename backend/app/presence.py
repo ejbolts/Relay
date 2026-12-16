@@ -232,6 +232,22 @@ class PresenceHub:
                         window.loop,
                     )
 
+    def friend_activity(self, members: dict[str, int]) -> None:
+        """Hint that members' shared activity changed, after the change commits.
+
+        ``members`` maps each member to who should hear (see ``friend_activity``). Additive
+        event: older clients ignore unknown message types and keep polling.
+        """
+        with self._lock:
+            loop = next(
+                (window.loop for windows in self._windows.values() for window in windows.values()),
+                None,
+            )
+        if loop is None or loop.is_closed():
+            return
+        with contextlib.suppress(RuntimeError):
+            asyncio.run_coroutine_threadsafe(announce_friend_activity(dict(members)), loop)
+
 
 hub = PresenceHub()
 
@@ -452,6 +468,49 @@ async def leave(user_id: str, socket_id: str) -> None:
     if hub.disconnect(user_id, socket_id):
         await run_in_threadpool(record_last_active, user_id)
         await broadcast(user_id)
+
+
+def friend_activity_audience(members: dict[str, int]) -> dict[str, list[str]]:
+    """For each member, the accounts with an open window that shows the member's workouts.
+
+    That is the member and, as ``sharing.shared_friend_ids`` decides for feeds, friends who share
+    and are not blocked either way, provided the member shares too (audience 1) or regardless
+    (audience 2, for a change of sharing choices).
+    """
+    from .sharing import shared_friend_ids
+
+    audiences: dict[str, list[str]] = {}
+    with SessionLocal() as db:
+        for user_id, audience in members.items():
+            viewers = [user_id]
+            if audience > 0:
+                member = db.get(User, user_id)
+                sharing = db.get(ProfileSharing, user_id)
+                shares = (
+                    member is not None
+                    and member.disabled_at is None
+                    and sharing is not None
+                    and sharing.visibility != PRIVATE
+                )
+                if shares or (audience > 1 and member is not None):
+                    viewers += db.scalars(shared_friend_ids(db, user_id))
+            audiences[user_id] = hub.connected_ids(viewers)
+    return audiences
+
+
+async def announce_friend_activity(members: dict[str, int]) -> None:
+    audiences = await run_in_threadpool(friend_activity_audience, members)
+    current = asyncio.get_running_loop()
+    here = []
+    for user_id, viewers in audiences.items():
+        message = {"type": "friend_activity", "user_id": user_id}
+        for window in hub.windows_for(viewers):
+            if window.loop is current:
+                here.append(deliver(window, message))
+            elif not window.loop.is_closed():
+                with contextlib.suppress(RuntimeError):
+                    asyncio.run_coroutine_threadsafe(deliver(window, message), window.loop)
+    await asyncio.gather(*here)
 
 
 presence_router = APIRouter()
