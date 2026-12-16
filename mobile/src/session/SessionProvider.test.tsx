@@ -105,7 +105,7 @@ test('without a cached account or saved session, an offline launch shows the err
   expect(await screen.findByText('error')).toBeVisible();
 });
 
-test('a signed-out answer never opens offline, and forgets the cached account', async () => {
+test('a signed-out answer ends the session and forgets the cached account', async () => {
   rememberUser(user);
   jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
   await open();
@@ -248,7 +248,7 @@ test('proxy 502/503/504 responses open the cached account offline instead of loc
   expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
 });
 
-test('opens the cached account after a slow-network grace delay, and still signs out on a late 401', async () => {
+test('opens the cached account at once while the server confirms it, and still signs out on a late 401', async () => {
   jest.useFakeTimers();
   try {
     rememberUser(user);
@@ -257,10 +257,7 @@ test('opens the cached account after a slow-network grace delay, and still signs
       .mocked(currentUser)
       .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectMe = reject)));
     await open();
-    expect(screen.getByText('loading')).toBeVisible();
-
-    await act(async () => jest.advanceTimersByTimeAsync(400));
-    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+    expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
 
     await act(async () => rejectMe(new ApiError(401, 'Sign in to continue.')));
     expect(screen.getByText('signed-out')).toBeVisible();
@@ -268,6 +265,23 @@ test('opens the cached account after a slow-network grace delay, and still signs
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('when the saved session turns out to be another account, it starts afresh', async () => {
+  rememberUser(user);
+  const other = { id: 'u2', username: 'other' } as Awaited<ReturnType<typeof currentUser>>;
+  let answer!: (value: typeof other) => void;
+  jest
+    .mocked(currentUser)
+    .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  await open();
+  expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
+  client.setQueryData(['exercises'], ['preview’s']);
+
+  await act(async () => answer(other));
+  expect(screen.getByText('Signed in as other')).toBeVisible();
+  expect(client.getQueryData(['exercises'])).toBeUndefined();
+  expect(readJson<{ user: { id: string } }>(CACHE)?.user.id).toBe('u2');
 });
 
 test('a delayed startup response cannot restore the previous account after sign-out and switch', async () => {

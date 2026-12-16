@@ -1,12 +1,16 @@
+import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
-import { Appearance } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Appearance, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { beginOpening } from '../data/openingPhase';
+import { readJson, writeJson } from '../data/deviceStorage';
+import { beginOpening, useHomeDrawn } from '../data/openingPhase';
 import { createQueryClient } from '../data/queryClient';
+import { keepJournalNote } from '../data/session';
 // Mobile batch 4, records stream (B2).
 import { BodyCheckInSync } from '../features/body/BodyCheckInSync';
 import { CardioShareHost } from '../features/cardio/CardioShareSheet';
@@ -28,6 +32,22 @@ import { SessionProvider, useSession } from '../session/SessionProvider';
 import { pushedScreenOptions, sheetScreenOptions } from '../ui/navigation';
 import { PromptHost } from '../ui/prompts';
 import { useTheme } from '../ui/theme';
+
+// The splash stays until Home has drawn with its data (or the sign-in form shows), so the app
+// opens on a finished screen rather than one filling in, and never longer than SPLASH_LIMIT_MS.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+const SPLASH_LIMIT_MS = 3000;
+// Android draws icons with a font: it loads behind the splash, so no icon pops in.
+const iconFont =
+  Platform.OS === 'android' ? MaterialIcons.loadFont().catch(() => undefined) : Promise.resolve();
+const hideSplash = () => void SplashScreen.hideAsync().catch(() => undefined);
+
+// An empty sign-out journal is noted on the phone, so launches skip reading its 33 keychain slots.
+const JOURNAL_EMPTY = 'relay.sign-out-journal.empty';
+keepJournalNote({
+  read: () => readJson<boolean>(JOURNAL_EMPTY) === true,
+  write: (empty) => writeJson(JOURNAL_EMPTY, empty ? true : null),
+});
 
 export default function RootLayout() {
   const [client] = useState(() => {
@@ -57,24 +77,41 @@ function Navigation() {
   const signedIn = status.kind === 'signed-in';
   // After an admin reset nothing else works until a new password is chosen, as on the web.
   const mustChangePassword = signedIn && !!status.user.must_change_password;
+  const homeDrawn = useHomeDrawn();
+  const firstScreenReady =
+    status.kind === 'signed-out' ||
+    status.kind === 'error' ||
+    mustChangePassword ||
+    (signedIn && homeDrawn);
+  useEffect(() => {
+    const limit = setTimeout(hideSplash, SPLASH_LIMIT_MS);
+    return () => clearTimeout(limit);
+  }, []);
+  useEffect(() => {
+    if (!firstScreenReady) return;
+    // After the frame that draws it.
+    void iconFont.then(() => requestAnimationFrame(hideSplash));
+  }, [firstScreenReady]);
   useDeferredFriendInvite(signedIn && !mustChangePassword);
   useDeferredLaunchLink({
     loading: status.kind === 'loading',
     canOpen: signedIn && !mustChangePassword,
   });
   useImportPrompt();
-  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
-  const theme = {
-    ...base,
-    colors: {
-      ...base.colors,
-      primary: colors.accent,
-      background: colors.page,
-      card: colors.surface,
-      text: colors.text,
-      border: colors.line,
-    },
-  };
+  const theme = useMemo(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.page,
+        card: colors.surface,
+        text: colors.text,
+        border: colors.line,
+      },
+    };
+  }, [scheme, colors]);
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
