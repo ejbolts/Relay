@@ -580,9 +580,11 @@ async def presence_socket(websocket: WebSocket) -> None:
     last_report: str | None = None
     try:
         await websocket.accept()
-        # Checked again at once: a sign-out may have landed between the first check and
-        # registering, before this window could hear about it.
-        next_check = loop.time()
+        # A sign-out between the first check and registering is not missed: the window is not
+        # trusted until checked, so its first report and its first delivery each check the
+        # session, and a silent socket is checked within SESSION_CHECK_SECONDS. Opening asks
+        # no more than before.
+        next_check = loop.time() + SESSION_CHECK_SECONDS
         while True:
             # Open sockets must obey logout, password changes, account disabling and expiry.
             if window.wake.is_set() or loop.time() >= next_check:

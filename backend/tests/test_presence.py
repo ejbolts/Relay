@@ -373,6 +373,24 @@ def test_broadcasts_trust_each_window_s_recent_session_check(client, other_clien
     ] * 2
 
 
+def test_opening_a_window_checks_its_session_once(client, other_client, monkeypatch):
+    befriend(client, other_client)
+    with client.websocket_connect(SOCKET) as viewer:
+        viewer.send_json(report())
+        viewer.send_json({"type": "session"})  # answered in order, so the report was handled
+        assert viewer.receive_json()["type"] == "session"
+        checks = count_calls(monkeypatch, "session_details")
+        with other_client.websocket_connect(SOCKET) as phone:
+            phone.send_json(report(workout=live()))
+            assert viewer.receive_json()["presence"]["workout"]["name"] == "Push day"
+    # The phone's session was asked twice, as before sockets became cheap: on the handshake and
+    # for its first report (its window was not checked yet). Nothing else asked: the viewer's
+    # delivery trusted the viewer's own earlier check.
+    assert [args[0] for args in checks] == [
+        other_client.cookies.get(get_settings().session_cookie)
+    ] * 2
+
+
 def test_logout_closes_an_idle_socket_at_once(client):
     import time
 
