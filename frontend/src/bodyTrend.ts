@@ -188,31 +188,41 @@ export function trailingWeekAverageKg(measurements: WeightedMeasurement[], date:
 }
 
 /**
- * `trailingWeekAverageKg` for every check-in date at once, by date. One pass over the history
- * instead of one per date, so a chart can hold years of daily check-ins. Each week is summed in
- * the history's own order, so every value matches `trailingWeekAverageKg` exactly.
+ * `trailingWeekAverageKg` for each of `dates`, with the history sorted once rather than scanned
+ * once per date, so a chart can hold years of daily check-ins. Each week is summed in the
+ * history's own order, so every value matches `trailingWeekAverageKg` exactly.
  */
-export function trailingWeekAveragesKg(measurements: WeightedMeasurement[]): Map<string, number> {
+export function trailingWeekAveragesKg(
+  measurements: WeightedMeasurement[],
+  dates: string[],
+): number[] {
+  const noon = (date: string) => new Date(`${date}T12:00:00`).getTime();
   const entries = measurements
-    .map((candidate, order) => ({
-      date: candidate.measurement_date,
-      time: new Date(`${candidate.measurement_date}T12:00:00`).getTime(),
-      weight: candidate.weight_kg,
-      order,
-    }))
-    .sort((left, right) => left.time - right.time || left.order - right.order);
-  const averages = new Map<string, number>();
-  let first = 0;
-  let end = 0;
-  for (const entry of entries) {
-    if (averages.has(entry.date)) continue;
-    while (end < entries.length && entries[end].time <= entry.time) end += 1;
-    while (first < end && entries[first].time <= entry.time - WEEK_MS) first += 1;
-    const week = entries.slice(first, end).sort((left, right) => left.order - right.order);
-    averages.set(
-      entry.date,
-      week.reduce((total, candidate) => total + candidate.weight, 0) / week.length,
-    );
-  }
-  return averages;
+    .map((candidate, order) => ({ time: noon(candidate.measurement_date), order }))
+    .sort((left, right) => left.time - right.time);
+  /** The first entry later than `time`. */
+  const after = (time: number) => {
+    let low = 0;
+    let high = entries.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (entries[middle].time <= time) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const byDate = new Map<string, number>();
+  return dates.map((date) => {
+    const known = byDate.get(date);
+    if (known !== undefined) return known;
+    const end = noon(date);
+    const week = entries
+      .slice(after(end - WEEK_MS), after(end))
+      .map((entry) => entry.order)
+      .sort((left, right) => left - right);
+    const average =
+      week.reduce((total, order) => total + measurements[order].weight_kg, 0) / week.length;
+    byDate.set(date, average);
+    return average;
+  });
 }

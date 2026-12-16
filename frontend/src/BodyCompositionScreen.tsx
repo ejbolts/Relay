@@ -845,16 +845,17 @@ function BodyTrendChart({
   const activeGoal = goals.find((goal) => goal.active) ?? null;
   const fullGoal = activeGoal ? clipBodyWeightGoalPath(activeGoal) : null;
   const oldestFirst = useMemo(() => measurements.slice().reverse(), [measurements]);
-  const averages = useMemo(() => trailingWeekAveragesKg(measurements), [measurements]);
-  const averagePoints = useMemo<TrendPoint[]>(
-    () =>
-      oldestFirst.map((item) => ({
-        date: item.measurement_date,
-        value: weightFromKg(averages.get(item.measurement_date) ?? item.weight_kg, weightUnit),
-        detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
-      })),
-    [oldestFirst, averages, weightUnit],
-  );
+  const averagePoints = useMemo<TrendPoint[]>(() => {
+    const averages = trailingWeekAveragesKg(
+      measurements,
+      oldestFirst.map((item) => item.measurement_date),
+    );
+    return oldestFirst.map((item, index) => ({
+      date: item.measurement_date,
+      value: weightFromKg(averages[index], weightUnit),
+      detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
+    }));
+  }, [measurements, oldestFirst, weightUnit]);
   const dailyPoints = useMemo<TrendPoint[]>(
     () =>
       oldestFirst.map((item) => ({

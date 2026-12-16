@@ -134,11 +134,15 @@ describe('trailingWeekAveragesKg', () => {
     }
     // The app keeps check-ins newest first.
     measurements.reverse();
-    const averages = trailingWeekAveragesKg(measurements);
-    for (const item of measurements) {
-      expect(averages.get(item.measurement_date)).toBe(
-        trailingWeekAverageKg(measurements, item.measurement_date),
-      );
-    }
+    // Every check-in date, plus days between them and after the last.
+    const dates = [
+      ...measurements.map((item) => item.measurement_date),
+      '2026-03-01',
+      '2027-01-01',
+    ];
+    const averages = trailingWeekAveragesKg(measurements, dates);
+    dates.forEach((date, index) => {
+      expect(averages[index]).toBe(trailingWeekAverageKg(measurements, date));
+    });
   });
 });
