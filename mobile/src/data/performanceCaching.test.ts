@@ -9,7 +9,7 @@ import {
 } from './authorisedImage';
 import { reportPresenceSocketOpen } from './presenceSocketState';
 import { reportServerRevision } from './serverRevision';
-import { createTrainingRevisionSync } from './trainingRevisionSync';
+import { createTrainingRevisionSync, RESUMED_CHECK_DELAY_MS } from './trainingRevisionSync';
 
 jest.mock('./api', () => ({
   apiOrigin: 'https://relay.test',
@@ -108,7 +108,8 @@ describe('createTrainingRevisionSync', () => {
       expect(apiGet).toHaveBeenCalledTimes(1);
       expect(apiGet).toHaveBeenCalledWith('/api/workouts/revision');
 
-      // Background -> foreground + immediate reconnect within 2s coalesces to a single check.
+      // Background -> foreground + immediate reconnect coalesce to a single check, made shortly
+      // after, as nothing else reported the revision meanwhile.
       jest.mocked(apiGet).mockClear();
       await jest.advanceTimersByTimeAsync(5_000);
       changeAppState('background');
@@ -116,7 +117,18 @@ describe('createTrainingRevisionSync', () => {
       onlineManager.setOnline(false);
       onlineManager.setOnline(true);
       await Promise.resolve();
+      expect(apiGet).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(RESUMED_CHECK_DELAY_MS);
       expect(apiGet).toHaveBeenCalledTimes(1);
+
+      // When the session check on resume reports the revision, nothing more is asked.
+      jest.mocked(apiGet).mockClear();
+      await jest.advanceTimersByTimeAsync(5_000);
+      changeAppState('background');
+      changeAppState('active');
+      reportServerRevision('rev-1');
+      await jest.advanceTimersByTimeAsync(RESUMED_CHECK_DELAY_MS);
+      expect(apiGet).not.toHaveBeenCalled();
 
       // Socket closes: mobile fallback cadence speeds up to 20s (conserving battery/cellular).
       jest.mocked(apiGet).mockClear();

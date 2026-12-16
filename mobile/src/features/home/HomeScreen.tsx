@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { homeDateLine } from '../../../../frontend/src/homeDateLine';
 import { homeSectionLists } from '../../../../frontend/src/homeLayout';
@@ -8,8 +8,9 @@ import { calendarDayTarget } from '../../../../frontend/src/plannedDay';
 import { isoLocalDate } from '../../../../frontend/src/trainingSummary';
 import type { HeatmapDay } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { queryKeys, useDashboard } from '../../data/queries';
+import { queryKeys, useDashboard, useWorkoutHistory } from '../../data/queries';
 import { connection } from '../../data/connectionStatus';
+import { markHomeDrawn, useOpeningSettled } from '../../data/openingPhase';
 import { useObservedTrainingRevision } from '../../data/serverRevision';
 import { Button } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
@@ -28,6 +29,12 @@ import { HomeHeaderActions } from './HomeHeaderActions';
 import { HomePage } from './HomePage';
 import { appDrawsSection, HomeSections } from './homeSections';
 import { PlannedDayPrefetch, PlannedDaySheet } from './PlannedDaySheet';
+
+/**
+ * How long award checks wait for the server's training revision before going by the dashboard
+ * (an older server reports none).
+ */
+const AWARD_REVISION_WAIT_MS = 5000;
 
 // Everything Home shows, refreshed together by pull to refresh.
 const HOME_QUERIES = [
@@ -63,10 +70,24 @@ export function HomeScreen() {
   const home = useHomeLayout();
   const createOn = useCreateWorkoutOn();
   const dashboard = useDashboard();
+  const historyStatus = useWorkoutHistory().status;
   const observedRevision = useObservedTrainingRevision();
+  const settled = useOpeningSettled();
+  // Opening: once Home has drawn with its data (or found it can't) and its other reads have
+  // finished, the reads that wait follow.
+  const drawn = dashboard.status !== 'pending' && historyStatus !== 'pending';
+  useEffect(() => {
+    if (drawn) markHomeDrawn(client);
+  }, [drawn, client]);
+  const [revisionWaitOver, setRevisionWaitOver] = useState(false);
+  useEffect(() => {
+    if (!settled || observedRevision) return;
+    const timer = setTimeout(() => setRevisionWaitOver(true), AWARD_REVISION_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [settled, observedRevision]);
   const unlockRevisionKey =
     observedRevision ??
-    (dashboard.data
+    (dashboard.data && revisionWaitOver
       ? `${dashboard.data.history?.total_workouts ?? 0}:${dashboard.data.history?.last_workout_date ?? ''}:${dashboard.data.current_streak ?? 0}:${dashboard.data.recent_workouts?.[0]?.id ?? ''}`
       : null);
   const split = dashboard.data?.training_split;
@@ -148,7 +169,7 @@ export function HomeScreen() {
           </Text>
         )}
       </HomePage>
-      {focused && !workout.live && !!dashboard.dataUpdatedAt && (
+      {settled && focused && !workout.live && !!dashboard.dataUpdatedAt && !!unlockRevisionKey && (
         <AwardCelebrations updatedAt={dashboard.dataUpdatedAt} revisionKey={unlockRevisionKey} />
       )}
       <DaySheet day={day} onClose={() => setDay(null)} onAdd={createOn} />

@@ -36,6 +36,7 @@ import type {
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
+import { useHomeDrawn } from '../../data/openingPhase';
 import { usePresenceSocketOpen } from '../../data/presenceSocketState';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { accessRevoked, socialApi } from './socialApi';
@@ -119,9 +120,12 @@ export function refreshFriendPresence(client: QueryClient) {
 export function useFriendConnections() {
   const focused = useIsFocused();
   const socketOpen = usePresenceSocketOpen();
+  // On opening, read after Home's own data has drawn.
+  const drawn = useHomeDrawn();
   return useQuery({
     queryKey: socialKeys.friends,
     queryFn: ({ signal }) => socialApi.friends(signal),
+    enabled: drawn,
     refetchInterval: focused ? pollIntervalMs('friends', socketOpen) : false,
   });
 }
@@ -158,18 +162,23 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
 export function useFriendFeed(limit: number) {
   const focused = useIsFocused();
   const socketOpen = usePresenceSocketOpen();
+  // On opening, read after Home's own data has drawn.
+  const drawn = useHomeDrawn();
   return useQuery({
     queryKey: socialKeys.feed(limit),
     queryFn: ({ signal }) => socialApi.feed(limit, signal),
+    enabled: drawn,
     placeholderData: keepPreviousData,
     refetchInterval: focused ? pollIntervalMs('friend_feed', socketOpen) : false,
   });
 }
 
+/** Rarely changed, and this app's own changes update it: a read from the last ten minutes is current. */
 export function useSharingChoices() {
   return useQuery({
     queryKey: socialKeys.choices,
     queryFn: ({ signal }) => socialApi.choices(signal),
+    staleTime: 10 * 60_000,
   });
 }
 

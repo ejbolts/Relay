@@ -42,6 +42,7 @@ import {
   type TrainActions,
   type TrainJoinFailure,
 } from './trainStore';
+import { useOpeningSettled } from '../../data/openingPhase';
 import { trainTogetherApi, trainTogetherKeys } from './trainTogetherApi';
 import { TrainStartSheet } from './TrainStartSheet';
 
@@ -90,6 +91,7 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
   // re-render on every change to your own logger.
   const engine = useRef<Engine>({ workout: null, logger: null });
   const key = trainSessionKey(userId);
+  const settled = useOpeningSettled();
   // Moves on whenever a join, leave or new code answers: a read started before then is older
   // than that answer and is dropped when it arrives.
   const generation = useRef(0);
@@ -103,6 +105,9 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
       return started !== generation.current && current ? current : result;
     },
     refetchInterval: (current) => (current.state.data?.session ? SESSION_POLL_MS : false),
+    // Read once Home has opened; out of a session, a read from the last minute is current.
+    enabled: settled,
+    staleTime: (current) => (current.state.data?.session ? 0 : 60_000),
   });
   const read = query.data ?? null;
   const previous = useRef<TrainTogetherRead | null>(null);

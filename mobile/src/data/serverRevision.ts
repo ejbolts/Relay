@@ -11,12 +11,19 @@ export interface RevisionObservationMeta {
 }
 
 let observed: { epoch: number; revision: string } | null = null;
+/** When the current session last heard the revision, changed or not. */
+let heard: { epoch: number; at: number } | null = null;
 const listeners = new Set<(revision: string, meta?: RevisionObservationMeta) => void>();
 const storeListeners = new Set<() => void>();
 
 /** Latest server training revision observed in the current session, or null. */
 export function latestServerRevision(): string | null {
   return observed && observed.epoch === sessionEpoch() ? observed.revision : null;
+}
+
+/** When the current session last heard the server's revision (changed or not), or 0. */
+export function revisionHeardAt(): number {
+  return heard && heard.epoch === sessionEpoch() ? heard.at : 0;
 }
 
 /** Subscribes to newly observed server training revisions in the current session. */
@@ -45,6 +52,7 @@ export function reportServerRevision(
 ): void {
   const cleaned = revision?.trim();
   if (!cleaned || sessionEpoch() !== requestEpoch) return;
+  heard = { epoch: requestEpoch, at: Date.now() };
   if (observed?.epoch === requestEpoch && observed.revision === cleaned) return;
   observed = { epoch: requestEpoch, revision: cleaned };
   listeners.forEach((listener) => listener(cleaned, meta));

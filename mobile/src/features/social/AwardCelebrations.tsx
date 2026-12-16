@@ -8,12 +8,25 @@ import {
 } from '../../../../frontend/src/profileUnlocks';
 import type { ProfileUnlocks, User } from '../../../../frontend/src/types';
 import { apiGet, apiSend } from '../../data/api';
+import { readJson, writeJson } from '../../data/deviceStorage';
 import { useOptionalSession } from '../../session/SessionProvider';
 import { Medal } from '../../ui/AwardArt';
 import { Button } from '../../ui/components';
 import { Sheet, sheetShowing } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 import { Avatar } from './Avatar';
+
+/** The last check for new awards, so reopening the app at the same revision doesn't ask again. */
+const LAST_CHECK_KEY = 'relay.mobile.award-check.v1';
+/** Awards that don't follow training (such as a challenge's) are asked for again after this. */
+const CHECK_KEPT_MS = 30 * 60_000;
+
+type LastCheck = { userId: string; revision: string; at: number };
+
+function lastCheckFor(userId: string): string {
+  const last = readJson<LastCheck>(LAST_CHECK_KEY);
+  return last?.userId === userId && Date.now() - last.at < CHECK_KEPT_MS ? last.revision : '';
+}
 
 export function AwardCelebrations({
   updatedAt,
@@ -41,7 +54,7 @@ function Unlocks({
   const { colors, type } = useTheme();
   const [queue, setQueue] = useState<CelebrationQueue | null>(null);
   const [step, setStep] = useState(0);
-  const [checked, setChecked] = useState('');
+  const [checked, setChecked] = useState(() => lastCheckFor(user.id));
   const revision = `${revisionKey ?? updatedAt}-${user.sex}`;
   useEffect(() => {
     if (queue || checked === revision) return;
@@ -54,6 +67,7 @@ function Unlocks({
         return;
       }
       setChecked(revision);
+      writeJson(LAST_CHECK_KEY, { userId: user.id, revision, at: Date.now() } satisfies LastCheck);
       if (!next.items.length) return;
       setStep(0);
       setQueue(next);
@@ -69,7 +83,7 @@ function Unlocks({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [checked, revision, queue]);
+  }, [checked, revision, queue, user.id]);
   useEffect(() => {
     if (queue) void apiSend('/api/profile/unlocks/seen', 'POST', queue.seen).catch(() => undefined);
   }, [queue]);

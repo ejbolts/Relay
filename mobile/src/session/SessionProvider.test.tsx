@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Pressable, Text } from 'react-native';
 import { ApiError, currentUser, retryPendingSignOut, signIn, signOut } from '../data/api';
 import { readJson } from '../data/deviceStorage';
+import { markHomeDrawn, openingSettled } from '../data/openingPhase';
 import { sessionToken } from '../data/session';
 import { memoryKv } from '../testing/memoryKvStore';
 import { rememberUser } from './cachedUser';
@@ -111,6 +112,38 @@ test('a signed-out answer never opens offline, and forgets the cached account', 
   await open();
   expect(await screen.findByText('signed-out')).toBeVisible();
   expect(readJson(CACHE)).toBeNull();
+});
+
+test('signing in starts an opening: what waits for Home waits until it has drawn', async () => {
+  jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
+  jest.mocked(signIn).mockResolvedValueOnce(user);
+  function SignInControl() {
+    const { signIn: doSignIn } = useSession();
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign in"
+        onPress={() => void doSignIn('preview', 'password')}
+      />
+    );
+  }
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <SessionProvider>
+        <Probe />
+        <SignInControl />
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('signed-out')).toBeVisible();
+  expect(openingSettled()).toBe(true);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+  expect(await screen.findByText('Signed in as preview')).toBeVisible();
+  expect(openingSettled()).toBe(false);
+  markHomeDrawn();
+  await waitFor(() => expect(openingSettled()).toBe(true));
 });
 
 test('a sign-out still waiting for the server is retried on reconnect while signed out', async () => {

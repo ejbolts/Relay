@@ -7,6 +7,7 @@ import {
 } from '../../../../frontend/src/appNoticeRules';
 import { ApiError, apiGet, request, serverOrigin } from '../../data/api';
 import { deviceStorage } from '../../data/deviceStorage';
+import { useOpeningSettled } from '../../data/openingPhase';
 import { sessionToken } from '../../data/session';
 
 /** Each account's notices under its own key, so one account's answer never reaches another's. */
@@ -47,17 +48,21 @@ function setPending(userId: string, notices: Partial<AppNotices>) {
  */
 export function useAppNotices(userId: string): { ready: boolean; notices: AppNotices | null } {
   const client = useQueryClient();
+  // Read once Home has opened, and waited for from then.
+  const settled = useOpeningSettled();
   const query = useQuery({
     queryKey: appNoticeKeys.account(userId),
     queryFn: async ({ signal }) =>
       newerAppNotices(await apiGet<AppNotices>('/api/app-notices', signal), pendingFor(userId)),
     staleTime: 5 * 60_000,
+    enabled: settled,
   });
   const [waited, setWaited] = useState(false);
   useEffect(() => {
+    if (!settled) return;
     const timer = setTimeout(() => setWaited(true), APP_NOTICES_WAIT_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [settled]);
   useEffect(() => {
     mounted.set(userId, (mounted.get(userId) ?? 0) + 1);
     void sendPending(client, userId);

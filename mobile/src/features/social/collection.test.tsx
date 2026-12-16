@@ -14,6 +14,8 @@ import type {
 } from '../../../../frontend/src/types';
 import { ApiError, apiGet, apiSend } from '../../data/api';
 import { collectionKeys, refreshTraining } from '../../data/queries';
+import { reportServerRevision } from '../../data/serverRevision';
+import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { ToastHost } from '../../ui/Toast';
 import { CollectionSheet } from './CollectionSheet';
@@ -299,6 +301,32 @@ test('the collection loads in the background once the app settles, and signing o
   await act(async () => setSession({ kind: 'signed-out' }));
   expect(readCollectionCopy('me')).toBeNull();
   expect(memoryKv.size).toBe(0);
+});
+
+test('a copy saved at the current training revision is not read again in the background', async () => {
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+  nextSessionEpoch();
+  reportServerRevision('rev-1');
+  writeCollectionCopy('me', collection());
+  serve(() => collection());
+  await show(<CollectionPrefetch />);
+  await act(async () => {
+    jest.advanceTimersByTime(COLLECTION_SETTLE_MS);
+  });
+  expect(apiGet).not.toHaveBeenCalled();
+
+  // Once training has moved on, it is.
+  reportServerRevision('rev-2');
+  await act(async () => setSession({ kind: 'signed-out' }));
+  writeCollectionCopy('me', collection());
+  reportServerRevision('rev-3');
+  await act(async () =>
+    setSession({ kind: 'signed-in', user: { id: 'me', username: 'me', display_name: 'Preview' } }),
+  );
+  await act(async () => {
+    jest.advanceTimersByTime(COLLECTION_SETTLE_MS);
+  });
+  expect(apiGet).toHaveBeenCalledWith('/api/profile/collection', expect.anything());
 });
 
 test('another account signing in drops the last account’s copy', async () => {
