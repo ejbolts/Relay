@@ -6,6 +6,7 @@ import {
   heaviestLoggedSetKey,
   savedWorkoutBodyweight,
   bodyweightContext,
+  bodyweightLookup,
   bodyweightOn,
   relativeStrength,
   sharedBodyweight,
@@ -132,5 +133,35 @@ describe('carriesBodyweight', () => {
     expect(carriesBodyweight('Body weight')).toBe(true);
     expect(carriesBodyweight('Barbell')).toBe(false);
     expect(carriesBodyweight(null)).toBe(false);
+  });
+});
+
+describe('body weight looked up for many days', () => {
+  it('picks the same check-in as bodyweightOn for every day', () => {
+    const checkIns = [
+      { measurement_date: '2026-01-20', weight_kg: 70 },
+      { measurement_date: '2026-01-01', weight_kg: 90 },
+      { measurement_date: '2026-01-15', weight_kg: 80 },
+      // Two on one date: the first listed counts, as it does for bodyweightOn.
+      { measurement_date: '2026-01-15', weight_kg: 81 },
+      { measurement_date: '2026-01-25', weight_kg: null as unknown as number },
+    ];
+    const lookup = bodyweightLookup(checkIns);
+    for (const day of [
+      '2025-12-31',
+      '2026-01-01',
+      '2026-01-14',
+      '2026-01-15',
+      '2026-01-19',
+      '2026-01-20',
+      '2026-01-24',
+      '2026-01-25',
+      '2026-02-01',
+    ]) {
+      expect(lookup(day)).toBe(bodyweightOn(checkIns, day));
+    }
+    expect(lookup('2026-01-16', 77)).toBe(77);
+    expect(lookup('2026-01-16', 0)).toBeNull();
+    expect(bodyweightLookup([])('2026-01-16')).toBeNull();
   });
 });

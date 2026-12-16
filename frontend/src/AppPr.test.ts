@@ -862,3 +862,66 @@ describe('celebrating live records', () => {
     expect([...result.get('movement')!.values()]).toEqual([['All time estimated 1RM PR']]);
   });
 });
+
+describe('a live workout working its records out again', () => {
+  const blocks = [{ id: 'block', name: 'Rebuild', start_date: '2026-01-10', end_date: null }];
+  const checkIns = [
+    { measurement_date: '2026-01-01', weight_kg: 90 },
+    { measurement_date: '2026-01-12', weight_kg: 85 },
+  ].map((measurement) => ({
+    ...measurement,
+    id: measurement.measurement_date,
+    body_fat_pct: null,
+    notes: null,
+    is_sample: false,
+    created_at: '',
+  }));
+  const workouts = [
+    history([set(100, 8), set(105, 6)]),
+    history([set(102, 8)], 'recent', '2026-01-11'),
+    history([set(110, 5)], 'later', '2026-01-20'),
+  ];
+  const scoped = (sets: WorkoutSetInput[], history = workouts, date = '2026-01-15') =>
+    calculateScopedDraftPrs(
+      [draft(sets), draft([set(60, 10)], bench, 'second')],
+      history,
+      null,
+      date,
+      null,
+      blocks,
+      checkIns,
+      ['2026-01-05'],
+    );
+
+  it('gives the same records as working them out from scratch, set after set', () => {
+    // Each edit of a set works the records out again against the same history; a copy of the
+    // history is worked out from scratch.
+    const edits = [[set(100, 8)], [set(100, 8), set(110, 8)], [set(90, 8)], [set(120, 3)]];
+    for (const sets of edits) {
+      expect(scoped(sets)).toEqual(scoped(sets, [...workouts]));
+    }
+    // Another date compares with another part of the history.
+    expect(scoped([set(108, 6)], workouts, '2026-01-25')).toEqual(
+      scoped([set(108, 6)], [...workouts], '2026-01-25'),
+    );
+    expect([
+      ...scoped([set(110, 8)])
+        .get('movement')!
+        .values(),
+    ]).toEqual([['All time relative strength PR']]);
+  });
+
+  it('never lets one workout’s own sets raise the bests the next one is checked against', () => {
+    expect([
+      ...scoped([set(130, 8)])
+        .get('movement')!
+        .values(),
+    ]).toEqual([['All time relative strength PR']]);
+    // 120 kg x 8 would lose to the 130 kg set above if that had been kept with the history.
+    expect([
+      ...scoped([set(120, 8)])
+        .get('movement')!
+        .values(),
+    ]).toEqual([['All time relative strength PR']]);
+  });
+});

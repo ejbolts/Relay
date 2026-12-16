@@ -20,7 +20,7 @@ import {
 } from './cardioRecords';
 import {
   bodyweightContext,
-  bodyweightOn,
+  bodyweightLookup,
   carriesBodyweight,
   estimatedMax,
   strengthForSize,
@@ -140,22 +140,24 @@ function better(best: PrSet | null, candidate: PrSet | null): PrSet | null {
     : best;
 }
 
-function draftPrRecords(
-  movements: DraftMovement[],
+type BodyweightAt = (day: string, recorded?: number | null) => number | null;
+type RecordState = StrengthBests & { cardio: CardioBestsState };
+const emptyState = (): RecordState => ({
+  relative: null,
+  estimate: null,
+  cardio: cardioBestsFrom(null),
+});
+
+/** Each exercise's bests from the history before the workout: what its sets have to beat. */
+function historyStates(
   historicalWorkouts: TrackedWorkout[],
   excludedWorkoutId: string | null,
   workoutDate: string,
   olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
-  measurements: BodyMeasurement[],
+  bodyweightAt: BodyweightAt,
   bodyweightExercises: Set<string>,
-): RecordRun {
-  type State = StrengthBests & { cardio: CardioBestsState };
-  const emptyState = (): State => ({
-    relative: null,
-    estimate: null,
-    cardio: cardioBestsFrom(null),
-  });
-  const states = new Map<string, State>();
+): ReadonlyMap<string, RecordState> {
+  const states = new Map<string, RecordState>();
   for (const [exerciseId, baseline] of olderHistory ?? []) {
     const carries = bodyweightExercises.has(exerciseId);
     states.set(exerciseId, {
@@ -193,7 +195,7 @@ function draftPrRecords(
         if (!isStrengthPrEligible(item)) continue;
         const scores = strengthScores(
           item,
-          bodyweightOn(measurements, workout.workout_date, item.bodyweight_kg),
+          bodyweightAt(workout.workout_date, item.bodyweight_kg),
           bodyweightExercise,
           workout.workout_date,
         );
@@ -203,10 +205,36 @@ function draftPrRecords(
       states.set(movement.exercise.id, state);
     }
   }
+  return states;
+}
 
+/** The workout's own sets against the bests before them. `states` is left as it was. */
+function draftRun(
+  movements: DraftMovement[],
+  history: ReadonlyMap<string, RecordState>,
+  workoutDate: string,
+  bodyweightAt: BodyweightAt,
+): RecordRun {
+  // The draft's sets raise the bests as they go, so each exercise works on its own copy.
+  const states = new Map<string, RecordState>();
+  const stateOf = (exerciseId: string): RecordState => {
+    let state = states.get(exerciseId);
+    if (!state) {
+      const before = history.get(exerciseId);
+      state = before
+        ? {
+            relative: before.relative,
+            estimate: before.estimate,
+            cardio: { ...before.cardio, times: new Map(before.cardio.times) },
+          }
+        : emptyState();
+      states.set(exerciseId, state);
+    }
+    return state;
+  };
   const result: RecordRun = new Map();
   for (const movement of movements) {
-    const state = states.get(movement.exercise.id) ?? emptyState();
+    const state = stateOf(movement.exercise.id);
     const records = new Map<string, SetRecords>();
     if (movement.exercise.kind === 'cardio') {
       const distances = paceDistances(movement.exercise.name);
@@ -215,14 +243,13 @@ function draftPrRecords(
         const hits = addCardioSet(state.cardio, item.duration_seconds, item.distance_km, distances);
         if (hits.length) records.set(item.key, { labels: hits.map(cardioHitLabel) });
       }
-      states.set(movement.exercise.id, state);
       result.set(movement.key, records);
       continue;
     }
     const bodyweightExercise = carriesBodyweight(movement.exercise.equipment);
     for (const item of movement.sets) {
       if (movement.exercise.kind !== 'strength' || !isStrengthPrEligible(item)) continue;
-      const bodyweight = bodyweightOn(measurements, workoutDate, item.bodyweight_kg);
+      const bodyweight = bodyweightAt(workoutDate, item.bodyweight_kg);
       const scores = strengthScores(item, bodyweight, bodyweightExercise, workoutDate);
       // A set with a bodyweight is compared for its size; without one, on its estimate alone.
       const measure: PrMeasure | null = scores.relative
@@ -242,10 +269,68 @@ function draftPrRecords(
       state.relative = better(state.relative, scores.relative);
       state.estimate = better(state.estimate, scores.estimate);
     }
-    states.set(movement.exercise.id, state);
     result.set(movement.key, records);
   }
   return result;
+}
+
+/**
+ * The history's bests, kept for the same history, measurements and older bests. A live workout
+ * works its records out again on every change to a set; only its own sets need checking again.
+ */
+const historyCache = new WeakMap<
+  TrackedWorkout[],
+  WeakMap<BodyMeasurement[], WeakMap<object, Map<string, ReadonlyMap<string, RecordState>>>>
+>();
+const NO_OLDER_HISTORY = {};
+const HISTORY_CACHE_SIZE = 8;
+
+function cachedHistoryStates(
+  historicalWorkouts: TrackedWorkout[],
+  measurements: BodyMeasurement[],
+  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
+  /** Everything else the bests depend on: the scope, workout, date and bodyweight exercises. */
+  key: string,
+  work: () => ReadonlyMap<string, RecordState>,
+): ReadonlyMap<string, RecordState> {
+  let byMeasurements = historyCache.get(historicalWorkouts);
+  if (!byMeasurements) historyCache.set(historicalWorkouts, (byMeasurements = new WeakMap()));
+  let byOlder = byMeasurements.get(measurements);
+  if (!byOlder) byMeasurements.set(measurements, (byOlder = new WeakMap()));
+  const olderKey = olderHistory ?? NO_OLDER_HISTORY;
+  let byKey = byOlder.get(olderKey);
+  if (!byKey) byOlder.set(olderKey, (byKey = new Map()));
+  let states = byKey.get(key);
+  if (!states) {
+    states = work();
+    if (byKey.size >= HISTORY_CACHE_SIZE) byKey.delete(byKey.keys().next().value!);
+    byKey.set(key, states);
+  }
+  return states;
+}
+
+function draftPrRecords(
+  movements: DraftMovement[],
+  historicalWorkouts: TrackedWorkout[],
+  excludedWorkoutId: string | null,
+  workoutDate: string,
+  olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
+  bodyweightAt: BodyweightAt,
+  bodyweightExercises: Set<string>,
+): RecordRun {
+  return draftRun(
+    movements,
+    historyStates(
+      historicalWorkouts,
+      excludedWorkoutId,
+      workoutDate,
+      olderHistory,
+      bodyweightAt,
+      bodyweightExercises,
+    ),
+    workoutDate,
+    bodyweightAt,
+  );
 }
 
 const labelsOf = (run: RecordRun) =>
@@ -277,15 +362,25 @@ export function calculateDraftPrs(
       excludedWorkoutId,
       workoutDate,
       olderHistory,
-      measurements,
+      bodyweightLookup(measurements),
       bodyweightExerciseIds(movements, historicalWorkouts),
     ),
   );
 }
 
+const historyBodyweightIds = new WeakMap<TrackedWorkout[], ReadonlySet<string>>();
+
 function bodyweightExerciseIds(movements: DraftMovement[], workouts: TrackedWorkout[]) {
-  const ids = new Set<string>();
-  for (const movement of [...movements, ...workouts.flatMap((workout) => workout.movements)])
+  let fromHistory = historyBodyweightIds.get(workouts);
+  if (!fromHistory) {
+    const found = new Set<string>();
+    for (const workout of workouts)
+      for (const movement of workout.movements)
+        if (carriesBodyweight(movement.exercise.equipment)) found.add(movement.exercise.id);
+    historyBodyweightIds.set(workouts, (fromHistory = found));
+  }
+  const ids = new Set(fromHistory);
+  for (const movement of movements)
     if (carriesBodyweight(movement.exercise.equipment)) ids.add(movement.exercise.id);
   return ids;
 }
@@ -309,46 +404,66 @@ function scopedRuns(
   freshStarts: string[] = [],
 ): Array<{ scope: Scope; name: string | null; run: RecordRun }> {
   const bodyweightExercises = bodyweightExerciseIds(movements, historicalWorkouts);
+  const bodyweightAt = bodyweightLookup(measurements);
+  const bodyweightKey = [...bodyweightExercises].sort().join();
   const since = (
     start: string | null,
     end: string | null | undefined,
     bestOf: ((baseline: ExerciseHistoryBaseline) => HistoryBest | null | undefined) | null,
+    /** Names the scope, for the cache: its bests depend on nothing else besides the inputs. */
+    scopeKey: string,
   ) => {
-    let older = olderHistory;
-    if (bestOf) {
-      const scopedOlder = new Map<string, ExerciseHistoryBaseline>();
-      for (const [id, baseline] of olderHistory ?? []) {
-        const best = bestOf(baseline);
-        // Fields a scope leaves out (an older server's) must not fall back to all-time bests.
-        if (best)
-          scopedOlder.set(id, { ...baseline, strength_best: null, estimate_best: null, ...best });
-      }
-      older = scopedOlder;
-    }
-    return draftPrRecords(
-      movements,
-      start
-        ? historicalWorkouts.filter(
-            (workout) => workout.workout_date >= start && (!end || workout.workout_date < end),
-          )
-        : historicalWorkouts,
-      excludedWorkoutId,
-      workoutDate,
-      older,
+    const history = cachedHistoryStates(
+      historicalWorkouts,
       measurements,
-      bodyweightExercises,
+      olderHistory,
+      JSON.stringify([scopeKey, start, end ?? null, excludedWorkoutId, workoutDate, bodyweightKey]),
+      () => {
+        let older = olderHistory;
+        if (bestOf) {
+          const scopedOlder = new Map<string, ExerciseHistoryBaseline>();
+          for (const [id, baseline] of olderHistory ?? []) {
+            const best = bestOf(baseline);
+            // Fields a scope leaves out (an older server's) must not fall back to all-time bests.
+            if (best)
+              scopedOlder.set(id, {
+                ...baseline,
+                strength_best: null,
+                estimate_best: null,
+                ...best,
+              });
+          }
+          older = scopedOlder;
+        }
+        return historyStates(
+          start
+            ? historicalWorkouts.filter(
+                (workout) => workout.workout_date >= start && (!end || workout.workout_date < end),
+              )
+            : historicalWorkouts,
+          excludedWorkoutId,
+          workoutDate,
+          older,
+          bodyweightAt,
+          bodyweightExercises,
+        );
+      },
     );
+    return draftRun(movements, history, workoutDate, bodyweightAt);
   };
   const runs: Array<{ scope: Scope; name: string | null; run: RecordRun }> = [
-    { scope: 'all_time', name: null, run: since(null, null, null) },
+    { scope: 'all_time', name: null, run: since(null, null, null, 'all_time') },
   ];
   const fresh = freshStartOn(freshStarts, workoutDate);
   if (fresh)
     runs.push({
       scope: 'fresh_start',
       name: null,
-      run: since(fresh.start, fresh.end, (baseline) =>
-        baseline.fresh_start_bests?.find((item) => item.start_date === fresh.start),
+      run: since(
+        fresh.start,
+        fresh.end,
+        (baseline) => baseline.fresh_start_bests?.find((item) => item.start_date === fresh.start),
+        'fresh_start',
       ),
     });
   const block = blockOn(blocks, workoutDate);
@@ -356,8 +471,11 @@ function scopedRuns(
     runs.push({
       scope: 'block',
       name: block.name,
-      run: since(block.start_date, block.end_date, (baseline) =>
-        baseline.block_bests?.find((item) => item.block_id === block.id),
+      run: since(
+        block.start_date,
+        block.end_date,
+        (baseline) => baseline.block_bests?.find((item) => item.block_id === block.id),
+        `block:${block.id}`,
       ),
     });
   return runs;
