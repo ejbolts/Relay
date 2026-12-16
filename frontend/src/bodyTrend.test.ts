@@ -6,6 +6,8 @@ import {
   filterMeasurementsByRange,
   nearestChartPointIndex,
   summarizeBodyWeightTrend,
+  trailingWeekAveragesKg,
+  trailingWeekAverageKg,
 } from './bodyTrend';
 
 describe('body-composition chart ranges and scrubbing', () => {
@@ -111,4 +113,25 @@ describe('bodyweight trend summary', () => {
     expect(bodyTrendCutoffDate('2024-08-31', '6m')).toBe('2024-02-29');
     expect(bodyTrendCutoffDate('2026-09-02', '1y')).toBe('2025-09-02');
   });
+});
+
+it('works out every point’s trailing week average as one point at a time does', () => {
+  const checkIns = [
+    { measurement_date: '2026-03-01', weight_kg: 80.1 },
+    { measurement_date: '2026-03-03', weight_kg: 79.7 },
+    { measurement_date: '2026-03-03', weight_kg: 79.9 },
+    { measurement_date: '2026-03-08', weight_kg: 79.3 },
+    { measurement_date: '2026-03-20', weight_kg: 78.8 },
+  ];
+  const dates = [
+    '2026-02-27',
+    '2026-03-01',
+    '2026-03-03',
+    '2026-03-08',
+    '2026-03-09',
+    '2026-03-20',
+  ];
+  expect(trailingWeekAveragesKg(checkIns, dates)).toEqual(
+    dates.map((date) => trailingWeekAverageKg(checkIns, date)),
+  );
 });
