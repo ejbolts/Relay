@@ -152,6 +152,8 @@ export interface MachinePhotoImage {
   exercise_id: string;
   caption: string;
   thumbnail_url: string;
+  /** 1080 px copy for inline views. Missing from older servers and saved copies. */
+  medium_url?: string;
   full_url: string;
   width: number;
   height: number;
@@ -166,6 +168,8 @@ export interface MachinePhoto extends MachinePhotoImage {
 export interface WorkoutPhoto {
   id: string;
   thumbnail_url: string;
+  /** 1080 px copy for feed cards. Missing from older servers and saved copies. */
+  medium_url?: string;
   full_url: string;
   width: number;
   height: number;

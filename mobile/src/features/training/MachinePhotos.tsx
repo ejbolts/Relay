@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  PixelRatio,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { photoUrlFor } from '../../../../frontend/src/imageCopies';
 import type { MachinePhoto } from '../../../../frontend/src/types';
 import { loadAuthorisedImage, useAuthorisedImage } from '../../data/authorisedImage';
 import { Button } from '../../ui/components';
@@ -164,15 +166,18 @@ function MachineDetail({
   const [index, setIndex] = useState(0);
   const [fullScreen, setFullScreen] = useState(false);
   const image = images[Math.min(index, images.length - 1)];
-  // One loader for the sheet and the full-screen viewer; the thumbnail stands in meanwhile.
+  // As wide as the sheet allows, in the photo's own shape, no taller than half the screen.
+  const width = Math.min(screenWidth - 40, 560);
+  // One loader for the sheet, at the copy that fits it; the thumbnail stands in meanwhile.
   const [attempt, setAttempt] = useState(0);
-  const full = useLoadedImage(image.full_url, attempt);
+  const full = useLoadedImage(
+    photoUrlFor(image, PixelRatio.getPixelSizeForLayoutSize(width), { full: true }),
+    attempt,
+  );
   const thumb = useAuthorisedImage(image.thumbnail_url);
   const shown = full.uri ?? thumb;
   const unavailable = full.status === 'failed' && !thumb;
   const caption = photo.caption || 'Machine';
-  // As wide as the sheet allows, in the photo's own shape, no taller than half the screen.
-  const width = Math.min(screenWidth - 40, 560);
   const ratio = image.width > 0 && image.height > 0 ? image.height / image.width : 0.75;
   const height = Math.min(width * ratio, screenHeight * 0.5);
   return (
