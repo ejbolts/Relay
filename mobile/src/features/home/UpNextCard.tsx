@@ -84,7 +84,7 @@ export function UpNextCard() {
         />
       </Card>
     );
-  if (upNext.loading) return <UpNextPlaceholder />;
+  if (upNext.loading) return <UpNextPlaceholder rows={placeholderRows(upNext)} />;
   if (upNext.error && !dashboard.data)
     return (
       <Card>
@@ -296,10 +296,23 @@ const styles = StyleSheet.create({
 });
 
 /**
- * Up next's usual shape while it loads (its header, title, three rows of exercises and the start
- * buttons), so the cards below stay where they are when it arrives.
+ * How many rows of exercises the loading card keeps room for. The dashboard often arrives before
+ * the workout history: it already says whether today is a rest day (no rows) and gives a routine
+ * day's exercises. Until then, or when the exercises come from past sessions, two rows.
  */
-function UpNextPlaceholder() {
+function placeholderRows(upNext: ReturnType<typeof useUpNext>) {
+  const { recommendation, template, isRestDay, needsSplitUpdate } = upNext;
+  if (recommendation && (isRestDay || needsSplitUpdate)) return 0;
+  const exercises = template?.exercises.length ?? 0;
+  if (exercises > 0) return Math.ceil(Math.min(exercises, SHOWN_EXERCISES) / 2);
+  return 2;
+}
+
+/**
+ * Up next's shape while it loads (its header, title, rows of exercises and the start buttons),
+ * so the cards below stay where they are when it arrives.
+ */
+function UpNextPlaceholder({ rows }: { rows: number }) {
   const { colors, type } = useTheme();
   const bar = { backgroundColor: colors.surface3, borderRadius: 6 };
   return (
@@ -308,20 +321,22 @@ function UpNextPlaceholder() {
         <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>Up next</Text>
       </View>
       <View style={[bar, styles.titleBar]} />
-      <View style={styles.exercises}>
-        {[0, 1, 2].map((row) => (
-          <View key={row} style={styles.pair}>
-            {[0, 1].map((column) => (
-              <View
-                key={column}
-                style={[styles.exercise, styles.rule, { borderBottomColor: colors.line }]}
-              >
-                <View style={[bar, styles.exerciseBar]} />
-              </View>
-            ))}
-          </View>
-        ))}
-      </View>
+      {rows > 0 && (
+        <View style={styles.exercises}>
+          {Array.from({ length: rows }, (_, row) => (
+            <View key={row} testID="up-next-placeholder-row" style={styles.pair}>
+              {[0, 1].map((column) => (
+                <View
+                  key={column}
+                  style={[styles.exercise, styles.rule, { borderBottomColor: colors.line }]}
+                >
+                  <View style={[bar, styles.exerciseBar]} />
+                </View>
+              ))}
+            </View>
+          ))}
+        </View>
+      )}
       <View style={[styles.actions, styles.action, { backgroundColor: colors.surface2 }]} />
     </Card>
   );
