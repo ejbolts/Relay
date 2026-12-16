@@ -45,8 +45,13 @@ function usePageContent() {
   };
 }
 
-function PageRefresh({ refreshing, onRefresh }: { refreshing?: boolean; onRefresh: () => void }) {
+/**
+ * Pull to refresh, as a `RefreshControl` element itself: on Android the scroll view clones it and
+ * nests itself inside, so a wrapper component would drop the page.
+ */
+function usePageRefresh({ refreshing, onRefresh }: Pick<PageProps, 'refreshing' | 'onRefresh'>) {
   const { colors } = useTheme();
+  if (!onRefresh) return undefined;
   return (
     <RefreshControl
       refreshing={!!refreshing}
@@ -119,6 +124,7 @@ export function Screen({
 }) {
   const { space } = useTheme();
   const content = usePageContent();
+  const refreshControl = usePageRefresh({ refreshing, onRefresh });
   return (
     <PageFrame>
       <ScrollView
@@ -128,9 +134,7 @@ export function Screen({
         contentInsetAdjustmentBehavior="automatic"
         // The web's page: a 14 pt gutter and 12 pt between cards.
         contentContainerStyle={[content.contentContainerStyle, { gap: space.stack }]}
-        refreshControl={
-          onRefresh ? <PageRefresh refreshing={refreshing} onRefresh={onRefresh} /> : undefined
-        }
+        refreshControl={refreshControl}
       >
         <PageHeader title={title} eyebrow={eyebrow} actions={actions} />
         {children}
@@ -174,6 +178,7 @@ export function ListScreen<T>({
 }) {
   const { space } = useTheme();
   const content = usePageContent();
+  const refreshControl = usePageRefresh({ refreshing, onRefresh });
   return (
     <PageFrame>
       <FlatList
@@ -194,9 +199,7 @@ export function ListScreen<T>({
             <View style={{ gap: space.stack, marginTop: space.stack }}>{footer}</View>
           ) : undefined
         }
-        refreshControl={
-          onRefresh ? <PageRefresh refreshing={refreshing} onRefresh={onRefresh} /> : undefined
-        }
+        refreshControl={refreshControl}
         // A screenful or two of cards at a time: each feed card is a large view tree.
         initialNumToRender={3}
         maxToRenderPerBatch={3}

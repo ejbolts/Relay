@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Platform, Text } from 'react-native';
+import type { ReactElement } from 'react';
+import { Platform, RefreshControl, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { Button, CardHeader, EmptyState, buttonColors } from './components';
+import { Button, CardHeader, EmptyState, ListScreen, Screen, buttonColors } from './components';
 import { ContextMenu } from './ContextMenu';
 import { TextField } from './controls';
 import { sheetScreenOptions } from './navigation';
@@ -140,6 +141,53 @@ describe('ContextMenu on Android', () => {
     ]);
     await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'Delete' } });
     expect(remove).toHaveBeenCalled();
+  });
+});
+
+describe('pull to refresh on Android', () => {
+  const os = Platform.OS;
+  beforeAll(() => {
+    Platform.OS = 'android';
+  });
+  afterAll(() => {
+    Platform.OS = os;
+  });
+
+  // Android's scroll view clones its refresh control and nests itself inside it: a wrapper
+  // component there would drop the scroll view and draw the whole page blank.
+  const pullsWithRefreshControl = (text: string, onRefresh: () => void) => {
+    let page = screen.getByText(text) as {
+      parent: typeof page | null;
+      props: { refreshControl?: ReactElement<{ onRefresh?: () => void }> };
+    } | null;
+    while (page && !page.props.refreshControl) page = page.parent;
+    const control = page!.props.refreshControl!;
+    expect(control.type).toBe(RefreshControl);
+    expect(control.props).toMatchObject({ onRefresh });
+  };
+
+  it('gives a Screen a RefreshControl itself', async () => {
+    const onRefresh = jest.fn();
+    await wrap(
+      <Screen title="Body" onRefresh={onRefresh}>
+        <Text>Trend</Text>
+      </Screen>,
+    );
+    pullsWithRefreshControl('Trend', onRefresh);
+  });
+
+  it('gives a ListScreen a RefreshControl itself', async () => {
+    const onRefresh = jest.fn();
+    await wrap(
+      <ListScreen
+        title="Social"
+        onRefresh={onRefresh}
+        data={['Leg day']}
+        keyExtractor={(item) => item}
+        renderItem={({ item }) => <Text>{item}</Text>}
+      />,
+    );
+    pullsWithRefreshControl('Leg day', onRefresh);
   });
 });
 
