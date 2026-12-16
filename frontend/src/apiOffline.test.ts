@@ -258,6 +258,8 @@ describe('workout history without a connection', () => {
     );
     const pending = api.listExercises();
     const rejected = expect(pending).rejects.toMatchObject({ code: 'account_changed' });
+    // The read first looks for the label of this device's copy, then asks the server.
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
     signIn('different-account');
     resolve(json([bench]));
     await rejected;

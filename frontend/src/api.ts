@@ -104,7 +104,7 @@ import type {
   RoutineMovement,
   YouTubeConnection,
 } from './types';
-import { captureAccountCacheScope } from './accountCacheScope';
+import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
@@ -135,6 +135,9 @@ import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { localDate } from './utils';
+import { peekOffline } from './offlineStore';
+import { ifNoneMatchFor, readTagFrom, sameReadTag, type ReadTag } from './conditionalReads';
+import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
 import {
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -171,7 +174,15 @@ interface RequestOptions {
   signalExpiredSession?: boolean;
   /** Reads headers from a successful answer before its body is returned. */
   onHeaders?: (headers: Headers) => void;
+  /**
+   * The ETag of the copy this device holds. The server answers 304 when that copy is still
+   * current, which resolves to NOT_MODIFIED instead of a body.
+   */
+  ifNoneMatch?: string | null;
 }
+
+/** The server's "not modified": the copy named by If-None-Match is still its answer. */
+const NOT_MODIFIED: unique symbol = Symbol('not modified');
 
 /** The data revision each saved workout's save reported, for refreshing straight after it. */
 const revisionsAfterSave = new WeakMap<TrackedWorkout, string>();
@@ -267,7 +278,7 @@ async function changeAllowed(path: string): Promise<void> {
 async function request<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders }: RequestOptions = {},
+  { signalExpiredSession = true, onHeaders, ifNoneMatch }: RequestOptions = {},
 ): Promise<T> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -279,10 +290,15 @@ async function request<T>(
     await changeAllowed(path);
     checkAccount();
   }
+  const headers = withClientVersion(init?.headers);
+  if (ifNoneMatch) headers.set('If-None-Match', ifNoneMatch);
   const sent = fetch(path, {
     ...init,
-    headers: withClientVersion(init?.headers),
+    headers,
     credentials: 'same-origin',
+    // Asking about this device's own copy: the page sees the server's 304 itself, and the
+    // browser's cache neither answers in its place nor keeps a second copy.
+    ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
   });
   let response: Response;
   try {
@@ -296,6 +312,10 @@ async function request<T>(
   if (serverDown) reportConnectionFailure('down');
   checkAccount();
   if (!serverDown) reportServerReached();
+  if (ifNoneMatch && response.status === 304) {
+    onHeaders?.(response.headers);
+    return NOT_MODIFIED as T;
+  }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; message?: string; member?: unknown };
@@ -331,6 +351,52 @@ async function request<T>(
   checkAccount();
   onHeaders?.(response.headers);
   return value;
+}
+
+/**
+ * Reads `path` for the signed-in account and saves the answer as `savedKey`, asking the server to
+ * answer "not modified" when the copy this device holds is still current. That copy is then the
+ * answer: the object already held on this page when there is one, so the screen keeps it as it
+ * is, or else the saved copy. An answer the server labels with an ETag is saved with its label;
+ * a server that sends no ETag is read and saved exactly as before.
+ */
+async function readSaved<T>(
+  path: string,
+  savedKey: string,
+  owner: string,
+  scope: AccountCacheScope,
+  conditional = true,
+): Promise<T> {
+  const held = conditional ? recallAnswer<T>(savedKey, owner) : null;
+  const saved = conditional && !held ? await peekOffline<T>(savedKey, owner) : null;
+  const tag = held?.tag ?? saved?.tag ?? null;
+  const ifNoneMatch = ifNoneMatchFor(tag, path);
+  let etag: string | null = null;
+  const answer = await request<T | typeof NOT_MODIFIED>(path, undefined, {
+    ifNoneMatch,
+    onHeaders: (headers) => {
+      etag = headers.get('ETag');
+    },
+  });
+  if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+  if (answer === NOT_MODIFIED) {
+    const sent = tag as ReadTag;
+    const value =
+      held?.value ??
+      answerTagged<T>(savedKey, owner, sent) ??
+      (await saved
+        ?.open()
+        .then((copy) => (sameReadTag(copy?.tag, sent) ? copy?.value : undefined)));
+    if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+    // The copy it named can no longer be read (the store was cleared meanwhile): read in full.
+    if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, false);
+    rememberAnswer(savedKey, owner, sent, value);
+    return value;
+  }
+  const label = readTagFrom(etag, path);
+  rememberAnswer(savedKey, owner, label, answer);
+  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label);
+  return answer;
 }
 
 /** How long a read waits for the server before showing this device's saved copy instead. */
@@ -390,10 +456,9 @@ function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T>
   if (!owner) return request<T>(path);
   return preferServer(
     () =>
-      request<T>(path).then((value) => {
+      readSaved<T>(path, savedKey, owner, scope).then((value) => {
         if (!scope.isCurrent())
           throw new ApiError('The signed-in account changed.', 'account_changed');
-        void writeOffline(savedKey, value, owner, scope.isCurrent);
         return value;
       }),
     async () => {
@@ -538,6 +603,14 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
     ]);
     const workouts = cachedWorkoutsForRevision(cached, revision, since);
     if (!workouts || !exercises || !personalRecords || !scope.isCurrent()) return null;
+    // These objects go on screen; a "not modified" answer for them hands back the same ones.
+    offerSavedAnswer(`response:${EXERCISES_PATH}`, owner, exercises.tag, exercises.value);
+    offerSavedAnswer(
+      `response:${PERSONAL_RECORDS_PATH}`,
+      owner,
+      personalRecords.tag,
+      personalRecords.value,
+    );
     return {
       exercises: exercises.value,
       workouts,
@@ -549,6 +622,14 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
   } catch {
     return null;
   }
+}
+
+function dashboardPath(calendarStart?: string): string {
+  const query = new URLSearchParams({
+    on_date: localDate(),
+    ...(calendarStart ? { calendar_start: calendarStart } : {}),
+  });
+  return `/api/dashboard?${query}`;
 }
 
 /** Workouts and calendar days for an older window than the one loaded at startup. */
@@ -1129,10 +1210,7 @@ export const api = {
     ),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
-    accountRead<DashboardData>(
-      `/api/dashboard?${new URLSearchParams({ on_date: localDate(), ...(calendarStart ? { calendar_start: calendarStart } : {}) })}`,
-      DASHBOARD_CACHE_KEY,
-    ),
+    accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
   getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {
