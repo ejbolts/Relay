@@ -114,21 +114,6 @@ export function rememberAuthorisedImage(url: string, uri: string) {
 }
 
 /**
- * Loads images into the disk cache ahead of being shown, such as a friend's profile photo while
- * the feed is open. Resolves false when nobody is signed in or a download fails.
- */
-export async function prefetchAuthorisedImages(urls: (string | null | undefined)[]) {
-  const addresses = urls.flatMap((url) => {
-    const uri = url && !currentPreviews().has(url) ? authorisedImageUri(url) : null;
-    return uri ? [uri] : [];
-  });
-  if (!addresses.length) return true;
-  const headers = await authorisedImageHeaders();
-  if (!headers) return false;
-  return Image.prefetch(addresses, { headers, cachePolicy: 'disk' }).catch(() => false);
-}
-
-/**
  * The expo-image source for a signed-in image, or null until the session's headers are read.
  * `unavailable` when it can't load at all: no server is set, or nobody is signed in. The cache
  * key is the image's address, so it is shared across screens and starts.

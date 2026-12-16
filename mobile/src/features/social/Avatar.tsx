@@ -1,6 +1,6 @@
 import type { ImageProps } from 'expo-image';
 import { PixelRatio, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { avatarUrlFor } from '../../../../frontend/src/imageCopies';
+import { avatarUrlFor, smallAvatarUrl } from '../../../../frontend/src/imageCopies';
 import { profileInitial } from '../../../../frontend/src/profileDisplay';
 import { presenceDot, type PresenceStatus } from '../../../../frontend/src/presenceStatus';
 import { ServerImage } from '../../ui/ServerImage';
@@ -90,11 +90,16 @@ export function Avatar({
             },
           ]}
         >
-          {/* The initial shows until the photo arrives, and stays if it can't load. */}
+          {/* The initial shows until the photo arrives, and stays if it can't load. A large avatar
+              draws the feed's small copy meanwhile. */}
           <Text style={{ fontSize: size * 0.42, fontWeight: '700', color: colors.accentText }}>
             {profileInitial({ ...person, username: '' })}
           </Text>
-          <ServerImage url={avatarPhotoUrl(person, slot)} style={StyleSheet.absoluteFill} />
+          <ServerImage
+            url={avatarPhotoUrl(person, slot)}
+            placeholderUrl={person.profile_photo_url && smallAvatarUrl(person.profile_photo_url)}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
         <Frame border={person.profile_border} size={size} />
         {dot && (

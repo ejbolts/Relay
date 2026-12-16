@@ -6,7 +6,6 @@ import { apiGet } from './api';
 import {
   authorisedImageHeaders,
   clearAuthorisedImageCache,
-  prefetchAuthorisedImages,
   rememberAuthorisedImage,
   useAuthorisedImageSource,
 } from './authorisedImage';
@@ -21,7 +20,6 @@ jest.mock('./api', () => ({
 }));
 
 const mockImage = {
-  prefetch: jest.fn(async () => true),
   clearMemoryCache: jest.fn(async () => true),
   clearDiskCache: jest.fn(async () => true),
 };
@@ -210,9 +208,6 @@ describe('authorisedImage session isolation', () => {
     rememberAuthorisedImage(url, 'file:///picked.jpg');
     const first = await renderHook(() => useAuthorisedImageSource(url));
     expect(first.result.current.source).toEqual({ uri: 'file:///picked.jpg' });
-    // It is already on screen, so it isn't downloaded ahead.
-    await expect(prefetchAuthorisedImages([url])).resolves.toBe(true);
-    expect(mockImage.prefetch).not.toHaveBeenCalled();
     nextSessionEpoch();
     const next = await renderHook(() => useAuthorisedImageSource(url));
     await waitFor(() =>
@@ -225,8 +220,7 @@ describe('authorisedImage session isolation', () => {
     const { result } = await renderHook(() => useAuthorisedImageSource('/api/profile/photo?v=1'));
     await waitFor(() => expect(result.current.unavailable).toBe(true));
     expect(result.current.source).toBeNull();
-    await expect(prefetchAuthorisedImages(['/api/profile/photo?v=1'])).resolves.toBe(false);
-    expect(mockImage.prefetch).not.toHaveBeenCalled();
+    await expect(authorisedImageHeaders()).resolves.toBeNull();
   });
 
   test('the session token is only sent to the API server', async () => {
@@ -238,14 +232,6 @@ describe('authorisedImage session isolation', () => {
     const absolute = `${origin}/api/profile/photo?v=1`;
     const own = await renderHook(() => useAuthorisedImageSource(absolute));
     await waitFor(() => expect(own.result.current.source).toMatchObject({ uri: absolute }));
-  });
-
-  test('prefetching sends the session headers to the disk cache', async () => {
-    await expect(prefetchAuthorisedImages(['/api/profile/photo?v=1', null])).resolves.toBe(true);
-    expect(mockImage.prefetch).toHaveBeenCalledWith([`${origin}/api/profile/photo?v=1`], {
-      headers: { Authorization: 'Bearer tok-1', 'X-Relay-Version': '1.0.0' },
-      cachePolicy: 'disk',
-    });
   });
 });
 

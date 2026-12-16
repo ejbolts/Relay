@@ -112,7 +112,6 @@ jest.mock('../social/socialApi', () => ({ socialApi: { addFriend: jest.fn(async 
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
   useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
-  prefetchAuthorisedImages: jest.fn(async () => true),
 }));
 const mockUser = {
   id: 'me',

@@ -79,7 +79,6 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
   useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
-  prefetchAuthorisedImages: jest.fn(async () => true),
 }));
 const mockUpdateUser = jest.fn();
 jest.mock('../../session/SessionProvider', () => {

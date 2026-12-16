@@ -35,7 +35,6 @@ jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'toke
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
   useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
-  prefetchAuthorisedImages: jest.fn(async () => true),
 }));
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 const mockUser = {
