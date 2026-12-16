@@ -159,8 +159,13 @@ export function PageHeader({
   );
 }
 
-/** Recent records while the records are still on their way: three rows the size of real ones. */
-function RecordListPlaceholder() {
+/**
+ * Recent records while the records are still on their way: three rows the size of real ones.
+ * A record set while the account had a body weight shows it on a second line ("at 80.4 kg BW"),
+ * so the rows take two lines for anyone who logs body weight and the list does not grow when the
+ * records land.
+ */
+function RecordListPlaceholder({ withBodyweight }: { withBodyweight: boolean }) {
   return (
     <ul className="record-list is-pending">
       {[0, 1, 2].map((row) => (
@@ -175,6 +180,11 @@ function RecordListPlaceholder() {
               </b>
               <small>
                 <PendingValue wide />
+                {withBodyweight && (
+                  <span className="record-bodyweight">
+                    <PendingValue />
+                  </span>
+                )}
               </small>
             </span>
           </span>
@@ -807,7 +817,7 @@ export function TodayScreen({
           </button>
         </header>
         {recordsPending ? (
-          <RecordListPlaceholder />
+          <RecordListPlaceholder withBodyweight={checkInsPending || measurements.length > 0} />
         ) : records.length ? (
           <ul className="record-list">
             {records.map((record) => (
