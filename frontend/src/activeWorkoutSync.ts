@@ -17,6 +17,7 @@ import {
 import { pollIntervalMs } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { WorkoutInput } from './types';
+import { noteUnansweredDraftSave } from './unansweredDraftSaves';
 import { workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -133,6 +134,7 @@ export function useActiveWorkoutSync(userId: string | null) {
           }
         },
         changed: (status, conflict, error) => setState({ status, conflict, error }),
+        unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
       savedBase,
     );

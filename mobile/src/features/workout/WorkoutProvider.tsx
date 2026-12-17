@@ -57,6 +57,7 @@ import type {
   WorkoutInput,
   WorkoutType,
 } from '../../../../frontend/src/types';
+import { noteUnansweredDraftSave } from '../../../../frontend/src/unansweredDraftSaves';
 import { localDate, mergeUniqueById } from '../../../../frontend/src/utils';
 import type { WeightUnit } from '../../../../frontend/src/weightUnits';
 import { loggedSetCount } from '../../../../frontend/src/workoutAutoSave';
@@ -777,7 +778,13 @@ const WorkoutEngine = memo(function WorkoutEngine({
         message: error instanceof Error ? error.message : 'Relay could not save this workout.',
         conflict:
           error instanceof ApiError && error.status === 409 && error.code === 'workout_conflict',
+        liveChanged:
+          error instanceof ApiError &&
+          error.status === 409 &&
+          error.code === 'active_workout_changed',
       }),
+      readLive: async () =>
+        snapshotOf(await session.read(() => apiGet<unknown>('/api/active-workout'))),
       onSaved: (workout, item, remaining) => {
         // Counted in the weekly review until the refreshed dashboard includes it.
         rememberSavedWorkout(client, user.id, workout.id, item);
@@ -1357,6 +1364,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
         connectionFailure: (reason) =>
           !(reason instanceof ApiError) || [502, 503, 504].includes(reason.status),
         newId,
+        unanswered: (put) => noteUnansweredDraftSave(user.id, put, deviceStorage),
       },
       base,
     );
