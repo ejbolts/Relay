@@ -46,6 +46,11 @@ export interface SyncDependencies {
   connectionFailure: (reason: unknown) => boolean;
   /** A new session id, for keeping a workout another device already ended. */
   newId: () => string;
+  /**
+   * Hears each save as it is sent, and `null` once an answer arrives: a save with no answer may
+   * still have reached the server, and a finish made meanwhile needs to know it was this device's.
+   */
+  unanswered?: (put: SharedWorkoutSnapshot | null) => void;
 }
 
 /** One request at a time; keep the acknowledged base durable for offline three-way merging. */
@@ -176,12 +181,15 @@ export class ActiveWorkoutSynchronizer {
         }
         const replacing = this.replacement;
         this.replacement = null;
+        const against = (replacing ?? base).revision;
+        this.deps.unanswered?.({ revision: against, draft: sent });
         const response = await this.deps.put({
-          revision: (replacing ?? base).revision,
+          revision: against,
           base: (replacing ?? base).draft,
           draft: sent,
           ...(replacing && { replace: true }),
         });
+        this.deps.unanswered?.(null);
         if (this.stopped) return;
         if (
           response.conflict &&
