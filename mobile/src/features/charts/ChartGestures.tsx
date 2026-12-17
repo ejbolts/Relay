@@ -33,6 +33,7 @@ import {
   clampChartWindow,
   MIN_CHART_WINDOW_MS,
   nearestChartIndex,
+  panChartWindow,
   pinchChartWindow,
   sameChartWindow,
   type ChartFrame,
@@ -131,6 +132,73 @@ export function useChartZoom(
     apply(null);
   }, [apply]);
   return { committed, moving, zoomed, canZoom, domain, base, move, settle, cancel, reset };
+}
+
+/** What the UI thread keeps while fingers move a chart's view (by pinching or panning). */
+interface MotionValues {
+  /** The window shown now; it stays after the fingers lift, until the chart is redrawn there. */
+  live: SharedValue<ChartWindow | null>;
+  /** Whether the view moved since the fingers came down. */
+  moved: SharedValue<boolean>;
+  /** What the moving layer was last asked to draw, and when; and when the pill last heard. */
+  cover: SharedValue<ChartWindow | null>;
+  redrawAt: SharedValue<number>;
+  labelAt: SharedValue<number>;
+  /** The gestures moving the view now (a pinch and a two-finger pan can overlap). */
+  movers: SharedValue<number>;
+}
+
+/** A gesture starts moving the view from `from`; true for the first (the chart starts moving). */
+function motionBegin(motion: MotionValues, from: ChartWindow, domain: ChartWindow | null) {
+  'worklet';
+  const first = motion.movers.get() === 0;
+  motion.movers.set(motion.movers.get() + 1);
+  if (!first) return false;
+  motion.live.set(from);
+  motion.moved.set(false);
+  motion.cover.set(chartMotionExtent(from, domain));
+  motion.redrawAt.set(Date.now());
+  motion.labelAt.set(0);
+  return true;
+}
+
+/**
+ * The view moves to `next`. 2: redraw the moving layer around it (the view left what it drew,
+ * at most four times a second); 1: name it in the pill (at most ten times a second); 0: neither.
+ */
+function motionStep(motion: MotionValues, next: ChartWindow, domain: ChartWindow | null) {
+  'worklet';
+  motion.live.set(next);
+  motion.moved.set(true);
+  const now = Date.now();
+  const cover = motion.cover.get();
+  if (
+    cover &&
+    (next.start < cover.start || next.end > cover.end) &&
+    now - motion.redrawAt.get() >= 250
+  ) {
+    motion.redrawAt.set(now);
+    motion.labelAt.set(now);
+    motion.cover.set(chartMotionExtent(next, domain));
+    return 2;
+  }
+  if (now - motion.labelAt.get() >= 100) {
+    motion.labelAt.set(now);
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * A gesture stops moving the view. Undefined while another still moves it; otherwise the window
+ * to settle on, or null when the view never moved.
+ */
+function motionEnd(motion: MotionValues): ChartWindow | null | undefined {
+  'worklet';
+  const left = Math.max(motion.movers.get() - 1, 0);
+  motion.movers.set(left);
+  if (left > 0) return undefined;
+  return motion.moved.get() ? motion.live.get() : null;
 }
 
 /** The live window while fingers move (null otherwise), for the moving layers under a chart. */
@@ -342,12 +410,24 @@ export function ChartGestureArea({
   const domainValue = useSharedValue<ChartWindow | null>(zoom.domain);
   const zoomedValue = useSharedValue(zoom.zoomed);
   const panStart = useSharedValue({ y: 0, active: false });
-  // While fingers move: whether the window changed, what the moving layer was asked to draw, and
-  // when it last was (and when the dates pill last heard).
+  const twoPanning = useSharedValue(false);
+  const twoPanFrom = useSharedValue<{ window: ChartWindow; x: number; last: number } | null>(null);
   const motionMoved = useSharedValue(false);
   const coverValue = useSharedValue<ChartWindow | null>(null);
   const redrawAt = useSharedValue(0);
   const labelAt = useSharedValue(0);
+  const movers = useSharedValue(0);
+  const motion = useMemo<MotionValues>(
+    () => ({
+      live: liveWindow,
+      moved: motionMoved,
+      cover: coverValue,
+      redrawAt,
+      labelAt,
+      movers,
+    }),
+    [liveWindow, motionMoved, coverValue, redrawAt, labelAt, movers],
+  );
 
   // What the UI runtime holds. It starts with the first render's values, so the effects below
   // copy only changes across (a series of every reading is not small).
@@ -501,23 +581,20 @@ export function ChartGestureArea({
           'worklet';
           const shown = frameValue.get();
           if (!shown || shown.width <= 0) return;
-          // A pinch straight after another starts where that one left the view, even before the
-          // chart is redrawn there.
+          // A pinch straight after another (or joining a two-finger pan) starts where the view
+          // is, even before the chart is redrawn there.
           const from = liveWindow.get() ?? { start: shown.start, end: shown.end };
           pinching.set(true);
           index.set(-1);
           pinchFrom.set(from);
-          liveWindow.set(from);
-          motionMoved.set(false);
-          coverValue.set(chartMotionExtent(from, domainValue.get()));
-          redrawAt.set(Date.now());
-          labelAt.set(0);
           pinchStart.set({
             scale: event.scale || 1,
             anchor: (event.focalX - shown.left) / shown.width,
           });
           lastPinch.set({ focalX: event.focalX, scale: event.scale || 1 });
-          scheduleOnRN(pinchBegan, from.start, from.end);
+          if (motionBegin(motion, from, domainValue.get())) {
+            scheduleOnRN(pinchBegan, from.start, from.end);
+          }
         },
         onUpdate: (event: { scale: number; focalX: number; numberOfPointers?: number }) => {
           'worklet';
@@ -541,33 +618,26 @@ export function ChartGestureArea({
             whole.start,
             whole.end,
           );
-          liveWindow.set(next);
-          motionMoved.set(true);
-          // The moving layer is redrawn around the view only when the view leaves what it drew
-          // (a long pinch out or pan), and not more than four times a second.
-          const now = Date.now();
-          const cover = coverValue.get();
-          if (cover && (next.start < cover.start || next.end > cover.end)) {
-            if (now - redrawAt.get() >= 250) {
-              redrawAt.set(now);
-              labelAt.set(now);
-              coverValue.set(chartMotionExtent(next, whole));
-              scheduleOnRN(liveMoved, next.start, next.end, true);
-              return;
-            }
-          }
-          if (now - labelAt.get() >= 100) {
-            labelAt.set(now);
-            scheduleOnRN(liveMoved, next.start, next.end, false);
-          }
+          const step = motionStep(motion, next, whole);
+          if (step) scheduleOnRN(liveMoved, next.start, next.end, step === 2);
         },
         onFinalize: () => {
           'worklet';
           if (!pinching.get()) return;
           pinching.set(false);
           pinchFrom.set(null);
+          // Two fingers still panning carry on from where the pinch left the view.
+          const panned = twoPanFrom.get();
+          if (twoPanning.get() && panned) {
+            twoPanFrom.set({
+              window: liveWindow.get() ?? panned.window,
+              x: panned.last,
+              last: panned.last,
+            });
+          }
           // The live window stays until the chart is redrawn at it (the effect above clears it).
-          const next = motionMoved.get() ? liveWindow.get() : null;
+          const next = motionEnd(motion);
+          if (next === undefined) return;
           scheduleOnRN(pinchEnded, next ? next.start : Number.NaN, next ? next.end : Number.NaN);
         },
       }),
@@ -581,10 +651,84 @@ export function ChartGestureArea({
         pinchStart,
         liveWindow,
         lastPinch,
-        motionMoved,
-        coverValue,
-        redrawAt,
-        labelAt,
+        twoPanning,
+        twoPanFrom,
+        motion,
+        pinchBegan,
+        liveMoved,
+        pinchEnded,
+      ],
+    ),
+  );
+
+  // Two fingers moving sideways without spreading pan the view (a pinch needs a spread to start).
+  const twoFingerPan = usePanGesture(
+    useMemo(
+      () => ({
+        enabled: zoom.canZoom,
+        minPointers: 2,
+        activeOffsetX: [-6, 6] as [number, number],
+        failOffsetY: [-14, 14] as [number, number],
+        onActivate: (event: { translationX: number }) => {
+          'worklet';
+          const shown = frameValue.get();
+          if (!shown || shown.width <= 0) return;
+          const from = liveWindow.get() ?? { start: shown.start, end: shown.end };
+          twoPanning.set(true);
+          index.set(-1);
+          twoPanFrom.set({ window: from, x: event.translationX, last: event.translationX });
+          if (motionBegin(motion, from, domainValue.get())) {
+            scheduleOnRN(pinchBegan, from.start, from.end);
+          }
+        },
+        onUpdate: (event: { translationX: number; numberOfPointers?: number }) => {
+          'worklet';
+          const held = twoPanFrom.get();
+          if (!twoPanning.get() || !held) return;
+          // A finger lifting or landing moves the centre in one step; carry on from there rather
+          // than jumping. A pinch, once started, moves the view instead.
+          const live = liveWindow.get() ?? held.window;
+          if (
+            (event.numberOfPointers !== undefined && event.numberOfPointers < 2) ||
+            Math.abs(event.translationX - held.last) > 40 ||
+            pinching.get()
+          ) {
+            twoPanFrom.set({ window: live, x: event.translationX, last: event.translationX });
+            return;
+          }
+          twoPanFrom.set({ ...held, last: event.translationX });
+          const shown = frameValue.get();
+          const whole = domainValue.get();
+          if (!shown || !whole || shown.width <= 0) return;
+          const next = panChartWindow(
+            held.window,
+            -(event.translationX - held.x) / shown.width,
+            whole.start,
+            whole.end,
+          );
+          const step = motionStep(motion, next, whole);
+          if (step) scheduleOnRN(liveMoved, next.start, next.end, step === 2);
+        },
+        onFinalize: () => {
+          'worklet';
+          if (!twoPanning.get()) return;
+          twoPanning.set(false);
+          twoPanFrom.set(null);
+          const next = motionEnd(motion);
+          if (next === undefined) return;
+          scheduleOnRN(pinchEnded, next ? next.start : Number.NaN, next ? next.end : Number.NaN);
+        },
+      }),
+      [
+        zoom.canZoom,
+        frameValue,
+        domainValue,
+        index,
+        pinching,
+        liveWindow,
+        twoPanning,
+        twoPanFrom,
+        motion,
         pinchBegan,
         liveMoved,
         pinchEnded,
@@ -609,7 +753,7 @@ export function ChartGestureArea({
     ),
   );
 
-  const gesture = useSimultaneousGestures(pan, pinch, doubleTap);
+  const gesture = useSimultaneousGestures(pan, pinch, twoFingerPan, doubleTap);
 
   const lineStyle = useAnimatedStyle(() => {
     const shown = frameValue.get();
