@@ -186,3 +186,26 @@ export function trailingWeekAverageKg(measurements: WeightedMeasurement[], date:
   });
   return window.reduce((total, candidate) => total + candidate.weight_kg, 0) / window.length;
 }
+
+/**
+ * `trailingWeekAverageKg` for each of `dates`. Each check-in's date is read once rather than once
+ * per point, which made a long history slow to chart.
+ */
+export function trailingWeekAveragesKg(
+  measurements: WeightedMeasurement[],
+  dates: string[],
+): number[] {
+  const times = measurements.map((item) => new Date(`${item.measurement_date}T12:00:00`).getTime());
+  return dates.map((date) => {
+    const end = new Date(`${date}T12:00:00`).getTime();
+    let total = 0;
+    let count = 0;
+    for (let index = 0; index < measurements.length; index += 1) {
+      if (times[index] <= end && times[index] > end - WEEK_MS) {
+        total += measurements[index].weight_kg;
+        count += 1;
+      }
+    }
+    return total / count;
+  });
+}
