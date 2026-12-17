@@ -50,7 +50,9 @@ type PresenceEvent =
   | FriendPresenceEvent
   | TrainingRevisionEvent
   | { type: 'active_workout' | 'notifications' | 'admin_activity_sync' | 'train_together' }
-  | { type: 'admin_activity'; user_id: string; presence: FriendPresence };
+  | { type: 'admin_activity'; user_id: string; presence: FriendPresence }
+  // An administrator's password reset or username request lists changed: read them again.
+  | { type: 'admin_requests' };
 
 /** The server's answer to `{"type": "session"}`: the account this socket is signed in as. */
 export type PresenceSessionEvent = { type: 'session'; user_id: string };
@@ -72,6 +74,7 @@ export function decodePresenceEvent(data: unknown): PresenceEvent | PresenceSess
       type === 'active_workout' ||
       type === 'notifications' ||
       type === 'admin_activity_sync' ||
+      type === 'admin_requests' ||
       type === 'train_together'
     )
       return { type };

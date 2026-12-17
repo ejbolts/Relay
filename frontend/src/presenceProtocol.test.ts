@@ -40,4 +40,8 @@ describe('decodePresenceEvent', () => {
     expect(decodePresenceEvent('not json')).toBeNull();
     expect(decodePresenceEvent(42)).toBeNull();
   });
+
+  it('reads that an administrator’s request lists changed', () => {
+    expect(decodePresenceEvent('{"type":"admin_requests"}')).toEqual({ type: 'admin_requests' });
+  });
 });

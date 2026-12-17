@@ -15,16 +15,28 @@ describe('pollCadence', () => {
     expect(pollIntervalMs('training_revision_mobile', false)).toBe(20_000);
     expect(pollIntervalMs('training_revision_mobile', true)).toBe(300_000);
     expect(pollIntervalMs('active_workout_idle', false)).toBe(15_000);
-    expect(pollIntervalMs('active_workout_idle', true)).toBe(120_000);
+    expect(pollIntervalMs('active_workout_idle', true)).toBe(300_000);
     expect(pollIntervalMs('active_workout_live', true)).toBe(60_000);
     expect(pollIntervalMs('notifications', false)).toBe(30_000);
-    expect(pollIntervalMs('notifications', true)).toBe(180_000);
+    expect(pollIntervalMs('notifications', true)).toBe(300_000);
+    expect(pollIntervalMs('admin_requests', false)).toBe(60_000);
+    expect(pollIntervalMs('admin_requests', true)).toBe(600_000);
     expect(pollIntervalMs('friends', true)).toBe(60_000);
     expect(pollIntervalMs('friend_feed', true)).toBe(60_000);
     expect(pollIntervalMs('timeline', true)).toBe(90_000);
     for (const cadence of Object.values(POLL_INTERVALS_MS)) {
       expect(cadence.connected).toBeGreaterThan(cadence.disconnected);
     }
+  });
+
+  it('keeps a client idle with the socket open under one request a minute', () => {
+    // What an idle administrator's open app polls while connected: its workout, the bell, both
+    // request lists and the training revision.
+    const idle = (['active_workout_idle', 'notifications', 'training_revision'] as const).reduce(
+      (perMinute, kind) => perMinute + 60_000 / pollIntervalMs(kind, true),
+      (2 * 60_000) / pollIntervalMs('admin_requests', true),
+    );
+    expect(idle).toBeLessThanOrEqual(0.8);
   });
 
   it('skips immediate tab-activation refresh while data is still fresh', () => {
