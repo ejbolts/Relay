@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 
 import pytest
+from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import TrainingWorkout
+from app.models import PersonalRecord, TrainingWorkout
 from app.relative_strength import BodyweightHistory
 from app.training_metrics import (
     personal_record_events,
+    rebuild_personal_records,
     record_reading,
     replay_workouts,
     workout_query,
@@ -486,3 +489,91 @@ def test_block_replay_rows_read_sets_as_saved_workouts_do(client):
             "2026-01-08",
             "2026-01-09",
         ]
+
+
+def stored_records(user_id):
+    """The user's stored record rows: by id, and as values a full rebuild should give."""
+    with SessionLocal() as db:
+        rows = db.execute(
+            select(
+                PersonalRecord.id,
+                PersonalRecord.exercise_id,
+                PersonalRecord.workout_id,
+                PersonalRecord.set_id,
+                PersonalRecord.achieved_date,
+                PersonalRecord.record_type,
+                PersonalRecord.value,
+                PersonalRecord.unit,
+                PersonalRecord.normalized_weight,
+                PersonalRecord.formula,
+            ).where(PersonalRecord.user_id == user_id)
+        ).all()
+        rebuild_personal_records(db, user_id)
+        db.flush()
+        rebuilt = db.execute(
+            select(
+                PersonalRecord.exercise_id,
+                PersonalRecord.workout_id,
+                PersonalRecord.set_id,
+                PersonalRecord.achieved_date,
+                PersonalRecord.record_type,
+                PersonalRecord.value,
+                PersonalRecord.unit,
+                PersonalRecord.normalized_weight,
+                PersonalRecord.formula,
+            ).where(PersonalRecord.user_id == user_id)
+        ).all()
+        db.rollback()
+    values = Counter(tuple(row[1:]) for row in rows)
+    assert values == Counter(rebuilt)
+    return {row.id: row.achieved_date for row in rows}, values
+
+
+def test_weigh_ins_rewrite_only_the_records_they_reach(client):
+    """A weigh-in reaches training between the weigh-ins either side of it; records up to the
+    previous one keep their rows, and the rest end up as a full rebuild leaves them."""
+    bench = exercise(client)
+
+    def weigh_in(day, kg):
+        response = client.post(
+            "/api/body-measurements", json={"measurement_date": day, "weight_kg": kg}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def revision():
+        return client.get("/api/workouts/revision").json()["revision"]
+
+    weigh_in("2025-12-01", 80)
+    workouts = [
+        log(client, bench["id"], [{"weight_kg": weight, "reps": 5}], day)
+        for day, weight in (("2025-12-02", 90), ("2025-12-09", 95), ("2026-01-02", 100))
+    ]
+    weigh_in("2026-01-01", 80)
+    for day, weight in (("2026-01-09", 102.5), ("2026-01-16", 105)):
+        log(client, bench["id"], [{"weight_kg": weight, "reps": 5}], day)
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, workouts[0]["id"]).user_id
+    rows, values = stored_records(user_id)
+    assert values
+    earlier = {row_id for row_id, day in rows.items() if day <= date(2026, 1, 1)}
+    assert earlier
+
+    # Lighter from 8 January: the later sets are stronger for their size.
+    lighter = weigh_in("2026-01-08", 70)
+    changed_rows, changed = stored_records(user_id)
+    assert changed != values
+    assert earlier <= set(changed_rows)
+
+    # After all the training: no record reads it, so no row changes, but the other signed-in
+    # devices still hear of the weigh-in through the revision.
+    before = revision()
+    weigh_in("2026-02-01", 71)
+    assert stored_records(user_id)[0] == changed_rows
+    assert revision() != before
+
+    # Deleting the weigh-in puts the records back as they were.
+    assert client.delete(f"/api/body-measurements/{lighter['id']}").status_code == 204
+    restored_rows, restored = stored_records(user_id)
+    assert restored == values
+    assert earlier <= set(restored_rows)
