@@ -5,6 +5,7 @@ import { needsTrainingRefresh, revisionChanged } from '../../../frontend/src/tra
 import { localDate } from '../../../frontend/src/utils';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
+import { onSocketResume, presenceEngineRunning } from './livePresence';
 import { isPresenceSocketOpen, onPresenceSocketState } from './presenceSocketState';
 import { refreshTrainingRevision } from './queries';
 import { latestServerRevision, onServerRevision, reportServerRevision } from './serverRevision';
@@ -127,9 +128,13 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
   const unsubSocket = onPresenceSocketState(rescheduleTimer);
   const app = AppState.addEventListener('change', (state) => {
     const active = state === 'active';
-    const resumed = active && !wasActive;
+    // While signed in, the presence socket says whether it pushed every revision meanwhile.
+    const resumed = active && !wasActive && !presenceEngineRunning();
     wasActive = active;
     if (resumed) void checkNow();
+  });
+  const resume = onSocketResume((verdict) => {
+    if (verdict === 'lost') void checkNow();
   });
   const net = onlineManager.subscribe((online) => {
     if (online) void checkNow();
@@ -146,6 +151,7 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
       unsubRevision();
       unsubSocket();
       app?.remove();
+      resume();
       net();
     },
   };

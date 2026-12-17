@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import {
   decodePresenceEvent,
   PRESENCE_HEARTBEAT_MS,
+  PRESENCE_SESSION_REQUEST,
   PRESENCE_SIGNED_OUT,
   PRESENCE_SOCKET_PATH,
   presenceRetryDelay,
@@ -34,6 +35,8 @@ function deviceId() {
 }
 
 interface Listeners {
+  /** The signed-in account, which the socket's answer on returning to the app must match. */
+  userId?: string;
   readWorkout: () => ActiveWorkoutDraft | null;
   onOpen: () => void;
   onActiveWorkout: () => void;
@@ -43,7 +46,54 @@ interface Listeners {
   /** The account's training data revision moved (saved workout, block, preferences, etc.). */
   onTrainingRevision?: (revision: string) => void;
   onSignedOut: () => void;
+  /** The app came back to the foreground: whether the socket stayed connected meanwhile. */
+  onResume?: (resume: SocketResume) => void;
 }
+
+/**
+ * How long the socket stays open after the app leaves the foreground, reporting it hidden as the
+ * web does for a hidden tab. Every push still reaches it, so a quick return needs no catch-up.
+ */
+export const PRESENCE_LINGER_MS = 60_000;
+/** How long a returning app waits for the kept socket to answer before treating it as lost. */
+export const PRESENCE_RESUME_PROBE_MS = 1_500;
+
+/**
+ * Coming back to the app: `kept` when the socket stayed connected and has just confirmed the
+ * account, so no push was missed and the session is still signed in; `lost` when it closed or
+ * did not answer, so what it pushes is read again.
+ */
+export type SocketResume = 'kept' | 'lost';
+const resumeListeners = new Set<(resume: SocketResume) => void>();
+let engines = 0;
+
+/** Hears each return to the foreground while a signed-in engine runs. Returns the unsubscribe. */
+export function onSocketResume(listener: (resume: SocketResume) => void): () => void {
+  resumeListeners.add(listener);
+  return () => void resumeListeners.delete(listener);
+}
+
+/** True while a signed-in engine runs, so each return to the app gets a resume verdict. */
+export function presenceEngineRunning() {
+  return engines > 0;
+}
+
+const keptChecks = new Set<() => boolean>();
+
+/**
+ * True while the app returns on a socket kept open through its time away, until it answers:
+ * every push reached it meanwhile. A kept socket that then fails to answer is reported `lost`.
+ */
+export function socketKeptOpen() {
+  for (const kept of keptChecks) if (kept()) return true;
+  return false;
+}
+
+/**
+ * `refetchOnWindowFocus` for data the socket pushes changes to: read again on a return to the
+ * app unless the socket stayed open meanwhile. A `lost` verdict must then read it again.
+ */
+export const unlessSocketKept = () => !socketKeptOpen();
 
 // Admin live activity (mobile batch 4, B6). The admin console listens while it is open; the
 // socket asks the server for every account's activity only while someone is listening, as the
@@ -93,19 +143,38 @@ export function connectLivePresence(listeners: Listeners) {
   let connecting = false;
   let stopped = false;
   let signedOut = false;
-  let active = AppState.currentState == null || AppState.currentState === 'active';
+  let foreground = AppState.currentState == null || AppState.currentState === 'active';
+  // Left the foreground less than PRESENCE_LINGER_MS ago with the socket kept open.
+  let lingering = false;
+  let lingerTimer: ReturnType<typeof setTimeout> | undefined;
+  // The socket asked to confirm the account as the app returned, until it answers.
+  let probing: WebSocket | null = null;
+  let probeTimer: ReturnType<typeof setTimeout> | undefined;
   let lastSent = '';
   let attempts = 0;
   let adminSubscribed = false;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
-  const eligible = () => !stopped && !signedOut && active && onlineManager.isOnline();
+  const eligible = () =>
+    !stopped && !signedOut && (foreground || lingering) && onlineManager.isOnline();
+
+  function resumed(resume: SocketResume) {
+    if (stopped) return;
+    listeners.onResume?.(resume);
+    resumeListeners.forEach((listener) => listener(resume));
+  }
+
+  function endProbe(resume: SocketResume) {
+    clearTimeout(probeTimer);
+    probing = null;
+    resumed(resume);
+  }
 
   function report(force = false) {
     if (socket?.readyState !== WebSocket.OPEN) return;
     const state = JSON.stringify({
       type: 'state',
       device: deviceId(),
-      visible: true,
+      visible: foreground,
       workout: workoutPresence(listeners.readWorkout(), Date.now()),
     });
     if (force || state !== lastSent) {
@@ -161,6 +230,9 @@ export function connectLivePresence(listeners: Listeners) {
       current.onmessage = (event) => {
         if (socket !== current) return;
         const message = decodePresenceEvent(event.data);
+        // Pushes sent while the app was away arrive before this answer, on the same socket.
+        if (message?.type === 'session' && probing === current)
+          endProbe(!listeners.userId || message.user_id === listeners.userId ? 'kept' : 'lost');
         if (message?.type === 'active_workout') listeners.onActiveWorkout();
         if (message?.type === 'presence') listeners.onFriendPresence(message);
         if (message?.type === 'notifications') listeners.onNotifications?.();
@@ -174,6 +246,9 @@ export function connectLivePresence(listeners: Listeners) {
         if (socket !== current) return;
         socket = null;
         socketMarkedOpen = reportPresenceSocketOpen(socketMarkedOpen, false);
+        if (probing === current) endProbe('lost');
+        // Away from the app, a dropped socket waits for the return, which reads what it missed.
+        if (!foreground) lingering = false;
         if (event.code === PRESENCE_SIGNED_OUT) {
           signedOut = true;
           listeners.onSignedOut();
@@ -195,7 +270,49 @@ export function connectLivePresence(listeners: Listeners) {
     const current = socket;
     socket = null;
     socketMarkedOpen = reportPresenceSocketOpen(socketMarkedOpen, false);
+    if (current && probing === current) endProbe('lost');
     current?.close(1000);
+  }
+
+  /** Asks the kept socket to confirm the account; no answer in time starts a new one. */
+  function confirmKept(current: WebSocket) {
+    probing = current;
+    current.send(PRESENCE_SESSION_REQUEST);
+    probeTimer = setTimeout(() => {
+      if (probing !== current) return;
+      // The connection died while the app was away, or the server predates the answer.
+      disconnect();
+      updateConnection();
+    }, PRESENCE_RESUME_PROBE_MS);
+  }
+
+  function changeAppState(state: string) {
+    const next = state === 'active';
+    if (next === foreground) return;
+    foreground = next;
+    clearTimeout(lingerTimer);
+    if (!foreground) {
+      // Leaving again before the kept socket answered: the next return asks again.
+      clearTimeout(probeTimer);
+      probing = null;
+      lingering = socket !== null;
+      if (lingering)
+        lingerTimer = setTimeout(() => {
+          lingering = false;
+          updateConnection();
+        }, PRESENCE_LINGER_MS);
+      report();
+      updateConnection();
+      return;
+    }
+    const kept = lingering && socket?.readyState === WebSocket.OPEN ? socket : null;
+    lingering = false;
+    report();
+    if (kept) confirmKept(kept);
+    else {
+      resumed('lost');
+      updateConnection();
+    }
   }
 
   function updateConnection() {
@@ -203,11 +320,30 @@ export function connectLivePresence(listeners: Listeners) {
     else disconnect();
   }
 
-  if (!apiOrigin) return { report, stop: disconnect };
-  const app = AppState.addEventListener('change', (state) => {
-    active = state === 'active';
-    updateConnection();
-  });
+  engines++;
+  if (!apiOrigin) {
+    // No socket to keep: every return to the app reads again.
+    const app = AppState.addEventListener('change', (state) => {
+      const next = state === 'active';
+      if (next && !foreground) resumed('lost');
+      foreground = next;
+    });
+    return {
+      report,
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        engines--;
+        app?.remove();
+      },
+    };
+  }
+  // Before or after this engine hears the return (listener order), the socket is kept while it
+  // lingers or while it is asked to confirm the account.
+  const keptNow = () =>
+    (lingering || probing !== null) && socket !== null && socket.readyState === WebSocket.OPEN;
+  keptChecks.add(keptNow);
+  const app = AppState.addEventListener('change', changeAppState);
   const net = onlineManager.subscribe(updateConnection);
   const heartbeat = setInterval(() => report(true), PRESENCE_HEARTBEAT_MS);
   adminSubscriptionWatchers.add(sendAdminSubscription);
@@ -215,7 +351,11 @@ export function connectLivePresence(listeners: Listeners) {
   return {
     report,
     stop() {
+      if (stopped) return;
       stopped = true;
+      engines--;
+      keptChecks.delete(keptNow);
+      clearTimeout(lingerTimer);
       disconnect();
       app?.remove();
       net();
