@@ -128,10 +128,10 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
   const unsubSocket = onPresenceSocketState(rescheduleTimer);
   const app = AppState.addEventListener('change', (state) => {
     const active = state === 'active';
-    const resumed = active && !wasActive;
-    wasActive = active;
     // While signed in, the presence socket says whether it pushed every revision meanwhile.
-    if (resumed && !presenceEngineRunning()) void checkNow();
+    const resumed = active && !wasActive && !presenceEngineRunning();
+    wasActive = active;
+    if (resumed) void checkNow();
   });
   const resume = onSocketResume((verdict) => {
     if (verdict === 'lost') void checkNow();

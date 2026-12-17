@@ -19,8 +19,8 @@ import {
   signOut as requestSignOut,
 } from '../data/api';
 import { clearAuthorisedImageCache } from '../data/authorisedImage';
-import { onSocketResume, presenceEngineRunning } from '../data/livePresence';
 import { forgetSessionToken } from '../data/session';
+import { onSocketResume, presenceEngineRunning } from '../data/livePresence';
 import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
 import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
 
