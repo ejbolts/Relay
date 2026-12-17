@@ -1381,6 +1381,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
     );
     let openedOnce = false;
     const presence = connectLivePresence({
+      userId: user.id,
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
         // Missed pushes are read again, unless the app is reading the same just now.
@@ -1398,6 +1399,17 @@ const WorkoutEngine = memo(function WorkoutEngine({
       onFriendActivity: (memberId) => friendActivity.add(memberId),
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
+      // Back in the app: a socket that stayed connected pushed every change meanwhile, so the
+      // shared workout and the bell are read again only when it closed or stopped answering.
+      onResume: (resume) => {
+        if (resume !== 'lost') return;
+        syncNow();
+        // Joins the bell's return read when it went out; reads it when the kept socket failed.
+        void client.refetchQueries(
+          { queryKey: socialKeys.notifications, type: 'active', stale: true },
+          { cancelRefetch: false },
+        );
+      },
     });
     presenceRef.current = presence;
     // The session check normally reports the revision at once; when it hasn't (an older server,
@@ -1423,9 +1435,6 @@ const WorkoutEngine = memo(function WorkoutEngine({
     };
     const unsubSocket = onPresenceSocketState(scheduleSyncPoll);
     scheduleSyncPoll();
-    const app = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncNow();
-    });
     const net = onlineManager.subscribe((online) => {
       if (online) syncNow();
     });
@@ -1441,7 +1450,6 @@ const WorkoutEngine = memo(function WorkoutEngine({
       sync.stop();
       syncRef.current = null;
       clearTimeout(syncTimer.current);
-      app?.remove();
       net();
     };
   }, [client, user.id]);

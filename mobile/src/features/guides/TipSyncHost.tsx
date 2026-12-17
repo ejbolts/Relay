@@ -76,8 +76,15 @@ export function TipSyncHost() {
     const online = onlineManager.subscribe((isOnline) => {
       if (isOnline) sync.refresh();
     });
+    // A short trip away from the app, with nothing to send, doesn't fetch the tips again.
+    let leftAt: number | undefined;
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') sync.refresh();
+      if (state !== 'active') {
+        leftAt ??= Date.now();
+        return;
+      }
+      sync.refresh(leftAt === undefined ? undefined : Date.now() - leftAt);
+      leftAt = undefined;
     });
     return () => {
       online();

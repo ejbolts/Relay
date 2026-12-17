@@ -21,6 +21,7 @@ import {
 import { clearAuthorisedImageCache } from '../data/authorisedImage';
 import { beginOpening } from '../data/openingPhase';
 import { forgetSessionToken } from '../data/session';
+import { onSocketResume, presenceEngineRunning } from '../data/livePresence';
 import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
 import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
 
@@ -205,11 +206,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const app = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       void retryPendingSignOut();
-      void recheck();
+      // While signed in, the presence socket answers for the session as the app returns.
+      if (!presenceEngineRunning()) void recheck();
+    });
+    // A socket that stayed connected has just confirmed this account (the server checks the
+    // session before answering), so only a lost one needs the session confirmed again.
+    const resume = onSocketResume((verdict) => {
+      if (verdict === 'lost') void recheck();
     });
     return () => {
       net();
       app?.remove();
+      resume();
     };
   }, [recheck]);
 

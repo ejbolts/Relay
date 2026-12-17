@@ -79,6 +79,8 @@ jest.mock('../../data/livePresence', () => ({
       mockSocket.listener = null;
     };
   },
+  onSocketResume: () => () => undefined,
+  presenceEngineRunning: () => false,
 }));
 const mockWorkout = {
   live: null as null | object,

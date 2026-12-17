@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { AppState, Pressable, Text, type AppStateStatus } from 'react-native';
 import { ApiError, currentUser, retryPendingSignOut, signIn, signOut } from '../data/api';
 import { readJson } from '../data/deviceStorage';
 import { markHomeDrawn, openingSettled } from '../data/openingPhase';
@@ -12,6 +12,15 @@ import { SessionProvider, useSession } from './SessionProvider';
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../testing/memoryKvStore'));
 jest.mock('../data/session', () => ({ sessionToken: jest.fn() }));
+// The signed-in engine's presence socket, which answers for the session as the app returns.
+const mockSocket = { running: false, resume: new Set<(verdict: 'kept' | 'lost') => void>() };
+jest.mock('../data/livePresence', () => ({
+  presenceEngineRunning: () => mockSocket.running,
+  onSocketResume: (listener: (verdict: 'kept' | 'lost') => void) => {
+    mockSocket.resume.add(listener);
+    return () => void mockSocket.resume.delete(listener);
+  },
+}));
 jest.mock('../data/api', () => ({
   ...jest.requireActual<typeof import('../data/api')>('../data/api'),
   apiOrigin: 'https://relay.test',
@@ -155,6 +164,37 @@ test('a sign-out still waiting for the server is retried on reconnect while sign
   await reconnect();
   expect(retryPendingSignOut).toHaveBeenCalledTimes(1);
   expect(currentUser).toHaveBeenCalledTimes(1);
+});
+
+test('coming back to the app confirms the session, unless the kept socket already has', async () => {
+  const appStates: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    appStates.push(listener);
+    return { remove: jest.fn() };
+  });
+  const returnToApp = () => act(async () => appStates.forEach((listener) => listener('active')));
+  const resume = (verdict: 'kept' | 'lost') =>
+    act(async () => mockSocket.resume.forEach((listener) => listener(verdict)));
+  jest.mocked(currentUser).mockResolvedValue(user);
+  try {
+    await open();
+    await screen.findByText('Signed in as preview');
+    expect(currentUser).toHaveBeenCalledTimes(1);
+
+    // No socket running: the server is asked as before.
+    await returnToApp();
+    await waitFor(() => expect(currentUser).toHaveBeenCalledTimes(2));
+
+    mockSocket.running = true;
+    await returnToApp();
+    await resume('kept');
+    expect(currentUser).toHaveBeenCalledTimes(2);
+    await resume('lost');
+    await waitFor(() => expect(currentUser).toHaveBeenCalledTimes(3));
+  } finally {
+    mockSocket.running = false;
+    jest.restoreAllMocks();
+  }
 });
 
 test('signing in remembers the account for offline launches', async () => {

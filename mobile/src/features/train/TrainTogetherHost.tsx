@@ -18,7 +18,7 @@ import {
   type TrainTogetherRead,
 } from '../../../../frontend/src/trainTogether';
 import { ApiError } from '../../data/api';
-import { onTrainTogether } from '../../data/livePresence';
+import { onTrainTogether, unlessSocketKept } from '../../data/livePresence';
 import { needsSocketCatchUp } from '../../data/socketCatchUp';
 import { haptics } from '../../ui/haptics';
 import { dismissActionToasts, showToast, toastAccountFor } from '../../ui/Toast';
@@ -105,6 +105,8 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
       const current = client.getQueryData<TrainTogetherRead>(key);
       return started !== generation.current && current ? current : result;
     },
+    // The socket pushes session changes; a kept socket that stops answering reconnects and reads.
+    refetchOnWindowFocus: unlessSocketKept,
     refetchInterval: (current) => (current.state.data?.session ? SESSION_POLL_MS : false),
     // Read once Home has opened; out of a session, a read from the last minute is current.
     enabled: settled,

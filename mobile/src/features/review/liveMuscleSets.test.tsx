@@ -53,6 +53,8 @@ jest.mock('../../data/api', () => ({
 }));
 jest.mock('../../data/livePresence', () => ({
   connectLivePresence: () => ({ report: jest.fn(), stop: jest.fn() }),
+  onSocketResume: () => () => undefined,
+  presenceEngineRunning: () => false,
 }));
 jest.mock('../workout/restAlerts', () => ({
   askForRestAlerts: jest.fn(async () => undefined),

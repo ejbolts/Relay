@@ -1,5 +1,10 @@
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { Alert, FlatList } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -32,6 +37,12 @@ jest.mock('../../data/api', () => ({
   apiSend: jest.fn(),
 }));
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
+// Whether the app comes back on a presence socket kept open meanwhile, which pushed the bell's changes.
+const mockSocket = { kept: false };
+jest.mock('../../data/livePresence', () => ({
+  ...jest.requireActual<typeof import('../../data/livePresence')>('../../data/livePresence'),
+  unlessSocketKept: () => !mockSocket.kept,
+}));
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
   useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
@@ -240,6 +251,32 @@ test('the bell counts waiting requests and unread notices, and opening it reads 
     panel: 'people',
     personId: 'alex',
   });
+});
+
+test('coming back to the app reads the bell again, unless the kept socket pushed its changes', async () => {
+  await show(<NotificationsBell />);
+  await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+  const reads = () =>
+    jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/sharing/notifications').length;
+  const opened = reads();
+  const returnToApp = () =>
+    act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+  try {
+    mockSocket.kept = true;
+    await returnToApp();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(reads()).toBe(opened);
+
+    mockSocket.kept = false;
+    await returnToApp();
+    await waitFor(() => expect(reads()).toBe(opened + 1));
+  } finally {
+    mockSocket.kept = false;
+    focusManager.setFocused(undefined);
+  }
 });
 
 test('Social reveals a reaction notice’s workout with who reacted', async () => {
