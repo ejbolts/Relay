@@ -120,6 +120,9 @@ MAX_DEPTH = 3
 # long history are about 80 KB compressed, the other opening reads 1-25 KB each.
 CACHE_BUDGET_BYTES = 4 * 1024 * 1024
 MAX_ENTRY_BYTES = 1024 * 1024
+# A body larger than this (a whole long history's workouts, 6 MB) is not worth compressing on
+# every change; it still gets its ETag and 304s.
+MAX_BODY_BYTES = 2 * 1024 * 1024
 COMPRESS_LEVEL = 1
 
 _WRITING = "read_cache_writing"
@@ -619,9 +622,15 @@ class ResponseCache:
     A slot keeps only its newest body: a key that has moved on never comes back.
     """
 
-    def __init__(self, budget: int = CACHE_BUDGET_BYTES, max_entry: int = MAX_ENTRY_BYTES) -> None:
+    def __init__(
+        self,
+        budget: int = CACHE_BUDGET_BYTES,
+        max_entry: int = MAX_ENTRY_BYTES,
+        max_body: int = MAX_BODY_BYTES,
+    ) -> None:
         self.budget = budget
         self.max_entry = max_entry
+        self.max_body = max_body
         self._lock = threading.Lock()
         self._entries: OrderedDict[tuple, tuple[str, bytes]] = OrderedDict()
         self.size = 0
@@ -636,12 +645,12 @@ class ResponseCache:
         return zlib.decompress(packed)
 
     def put(self, slot: tuple, etag: str, body: bytes) -> None:
-        packed = zlib.compress(body, COMPRESS_LEVEL)
+        packed = zlib.compress(body, COMPRESS_LEVEL) if len(body) <= self.max_body else None
         with self._lock:
             old = self._entries.pop(slot, None)
             if old is not None:
                 self.size -= len(old[1])
-            if len(packed) > self.max_entry:
+            if packed is None or len(packed) > self.max_entry:
                 return
             self._entries[slot] = (etag, packed)
             self.size += len(packed)

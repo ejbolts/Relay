@@ -301,6 +301,15 @@ def test_cache_is_bounded_and_keeps_one_body_per_slot():
     assert cache.get(("huge",), "1") is None
 
 
+def test_bodies_too_large_to_compress_are_not_kept():
+    cache = read_cache.ResponseCache(budget=10_000, max_entry=5_000, max_body=1_000)
+    cache.put(("long",), "1", b"x" * 1_001)
+    assert cache.get(("long",), "1") is None
+    assert len(cache) == 0
+    cache.put(("short",), "1", b"x" * 1_000)
+    assert cache.get(("short",), "1") == b"x" * 1_000
+
+
 @pytest.fixture
 def cleared_cache():
     read_cache.cache.clear()
