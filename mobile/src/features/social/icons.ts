@@ -17,5 +17,6 @@ export const socialIcons = {
   reply: { sf: 'arrowshape.turn.up.left', md: 'reply' },
   edit: { sf: 'pencil', md: 'edit' },
   waiting: { sf: 'clock', md: 'schedule' },
+  unsent: { sf: 'icloud.slash', md: 'cloud-off' },
   addPhoto: { sf: 'photo.badge.plus', md: 'add-photo-alternate' },
 } satisfies Record<string, IconPair>;

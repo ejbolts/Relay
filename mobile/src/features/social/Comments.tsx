@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import {
   ActivityIndicator,
@@ -25,13 +25,20 @@ import {
   visibleReplies,
 } from '../../../../frontend/src/commentDisplay';
 import { reactionChoice, reactionEmoji } from '../../../../frontend/src/friendFeedData';
+import {
+  commentsWithPending,
+  isPendingCommentId,
+  pendingComment,
+} from '../../../../frontend/src/pendingCommentQueue';
 import type {
   WorkoutComment,
   WorkoutReactionKind,
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { Button, errorMessage } from '../../ui/components';
+import { newId } from '../../data/deviceStorage';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
+import { useUser } from '../../session/SessionProvider';
 import { ContextMenu } from '../../ui/ContextMenu';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
@@ -40,6 +47,12 @@ import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 import { Avatar } from './Avatar';
 import { EmojiReactionSheet } from './EmojiReactionSheet';
+import {
+  commentUnreachable,
+  keepComment,
+  onPendingComments,
+  usePendingComments,
+} from './pendingComments';
 import { useScrollToComment } from './scrollToComment';
 import { socialIcons } from './icons';
 import { socialApi } from './socialApi';
@@ -51,7 +64,8 @@ type Person = WorkoutComment['author'];
 interface SendComment {
   workoutId: string;
   body: string;
-  replyId: string | null;
+  /** The comment it answers, if it is a reply. */
+  reply: WorkoutComment | null;
   editId: string | null;
 }
 
@@ -61,11 +75,33 @@ const commentWrites = (workoutId: string) => ['comment-write', workoutId] as con
 /** A workout's comment thread: the comments, and the reply or edit being written. */
 export function useCommentThread(workoutId: string, reactions: WorkoutReactions | null) {
   const client = useQueryClient();
+  const user = useUser();
   const query = useComments(workoutId);
   const [body, setBody] = useState('');
   const [reply, setReply] = useState<WorkoutComment | null>(null);
   const [editing, setEditing] = useState<WorkoutComment | null>(null);
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  // Comments written while Relay couldn't be reached show at the end of their thread until sent.
+  const pending = usePendingComments(user.id, workoutId);
+  const items = commentsWithPending(
+    query.data?.pages.flatMap((page) => page.items) ?? [],
+    pending,
+    {
+      id: user.id,
+      display_name: user.display_name,
+      profile_photo_url: user.profile_photo_url ?? null,
+      profile_border: user.profile_border ?? null,
+    },
+  );
+  // A waiting comment Relay later refused (the workout is gone, or no longer shared) is dropped.
+  const [refused, setRefused] = useState<Error | null>(null);
+  useEffect(
+    () =>
+      onPendingComments((result) => {
+        const mine = result?.refused.find(({ comment }) => comment.workoutId === workoutId);
+        if (mine) setRefused(new Error(`Your comment wasn't sent: ${errorMessage(mine.reason)}`));
+      }),
+    [workoutId],
+  );
   const first = query.data?.pages[0];
   const total = first?.total;
   const summary = first?.reactions;
@@ -84,16 +120,35 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
   }, [client, workoutId, total, summaryKey]);
 
   const refresh = () => client.invalidateQueries({ queryKey: socialKeys.comments(workoutId) });
+  /** Keeps a new comment to send later; false if the phone couldn't store it. */
+  const keep = (next: SendComment, tried: boolean) => {
+    const item = pendingComment(
+      { id: newId(), userId: user.id, workoutId: next.workoutId, body: next.body, now: Date.now() },
+      next.reply,
+    );
+    if (!keepComment(tried ? { ...item, tried } : item)) return false;
+    setBody('');
+    setReply(null);
+    setEditing(null);
+    return true;
+  };
   const mutationKey = commentWrites(workoutId);
   // Read when an action runs rather than when its menu was drawn: a menu opened before a send
   // started (or paused offline) must not change the reply that send is waiting to post.
   const writing = () => client.isMutating({ mutationKey }) > 0;
   const send = useMutation({
     mutationKey,
-    mutationFn: (next: SendComment) =>
-      next.editId
-        ? socialApi.editComment(next.editId, next.body)
-        : socialApi.addComment(next.workoutId, next.body, next.replyId),
+    mutationFn: async (next: SendComment) => {
+      if (next.editId) return socialApi.editComment(next.editId, next.body);
+      try {
+        return await socialApi.addComment(next.workoutId, next.body, next.reply?.id ?? null);
+      } catch (error) {
+        // A new comment Relay didn't answer waits on the phone and sends later (it may have
+        // arrived: the sender looks for it first). An edit, or Relay's refusal, stays to retry.
+        if (commentUnreachable(error) && keep(next, true)) return null;
+        throw error;
+      }
+    },
     // On failure the draft, and the reply or edit it belongs to, stay as they were.
     onSuccess: async () => {
       haptics.success();
@@ -149,12 +204,19 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
     },
     submit: () => {
       if (writing() || !canSendComment(body)) return;
-      send.mutate({
+      setRefused(null);
+      const next = {
         workoutId,
         body,
-        replyId: editing ? null : (reply?.id ?? null),
+        reply: editing ? null : reply,
         editId: editing?.id ?? null,
-      });
+      };
+      // Offline, a new comment waits on the phone rather than in a paused request.
+      if (!next.editId && !onlineManager.isOnline() && keep(next, false)) {
+        haptics.success();
+        return;
+      }
+      send.mutate(next);
     },
     deleteComment: (comment: WorkoutComment) => {
       if (writing() || !comment.can_delete) return;
@@ -170,7 +232,7 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
     remove,
     reactTo,
     busy: send.isPending || remove.isPending || reactTo.isPending,
-    error: send.error ?? remove.error ?? reactTo.error,
+    error: send.error ?? remove.error ?? reactTo.error ?? refused,
   };
 }
 
@@ -226,13 +288,15 @@ export function CommentList({
     const { group, row } = target.current;
     if (group !== undefined && row !== undefined) onTarget?.(group + row);
   };
-  if (waitingForNetwork(query))
+  // Offline, comments written here still show while the thread waits to be read.
+  const offline = waitingForNetwork(query);
+  if (offline && !items.length)
     return (
       <Text accessibilityRole="alert" style={[type.callout, { color: colors.secondary }]}>
         {OFFLINE_MESSAGE}
       </Text>
     );
-  if (query.isPending)
+  if (query.isPending && !offline)
     return <ActivityIndicator accessibilityLabel="Loading comments" color={colors.accentText} />;
   if (query.error && !items.length)
     return (
@@ -370,6 +434,8 @@ function CommentRow({
 }) {
   const { colors, type, radius } = useTheme();
   const replyTo = item.reply_to;
+  // A comment kept on this phone until Relay answers has nothing to react to, answer or change.
+  const waiting = isPendingCommentId(item.id);
   const menuItems: MenuItem[] = [
     { label: 'React', onPress: onTogglePicker },
     { label: 'Reply', onPress: onReply },
@@ -401,6 +467,38 @@ function CommentRow({
       </Text>
     </Pressable>
   );
+  const bubble = (
+    <View
+      style={[
+        styles.bubble,
+        { backgroundColor: colors.surface2, borderRadius: radius.lg },
+        highlighted && { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+        waiting && { borderStyle: 'dashed', borderColor: colors.lineStrong },
+      ]}
+    >
+      <Text style={[type.footnote, { color: colors.text }]}>
+        <Text style={{ fontWeight: '700' }} onPress={() => onOpenPerson(item.author)}>
+          {item.author.display_name}
+        </Text>
+        {item.reaction ? (
+          <Text style={{ color: colors.secondary }}>
+            {` reacted ${reactionEmoji(item.reaction)}`}
+          </Text>
+        ) : null}
+      </Text>
+      <Text style={[type.callout, { color: colors.text }]}>
+        {item.reply_to && (
+          <Text
+            style={{ color: colors.accentText, fontWeight: '600' }}
+            onPress={() => onOpenPerson(item.reply_to!)}
+          >
+            {`@${item.reply_to.display_name} `}
+          </Text>
+        )}
+        {item.body}
+      </Text>
+    </View>
+  );
   return (
     <View
       testID={`comment-${item.id}`}
@@ -416,77 +514,63 @@ function CommentRow({
         <Avatar person={item.author} size={32} />
       </Pressable>
       <View style={{ flex: 1, gap: 4 }}>
-        <ContextMenu
-          items={menuItems}
-          title={item.author.display_name}
-          accessibilityLabel={commentSpoken(item)}
-        >
-          <View
-            style={[
-              styles.bubble,
-              { backgroundColor: colors.surface2, borderRadius: radius.lg },
-              highlighted && { backgroundColor: colors.accentSoft, borderColor: colors.accent },
-            ]}
-          >
-            <Text style={[type.footnote, { color: colors.text }]}>
-              <Text style={{ fontWeight: '700' }} onPress={() => onOpenPerson(item.author)}>
-                {item.author.display_name}
-              </Text>
-              {item.reaction ? (
-                <Text style={{ color: colors.secondary }}>
-                  {` reacted ${reactionEmoji(item.reaction)}`}
-                </Text>
-              ) : null}
-            </Text>
-            <Text style={[type.callout, { color: colors.text }]}>
-              {item.reply_to && (
-                <Text
-                  style={{ color: colors.accentText, fontWeight: '600' }}
-                  onPress={() => onOpenPerson(item.reply_to!)}
-                >
-                  {`@${item.reply_to.display_name} `}
-                </Text>
-              )}
-              {item.body}
-            </Text>
+        {waiting ? (
+          <View accessible accessibilityLabel={commentSpoken(item)}>
+            {bubble}
           </View>
-        </ContextMenu>
-        <View style={styles.actions}>
-          <Text style={[type.caption, { color: colors.muted }]}>
-            {commentTime(item.created_at)}
-            {item.edited_at ? ' · edited' : ''}
-          </Text>
-          {link('React', onTogglePicker)}
-          {link('Reply', onReply)}
-          {item.can_edit && link('Edit', onEdit)}
-          {item.can_delete && link('Delete', onDelete, true)}
-          {item.reactions.counts.map((count) => {
-            const mine = item.reactions.yours === count.reaction;
-            return (
-              <Pressable
-                key={count.reaction}
-                accessibilityRole="button"
-                accessibilityLabel={`${reactionChoice(count.reaction)?.label ?? count.reaction}, ${count.count}`}
-                accessibilityState={{ selected: mine }}
-                hitSlop={8}
-                disabled={busy}
-                onPress={() => onReact(mine ? null : count.reaction)}
-                style={[
-                  styles.chip,
-                  {
-                    borderRadius: radius.pill,
-                    borderColor: mine ? colors.accent : colors.lineStrong,
-                    backgroundColor: mine ? colors.accentSoft : colors.surface2,
-                  },
-                ]}
-              >
-                <Text style={[type.caption, { color: colors.text, fontWeight: '600' }]}>
-                  {reactionEmoji(count.reaction)} {count.count}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        ) : (
+          <ContextMenu
+            items={menuItems}
+            title={item.author.display_name}
+            accessibilityLabel={commentSpoken(item)}
+          >
+            {bubble}
+          </ContextMenu>
+        )}
+        {waiting ? (
+          // As tall as the actions it swaps for once sent, so nothing below moves.
+          <View style={[styles.actions, { minHeight: 32 }]}>
+            <Icon name={socialIcons.unsent} size={14} color={colors.muted} />
+            <Text style={[type.caption, { color: colors.muted }]}>Waiting to send</Text>
+          </View>
+        ) : (
+          <View style={styles.actions}>
+            <Text style={[type.caption, { color: colors.muted }]}>
+              {commentTime(item.created_at)}
+              {item.edited_at ? ' · edited' : ''}
+            </Text>
+            {link('React', onTogglePicker)}
+            {link('Reply', onReply)}
+            {item.can_edit && link('Edit', onEdit)}
+            {item.can_delete && link('Delete', onDelete, true)}
+            {item.reactions.counts.map((count) => {
+              const mine = item.reactions.yours === count.reaction;
+              return (
+                <Pressable
+                  key={count.reaction}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${reactionChoice(count.reaction)?.label ?? count.reaction}, ${count.count}`}
+                  accessibilityState={{ selected: mine }}
+                  hitSlop={8}
+                  disabled={busy}
+                  onPress={() => onReact(mine ? null : count.reaction)}
+                  style={[
+                    styles.chip,
+                    {
+                      borderRadius: radius.pill,
+                      borderColor: mine ? colors.accent : colors.lineStrong,
+                      backgroundColor: mine ? colors.accentSoft : colors.surface2,
+                    },
+                  ]}
+                >
+                  <Text style={[type.caption, { color: colors.text, fontWeight: '600' }]}>
+                    {reactionEmoji(count.reaction)} {count.count}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         {picking && (
           <EmojiReactionSheet
             title={`React to ${item.author.display_name}'s comment`}

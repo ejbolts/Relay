@@ -30,6 +30,8 @@ import { CollectionSheet } from './CollectionSheet';
 import { AwardCelebrations } from './AwardCelebrations';
 import { ProfileScreen } from './ProfileScreen';
 import { commentSpoken, CommentsSheet } from './Comments';
+import { PendingCommentSender } from './pendingComments';
+import { memoryKv } from '../../testing/memoryKvStore';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 import { SharedWorkoutScreen } from './SharedWorkoutScreen';
 import { SharingSettingsScreen } from './SharingSettingsScreen';
@@ -76,6 +78,7 @@ function switchAccount(id: string) {
   mockSession.listeners.forEach((listener) => listener());
 }
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
   loadAuthorisedImage: jest.fn(async () => null),
@@ -261,6 +264,7 @@ afterEach(() => {
   jest.mocked(linkedScroll.useLinkedScroll).mockRestore?.();
   client.clear();
   pendingActions.clear();
+  memoryKv.clear();
   if (mockSession.status.user?.id !== 'me') switchAccount('me');
 });
 beforeEach(() => {
@@ -1328,24 +1332,42 @@ function workoutWithComments(
   });
 }
 
-test('a reply waiting offline posts to its comment, whatever is chosen meanwhile', async () => {
+test('a reply written offline waits on the phone, shows under its comment, then posts to it', async () => {
   const first = comment('c1', alex, 'Strong pressing!');
   const second = comment('c2', jordan, 'Nice session');
+  const sent: WorkoutComment = {
+    ...comment('c3', { id: 'me', display_name: 'Preview', profile_photo_url: null }, 'Thanks!'),
+    parent_id: 'c1',
+    reply_to: alex,
+  };
   workoutWithComments({ 0: { items: [first, second], next: null } });
-  jest.mocked(apiSend).mockResolvedValue({ ...first, id: 'c3' });
-  await show(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+  jest.mocked(apiSend).mockResolvedValue(sent);
+  await show(
+    <>
+      <PendingCommentSender userId="me" />
+      <SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />
+    </>,
+  );
   expect(await screen.findByText('Strong pressing!')).toBeVisible();
   try {
     await fireEvent.press(screen.getAllByRole('button', { name: 'Reply' })[0]);
     await fireEvent.changeText(screen.getByLabelText('Comment'), 'Thanks!');
     onlineManager.setOnline(false);
     await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
-    // A menu opened before (or while) the send waits can't move the reply to another comment.
+    // It shows at once in its thread, with nothing to do to it yet, and the composer is free.
+    const waiting = within(screen.getByTestId('comment-thread-c1'));
+    expect(waiting.getByText('@Alex Morgan Thanks!')).toBeVisible();
+    expect(waiting.getByText('Waiting to send')).toBeVisible();
+    expect(waiting.getAllByRole('button', { name: 'Reply' })).toHaveLength(1);
+    expect(screen.getByLabelText('Comment')).toHaveDisplayValue('');
+    // Replying to another comment meanwhile doesn't move it.
     await fireEvent(screen.getByLabelText(commentSpoken(second)), 'accessibilityAction', {
       nativeEvent: { actionName: 'Reply' },
     });
-    expect(screen.getByText('Replying to @Alex Morgan')).toBeVisible();
+    expect(screen.getByText('Replying to @Jordan Lee')).toBeVisible();
     expect(apiSend).not.toHaveBeenCalled();
+    // Relay's copy replaces it once sent, without a gap.
+    workoutWithComments({ 0: { items: [first, sent, second], next: null } });
   } finally {
     await act(async () => onlineManager.setOnline(true));
   }
@@ -1356,6 +1378,8 @@ test('a reply waiting offline posts to its comment, whatever is chosen meanwhile
       reaction: null,
     }),
   );
+  await waitFor(() => expect(screen.queryByText('Waiting to send')).toBeNull());
+  expect(screen.getAllByText('@Alex Morgan Thanks!')).toHaveLength(1);
   expect(apiSend).toHaveBeenCalledTimes(1);
 });
 
