@@ -50,7 +50,7 @@ from .models import (
 )
 from .password_reset_requests import open_request_time
 from .photo_storage import machine_photo_paths
-from .presence import FriendPresence, admin_presence_by_member
+from .presence import FriendPresence, admin_presence_by_member, hub
 from .profile_sex import Sex, known_sex
 from .server_settings import (
     ALLOW_REGISTRATION_KEY,
@@ -375,6 +375,8 @@ def update_user(
     from .train_together import account_removed, notify
 
     trained: set[str] = set()
+    requested = user.password_reset_requested_at or user.username_reminder_requested_at
+    visibility_changed = payload.disabled != (user.disabled_at is not None)
     if payload.disabled and user.disabled_at is None:
         user.disabled_at = utc_now()
         trained = account_removed(db, user.id)
@@ -388,6 +390,8 @@ def update_user(
         user.disabled_at = None
     db.commit()
     notify(trained)
+    if requested and visibility_changed:
+        hub.admin_requests_changed()
     for endpoint in endpoints:
         request.app.state.rest_timer_notifications.cancel_endpoint(endpoint)
         request.app.state.workout_reminders.cancel(endpoint=endpoint, user_id=user.id)
@@ -458,6 +462,7 @@ def reset_user_password(
     temporary_password = generate_temporary_password()
     user.password_hash = hash_password(temporary_password)
     user.must_change_password = True
+    requested = user.password_reset_requested_at
     user.password_reset_requested_at = None
     # Signed out everywhere, so nobody holding the old password stays in.
     db.execute(delete(UserSession).where(UserSession.user_id == user.id))
@@ -465,6 +470,8 @@ def reset_user_password(
     # Failed sign-ins before the reset must not lock the person out of the new password.
     throttle.reset(f"username:{user.username}", f"user:{user.id}")
     session_events.changed(user.id)
+    if requested:
+        hub.admin_requests_changed()
     return TemporaryPasswordRead(temporary_password=temporary_password)
 
 

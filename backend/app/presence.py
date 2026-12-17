@@ -157,6 +157,24 @@ class PresenceHub:
                 window for user_id in user_ids for window in self._windows.get(user_id, {}).values()
             ]
 
+    def admin_requests_changed(self) -> None:
+        """Refresh both request lists on every admin window, including outside the console."""
+        with self._lock:
+            if not self._windows:
+                return
+        with SessionLocal() as db:
+            admins = list(
+                db.scalars(
+                    select(User.id).where(User.is_admin.is_(True), User.disabled_at.is_(None))
+                )
+            )
+        for window in self.windows_for(admins):
+            if not window.loop.is_closed():
+                with contextlib.suppress(RuntimeError):
+                    asyncio.run_coroutine_threadsafe(
+                        deliver(window, {"type": "admin_requests"}, admin_only=True), window.loop
+                    )
+
     def subscribe_admin(self, user_id: str, socket_id: str, enabled: bool) -> None:
         with self._lock:
             window = self._windows.get(user_id, {}).get(socket_id)
