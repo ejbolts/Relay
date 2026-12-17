@@ -395,16 +395,40 @@ export function ChartGestureArea({
     latest.current.onPinchActiveChange?.(true);
     latest.current.zoom.move(start, end);
   }, []);
-  const liveMoved = useCallback((start: number, end: number, redraw: boolean) => {
-    setLiveLabel({ start, end });
-    if (redraw) latest.current.zoom.move(start, end);
+  // The pill hears at most ten times a second, so the last moves before the fingers stop can miss
+  // it. Once it stops hearing, it reads the live window once more.
+  const trailing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopTrailing = useCallback(() => {
+    if (trailing.current !== null) clearTimeout(trailing.current);
+    trailing.current = null;
   }, []);
-  const pinchEnded = useCallback((start: number, end: number) => {
-    setLiveLabel(null);
-    latest.current.onPinchActiveChange?.(false);
-    if (Number.isFinite(start) && Number.isFinite(end)) latest.current.zoom.settle(start, end);
-    else latest.current.zoom.cancel();
-  }, []);
+  useEffect(() => stopTrailing, [stopTrailing]);
+  const liveMoved = useCallback(
+    (start: number, end: number, redraw: boolean) => {
+      setLiveLabel({ start, end });
+      if (redraw) latest.current.zoom.move(start, end);
+      stopTrailing();
+      trailing.current = setTimeout(() => {
+        trailing.current = null;
+        const last = liveWindow.get();
+        if (!last) return;
+        setLiveLabel((shown) =>
+          shown && sameChartWindow(shown, last) ? shown : { start: last.start, end: last.end },
+        );
+      }, 150);
+    },
+    [liveWindow, stopTrailing],
+  );
+  const pinchEnded = useCallback(
+    (start: number, end: number) => {
+      stopTrailing();
+      setLiveLabel(null);
+      latest.current.onPinchActiveChange?.(false);
+      if (Number.isFinite(start) && Number.isFinite(end)) latest.current.zoom.settle(start, end);
+      else latest.current.zoom.cancel();
+    },
+    [stopTrailing],
+  );
   // Once the chart is drawn at rest again, the live window has done its job.
   const moving = zoom.moving !== null;
   useEffect(() => {

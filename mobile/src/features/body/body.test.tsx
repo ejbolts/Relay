@@ -766,6 +766,34 @@ test('pinching out past what the moving trend drew redraws it around the view', 
   }
 });
 
+test('the dates pill catches up with the last pinch move once the fingers stop', async () => {
+  const clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    await renderBody();
+    const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+    await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+    const pill = () =>
+      screen.getByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ }).props
+        .accessibilityLabel as string;
+    const pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    await act(async () => pinch.onUpdate!({ scale: 1.2, focalX: 200, numberOfPointers: 2 }));
+    const first = pill();
+    // Moves within a tenth of a second of the last label don't reach the pill straight away...
+    for (const scale of [1.4, 1.6]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    expect(pill()).toBe(first);
+    // ...but once they stop, it names where the view is.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(pill()).not.toBe(first);
+    await act(async () => pinch.onFinalize!({}));
+  } finally {
+    now.mockRestore();
+  }
+});
+
 test('a finger lifting before the other leaves the zoomed trend where both fingers left it', async () => {
   await renderBody();
   const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
