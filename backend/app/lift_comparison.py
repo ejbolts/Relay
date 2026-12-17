@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
+from fastapi import Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,6 +40,7 @@ from .sharing import (
     photo_url,
     require_sharing,
     shared_friend_ids,
+    shared_read,
     sharing_router,
     viewable_member,
 )
@@ -191,8 +193,14 @@ def strength_exercises(db: Session, user_id: str):
 
 
 @sharing_router.get("/profiles/{user_id}/lifts", response_model=LiftComparisonRead)
-def compare_lifts(user_id: str, user: CurrentUser, db: Db) -> LiftComparisonRead:
+def compare_lifts(
+    request: Request, response: Response, user_id: str, user: CurrentUser, db: Db
+) -> Response:
     """Head to head: the viewer's exercises with their best and the member's, and their choice."""
+    return shared_read(request, response, db, user, lambda: compare_lifts_data(user_id, user, db))
+
+
+def compare_lifts_data(user_id: str, user: User, db: Session) -> LiftComparisonRead:
     member, _ = viewable_member(db, user, user_id)
     exercises = strength_exercises(db, user.id)
     selected = selected_lift_ids(db, user.id, {exercise.id for exercise in exercises})
@@ -231,8 +239,16 @@ def choose_lifts(payload: LiftSelection, user: CurrentUser, db: Db) -> LiftSelec
 
 
 @sharing_router.get("/lifts/{exercise_id}", response_model=LiftLeaderboardRead)
-def lift_leaderboard(exercise_id: str, user: CurrentUser, db: Db) -> LiftLeaderboardRead:
+def lift_leaderboard(
+    request: Request, response: Response, exercise_id: str, user: CurrentUser, db: Db
+) -> Response:
     """One of the viewer's lifts, ranked against the friends who have logged it too."""
+    return shared_read(
+        request, response, db, user, lambda: lift_leaderboard_data(exercise_id, user, db)
+    )
+
+
+def lift_leaderboard_data(exercise_id: str, user: User, db: Session) -> LiftLeaderboardRead:
     exercise = db.get(Exercise, exercise_id)
     if exercise is None or exercise.user_id != user.id:
         raise api_error(404, "exercise_not_found", "Exercise was not found.")
