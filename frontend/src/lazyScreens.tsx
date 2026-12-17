@@ -41,6 +41,26 @@ export const PlannedDaySheet = lazyComponent(
 );
 
 // Tabs and screens.
+export const WorkoutLogger = lazyComponent(
+  () => import('./WorkoutLoggerScreen').then((module) => module.WorkoutLogger),
+  { ...screen, soon: true },
+);
+export const ProgressScreen = lazyComponent(
+  () => import('./ProgressScreen').then((module) => module.ProgressScreen),
+  { ...screen, soon: true },
+);
+export const SettingsScreen = lazyComponent(
+  () => import('./SettingsScreen').then((module) => module.SettingsScreen),
+  { ...screen, soon: true },
+);
+export const HistoryScreen = lazyComponent(
+  () => import('./HistoryScreen').then((module) => module.HistoryScreen),
+  { ...screen, soon: true },
+);
+export const SharedWorkoutHistory = lazyComponent(
+  () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
+  panel,
+);
 export const SocialScreen = lazyComponent(
   () => import('./SocialScreen').then((module) => module.SocialScreen),
   {

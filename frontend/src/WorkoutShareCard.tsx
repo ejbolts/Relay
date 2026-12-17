@@ -7,6 +7,7 @@ import {
   downloadWorkoutCard,
   defaultWorkoutCardStats,
   workoutCardPng,
+  workoutCardLogo,
   workoutCardPreview,
   workoutCardStats,
   workoutCardSvg,
@@ -17,15 +18,50 @@ import {
 import './workoutShareCard.css';
 import { WorkoutShareReminderSetting } from './WorkoutShareReminderSetting';
 
-export function WorkoutShareCard({
-  workout,
-  records,
-  onClose,
-}: {
+interface ShareCardProps {
   workout: TrackedWorkout;
   records: number;
   onClose: () => void;
-}) {
+}
+
+export function WorkoutShareCard(props: ShareCardProps) {
+  const [logo, setLogo] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed) return;
+    let cancelled = false;
+    void workoutCardLogo().then(
+      (data) => {
+        if (!cancelled) setLogo(data);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [failed]);
+
+  if (failed)
+    return (
+      <PopupDialog title="Share workout" onClose={props.onClose}>
+        <p className="inline-error" role="alert">
+          Could not prepare the card.{' '}
+          <button
+            type="button"
+            className="pulse-button link small"
+            onClick={() => setFailed(false)}
+          >
+            Retry
+          </button>
+        </p>
+      </PopupDialog>
+    );
+  return logo && <ShareCard {...props} logo={logo} />;
+}
+
+function ShareCard({ workout, records, onClose, logo }: ShareCardProps & { logo: string }) {
   const unit = useWeightUnit();
   const [style, setStyle] = useState<WorkoutCardStyle>('midnight');
   const [selected, setSelected] = useState<WorkoutCardStat[]>(() =>
@@ -41,6 +77,7 @@ export function WorkoutShareCard({
   const [message, setMessage] = useState<string | null>(null);
   const stats = workoutCardStats(workout, unit, records);
   const svg = workoutCardSvg({
+    logo,
     workout,
     stats: stats.filter((stat) => selected.includes(stat.id)),
     style,
