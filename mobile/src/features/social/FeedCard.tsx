@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -17,6 +18,8 @@ import { useTheme } from '../../ui/theme';
 import { Avatar } from './Avatar';
 import { ExerciseIcon } from './ExerciseIcon';
 import { socialIcons } from './icons';
+import { usePressIntent } from '../../ui/pressIntent';
+import { warmProfile, warmSharedWorkout } from './intentPrefetch';
 import { useSocialNavigation } from './navigation';
 import {
   ReactionActions,
@@ -61,9 +64,23 @@ export function FeedCard({
   const [exercisesExpanded, setExercisesExpanded] = useState(false);
   const movements = feedExercises(workout);
   const exercises = feedExerciseView(movements, exercisesExpanded, subject);
-  const openMember = () => nav.openProfile(member);
-  const openWorkout = (at: { comments?: boolean; movementId?: string } = {}) =>
+  const client = useQueryClient();
+  // Whatever a press opens starts loading while the press is held, and at the latest as it lands.
+  const warmMember = () => {
+    if (!member.is_you) warmProfile(client, member.id);
+  };
+  const warmWorkout = () =>
+    warmSharedWorkout(client, { id: workout.id, memberId: member.id, date: workout.workout_date });
+  const memberIntent = usePressIntent(warmMember);
+  const workoutIntent = usePressIntent(warmWorkout);
+  const openMember = () => {
+    warmMember();
+    nav.openProfile(member);
+  };
+  const openWorkout = (at: { comments?: boolean; movementId?: string } = {}) => {
+    warmWorkout();
     nav.openWorkout({ id: workout.id, memberId: member.id, date: workout.workout_date, ...at });
+  };
   const photos = workout.photos ?? [];
   const editor = useWorkoutPhotoEditor(workout.id, photos);
   const shown = useShownWorkoutFocus();
@@ -112,6 +129,7 @@ export function FeedCard({
         <Pressable
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
+          {...memberIntent}
           onPress={openMember}
         >
           <Avatar person={member} size={40} />
@@ -120,6 +138,7 @@ export function FeedCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Open ${subject} workout`}
+            {...workoutIntent}
             onPress={() => openWorkout()}
           >
             <Text style={[styles.title, { color: colors.accentText }]} numberOfLines={2}>
@@ -131,6 +150,7 @@ export function FeedCard({
             accessibilityLabel={
               member.is_you ? 'Open your profile' : `Open ${member.display_name}’s profile`
             }
+            {...memberIntent}
             onPress={openMember}
             hitSlop={4}
           >
@@ -214,6 +234,7 @@ export function FeedCard({
               key={movement.id}
               accessibilityRole="button"
               accessibilityLabel={`Open ${movement.exercise.name} in ${subject}`}
+              {...workoutIntent}
               onPress={() => openWorkout({ movementId: movement.id })}
               style={({ pressed }) => [styles.exercise, pressed && { opacity: 0.6 }]}
             >

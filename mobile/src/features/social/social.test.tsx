@@ -1674,3 +1674,91 @@ test('celebrations group tiers and acknowledge all the awards shown', async () =
   await fireEvent.press(screen.getByText('Done'));
   expect(screen.queryByText('Regular')).toBeNull();
 });
+
+describe('screens start loading as they are opened', () => {
+  const sam = { id: 'sam', display_name: 'Sam Lee', profile_photo_url: null };
+  const samWorkout = { ...upper, id: 'w-sam', name: 'Legs' } as unknown as TrackedWorkout;
+  const gets = () => jest.mocked(apiGet).mock.calls.map(([path]) => path);
+  const dayRead = (member: string) =>
+    gets().filter(
+      (path) =>
+        path.startsWith(`/api/sharing/profiles/${member}/workouts`) && path.includes('start_date'),
+    );
+  const withFeed = (answer: (path: string) => unknown) => {
+    const shared = jest.mocked(apiGet).getMockImplementation()!;
+    jest.mocked(apiGet).mockImplementation(async (path: string, signal?: AbortSignal) => {
+      if (path.startsWith('/api/sharing/timeline'))
+        return {
+          ...timeline,
+          items: [
+            ...timeline.items,
+            { member: { ...sam, is_you: false }, workout: samWorkout, reactions, record_count: 0 },
+          ],
+        };
+      const answered = answer(path);
+      return answered === undefined ? shared(path, signal) : answered;
+    });
+  };
+
+  test('tapping a workout on the feed starts its reads before navigating, and its screen reads nothing twice', async () => {
+    withFeed((path) => {
+      if (path.startsWith('/api/sharing/profiles/alex/workouts'))
+        return { total: 1, workouts: [upper], personal_records: [], reactions: { w1: reactions } };
+      if (path === '/api/sharing/profiles/alex') return new Promise(() => {});
+      if (path.startsWith('/api/sharing/workouts/w1/comments'))
+        return { total: 0, next_offset: null, items: [] };
+      return undefined;
+    });
+    const view = await show(<SocialScreen />);
+    // The app's stale time (data/queryClient.ts): a screen keeps an answer this young.
+    client.setDefaultOptions({
+      queries: { ...client.getDefaultOptions().queries, staleTime: 30_000 },
+    });
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Open Alex Morgan’s Upper body workout' }),
+    );
+    const pushedAt = mockRouter.push.mock.invocationCallOrder.at(-1)!;
+    const startedAt = (matches: (path: string) => boolean) =>
+      jest
+        .mocked(apiGet)
+        .mock.calls.map(([path], index) => ({
+          path,
+          order: jest.mocked(apiGet).mock.invocationCallOrder[index],
+        }))
+        .find(({ path }) => matches(path))?.order;
+    await waitFor(() => expect(dayRead('alex')).toHaveLength(1));
+    expect(startedAt((path) => dayRead('alex').includes(path))).toBeLessThan(pushedAt);
+    expect(startedAt((path) => path.startsWith('/api/sharing/workouts/w1/comments'))).toBeLessThan(
+      pushedAt,
+    );
+
+    await view.rerender(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+    // Who logged it shows from the feed while their profile is still loading.
+    expect(await screen.findByText('Alex Morgan')).toBeVisible();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(dayRead('alex')).toHaveLength(1);
+    expect(
+      gets().filter((path) => path.startsWith('/api/sharing/workouts/w1/comments')),
+    ).toHaveLength(1);
+  });
+
+  test("a press that a scroll takes over reads nothing; a held one starts the member's profile", async () => {
+    withFeed((path) => {
+      if (path === '/api/sharing/profiles/sam') return { ...casey, ...sam, can_view: true };
+      if (path.startsWith('/api/sharing/profiles/sam/workouts'))
+        return { total: 0, workouts: [], personal_records: [], reactions: {} };
+      return undefined;
+    });
+    await show(<SocialScreen />);
+    const name = await screen.findByRole('button', { name: 'Open Sam Lee’s profile' });
+    await fireEvent(name, 'pressIn');
+    await fireEvent(name, 'pressOut');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 120)));
+    expect(gets()).not.toContain('/api/sharing/profiles/sam');
+
+    await fireEvent(name, 'pressIn');
+    await waitFor(() => expect(gets()).toContain('/api/sharing/profiles/sam'));
+    expect(gets().some((path) => path.startsWith('/api/sharing/profiles/sam/workouts'))).toBe(true);
+    await fireEvent(name, 'pressOut');
+  });
+});
