@@ -93,5 +93,7 @@ def test_shared_machine_filters_read_merged_photos_in_one_query(client, other_cl
     few = queries(other_client, path)
     for exercise in LIFTS[1:]:
         log_with_photo(exercise)
-    assert len(other_client.get(path).json()["machines"]) == len(LIFTS)
+    # The first read after the new lifts: with a read cache, a repeated read would be answered
+    # from memory with fewer queries.
     assert queries(other_client, path) == few
+    assert len(other_client.get(path).json()["machines"]) == len(LIFTS)
