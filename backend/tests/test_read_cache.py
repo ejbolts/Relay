@@ -495,7 +495,6 @@ SAME_ACCOUNT_REFERENCES = {
     ("train_together_members", "session_id"),
     ("train_together_members", "workout_id"),
     # Ignored tables.
-    ("comment_notifications", "comment_id"),
     ("youtube_oauth_states", "session_id"),
 }
 

@@ -21,10 +21,9 @@ be forgotten:
 * A write to accounts and their relationships (names, photos, friendships, sharing, Train
   together) also advances a shared *social generation*, because reads show friends' names and
   photos and Train together partners.
-* Only bookkeeping no cached read shows is left out (``IGNORED_TABLES``, ``IGNORED_COLUMNS``,
-  ``IGNORED_SETTINGS``): sessions, live workouts and drafts, push registrations, notification
-  read states, last-active times and tip progress. A read that starts showing one of them must
-  take it off these lists.
+* Sessions, drafts, push registrations and tip progress are ignored. Live workouts and
+  last-active times are in the presence snapshot taken separately for the friends and feed
+  reads. A new read showing these must vary on the same data.
 
 Generations advance just before the commit and again once it has landed, so no request can pair
 a new key with old data for longer than a commit takes, nor confirm an old key once new data is
@@ -70,7 +69,7 @@ from .database import Base
 from .models import User
 from .training_metrics import get_setting
 
-# Rows no cached read shows, so writing them leaves every read's key as it was. Auth refreshes
+# Rows outside the generation counters. Auth refreshes
 # sessions and the account's last-active time on use, apps save live workouts and drafts every
 # few seconds, and the tips sync on every opening; none of that may empty the cache.
 IGNORED_TABLES = frozenset(
@@ -82,7 +81,6 @@ IGNORED_TABLES = frozenset(
         "push_subscriptions",
         "expo_push_tokens",
         "youtube_oauth_states",
-        "comment_notifications",
     }
 )
 IGNORED_COLUMNS: Mapping[str, frozenset[str]] = {
@@ -107,6 +105,7 @@ SOCIAL_TABLES = frozenset(
 # a row with an account column must be classified in tests/test_read_cache.py.
 SHARED_REFERENCES = frozenset(
     {
+        ("comment_notifications", "comment_id"),
         ("comment_reactions", "comment_id"),
         ("workout_comments", "parent_id"),
         ("workout_comments", "reply_to_id"),
@@ -157,15 +156,24 @@ class Generations:
         self._accounts: dict[str, int] = {}
         self.everyone = 0
         self.social = 0
+        self._activity = 0
 
     def advance(self, change: Change) -> None:
         with self._lock:
+            # A shared page can include several owners and third parties (e.g. comments,
+            # workout partners and their privacy choices). Keep this broader invalidation
+            # separate so another member's training never evicts personal reads.
+            self._activity += 1
             if change.everyone:
                 self.everyone += 1
             if change.social:
                 self.social += 1
             for user_id in change.users:
                 self._accounts[user_id] = self._accounts.get(user_id, 0) + 1
+
+    def activity(self) -> int:
+        with self._lock:
+            return self._activity
 
     def of(self, user_id: str) -> tuple[int, int, int]:
         with self._lock:
@@ -578,12 +586,15 @@ def _account_row(user: User) -> str:
     )
 
 
-def read_key(request: Request, db: Session, user: User) -> tuple[tuple, str]:
+def read_key(
+    request: Request, db: Session, user: User, variation: object = None
+) -> tuple[tuple, str]:
     """The cache slot for this read and its weak ETag. Taken before the read reads anything."""
     version = request.headers.get(CLIENT_VERSION_HEADER, "")
     slot = (
         request.url.path,
-        tuple(sorted(request.query_params.multi_items())),
+        # Stable sort by name only. For repeated parameters FastAPI takes the last value.
+        tuple(sorted(request.query_params.multi_items(), key=lambda item: item[0])),
         user.id,
         version,
     )
@@ -591,6 +602,7 @@ def read_key(request: Request, db: Session, user: User) -> tuple[tuple, str]:
     parts = (
         PROCESS,
         repr(slot),
+        repr(variation),
         str(everyone),
         str(social),
         str(account),
@@ -599,7 +611,8 @@ def read_key(request: Request, db: Session, user: User) -> tuple[tuple, str]:
         date.today().isoformat(),
     )
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
-    return slot, f'W/"{digest}"'
+    # Do not retain arbitrary URL/query/header strings in memory for each cache entry.
+    return (hashlib.sha256(repr(slot).encode()).digest(),), f'W/"{digest}"'
 
 
 def etag_matches(if_none_match: str | None, etag: str) -> bool:
@@ -654,7 +667,7 @@ class ResponseCache:
                 return
             self._entries[slot] = (etag, packed)
             self.size += len(packed)
-            while self.size > self.budget and self._entries:
+            while self.size > self.budget or len(self._entries) > 2048:
                 _, (_, evicted) = self._entries.popitem(last=False)
                 self.size -= len(evicted)
 
@@ -695,22 +708,32 @@ def conditional_read(
     db: Session,
     user: User,
     compute: Callable[[], Any],
+    *,
+    variation: object = None,
 ) -> Response:
     """Answer a cacheable GET: 304 when the client's ETag is current, else the body (cached or
     worked out by ``compute``), with the ETag. ``response`` is the request's own: headers its
     dependencies set (a refreshed session cookie, ``Cache-Control``) are sent either way."""
-    slot, etag = read_key(request, db, user)
+    slot, etag = read_key(request, db, user, variation)
     headers = {"ETag": etag}
     if "cache-control" not in response.headers:
         # Kept privately and checked with the server before each reuse.
         headers["Cache-Control"] = "private, no-cache"
-    if etag_matches(request.headers.get("if-none-match"), etag):
+    condition = request.headers.get("if-none-match")
+    # A wildcard alone does not prove a resource exists or the viewer can see it.
+    # Validate through the normal read path first, including on a cache miss.
+    matches = etag_matches(condition, etag)
+    if matches and "*" not in condition:
         answer = Response(status_code=304, headers=headers)
     else:
         body = cache.get(slot, etag)
         if body is None:
             body = _render(request, compute())
             cache.put(slot, etag, body)
-        answer = Response(content=body, media_type="application/json", headers=headers)
+        answer = (
+            Response(status_code=304, headers=headers)
+            if matches
+            else Response(content=body, media_type="application/json", headers=headers)
+        )
     answer.headers.raw.extend(response.headers.raw)
     return answer
