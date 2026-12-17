@@ -456,6 +456,8 @@ def weekly_sets(
     today: date,
     week_start_day: str = "monday",
     weeks_ago: int = 0,
+    *,
+    contributions: bool = True,
 ) -> WeeklySetsRead:
     """Working sets per muscle for this week, or a whole week ``weeks_ago`` weeks back.
 
@@ -488,7 +490,7 @@ def weekly_sets(
                 active_groups.update(group for group, _ in credits)
             if not in_current_week:
                 continue
-            if work_sets:
+            if work_sets and contributions:
                 for group, contribution in credits:
                     if contribution <= 0:
                         continue
@@ -2482,7 +2484,11 @@ def list_personal_records(
     workout_id: str | None = None,
     include_blocks: bool = False,
     include_fresh_start: bool = False,
+    compact: bool = False,
 ) -> Response:
+    """With compact=1 return all-time records only, even if other scopes were requested."""
+    if compact:
+        include_blocks = include_fresh_start = False
     # Replaying every block's and fresh start's workouts is the costliest read the apps make on
     # opening; it only changes when the account's data does.
     return conditional_read(
@@ -3750,17 +3756,25 @@ def read_dashboard(
     user: CurrentUser,
     calendar_start: date | None = None,
     on_date: date | None = None,
+    compact: bool = False,
 ) -> Response:
     """Today's summary. ``calendar_start`` limits the calendar to recent days so long histories
-    open quickly; ``/calendar`` serves older days. Without it, every day is included."""
+    open quickly; ``/calendar`` serves older days. Without it, every day is included.
+
+    compact=1 keeps the totals but leaves previous weeks' contribution lists empty.
+    """
     # Read on every opening; it changes with the account's data and the date (both in the key).
     return conditional_read(
-        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date)
+        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date, compact)
     )
 
 
 def dashboard(
-    db: Session, user: User, calendar_start: date | None, on_date: date | None
+    db: Session,
+    user: User,
+    calendar_start: date | None,
+    on_date: date | None,
+    compact: bool = False,
 ) -> DashboardRead:
     today = on_date or date.today()
     preferences = training_preferences(db, user.id)
@@ -3930,7 +3944,9 @@ def dashboard(
         training_split=split_read(db, user.id, current_split, today),
         weekly_sets=weekly_sets(workouts, today, preferences.week_start),
         weekly_sets_history=[
-            weekly_sets(workouts, today, preferences.week_start, weeks_ago)
+            weekly_sets(
+                workouts, today, preferences.week_start, weeks_ago, contributions=not compact
+            )
             for weeks_ago in range(1, WEEKLY_SETS_HISTORY_WEEKS + 1)
         ],
         muscle_volume=[
