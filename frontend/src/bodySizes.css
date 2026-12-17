@@ -21,6 +21,18 @@
   padding: 2px;
   background: var(--p-surface-2);
 }
+/* While the measurements load, the card keeps the stepper's and the figure's space. */
+.body-sizes-loading-label {
+  justify-content: center;
+  margin: 0;
+  color: var(--p-muted);
+  font-size: 13px;
+}
+.body-sizes-loading-figure {
+  width: 100%;
+  border-radius: 16px;
+  background: var(--p-surface-2);
+}
 .body-sizes-stepper time {
   flex: 1;
   text-align: center;

@@ -532,6 +532,7 @@ import {
 } from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
+import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
 import {
@@ -993,6 +994,8 @@ function AppContent() {
   });
   /** Set once the first refresh has finished, so background loads for hidden screens can follow. */
   const [startupRefreshed, setStartupRefreshed] = useState(false);
+  // Body's goals and measurements are its own reads; have them ready before Body opens.
+  useBodyScreenPrefetch({ homeShown: !loading, openingDone: startupRefreshed, dataRevision });
   /**
    * True once Home's figures are known to be current: the server has answered this visit, or it
    * confirmed that nothing changed since this device saved them today. Until then Home can show
