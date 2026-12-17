@@ -230,6 +230,25 @@ export function FollowNotifications({ active }: { active: boolean }) {
   }, [userId]);
 
   useEffect(() => {
+    // Until the first read answers, the bell counts what this device saw last, so it doesn't
+    // appear late on opening and still shows offline. The read still goes out and replaces it.
+    if (!userId || readSharedInbox(userId).items) return;
+    let cancelled = false;
+    void api.saved.notifications().then(
+      (saved) => {
+        if (cancelled || !saved) return;
+        patchSharedInboxIfOwner(userId, (current) =>
+          current.items ? current : { ...current, items: saved },
+        );
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
     // Runs after the notes dialog has closed, so its own focus restoration cannot override this.
     if (releaseOpen || !restoreBellFocus.current) return;
     restoreBellFocus.current = false;
