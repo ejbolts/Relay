@@ -523,6 +523,13 @@ import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
 import { readDashboardCache } from './workoutCache';
+import {
+  HOME_READS,
+  NO_HOME_READS_SHOWN,
+  pendingHomeReads,
+  withHomeReadsShown,
+  type HomeRead,
+} from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
 import { reloadPullRefreshParts } from './pullToRefresh';
@@ -973,6 +980,10 @@ function AppContent() {
   // The revision the opening reads start from: that one, or the one the app asked for itself
   // (an account opened before its session check answered, or an older server).
   const [openingRevision, setOpeningRevision] = useState(startRevision);
+  // Which of Home's own reads are on screen, so figures still waiting on one are not shown as 0.
+  const [homeReadsShown, setHomeReadsShown] = useState(NO_HOME_READS_SHOWN);
+  const showHomeReads = (...reads: HomeRead[]) =>
+    setHomeReadsShown((current) => withHomeReadsShown(current, ...reads));
   /** What the server has answered this visit; this device's saved copies never replace it. */
   const answeredRef = useRef({
     exercises: false,
@@ -1609,6 +1620,8 @@ function AppContent() {
         wanted.has(read) ? start() : Promise.resolve();
       const exerciseEditsBefore = exerciseEditsRef.current;
       let loadedWorkouts: TrackedWorkout[] = [];
+      // Home's reads whose answers this refresh put on screen (each with its own figures).
+      const delivered = new Set<HomeRead>();
       const results = await Promise.allSettled([
         when('dashboard', () =>
           api.dashboard(windowStart).then((nextDashboard) => {
@@ -1677,12 +1690,14 @@ function AppContent() {
             fromServer('workouts', nextWorkouts);
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
-            startTransition(() =>
+            startTransition(() => {
               setWorkouts((current) => [
                 ...nextWorkouts,
                 ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-              ]),
-            );
+              ]);
+              showHomeReads('workouts');
+            });
+            delivered.add('workouts');
           }),
         ),
         when('checkIns', () =>
@@ -1690,7 +1705,11 @@ function AppContent() {
             if (!current()) return;
             fromServer('checkIns', nextMeasurements);
             answeredRef.current.checkIns = true;
-            startTransition(() => setMeasurements(nextMeasurements));
+            startTransition(() => {
+              setMeasurements(nextMeasurements);
+              showHomeReads('checkIns');
+            });
+            delivered.add('checkIns');
           }),
         ),
         when('records', () =>
@@ -1698,11 +1717,19 @@ function AppContent() {
             if (!current()) return;
             fromServer('records', nextRecords);
             answeredRef.current.records = true;
-            startTransition(() => setPersonalRecords(nextRecords));
+            startTransition(() => {
+              setPersonalRecords(nextRecords);
+              showHomeReads('records');
+            });
+            delivered.add('records');
           }),
         ),
       ]);
       if (!current()) return;
+      // A read that failed has nothing more to wait for, so Home shows what it has, as before.
+      // Answered reads are marked with their own answers above, never ahead of them.
+      const undelivered = HOME_READS.filter((read) => !delivered.has(read));
+      if (undelivered.length) showHomeReads(...undelivered);
       // Failed reads, and slow reads answered from this device's saved copy, do not acknowledge
       // the revision, so quiet sync retries them instead of keeping older data until a reload.
       const owed = TRAINING_READS.filter((read) => wanted.has(read) && !answered.has(read));
@@ -1904,30 +1931,32 @@ function AppContent() {
       // With the answers themselves, so nothing waiting on them runs a moment too early.
       startTransition(() => setHomeConfirmed(true));
     };
-    void readDashboardCache().then((cachedDashboard) => {
-      // The server's dashboard can arrive first; this device's older copy never replaces it.
-      if (!cancelled && cachedDashboard) setDashboard((current) => current ?? cachedDashboard);
-    });
     // The app opens with what this device saved the last time it was fully up to date, without
     // waiting for the server, so every screen has its figures at once. Until the server's
     // revision shows the copies are current, nothing is started or recorded from them, and the
     // opening reads replace them with the server's answers either way.
-    void api
-      .savedStartupData(historyStartRef.current)
-      .then((saved) => {
-        if (cancelled || !saved || refreshedRef.current) return;
-        const answered = answeredRef.current;
-        if (!answered.exercises)
-          setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
-        if (!answered.workouts) setWorkouts(saved.workouts);
-        if (!answered.records) setPersonalRecords(saved.personalRecords);
-        if (!answered.checkIns) setMeasurements(saved.measurements);
-        setLoading(false);
-        shown = saved;
-        compare();
-      })
+    // The saved dashboard and the other copies are shown together: the dashboard alone would
+    // open Home with counts worked out from lists that have not been read yet.
+    void Promise.all([
+      readDashboardCache().catch(() => null),
       // Unreadable copies only mean waiting for the server, as before.
-      .catch(() => undefined);
+      api.savedStartupData(historyStartRef.current).catch(() => null),
+    ]).then(([cachedDashboard, saved]) => {
+      if (cancelled) return;
+      // The server's dashboard can arrive first; this device's older copy never replaces it.
+      if (cachedDashboard) setDashboard((current) => current ?? cachedDashboard);
+      if (!saved || refreshedRef.current) return;
+      const answered = answeredRef.current;
+      if (!answered.exercises)
+        setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
+      if (!answered.workouts) setWorkouts(saved.workouts);
+      if (!answered.records) setPersonalRecords(saved.personalRecords);
+      if (!answered.checkIns) setMeasurements(saved.measurements);
+      showHomeReads('workouts', 'records', 'checkIns');
+      setLoading(false);
+      shown = saved;
+      compare();
+    });
     const opening = (revision: string) => {
       if (cancelled) return;
       setOpeningRevision(revision);
@@ -3089,6 +3118,7 @@ function AppContent() {
                   workouts={shownWorkouts}
                   measurements={measurements}
                   personalRecords={personalRecords}
+                  pending={pendingHomeReads(homeReadsShown)}
                   categoryColors={workoutTypeColors}
                   workoutStartedAt={activeWorkoutStartedAt}
                   liveWorkoutName={liveWorkoutSummary?.name || activeDraft?.name || null}
