@@ -3776,14 +3776,25 @@ def workout_history_summary(db: Session, user_id: str) -> WorkoutHistorySummaryR
 
 
 @router.get("/dashboard", response_model=DashboardRead)
-def dashboard(
+def read_dashboard(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     calendar_start: date | None = None,
     on_date: date | None = None,
-) -> DashboardRead:
+) -> Response:
     """Today's summary. ``calendar_start`` limits the calendar to recent days so long histories
     open quickly; ``/calendar`` serves older days. Without it, every day is included."""
+    # Read on every opening; it changes with the account's data and the date (both in the key).
+    return conditional_read(
+        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date)
+    )
+
+
+def dashboard(
+    db: Session, user: User, calendar_start: date | None, on_date: date | None
+) -> DashboardRead:
     today = on_date or date.today()
     preferences = training_preferences(db, user.id)
     week_start = start_of_week(today, preferences.week_start)
@@ -3796,6 +3807,8 @@ def dashboard(
     workouts = workouts_between(db, user.id, window_start)
     this_week = [workout for workout in workouts if week_start <= workout.workout_date <= today]
     measurements = body_measurements_by_date(db, user.id)
+    # The calendar and the split's day both name workout types: read them once.
+    catalog = workout_type_catalog(db, user.id)
 
     volume_this_week = sum(
         (item.weight_kg or 0) * (item.reps or 0)
@@ -3809,7 +3822,7 @@ def dashboard(
             if calendar_start is None or workout.workout_date >= calendar_start
         ],
         measurements,
-        workout_type_catalog(db, user.id),
+        catalog,
     )
 
     weekly_groups: dict[date, list[TrainingWorkout]] = defaultdict(list)
@@ -3944,7 +3957,7 @@ def dashboard(
         heatmap=heatmap,
         weekly_days=weekly_days,
         recommendation=(
-            split_recommendation(db, user.id, today, split=current_split)
+            split_recommendation(db, user.id, today, split=current_split, catalog=catalog)
             or workout_recommendation(workouts, today, earlier_rotation)
         ),
         training_split=split_read(db, user.id, current_split, today),
