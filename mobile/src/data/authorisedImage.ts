@@ -7,6 +7,7 @@ import {
   type SharedImageResult,
   clearSharedImages,
   confirmedSharedImage,
+  freshSharedImage,
   isSharedImage,
   revalidateSharedImage,
 } from './sharedImages';
@@ -153,7 +154,9 @@ export function useAuthorisedImageSource(url: string | null | undefined): {
     };
   }, [shared, uri, headers]);
   const answered = shared && answer?.uri === uri;
-  const confirmed = answered && answer.result !== 'gone' ? answer.result : null;
+  // Confirmed on another screen since the app came to the foreground: drawn from the first frame.
+  const fresh = shared && uri && !answered ? freshSharedImage(uri) : null;
+  const confirmed = fresh ?? (answered && answer.result !== 'gone' ? answer.result : null);
   const source = useMemo(() => {
     if (preview) return { uri: preview };
     if (!uri || !headers) return null;

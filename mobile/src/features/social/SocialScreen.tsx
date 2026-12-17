@@ -27,6 +27,7 @@ import type { FriendActivity, TimelineItem } from '../../../../frontend/src/type
 import { profileBadgeText } from '../../../../frontend/src/profileButton';
 import { localDate } from '../../../../frontend/src/utils';
 import { workoutFocusStep } from '../../../../frontend/src/workoutFocusRequest';
+import { expireConfirmedSharedImages } from '../../data/sharedImages';
 import { useUser } from '../../session/SessionProvider';
 import { AccountHeaderActions } from '../../ui/AccountHeaderActions';
 import {
@@ -131,6 +132,7 @@ export function SocialScreen() {
 
   async function refresh() {
     setRefreshing(true);
+    expireConfirmedSharedImages();
     try {
       await Promise.all([friends.refetch(), timeline.refetch()]);
     } finally {

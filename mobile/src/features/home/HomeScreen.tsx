@@ -12,6 +12,7 @@ import { queryKeys, useDashboard, useWorkoutHistory } from '../../data/queries';
 import { connection } from '../../data/connectionStatus';
 import { markHomeDrawn, useOpeningSettled } from '../../data/openingPhase';
 import { useObservedTrainingRevision } from '../../data/serverRevision';
+import { expireConfirmedSharedImages } from '../../data/sharedImages';
 import { Button } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { useTheme } from '../../ui/theme';
@@ -107,6 +108,7 @@ export function HomeScreen() {
     if (refreshing) return;
     connection.checkConnectionNow();
     setRefreshing(true);
+    expireConfirmedSharedImages();
     try {
       await Promise.all(
         HOME_QUERIES.map((queryKey) => client.refetchQueries({ queryKey, type: 'active' })),
