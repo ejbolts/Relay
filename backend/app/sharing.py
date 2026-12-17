@@ -88,6 +88,7 @@ from .profile_borders import (
     worn_border,
     worn_border_name,
 )
+from .profile_history_cache import read_border_history
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
 from .read_cache import conditional_read, generations
@@ -1246,7 +1247,9 @@ def get_shared_collection(
 
 def shared_collection_data(user_id: str, user: User, db: Session) -> SharedCollectionRead:
     member, _ = viewable_member(db, user, user_id)
-    earned = sync_badges(db, member).earned
+    today = date.today()
+    history = read_border_history(db, member, today)
+    earned = sync_badges(db, member, today, history).earned
     sex = known_sex(member.sex)
     unit = preferred_weight_unit(db, user.id)
     return SharedCollectionRead(
@@ -1260,7 +1263,7 @@ def shared_collection_data(user_id: str, user: User, db: Session) -> SharedColle
                 if (catalogued := find_border(border.key))
                 else None,
             )
-            for border in borders_for(db, member).borders
+            for border in borders_for(db, member, today, history).borders
             # A coming event is still to earn; only past events the member earned are listed.
             if border.unlocked or border.status != "upcoming"
         ],
