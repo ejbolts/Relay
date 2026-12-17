@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date, timedelta
 
 from test_auth import named, upload_photo
 from test_cardio_energy import cardio_payload
 
+from app import account_limits
 from app.account_limits import (
     CARDIO_NOT_SAVED,
     EXERCISE_NOT_CREATED,
@@ -228,6 +230,28 @@ def test_changes_are_rate_limited_per_account_but_reading_and_admins_are_not(cli
     admin_bench = named(client, "Barbell Bench Press")["id"]
     for _ in range(4):
         assert favorite(client, admin_bench).status_code == 200
+
+
+def test_save_limit_lookup_stays_off_the_event_loop_and_skips_reads(other_client, monkeypatch):
+    lookups = []
+    load = account_limits.load_account_limits
+
+    def record(db, settings):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            lookups.append("worker")
+        else:
+            lookups.append("event loop")
+        return load(db, settings)
+
+    monkeypatch.setattr(account_limits, "load_account_limits", record)
+    bench = named(other_client, "Barbell Bench Press")["id"]
+    assert lookups == []
+    other_client.patch(
+        f"/api/exercises/{bench}/favorite", json={"is_favorite": True}
+    ).raise_for_status()
+    assert lookups == ["worker"]
 
 
 def test_rate_limiter_counts_the_last_minute_only():
