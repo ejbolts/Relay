@@ -27,9 +27,9 @@ class CopySize:
     quality: int
 
 
-# Quality 75 keeps a 1080 px photo about a quarter the size of the full copy; it is drawn at or
-# below its own size, where WebP's default quality looks the same as the full photo.
-MEDIUM = CopySize((1080, 1080), 75)
+# Keep the width advertised by the clients for high-density screens. Only new medium
+# copies use the lower quality. Stored copies and full-size photos keep their bytes.
+MEDIUM = CopySize((1080, 1080), 70)
 SMALL_PROFILE = CopySize((192, 192), 82)
 # Stored copies are at most 1800 px square; anything bigger was not written by this app.
 MAX_STORED_PIXELS = 1800 * 1800
