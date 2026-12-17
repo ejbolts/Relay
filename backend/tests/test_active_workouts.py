@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
@@ -233,7 +234,7 @@ def test_reminder_uses_real_activity_once_per_idle_period_and_survives_restart(c
         lambda *args, **kwargs: deliveries.append(kwargs) or True,
     )
     scheduler = ActiveWorkoutReminderScheduler(SessionLocal, client.app.state.settings)
-    scheduler.deliver_due()
+    asyncio.run(scheduler._poll())
     assert len(deliveries) == 1
     assert deliveries[0]["user_id"] == client.user["id"]
     assert "endpoint" not in deliveries[0]  # Account-wide, rather than the starting computer.
