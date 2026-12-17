@@ -18,6 +18,34 @@ export function bodyweightOn(
   return latest?.weight_kg ?? null;
 }
 
+/**
+ * `bodyweightOn` for many days of one list of measurements. The list is sorted once, so each day
+ * is a binary search rather than a pass over every check-in. It picks the same measurement:
+ * the latest on or before the day, the first listed among those on one date.
+ */
+export function bodyweightLookup(
+  measurements: Pick<BodyMeasurement, 'measurement_date' | 'weight_kg'>[],
+): (day: string, recorded?: number | null) => number | null {
+  const firstOnDate = new Map<string, number | null>();
+  for (const measurement of measurements) {
+    if (!firstOnDate.has(measurement.measurement_date))
+      firstOnDate.set(measurement.measurement_date, measurement.weight_kg ?? null);
+  }
+  const dates = [...firstOnDate.keys()].sort();
+  const weights = dates.map((date) => firstOnDate.get(date)!);
+  return (day, recorded) => {
+    if (recorded != null) return Number.isFinite(recorded) && recorded > 0 ? recorded : null;
+    let low = 0;
+    let high = dates.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (dates[middle] <= day) low = middle + 1;
+      else high = middle;
+    }
+    return low ? weights[low - 1] : null;
+  };
+}
+
 export function relativeStrength(
   weight?: number | null,
   bodyweight?: number | null,
