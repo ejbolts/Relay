@@ -30,6 +30,8 @@ export type HomeReads = {
 type Phase = 'opening' | 'drawn' | 'settled';
 
 let phase: Phase = 'settled';
+/** Whether the opening under way began with a sign-in, when the phone has none of its photos. */
+let afterSignIn = false;
 let fallback: ReturnType<typeof setTimeout> | undefined;
 let stopWaiting: (() => void) | undefined;
 const listeners = new Set<() => void>();
@@ -52,9 +54,13 @@ function settleWhenIdle() {
   else later();
 }
 
-/** The app is opening: reads that wait for Home hold back until it has drawn. */
-export function beginOpening() {
+/**
+ * The app is opening: reads that wait for Home hold back until it has drawn. `signIn` marks the
+ * first open after signing in.
+ */
+export function beginOpening({ signIn = false }: { signIn?: boolean } = {}) {
   phase = 'opening';
+  afterSignIn = signIn;
   clearTimeout(fallback);
   stopWaiting?.();
   stopWaiting = undefined;
@@ -103,6 +109,15 @@ export function homeDrawn() {
   return phase !== 'opening';
 }
 
+/**
+ * True until the first open after a sign-in has settled. Large photo copies wait for it, with the
+ * small copy meanwhile: the phone has none of the account's photos yet, and on a poor signal they
+ * would share the line with Home's reads.
+ */
+export function openingAfterSignIn() {
+  return afterSignIn && phase !== 'settled';
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => void listeners.delete(listener);
@@ -116,6 +131,11 @@ export function useOpeningSettled(): boolean {
 /** Re-renders when Home has drawn. */
 export function useHomeDrawn(): boolean {
   return useSyncExternalStore(subscribe, homeDrawn, homeDrawn);
+}
+
+/** Re-renders when the first open after a sign-in settles. */
+export function useOpeningAfterSignIn(): boolean {
+  return useSyncExternalStore(subscribe, openingAfterSignIn, openingAfterSignIn);
 }
 
 /** Runs `run` once opening has settled (at once if it has). Returns a cancel function. */

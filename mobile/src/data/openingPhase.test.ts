@@ -3,6 +3,7 @@ import {
   beginOpening,
   homeDrawn,
   markHomeDrawn,
+  openingAfterSignIn,
   openingSettled,
   whenOpeningSettled,
 } from './openingPhase';
@@ -95,4 +96,20 @@ test('with nothing in flight, they start as soon as Home has drawn', async () =>
   markHomeDrawn(client);
   await jest.advanceTimersByTimeAsync(1500);
   expect(run).toHaveBeenCalledTimes(1);
+});
+
+test('a first open after signing in is marked until it settles; an app launch is not', async () => {
+  expect(openingAfterSignIn()).toBe(false);
+  beginOpening({ signIn: true });
+  expect(openingAfterSignIn()).toBe(true);
+  markHomeDrawn();
+  expect(openingAfterSignIn()).toBe(true);
+  await jest.advanceTimersByTimeAsync(1500);
+  expect(openingSettled()).toBe(true);
+  expect(openingAfterSignIn()).toBe(false);
+
+  beginOpening();
+  expect(openingAfterSignIn()).toBe(false);
+  await jest.advanceTimersByTimeAsync(10_000);
+  expect(openingSettled()).toBe(true);
 });
