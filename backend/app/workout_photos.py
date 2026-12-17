@@ -1,7 +1,7 @@
 """Photos of a whole workout: how many one can hold, and the files behind them.
 
-Their files sit beside machine photos, in the same folder and with the same two WebP variants,
-so account archives and backups carry both kinds the same way.
+Their files sit beside machine photos, in the same folder and with the same WebP copies
+(see ``photo_variants``), so account archives and backups carry both kinds the same way.
 """
 
 from sqlalchemy import select

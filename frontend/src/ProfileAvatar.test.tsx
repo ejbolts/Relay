@@ -17,6 +17,36 @@ describe('ProfileAvatar', () => {
     expect(markup).not.toContain('>L<');
   });
 
+  it('offers the small copy only where it covers the avatar', () => {
+    const photo = '/api/profile/photo?v=abc';
+    const img = (className: string, animated = false) =>
+      renderToStaticMarkup(
+        <ProfileAvatar
+          className={className}
+          user={{ ...account, profile_photo_url: photo }}
+          animated={animated}
+        />,
+      );
+    const small = `srcSet="${photo}&amp;variant=small 192w, ${photo} 512w"`;
+    expect(img('shared-profile-avatar small')).toContain(small);
+    expect(img('shared-profile-avatar small')).toContain('sizes="3.25rem"');
+    expect(img('profile-avatar')).toContain('sizes="4.5rem"');
+    // A profile header's moving border does not make its 4.5rem avatar any larger.
+    expect(img('profile-avatar', true)).toContain(small);
+    expect(img('profile-avatar', true)).toContain('sizes="4.5rem"');
+    // Spotlights and border previews are drawn larger than the small copy covers.
+    for (const large of [
+      img('profile-avatar border-loss-avatar'),
+      img('profile-avatar border-preview-avatar', true),
+      img('profile-avatar today-profile-avatar', true),
+      img('profile-avatar unlock-avatar', true),
+    ]) {
+      expect(large).toContain(`src="${photo}"`);
+      expect(large).not.toContain('srcSet');
+      expect(large).not.toContain('sizes=');
+    }
+  });
+
   it('falls back to the initial without a photo', () => {
     const markup = renderToStaticMarkup(
       <ProfileAvatar className="profile-avatar" user={{ ...account, profile_photo_url: null }} />,

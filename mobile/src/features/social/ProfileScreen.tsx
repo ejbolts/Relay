@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { smallAvatarUrl } from '../../../../frontend/src/imageCopies';
 import { EMPTY_BADGE_PATH, profileBadgeSlots } from '../../../../frontend/src/profileBadges';
 import { formatMemberSince } from '../../../../frontend/src/profileDisplay';
 import {
@@ -363,13 +364,14 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
       };
     });
     if (options?.photoUri && nextPhotoUrl) {
-      rememberAuthorisedImage(nextPhotoUrl, options.photoUri);
       const query = nextPhotoUrl.split('?')[1];
-      if (query) {
-        rememberAuthorisedImage(
-          `/api/sharing/profiles/${encodeURIComponent(profile.id)}/photo?${query}`,
-          options.photoUri,
-        );
+      const urls = [nextPhotoUrl];
+      if (query)
+        urls.push(`/api/sharing/profiles/${encodeURIComponent(profile.id)}/photo?${query}`);
+      // Small avatars load the small copy's address; seed it too so none flashes initials.
+      for (const url of urls) {
+        rememberAuthorisedImage(url, options.photoUri);
+        rememberAuthorisedImage(smallAvatarUrl(url), options.photoUri);
       }
     }
     if (options?.refresh !== false) void refreshSocial(client);
