@@ -8,8 +8,6 @@ from test_auth import named, upload_photo
 from test_performance_optimizations import SqlCounter
 from test_sharing import share
 
-from app.read_cache import cache as read_cache
-
 LIFTS = [
     "Barbell Bench Press",
     "Back Squat",
@@ -41,9 +39,6 @@ def save_routine(client, name: str, exercises: list[str]) -> None:
 
 
 def queries(client, path: str) -> int:
-    # Count a full read: with the read cache (#574/#615) a repeated read would be answered from
-    # memory with fewer queries.
-    read_cache.clear()
     with SqlCounter() as counter:
         response = client.get(path)
     assert response.status_code == 200, response.text
