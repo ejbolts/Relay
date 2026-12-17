@@ -9,7 +9,7 @@ import threading
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select, update
@@ -97,6 +97,7 @@ from .photo_storage import (
     profile_photo_path,
     store_profile_photo,
 )
+from .photo_variants import small_profile_copy
 from .profile_badges import (
     BadgesRead,
     PinnedBadge,
@@ -858,7 +859,12 @@ def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSetti
 
 
 @profile_router.get("/photo")
-def get_profile_photo(user: CurrentUser, settings: AppSettings) -> FileResponse:
+def get_profile_photo(
+    user: CurrentUser,
+    settings: AppSettings,
+    db: DbDependency,
+    variant: str = Query(default="full", pattern="^(small|full)$"),
+) -> FileResponse:
     path = (
         profile_photo_path(settings, user.profile_photo_filename)
         if user.profile_photo_filename
@@ -866,6 +872,10 @@ def get_profile_photo(user: CurrentUser, settings: AppSettings) -> FileResponse:
     )
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "No profile photo has been added.")
+    if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = small_profile_copy(path)
     # Each upload has a new URL, so the browser may keep this one; it is never shared.
     return FileResponse(
         path,

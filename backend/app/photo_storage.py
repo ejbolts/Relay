@@ -13,6 +13,13 @@ from pillow_heif import register_heif_opener
 
 from .config import Settings
 from .image_workers import run_image_task
+from .photo_variants import (
+    MEDIUM,
+    SMALL_PROFILE,
+    medium_filename,
+    small_profile_filename,
+    write_scaled_copy,
+)
 
 CHUNK_SIZE = 1024 * 1024
 ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "HEIF"}
@@ -149,17 +156,23 @@ async def store_machine_photo(
     full_filename = f"{token}-full.webp"
     thumbnail_filename = f"{token}-thumbnail.webp"
     full_path, thumbnail_path = machine_photo_paths(settings, full_filename, thumbnail_filename)
+    medium_path = settings.machine_photos_dir / medium_filename(full_filename)
     full_partial = settings.machine_photos_dir / f"{full_filename}.partial"
     thumbnail_partial = settings.machine_photos_dir / f"{thumbnail_filename}.partial"
+    medium_partial = settings.machine_photos_dir / f"{medium_path.name}.partial"
     stored = False
     try:
         total = await _receive_upload(upload, upload_partial, max_bytes)
         width, height = await run_image_task(
             _write_machine_variants, upload_partial, full_partial, thumbnail_partial
         )
+        # Made from the stored full copy, as one made later on request would be.
+        has_medium = await run_image_task(write_scaled_copy, full_partial, medium_partial, MEDIUM)
 
         full_partial.replace(full_path)
         thumbnail_partial.replace(thumbnail_path)
+        if has_medium:
+            medium_partial.replace(medium_path)
         stored = True
         return StoredMachinePhoto(
             original_filename=photo_display_filename(upload.filename),
@@ -177,11 +190,12 @@ async def store_machine_photo(
         ) from error
     finally:
         await upload.close()
-        for path in (upload_partial, full_partial, thumbnail_partial):
+        for path in (upload_partial, full_partial, thumbnail_partial, medium_partial):
             path.unlink(missing_ok=True)
         if not stored:
             full_path.unlink(missing_ok=True)
             thumbnail_path.unlink(missing_ok=True)
+            medium_path.unlink(missing_ok=True)
 
 
 def delete_machine_photo_files(
@@ -189,6 +203,10 @@ def delete_machine_photo_files(
 ) -> None:
     for path in machine_photo_paths(settings, full_filename, thumbnail_filename):
         path.unlink(missing_ok=True)
+    # The medium copy, if one was made (at upload or later on request).
+    (settings.machine_photos_dir / medium_filename(Path(full_filename).name)).unlink(
+        missing_ok=True
+    )
 
 
 def profile_photo_path(settings: Settings, filename: str) -> Path | None:
@@ -221,9 +239,16 @@ async def store_profile_photo(*, upload: UploadFile, settings: Settings, max_byt
     upload_partial = settings.profile_photos_dir / f"{token}.upload.partial"
     filename = f"{token}.webp"
     photo_partial = settings.profile_photos_dir / f"{filename}.partial"
+    small_path = settings.profile_photos_dir / small_profile_filename(filename)
+    small_partial = settings.profile_photos_dir / f"{small_path.name}.partial"
     try:
         await _receive_upload(upload, upload_partial, max_bytes)
         await run_image_task(_write_profile_variant, upload_partial, photo_partial)
+        has_small = await run_image_task(
+            write_scaled_copy, photo_partial, small_partial, SMALL_PROFILE
+        )
+        if has_small:
+            small_partial.replace(small_path)
         photo_partial.replace(settings.profile_photos_dir / filename)
         return filename
     except PhotoValidationError:
@@ -236,9 +261,12 @@ async def store_profile_photo(*, upload: UploadFile, settings: Settings, max_byt
         await upload.close()
         upload_partial.unlink(missing_ok=True)
         photo_partial.unlink(missing_ok=True)
+        small_partial.unlink(missing_ok=True)
 
 
 def delete_profile_photo_file(settings: Settings, filename: str | None) -> None:
     path = profile_photo_path(settings, filename) if filename else None
     if path is not None:
         path.unlink(missing_ok=True)
+        # The small copy, if one was made (at upload or later on request).
+        path.with_name(small_profile_filename(path.name)).unlink(missing_ok=True)

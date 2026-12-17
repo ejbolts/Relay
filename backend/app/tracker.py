@@ -95,6 +95,7 @@ from .photo_storage import (
     delete_machine_photo_files,
     store_machine_photo,
 )
+from .photo_variants import medium_copy
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
@@ -1640,7 +1641,7 @@ def get_machine_photo_image(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
-    variant: str = Query(default="full", pattern="^(thumbnail|full)$"),
+    variant: str = Query(default="full", pattern="^(thumbnail|medium|full)$"),
 ) -> FileResponse:
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
@@ -1650,6 +1651,10 @@ def get_machine_photo_image(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Machine photo file was not found.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     return FileResponse(
         path,
         media_type=photo.media_type,
@@ -1768,7 +1773,7 @@ def get_workout_photo_image(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
-    variant: str = Query(default="full", pattern="^(thumbnail|full)$"),
+    variant: str = Query(default="full", pattern="^(thumbnail|medium|full)$"),
 ) -> FileResponse:
     photo = get_owned(db, WorkoutPhoto, photo_id, user.id)
     if not photo:
@@ -1778,6 +1783,10 @@ def get_workout_photo_image(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Workout photo file was not found.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     return FileResponse(
         path,
         media_type=photo.media_type,

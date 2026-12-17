@@ -1,4 +1,5 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { avatarUrlFor } from '../../../frontend/src/imageCopies';
 import { profileInitial } from '../../../frontend/src/profileDisplay';
 import type { User } from '../../../frontend/src/types';
 import { apiOrigin } from '../data/api';
@@ -24,7 +25,8 @@ export function ProfilePhoto({
 }) {
   const { colors } = useTheme();
   const size = hasProfileBorderArt(user.profile_border) ? slot * 0.56 : slot;
-  const url = hidden || !apiOrigin ? null : (user.profile_photo_url ?? null);
+  const photo = hidden || !apiOrigin ? null : (user.profile_photo_url ?? null);
+  const url = photo && avatarUrlFor(photo, PixelRatio.getPixelSizeForLayoutSize(size));
   const saved = useAuthorisedImage(url);
   const uri = preview ?? saved;
   return (

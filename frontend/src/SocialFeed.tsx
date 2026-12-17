@@ -69,6 +69,7 @@ function FeedCard({
   onOpenPerson,
   onReactionsChange,
   onPhotosChange,
+  photoPriority = false,
 }: {
   item: TimelineItem;
   today: string;
@@ -85,6 +86,8 @@ function FeedCard({
   onOpenPerson: (person: { id: string; display_name: string }) => void;
   onReactionsChange: (reactions: WorkoutReactions) => void;
   onPhotosChange: (photos: WorkoutPhoto[]) => void;
+  /** The feed's first photo, loaded ahead of the rest. */
+  photoPriority?: boolean;
 }) {
   const { member, workout } = item;
   const session = friendSession(workout);
@@ -190,6 +193,7 @@ function FeedCard({
               photos={photos}
               subject={subject}
               layout="feed"
+              priority={photoPriority}
               onChange={onPhotosChange}
             />
             {reactionControl}
@@ -197,7 +201,7 @@ function FeedCard({
         ) : (
           <>
             {reactionControl}
-            <WorkoutPhotos photos={photos} subject={subject} />
+            <WorkoutPhotos photos={photos} subject={subject} priority={photoPriority} />
           </>
         )}
         <FeedStats workout={workout} records={item.record_count} />
@@ -326,6 +330,8 @@ export function SocialFeed({
       <FeedSkeleton />
     );
   }
+  // Only a card near the top is on screen as the feed opens.
+  const firstPhotoCard = items.slice(0, 3).findIndex((item) => item.workout.photos?.length);
   return (
     <div className="social-feed">
       <FriendsRail
@@ -349,12 +355,13 @@ export function SocialFeed({
         </section>
       ) : (
         <ul className={`feed-cards${picking ? ' is-picking' : ''}`}>
-          {items.map((item) => {
+          {items.map((item, index) => {
             const { member, workout } = item;
             return (
               <FeedCard
                 key={workout.id}
                 item={item}
+                photoPriority={index === firstPhotoCard}
                 today={today}
                 viewerId={viewerId}
                 picking={picking === workout.id}

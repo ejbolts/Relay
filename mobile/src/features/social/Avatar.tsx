@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View, type ImageStyle, type StyleProp } from 'react-native';
+import {
+  Image,
+  PixelRatio,
+  StyleSheet,
+  Text,
+  View,
+  type ImageStyle,
+  type StyleProp,
+} from 'react-native';
+import { avatarUrlFor } from '../../../../frontend/src/imageCopies';
 import { profileInitial } from '../../../../frontend/src/profileDisplay';
 import { presenceDot, type PresenceStatus } from '../../../../frontend/src/presenceStatus';
 import { useAuthorisedImage } from '../../data/authorisedImage';
@@ -60,7 +69,10 @@ export function Avatar({
 }) {
   const { colors } = useTheme();
   const size = hasProfileBorderArt(person.profile_border) ? slot * 0.56 : slot;
-  const source = useAuthSource(person.profile_photo_url);
+  const photo = person.profile_photo_url;
+  const source = useAuthSource(
+    photo && avatarUrlFor(photo, PixelRatio.getPixelSizeForLayoutSize(size)),
+  );
   const [failed, setFailed] = useState<string | null>(null);
   const showPhoto = !!source && failed !== source.uri;
   const dot = presenceDot(status);

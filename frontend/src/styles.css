@@ -6349,6 +6349,8 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
 
 .photo-detail img {
   width: 100%;
+  /* The width/height attributes only reserve the ratio; scale to it, not to their pixels. */
+  height: auto;
   max-height: 32rem;
   object-fit: contain;
   border-radius: 10px;

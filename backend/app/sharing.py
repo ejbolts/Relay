@@ -69,6 +69,7 @@ from .models import (
     utc_now,
 )
 from .photo_storage import profile_photo_path
+from .photo_variants import medium_copy, small_profile_copy
 from .presence import FriendPresence, hub, presence_by_member
 from .profile_badges import (
     BADGES,
@@ -743,6 +744,7 @@ def shared_machine_photo(photo: MachinePhotoRead, user_id: str) -> MachinePhotoR
     for image in [photo, *photo.images]:
         base = f"/api/sharing/profiles/{user_id}/machine-photos/{image.id}"
         image.thumbnail_url = f"{base}?variant=thumbnail"
+        image.medium_url = f"{base}?variant=medium"
         image.full_url = f"{base}?variant=full"
     return photo
 
@@ -774,6 +776,7 @@ def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> Trainin
     for photo in shared.photos:
         base = f"/api/sharing/profiles/{sharing.user_id}/workout-photos/{photo.id}"
         photo.thumbnail_url = f"{base}?variant=thumbnail"
+        photo.medium_url = f"{base}?variant=medium"
         photo.full_url = f"{base}?variant=full"
     for movement in shared.movements:
         movement.exercise.is_favorite = False
@@ -1400,7 +1403,12 @@ def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWor
 
 @sharing_router.get("/profiles/{user_id}/photo")
 def get_shared_profile_photo(
-    user_id: str, request: Request, user: CurrentUser, db: Db, settings: AppSettings
+    user_id: str,
+    request: Request,
+    user: CurrentUser,
+    db: Db,
+    settings: AppSettings,
+    variant: Annotated[str, Query(pattern="^(small|full)$")] = "full",
 ) -> Response:
     # The profile photo is always shared, including on friends-only profiles of non-friends.
     member, _sharing = visible_member(db, user, user_id)
@@ -1408,9 +1416,13 @@ def get_shared_profile_photo(
     path = profile_photo_path(settings, filename) if filename else None
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "This profile has no photo.")
+    if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = small_profile_copy(path)
     # Revalidated on every use, so it disappears as soon as the owner stops sharing. Each upload
     # gets a new filename, so an unchanged photo can answer 304 without resending the bytes.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type="image/webp", headers=headers)
@@ -1424,7 +1436,7 @@ def get_shared_machine_photo(
     user: CurrentUser,
     db: Db,
     settings: AppSettings,
-    variant: Annotated[str, Query(pattern="^(thumbnail|full)$")] = "full",
+    variant: Annotated[str, Query(pattern="^(thumbnail|medium|full)$")] = "full",
 ) -> Response:
     member, sharing = viewable_member(db, user, user_id)
     in_shared_workout = exists(
@@ -1454,9 +1466,13 @@ def get_shared_machine_photo(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error(404, "machine_photo_not_found", "That machine photo is not shared.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
     # invalidate any previously cached ETag.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=photo.media_type, headers=headers)
@@ -1470,7 +1486,7 @@ def get_shared_workout_photo(
     user: CurrentUser,
     db: Db,
     settings: AppSettings,
-    variant: Annotated[str, Query(pattern="^(thumbnail|full)$")] = "full",
+    variant: Annotated[str, Query(pattern="^(thumbnail|medium|full)$")] = "full",
 ) -> Response:
     member, _sharing = viewable_member(db, user, user_id)
     photo = db.scalar(
@@ -1490,11 +1506,15 @@ def get_shared_workout_photo(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error(404, "workout_photo_not_found", "That workout photo is not shared.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     # Checked again on every use, so it disappears as soon as the owner stops sharing. A stored
     # photo never changes, so a browser that already holds it is told so instead of sent it again.
     # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
     # invalidate any previously cached ETag.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=photo.media_type, headers=headers)

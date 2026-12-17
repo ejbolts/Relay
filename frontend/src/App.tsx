@@ -304,6 +304,7 @@ import { DataExportDialog } from './lazyScreens';
 import { WorkoutShareCard } from './lazyScreens';
 import { WorkoutPhotoEditor, WorkoutPhotos } from './WorkoutPhotos';
 import { useWorkoutPhotos } from './workoutPhotoState';
+import { photoSrcSet } from './imageCopies';
 import { WorkoutShareMenu } from './WorkoutShareMenu';
 import { WorkoutShareReminderSetting } from './WorkoutShareReminderSetting';
 import {
@@ -8332,7 +8333,18 @@ function MachinePhotoDetail({
         >
           Close
         </button>
-        <img src={image.full_url} alt={photo.caption} />
+        <img
+          key={image.id}
+          src={image.full_url}
+          srcSet={photoSrcSet(image, { full: true })}
+          sizes="(min-width: 44rem) 38rem, calc(100vw - 5rem)"
+          width={image.width}
+          height={image.height}
+          alt={photo.caption}
+          decoding="async"
+          // The thumbnail the list already loaded shows until the sharper copy arrives.
+          style={{ background: `#050706 url("${image.thumbnail_url}") center / contain no-repeat` }}
+        />
         {images.length > 1 && (
           <div className="machine-photo-gallery" aria-label="Merged machine photos">
             {images.map((item, index) => (
