@@ -3,6 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { nextSessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
+import { forgetSessionToken, saveSessionToken } from './session';
 import {
   authorisedImageHeaders,
   clearAuthorisedImageCache,
@@ -147,14 +148,15 @@ describe('createTrainingRevisionSync', () => {
 
 describe('authorisedImage session isolation', () => {
   const origin = 'https://relay.test';
-  const saveToken = (token: string) =>
-    mockKeychain.set('relay.session', JSON.stringify({ origin, token }));
+  // Sessions change through the session module, as in the app (which may keep the token it last
+  // read until the saved session changes).
+  const saveToken = (token: string) => saveSessionToken(origin, token);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     nextSessionEpoch();
     clearAuthorisedImageCache();
     mockKeychain.clear();
-    saveToken('tok-1');
+    await saveToken('tok-1');
     jest.clearAllMocks();
   });
 
@@ -181,7 +183,7 @@ describe('authorisedImage session isolation', () => {
     clearAuthorisedImageCache();
     expect(mockImage.clearMemoryCache).toHaveBeenCalledTimes(1);
     expect(mockImage.clearDiskCache).toHaveBeenCalledTimes(1);
-    saveToken('tok-2');
+    await saveToken('tok-2');
     await expect(authorisedImageHeaders()).resolves.toMatchObject({
       Authorization: 'Bearer tok-2',
     });
@@ -198,7 +200,7 @@ describe('authorisedImage session isolation', () => {
     nextSessionEpoch();
     answer();
     await expect(late).resolves.toBeNull();
-    saveToken('tok-2');
+    await saveToken('tok-2');
     await expect(authorisedImageHeaders()).resolves.toMatchObject({
       Authorization: 'Bearer tok-2',
     });
@@ -217,7 +219,7 @@ describe('authorisedImage session isolation', () => {
   });
 
   test('nothing loads without a session, and views are told so', async () => {
-    mockKeychain.clear();
+    await forgetSessionToken();
     const { result } = await renderHook(() => useAuthorisedImageSource('/api/profile/photo?v=1'));
     await waitFor(() => expect(result.current.unavailable).toBe(true));
     expect(result.current.source).toBeNull();
