@@ -26,7 +26,7 @@ import { DaySheet } from './DaySheet';
 import { homeKeys, useHomeLayout } from './homeData';
 import { HomeHeaderActions } from './HomeHeaderActions';
 import { HomePage } from './HomePage';
-import { appDrawsSection, HomeSections } from './homeSections';
+import { appDrawsSection, useHomeRows } from './homeSections';
 import { PlannedDayPrefetch, PlannedDaySheet } from './PlannedDaySheet';
 
 // Everything Home shows, refreshed together by pull to refresh.
@@ -102,6 +102,23 @@ export function HomeScreen() {
     else createOn(date);
   }
 
+  const cards = useHomeRows({
+    layout: home.layout,
+    liveDate,
+    liveType: workout.live?.category
+      ? { category: workout.live.category, workoutTypeId: workout.live.workoutTypeId }
+      : null,
+    onPressDay: pressDay,
+    onOpenLive: workout.open,
+    onHoldToEdit:
+      canEdit && focused
+        ? () => {
+            haptics.press();
+            router.push('/home-layout');
+          }
+        : undefined,
+  });
+
   return (
     <>
       <HomePage
@@ -112,36 +129,21 @@ export function HomeScreen() {
         actions={<HomeHeaderActions canEdit={canEdit} />}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
+        above={
+          <>
+            <CheckInSyncCard />
+            {home.isError && !home.confirmed && (
+              <View style={styles.layoutError}>
+                <Text accessibilityRole="alert" style={[type.footnote, { color: colors.danger }]}>
+                  Could not load your saved layout.
+                </Text>
+                <Button label="Retry" variant="link" onPress={() => void home.refetch()} />
+              </View>
+            )}
+          </>
+        }
+        {...cards}
       >
-        <CheckInSyncCard />
-        {home.isError && !home.confirmed && (
-          <View style={styles.layoutError}>
-            <Text accessibilityRole="alert" style={[type.footnote, { color: colors.danger }]}>
-              Could not load your saved layout.
-            </Text>
-            <Button label="Retry" variant="link" onPress={() => void home.refetch()} />
-          </View>
-        )}
-        <HomeSections
-          visible={visible}
-          layout={home.layout}
-          liveDate={liveDate}
-          liveType={
-            workout.live?.category
-              ? { category: workout.live.category, workoutTypeId: workout.live.workoutTypeId }
-              : null
-          }
-          onPressDay={pressDay}
-          onOpenLive={workout.open}
-          onHoldToEdit={
-            canEdit && focused
-              ? () => {
-                  haptics.press();
-                  router.push('/home-layout');
-                }
-              : undefined
-          }
-        />
         {visible.length === 0 && (
           <Text style={[type.footnote, { color: colors.muted, textAlign: 'center' }]}>
             Your Home Screen is clear. Use the edit button to add sections.
