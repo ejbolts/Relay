@@ -8,6 +8,7 @@
   useState,
   type ReactNode,
 } from 'react';
+import { waitForFirstHome } from './firstHome';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
@@ -263,7 +264,12 @@ export function TipsProvider({
         })
       : null;
     syncRef.current = tipSync;
-    tipSync?.syncNow();
+    const opening = waitForFirstHome('/api/tips');
+    if (opening) {
+      void opening.then(() => {
+        if (syncRef.current === tipSync) tipSync?.syncNow();
+      });
+    } else tipSync?.syncNow();
     const sync = (event: StorageEvent) => {
       if (!account || (event.key !== tipStorageKey(account) && event.key !== null)) return;
       const previous = stateRef.current;

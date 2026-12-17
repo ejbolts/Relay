@@ -31,7 +31,7 @@ import { onNotificationsChanged } from './notificationEvents';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { requestSharedProfile } from './sharedProfileRequest';
 import { formatReleaseDate } from './releaseMetadata';
 import { dayMonth } from './trainingSummary';
@@ -742,7 +742,6 @@ export function FollowNotifications({ active }: { active: boolean }) {
       {releaseOpen && announcement && (
         <ReleaseAnnouncement
           release={announcement.release}
-          history={announcement.history}
           onClose={() => {
             restoreBellFocus.current = true;
             setReleaseOpen(false);
