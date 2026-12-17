@@ -165,6 +165,17 @@ describe('the tab bar', () => {
     expect(window.scrollTo).toHaveBeenLastCalledWith(0, 430);
   });
 
+  it('keeps the last tab selected when two taps arrive before a paint', async () => {
+    await mount();
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('nav button')];
+    await act(async () => {
+      buttons.find((button) => button.textContent?.trim() === 'Training')!.click();
+      buttons.find((button) => button.textContent?.trim() === 'Home')!.click();
+    });
+    expect(window.location.hash).toBe('#dashboard');
+    expect(container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Home');
+  });
+
   it('returns to the top when the current tab is tapped again', async () => {
     await mount();
     scrollY = 900;
