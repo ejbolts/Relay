@@ -1,4 +1,9 @@
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Alert, Platform } from 'react-native';
@@ -18,6 +23,7 @@ import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
+import { socialKeys } from '../social/socialQueries';
 import { pushDay, sessionId, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
 import { WorkoutSheet } from './WorkoutSheet';
@@ -298,6 +304,25 @@ test('coming back with the socket kept reads nothing; with it lost, the shared w
   await act(async () => live.onResume?.('lost'));
   expect(await screen.findByText('Bench Press')).toBeVisible();
   expect(reads()).toBeGreaterThan(opened);
+});
+
+test('the bell on screen is read again only when the socket was lost while away', async () => {
+  await openApp();
+  await waitFor(() => expect(connectLivePresence).toHaveBeenCalledTimes(1));
+  const bell = jest.fn(async () => ({ items: [] }));
+  const watching = new QueryObserver(client, { queryKey: socialKeys.notifications, queryFn: bell });
+  const stopWatching = watching.subscribe(() => undefined);
+  try {
+    await waitFor(() => expect(bell).toHaveBeenCalledTimes(1));
+    const live = jest.mocked(connectLivePresence).mock.calls[0][0];
+    await act(async () => live.onResume?.('kept'));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(bell).toHaveBeenCalledTimes(1);
+    await act(async () => live.onResume?.('lost'));
+    await waitFor(() => expect(bell).toHaveBeenCalledTimes(2));
+  } finally {
+    stopWatching();
+  }
 });
 
 test('the socket opening as the app opens reads nothing twice; a later reopen catches up', async () => {

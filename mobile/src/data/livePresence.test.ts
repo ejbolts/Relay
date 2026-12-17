@@ -9,6 +9,8 @@ import {
   PRESENCE_LINGER_MS,
   PRESENCE_RESUME_PROBE_MS,
   presenceEngineRunning,
+  socketKeptOpen,
+  unlessSocketKept,
 } from './livePresence';
 import { sessionToken } from './session';
 
@@ -138,10 +140,14 @@ test('keeps the socket, hidden, after leaving the app; a quick return it answers
   const [socket] = Socket.instances;
   socket.open();
   const sent = () => socket.send.mock.calls.map(([data]) => JSON.parse(data));
+  expect(socketKeptOpen()).toBe(false);
 
   changeAppState('background');
   expect(socket.close).not.toHaveBeenCalled();
   expect(isPresenceSocketOpen()).toBe(true);
+  // Data the socket pushes needn't be read on the return, whichever hears it first.
+  expect(socketKeptOpen()).toBe(true);
+  expect(unlessSocketKept()).toBe(false);
   expect(sent().at(-1)).toMatchObject({ type: 'state', visible: false });
   // Pushes still arrive while the app is away.
   socket.onmessage?.({ data: '{"type":"active_workout"}' });
@@ -151,8 +157,10 @@ test('keeps the socket, hidden, after leaving the app; a quick return it answers
   expect(sent().at(-2)).toMatchObject({ type: 'state', visible: true });
   expect(sent().at(-1)).toEqual({ type: 'session' });
   expect(callbacks.onResume).not.toHaveBeenCalled();
+  expect(socketKeptOpen()).toBe(true);
   socket.onmessage?.({ data: '{"type":"session","user_id":"me"}' });
   expect(callbacks.onResume).toHaveBeenCalledWith('kept');
+  expect(socketKeptOpen()).toBe(false);
   expect(heard).toHaveBeenCalledWith('kept');
   await jest.advanceTimersByTimeAsync(PRESENCE_RESUME_PROBE_MS);
   expect(socket.close).not.toHaveBeenCalled();
@@ -165,8 +173,10 @@ test('keeps the socket, hidden, after leaving the app; a quick return it answers
   socket.onmessage?.({ data: '{"type":"session","user_id":"someone-else"}' });
   expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
   stopHearing();
+  changeAppState('background');
   live.stop();
   expect(presenceEngineRunning()).toBe(false);
+  expect(socketKeptOpen()).toBe(false);
 });
 
 test('a return the kept socket does not answer, or one after the minute, reads again on a new socket', async () => {
@@ -177,8 +187,10 @@ test('a return the kept socket does not answer, or one after the minute, reads a
   first.open();
   changeAppState('background');
   changeAppState('active');
+  expect(socketKeptOpen()).toBe(true);
   await jest.advanceTimersByTimeAsync(PRESENCE_RESUME_PROBE_MS);
   expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
+  expect(socketKeptOpen()).toBe(false);
   expect(first.close).toHaveBeenCalledWith(1000);
   expect(Socket.instances).toHaveLength(2);
 
@@ -187,7 +199,9 @@ test('a return the kept socket does not answer, or one after the minute, reads a
   changeAppState('background');
   await jest.advanceTimersByTimeAsync(PRESENCE_LINGER_MS);
   expect(second.close).toHaveBeenCalledWith(1000);
+  expect(socketKeptOpen()).toBe(false);
   changeAppState('active');
+  expect(unlessSocketKept()).toBe(true);
   expect(callbacks.onResume).toHaveBeenCalledTimes(2);
   expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
   await Promise.resolve();

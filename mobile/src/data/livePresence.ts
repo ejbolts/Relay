@@ -78,6 +78,23 @@ export function presenceEngineRunning() {
   return engines > 0;
 }
 
+const keptChecks = new Set<() => boolean>();
+
+/**
+ * True while the app returns on a socket kept open through its time away, until it answers:
+ * every push reached it meanwhile. A kept socket that then fails to answer is reported `lost`.
+ */
+export function socketKeptOpen() {
+  for (const kept of keptChecks) if (kept()) return true;
+  return false;
+}
+
+/**
+ * `refetchOnWindowFocus` for data the socket pushes changes to: read again on a return to the
+ * app unless the socket stayed open meanwhile. A `lost` verdict must then read it again.
+ */
+export const unlessSocketKept = () => !socketKeptOpen();
+
 // Admin live activity (mobile batch 4, B6). The admin console listens while it is open; the
 // socket asks the server for every account's activity only while someone is listening, as the
 // web does. Null asks the console to reload its list after the socket subscribes again.
@@ -321,6 +338,11 @@ export function connectLivePresence(listeners: Listeners) {
       },
     };
   }
+  // Before or after this engine hears the return (listener order), the socket is kept while it
+  // lingers or while it is asked to confirm the account.
+  const keptNow = () =>
+    (lingering || probing !== null) && socket !== null && socket.readyState === WebSocket.OPEN;
+  keptChecks.add(keptNow);
   const app = AppState.addEventListener('change', changeAppState);
   const net = onlineManager.subscribe(updateConnection);
   const heartbeat = setInterval(() => report(true), PRESENCE_HEARTBEAT_MS);
@@ -332,6 +354,7 @@ export function connectLivePresence(listeners: Listeners) {
       if (stopped) return;
       stopped = true;
       engines--;
+      keptChecks.delete(keptNow);
       clearTimeout(lingerTimer);
       disconnect();
       app?.remove();

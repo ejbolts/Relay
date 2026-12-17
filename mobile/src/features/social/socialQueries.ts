@@ -36,6 +36,7 @@ import type {
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
+import { unlessSocketKept } from '../../data/livePresence';
 import { usePresenceSocketOpen } from '../../data/presenceSocketState';
 import { needsSocketCatchUp } from '../../data/socketCatchUp';
 import { sessionEpoch } from '../../session/sessionEpoch';
@@ -568,7 +569,8 @@ export function useSharedWorkout(workoutId: string, memberId: string, date: stri
 
 /**
  * The notifications bell's friend requests, accepted requests, reactions and comments. Read every
- * 30 seconds while Home or Social is in front, as the web does, and when the app comes back.
+ * 30 seconds while Home or Social is in front, as the web does, and when the app comes back,
+ * unless the socket, which pushes the bell's changes, stayed open meanwhile.
  */
 export function useNotifications() {
   const focused = useIsFocused();
@@ -577,6 +579,7 @@ export function useNotifications() {
     queryKey: socialKeys.notifications,
     queryFn: ({ signal }) => socialApi.notifications(signal),
     refetchInterval: focused ? pollIntervalMs('notifications', socketOpen) : false,
+    refetchOnWindowFocus: unlessSocketKept,
   });
 }
 

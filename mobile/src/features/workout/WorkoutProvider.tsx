@@ -1353,9 +1353,15 @@ const WorkoutEngine = memo(function WorkoutEngine({
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
       // Back in the app: a socket that stayed connected pushed every change meanwhile, so the
-      // shared workout is read again only when it closed or stopped answering.
+      // shared workout and the bell are read again only when it closed or stopped answering.
       onResume: (resume) => {
-        if (resume === 'lost') syncNow();
+        if (resume !== 'lost') return;
+        syncNow();
+        // Joins the bell's return read when it went out; reads it when the kept socket failed.
+        void client.refetchQueries(
+          { queryKey: socialKeys.notifications, type: 'active', stale: true },
+          { cancelRefetch: false },
+        );
       },
     });
     presenceRef.current = presence;
