@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useConnectionState } from './connectionStatus';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
@@ -72,6 +72,34 @@ export function WorkoutPhotos({
   const [removeError, setRemoveError] = useState<string | null>(null);
   // The copy each tile loaded, shown full screen until the full photo arrives.
   const loaded = useRef(new Map<string, string>());
+  // Wait for a deliberate hover or press. Scrolling over the feed should only fetch tiles.
+  const warmTimer = useRef<number | undefined>(undefined);
+  function cancelWarm() {
+    window.clearTimeout(warmTimer.current);
+  }
+  useEffect(() => cancelWarm, [photos]);
+
+  function warm(photo: WorkoutPhoto) {
+    cancelWarm();
+    warmTimer.current = window.setTimeout(() => {
+      const connection = (
+        navigator as Navigator & {
+          connection?: { saveData?: boolean; effectiveType?: string };
+        }
+      ).connection;
+      if (
+        !navigator.onLine ||
+        document.visibilityState === 'hidden' ||
+        connection?.saveData ||
+        (connection?.effectiveType && connection.effectiveType !== '4g')
+      )
+        return;
+      // Use the viewer's own URL and the browser's normal private cache and revalidation.
+      const image = new Image();
+      image.fetchPriority = 'low';
+      image.src = photo.full_url;
+    }, 200);
+  }
   const viewing = photos.find((photo) => photo.id === viewingId) ?? null;
   const position = viewing ? photos.indexOf(viewing) : -1;
   if (!photos.length) return null;
@@ -105,7 +133,15 @@ export function WorkoutPhotos({
             key={photo.id}
             aria-label={workoutPhotoLabel(index, photos.length, subject)}
             aria-haspopup="dialog"
+            onPointerEnter={() => warm(photo)}
+            onPointerLeave={cancelWarm}
+            onPointerCancel={cancelWarm}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) warm(photo);
+            }}
+            onBlur={cancelWarm}
             onClick={() => {
+              cancelWarm();
               setFailed(null);
               view(photo);
             }}
