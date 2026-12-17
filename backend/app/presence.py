@@ -24,6 +24,13 @@ has ended. A report that would change something re-checks it first, so an ended 
 writes. A heartbeat that repeats the socket's last report changes nothing, so it touches nothing.
 Deliveries trust the socket's last check until that session's expiry or the next session change,
 so a broadcast does not query the database once per receiver.
+
+A window that reports itself hidden is closed after ``HIDDEN_CLOSE_SECONDS`` unless it reports
+visible again first, so a phone in the background does not keep its socket (and its pushes) open
+until it returns: the app cannot be relied on to close it, as an app in the background may not
+run its timers. Clients treat the close like any dropped connection and reconnect when shown.
+Windows that report visible, and older apps that never report hidden, are never closed for this.
+The live workout is stored, so friends still see it.
 """
 
 from __future__ import annotations
@@ -51,8 +58,13 @@ PRIVATE = "private"
 MAX_WORKOUT = timedelta(hours=12)
 MAX_MESSAGE_CHARACTERS = 2_000
 SESSION_CHECK_SECONDS = 30
+# How long a window may stay hidden before its socket is closed (see the module docstring).
+HIDDEN_CLOSE_SECONDS = 60
 # Close codes the app understands: sign in again, rather than reconnecting.
 SIGNED_OUT = 4401
+# Hidden for HIDDEN_CLOSE_SECONDS. Clients need not know it: like any other close, the window
+# reconnects when it is shown again.
+HIDDEN_TOO_LONG = 4408
 
 WorkoutKind = Literal["strength", "cardio"]
 
@@ -585,6 +597,8 @@ async def presence_socket(websocket: WebSocket) -> None:
         # session, and a silent socket is checked within SESSION_CHECK_SECONDS. Opening asks
         # no more than before.
         next_check = loop.time() + SESSION_CHECK_SECONDS
+        # When the window reported itself hidden (loop time), until it reports visible again.
+        hidden_since: float | None = None
         while True:
             # Open sockets must obey logout, password changes, account disabling and expiry.
             if window.wake.is_set() or loop.time() >= next_check:
@@ -594,16 +608,24 @@ async def presence_socket(websocket: WebSocket) -> None:
                 next_check = loop.time() + SESSION_CHECK_SECONDS
             if receive is None:
                 receive = asyncio.ensure_future(websocket.receive_text())
+            wait_until = next_check
+            if hidden_since is not None:
+                wait_until = min(wait_until, hidden_since + HIDDEN_CLOSE_SECONDS)
             woken = asyncio.ensure_future(window.wake.wait())
             try:
                 await asyncio.wait(
                     {receive, woken},
-                    timeout=max(0.0, next_check - loop.time()),
+                    timeout=max(0.0, wait_until - loop.time()),
                     return_when=asyncio.FIRST_COMPLETED,
                 )
             finally:
                 woken.cancel()
             if not receive.done():
+                if hidden_since is not None and loop.time() >= hidden_since + HIDDEN_CLOSE_SECONDS:
+                    # It may already be closing; its own handler cleans up either way.
+                    with contextlib.suppress(Exception):
+                        await websocket.close(code=HIDDEN_TOO_LONG)
+                    break
                 continue
             message = receive.result()
             receive = None
@@ -639,6 +661,12 @@ async def presence_socket(websocket: WebSocket) -> None:
                 save_live_workout, user_id, report.device, report.workout
             )
             last_report = message
+            # Reporting hidden starts the clock; reporting hidden again (a changed workout) does
+            # not restart it, and reporting visible stops it.
+            if report.visible:
+                hidden_since = None
+            elif hidden_since is None:
+                hidden_since = loop.time()
             online_changed = hub.set_visible(user_id, socket_id, report.visible)
             if online_changed:
                 await run_in_threadpool(record_last_active, user_id)
