@@ -5,6 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import releaseHistory from './release-history.json';
 import releaseMetadata from './release.json';
 import { announcedVersion, parseRelease, parseReleaseHistory } from './src/releaseMetadata';
+import { startupShellPlugin } from './startupShell';
 
 export function releaseNotesPlugin(): Plugin {
   return {
@@ -88,6 +89,7 @@ export default defineConfig({
     react(),
     releaseNotesPlugin(),
     resetProductionWorkerDuringDevelopment(),
+    startupShellPlugin(),
     VitePWA({
       // Registration is managed in appUpdates.ts without interrupting open forms.
       injectRegister: false,
