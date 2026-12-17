@@ -212,13 +212,24 @@ export function ChartGestureArea({
   const zoomedValue = useSharedValue(zoom.zoomed);
   const panStart = useSharedValue({ y: 0, active: false });
 
+  // What the UI runtime holds. It starts with the first render's values, so the effects below
+  // copy only changes across (a series of every reading is not small).
+  const sent = useRef({ frame, times, values, domain: zoom.domain, zoomed: zoom.zoomed });
   useLayoutEffect(() => {
+    if (sent.current.frame === frame) return;
+    sent.current.frame = frame;
     frameValue.set(frame);
   }, [frame, frameValue]);
   useLayoutEffect(() => {
+    if (sent.current.times === times && sent.current.values === values) return;
+    sent.current.times = times;
+    sent.current.values = values;
     seriesValue.set({ times, values });
   }, [times, values, seriesValue]);
   useLayoutEffect(() => {
+    if (sent.current.domain === zoom.domain && sent.current.zoomed === zoom.zoomed) return;
+    sent.current.domain = zoom.domain;
+    sent.current.zoomed = zoom.zoomed;
     domainValue.set(zoom.domain);
     zoomedValue.set(zoom.zoomed);
   }, [zoom.domain, zoom.zoomed, domainValue, zoomedValue]);
