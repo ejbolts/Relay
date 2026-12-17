@@ -136,7 +136,13 @@ import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
-import { ifNoneMatchFor, readTagFrom, sameReadTag, type ReadTag } from './conditionalReads';
+import {
+  earlyReadsHold,
+  ifNoneMatchFor,
+  readTagFrom,
+  sameReadTag,
+  type ReadTag,
+} from './conditionalReads';
 import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
 import {
   deleteLocalBodyMeasurement,
@@ -399,6 +405,17 @@ async function readSaved<T>(
   return answer;
 }
 
+/**
+ * Whether the server labelled the copy saved as `savedKey` for `path`, so reading it again is
+ * likely to be a short "not modified".
+ */
+async function hasCurrentLabel(path: string, savedKey: string): Promise<boolean> {
+  const owner = captureAccountCacheScope().owner;
+  if (!owner) return false;
+  const tag = recallAnswer(savedKey, owner)?.tag ?? (await peekOffline(savedKey, owner))?.tag;
+  return ifNoneMatchFor(tag, path) !== null;
+}
+
 /** How long a read waits for the server before showing this device's saved copy instead. */
 export const SAVED_COPY_AFTER_MS = 4000;
 const serverTooSlow = Symbol('server too slow');
@@ -630,6 +647,111 @@ function dashboardPath(calendarStart?: string): string {
     ...(calendarStart ? { calendar_start: calendarStart } : {}),
   });
   return `/api/dashboard?${query}`;
+}
+
+/** Home's opening reads that can start before the server's data revision is known. */
+export type OpeningRead = 'dashboard' | 'exercises' | 'records';
+
+export interface OpeningReads {
+  /**
+   * The read started early when it can stand for `revision` (or no revision is known);
+   * otherwise `load()`, once the early read has settled and saved its new label. `windowStart`
+   * is the window the refresh reads; an early read for another window is not used.
+   */
+  take<T>(
+    read: OpeningRead,
+    revision: string | null,
+    windowStart: string,
+    load: () => Promise<T>,
+  ): Promise<T>;
+}
+
+/** Opening reads that wait for the revision as before. */
+const READ_WHEN_ASKED: OpeningReads = { take: (_read, _revision, _window, load) => load() };
+
+/**
+ * Starts Home's reads at once on an opening, alongside the session check and the revision read,
+ * instead of after the revision. Only reads this device holds a labelled copy of start early: a
+ * server with ETags then answers each with a short "not modified", and one that turns out to have
+ * run before a newer revision is asked again at the cost of another short answer. Without labels
+ * (a server that sends no ETags) nothing starts early and the reads wait for the revision as
+ * before, so they are never downloaded twice.
+ */
+function startOpeningReads(windowStart: string): OpeningReads {
+  const owner = captureAccountCacheScope().owner;
+  if (!owner) return READ_WHEN_ASKED;
+  try {
+    return startLabelledReads(windowStart, owner);
+  } catch {
+    // Starting early is only ever a head start; the refresh reads everything as usual.
+    return READ_WHEN_ASKED;
+  }
+}
+
+function startLabelledReads(windowStart: string, owner: string): OpeningReads {
+  // The revision this device saw before any of these reads was sent: its copies' revision. It is
+  // read before they are sent, so no newer stamp (another tab's) can stand in for it.
+  const seenBefore = readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner).then(
+    (stamp) => stamp?.value.revision ?? null,
+    () => null,
+  );
+  const reads: Record<
+    OpeningRead,
+    { path: string; savedKey: string; load: () => Promise<unknown> }
+  > = {
+    dashboard: {
+      path: dashboardPath(windowStart),
+      savedKey: DASHBOARD_CACHE_KEY,
+      load: () => api.dashboard(windowStart),
+    },
+    exercises: {
+      path: EXERCISES_PATH,
+      savedKey: `response:${EXERCISES_PATH}`,
+      load: () => api.listExercises(),
+    },
+    records: {
+      path: PERSONAL_RECORDS_PATH,
+      savedKey: `response:${PERSONAL_RECORDS_PATH}`,
+      load: () => api.listPersonalRecords(),
+    },
+  };
+  const started = new Map<OpeningRead, Promise<{ answer: Promise<unknown> } | null>>();
+  for (const [read, { path, savedKey, load }] of Object.entries(reads) as [
+    OpeningRead,
+    (typeof reads)[OpeningRead],
+  ][]) {
+    const early = Promise.all([seenBefore, hasCurrentLabel(path, savedKey).catch(() => false)])
+      .then(([seen, labelled]) => {
+        // Without a revision seen before, an early answer could never be used.
+        if (!seen || !labelled) return null;
+        const answer = load();
+        // Taken, and any failure reported, by the refresh; never an unhandled rejection.
+        answer.catch(() => undefined);
+        // Wrapped, so waiting for the read to start does not wait for its answer.
+        return { answer };
+      })
+      .catch(() => null);
+    started.set(read, early);
+  }
+  return {
+    async take<T>(
+      read: OpeningRead,
+      revision: string | null,
+      readWindow: string,
+      load: () => Promise<T>,
+    ): Promise<T> {
+      // Another window or another day (the dashboard follows the date) is read as asked.
+      const same =
+        readWindow === windowStart &&
+        (read !== 'dashboard' || dashboardPath(readWindow) === reads.dashboard.path);
+      const answer = same ? (await started.get(read))?.answer : undefined;
+      if (!answer) return load();
+      if (revision === null || earlyReadsHold(await seenBefore, revision))
+        return answer as Promise<T>;
+      await answer.catch(() => undefined);
+      return load();
+    },
+  };
 }
 
 /** Workouts and calendar days for an older window than the one loaded at startup. */
@@ -1097,6 +1219,7 @@ export const api = {
   },
   savedStartupData,
   rememberStartupData,
+  startOpeningReads,
   createExercise: (payload: ExerciseCreateInput) =>
     request<Exercise>('/api/exercises', {
       method: 'POST',

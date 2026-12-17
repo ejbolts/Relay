@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { api, type SavedStartupData } from './api';
+import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
 import { localDate } from './utils';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import {
@@ -241,6 +241,81 @@ it('asks for the revision once when the server did not report it', async () => {
   // The workouts read reuses that answer instead of asking again.
   expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'asked');
   expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('asked', localDate());
+});
+
+it('starts Home’s reads alongside the revision when it opened before the session check', async () => {
+  const revision = held<{ revision: string }>();
+  vi.mocked(api.workoutRevision).mockReturnValue(revision.promise);
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
+  const take = vi.fn(
+    async (
+      read: OpeningRead,
+      _revision: string | null,
+      _window: string,
+      load: () => Promise<unknown>,
+    ) => (read === 'exercises' ? [exercise('Early press')] : load()),
+  ) as OpeningReads['take'];
+  const start = vi.spyOn(api, 'startOpeningReads').mockReturnValue({ take });
+  await open(await signedIn(null), 'progress');
+
+  // The early reads start with the opening, before the revision has answered.
+  expect(start).toHaveBeenCalledOnce();
+  expect(take).not.toHaveBeenCalled();
+
+  await act(async () => revision.answer({ revision: 'rev-2' }));
+  const windowStart = start.mock.calls[0][0];
+  for (const read of ['dashboard', 'exercises', 'records'])
+    expect(take).toHaveBeenCalledWith(read, 'rev-2', windowStart, expect.any(Function));
+  // What the early read brought is the answer; the list is not read again.
+  expect(host.textContent).toContain('Early press');
+  expect(api.listExercises).not.toHaveBeenCalled();
+  expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('rev-2', localDate());
+});
+
+it('starts nothing early when the session check already reported the revision', async () => {
+  const start = vi.spyOn(api, 'startOpeningReads');
+  await open(await signedIn('rev-1'));
+
+  expect(start).not.toHaveBeenCalled();
+  expect(api.dashboard).toHaveBeenCalledOnce();
+});
+
+it('reads the exercises again when one is added while the early read is under way', async () => {
+  const revision = held<{ revision: string }>();
+  vi.mocked(api.workoutRevision).mockReturnValue(revision.promise);
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
+  const take = vi.fn(
+    async (
+      read: OpeningRead,
+      _revision: string | null,
+      _window: string,
+      load: () => Promise<unknown>,
+    ) => (read === 'exercises' ? [exercise('Saved press')] : load()),
+  ) as OpeningReads['take'];
+  vi.spyOn(api, 'startOpeningReads').mockReturnValue({ take });
+  vi.mocked(api.listExercises).mockResolvedValue([
+    exercise('Saved press'),
+    { ...exercise('Custom press'), id: 'custom', is_custom: true },
+  ]);
+  await open(await signedIn(null), 'progress');
+
+  await click(host.querySelector('.exercise-list-toolbar [aria-label="Add exercise"]')!);
+  const dialog = document.querySelector<HTMLDialogElement>('.create-exercise-dialog')!;
+  await setValue(dialog.querySelector('input[placeholder="Exercise name"]')!, 'Custom press');
+  await setValue(dialog.querySelector('select')!, 'push');
+  await setValue(dialog.querySelector('[aria-label="Target muscle 1"]')!, 'Pectorals');
+  await click(dialog.querySelector('button[type="submit"]')!);
+
+  await act(async () => revision.answer({ revision: 'rev-1' }));
+  // The early read began before the exercise existed, so the list is read as it is now.
+  expect(take).not.toHaveBeenCalledWith(
+    'exercises',
+    expect.anything(),
+    expect.anything(),
+    expect.anything(),
+  );
+  expect(api.listExercises).toHaveBeenCalledOnce();
+  expect(host.querySelector('[data-exercise-id="custom"]')?.textContent).toContain('Custom press');
 });
 
 it('opens with the copies saved on this device while the server is still answering', async () => {
