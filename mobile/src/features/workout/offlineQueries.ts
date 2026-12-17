@@ -75,8 +75,11 @@ const KEPT_WORKOUT_READS = ['baselines', 'training-blocks', 'cardio'];
 const KEPT_BODY_READS = ['goals', 'sizes'];
 const NOTED_ONLY = new Set(['body/measurements']);
 
-/** Social reads kept: the friends list and the feed (see socialKeys). */
-const KEPT_SOCIAL_READS = ['friends', 'timeline'];
+/**
+ * Social reads kept: the friends list, the feed and the bell's notifications, so the bell shows
+ * its count from the first frame and offline (see socialKeys).
+ */
+const KEPT_SOCIAL_READS = ['friends', 'timeline', 'notifications'];
 
 /**
  * The copy a query keeps, one per family so a newer day's dashboard replaces yesterday's, or null

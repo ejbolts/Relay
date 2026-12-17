@@ -118,6 +118,25 @@ test('Social keeps the friends list and the newest feed page, without live statu
   );
 });
 
+test('the bell keeps its notifications, so its count shows at once and offline', async () => {
+  const inbox = {
+    requests: [],
+    accepted: [],
+    reactions: [{ id: 'alex', workout_id: 'w1', reaction: 'love', read: false }],
+  };
+  const client = newClient();
+  const stop = saveOfflineQueries(client, 'u1');
+  await load(client, ['social', 'notifications'], inbox);
+  stop();
+
+  const next = newClient();
+  seedOfflineQueries(next, 'u1');
+  expect(next.getQueryData(['social', 'notifications'])).toEqual(inbox);
+  const other = newClient();
+  seedOfflineQueries(other, 'u2');
+  expect(other.getQueryData(['social', 'notifications'])).toBeUndefined();
+});
+
 test('one copy per query: a new day replaces yesterday', async () => {
   const client = newClient();
   const stop = saveOfflineQueries(client, 'u1');

@@ -5,7 +5,7 @@ import { withMuscleSetGoal } from '../../../../frontend/src/muscleGoalEditing';
 import type { TrainingPreferences, TrainingSplit } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
-import { ApiError, apiGet, apiSend } from '../../data/api';
+import { ApiError, apiGet, apiSend, relayUnreachable } from '../../data/api';
 import { readJson, writeJson } from '../../data/deviceStorage';
 import { queryKeys, useWorkoutTypes } from '../../data/queries';
 import { useUser } from '../../session/SessionProvider';
@@ -52,7 +52,9 @@ const LAYOUT_RETRY_MS = 10_000;
  * The account's saved Home layout, the one the web reads and saves. Until the server answers (or
  * while it can't be reached), Home shows this phone's last copy, or else the default layout.
  * `confirmed` waits for the server's answer, so the editor never saves an older layout over a
- * newer one.
+ * newer one. A read that couldn't reach Relay is `unreachable`, not `isError`: Home keeps showing
+ * the copy or default layout without an error (the app's offline notice says why), and the read
+ * is tried again until Relay answers.
  */
 export function useHomeLayout() {
   const userId = useUser().id;
@@ -83,8 +85,11 @@ export function useHomeLayout() {
     },
   });
   const [fallback] = useState(defaultHomeLayout);
+  const unreachable = query.isError && relayUnreachable(query.error);
   return {
     ...query,
+    isError: query.isError && !unreachable,
+    unreachable,
     layout: query.data ?? copy ?? fallback,
     confirmed: !!query.data && !query.isPlaceholderData,
   };

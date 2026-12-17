@@ -1247,24 +1247,35 @@ test('a hold that starts while a text field is focused fails before it can activ
   }
 });
 
-test('a layout that failed to load keeps retrying and clears once Relay answers again', async () => {
-  // The phone stays online while Relay is out of reach, so no reconnect fires.
+const layoutReads = () =>
+  jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/home-layout').length;
+
+test('a layout Relay could not answer shows no error and keeps being asked for', async () => {
+  // The phone stays online while Relay is out of reach, so no reconnect fires. The offline notice
+  // says Relay can't be reached; meanwhile Home shows its default layout, without an error.
   responses['/api/home-layout'] = new Error('Could not reach Relay.');
   jest.useFakeTimers();
   try {
     await renderHome();
-    expect(await screen.findByText('Could not load your saved layout.')).toBeVisible();
+    await waitFor(() => expect(layoutReads()).toBe(1));
+    expect(await screen.findByText('Upper body day')).toBeVisible();
+    expect(screen.queryByText('Could not load your saved layout.')).toBeNull();
+    // A proxy answering for Relay while it restarts is the same.
+    responses['/api/home-layout'] = new ApiError(502, 'Bad gateway');
+    await act(async () => jest.advanceTimersByTime(10_000));
+    await waitFor(() => expect(layoutReads()).toBe(2));
+    expect(screen.queryByText('Could not load your saved layout.')).toBeNull();
     responses['/api/home-layout'] = defaultHomeLayout();
     await act(async () => jest.advanceTimersByTime(10_000));
-    await waitFor(() => expect(screen.queryByText('Could not load your saved layout.')).toBeNull());
+    await waitFor(() => expect(layoutReads()).toBe(3));
+    await act(async () => jest.advanceTimersByTime(30_000));
+    expect(layoutReads()).toBe(3);
   } finally {
     jest.useRealTimers();
   }
 });
 
 test('a layout the server refuses is not asked for again, but a server error is', async () => {
-  const layoutReads = () =>
-    jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/home-layout').length;
   // An older server without layouts: asking again won't change the answer.
   responses['/api/home-layout'] = new ApiError(404, 'Not found');
   jest.useFakeTimers();
@@ -1289,7 +1300,7 @@ test('a layout the server refuses is not asked for again, but a server error is'
 });
 
 test('a layout that failed to load is asked for again when the phone reconnects', async () => {
-  responses['/api/home-layout'] = new Error('Could not reach Relay.');
+  responses['/api/home-layout'] = new ApiError(500, 'Server error');
   await renderHome();
   expect(await screen.findByText('Could not load your saved layout.')).toBeVisible();
   responses['/api/home-layout'] = defaultHomeLayout();
