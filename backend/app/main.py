@@ -5,7 +5,17 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    routing,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, update
@@ -783,3 +793,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
+
+# FastAPI versions with lazy router inclusion prepare handlers as routes are first
+# matched. Build those contexts once for the server, before it accepts requests, so
+# the first app opening doesn't block the event loop while walking all the routers.
+# Older versions already build the handlers in include_router.
+if hasattr(routing, "iter_route_contexts"):
+    for _ in routing.iter_route_contexts(app.routes):
+        pass
