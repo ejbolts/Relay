@@ -33,3 +33,29 @@ export function chartShift(
   const k = (end - start) / span;
   return { k, e: left - left * k + ((start - live.start) * width) / span };
 }
+
+/** A line a label stays beside: its ends as drawn, and the plot's right edge it never passes. */
+export interface ChartLabelPin {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  right: number;
+}
+
+/**
+ * How far a label placed by the visible end of `pin` (a goal line) moves while the drawing moves by
+ * `k`, `e` (chartShift): it keeps its place beside the line's end, and that end stops at the
+ * plot's right edge, as when the chart is drawn at rest.
+ */
+export function chartPinnedShift(pin: ChartLabelPin, k: number, e: number) {
+  'worklet';
+  const { x1, y1, x2, y2, right } = pin;
+  const restEnd = Math.min(x2, right);
+  const restY = x2 === x1 ? y2 : y1 + ((y2 - y1) * (restEnd - x1)) / (x2 - x1);
+  const liveX1 = x1 * k + e;
+  const liveX2 = x2 * k + e;
+  const liveEnd = Math.min(liveX2, right);
+  const liveY = liveX2 === liveX1 ? y2 : y1 + ((y2 - y1) * (liveEnd - liveX1)) / (liveX2 - liveX1);
+  return { dx: liveEnd - restEnd, dy: liveY - restY };
+}

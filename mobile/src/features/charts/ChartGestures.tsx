@@ -39,7 +39,7 @@ import {
   type ChartWindow,
 } from '../../../../frontend/src/chartViewport';
 import { haptics } from '../../ui/haptics';
-import { chartMotionExtent, chartShift } from './chartMotion';
+import { chartMotionExtent, chartPinnedShift, chartShift, type ChartLabelPin } from './chartMotion';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 
@@ -188,6 +188,8 @@ export interface ChartLabel {
   fontSize: number;
   fontWeight?: '600';
   fill: string;
+  /** A label placed by the visible end of a line (a goal) stays there, inside the plot. */
+  pin?: ChartLabelPin;
 }
 
 const LABEL_BOX = { width: 176, height: 18, baseline: 13 };
@@ -236,10 +238,12 @@ function MovingLabel({
 }) {
   const live = useContext(ChartMotion);
   const { start, end, left, width } = frame;
-  const { x } = label;
+  const { x, pin } = label;
   const moved = useAnimatedStyle(() => {
     const { k, e } = chartShift(left, width, start, end, live ? live.get() : null);
-    return { transform: [{ translateX: x * (k - 1) + e }] };
+    if (!pin) return { transform: [{ translateX: x * (k - 1) + e }] };
+    const { dx, dy } = chartPinnedShift(pin, k, e);
+    return { transform: [{ translateX: dx }, { translateY: dy }] };
   });
   const boxLeft =
     label.anchor === 'start'

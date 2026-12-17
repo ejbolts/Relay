@@ -913,6 +913,7 @@ const TrendDrawing = memo(function TrendDrawing({
             fontSize: 10.5,
             fontWeight: '600' as const,
             fill: colors.secondary,
+            pin: { x1: goal.x1, y1: goal.y1, x2: goal.x2, y2: goal.y2, right: width - PAD.right },
           },
         ]
       : []),

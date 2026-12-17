@@ -1,5 +1,5 @@
 import { chartX, type ChartFrame } from '../../../../frontend/src/chartViewport';
-import { chartMotionExtent, chartShift } from './chartMotion';
+import { chartMotionExtent, chartPinnedShift, chartShift } from './chartMotion';
 
 const DAY = 86_400_000;
 const frame: ChartFrame = {
@@ -48,4 +48,20 @@ test('a moving layer draws a window more on each side, within the data', () => {
   // A view reaching past the data (the usual view can) is kept whole.
   expect(chartMotionExtent(view, { start: 105 * DAY, end: 125 * DAY })).toEqual(view);
   expect(chartMotionExtent(view, null)).toEqual({ start: 70 * DAY, end: 160 * DAY });
+});
+
+test('a goal label stays by the visible end of its line while the drawing moves', () => {
+  // A falling goal line drawn past the plot's right edge (328).
+  const pin = { x1: 100, y1: 40, x2: 500, y2: 140, right: 328 };
+  const lineY = (x1: number, x2: number, at: number) => 40 + (100 * (at - x1)) / (x2 - x1);
+  // Unmoved: nothing to do.
+  expect(chartPinnedShift(pin, 1, 0)).toEqual({ dx: 0, dy: 0 });
+  // Zoomed in: the line is longer on screen, so where it meets the edge it is higher.
+  const zoomIn = chartPinnedShift(pin, 2, -40);
+  expect(zoomIn.dx).toBe(0);
+  expect(zoomIn.dy).toBeCloseTo(lineY(160, 960, 328) - lineY(100, 500, 328), 6);
+  // Zoomed out until the line ends inside the plot: the label follows its end.
+  const zoomOut = chartPinnedShift(pin, 0.5, 20);
+  expect(zoomOut.dx).toBeCloseTo(270 - 328, 6);
+  expect(zoomOut.dy).toBeCloseTo(140 - lineY(100, 500, 328), 6);
 });
