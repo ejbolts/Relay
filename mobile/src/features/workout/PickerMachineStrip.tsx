@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,8 +12,8 @@ import {
 import { machineUsedShort } from '../../../../frontend/src/machineHistory';
 import type { Exercise, MachinePhoto, MachinePhotoUsage } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { isToastAccountCurrent, toastAccount } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { ApiError, serverOrigin } from '../../data/api';
@@ -160,7 +159,6 @@ function MachineCard({
   onPress: () => void;
 }) {
   const { colors, type, radius } = useTheme();
-  const image = useAuthorisedImage(machine.thumbnail_url);
   const name = machine.caption || 'Machine';
   return (
     <Pressable
@@ -179,11 +177,8 @@ function MachineCard({
       ]}
     >
       <View style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}>
-        {image ? (
-          <Image source={{ uri: image }} style={styles.thumbImage} />
-        ) : (
-          <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
-        )}
+        <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
+        <ServerImage url={machine.thumbnail_url} style={StyleSheet.absoluteFill} />
         {chosen && (
           <View style={[styles.tick, { backgroundColor: colors.accent }]}>
             <Icon name="check" size={10} color={colors.onAccent} />
@@ -216,7 +211,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  thumbImage: { width: '100%', height: 64 },
   tick: {
     position: 'absolute',
     top: 4,

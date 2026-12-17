@@ -18,6 +18,7 @@
       "expo-sqlite",
       "expo-font",
       "expo-asset",
+      "expo-image",
       "expo-sharing",
       "expo-web-browser",
       "expo-notifications",

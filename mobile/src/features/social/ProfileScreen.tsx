@@ -50,7 +50,7 @@ import { isToastAccountCurrent, showToast, toastAccount } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { useReduceMotion } from '../settings/devicePreferences';
 import { pushedScreenOptions } from '../../ui/navigation';
-import { Avatar } from './Avatar';
+import { Avatar, profileHeaderSlot } from './Avatar';
 import { Medal } from '../../ui/AwardArt';
 import { CollectionSheet } from './CollectionSheet';
 import { PhotoViewer } from './PhotoViewer';
@@ -380,7 +380,7 @@ function ProfileHeader({ profile, onBlocked }: { profile: SharedProfile; onBlock
   const collectionButton = canCollect ? (
     <SmallButton label="Collection" onPress={() => setCollection({})} />
   ) : null;
-  const avatar = <Avatar person={profile} size={profile.profile_border ? 90 : 72} />;
+  const avatar = <Avatar person={profile} size={profileHeaderSlot(profile.profile_border)} />;
   return (
     <Card>
       {profile.is_you && editing ? (

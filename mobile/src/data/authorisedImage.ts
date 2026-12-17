@@ -1,158 +1,178 @@
-import { useEffect, useState } from 'react';
+import { Image, type ImageSource } from 'expo-image';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiOrigin, clientVersionHeaders } from './api';
 import { sessionToken } from './session';
+import {
+  type SharedImageResult,
+  clearSharedImages,
+  confirmedSharedImage,
+  isSharedImage,
+  revalidateSharedImage,
+} from './sharedImages';
 
-// Images the API serves only to signed-in members (profile and workout photos), as data URIs.
-// Android's <Image> drops the bearer header of an image request, so the server answers 401;
-// React Native's XMLHttpRequest sends it. Each upload gets a new URL, so a cached image never
-// goes stale. The cache is bound to the active session epoch and bounded by entry count and
-// total size so photos never cross accounts or bloat memory.
-const MAX_CACHED = 60;
-const MAX_TOTAL_CHARS = 12 * 1024 * 1024;
-let cacheEpoch = sessionEpoch();
-let totalChars = 0;
-const loaded = new Map<string, Promise<string | null>>();
-/** Synchronous mirror of resolved images so remounting an Avatar never flashes initials. */
-const resolved = new Map<string, string>();
+// Images the API serves only to signed-in members (profile, workout and machine photos). expo-image
+// loads the account's own photos natively with the session's bearer header and keeps them in
+// memory and on disk, so a photo seen once shows at once on the next visit and after a restart,
+// without asking the server again. Each upload gets a new URL (profile photos carry a version,
+// other photos a new id), so a cached copy never goes stale. Friends' shared photos are asked
+// about again every time they show (see data/sharedImages), so they disappear as soon as their
+// owner stops sharing them. The cache key is the URL alone, never the token, and everything is
+// cleared when the account signs out or another signs in, so photos never cross accounts.
 
-function ensureSessionCache() {
-  const current = sessionEpoch();
-  if (cacheEpoch === current) return;
-  loaded.clear();
-  resolved.clear();
-  totalChars = 0;
-  cacheEpoch = current;
+type Headers = Record<string, string>;
+/** `missing` once the session turned out to have no token: nothing can load until the next. */
+type HeaderState = { epoch: number; headers: Headers | null; missing?: boolean };
+
+let state: HeaderState = { epoch: sessionEpoch(), headers: null };
+let request: { epoch: number; promise: Promise<Headers | null> } | null = null;
+const listeners = new Set<() => void>();
+
+const MAX_PREVIEWS = 12;
+let previewEpoch = sessionEpoch();
+/** Photos picked on this phone and just uploaded, shown from the file until the next start. */
+const previews = new Map<string, string>();
+
+function setState(next: HeaderState) {
+  state = next;
+  for (const listener of listeners) listener();
 }
 
-/** Drops every cached image, as when the account signs out or switches. */
-export function clearAuthorisedImageCache() {
-  loaded.clear();
-  resolved.clear();
-  totalChars = 0;
-  cacheEpoch = sessionEpoch();
+function currentState(): HeaderState {
+  const epoch = sessionEpoch();
+  // Another session began since the headers were read: they belong to the previous one.
+  if (state.epoch !== epoch) state = { epoch, headers: null };
+  return state;
 }
 
-function evictOne(url: string) {
-  loaded.delete(url);
-  const existing = resolved.get(url);
-  if (existing !== undefined) {
-    totalChars = Math.max(0, totalChars - existing.length);
-    resolved.delete(url);
+function currentPreviews() {
+  const epoch = sessionEpoch();
+  if (previewEpoch !== epoch) {
+    previews.clear();
+    previewEpoch = epoch;
   }
+  return previews;
 }
 
-function trimCache(keepUrl?: string) {
-  while (loaded.size > MAX_CACHED || totalChars > MAX_TOTAL_CHARS) {
-    const oldest = loaded.keys().next().value;
-    if (!oldest || (oldest === keepUrl && loaded.size === 1)) break;
-    evictOne(oldest);
-  }
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
-function remember(url: string, promise: Promise<string | null>) {
-  loaded.delete(url);
-  loaded.set(url, promise);
-  trimCache(url);
+/**
+ * The address an image is fetched from, and its cache key: the API origin plus its path. An
+ * address on another server gets none, so the session token is never sent anywhere else.
+ */
+export function authorisedImageUri(url: string): string | null {
+  if (!apiOrigin) return null;
+  const origin = new URL(apiOrigin).origin;
+  if (!/^https?:/.test(url)) return origin + url;
+  return new URL(url).origin === origin ? url : null;
 }
 
-function storeResolved(url: string, uri: string) {
-  const previous = resolved.get(url);
-  if (previous !== undefined) totalChars = Math.max(0, totalChars - previous.length);
-  resolved.set(url, uri);
-  totalChars += uri.length;
-  trimCache(url);
-}
-
-/** Seeds a freshly uploaded image URL with its local preview URI so views show it at once. */
-export function rememberAuthorisedImage(url: string, uri: string) {
-  ensureSessionCache();
-  remember(url, Promise.resolve(uri));
-  storeResolved(url, uri);
-}
-
-/** Reads a signed-in image as a data URI, or null when it can't be read. */
-export function loadAuthorisedImage(url: string): Promise<string | null> {
-  ensureSessionCache();
-  const cached = loaded.get(url);
-  if (cached) {
-    remember(url, cached);
-    return cached;
-  }
-  const requestEpoch = cacheEpoch;
+/**
+ * The headers that authorise an image request for the current session, read once per session.
+ * Resolves null when nobody is signed in, or the session changes before the token is read.
+ */
+export function authorisedImageHeaders(): Promise<Headers | null> {
+  const { epoch, headers } = currentState();
+  if (headers) return Promise.resolve(headers);
+  if (request?.epoch === epoch) return request.promise;
   const promise = (async () => {
     if (!apiOrigin) return null;
-    const origin = new URL(apiOrigin).origin;
-    // Bound to the session when asked for: none, or a change before it was read, loads nothing.
-    const token = await sessionToken(origin).catch(() => null);
-    if (!token || sessionEpoch() !== requestEpoch) return null;
-    return new Promise<string | null>((resolve) => {
-      const xhr = new XMLHttpRequest();
-      xhr.open('GET', /^https?:/.test(url) ? url : origin + url);
-      xhr.responseType = 'blob';
-      xhr.timeout = 15_000;
-      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      for (const [name, value] of Object.entries(clientVersionHeaders()))
-        xhr.setRequestHeader(name, value);
-      xhr.onerror = xhr.ontimeout = () => resolve(null);
-      xhr.onload = () => {
-        if (sessionEpoch() !== requestEpoch || xhr.status !== 200) {
-          resolve(null);
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(
-            sessionEpoch() === requestEpoch && typeof reader.result === 'string'
-              ? reader.result
-              : null,
-          );
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(xhr.response);
-      };
-      xhr.send();
-    });
+    const token = await sessionToken(new URL(apiOrigin).origin).catch(() => null);
+    if (!token || sessionEpoch() !== epoch) return null;
+    const read = { Authorization: `Bearer ${token}`, ...clientVersionHeaders() };
+    setState({ epoch, headers: read });
+    return read;
   })();
-  remember(url, promise);
-  // A failure or late answer from a previous session is discarded rather than remembered.
-  void promise.then((result) => {
-    if (sessionEpoch() !== requestEpoch || cacheEpoch !== requestEpoch) return;
-    if (loaded.get(url) !== promise) return;
-    if (result) storeResolved(url, result);
-    else evictOne(url);
+  request = { epoch, promise };
+  void promise.then((headers) => {
+    if (headers || request?.promise !== promise) return;
+    // Nothing to send (signed out, or mid-change). A sign-in starts a new session, which asks again.
+    request = null;
+    if (sessionEpoch() === epoch) setState({ epoch, headers: null, missing: true });
   });
   return promise;
 }
 
-/** The image at `url` as a data URI once it has loaded, else null. */
-export function useAuthorisedImage(url: string | null | undefined): string | null {
-  ensureSessionCache();
-  const epoch = cacheEpoch;
-  const cached = url ? (resolved.get(url) ?? null) : null;
-  const [image, setImage] = useState<{ epoch: number; url: string; uri: string | null } | null>(
-    () => (url && cached ? { epoch, url, uri: cached } : null),
-  );
+/** Drops every cached image and the session's headers, as when the account signs out or switches. */
+export function clearAuthorisedImageCache() {
+  request = null;
+  previews.clear();
+  previewEpoch = sessionEpoch();
+  setState({ epoch: sessionEpoch(), headers: null });
+  // Best effort: a cache that can't be cleared now is cleared at the next sign-out.
+  void Image.clearMemoryCache().catch(() => false);
+  void Image.clearDiskCache().catch(() => false);
+  clearSharedImages();
+}
+
+/** Shows a just-uploaded photo from the file it was picked from, without downloading it again. */
+export function rememberAuthorisedImage(url: string, uri: string) {
+  const shown = currentPreviews();
+  shown.delete(url);
+  shown.set(url, uri);
+  while (shown.size > MAX_PREVIEWS) {
+    const oldest = shown.keys().next().value;
+    if (oldest === undefined) break;
+    shown.delete(oldest);
+  }
+  setState({ ...currentState() });
+}
+
+/**
+ * The expo-image source for a signed-in image, or null until it can be drawn. `unavailable` when
+ * it can't load: no server is set, nobody is signed in, or a friend's photo is no longer shared or
+ * couldn't be confirmed with the server. The cache key is the image's address, so it is shared
+ * across screens and starts. `shared` marks a friend's photo, drawn from its confirmed file.
+ */
+export function useAuthorisedImageSource(url: string | null | undefined): {
+  source: ImageSource | null;
+  unavailable: boolean;
+  shared: boolean;
+} {
+  const { epoch, headers, missing } = useSyncExternalStore(subscribe, currentState, currentState);
+  const preview = url ? currentPreviews().get(url) : undefined;
+  const uri = url ? authorisedImageUri(url) : null;
+  const shared = !!uri && !preview && isSharedImage(uri);
+  const [answer, setAnswer] = useState<{ uri: string; result: SharedImageResult } | null>(null);
   useEffect(() => {
-    ensureSessionCache();
-    if (!url) return;
-    const currentEpoch = cacheEpoch;
-    let cancelled = false;
-    // Always resolve through loadAuthorisedImage (which returns a resolved promise immediately on
-    // a cache hit) so mounted views retain their URI in epoch-bound state even after LRU eviction.
-    void loadAuthorisedImage(url).then((uri) => {
-      if (!cancelled && sessionEpoch() === currentEpoch) {
-        setImage((prev) =>
-          prev?.epoch === currentEpoch && prev.url === url && prev.uri === uri
-            ? prev
-            : { epoch: currentEpoch, url, uri },
-        );
-      }
+    if (uri && !preview && !headers && !missing) void authorisedImageHeaders();
+  }, [uri, preview, headers, missing, epoch]);
+  useEffect(() => {
+    if (!shared || !uri || !headers) return;
+    let live = true;
+    void revalidateSharedImage(uri, headers).then((result) => {
+      if (live) setAnswer({ uri, result });
     });
     return () => {
-      cancelled = true;
+      live = false;
     };
-  }, [url, epoch]);
-  if (!url) return null;
-  if (cached) return cached;
-  return image?.epoch === epoch && image.url === url ? image.uri : null;
+  }, [shared, uri, headers]);
+  const answered = shared && answer?.uri === uri;
+  const confirmed = answered && answer.result !== 'gone' ? answer.result : null;
+  const source = useMemo(() => {
+    if (preview) return { uri: preview };
+    if (!uri || !headers) return null;
+    if (shared) return confirmed && { uri: confirmed.uri, cacheKey: confirmed.cacheKey };
+    return { uri, headers, cacheKey: uri };
+  }, [uri, preview, headers, shared, confirmed]);
+  const refused = answered && !confirmed;
+  return { source, unavailable: !!url && !source && (!uri || !!missing || refused), shared };
+}
+
+/**
+ * A source for a placeholder: a copy already on screen elsewhere. A friend's photo is drawn only
+ * when it was confirmed with the server this session, and never asked about again for this.
+ */
+export function useAuthorisedImage(url: string | null | undefined): ImageSource | null {
+  const uri = url ? authorisedImageUri(url) : null;
+  const shared = !!uri && isSharedImage(uri) && !(url && currentPreviews().has(url));
+  const { source } = useAuthorisedImageSource(shared ? null : url);
+  if (!shared || !uri) return source;
+  const kept = confirmedSharedImage(uri);
+  return kept && { uri: kept.uri, cacheKey: kept.cacheKey };
 }

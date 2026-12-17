@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import {
-  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -16,10 +15,10 @@ import { LIST_PAGE_SIZE } from '../../../../frontend/src/pagination';
 import { workoutDisplayName } from '../../../../frontend/src/trainingSummary';
 import type { TrackedWorkout } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Button, Card, errorMessage } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { useTheme } from '../../ui/theme';
 import { useAllMachinePhotos } from '../workout/loggerQueries';
 import { MachineFilterSheet } from './MachineFilterSheet';
@@ -266,14 +265,10 @@ function MachineWorkouts({
 
 function BannerPhoto({ url }: { url: string | null }) {
   const { colors, radius } = useTheme();
-  const image = useAuthorisedImage(url);
   return (
     <View style={[styles.photo, { backgroundColor: colors.surface3, borderRadius: radius.md }]}>
-      {image ? (
-        <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />
-      ) : (
-        <Icon name="filter" size={20} color={colors.muted} />
-      )}
+      <Icon name="filter" size={20} color={colors.muted} />
+      <ServerImage url={url} style={StyleSheet.absoluteFill} />
     </View>
   );
 }

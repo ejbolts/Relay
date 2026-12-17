@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   PixelRatio,
   Pressable,
   ScrollView,
@@ -12,10 +11,10 @@ import {
 } from 'react-native';
 import { photoUrlFor } from '../../../../frontend/src/imageCopies';
 import type { MachinePhoto } from '../../../../frontend/src/types';
-import { loadAuthorisedImage, useAuthorisedImage } from '../../data/authorisedImage';
 import { Button } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 import { PhotoViewer } from '../social/PhotoViewer';
@@ -94,7 +93,6 @@ export function MachinePhotoStrip({
 
 function MachineTile({ photo, onPress }: { photo: MachinePhoto; onPress: () => void }) {
   const { colors, type, radius } = useTheme();
-  const image = useAuthorisedImage(photo.thumbnail_url);
   const caption = photo.caption || 'Machine';
   return (
     <Pressable
@@ -106,11 +104,8 @@ function MachineTile({ photo, onPress }: { photo: MachinePhoto; onPress: () => v
       <View
         style={[styles.tileImage, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}
       >
-        {image ? (
-          <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />
-        ) : (
-          <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
-        )}
+        <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
+        <ServerImage url={photo.thumbnail_url} style={StyleSheet.absoluteFill} />
         <View style={[styles.expand, { borderRadius: radius.sm }]}>
           <Icon name={trainingIcons.expand} size={11} color="#fff" />
         </View>
@@ -168,15 +163,12 @@ function MachineDetail({
   const image = images[Math.min(index, images.length - 1)];
   // As wide as the sheet allows, in the photo's own shape, no taller than half the screen.
   const width = Math.min(screenWidth - 40, 560);
-  // One loader for the sheet, at the copy that fits it; the thumbnail stands in meanwhile.
+  // The copy that fits the sheet; the thumbnail stands in meanwhile. Try again loads it afresh.
   const [attempt, setAttempt] = useState(0);
-  const full = useLoadedImage(
-    photoUrlFor(image, PixelRatio.getPixelSizeForLayoutSize(width), { full: true }),
-    attempt,
-  );
-  const thumb = useAuthorisedImage(image.thumbnail_url);
-  const shown = full.uri ?? thumb;
-  const unavailable = full.status === 'failed' && !thumb;
+  const url = photoUrlFor(image, PixelRatio.getPixelSizeForLayoutSize(width), { full: true });
+  const key = `${attempt}:${url}`;
+  const [outcome, setOutcome] = useState<{ key: string; loaded: boolean } | null>(null);
+  const unavailable = outcome?.key === key && !outcome.loaded;
   const caption = photo.caption || 'Machine';
   const ratio = image.width > 0 && image.height > 0 ? image.height / image.width : 0.75;
   const height = Math.min(width * ratio, screenHeight * 0.5);
@@ -195,9 +187,7 @@ function MachineDetail({
           { height, backgroundColor: colors.surface3, borderRadius: radius.md },
         ]}
       >
-        {shown ? (
-          <Image source={{ uri: shown }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-        ) : unavailable ? (
+        {unavailable ? (
           <View style={styles.unavailable}>
             <Icon name={{ sf: 'photo', md: 'photo' }} size={22} color={colors.muted} />
             <Text style={[type.footnote, { color: colors.muted, textAlign: 'center' }]}>
@@ -205,7 +195,20 @@ function MachineDetail({
             </Text>
           </View>
         ) : (
-          <ActivityIndicator accessibilityLabel="Loading photo" color={colors.muted} />
+          <>
+            {outcome?.key !== key && (
+              <ActivityIndicator accessibilityLabel="Loading photo" color={colors.muted} />
+            )}
+            <ServerImage
+              key={key}
+              url={url}
+              placeholderUrl={image.thumbnail_url}
+              contentFit="contain"
+              style={StyleSheet.absoluteFill}
+              onLoad={() => setOutcome({ key, loaded: true })}
+              onError={() => setOutcome({ key, loaded: false })}
+            />
+          </>
         )}
       </Pressable>
       {unavailable && (
@@ -252,6 +255,7 @@ function MachineDetail({
           photos={images.map((item, itemIndex) => ({
             id: item.id,
             url: item.full_url,
+            placeholderUrl: item.id === image.id ? url : item.thumbnail_url,
             label: `${caption}, photo ${itemIndex + 1} of ${images.length}`,
           }))}
           initialIndex={index}
@@ -271,26 +275,6 @@ function isMachine(photo: MachinePhoto, machineId: string | null) {
   );
 }
 
-type LoadedImage = { status: 'loading' | 'ready' | 'failed'; uri: string | null };
-
-/** An authorised image, telling a failed load from one still loading; a new attempt retries. */
-function useLoadedImage(url: string, attempt: number): LoadedImage {
-  const key = `${attempt}:${url}`;
-  const [loaded, setLoaded] = useState<{ key: string; uri: string | null } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    // A failed load isn't remembered by the loader, so another attempt asks again.
-    void loadAuthorisedImage(url).then((uri) => {
-      if (!cancelled) setLoaded({ key, uri });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, url]);
-  if (loaded?.key !== key) return { status: 'loading', uri: null };
-  return loaded.uri ? { status: 'ready', uri: loaded.uri } : { status: 'failed', uri: null };
-}
-
 function GalleryThumb({
   url,
   label,
@@ -303,7 +287,6 @@ function GalleryThumb({
   onPress: () => void;
 }) {
   const { colors, radius } = useTheme();
-  const image = useAuthorisedImage(url);
   return (
     <Pressable
       accessibilityRole="button"
@@ -319,9 +302,7 @@ function GalleryThumb({
         },
       ]}
     >
-      {image && (
-        <Image source={{ uri: image }} style={[StyleSheet.absoluteFill, { borderRadius: 6 }]} />
-      )}
+      <ServerImage url={url} style={[StyleSheet.absoluteFill, { borderRadius: 6 }]} />
     </Pressable>
   );
 }

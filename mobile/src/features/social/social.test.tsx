@@ -78,7 +78,7 @@ function switchAccount(id: string) {
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
-  loadAuthorisedImage: jest.fn(async () => null),
+  useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
 }));
 const mockUpdateUser = jest.fn();
 jest.mock('../../session/SessionProvider', () => {
