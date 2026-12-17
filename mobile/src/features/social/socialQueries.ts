@@ -36,9 +36,9 @@ import type {
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
-import { unlessSocketKept } from '../../data/livePresence';
 import { usePresenceSocketOpen } from '../../data/presenceSocketState';
 import { needsSocketCatchUp } from '../../data/socketCatchUp';
+import { unlessSocketKept } from '../../data/livePresence';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { accessRevoked, socialApi } from './socialApi';
 

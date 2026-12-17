@@ -103,9 +103,9 @@ export function TrainTogetherHost({ userId }: { userId: string }) {
       const current = client.getQueryData<TrainTogetherRead>(key);
       return started !== generation.current && current ? current : result;
     },
-    refetchInterval: (current) => (current.state.data?.session ? SESSION_POLL_MS : false),
     // The socket pushes session changes; a kept socket that stops answering reconnects and reads.
     refetchOnWindowFocus: unlessSocketKept,
+    refetchInterval: (current) => (current.state.data?.session ? SESSION_POLL_MS : false),
   });
   const read = query.data ?? null;
   const previous = useRef<TrainTogetherRead | null>(null);
