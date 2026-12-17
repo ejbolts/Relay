@@ -59,30 +59,28 @@ export function DraggableSheet({
       failOffsetX: [-20, 20] as [number, number],
       onUpdate: (event: { translationY: number }) => {
         'worklet';
-        offset.value = Math.max(0, event.translationY);
+        offset.set(Math.max(0, event.translationY));
       },
       onDeactivate: (event: { velocityY: number }) => {
         'worklet';
-        if (dragCloses(offset.value, event.velocityY, height.value)) {
-          offset.value = withTiming(
-            height.value,
-            { duration: instant ? 0 : LEAVE_MS },
-            (finished) => {
+        if (dragCloses(offset.get(), event.velocityY, height.get())) {
+          offset.set(
+            withTiming(height.get(), { duration: instant ? 0 : LEAVE_MS }, (finished) => {
               if (finished) scheduleOnRN(close);
-            },
+            }),
           );
         } else {
-          offset.value = instant ? 0 : withSpring(0, { damping: 22, stiffness: 280 });
+          offset.set(instant ? 0 : withSpring(0, { damping: 22, stiffness: 280 }));
         }
       },
     }),
     [offset, height, instant, close],
   );
   const pan = usePanGesture(config);
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: offset.value }] }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
   const measure = useCallback(
     (event: LayoutChangeEvent) => {
-      height.value = event.nativeEvent.layout.height;
+      height.set(event.nativeEvent.layout.height);
     },
     [height],
   );
