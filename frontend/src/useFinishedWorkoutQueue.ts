@@ -20,6 +20,7 @@ import {
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
 import type { TrackedWorkout, WorkoutInput } from './types';
+import { finishAfterOwnLostSave } from './unansweredDraftSaves';
 import {
   ACTIVE_WORKOUT_DRAFT_KEY,
   readActiveWorkoutDraft,
@@ -98,6 +99,8 @@ export function useFinishedWorkoutQueue(
     let failures = 0;
     // Acknowledged in this run; never resent even if storage could not drop them.
     const sent = new Set<string>();
+    // Refused as changed elsewhere and already checked for this device's own lost save.
+    const checked = new Set<string>();
     const waiting = () =>
       ownedBy(userId)(readFinishedWorkouts()).filter((item) => {
         const key = finishedWorkoutKey(item);
@@ -156,6 +159,16 @@ export function useFinishedWorkoutQueue(
               return;
             }
             if (failure === 'refused' && reason instanceof ApiError) {
+              if (reason.code === 'active_workout_changed' && !checked.has(key)) {
+                // Only this device's own save, whose answer was lost, changed it: send again.
+                checked.add(key);
+                const again = await finishAfterOwnLostSave(next, api.activeWorkout);
+                if (stopped) return;
+                if (again) {
+                  reload();
+                  continue;
+                }
+              }
               setRefusal(key, reason.message, isWorkoutConflict(reason));
               continue;
             }
