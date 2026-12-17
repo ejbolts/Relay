@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useIsFocused } from 'expo-router';
+import { expireConfirmedSharedImages } from '../../data/sharedImages';
 import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import type { FriendPresenceEvent } from '../../../../frontend/src/presenceProtocol';
 import {
@@ -419,8 +420,9 @@ export function useReactionPeople(workoutId: string) {
   });
 }
 
-/** After a friendship changes: everything Social shows depends on it. */
+/** After a friendship changes: everything Social shows depends on it, its photos included. */
 export function refreshSocial(client: QueryClient) {
+  expireConfirmedSharedImages();
   return client.invalidateQueries({ queryKey: socialKeys.all });
 }
 
