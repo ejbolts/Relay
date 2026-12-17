@@ -2,6 +2,7 @@
 
 from io import BytesIO
 from pathlib import Path
+from random import Random
 
 from PIL import Image
 from test_account_archive import download, send
@@ -57,6 +58,26 @@ def photos_dir() -> Path:
 
 def profile_dir() -> Path:
     return get_settings().profile_photos_dir
+
+
+def test_new_medium_copies_are_smaller_without_replacing_stored_copies(tmp_path):
+    source = tmp_path / "sample-full.webp"
+    # Fixed texture so there is detail for the encoder to compress.
+    with Image.frombytes("L", (1440, 1080), Random(42).randbytes(1440 * 1080)) as image:
+        image.save(source, format="WEBP", quality=82)
+    original = source.read_bytes()
+    medium = tmp_path / medium_filename(source.name)
+    previous = photo_variants.CopySize((1080, 1080), 75)
+    assert photo_variants.write_scaled_copy(source, medium, previous)
+    stored = medium.read_bytes()
+    assert photo_variants.medium_copy(source).read_bytes() == stored
+
+    medium.unlink()
+    new = photo_variants.medium_copy(source)
+    assert new.stat().st_size < len(stored)
+    with Image.open(new) as image:
+        assert image.size == (1080, 810)
+    assert source.read_bytes() == original
 
 
 def test_workout_photo_medium_copy_is_made_at_upload_served_and_deleted(client):
