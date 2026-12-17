@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { HISTORY_PAGE_SIZE, prettyDate } from '../../../../frontend/src/appShared';
 import {
@@ -34,10 +34,19 @@ import { bodyIcons } from './bodyIcons';
 type HistoryView = 'daily' | BodyHistoryPeriod;
 const VIEWS: HistoryView[] = ['daily', 'week', 'month'];
 
+// The same as toLocaleDateString with these options, but each formatter is made once: making one
+// is the slow part on the phone.
+let dayMonthFormat: Intl.DateTimeFormat | null = null;
+let monthNameFormat: Intl.DateTimeFormat | null = null;
 const dayMonth = (date: string) =>
-  new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  (dayMonthFormat ??= new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  })).format(new Date(`${date}T12:00:00`));
 const monthName = (date: string) =>
-  new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { month: 'long' });
+  (monthNameFormat ??= new Intl.DateTimeFormat(undefined, { month: 'long' })).format(
+    new Date(`${date}T12:00:00`),
+  );
 
 /**
  * Body's check-in history, as the web's: daily check-ins, or weekly or monthly averages, each
@@ -67,12 +76,17 @@ export function BodyHistory({
     item === 'daily' ? 'Daily' : bodyHistoryPeriodLabel(item, statistic);
   const [view, setView] = useState<HistoryView>('daily');
   const [rows, setRows] = useState(HISTORY_PAGE_SIZE);
-  const daily = bodyHistoryWithWeightChanges(
-    measurements
-      .slice()
-      .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
-    goals,
-    (measurement) => measurement.measurement_date,
+  // Sorted and compared once per change of data, not on every render of Body.
+  const daily = useMemo(
+    () =>
+      bodyHistoryWithWeightChanges(
+        measurements
+          .slice()
+          .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
+        goals,
+        (measurement) => measurement.measurement_date,
+      ),
+    [measurements, goals],
   );
   // A week or month is judged by the goal in force on its last day.
   const summaries = bodyHistoryWithWeightChanges(

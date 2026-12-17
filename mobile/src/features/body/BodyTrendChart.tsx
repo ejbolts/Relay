@@ -1,5 +1,5 @@
 import { memo, useCallback, useId, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, {
   Circle,
   ClipPath,
@@ -72,6 +72,8 @@ export interface TrendPoint {
   date: string;
   value: number;
   detail?: string;
+  /** The day's own weigh-in in kg, read out as "weighed …" only when the reading is shown. */
+  weighedKg?: number;
 }
 
 export interface TrendGoal {
@@ -102,6 +104,18 @@ const timeOf = (date: string) => parseLocalDate(date).getTime();
 /** Points as times and values, oldest first. */
 function seriesOf(points: Point[]): Series {
   return { times: points.map((point) => timeOf(point.date)), values: points.map((p) => p.value) };
+}
+
+/** The weigh-in dots' series, reusing the line's times when both list the same days (Body's). */
+function dotsSeriesOf(dots: Point[], points: Point[], line: Series): Series {
+  const sameDays =
+    dots.length === points.length && dots.every((dot, index) => dot.date === points[index].date);
+  return sameDays ? { times: line.times, values: dots.map((dot) => dot.value) } : seriesOf(dots);
+}
+
+/** The card's inner width: the page gutter, the card's 1 pt border and its padding on each side. */
+function cardChartWidth(windowWidth: number, gutter: number, padding: number) {
+  return Math.max(windowWidth - 2 * (gutter + 1 + padding), 0);
 }
 
 /** The value axis for the window settled on: readings, weigh-ins and the goal in view. */
@@ -277,8 +291,10 @@ export function BodyTrendChart({
   /** Lets the enclosing scroll view pause while a two-finger chart pinch is in progress. */
   onPinchActiveChange?: (active: boolean) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, space } = useTheme();
   const unit = useWeightUnit();
+  // Known before layout, so the first frame already draws the chart.
+  const plotWidth = cardChartWidth(useWindowDimensions().width, space.gutter, space.lg);
   const [range, setRange] = useState<BodyTrendRange>('3m');
   const [openingView, setOpeningView] = useState(true);
   const freshStart = useLatestFreshStart('body');
@@ -380,6 +396,7 @@ export function BodyTrendChart({
         showFat={showFat}
         unit={unit}
         height={HEIGHT}
+        initialWidth={plotWidth}
         active={selected}
         onSelect={setSelected}
         marker={marker}
@@ -404,6 +421,7 @@ export function BodyTrendChart({
             showFat={showFat}
             unit={unit}
             height={size.height}
+            initialWidth={size.width}
             active={selected}
             onSelect={setSelected}
             yearLines={showYearLines}
@@ -487,6 +505,7 @@ export function TrendPlot({
   showFat = false,
   unit,
   height,
+  initialWidth = 0,
   active,
   onSelect,
   seriesLabel,
@@ -508,6 +527,8 @@ export function TrendPlot({
   showFat?: boolean;
   unit: WeightUnit;
   height: number;
+  /** The width the chart will lay out at, when the caller knows it, so it draws on mount. */
+  initialWidth?: number;
   active: number | null;
   onSelect: (index: number | null) => void;
   /** Overrides the default tooltip/series label (e.g. "Body weight" on a shared profile). */
@@ -529,11 +550,16 @@ export function TrendPlot({
   onPinchActiveChange?: (active: boolean) => void;
 } & ChartZoomProps) {
   const { colors, type, radius } = useTheme();
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(initialWidth);
+  // Layout rounds to the screen's pixels; a fraction off the expected width isn't worth a redraw.
+  const layoutWidth = useCallback(
+    (next: number) => setWidth((drawn) => (Math.abs(next - drawn) < 0.5 ? drawn : next)),
+    [],
+  );
   const [tipSize, setTipSize] = useState({ width: READOUT_WIDTH, height: 84 });
   const [pickedYear, setPickedYear] = usePickedYear(yearLines);
   const series = useMemo(() => seriesOf(points), [points]);
-  const background = useMemo(() => seriesOf(dots), [dots]);
+  const background = useMemo(() => dotsSeriesOf(dots, points, series), [dots, points, series]);
   const goalStart = goal ? timeOf(goal.startDate) : null;
   const goalEnd = goal ? timeOf(goal.endDate) : null;
   const goalLine = useMemo<ChartGoalLine | null>(
@@ -626,14 +652,20 @@ export function TrendPlot({
       : showFat
         ? `${value.toFixed(1)}%`
         : `${value.toFixed(1)} ${unit}`;
+  // Worked out for the reading shown only: formatting every reading's weigh-in up front is slow.
+  const detailOf = (point: Point) =>
+    point.detail ??
+    (point.weighedKg !== undefined ? `weighed ${formatWeight(point.weighedKg, unit)}` : undefined);
   const reading = (index: number) => {
     const point = points[index];
     const value = formatPointValue(point.value);
     if (seriesLabel) return `${shortDate(point.date)}, ${value}`;
+    const detail = detailOf(point);
     return showFat
       ? `${shortDate(point.date)}, ${value}`
-      : `${shortDate(point.date)}, ${value} 7-day average${point.detail ? `, ${point.detail}` : ''}`;
+      : `${shortDate(point.date)}, ${value} 7-day average${detail ? `, ${detail}` : ''}`;
   };
+  const activeDetail = activePoint ? detailOf(activePoint) : undefined;
   const ink = lineColor ?? colors.text;
 
   return (
@@ -653,7 +685,7 @@ export function TrendPlot({
         radius: 5,
       }}
       height={height}
-      onWidth={setWidth}
+      onWidth={layoutWidth}
       // For screen readers the chart's value is the latest or chosen reading in view, and
       // swiping up or down moves a day.
       accessibility={{
@@ -725,8 +757,8 @@ export function TrendPlot({
                 <Text style={[type.caption, { color: colors.muted }]}>
                   {seriesLabel ?? (showFat ? 'Body fat' : '7-day average')}
                 </Text>
-                {!showFat && !!activePoint.detail && (
-                  <Text style={[type.caption, { color: colors.muted }]}>{activePoint.detail}</Text>
+                {!showFat && !!activeDetail && (
+                  <Text style={[type.caption, { color: colors.muted }]}>{activeDetail}</Text>
                 )}
               </View>
               <Pressable
@@ -976,7 +1008,7 @@ function trendSeries(
     points: ordered.map((item, index) => ({
       date: item.measurement_date,
       value: weightFromKg(averages[index], unit),
-      detail: `weighed ${formatWeight(item.weight_kg, unit)}`,
+      weighedKg: item.weight_kg,
     })),
     dots: ordered.map((item) => ({
       date: item.measurement_date,

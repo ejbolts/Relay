@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Dimensions, type AlertButton } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import type { BodySizeLog } from '../../../../frontend/src/bodySizes';
@@ -624,6 +624,28 @@ test('the maintenance tip never shows once a goal has used a range', async () =>
   await renderBody('79.6 kg');
   expect(await screen.findByText('Log weigh-in')).toBeVisible();
   expect(screen.queryByLabelText('Quick tip')).toBeNull();
+});
+
+test('the trend draws on its first frame at the card width, before the plot is laid out', async () => {
+  await renderBody();
+  const drawing = () => {
+    const [svg] = screen.root!.queryAll(
+      (node) => node.props.pointerEvents === 'none' && node.props.height === 200,
+    );
+    return svg;
+  };
+  // The window less the page gutter, the card's border and its padding on each side.
+  const cardWidth = Dimensions.get('window').width - 2 * (14 + 1 + 16);
+  expect(screen.getByLabelText('Goal 80 kg')).toBeOnTheScreen();
+  expect(drawing().props.width).toBe(cardWidth);
+  const plot = screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  // Layout rounds to the screen's pixels: a fraction off keeps the first drawing.
+  await fireEvent(plot, 'layout', {
+    nativeEvent: { layout: { width: cardWidth + 0.3, height: 200 } },
+  });
+  expect(drawing().props.width).toBe(cardWidth);
+  await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  expect(drawing().props.width).toBe(340);
 });
 
 test('pinching the trend zooms through the readings and lights the nearest range, and it opens full screen in landscape', async () => {
