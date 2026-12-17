@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { machineUsedShort } from '../../../../frontend/src/machineHistory';
 import {
   captionAfterCoverChange,
@@ -9,9 +9,9 @@ import {
 } from '../../../../frontend/src/machinePhotoMerge';
 import type { MachinePhotoUsage } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { Button, errorMessage } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { useTheme } from '../../ui/theme';
 import { mergeMachinePhotos } from './machineMedia';
 
@@ -198,7 +198,6 @@ function MergeTile({
   onPress: () => void;
 }) {
   const { colors, type, radius } = useTheme();
-  const image = useAuthorisedImage(photo.thumbnail_url);
   return (
     <Pressable
       accessibilityRole={role}
@@ -216,11 +215,8 @@ function MergeTile({
       ]}
     >
       <View style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}>
-        {image ? (
-          <Image source={{ uri: image }} style={styles.thumbImage} />
-        ) : (
-          <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
-        )}
+        <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
+        <ServerImage url={photo.thumbnail_url} style={StyleSheet.absoluteFill} />
         {on && (
           <View style={[styles.badge, { backgroundColor: colors.accent }]}>
             {badge ? (
@@ -256,7 +252,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  thumbImage: { width: '100%', height: 72 },
   badge: {
     position: 'absolute',
     top: 4,

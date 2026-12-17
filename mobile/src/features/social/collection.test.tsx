@@ -44,7 +44,7 @@ jest.mock('../../data/api', () => ({
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
-  loadAuthorisedImage: jest.fn(async () => null),
+  useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
 }));
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 // The session the sheet, the toasts and the background load see.

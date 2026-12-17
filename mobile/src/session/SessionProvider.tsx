@@ -239,7 +239,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       client.clear();
       rememberUser(user);
       // A first open after signing in: Home's reads go first, as on an app launch.
-      beginOpening();
+      beginOpening({ signIn: true });
       setStatus({ kind: 'signed-in', user });
     },
     [client],

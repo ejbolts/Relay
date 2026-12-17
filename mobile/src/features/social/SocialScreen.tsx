@@ -311,6 +311,8 @@ function Feed({
       <ErrorState message={errorMessage(error)} onRetry={onRetry} />
     );
   }
+  // The first card with photos near the top loads its photo first; those far down wait.
+  const firstPhotoCard = items.slice(0, 3).findIndex((item) => item.workout.photos?.length);
   return (
     <>
       <FriendsRail friends={friends ?? []} today={today} onOpenFriend={nav.openProfile} />
@@ -329,7 +331,7 @@ function Feed({
           }
         />
       ) : (
-        items.map((item) => (
+        items.map((item, index) => (
           <View
             key={item.workout.id}
             style={pickingId === item.workout.id ? { zIndex: 10 } : undefined}
@@ -340,6 +342,7 @@ function Feed({
               today={today}
               picking={pickingId === item.workout.id}
               dimmed={pickingId !== null && pickingId !== item.workout.id}
+              photoPriority={index === firstPhotoCard ? 'high' : index < 4 ? 'normal' : 'low'}
               onPickingChange={(open) =>
                 setPickingId((current) =>
                   open ? item.workout.id : current === item.workout.id ? null : current,

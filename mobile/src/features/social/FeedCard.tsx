@@ -39,12 +39,15 @@ export function FeedCard({
   today,
   picking = false,
   dimmed = false,
+  photoPriority,
   onPickingChange,
 }: {
   item: TimelineItem;
   today: string;
   picking?: boolean;
   dimmed?: boolean;
+  /** How soon its photos load: `high` for the first on screen, `low` far down the feed. */
+  photoPriority?: 'low' | 'normal' | 'high';
   onPickingChange?: (open: boolean) => void;
 }) {
   const { colors, radius, space, type } = useTheme();
@@ -196,6 +199,7 @@ export function FeedCard({
         photos={photos}
         subject={subject}
         inset={(space.gutter + space.lg) * 2}
+        priority={photoPriority}
         onRemove={member.is_you ? editor.remove : undefined}
       />
       {editor.error && (
