@@ -1,17 +1,67 @@
+import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 from conftest import make_user
+from sqlalchemy import event
 
 from app.config import get_settings
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models import (
     ActiveWorkoutReminder,
+    ActiveWorkoutSync,
     CardioSession,
     PushSubscription,
     TrainingWorkout,
     WorkoutCategory,
 )
 from app.notifications import ActiveWorkoutReminderScheduler
+
+
+def test_idle_poll_uses_one_query_even_with_finished_workouts():
+    user_id = make_user()
+    with SessionLocal() as db:
+        db.add(
+            ActiveWorkoutSync(
+                user_id=user_id, last_activity_at=datetime.now(UTC) - timedelta(days=1)
+            )
+        )
+        db.commit()
+    scheduler = ActiveWorkoutReminderScheduler(SessionLocal, get_settings())
+    queries = []
+
+    def record(connection, cursor, statement, *args):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        asyncio.run(scheduler._poll())
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(queries) == 1
+
+
+def test_auto_save_failure_does_not_skip_a_due_reminder(monkeypatch):
+    scheduler = ActiveWorkoutReminderScheduler(SessionLocal, get_settings())
+    user_id = make_user()
+    with SessionLocal() as db:
+        db.add(ActiveWorkoutSync(user_id=user_id, draft={}, auto_save={}))
+        db.commit()
+    scheduler.schedule(
+        endpoint="device",
+        timer_id="one",
+        started_at=(datetime.now(UTC) - timedelta(hours=3)).timestamp(),
+        user_id=user_id,
+    )
+    calls = []
+
+    def fail_save():
+        calls.append("save")
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(scheduler, "deliver_auto_saves", fail_save)
+    monkeypatch.setattr(scheduler, "deliver_due", lambda: calls.append("reminder"))
+    asyncio.run(scheduler._poll())
+    assert calls == ["save", "reminder"]
 
 
 def test_reminder_survives_restart_and_delivers_only_once(monkeypatch):
@@ -38,7 +88,8 @@ def test_reminder_survives_restart_and_delivers_only_once(monkeypatch):
         db.commit()
     restarted = ActiveWorkoutReminderScheduler(SessionLocal, get_settings())
     restarted.schedule(endpoint=endpoint, timer_id="one", started_at=started, user_id=user_id)
-    restarted.deliver_due()
+    asyncio.run(restarted._poll())
+    assert len(calls) == 1
     restarted.deliver_due()
     assert len(calls) == 1
     assert calls[0]["endpoint"] == endpoint

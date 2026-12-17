@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 from test_active_workouts import PATH, draft, put
@@ -165,7 +166,7 @@ def test_scheduler_tells_the_owner(client, monkeypatch):
         "app.notifications.send_push_notification",
         lambda *args, **kwargs: deliveries.append(kwargs) or True,
     )
-    ActiveWorkoutReminderScheduler(SessionLocal, client.app.state.settings).deliver_auto_saves()
+    asyncio.run(ActiveWorkoutReminderScheduler(SessionLocal, client.app.state.settings)._poll())
     assert [(item["title"], item["user_id"]) for item in deliveries] == [
         ("Workout saved", client.user["id"])
     ]
