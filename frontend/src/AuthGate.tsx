@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { applyUpdateOnSignIn } from './appUpdates';
-import { AuthBrand, AuthScreen } from './AuthScreen';
+import { AuthBrand } from './AuthBrand';
+import { lazyComponent } from './lazyComponent';
 import { subscribeAuthExpired } from './authEvents';
 import { reportSavedDataUsed } from './connectionStatus';
 import { PasswordChangeRequired } from './PasswordChangeRequired';
@@ -57,6 +58,16 @@ export function AuthUnreachable({ message, onRetry }: { message: string; onRetry
     </main>
   );
 }
+
+const AuthScreen = lazyComponent(() => import('./AuthScreen').then((module) => module.AuthScreen), {
+  placeholder: () => <AuthLoading />,
+  failed: () => (
+    <AuthUnreachable
+      message="Relay could not finish loading. Check your connection and try again."
+      onRetry={() => window.location.reload()}
+    />
+  ),
+});
 
 export interface AuthGateViewProps {
   state: AuthState;

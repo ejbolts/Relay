@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api } from './api';
-import { AuthBrand } from './AuthScreen';
+import { AuthBrand } from './AuthBrand';
 import { authErrorMessage } from './authForm';
 import { MIN_PASSWORD_LENGTH, passwordChangeError } from './authRules';
 import { PasswordInput } from './PasswordInput';

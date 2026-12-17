@@ -1,23 +1,29 @@
-import relayLogo from '../public/relay-logo.png?inline';
-import { workoutCardSvg as drawWorkoutCard } from './workoutCardDrawing';
-
 // The drawing is shared with the app (see workoutCardDrawing.ts); this adds the web's logo, PNG
 // export and download.
 export {
   cardioWorkoutForSharing,
   defaultWorkoutCardStats,
   workoutCardStats,
+  workoutCardSvg,
   type CardStat,
   type WorkoutCardLayout,
   type WorkoutCardStat,
   type WorkoutCardStyle,
 } from './workoutCardDrawing';
 
-/** One self-contained drawing powers both the preview and the PNG; no remote assets or private metadata. */
-export function workoutCardSvg(
-  options: Omit<Parameters<typeof drawWorkoutCard>[0], 'logo'>,
-): string {
-  return drawWorkoutCard({ ...options, logo: relayLogo });
+// The installed app already has this logo. Keep the exported SVG self-contained without
+// shipping the same PNG a second time as base64 in the share dialog's JavaScript.
+export async function workoutCardLogo(): Promise<string> {
+  const response = await fetch('/relay-logo.png');
+  if (!response.ok) throw new Error('Could not load the card logo.');
+  const blob = await response.blob();
+  if (blob.type !== 'image/png') throw new Error('Could not load the card logo.');
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not read the card logo.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function workoutCardPreview(svg: string): string {
