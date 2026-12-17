@@ -1336,6 +1336,7 @@ const WorkoutEngine = memo(function WorkoutEngine({
     const revisionSync = createTrainingRevisionSync(client);
     let openedOnce = false;
     const presence = connectLivePresence({
+      userId: user.id,
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
         // Missed pushes are read again, unless the app is reading the same just now.
@@ -1351,6 +1352,11 @@ const WorkoutEngine = memo(function WorkoutEngine({
       onTrainingRevision: (revision) => revisionSync.noteRevision(revision),
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
+      // Back in the app: a socket that stayed connected pushed every change meanwhile, so the
+      // shared workout is read again only when it closed or stopped answering.
+      onResume: (resume) => {
+        if (resume === 'lost') syncNow();
+      },
     });
     presenceRef.current = presence;
     // Keep pulling periodically in case the socket is down or silently drops an event, relaxing
@@ -1371,9 +1377,6 @@ const WorkoutEngine = memo(function WorkoutEngine({
     };
     const unsubSocket = onPresenceSocketState(scheduleSyncPoll);
     scheduleSyncPoll();
-    const app = AppState.addEventListener('change', (state) => {
-      if (state === 'active') syncNow();
-    });
     const net = onlineManager.subscribe((online) => {
       if (online) syncNow();
     });
@@ -1387,7 +1390,6 @@ const WorkoutEngine = memo(function WorkoutEngine({
       sync.stop();
       syncRef.current = null;
       clearTimeout(syncTimer.current);
-      app?.remove();
       net();
     };
   }, [client, user.id]);
