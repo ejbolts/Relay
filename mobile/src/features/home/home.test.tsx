@@ -48,6 +48,19 @@ jest.mock('../workout/WorkoutProvider', () => ({
   useOptionalWorkout: () => null,
   useLogger: () => null,
 }));
+// Counts Recent records' draws, to check that Home's cards aren't drawn again for nothing.
+const mockRecordsDraws = jest.fn();
+jest.mock('./RecordsCard', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const actual = jest.requireActual<typeof import('./RecordsCard')>('./RecordsCard');
+  return {
+    ...actual,
+    RecordsCard: () => {
+      mockRecordsDraws();
+      return createElement(actual.RecordsCard);
+    },
+  };
+});
 const mockRouter = { navigate: jest.fn(), push: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useIsFocused: () => true }));
 interface MockLongPressConfig {
@@ -308,7 +321,7 @@ beforeEach(() => {
 let client: QueryClient;
 afterEach(() => client.clear());
 
-async function renderHome() {
+async function renderHome({ layOut = true } = {}) {
   // No garbage-collection timers (queries or Skip's mutation), so Jest can exit when the tests
   // finish.
   client = new QueryClient({
@@ -331,6 +344,24 @@ async function renderHome() {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+  if (layOut) await layOutHome();
+}
+
+/**
+ * Jest lays nothing out, so Home's list draws only its first rows: give it a phone-sized window
+ * and its cells a height, so it draws the rest as it would on a phone.
+ */
+async function layOutHome() {
+  const list = screen.getByTestId('home-page');
+  await fireEvent(list, 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } },
+  });
+  await fireEvent(list, 'contentSizeChange', 390, 4000);
+  // The list draws the rest in its next batch, 50 ms on.
+  await act(async () => {
+    if (Object.prototype.hasOwnProperty.call(setTimeout, 'clock')) jest.advanceTimersByTime(100);
+    else await new Promise((resolve) => setTimeout(resolve, 100));
+  });
 }
 
 async function open() {
@@ -671,6 +702,27 @@ test('a logged day opens its workouts in a sheet', async () => {
   expect(screen.getByText('Lower body · 1h 11min · at 83 kg BW')).toBeVisible();
   await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
   await waitFor(() => expect(screen.queryByText('TRAINING DAY')).toBeNull());
+});
+
+test('Home draws its first rows with the first frame and the rest once laid out', async () => {
+  await renderHome({ layOut: false });
+  expect(await screen.findByText('Upper body day')).toBeVisible();
+  expect(screen.getByTestId('home-card-consistency')).toBeVisible();
+  expect(screen.queryByTestId('home-card-friends')).toBeNull();
+  await layOutHome();
+  expect(screen.getByTestId('home-card-friends')).toBeVisible();
+});
+
+test("Home's cards aren't drawn again when Home redraws for something else", async () => {
+  await open();
+  expect(await screen.findByText('Recent records')).toBeVisible();
+  const draws = mockRecordsDraws.mock.calls.length;
+  // Opening and closing a day's sheet redraws Home, but not its cards.
+  await fireEvent.press(screen.getAllByRole('button', { name: /^View 1 workout for/ })[0]);
+  expect(await screen.findByText('TRAINING DAY')).toBeVisible();
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  await waitFor(() => expect(screen.queryByText('TRAINING DAY')).toBeNull());
+  expect(mockRecordsDraws).toHaveBeenCalledTimes(draws);
 });
 
 test('Sets per muscle compares weeks, steps back and shows more', async () => {
