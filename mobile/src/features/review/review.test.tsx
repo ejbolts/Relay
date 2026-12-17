@@ -17,6 +17,7 @@ import {
   reviewSet,
   reviewWorkout,
 } from '../../../../frontend/src/weeklyReviewFixtures';
+import { publishAdminRequestsChanged } from '../../data/adminRequestsSignal';
 import { ApiError, apiGet, request } from '../../data/api';
 import { sessionToken } from '../../data/session';
 import { recordAppNotices, resetAppNoticeSending, sendPending, useAppNotices } from './appNotices';
@@ -407,6 +408,21 @@ it('opens an administrator’s request at that account in the app’s admin cons
   );
   await fireEvent.press(await screen.findByRole('button', { name: /^Review Sam’s/ }));
   expect(mockRouter.push).toHaveBeenCalledWith('/admin/account/sam');
+});
+
+it('reads an administrator’s requests again when the socket says they changed', async () => {
+  mockUser = { ...mockUser, is_admin: true };
+  await show(<NotificationsBell />);
+  await screen.findByRole('button', { name: 'Notifications, 3 unread' }, { timeout: 4000 });
+  const reads = () =>
+    jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/admin/password-reset-requests')
+      .length;
+  expect(reads()).toBe(1);
+  // A socket reconnecting just after the lists were read needs nothing new.
+  await act(async () => publishAdminRequestsChanged('reconnect'));
+  expect(reads()).toBe(1);
+  await act(async () => publishAdminRequestsChanged('message'));
+  await waitFor(() => expect(reads()).toBe(2));
 });
 
 it('closing What’s new dismisses it for the account', async () => {

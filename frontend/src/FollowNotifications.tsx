@@ -29,7 +29,11 @@ import {
 import { ProfileAvatar } from './ProfileAvatar';
 import { onNotificationsChanged } from './notificationEvents';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onPresenceConnectionChange } from './presence';
+import {
+  isPresenceConnected,
+  onAdminRequestsChanged,
+  onPresenceConnectionChange,
+} from './presence';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
 import { requestSharedProfile } from './sharedProfileRequest';
@@ -379,10 +383,12 @@ export function FollowNotifications({ active }: { active: boolean }) {
     const schedule = () => {
       if (timer !== undefined) window.clearInterval(timer);
       if (cancelled) return;
-      timer = window.setInterval(refresh, pollIntervalMs('notifications', isPresenceConnected()));
+      timer = window.setInterval(refresh, pollIntervalMs('admin_requests', isPresenceConnected()));
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    // Servers say when either list changes, so the timer is only a safety net.
+    const stopRequests = onAdminRequestsChanged(refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -390,6 +396,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
       cancelled = true;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopRequests();
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
