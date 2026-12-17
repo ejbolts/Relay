@@ -104,8 +104,11 @@ jest.mock('@react-native-segmented-control/segmented-control', () => {
 });
 
 const responses: Record<string, unknown> = {
-  '/api/workouts/snapshot?start=2026-08-01': { revision: '1', workouts: recentWorkouts },
-  '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31': { revision: '1', workouts: [oldPush] },
+  '/api/workouts/snapshot?start=2026-08-01&compact=1': { revision: '1', workouts: recentWorkouts },
+  '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1': {
+    revision: '1',
+    workouts: [oldPush],
+  },
   '/api/calendar?start=2026-02-01&end=2026-07-31': olderCalendar,
   '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01': dashboard,
   '/api/workout-types': DEFAULT_WORKOUT_TYPES,
@@ -275,7 +278,7 @@ test('a live workout dated in an earlier month with no history there is still re
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01')
       return { ...dashboard, heatmap: [], history: null } as never;
-    if (path === '/api/workouts/snapshot?start=2026-08-01')
+    if (path === '/api/workouts/snapshot?start=2026-08-01&compact=1')
       return { revision: '1', workouts: [] } as never;
     if (!(path in responses)) throw new Error(`Unexpected request ${path}`);
     return responses[path] as never;
@@ -320,7 +323,7 @@ test('going back past the loaded months reads older history', async () => {
     }),
   ).toBeVisible();
   expect(apiGet).toHaveBeenCalledWith(
-    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1',
     expect.anything(),
   );
 });
@@ -359,7 +362,7 @@ test('the calendar swipes between months, landing on the month it settles on', a
   ).toBeVisible();
   // Reaching months before the loaded window reads older history.
   expect(apiGet).toHaveBeenCalledWith(
-    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1',
     expect.anything(),
   );
 
