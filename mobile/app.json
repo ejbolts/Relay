@@ -29,6 +29,7 @@
           }
         }
       ],
+      "./plugins/withAndroidLaunchWindow",
       "expo-asset",
       "expo-sharing",
       "expo-web-browser",
