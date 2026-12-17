@@ -55,7 +55,15 @@ import { Segmented } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
-import { ChartGestureArea, useChartZoom, type ChartZoomProps } from '../charts/ChartGestures';
+import {
+  ChartGestureArea,
+  ChartMovingLabels,
+  ChartMovingLayer,
+  useChartZoom,
+  type ChartLabel,
+  type ChartZoomProps,
+} from '../charts/ChartGestures';
+import { chartMotionExtent } from '../charts/chartMotion';
 import {
   chartYearMarks,
   usePickedYear,
@@ -66,7 +74,7 @@ import {
 } from './ChartYearMarks';
 import { LandscapeButton, LandscapeChartView } from './LandscapeChart';
 import { useLatestFreshStart } from '../blocks/blockQueries';
-import { MarkerLineSvg, type ChartMarker } from '../training/ProgressChart';
+import { MarkerLineSvg, markerLabelPlacement, type ChartMarker } from '../training/ProgressChart';
 
 export interface TrendPoint {
   date: string;
@@ -142,7 +150,10 @@ function scaleFor(
   return { ticks, yMin: ticks[0], yMax: ticks[ticks.length - 1] };
 }
 
-/** Where the line, weigh-ins, goal and labels sit for the window drawn now. */
+/**
+ * Where the line, weigh-ins, goal and labels sit for the window drawn now. A moving layer
+ * (`extent`, with the settled view's `frameTop`) draws the series across that wider span instead.
+ */
 function layoutFor({
   series,
   background,
@@ -157,6 +168,8 @@ function layoutFor({
   marker,
   markerTime,
   avoidLineOverlap,
+  extent = null,
+  frameTop = null,
 }: {
   series: Series;
   background: Series;
@@ -171,6 +184,8 @@ function layoutFor({
   marker: ChartMarker | null;
   markerTime: number | null;
   avoidLineOverlap: boolean;
+  extent?: ChartWindow | null;
+  frameTop?: number | null;
 }) {
   const plotWidth = Math.max(width - PAD.left - PAD.right, 10);
   const across: ChartFrame = {
@@ -186,7 +201,7 @@ function layoutFor({
   const x = (time: number) => chartX(across, time);
   const years: YearMark[] = chartYearMarks(yearLines, view.start, view.end, x);
   // The year pills sit above the plot, so it starts lower while they show.
-  const top = years.length ? YEAR_PILL_SPACE : PAD.top;
+  const top = frameTop ?? (years.length ? YEAR_PILL_SPACE : PAD.top);
   const frame: ChartFrame = {
     ...across,
     top,
@@ -195,9 +210,14 @@ function layoutFor({
     yMax: scale.yMax,
   };
   const y = (value: number) => chartY(frame, value);
-  const [first, last] = chartIndexRange(series.times, view.start, view.end);
+  // The span the series are drawn across: the view, or a moving layer's wider one.
+  const drawn = extent ?? view;
+  const [first, last] = chartIndexRange(series.times, drawn.start, drawn.end);
   const [visibleFirst, visibleLast] = chartVisibleRange(series.times, view.start, view.end);
-  const [backFirst, backLast] = chartVisibleRange(background.times, view.start, view.end);
+  const [backFirst, backLast] = chartVisibleRange(background.times, drawn.start, drawn.end);
+  const drawnLast = extent
+    ? chartVisibleRange(series.times, drawn.start, drawn.end)[1]
+    : visibleLast;
   // Shared with the web chart. A single short reading names its day; edge labels stay inside.
   const single = points.length === 1 && (view.end - view.start) / CHART_DAY_MS <= 45;
   const dates = (
@@ -213,7 +233,7 @@ function layoutFor({
         : 'middle') as 'start' | 'middle' | 'end',
   }));
   const baseline = y(scale.yMin);
-  const segment = goal && goalLine ? chartGoalInWindow(goalLine, view) : null;
+  const segment = goal && goalLine ? chartGoalInWindow(goalLine, drawn) : null;
   const goalCoords =
     goal && segment
       ? {
@@ -229,22 +249,27 @@ function layoutFor({
       ? { top: y(goal.maxValue), bottom: y(goal.minValue) }
       : null;
   const coords: { x: number; y: number }[] = [];
-  if (goalCoords && avoidLineOverlap) {
+  if (goalCoords && avoidLineOverlap && !extent) {
     for (let index = visibleFirst; index <= visibleLast; index += 1) {
       coords.push({ x: x(series.times[index]), y: y(series.values[index]) });
     }
   }
   const lastIndex = series.times.length - 1;
   const markerX = markerTime === null ? null : x(markerTime);
+  // A moving layer reaches a little past its span, for the dots and the latest reading's ring.
+  const from = x(drawn.start) - 6;
+  const to = x(drawn.end) + 6;
   return {
     frame,
     top,
     baseline,
+    from,
+    to,
     line: chartLinePath(series.times, series.values, first, last, frame),
     dots: chartDotsPath(background.times, background.values, backFirst, backLast, frame),
     // The latest reading, marked while it is in view and no other is picked.
     last:
-      lastIndex >= 0 && visibleLast === lastIndex
+      lastIndex >= 0 && drawnLast === lastIndex
         ? { x: x(series.times[lastIndex]), y: y(series.values[lastIndex]) }
         : null,
     gridlines: scale.ticks.map((value, index) => ({
@@ -254,6 +279,8 @@ function layoutFor({
     })),
     dates,
     years,
+    /** The years whose lines are drawn (a moving layer's span can hold more than the view). */
+    yearLines: extent ? chartYearMarks(yearLines, drawn.start, drawn.end, x) : years,
     goal: goalCoords
       ? {
           ...goalCoords,
@@ -268,7 +295,7 @@ function layoutFor({
         }
       : null,
     marker:
-      marker && markerX !== null && markerX >= PAD.left - 1 && markerX <= width - PAD.right + 1
+      marker && markerX !== null && markerX >= from + 5 && markerX <= to - 5
         ? { x: markerX, label: marker.label }
         : null,
   };
@@ -582,7 +609,7 @@ export function TrendPlot({
     [series, background, goalLine, markerTime, viewStart],
   );
   const chartZoom = useChartZoom(domain, base, { zoomable, zoom, onZoomChange }, points.length);
-  const { committed, shown } = chartZoom;
+  const { committed, moving } = chartZoom;
   // The value axis follows the settled view, and holds still while fingers move.
   const scale = useMemo(
     () =>
@@ -591,7 +618,7 @@ export function TrendPlot({
   );
   const model = useMemo(
     () =>
-      shown && scale && width > 0
+      committed && scale && width > 0
         ? layoutFor({
             series,
             background,
@@ -599,7 +626,7 @@ export function TrendPlot({
             goal,
             goalLine,
             scale,
-            view: shown,
+            view: committed,
             width,
             height,
             yearLines,
@@ -615,7 +642,7 @@ export function TrendPlot({
       goal,
       goalLine,
       scale,
-      shown,
+      committed,
       width,
       height,
       yearLines,
@@ -624,12 +651,52 @@ export function TrendPlot({
       avoidLineOverlap,
     ],
   );
+  // While fingers move: the series drawn once around the view, for the UI thread to move.
+  const motion = useMemo(
+    () =>
+      moving && model && scale
+        ? layoutFor({
+            series,
+            background,
+            points,
+            goal,
+            goalLine,
+            scale,
+            view: moving,
+            width,
+            height,
+            yearLines,
+            marker,
+            markerTime,
+            avoidLineOverlap: false,
+            extent: chartMotionExtent(moving, domain),
+            frameTop: model.top,
+          })
+        : null,
+    [
+      moving,
+      model,
+      scale,
+      series,
+      background,
+      points,
+      goal,
+      goalLine,
+      width,
+      height,
+      yearLines,
+      marker,
+      markerTime,
+      domain,
+    ],
+  );
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
+  const pickedMotion = motion?.yearLines.find((item) => item.year === pickedYear) ?? null;
   const [firstInView, lastInView] = committed
     ? chartVisibleRange(series.times, committed.start, committed.end)
     : [0, -1];
   const current =
-    active !== null && active >= firstInView && active <= lastInView && !chartZoom.live
+    active !== null && active >= firstInView && active <= lastInView && moving === null
       ? active
       : null;
   const activePoint = current !== null ? points[current] : null;
@@ -777,9 +844,11 @@ export function TrendPlot({
       {model && (
         <TrendDrawing
           model={model}
+          motion={motion}
           width={width}
           height={height}
           picked={pickedMark}
+          pickedMotion={pickedMotion}
           ink={ink}
           showLast={current === null}
         />
@@ -788,80 +857,216 @@ export function TrendPlot({
   );
 }
 
-/** The drawing, redrawn only when the view or data change (not while a finger reads values). */
+/**
+ * The drawing, redrawn only when the view or data change (not while a finger reads values). While
+ * fingers move, the gridlines and value labels hold still and the rest moves on the UI thread.
+ */
 const TrendDrawing = memo(function TrendDrawing({
   model,
+  motion,
   width,
   height,
   picked,
+  pickedMotion,
   ink,
   showLast,
 }: {
   model: TrendModel;
+  motion: TrendModel | null;
   width: number;
   height: number;
   picked: YearMark | null;
+  pickedMotion: YearMark | null;
   ink: string;
   showLast: boolean;
 }) {
   const { colors } = useTheme();
   const clipId = `trend-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame, goal } = model;
+  const labels = (): ChartLabel[] => [
+    ...model.dates.map((date, index) => ({
+      key: `date-${index}`,
+      x: date.x,
+      y: height - 7,
+      anchor: date.anchor,
+      text: date.label,
+      fontSize: 10.5,
+      fill: colors.muted,
+    })),
+    ...(model.marker
+      ? [
+          {
+            key: 'marker',
+            ...markerLabelPlacement(model.marker, model.top, width),
+            fill: colors.accentText,
+          },
+        ]
+      : []),
+    ...(goal
+      ? [
+          {
+            key: 'goal',
+            x: goal.label.x,
+            y: goal.label.y,
+            anchor: goal.label.anchor,
+            text: goal.text,
+            fontSize: 10.5,
+            fontWeight: '600' as const,
+            fill: colors.secondary,
+          },
+        ]
+      : []),
+  ];
   return (
-    <Svg width={width} height={height} pointerEvents="none">
+    <View pointerEvents="none" style={{ width, height }}>
+      <Svg width={width} height={height} pointerEvents="none">
+        {model.gridlines.map((grid) => (
+          <Line
+            key={grid.value}
+            x1={PAD.left}
+            x2={width - PAD.right}
+            y1={grid.y}
+            y2={grid.y}
+            stroke={grid.baseline ? colors.axis : colors.grid}
+            strokeWidth={1}
+          />
+        ))}
+        {model.gridlines.map((grid) => (
+          <SvgText
+            key={`label-${grid.value}`}
+            x={PAD.left - 7}
+            y={grid.y + 3.5}
+            fontSize={10.5}
+            fill={colors.muted}
+            textAnchor="end"
+          >
+            {Number(grid.value.toFixed(1))}
+          </SvgText>
+        ))}
+        {!motion &&
+          model.dates.map((date, index) => (
+            <SvgText
+              key={`date-${index}`}
+              x={date.x}
+              y={height - 7}
+              fontSize={10.5}
+              fill={colors.muted}
+              textAnchor={date.anchor}
+            >
+              {date.label}
+            </SvgText>
+          ))}
+        {!motion && (
+          <TrendSeries
+            model={model}
+            clipId={clipId}
+            clip={{ left: frame.left - 1, right: frame.left + frame.width + 1 }}
+            width={width}
+            picked={picked}
+            ink={ink}
+            showLast={showLast}
+            labels
+          />
+        )}
+      </Svg>
+      {motion && (
+        <>
+          <ChartMovingLayer
+            key={`${motion.frame.start}:${motion.frame.end}`}
+            frame={motion.frame}
+            from={motion.from}
+            to={motion.to}
+            clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
+            height={height}
+          >
+            <Svg width={Math.max(motion.to - motion.from, 0)} height={height}>
+              <G x={-motion.from}>
+                <TrendSeries
+                  model={motion}
+                  clipId={`${clipId}-moving`}
+                  clip={{ left: motion.from, right: motion.to }}
+                  width={width}
+                  picked={pickedMotion}
+                  ink={ink}
+                  showLast={showLast}
+                  labels={false}
+                />
+              </G>
+            </Svg>
+          </ChartMovingLayer>
+          <ChartMovingLabels
+            frame={frame}
+            labels={labels()}
+            clip={{ left: 0, top: 0, right: width, bottom: height }}
+          />
+        </>
+      )}
+    </View>
+  );
+});
+
+/**
+ * The year lines, marker, goal, weigh-ins, line and latest reading. A moving layer leaves the
+ * labels to ChartMovingLabels, and clips the weigh-ins to the plot's height (its span can hold
+ * readings outside the value axis).
+ */
+function TrendSeries({
+  model,
+  clipId,
+  clip,
+  width,
+  picked,
+  ink,
+  showLast,
+  labels,
+}: {
+  model: TrendModel;
+  clipId: string;
+  clip: { left: number; right: number };
+  width: number;
+  picked: YearMark | null;
+  ink: string;
+  showLast: boolean;
+  labels: boolean;
+}) {
+  const { colors } = useTheme();
+  const { frame, goal } = model;
+  const dots = model.dots ? (
+    <Path
+      d={model.dots}
+      fill="none"
+      stroke={colors.muted}
+      strokeWidth={4.8}
+      strokeLinecap="round"
+      opacity={0.75}
+    />
+  ) : null;
+  return (
+    <>
       <Defs>
         {/* The line stops at the plot's sides; it runs on to the readings beyond them. */}
         <ClipPath id={clipId}>
           <Rect
-            x={frame.left - 1}
+            x={clip.left}
             y={frame.top - 5}
-            width={frame.width + 2}
+            width={clip.right - clip.left}
             height={Math.max(model.baseline - frame.top, 0) + 10}
           />
         </ClipPath>
       </Defs>
-      {model.gridlines.map((grid) => (
-        <Line
-          key={grid.value}
-          x1={PAD.left}
-          x2={width - PAD.right}
-          y1={grid.y}
-          y2={grid.y}
-          stroke={grid.baseline ? colors.axis : colors.grid}
-          strokeWidth={1}
-        />
-      ))}
-      {model.gridlines.map((grid) => (
-        <SvgText
-          key={`label-${grid.value}`}
-          x={PAD.left - 7}
-          y={grid.y + 3.5}
-          fontSize={10.5}
-          fill={colors.muted}
-          textAnchor="end"
-        >
-          {Number(grid.value.toFixed(1))}
-        </SvgText>
-      ))}
-      {model.dates.map((date, index) => (
-        <SvgText
-          key={`date-${index}`}
-          x={date.x}
-          y={height - 7}
-          fontSize={10.5}
-          fill={colors.muted}
-          textAnchor={date.anchor}
-        >
-          {date.label}
-        </SvgText>
-      ))}
-      <YearLinesSvg years={model.years} picked={picked} top={model.top} baseline={model.baseline} />
+      <YearLinesSvg
+        years={model.yearLines}
+        picked={picked}
+        top={model.top}
+        baseline={model.baseline}
+      />
       {model.marker && (
         <MarkerLineSvg
           marker={model.marker}
           top={model.top}
           baseline={model.baseline}
           width={width}
+          label={labels}
         />
       )}
       {goal && (
@@ -902,30 +1107,23 @@ const TrendDrawing = memo(function TrendDrawing({
               strokeDasharray="0.1 5.5"
             />
           )}
-          <SvgText
-            accessibilityLabel={goal.text}
-            x={goal.label.x}
-            y={goal.label.y}
-            fontSize={10.5}
-            fontWeight="600"
-            fill={colors.secondary}
-            textAnchor={goal.label.anchor}
-          >
-            {goal.text}
-          </SvgText>
+          {labels && (
+            <SvgText
+              accessibilityLabel={goal.text}
+              x={goal.label.x}
+              y={goal.label.y}
+              fontSize={10.5}
+              fontWeight="600"
+              fill={colors.secondary}
+              textAnchor={goal.label.anchor}
+            >
+              {goal.text}
+            </SvgText>
+          )}
         </>
       )}
       {/* Muted at 75 % keeps the daily dots about 3:1 on the card in light and dark. */}
-      {model.dots ? (
-        <Path
-          d={model.dots}
-          fill="none"
-          stroke={colors.muted}
-          strokeWidth={4.8}
-          strokeLinecap="round"
-          opacity={0.75}
-        />
-      ) : null}
+      {dots && (labels ? dots : <G clipPath={`url(#${clipId})`}>{dots}</G>)}
       {model.line ? (
         <G clipPath={`url(#${clipId})`}>
           <Path
@@ -948,9 +1146,9 @@ const TrendDrawing = memo(function TrendDrawing({
           strokeWidth={2}
         />
       )}
-    </Svg>
+    </>
   );
-});
+}
 
 /**
  * Where the day readout sits: centred on the point, inside the plot, above the point when its

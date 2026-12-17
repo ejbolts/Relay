@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -15,7 +17,12 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  type SharedValue,
+} from 'react-native-reanimated';
+import Svg, { Text as SvgText } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
   chartTimeAt,
@@ -32,12 +39,19 @@ import {
   type ChartWindow,
 } from '../../../../frontend/src/chartViewport';
 import { haptics } from '../../ui/haptics';
+import { chartMotionExtent, chartShift } from './chartMotion';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 
 // Touch for the app's time charts, as on the web's TrendChart: a finger scrubs the readings (the
 // cursor moves on the UI thread; the readout changes only when the reading does), two fingers
 // zoom and pan a window of time (chartViewport.ts), and a double tap or the dates pill zooms out.
+//
+// While fingers move, nothing is redrawn: the chart's series sit in a layer drawn once around the
+// window (ChartMovingLayer) that the UI thread moves and stretches to the live window, and its
+// date labels slide with it (ChartMovingLabels). Lifting the fingers redraws the chart once at
+// the new window. (react-native-svg redraws a whole drawing for any change to it, so a pinch that
+// redraws each frame misses frames.)
 
 /** A chart's zoom settings, as its parent passes them. */
 export interface ChartZoomProps {
@@ -51,13 +65,14 @@ export interface ChartZoomProps {
 export interface ChartZoom {
   /** The window settled on (the zoom, or the usual view). */
   committed: ChartWindow | null;
-  /** The window drawn now: the live one while fingers move. */
-  shown: ChartWindow | null;
-  live: boolean;
+  /** While fingers move, the window the moving layer is drawn around; null otherwise. */
+  moving: ChartWindow | null;
   zoomed: boolean;
   canZoom: boolean;
   domain: ChartWindow | null;
-  preview: (start: number, end: number) => void;
+  /** The usual view (from the range chip). */
+  base: ChartWindow | null;
+  move: (start: number, end: number) => void;
   settle: (start: number, end: number) => void;
   cancel: () => void;
   reset: () => void;
@@ -65,7 +80,8 @@ export interface ChartZoom {
 
 /**
  * A chart's zoom: `domain` is everything it can show, `base` its usual view (from the range chip).
- * Live windows from a pinch are drawn at most once a frame, the latest one winning.
+ * While fingers move, the live window stays on the UI thread; `moving` changes only when the
+ * moving layer needs drawing around a new window.
  */
 export function useChartZoom(
   domain: ChartWindow | null,
@@ -78,7 +94,7 @@ export function useChartZoom(
   // usual view again.
   const baseKey = base ? `${base.start}:${base.end}` : '';
   const [ownZoom, setOwnZoom] = useState<{ key: string; zoom: ChartWindow } | null>(null);
-  const [live, setLive] = useState<ChartWindow | null>(null);
+  const [moving, setMoving] = useState<ChartWindow | null>(null);
   const current = controlled ? (zoom ?? null) : ownZoom?.key === baseKey ? ownZoom.zoom : null;
   const committed = useMemo(
     () =>
@@ -87,11 +103,10 @@ export function useChartZoom(
         : base,
     [domain, base, current],
   );
-  const shown = live ?? committed;
   const canZoom = Boolean(
     zoomable && domain && domain.end - domain.start > MIN_CHART_WINDOW_MS && pointCount > 1,
   );
-  const zoomed = Boolean(canZoom && shown && base && !sameChartWindow(shown, base));
+  const zoomed = Boolean(canZoom && committed && base && !sameChartWindow(committed, base));
   const latest = useRef({ base, baseKey, controlled, onZoomChange });
   useLayoutEffect(() => {
     latest.current = { base, baseKey, controlled, onZoomChange };
@@ -102,51 +117,163 @@ export function useChartZoom(
     if (held) report?.(value);
     else setOwnZoom(value ? { key, zoom: value } : null);
   }, []);
-  const pending = useRef<ChartWindow | null>(null);
-  const frame = useRef(0);
-  const stopFrame = () => {
-    if (frame.current) cancelAnimationFrame(frame.current);
-    frame.current = 0;
-    pending.current = null;
-  };
-  const preview = useCallback((start: number, end: number) => {
-    pending.current = { start, end };
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      if (pending.current) setLive(pending.current);
-    });
-  }, []);
+  const move = useCallback((start: number, end: number) => setMoving({ start, end }), []);
   const settle = useCallback(
     (start: number, end: number) => {
-      stopFrame();
-      setLive(null);
+      setMoving(null);
       apply({ start, end });
     },
     [apply],
   );
-  const cancel = useCallback(() => {
-    stopFrame();
-    setLive(null);
-  }, []);
+  const cancel = useCallback(() => setMoving(null), []);
   const reset = useCallback(() => {
-    stopFrame();
-    setLive(null);
+    setMoving(null);
     apply(null);
   }, [apply]);
-  useEffect(() => () => stopFrame(), []);
-  return {
-    committed,
-    shown,
-    live: live !== null,
-    zoomed,
-    canZoom,
-    domain,
-    preview,
-    settle,
-    cancel,
-    reset,
-  };
+  return { committed, moving, zoomed, canZoom, domain, base, move, settle, cancel, reset };
+}
+
+/** The live window while fingers move (null otherwise), for the moving layers under a chart. */
+const ChartMotion = createContext<SharedValue<ChartWindow | null> | null>(null);
+
+/**
+ * A drawing of the window `frame` shows, laid out across `from`–`to` (chart x, so it may reach
+ * past the plot), moved and stretched with the live window on the UI thread and clipped to the
+ * plot's sides (`clip`). Give it a `key` of its window, so a new drawing starts unmoved.
+ */
+export function ChartMovingLayer({
+  frame,
+  from,
+  to,
+  clip,
+  height,
+  children,
+}: {
+  frame: ChartFrame;
+  from: number;
+  to: number;
+  clip: { left: number; right: number };
+  height: number;
+  children: ReactNode;
+}) {
+  const live = useContext(ChartMotion);
+  const { start, end, left, width } = frame;
+  const centre = (from + to) / 2;
+  const moved = useAnimatedStyle(() => {
+    const { k, e } = chartShift(left, width, start, end, live ? live.get() : null);
+    // Scaling is about the layer's centre.
+    return { transform: [{ translateX: e - centre * (1 - k) }, { scaleX: k }] };
+  });
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.clip, { left: clip.left, width: Math.max(clip.right - clip.left, 0), height }]}
+    >
+      <Animated.View
+        style={[styles.layer, { left: from - clip.left, width: to - from, height }, moved]}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** A chart label (as an SVG text: `y` is its baseline). */
+export interface ChartLabel {
+  key: string;
+  x: number;
+  y: number;
+  anchor: 'start' | 'middle' | 'end';
+  text: string;
+  fontSize: number;
+  fontWeight?: '600';
+  fill: string;
+}
+
+const LABEL_BOX = { width: 176, height: 18, baseline: 13 };
+
+/**
+ * Labels placed for the window `frame` shows, sliding (not stretching) with the live window on
+ * the UI thread, inside `clip` (chart coordinates).
+ */
+export function ChartMovingLabels({
+  frame,
+  labels,
+  clip,
+}: {
+  frame: ChartFrame;
+  labels: ChartLabel[];
+  clip: { left: number; top: number; right: number; bottom: number };
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        styles.clip,
+        {
+          left: clip.left,
+          top: clip.top,
+          width: Math.max(clip.right - clip.left, 0),
+          height: Math.max(clip.bottom - clip.top, 0),
+        },
+      ]}
+    >
+      {labels.map((label) => (
+        <MovingLabel key={label.key} frame={frame} label={label} origin={clip} />
+      ))}
+    </View>
+  );
+}
+
+function MovingLabel({
+  frame,
+  label,
+  origin,
+}: {
+  frame: ChartFrame;
+  label: ChartLabel;
+  origin: { left: number; top: number };
+}) {
+  const live = useContext(ChartMotion);
+  const { start, end, left, width } = frame;
+  const { x } = label;
+  const moved = useAnimatedStyle(() => {
+    const { k, e } = chartShift(left, width, start, end, live ? live.get() : null);
+    return { transform: [{ translateX: x * (k - 1) + e }] };
+  });
+  const boxLeft =
+    label.anchor === 'start'
+      ? x - 2
+      : label.anchor === 'end'
+        ? x - LABEL_BOX.width + 2
+        : x - LABEL_BOX.width / 2;
+  return (
+    <Animated.View
+      style={[
+        styles.label,
+        {
+          left: boxLeft - origin.left,
+          top: label.y - LABEL_BOX.baseline - origin.top,
+          width: LABEL_BOX.width,
+          height: LABEL_BOX.height,
+        },
+        moved,
+      ]}
+    >
+      <Svg width={LABEL_BOX.width} height={LABEL_BOX.height}>
+        <SvgText
+          x={x - boxLeft}
+          y={LABEL_BOX.baseline}
+          fontSize={label.fontSize}
+          fontWeight={label.fontWeight}
+          fill={label.fill}
+          textAnchor={label.anchor}
+        >
+          {label.text}
+        </SvgText>
+      </Svg>
+    </Animated.View>
+  );
 }
 
 export interface ChartCursorLook {
@@ -211,6 +338,12 @@ export function ChartGestureArea({
   const domainValue = useSharedValue<ChartWindow | null>(zoom.domain);
   const zoomedValue = useSharedValue(zoom.zoomed);
   const panStart = useSharedValue({ y: 0, active: false });
+  // While fingers move: whether the window changed, what the moving layer was asked to draw, and
+  // when it last was (and when the dates pill last heard).
+  const motionMoved = useSharedValue(false);
+  const coverValue = useSharedValue<ChartWindow | null>(null);
+  const redrawAt = useSharedValue(0);
+  const labelAt = useSharedValue(0);
 
   // What the UI runtime holds. It starts with the first render's values, so the effects below
   // copy only changes across (a series of every reading is not small).
@@ -254,19 +387,29 @@ export function ChartGestureArea({
     reported.current = value;
     latest.current.onSelect(value);
   }, []);
-  const pinchBegan = useCallback(() => {
+  // The window the dates pill names while fingers move (a few times a second at most).
+  const [liveLabel, setLiveLabel] = useState<ChartWindow | null>(null);
+  const pinchBegan = useCallback((start: number, end: number) => {
     reported.current = null;
     latest.current.onSelect(null);
     latest.current.onPinchActiveChange?.(true);
+    latest.current.zoom.move(start, end);
   }, []);
-  const pinchMoved = useCallback((start: number, end: number) => {
-    latest.current.zoom.preview(start, end);
+  const liveMoved = useCallback((start: number, end: number, redraw: boolean) => {
+    setLiveLabel({ start, end });
+    if (redraw) latest.current.zoom.move(start, end);
   }, []);
   const pinchEnded = useCallback((start: number, end: number) => {
+    setLiveLabel(null);
     latest.current.onPinchActiveChange?.(false);
     if (Number.isFinite(start) && Number.isFinite(end)) latest.current.zoom.settle(start, end);
     else latest.current.zoom.cancel();
   }, []);
+  // Once the chart is drawn at rest again, the live window has done its job.
+  const moving = zoom.moving !== null;
+  useEffect(() => {
+    if (!moving) liveWindow.set(null);
+  }, [moving, liveWindow]);
   const zoomOut = useCallback(() => {
     reported.current = null;
     latest.current.onSelect(null);
@@ -330,15 +473,23 @@ export function ChartGestureArea({
           'worklet';
           const shown = frameValue.get();
           if (!shown || shown.width <= 0) return;
+          // A pinch straight after another starts where that one left the view, even before the
+          // chart is redrawn there.
+          const from = liveWindow.get() ?? { start: shown.start, end: shown.end };
           pinching.set(true);
           index.set(-1);
-          pinchFrom.set({ start: shown.start, end: shown.end });
+          pinchFrom.set(from);
+          liveWindow.set(from);
+          motionMoved.set(false);
+          coverValue.set(chartMotionExtent(from, domainValue.get()));
+          redrawAt.set(Date.now());
+          labelAt.set(0);
           pinchStart.set({
             scale: event.scale || 1,
             anchor: (event.focalX - shown.left) / shown.width,
           });
           lastPinch.set({ focalX: event.focalX, scale: event.scale || 1 });
-          scheduleOnRN(pinchBegan);
+          scheduleOnRN(pinchBegan, from.start, from.end);
         },
         onUpdate: (event: { scale: number; focalX: number; numberOfPointers?: number }) => {
           'worklet';
@@ -363,15 +514,32 @@ export function ChartGestureArea({
             whole.end,
           );
           liveWindow.set(next);
-          scheduleOnRN(pinchMoved, next.start, next.end);
+          motionMoved.set(true);
+          // The moving layer is redrawn around the view only when the view leaves what it drew
+          // (a long pinch out or pan), and not more than four times a second.
+          const now = Date.now();
+          const cover = coverValue.get();
+          if (cover && (next.start < cover.start || next.end > cover.end)) {
+            if (now - redrawAt.get() >= 250) {
+              redrawAt.set(now);
+              labelAt.set(now);
+              coverValue.set(chartMotionExtent(next, whole));
+              scheduleOnRN(liveMoved, next.start, next.end, true);
+              return;
+            }
+          }
+          if (now - labelAt.get() >= 100) {
+            labelAt.set(now);
+            scheduleOnRN(liveMoved, next.start, next.end, false);
+          }
         },
         onFinalize: () => {
           'worklet';
           if (!pinching.get()) return;
           pinching.set(false);
-          const next = liveWindow.get();
-          liveWindow.set(null);
           pinchFrom.set(null);
+          // The live window stays until the chart is redrawn at it (the effect above clears it).
+          const next = motionMoved.get() ? liveWindow.get() : null;
           scheduleOnRN(pinchEnded, next ? next.start : Number.NaN, next ? next.end : Number.NaN);
         },
       }),
@@ -385,8 +553,12 @@ export function ChartGestureArea({
         pinchStart,
         liveWindow,
         lastPinch,
+        motionMoved,
+        coverValue,
+        redrawAt,
+        labelAt,
         pinchBegan,
-        pinchMoved,
+        liveMoved,
         pinchEnded,
       ],
     ),
@@ -440,7 +612,15 @@ export function ChartGestureArea({
     };
   });
 
-  const zoomLabel = zoom.zoomed && frame ? chartWindowLabel(frame) : null;
+  // The pill names the live window while fingers move, and the zoom otherwise.
+  const pill = liveLabel
+    ? sameChartWindow(liveLabel, zoom.base)
+      ? null
+      : liveLabel
+    : zoom.zoomed
+      ? zoom.committed
+      : null;
+  const zoomLabel = pill && frame ? chartWindowLabel(pill) : null;
 
   return (
     <View style={{ height }}>
@@ -450,7 +630,7 @@ export function ChartGestureArea({
           {...accessibility}
           onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
         >
-          {children}
+          <ChartMotion.Provider value={liveWindow}>{children}</ChartMotion.Provider>
           {frame && (
             <>
               <Animated.View
@@ -525,4 +705,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   zoomText: { fontWeight: '600' },
+  clip: { position: 'absolute', top: 0, overflow: 'hidden' },
+  layer: { position: 'absolute', top: 0 },
+  label: { position: 'absolute' },
 });

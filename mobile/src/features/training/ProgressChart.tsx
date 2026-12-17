@@ -35,7 +35,15 @@ import {
   YearPills,
   type YearMark,
 } from '../body/ChartYearMarks';
-import { ChartGestureArea, useChartZoom, type ChartZoomProps } from '../charts/ChartGestures';
+import {
+  ChartGestureArea,
+  ChartMovingLabels,
+  ChartMovingLayer,
+  useChartZoom,
+  type ChartLabel,
+  type ChartZoomProps,
+} from '../charts/ChartGestures';
+import { chartMotionExtent } from '../charts/chartMotion';
 
 export interface ChartPoint {
   date: string;
@@ -97,6 +105,10 @@ export function chartModel(
   return layoutFor(series, points, scale, view, width, height, yearLines, marker, markerTime);
 }
 
+/**
+ * Where everything sits for the window drawn now. A moving layer (`extent`, with the settled
+ * view's `frameTop`) draws the series across that wider span instead.
+ */
 function layoutFor(
   series: { times: number[]; values: number[] },
   points: ChartPoint[],
@@ -107,6 +119,8 @@ function layoutFor(
   yearLines: boolean,
   marker: ChartMarker | null,
   markerTime: number | null,
+  extent: ChartWindow | null = null,
+  frameTop: number | null = null,
 ) {
   const plotWidth = Math.max(width - PAD.left - PAD.right, 10);
   const across: ChartFrame = {
@@ -122,7 +136,7 @@ function layoutFor(
   const x = (time: number) => chartX(across, time);
   const years: YearMark[] = chartYearMarks(yearLines, view.start, view.end, x);
   // The year pills sit above the plot, so it starts lower while they show.
-  const top = years.length ? YEAR_PILL_SPACE : PAD.top;
+  const top = frameTop ?? (years.length ? YEAR_PILL_SPACE : PAD.top);
   const frame: ChartFrame = {
     left: PAD.left,
     width: plotWidth,
@@ -134,10 +148,12 @@ function layoutFor(
     yMax: scale.yMax,
   };
   const y = (value: number) => chartY(frame, value);
-  const [first, last] = chartIndexRange(series.times, view.start, view.end);
+  // The span the series are drawn across: the view, or a moving layer's wider one.
+  const drawn = extent ?? view;
+  const [first, last] = chartIndexRange(series.times, drawn.start, drawn.end);
   const line = chartLinePath(series.times, series.values, first, last, frame);
   const baseline = y(scale.yMin);
-  const [visibleFirst, visibleLast] = chartVisibleRange(series.times, view.start, view.end);
+  const [visibleFirst, visibleLast] = chartVisibleRange(series.times, drawn.start, drawn.end);
   const dots: { index: number; x: number; y: number; record: boolean }[] = [];
   for (let index = visibleFirst; index <= visibleLast; index += 1) {
     const record = scale.records.has(index);
@@ -156,8 +172,13 @@ function layoutFor(
         return { x: x(time), label: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
       });
   const markerX = markerTime === null ? null : x(markerTime);
+  // A moving layer reaches a little past its span, for the dots' rings.
+  const from = x(drawn.start) - 6;
+  const to = x(drawn.end) + 6;
   return {
     frame,
+    from,
+    to,
     line,
     area: chartAreaPath(series.times, first, last, frame, line, baseline),
     dots,
@@ -169,8 +190,10 @@ function layoutFor(
     baseline,
     top,
     years,
+    /** The years whose lines are drawn (a moving layer's span can hold more than the view). */
+    yearLines: extent ? chartYearMarks(yearLines, drawn.start, drawn.end, x) : years,
     marker:
-      marker && markerX !== null && markerX >= PAD.left - 1 && markerX <= width - PAD.right + 1
+      marker && markerX !== null && markerX >= from + 5 && markerX <= to - 5
         ? { x: markerX, label: marker.label }
         : null,
   };
@@ -231,17 +254,37 @@ export function ProgressChart({
     [series, markerTime, viewStart],
   );
   const chartZoom = useChartZoom(domain, base, { zoomable, zoom, onZoomChange }, points.length);
-  const { committed, shown } = chartZoom;
+  const { committed, moving } = chartZoom;
   const scale = useMemo(
     () => (committed && points.length ? scaleFor(series, committed, markRecords) : null),
     [series, committed, markRecords, points.length],
   );
   const model = useMemo(
     () =>
-      shown && scale && width > 0
-        ? layoutFor(series, points, scale, shown, width, height, yearLines, marker, markerTime)
+      committed && scale && width > 0
+        ? layoutFor(series, points, scale, committed, width, height, yearLines, marker, markerTime)
         : null,
-    [series, points, scale, shown, width, height, yearLines, marker, markerTime],
+    [series, points, scale, committed, width, height, yearLines, marker, markerTime],
+  );
+  // While fingers move: the series drawn once around the view, for the UI thread to move.
+  const motion = useMemo(
+    () =>
+      moving && model && scale
+        ? layoutFor(
+            series,
+            points,
+            scale,
+            moving,
+            width,
+            height,
+            yearLines,
+            marker,
+            markerTime,
+            chartMotionExtent(moving, domain),
+            model.top,
+          )
+        : null,
+    [moving, model, scale, series, points, width, height, yearLines, marker, markerTime, domain],
   );
   const inView = (index: number) =>
     committed !== null &&
@@ -254,6 +297,7 @@ export function ProgressChart({
     : [0, -1];
   const reading = active !== null ? points[active] : lastInView >= 0 ? points[lastInView] : null;
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
+  const pickedMotion = motion?.yearLines.find((item) => item.year === pickedYear) ?? null;
   return (
     <View style={{ gap: 6 }}>
       <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
@@ -291,9 +335,11 @@ export function ProgressChart({
         {model && (
           <ProgressPlot
             model={model}
+            motion={motion}
             width={width}
             height={height}
             picked={pickedMark}
+            pickedMotion={pickedMotion}
             formatValue={formatValue}
           />
         )}
@@ -302,25 +348,171 @@ export function ProgressChart({
   );
 }
 
-/** The drawing, redrawn only when the view or data change (not while a finger reads values). */
+/**
+ * The drawing, redrawn only when the view or data change (not while a finger reads values). While
+ * fingers move, the gridlines and value labels hold still and the rest moves on the UI thread.
+ */
 const ProgressPlot = memo(function ProgressPlot({
   model,
+  motion,
   width,
   height,
   picked,
+  pickedMotion,
   formatValue,
 }: {
   model: ProgressModel;
+  motion: ProgressModel | null;
   width: number;
   height: number;
   picked: YearMark | null;
+  pickedMotion: YearMark | null;
   formatValue: (value: number) => string;
 }) {
   const { colors } = useTheme();
   const clipId = `progress-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame } = model;
+  const anchor = (index: number) =>
+    index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle';
+  const labels = (): ChartLabel[] => [
+    ...model.dates.map((date, index) => ({
+      key: `date-${index}`,
+      x: date.x,
+      y: height - 6,
+      anchor: anchor(index) as ChartLabel['anchor'],
+      text: date.label,
+      fontSize: 10,
+      fill: colors.muted,
+    })),
+    ...(model.marker
+      ? [
+          {
+            key: 'marker',
+            ...markerLabelPlacement(model.marker, model.top, width),
+            fill: colors.accentText,
+          },
+        ]
+      : []),
+  ];
   return (
-    <Svg width={width} height={height}>
+    <View pointerEvents="none" style={{ width, height }}>
+      <Svg width={width} height={height}>
+        {model.gridlines.map((grid) => (
+          <Line
+            key={grid.value}
+            x1={PAD.left}
+            x2={width - PAD.right}
+            y1={grid.y}
+            y2={grid.y}
+            stroke={colors.grid}
+            strokeWidth={1}
+          />
+        ))}
+        {model.gridlines.map((grid) => (
+          <SvgText
+            key={`label-${grid.value}`}
+            x={PAD.left - 6}
+            y={grid.y + 4}
+            fontSize={10}
+            fill={colors.muted}
+            textAnchor="end"
+          >
+            {formatValue(grid.value)}
+          </SvgText>
+        ))}
+        {!motion &&
+          model.dates.map((date, index) => (
+            <SvgText
+              key={`date-${index}`}
+              x={date.x}
+              y={height - 6}
+              fontSize={10}
+              fill={colors.muted}
+              textAnchor={anchor(index)}
+            >
+              {date.label}
+            </SvgText>
+          ))}
+        {!motion && (
+          <ProgressSeries
+            model={model}
+            clipId={clipId}
+            clip={{ left: frame.left - 1, right: frame.left + frame.width + 1 }}
+            width={width}
+            picked={picked}
+            labels
+          />
+        )}
+      </Svg>
+      {motion && (
+        <>
+          <ChartMovingLayer
+            key={`${motion.frame.start}:${motion.frame.end}`}
+            frame={motion.frame}
+            from={motion.from}
+            to={motion.to}
+            clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
+            height={height}
+          >
+            <Svg width={Math.max(motion.to - motion.from, 0)} height={height}>
+              <G x={-motion.from}>
+                <ProgressSeries
+                  model={motion}
+                  clipId={`${clipId}-moving`}
+                  clip={{ left: motion.from, right: motion.to }}
+                  width={width}
+                  picked={pickedMotion}
+                  labels={false}
+                />
+              </G>
+            </Svg>
+          </ChartMovingLayer>
+          <ChartMovingLabels
+            frame={frame}
+            labels={labels()}
+            clip={{ left: 0, top: 0, right: width, bottom: height }}
+          />
+        </>
+      )}
+    </View>
+  );
+});
+
+/**
+ * The year lines, marker, filled line and record dots. A moving layer leaves the labels to
+ * ChartMovingLabels, and clips the dots to the plot's height (its span can hold sessions outside
+ * the value axis).
+ */
+function ProgressSeries({
+  model,
+  clipId,
+  clip,
+  width,
+  picked,
+  labels,
+}: {
+  model: ProgressModel;
+  clipId: string;
+  clip: { left: number; right: number };
+  width: number;
+  picked: YearMark | null;
+  labels: boolean;
+}) {
+  const { colors } = useTheme();
+  const { frame } = model;
+  const dots = model.dots.map((dot) => (
+    <Circle
+      key={dot.index}
+      cx={dot.x}
+      cy={dot.y}
+      r={dot.record ? 3.5 : 4}
+      fill={dot.record ? colors.gold : colors.accent}
+      stroke={colors.surface}
+      strokeWidth={1.5}
+    />
+  ));
+  return (
+    <>
       <Defs>
         <LinearGradient id="progress-fill" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={colors.accent} stopOpacity={0.28} />
@@ -329,55 +521,26 @@ const ProgressPlot = memo(function ProgressPlot({
         {/* The line stops at the plot's sides; it runs on to the sessions beyond them. */}
         <ClipPath id={clipId}>
           <Rect
-            x={frame.left - 1}
+            x={clip.left}
             y={frame.top - 5}
-            width={frame.width + 2}
+            width={clip.right - clip.left}
             height={Math.max(model.baseline - frame.top, 0) + 10}
           />
         </ClipPath>
       </Defs>
-      {model.gridlines.map((grid) => (
-        <Line
-          key={grid.value}
-          x1={PAD.left}
-          x2={width - PAD.right}
-          y1={grid.y}
-          y2={grid.y}
-          stroke={colors.grid}
-          strokeWidth={1}
-        />
-      ))}
-      {model.gridlines.map((grid) => (
-        <SvgText
-          key={`label-${grid.value}`}
-          x={PAD.left - 6}
-          y={grid.y + 4}
-          fontSize={10}
-          fill={colors.muted}
-          textAnchor="end"
-        >
-          {formatValue(grid.value)}
-        </SvgText>
-      ))}
-      {model.dates.map((date, index) => (
-        <SvgText
-          key={`date-${index}`}
-          x={date.x}
-          y={height - 6}
-          fontSize={10}
-          fill={colors.muted}
-          textAnchor={index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle'}
-        >
-          {date.label}
-        </SvgText>
-      ))}
-      <YearLinesSvg years={model.years} picked={picked} top={model.top} baseline={model.baseline} />
+      <YearLinesSvg
+        years={model.yearLines}
+        picked={picked}
+        top={model.top}
+        baseline={model.baseline}
+      />
       {model.marker && (
         <MarkerLineSvg
           marker={model.marker}
           top={model.top}
           baseline={model.baseline}
           width={width}
+          label={labels}
         />
       )}
       <G clipPath={`url(#${clipId})`}>
@@ -393,20 +556,27 @@ const ProgressPlot = memo(function ProgressPlot({
           />
         ) : null}
       </G>
-      {model.dots.map((dot) => (
-        <Circle
-          key={dot.index}
-          cx={dot.x}
-          cy={dot.y}
-          r={dot.record ? 3.5 : 4}
-          fill={dot.record ? colors.gold : colors.accent}
-          stroke={colors.surface}
-          strokeWidth={1.5}
-        />
-      ))}
-    </Svg>
+      {labels ? dots : <G clipPath={`url(#${clipId})`}>{dots}</G>}
+    </>
   );
-});
+}
+
+/** Where a marker's label sits beside its line. */
+export function markerLabelPlacement(
+  marker: { x: number; label: string },
+  top: number,
+  width: number,
+) {
+  const right = marker.x > width / 2;
+  return {
+    x: right ? marker.x - 5 : marker.x + 5,
+    y: top + 10,
+    anchor: (right ? 'end' : 'start') as 'start' | 'end',
+    text: marker.label,
+    fontSize: 10.5,
+    fontWeight: '600' as const,
+  };
+}
 
 /** A dated event's dotted accent line and label, as on the web's charts. */
 export function MarkerLineSvg({
@@ -414,14 +584,17 @@ export function MarkerLineSvg({
   top,
   baseline,
   width,
+  label = true,
 }: {
   marker: { x: number; label: string };
   top: number;
   baseline: number;
   width: number;
+  /** Off where the label moves on its own (ChartMovingLabels). */
+  label?: boolean;
 }) {
   const { colors } = useTheme();
-  const right = marker.x > width / 2;
+  const placed = markerLabelPlacement(marker, top, width);
   return (
     <>
       <Line
@@ -434,16 +607,18 @@ export function MarkerLineSvg({
         strokeLinecap="round"
         strokeDasharray="0.1 5"
       />
-      <SvgText
-        x={right ? marker.x - 5 : marker.x + 5}
-        y={top + 10}
-        fontSize={10.5}
-        fontWeight="600"
-        fill={colors.accentText}
-        textAnchor={right ? 'end' : 'start'}
-      >
-        {marker.label}
-      </SvgText>
+      {label && (
+        <SvgText
+          x={placed.x}
+          y={placed.y}
+          fontSize={placed.fontSize}
+          fontWeight={placed.fontWeight}
+          fill={colors.accentText}
+          textAnchor={placed.anchor}
+        >
+          {marker.label}
+        </SvgText>
+      )}
     </>
   );
 }

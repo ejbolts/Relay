@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, Dimensions, type AlertButton } from 'react-native';
+import { Alert, Dimensions, StyleSheet, type AlertButton } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import type { BodySizeLog } from '../../../../frontend/src/bodySizes';
@@ -681,6 +681,89 @@ test('pinching the trend zooms through the readings and lights the nearest range
   await waitFor(() =>
     expect(jest.requireMock('expo-screen-orientation').unlockAsync).toHaveBeenCalled(),
   );
+});
+
+test('a pinch moves the drawn trend without redrawing it, and redraws once when the fingers lift', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const paths = () =>
+    screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
+  // The layer the UI thread moves and stretches.
+  const movingLayers = () =>
+    screen.root!.queryAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        (StyleSheet.flatten(node.props.style)?.transform ?? []).some(
+          (step: object) => 'scaleX' in step,
+        ),
+    );
+  const pill = () => screen.queryByRole('button', { name: /Zoom out to the whole range$/ });
+  const atRest = paths();
+  expect(atRest.length).toBeGreaterThan(0);
+  expect(movingLayers()).toHaveLength(0);
+
+  const pinch = chartGesture(plot(), 'pinch');
+  // The series are drawn once into a moving layer, for the UI thread to move.
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+  expect(movingLayers()).toHaveLength(1);
+  const moving = paths();
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 300, numberOfPointers: 2 }));
+  }
+  // Nothing is redrawn while the fingers move...
+  expect(paths()).toEqual(moving);
+  // ...but the pill names the live window as it goes.
+  expect(pill()).toBeVisible();
+
+  await act(async () => pinch.onFinalize!({}));
+  expect(movingLayers()).toHaveLength(0);
+  expect(paths()).not.toEqual(atRest);
+  expect(pill()).toBeVisible();
+  expect(screen.getByRole('button', { name: '1 month' })).toBeSelected();
+});
+
+test('pinching out past what the moving trend drew redraws it around the view', async () => {
+  let clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    await renderBody();
+    const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+    await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+    const paths = () =>
+      screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
+    // Zoom well in first.
+    let pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    for (const scale of [1.2, 1.5, 1.9, 2.4, 3, 3.8, 4.8, 6]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    await act(async () => pinch.onFinalize!({}));
+
+    pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    const drawn = paths();
+    // A small pinch out stays inside what was drawn.
+    clock += 300;
+    await act(async () => pinch.onUpdate!({ scale: 0.8, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(drawn);
+    // Pinching out further leaves it: the layer is drawn again around the view...
+    for (const scale of [0.6, 0.45, 0.35]) {
+      clock += 40;
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    clock += 300;
+    await act(async () => pinch.onUpdate!({ scale: 0.3, focalX: 200, numberOfPointers: 2 }));
+    const redrawn = paths();
+    expect(redrawn).not.toEqual(drawn);
+    // ...and not again until the view leaves that too.
+    clock += 300;
+    await act(async () => pinch.onUpdate!({ scale: 0.29, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(redrawn);
+    await act(async () => pinch.onFinalize!({}));
+  } finally {
+    now.mockRestore();
+  }
 });
 
 test('a finger lifting before the other leaves the zoomed trend where both fingers left it', async () => {
