@@ -8,6 +8,7 @@ import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import {
   byLiveActivity,
   isPresenceConnected,
+  onFriendActivity,
   onFriendPresence,
   onPresenceConnectionChange,
   presenceStatus,
@@ -98,6 +99,8 @@ export function FriendsActivityCard({
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    // A friend saved, changed or reacted to a workout: show it now rather than at the next read.
+    const stopActivity = onFriendActivity(reload);
     window.addEventListener('focus', reload);
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', reload);
@@ -106,6 +109,7 @@ export function FriendsActivityCard({
       refresh.current = async () => undefined;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', reload);
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', reload);

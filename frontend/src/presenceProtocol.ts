@@ -40,9 +40,16 @@ export type TrainingRevisionEvent = {
   revision: string;
 };
 
+/** What this account can see of a member changed; see `friendActivity.ts`. */
+export type FriendActivityEvent = {
+  type: 'friend_activity';
+  user_id: string;
+};
+
 type PresenceEvent =
   | FriendPresenceEvent
   | TrainingRevisionEvent
+  | FriendActivityEvent
   | { type: 'active_workout' | 'notifications' | 'admin_activity_sync' | 'train_together' }
   | { type: 'admin_activity'; user_id: string; presence: FriendPresence };
 
@@ -66,8 +73,9 @@ export function decodePresenceEvent(data: unknown): PresenceEvent | null {
       message.revision.length > 0
     )
       return { type, revision: message.revision };
-    if (!('user_id' in message) || typeof message.user_id !== 'string' || !('presence' in message))
-      return null;
+    if (!('user_id' in message) || typeof message.user_id !== 'string') return null;
+    if (type === 'friend_activity') return { type, user_id: message.user_id };
+    if (!('presence' in message)) return null;
     const { user_id, presence } = message;
     if (presence && typeof presence === 'object') {
       if (type === 'admin_activity' || type === 'presence')

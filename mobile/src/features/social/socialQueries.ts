@@ -106,6 +106,18 @@ export function updateFriendPresence(client: QueryClient, event: FriendPresenceE
   }
 }
 
+/**
+ * What this account can see of these members changed: read the friends list, Home's card, the
+ * feed and those members' profiles again. Only queries on screen read at once; the rest read when
+ * they are next shown.
+ */
+export function refreshFriendActivity(client: QueryClient, memberIds: ReadonlySet<string>) {
+  void client.invalidateQueries({ queryKey: socialKeys.friends });
+  void client.invalidateQueries({ queryKey: ['social', 'feed'] });
+  void client.invalidateQueries({ queryKey: socialKeys.timeline });
+  for (const id of memberIds) void client.invalidateQueries({ queryKey: socialKeys.profile(id) });
+}
+
 /** Recover any presence changes missed while the socket was closed. */
 export function refreshFriendPresence(client: QueryClient) {
   void client.invalidateQueries({ queryKey: socialKeys.friends });
@@ -146,6 +158,10 @@ export function useTimeline() {
       last.has_more ? pages.reduce((total, page) => total + page.items.length, 0) : undefined,
     select: selectTimelineItems,
     refetchInterval: focused ? pollIntervalMs('timeline', socketOpen) : false,
+    // Friends' new workouts arrive as hints only while the socket is open, so coming back to the
+    // app or back online reads the feed again however recently it was read, as the web does.
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
 }
 

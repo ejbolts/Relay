@@ -53,6 +53,7 @@ const listeners = () => ({
   onFriendPresence: jest.fn(),
   onNotifications: jest.fn(),
   onTrainingRevision: jest.fn(),
+  onFriendActivity: jest.fn(),
   onSignedOut: jest.fn(),
 });
 let changeAppState: (state: AppStateStatus) => void;
@@ -109,6 +110,9 @@ test('uses bearer auth, sends foreground state and relays server updates', async
   expect(callbacks.onNotifications).toHaveBeenCalledTimes(1);
   socket.onmessage?.({ data: '{"type":"training_revision","revision":"rev-9"}' });
   expect(callbacks.onTrainingRevision).toHaveBeenCalledWith('rev-9');
+  socket.onmessage?.({ data: '{"type":"friend_activity","user_id":"friend-id"}' });
+  expect(callbacks.onFriendActivity).toHaveBeenCalledWith('friend-id');
+  expect(callbacks.onFriendPresence).toHaveBeenCalledTimes(1);
   expect(isPresenceSocketOpen()).toBe(true);
 
   changeAppState('background');

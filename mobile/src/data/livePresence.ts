@@ -42,6 +42,8 @@ interface Listeners {
   onNotifications?: () => void;
   /** The account's training data revision moved (saved workout, block, preferences, etc.). */
   onTrainingRevision?: (revision: string) => void;
+  /** What this account can see of a member changed (see `frontend/src/friendActivity.ts`). */
+  onFriendActivity?: (memberId: string) => void;
   onSignedOut: () => void;
 }
 
@@ -164,6 +166,7 @@ export function connectLivePresence(listeners: Listeners) {
         if (message?.type === 'presence') listeners.onFriendPresence(message);
         if (message?.type === 'notifications') listeners.onNotifications?.();
         if (message?.type === 'training_revision') listeners.onTrainingRevision?.(message.revision);
+        if (message?.type === 'friend_activity') listeners.onFriendActivity?.(message.user_id);
         if (message?.type === 'train_together') publishTrainTogether();
         if (message?.type === 'admin_activity_sync') publishAdminActivity(null);
         if (message?.type === 'admin_activity')

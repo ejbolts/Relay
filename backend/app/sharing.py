@@ -31,6 +31,7 @@ from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from . import friend_activity
 from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import AppSettings, CurrentUser, as_utc, get_current_user
@@ -922,6 +923,8 @@ def update_sharing(payload: SharingChoices, user: CurrentUser, db: Db) -> Sharin
         setattr(sharing, key, value)
     # Friend requests keep waiting: anyone can see a public profile, but friends are chosen.
     partner_relationship_changed(db, user.id)
+    # Friends' feeds show or drop this member's workouts straight away.
+    friend_activity.mark(db, user.id, audience=friend_activity.SHARING)
     db.commit()
     db.refresh(sharing)
     # Friends' open windows show or hide live activity straight away.
@@ -1521,6 +1524,8 @@ def add_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
                 status=PENDING,
             )
         )
+        # Both members' request lists changed.
+        friend_activity.mark(db, user.id, member.id, audience=friend_activity.OWN)
         try:
             db.commit()
             hub.notifications_changed(member.id)
@@ -1530,6 +1535,8 @@ def add_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
         friendship = find_friendship(db, user.id, member.id)
     elif friendship.status == PENDING and friendship.requested_by_id != user.id:
         accept_request(friendship)
+        # Each now sees the other's workouts.
+        friend_activity.mark(db, user.id, member.id, audience=friend_activity.OWN)
         db.commit()
         hub.notifications_changed(user.id, member.id)
     return FriendRequestRead(status=friend_status(friendship, user.id))
@@ -1546,6 +1553,8 @@ def accept_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
         raise api_error(404, "friend_request_not_found", "That friend request was withdrawn.")
     if friendship.status == PENDING:
         accept_request(friendship)
+        # Each now sees the other's workouts.
+        friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
         db.commit()
         hub.notifications_changed(user.id, user_id)
     return FriendRequestRead(status="friends")
@@ -1556,6 +1565,7 @@ def remove_friend(user_id: str, user: CurrentUser, db: Db) -> None:
     """Remove a friend, cancel your request or decline theirs. Always allowed."""
     db.execute(delete(Friendship).where(*friendship_key(user.id, user_id)))
     trained = partner_relationship_changed(db, user.id, user_id)
+    friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
     db.commit()
     hub.notifications_changed(user.id, user_id)
     hub.train_together_changed(*trained)
@@ -1898,6 +1908,7 @@ def react_to_workout(
         reaction.reaction = payload.reaction
         reaction.created_at = utc_now()
         reaction.notification_seen = False
+    friend_activity.mark(db, workout.user_id)
     try:
         db.commit()
         hub.notifications_changed(workout.user_id)
@@ -1915,6 +1926,7 @@ def remove_workout_reaction(workout_id: str, user: CurrentUser, db: Db) -> Worko
             WorkoutReaction.workout_id == workout.id, WorkoutReaction.user_id == user.id
         )
     )
+    friend_activity.mark(db, workout.user_id)
     db.commit()
     hub.notifications_changed(workout.user_id)
     return reaction_summaries(db, user.id, [workout.id])[workout.id]
@@ -2255,6 +2267,8 @@ def block_member(user_id: str, user: CurrentUser, db: Db) -> None:
         )
     )
     trained = partner_relationship_changed(db, user.id, user_id)
+    # Their friendship and reactions on each other's workouts are gone.
+    friend_activity.mark(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
     hub.train_together_changed(*trained)
@@ -2268,5 +2282,6 @@ def unblock_member(user_id: str, user: CurrentUser, db: Db) -> None:
         )
     )
     partner_relationship_changed(db, user.id)
+    friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
     db.commit()
     hub.notifications_changed(user.id, user_id)

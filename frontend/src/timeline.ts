@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onPresenceConnectionChange } from './presence';
+import { isPresenceConnected, onFriendActivity, onPresenceConnectionChange } from './presence';
 import type { TimelineItem } from './types';
 
 const PAGE_SIZE = 10;
@@ -18,8 +18,9 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
 
 /**
  * Social's feed, a page at a time. While `active` it reloads on focus, when the app is shown
- * again or comes back online, and every minute, so new sessions and reactions appear. With
- * `preload`, the first page is read once in the background before the feed is first shown.
+ * again or comes back online, when a friend's shared activity changes, and every few minutes in
+ * case a change was missed. With `preload`, the first page is read once in the background before
+ * the feed is first shown.
  */
 export function useTimeline(active: boolean, preload = false) {
   const [items, setItems] = useState<TimelineItem[] | null>(null);
@@ -97,6 +98,7 @@ export function useTimeline(active: boolean, preload = false) {
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    const stopActivity = onFriendActivity(() => void load());
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
@@ -105,6 +107,7 @@ export function useTimeline(active: boolean, preload = false) {
       if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);
