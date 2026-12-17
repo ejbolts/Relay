@@ -22,6 +22,7 @@ import { RemotePushSync } from '../features/push/RemotePushSync';
 import { OfflineNotice } from '../features/shell/OfflineNotice';
 import { TrainTogetherHost } from '../features/train/TrainTogetherHost';
 import { CollectionPrefetch } from '../features/social/collectionData';
+import { PendingCommentSender } from '../features/social/pendingComments';
 import { colourMode, useReduceMotion } from '../features/settings/devicePreferences';
 import { VideoUploadSessionSync } from '../features/videos';
 import { WorkoutProvider } from '../features/workout/WorkoutProvider';
@@ -127,6 +128,8 @@ function Navigation() {
         <CollectionPrefetch />
         {/* Remote push (C5): registers this phone for Phone alerts and opens tapped alerts. */}
         {signedIn && !mustChangePassword && <RemotePushSync userId={status.user.id} />}
+        {/* Comments written while Relay couldn't be reached send once it answers. */}
+        {signedIn && !mustChangePassword && <PendingCommentSender userId={status.user.id} />}
         {/* Train together: the session, its notices, joining codes and partners' workouts. */}
         {signedIn && !mustChangePassword && (
           <TrainTogetherHost key={status.user.id} userId={status.user.id} />

@@ -1508,6 +1508,19 @@
   border-color: var(--p-accent);
   background: var(--p-accent-soft);
 }
+.workout-comment.is-waiting .comment-bubble {
+  border-style: dashed;
+}
+.comment-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 0;
+}
+.comment-waiting svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
 .comment-bubble p {
   margin: 0.2rem 0 0;
   font-size: 0.875rem;
