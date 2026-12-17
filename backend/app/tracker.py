@@ -133,6 +133,7 @@ from .tracker_schemas import (
     CardioSessionCreate,
     CardioSessionRead,
     CardioWeekRead,
+    CompactWorkoutSnapshotRead,
     CsvImportPreviewRead,
     CsvImportRead,
     CsvImportSessionRead,
@@ -2840,7 +2841,7 @@ def get_workout_cache_revision(db: DbSession, user: CurrentUser) -> WorkoutCache
     return WorkoutCacheRevisionRead(revision=workout_cache_revision(db, user.id))
 
 
-@router.get("/workouts/snapshot", response_model=WorkoutSnapshotRead)
+@router.get("/workouts/snapshot", response_model=WorkoutSnapshotRead | CompactWorkoutSnapshotRead)
 def read_workout_snapshot(
     request: Request,
     response: Response,
@@ -2848,22 +2849,36 @@ def read_workout_snapshot(
     user: CurrentUser,
     start: date | None = None,
     end: date | None = None,
+    compact: bool = False,
 ) -> Response:
-    """Workouts with the cache revision; ``start``/``end`` load long histories in windows."""
+    """Workouts with the cache revision, optionally windowed by start and end.
+
+    With compact=1 each movement has exercise_id in place of exercise. Look up that ID
+    in this response's exercises map to reconstruct the full movement.
+    """
     # Train together partners' names and photos come from other accounts: the social
     # generation in the key covers them.
     return conditional_read(
-        request, response, db, user, lambda: get_workout_snapshot(db, user, start, end)
+        request, response, db, user, lambda: get_workout_snapshot(db, user, start, end, compact)
     )
 
 
 def get_workout_snapshot(
-    db: Session, user: User, start: date | None, end: date | None
-) -> WorkoutSnapshotRead:
-    return WorkoutSnapshotRead(
-        revision=workout_cache_revision(db, user.id),
-        workouts=with_trained_with(db, user, workouts_between(db, user.id, start, end)),
-    )
+    db: Session, user: User, start: date | None, end: date | None, compact: bool = False
+) -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
+    revision = workout_cache_revision(db, user.id)
+    workouts = with_trained_with(db, user, workouts_between(db, user.id, start, end))
+    if compact:
+        return CompactWorkoutSnapshotRead(
+            revision=revision,
+            workouts=workouts,
+            exercises={
+                movement.exercise_id: movement.exercise
+                for workout in workouts
+                for movement in workout.movements
+            },
+        )
+    return WorkoutSnapshotRead(revision=revision, workouts=workouts)
 
 
 @router.get("/calendar", response_model=list[HeatmapDay])
