@@ -65,8 +65,9 @@ it('does not give a preview or a queued request to another account', async () =>
   startFirstHome('one', reads);
   const show = vi.fn();
   const showing = showFirstDashboard(initialHistoryStart(), show);
-  // A direct GET, so the request is already queued when the account changes.
-  const pending = api.sharing.notifications();
+  // A direct GET, so the request is already queued when the account changes. (The bell's
+  // notifications read first checks this device's saved copy, so it is not direct.)
+  const pending = api.admin.feedbackSummary();
   rememberUser({ ...owner, id: 'two' });
   expect(takeFirstLayout()).toBeUndefined();
   expect(waitForFirstHome('/api/exercises')).toBeUndefined();
