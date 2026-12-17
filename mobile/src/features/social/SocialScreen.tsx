@@ -1,6 +1,25 @@
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { relayUnreachable } from '../../data/api';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
@@ -10,7 +29,14 @@ import { localDate } from '../../../../frontend/src/utils';
 import { workoutFocusStep } from '../../../../frontend/src/workoutFocusRequest';
 import { useUser } from '../../session/SessionProvider';
 import { AccountHeaderActions } from '../../ui/AccountHeaderActions';
-import { Button, EmptyState, ErrorState, errorMessage, Loading, Screen } from '../../ui/components';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  errorMessage,
+  ListScreen,
+  Loading,
+} from '../../ui/components';
 import { Segmented } from '../../ui/controls';
 import { useTheme } from '../../ui/theme';
 import { CheckInSyncCard } from '../body/BodyNotices';
@@ -39,6 +65,8 @@ import {
 
 type Section = 'feed' | 'friends';
 
+const NO_ITEMS: TimelineItem[] = [];
+
 /**
  * Social, as the web's: the Feed of your and your friends' workouts, and Friends, with requests,
  * search, suggestions and blocks. The notifications bell, your profile and Settings sit in the
@@ -59,9 +87,34 @@ export function SocialScreen() {
     !!connections?.locked || sharingRequired(friends.error) || sharingRequired(timeline.error);
   const requests = connections?.requests.length ?? 0;
   const count = connections?.friends.length;
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const reveal = useFeedReveal(scroll);
+  const list = useRef<FlatList<TimelineItem>>(null);
+  const showFeed = section === 'feed' && !locked;
+  const feedItems = showFeed ? (timeline.data ?? NO_ITEMS) : NO_ITEMS;
+  const reveal = useFeedReveal(list, feedItems);
   const shown = useShownWorkoutFocus();
+  const today = localDate();
+  // The card whose emoji picker is open sits above its neighbours; the others dim.
+  const [pickingId, setPickingId] = useState<string | null>(null);
+  const onPicking = useCallback(
+    (workoutId: string, open: boolean) =>
+      setPickingId((current) => (open ? workoutId : current === workoutId ? null : current)),
+    [],
+  );
+  // The first card with photos near the top loads its photo first; those far down wait.
+  const firstPhotoCard = feedItems.slice(0, 3).findIndex((item) => item.workout.photos?.length);
+  const renderItem = useCallback(
+    ({ item, index }: { item: TimelineItem; index: number }) => (
+      <FeedRow
+        item={item}
+        today={today}
+        picking={pickingId === item.workout.id}
+        dimmed={pickingId !== null && pickingId !== item.workout.id}
+        photoPriority={index === firstPhotoCard ? 'high' : index < 4 ? 'normal' : 'low'}
+        onPicking={onPicking}
+      />
+    ),
+    [today, pickingId, onPicking, firstPhotoCard],
+  );
 
   // A workout opened from a notification is shown in the feed.
   useEffect(() => onWorkoutFocusRequested(() => setSection('feed')), []);
@@ -86,13 +139,13 @@ export function SocialScreen() {
   }
 
   return (
-    <>
-      <Screen
+    <PickingContext value={pickingId}>
+      <ListScreen
         title="Social"
         eyebrow={count === undefined ? undefined : `${count} ${count === 1 ? 'friend' : 'friends'}`}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
-        scrollRef={scroll}
+        listRef={list}
         actions={
           <AccountHeaderActions
             notifications={<NotificationsBell />}
@@ -100,66 +153,82 @@ export function SocialScreen() {
             profile={{ user, onPress: () => nav.openProfile(user) }}
           />
         }
-      >
-        <CheckInSyncCard />
-        <View style={styles.segmentWrap}>
-          <Segmented
-            accessibilityLabel={
-              requests > 0
-                ? `Social sections, ${requests} friend ${requests === 1 ? 'request' : 'requests'}`
-                : 'Social sections'
-            }
-            values={['Feed', 'Friends']}
-            selectedIndex={section === 'feed' ? 0 : 1}
-            onChange={(index) => setSection(index === 0 ? 'feed' : 'friends')}
-          />
-          {requests > 0 && (
-            <View
-              pointerEvents="none"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={[
-                styles.requestBadge,
-                { backgroundColor: colors.dangerFill, borderColor: colors.page },
-              ]}
-            >
-              <Text style={styles.requestBadgeText}>{profileBadgeText(requests)}</Text>
-            </View>
-          )}
-        </View>
-        {locked ? (
+        data={feedItems}
+        keyExtractor={feedKey}
+        renderItem={renderItem}
+        extraData={pickingId}
+        CellRendererComponent={FeedCell}
+        onScrollToIndexFailed={reveal.onScrollToIndexFailed}
+        header={
           <>
-            <SharingLocked onChooseSharing={nav.openSharing} />
-            {section === 'friends' && !!connections?.blocked.length && (
-              <BlockedGroup blocked={connections.blocked} />
+            <CheckInSyncCard />
+            <View style={styles.segmentWrap}>
+              <Segmented
+                accessibilityLabel={
+                  requests > 0
+                    ? `Social sections, ${requests} friend ${requests === 1 ? 'request' : 'requests'}`
+                    : 'Social sections'
+                }
+                values={['Feed', 'Friends']}
+                selectedIndex={section === 'feed' ? 0 : 1}
+                onChange={(index) => setSection(index === 0 ? 'feed' : 'friends')}
+              />
+              {requests > 0 && (
+                <View
+                  pointerEvents="none"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={[
+                    styles.requestBadge,
+                    { backgroundColor: colors.dangerFill, borderColor: colors.page },
+                  ]}
+                >
+                  <Text style={styles.requestBadgeText}>{profileBadgeText(requests)}</Text>
+                </View>
+              )}
+            </View>
+            {locked ? (
+              <>
+                <SharingLocked onChooseSharing={nav.openSharing} />
+                {section === 'friends' && !!connections?.blocked.length && (
+                  <BlockedGroup blocked={connections.blocked} />
+                )}
+              </>
+            ) : section === 'feed' ? (
+              <FeedTop
+                items={timeline.data}
+                friends={connections?.friends ?? null}
+                today={today}
+                pending={timeline.isPending}
+                offline={waitingForNetwork(timeline)}
+                error={timeline.error}
+                onRetry={() => void timeline.refetch()}
+                onFindFriends={() => setSection('friends')}
+              />
+            ) : connections ? (
+              <FriendsSection connections={connections} onOpenQr={() => setQrOpen(true)} />
+            ) : friends.error || waitingForNetwork(friends) ? (
+              <ErrorState
+                message={friends.error ? errorMessage(friends.error) : OFFLINE_MESSAGE}
+                onRetry={() => void friends.refetch()}
+              />
+            ) : (
+              <Loading label="Loading your friends" />
             )}
           </>
-        ) : section === 'feed' ? (
-          <Feed
-            items={timeline.data}
-            friends={connections?.friends ?? null}
-            pending={timeline.isPending}
-            offline={waitingForNetwork(timeline)}
-            error={timeline.error}
-            pageError={timeline.isFetchNextPageError}
-            hasMore={timeline.hasNextPage}
-            loadingMore={timeline.isFetchingNextPage}
-            onLoadMore={() => void timeline.fetchNextPage()}
-            onRetry={() => void timeline.refetch()}
-            onFindFriends={() => setSection('friends')}
-            onCardLayout={reveal.onCardLayout}
-          />
-        ) : connections ? (
-          <FriendsSection connections={connections} onOpenQr={() => setQrOpen(true)} />
-        ) : friends.error || waitingForNetwork(friends) ? (
-          <ErrorState
-            message={friends.error ? errorMessage(friends.error) : OFFLINE_MESSAGE}
-            onRetry={() => void friends.refetch()}
-          />
-        ) : (
-          <Loading label="Loading your friends" />
-        )}
-      </Screen>
+        }
+        footer={
+          feedItems.length > 0 && (timeline.error || timeline.hasNextPage) ? (
+            <FeedEnd
+              error={timeline.error}
+              pageError={timeline.isFetchNextPageError}
+              hasMore={timeline.hasNextPage}
+              loadingMore={timeline.isFetchingNextPage}
+              onLoadMore={() => void timeline.fetchNextPage()}
+            />
+          ) : null
+        }
+      />
       <FriendQrSheet
         visible={qrOpen}
         onClose={() => setQrOpen(false)}
@@ -189,9 +258,72 @@ export function SocialScreen() {
           }}
         />
       )}
-    </>
+    </PickingContext>
   );
 }
+
+const feedKey = (item: TimelineItem) => item.workout.id;
+
+const PickingContext = createContext<string | null>(null);
+
+/** A feed row's cell: the one whose emoji picker is open is drawn over the rows below it. */
+function FeedCell({
+  item,
+  style,
+  onLayout,
+  onFocusCapture,
+  children,
+}: {
+  item: TimelineItem;
+  style?: StyleProp<ViewStyle>;
+  onLayout?: ViewProps['onLayout'];
+  onFocusCapture?: ViewProps['onFocusCapture'];
+  children?: ReactNode;
+}) {
+  const pickingId = useContext(PickingContext);
+  return (
+    <View
+      style={[style, pickingId === item.workout.id && styles.raised]}
+      onLayout={onLayout}
+      onFocusCapture={onFocusCapture}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** A feed card that only redraws when its own workout, or whether it is picking, changes. */
+const FeedRow = memo(function FeedRow({
+  item,
+  today,
+  picking,
+  dimmed,
+  photoPriority,
+  onPicking,
+}: {
+  item: TimelineItem;
+  today: string;
+  picking: boolean;
+  dimmed: boolean;
+  photoPriority: 'high' | 'normal' | 'low';
+  onPicking: (workoutId: string, open: boolean) => void;
+}) {
+  const workoutId = item.workout.id;
+  const onPickingChange = useCallback(
+    (open: boolean) => onPicking(workoutId, open),
+    [onPicking, workoutId],
+  );
+  return (
+    <FeedCard
+      item={item}
+      today={today}
+      picking={picking}
+      dimmed={dimmed}
+      photoPriority={photoPriority}
+      onPickingChange={onPickingChange}
+    />
+  );
+});
 
 /**
  * Finds a workout opened from a notification in the feed, loading older pages as the web does,
@@ -242,21 +374,27 @@ function useFeedFocus({
  * Scrolls the feed to a revealed card and opens what the notification is about: its reactions on
  * the card, or its comments on the workout's own screen.
  */
-function useFeedReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | null>) {
+function useFeedReveal(
+  list: RefObject<FlatList<TimelineItem> | null>,
+  items: readonly TimelineItem[],
+) {
   const nav = useSocialNavigation();
   const top = useSafeAreaInsets().top;
-  const positions = useRef(new Map<string, number>());
-  const waiting = useRef<string | null>(null);
+  const itemsRef = useRef(items);
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+  });
+  const retried = useRef<number | null>(null);
   // Clear of the status bar, which Android draws over the page.
-  const scrollTo = useCallback(
-    (y: number) => scroll.current?.scrollTo({ y: Math.max(0, y - top - 16), animated: true }),
-    [scroll, top],
+  const scrollToIndex = useCallback(
+    (index: number) => list.current?.scrollToIndex({ index, viewOffset: top + 16, animated: true }),
+    [list, top],
   );
   const reveal = useCallback(
     (focus: WorkoutFocus, item: TimelineItem) => {
-      const y = positions.current.get(focus.workoutId);
-      if (y === undefined) waiting.current = focus.workoutId;
-      else scrollTo(y);
+      const index = itemsRef.current.findIndex((entry) => entry.workout.id === focus.workoutId);
+      retried.current = null;
+      if (index >= 0) scrollToIndex(index);
       showWorkoutFocus(focus, 'reveal');
       if (focus.panel === 'comments')
         nav.openWorkout({
@@ -267,56 +405,43 @@ function useFeedReveal(scroll: RefObject<ComponentRef<typeof ScrollView> | null>
           commentId: focus.commentId,
         });
     },
-    [nav, scrollTo],
+    [nav, scrollToIndex],
   );
-  const onCardLayout = useCallback(
-    (workoutId: string, y: number) => {
-      positions.current.set(workoutId, y);
-      if (waiting.current !== workoutId) return;
-      waiting.current = null;
-      scrollTo(y);
+  // A card not drawn yet has no measured place: go near it, then try again once it is drawn.
+  const onScrollToIndexFailed = useCallback(
+    ({ index, averageItemLength }: { index: number; averageItemLength: number }) => {
+      list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+      if (retried.current === index) return;
+      retried.current = index;
+      setTimeout(() => scrollToIndex(index), 100);
     },
-    [scrollTo],
+    [list, scrollToIndex],
   );
-  return { reveal, onCardLayout };
+  return { reveal, onScrollToIndexFailed };
 }
 
-function Feed({
+/** Above the feed's cards: friends' activity, or why there are no cards to show. */
+function FeedTop({
   items,
   friends,
+  today,
   pending,
   offline,
   error,
-  pageError,
-  hasMore,
-  loadingMore,
-  onLoadMore,
   onRetry,
   onFindFriends,
-  onCardLayout,
 }: {
   items: TimelineItem[] | undefined;
   friends: FriendActivity[] | null;
+  today: string;
   pending: boolean;
   /** Offline with no saved feed: nothing will load until the phone is back online. */
   offline: boolean;
   error: Error | null;
-  /** Loading older workouts failed, rather than refreshing the newest. */
-  pageError: boolean;
-  hasMore: boolean;
-  loadingMore: boolean;
-  onLoadMore: () => void;
   onRetry: () => void;
   onFindFriends: () => void;
-  onCardLayout: (workoutId: string, y: number) => void;
 }) {
-  const { colors, type } = useTheme();
   const nav = useSocialNavigation();
-  const [pickingId, setPickingId] = useState<string | null>(null);
-  const today = localDate();
-  // A refresh that could not reach Relay keeps the saved feed on screen without an error: the
-  // offline notice already says so. A failed "Show older workouts" and Relay's refusals still show.
-  const shownError = error && (pageError || !relayUnreachable(error)) ? error : null;
   if (!items) {
     return offline ? (
       <ErrorState message={OFFLINE_MESSAGE} onRetry={onRetry} />
@@ -326,12 +451,10 @@ function Feed({
       <ErrorState message={errorMessage(error)} onRetry={onRetry} />
     );
   }
-  // The first card with photos near the top loads its photo first; those far down wait.
-  const firstPhotoCard = items.slice(0, 3).findIndex((item) => item.workout.photos?.length);
   return (
     <>
       <FriendsRail friends={friends ?? []} today={today} onOpenFriend={nav.openProfile} />
-      {items.length === 0 ? (
+      {items.length === 0 && (
         <EmptyState
           icon={socialIcons.people}
           title={
@@ -345,28 +468,33 @@ function Feed({
               : undefined
           }
         />
-      ) : (
-        items.map((item, index) => (
-          <View
-            key={item.workout.id}
-            style={pickingId === item.workout.id ? { zIndex: 10 } : undefined}
-            onLayout={(event) => onCardLayout(item.workout.id, event.nativeEvent.layout.y)}
-          >
-            <FeedCard
-              item={item}
-              today={today}
-              picking={pickingId === item.workout.id}
-              dimmed={pickingId !== null && pickingId !== item.workout.id}
-              photoPriority={index === firstPhotoCard ? 'high' : index < 4 ? 'normal' : 'low'}
-              onPickingChange={(open) =>
-                setPickingId((current) =>
-                  open ? item.workout.id : current === item.workout.id ? null : current,
-                )
-              }
-            />
-          </View>
-        ))
       )}
+    </>
+  );
+}
+
+/** Below the feed's cards: a failed refresh, and older workouts. */
+function FeedEnd({
+  error,
+  pageError,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: {
+  error: Error | null;
+  /** Loading older workouts failed, rather than refreshing the newest. */
+  pageError: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}) {
+  const { colors, type } = useTheme();
+  // A refresh that could not reach Relay keeps the saved feed on screen without an error: the
+  // offline notice already says so. A failed "Show older workouts" and Relay's refusals still show.
+  const shownError = error && (pageError || !relayUnreachable(error)) ? error : null;
+  if (!shownError && !hasMore) return null;
+  return (
+    <>
       {shownError && (
         <Text accessibilityRole="alert" style={[type.callout, { color: colors.danger }]}>
           {errorMessage(shownError)}
@@ -386,6 +514,7 @@ function Feed({
 
 const styles = StyleSheet.create({
   segmentWrap: { position: 'relative' },
+  raised: { zIndex: 10 },
   requestBadge: {
     position: 'absolute',
     top: -6,

@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
-import { Alert } from 'react-native';
+import { Alert, FlatList } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type {
   FriendConnections,
@@ -281,6 +281,35 @@ test('a workout beyond the feed opens its comments on their own', async () => {
   await show(<SocialScreen />);
   expect(await screen.findByText('Old session')).toBeVisible();
   expect(await screen.findByText('Great session')).toBeVisible();
+});
+
+test('a long feed draws its first cards, not every loaded one', async () => {
+  timeline.items = Array.from({ length: 12 }, (_, index) => ({
+    member: { ...person('sam', 'Sam Patel'), is_you: false },
+    workout: workout(`w-${index}`, `Session ${index + 1}`),
+    reactions: { counts: [], yours: null },
+    record_count: 0,
+  }));
+  await show(<SocialScreen />);
+  expect(await screen.findByText('Session 1')).toBeVisible();
+  expect(screen.queryByText('Session 12')).toBeNull();
+});
+
+test('a revealed workout’s card is scrolled into view', async () => {
+  const scrollToIndex = jest.spyOn(FlatList.prototype, 'scrollToIndex');
+  requestWorkoutFocus({
+    workoutId: 'w-friend',
+    workoutName: 'Leg day',
+    panel: 'people',
+    personId: 'alex',
+  });
+  await show(<SocialScreen />);
+  await waitFor(() =>
+    expect(scrollToIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 1, animated: true }),
+    ),
+  );
+  scrollToIndex.mockRestore();
 });
 
 /** Searches the open emoji sheet and chooses an emoji by its Unicode name. */
