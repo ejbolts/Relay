@@ -3261,7 +3261,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   border: 1px solid var(--p-line-strong);
   border-radius: 999px;
   padding: 0 0.375rem 0 0.625rem;
-  background: var(--p-surface-2);
+  /* Solid: it floats over the plot, so the frosted surface would show the lines through it. */
+  background: var(--p-surface-2-solid, var(--p-surface-2));
   color: var(--p-ink-2);
   font-size: 0.75rem;
   font-weight: 600;
@@ -3290,7 +3291,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   border: 1px solid var(--p-line-strong);
   border-radius: 10px;
   padding: 0.375rem 0.625rem;
-  background: var(--p-surface-2);
+  background: var(--p-surface-2-solid, var(--p-surface-2));
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
   color: var(--p-ink);
   font-size: 0.8125rem;
