@@ -11,7 +11,7 @@ import type {
 import { withExplicitDayTypes } from '../../../../frontend/src/trainingSplit';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys } from '../../data/queries';
+import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
 import { uploadFile } from '../../data/uploadFile';
 
 /** Settings' own reads, beside the shared account queries in data/queries.ts. */
@@ -152,6 +152,8 @@ export function useRoutines() {
   return useQuery({
     queryKey: settingsKeys.routines,
     queryFn: ({ signal }) => apiGet<Routine[]>('/api/routines', signal),
+    // Saving, deleting or using a routine moves the training revision, which reads them again.
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 

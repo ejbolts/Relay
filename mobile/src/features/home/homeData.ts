@@ -68,6 +68,9 @@ export function useHomeLayout() {
       return saved;
     },
     placeholderData: copy ?? undefined,
+    // Rarely changed, and the layout editor updates it: a read from the last ten minutes is
+    // current.
+    staleTime: 10 * 60_000,
     // A load that failed for a reason a retry can fix (Relay couldn't be reached, or a server
     // error) asks again every so often, so "Could not load your saved layout" clears by itself
     // once Relay answers: an outage of the server alone fires no reconnect. A refusal (4xx, such

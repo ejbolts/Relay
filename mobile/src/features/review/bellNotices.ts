@@ -3,18 +3,25 @@ import { useIsFocused } from 'expo-router';
 import type { AppNoticeRows } from '../../../../frontend/src/notificationInbox';
 import type { PasswordResetRequest, UsernameReminderRequest } from '../../../../frontend/src/types';
 import { apiGet } from '../../data/api';
+import { useOpeningSettled } from '../../data/openingPhase';
 import { useUser } from '../../session/SessionProvider';
 import { useReleaseNotice } from './useReleaseNotice';
 import { useWeeklyReview } from './useWeeklyReview';
 
 const NO_REQUESTS: PasswordResetRequest[] = [];
 
-/** People waiting for an administrator, read every 30 seconds while the bell is on screen. */
-function useAdminRequests<T>(path: string, enabled: boolean, focused: boolean) {
+/**
+ * People waiting for an administrator, read every 30 seconds while the bell is on screen, from
+ * once Home has opened.
+ */
+function useAdminRequests<T>(path: string, admin: boolean, focused: boolean) {
+  const settled = useOpeningSettled();
+  const enabled = admin && settled;
   return useQuery({
     queryKey: ['admin-requests', path],
     queryFn: ({ signal }) => apiGet<T[]>(path, signal),
     enabled,
+    staleTime: 30_000,
     refetchInterval: enabled && focused ? 30_000 : false,
   });
 }

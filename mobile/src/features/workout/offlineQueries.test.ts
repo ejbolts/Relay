@@ -1,6 +1,15 @@
 import { QueryClient } from '@tanstack/react-query';
+import { etagOf, rememberEtag } from '../../data/conditionalReads';
+import { reportServerRevision } from '../../data/serverRevision';
+import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { memoryKv } from '../../testing/memoryKvStore';
-import { forgetOfflineQueries, saveOfflineQueries, seedOfflineQueries } from './offlineQueries';
+import {
+  confirmSavedCopies,
+  forgetOfflineQueries,
+  keptCopyUpdatedAt,
+  saveOfflineQueries,
+  seedOfflineQueries,
+} from './offlineQueries';
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 
@@ -13,14 +22,18 @@ function newClient() {
   return client;
 }
 
-beforeEach(() => memoryKv.clear());
+beforeEach(() => {
+  memoryKv.clear();
+  // Each test opens a new session, with no training revision known yet.
+  nextSessionEpoch();
+});
 afterEach(() => clients.splice(0).forEach((client) => client.clear()));
 
 async function load(client: QueryClient, queryKey: unknown[], data: unknown) {
   await client.fetchQuery({ queryKey, queryFn: async () => data });
 }
 
-test('kept queries come back for the same account after the app closes, marked stale', async () => {
+test('kept queries come back for the same account after the app closes, with their read times', async () => {
   const first = newClient();
   const stop = saveOfflineQueries(first, 'u1');
   await load(first, ['exercises'], [{ id: 'bench' }]);
@@ -33,8 +46,10 @@ test('kept queries come back for the same account after the app closes, marked s
   await load(first, ['workouts', 'progress', 'library', 'all'], [{ exercise_id: 'bench' }]);
   await load(first, ['settings', 'workout-auto-save'], { workout_auto_save_minutes: 90 });
   await load(first, ['social', 'profile', 'alex'], { id: 'alex' });
+  const savedAt = first.getQueryState(['settings', 'workout-auto-save'])!.dataUpdatedAt;
   stop();
 
+  const beforeOpening = Date.now();
   const next = newClient();
   seedOfflineQueries(next, 'u1');
   expect(next.getQueryData(['exercises'])).toEqual([{ id: 'bench' }]);
@@ -53,7 +68,10 @@ test('kept queries come back for the same account after the app closes, marked s
     workout_auto_save_minutes: 90,
   });
   expect(next.getQueryData(['social', 'profile', 'alex'])).toBeUndefined();
-  expect(next.getQueryState(['exercises'])?.dataUpdatedAt).toBe(0);
+  // Training reads show as current until the server's revision is known; others are as old as
+  // when they were read.
+  expect(next.getQueryState(['exercises'])?.dataUpdatedAt).toBeGreaterThanOrEqual(beforeOpening);
+  expect(next.getQueryState(['settings', 'workout-auto-save'])?.dataUpdatedAt).toBe(savedAt);
 });
 
 test('Social keeps the friends list and the newest feed page, without live status', async () => {
@@ -158,7 +176,7 @@ test('skips redundant SQLite writes when refetch returns unchanged data and surv
     const stop = saveOfflineQueries(client, 'u1');
     await load(client, ['exercises'], [{ id: 'bench' }]);
     const writesAfterFirst = setSpy.mock.calls.length;
-    expect(writesAfterFirst).toBe(2); // entry + index
+    expect(writesAfterFirst).toBe(3); // entry + index + when it was read
 
     // Refetch returning structurally equal data preserves reference -> zero SQLite writes.
     await client.fetchQuery({
@@ -233,4 +251,92 @@ test('rewrites a replaced family member when selected again and rolls back on in
   } finally {
     setSpy.mockRestore();
   }
+});
+
+/** Closes the app and opens it again for the same account. */
+function reopen(userId = 'u1') {
+  nextSessionEpoch();
+  const client = newClient();
+  seedOfflineQueries(client, userId);
+  return client;
+}
+
+const marked = (client: QueryClient, queryKey: unknown[]) =>
+  client.getQueryState(queryKey)?.isInvalidated;
+
+test('on opening, only the copies read at another training revision are read again', async () => {
+  const first = newClient();
+  const stop = saveOfflineQueries(first, 'u1');
+  await load(first, ['dashboard', '2026-12-16'], { day: 16 });
+  reportServerRevision('r1');
+  await load(first, ['exercises'], [{ id: 'bench' }]);
+  await load(first, ['personal-records'], [{ id: 'pr1' }]);
+  reportServerRevision('r2');
+  await load(first, ['personal-records'], [{ id: 'pr2' }]);
+  stop();
+
+  const next = reopen();
+  // Nothing is read again before the server's revision is known.
+  expect(marked(next, ['exercises'])).toBe(false);
+  expect(next.getQueryState(['exercises'])?.dataUpdatedAt).toBeGreaterThan(0);
+  confirmSavedCopies(next, 'r2');
+  expect(marked(next, ['personal-records'])).toBe(false);
+  expect(marked(next, ['exercises'])).toBe(true);
+  // Read before any revision was known: read again too.
+  expect(marked(next, ['dashboard', '2026-12-16'])).toBe(true);
+});
+
+test('a revision already known when the copies come back confirms them at once', async () => {
+  const first = newClient();
+  const stop = saveOfflineQueries(first, 'u1');
+  reportServerRevision('r1');
+  await load(first, ['exercises'], [{ id: 'bench' }]);
+  first.setQueryData(['workout-types'], ['changed on the phone']);
+  stop();
+
+  nextSessionEpoch();
+  reportServerRevision('r1');
+  const next = newClient();
+  seedOfflineQueries(next, 'u1');
+  expect(marked(next, ['exercises'])).toBe(false);
+  // A change made on the phone is read again before it counts as current.
+  expect(marked(next, ['workout-types'])).toBe(true);
+});
+
+test("Body's check-ins, kept elsewhere, are current only at the revision they were read at", async () => {
+  const first = newClient();
+  const stop = saveOfflineQueries(first, 'u1');
+  reportServerRevision('r1');
+  await load(first, ['body', 'measurements'], [{ id: 'm1' }]);
+  stop();
+
+  reopen();
+  const before = Date.now();
+  // Current while the revision isn't known, then while it matches.
+  expect(keptCopyUpdatedAt(['body', 'measurements'])).toBeGreaterThanOrEqual(before);
+  expect(keptCopyUpdatedAt(['body', 'sizes'])).toBe(0);
+
+  const same = reopen();
+  confirmSavedCopies(same, 'r1');
+  expect(keptCopyUpdatedAt(['body', 'measurements'])).toBeGreaterThanOrEqual(before);
+
+  const moved = reopen();
+  confirmSavedCopies(moved, 'r2');
+  expect(keptCopyUpdatedAt(['body', 'measurements'])).toBe(0);
+
+  // Another account never inherits them.
+  reopen('u2');
+  expect(keptCopyUpdatedAt(['body', 'measurements'])).toBe(0);
+});
+
+test('a copy comes back with the ETag its answer had', async () => {
+  const first = newClient();
+  const stop = saveOfflineQueries(first, 'u1');
+  const data = [{ id: 'bench' }];
+  rememberEtag(data, 'W/"one"');
+  await load(first, ['exercises'], data);
+  stop();
+
+  const next = reopen();
+  expect(etagOf(next.getQueryData(['exercises']))).toBe('W/"one"');
 });

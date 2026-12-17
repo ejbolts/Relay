@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Appearance } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { beginOpening } from '../data/openingPhase';
 import { createQueryClient } from '../data/queryClient';
 // Mobile batch 4, records stream (B2).
 import { BodyCheckInSync } from '../features/body/BodyCheckInSync';
@@ -29,7 +30,11 @@ import { PromptHost } from '../ui/prompts';
 import { useTheme } from '../ui/theme';
 
 export default function RootLayout() {
-  const [client] = useState(createQueryClient);
+  const [client] = useState(() => {
+    // Home's reads go first; the rest wait until it has drawn (data/openingPhase).
+    beginOpening();
+    return createQueryClient();
+  });
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
