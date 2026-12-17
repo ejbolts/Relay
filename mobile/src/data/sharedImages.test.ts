@@ -1,4 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import { nextSessionEpoch } from '../session/sessionEpoch';
 import {
   clearAuthorisedImageCache,
@@ -8,10 +9,20 @@ import {
 import {
   clearSharedImages,
   confirmedSharedImage,
+  expireConfirmedSharedImages,
+  freshSharedImage,
   isSharedImage,
   revalidateSharedImage,
   sharedImageFileName,
 } from './sharedImages';
+
+/** The app's foreground changes: sharedImages listens from its first ask. */
+const appStateListeners: ((state: AppStateStatus) => void)[] = [];
+jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+  appStateListeners.push(listener as (state: AppStateStatus) => void);
+  return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+});
+const appGoes = (state: AppStateStatus) => appStateListeners.forEach((listener) => listener(state));
 
 jest.mock('./api', () => ({
   apiOrigin: 'https://relay.test',
@@ -104,6 +115,7 @@ it('keeps a first download with its ETag, then shows it only after the server an
   expect(asked[0].headers).toEqual(auth);
   expect(mockDisk.get(`${kept(photo)}.etag`)).toBe('"e1"');
 
+  expireConfirmedSharedImages();
   replies.push({ status: 304 });
   await expect(revalidateSharedImage(photo, auth)).resolves.toEqual({
     uri: kept(photo),
@@ -118,6 +130,7 @@ it('replaces the kept copy when the photo changed', async () => {
     { status: 200, etag: '"e2"', body: 'new' },
   );
   await revalidateSharedImage(photo, auth);
+  expireConfirmedSharedImages();
   const next = await revalidateSharedImage(photo, auth);
   expect(next).toEqual({ uri: kept(photo), cacheKey: `${photo}#"e2"` });
   expect(new TextDecoder().decode(mockDisk.get(kept(photo)) as Uint8Array)).toBe('new');
@@ -130,6 +143,7 @@ it('deletes a photo, and its other copies seen this session, once it is no longe
   await revalidateSharedImage(photo, auth);
   expect(confirmedSharedImage(small)).not.toBeNull();
 
+  expireConfirmedSharedImages();
   replies.push({ status: 404 });
   await expect(revalidateSharedImage(photo, auth)).resolves.toBe('gone');
   expect(mockDisk.size).toBe(0);
@@ -140,9 +154,12 @@ it('deletes a photo, and its other copies seen this session, once it is no longe
 it("doesn't show a photo it couldn't confirm, but keeps it for the next answer", async () => {
   replies.push({ status: 200, etag: '"e1"', body: 'jpeg' }, 'offline', { status: 503 });
   await revalidateSharedImage(photo, auth);
+  expireConfirmedSharedImages();
   await expect(revalidateSharedImage(photo, auth)).resolves.toBeNull();
   await expect(revalidateSharedImage(photo, auth)).resolves.toBeNull();
   expect(mockDisk.has(kept(photo))).toBe(true);
+  // Still kept as a placeholder, but not drawn as confirmed.
+  expect(freshSharedImage(photo)).toBeNull();
 });
 
 it('asks once for a photo shown in several places at the same time', async () => {
@@ -155,9 +172,78 @@ it('asks once for a photo shown in several places at the same time', async () =>
   expect(asked).toHaveLength(1);
 });
 
+it('asks once per photo until the app returns from the background', async () => {
+  replies.push({ status: 200, etag: '"e1"', body: 'jpeg' });
+  const first = await revalidateSharedImage(photo, auth);
+  // Home, then Social, then a profile: the same avatar, confirmed once.
+  await expect(revalidateSharedImage(photo, auth)).resolves.toEqual(first);
+  await expect(revalidateSharedImage(photo, auth)).resolves.toEqual(first);
+  expect(freshSharedImage(photo)).toEqual(first);
+  expect(asked).toHaveLength(1);
+
+  // A glance at the notification shade is not a return from the background.
+  appGoes('inactive');
+  appGoes('active');
+  await revalidateSharedImage(photo, auth);
+  expect(asked).toHaveLength(1);
+
+  appGoes('background');
+  appGoes('active');
+  expect(freshSharedImage(photo)).toBeNull();
+  // Still drawn as a placeholder while it is asked about again.
+  expect(confirmedSharedImage(photo)).toEqual(first);
+  replies.push({ status: 304 });
+  await expect(revalidateSharedImage(photo, auth)).resolves.toEqual(first);
+  expect(asked.map((call) => call.headers['If-None-Match'])).toEqual([undefined, '"e1"']);
+});
+
+it('asks again after a pull to refresh or a friendship change, and two minutes at most', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  try {
+    expireConfirmedSharedImages();
+    replies.push({ status: 200, etag: '"e1"', body: 'jpeg' });
+    await revalidateSharedImage(photo, auth);
+    now.mockReturnValue(1_000_000 + 119_000);
+    await revalidateSharedImage(photo, auth);
+    expect(asked).toHaveLength(1);
+
+    now.mockReturnValue(1_000_000 + 120_000);
+    replies.push({ status: 304 });
+    await revalidateSharedImage(photo, auth);
+    expect(asked).toHaveLength(2);
+
+    expireConfirmedSharedImages();
+    replies.push({ status: 403 });
+    await expect(revalidateSharedImage(photo, auth)).resolves.toBe('gone');
+    expect(asked).toHaveLength(3);
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it("doesn't count an answer to a request made before the confirmations expired", async () => {
+  let answer!: () => void;
+  const gate = new Promise<void>((resolve) => (answer = resolve));
+  fetchMock.mockImplementationOnce(async (uri, init) => {
+    asked.push({ uri, headers: init.headers });
+    await gate;
+    return {
+      status: 200,
+      headers: { get: () => '"e1"' },
+      arrayBuffer: async () => new TextEncoder().encode('jpeg').buffer,
+    };
+  });
+  const early = revalidateSharedImage(photo, auth);
+  expireConfirmedSharedImages();
+  answer();
+  await expect(early).resolves.not.toBeNull();
+  expect(freshSharedImage(photo)).toBeNull();
+});
+
 it('forgets everything on sign-out, including a download that finishes afterwards', async () => {
   replies.push({ status: 200, etag: '"e1"', body: 'jpeg' });
   await revalidateSharedImage(photo, auth);
+  expireConfirmedSharedImages();
   let answer!: () => void;
   const gate = new Promise<void>((resolve) => (answer = resolve));
   fetchMock.mockImplementationOnce(async (uri, init) => {
@@ -192,13 +278,20 @@ describe('in a view', () => {
     expect(asked[0].headers.Authorization).toBe('Bearer tok');
   });
 
-  it('asks again every time the photo shows', async () => {
+  it('draws a photo another screen confirmed from the first frame, and asks again after a return', async () => {
     replies.push({ status: 200, etag: '"e1"', body: 'jpeg' }, { status: 304 });
     const first = await renderHook(() => useAuthorisedImageSource(url));
     await waitFor(() => expect(first.result.current.source).not.toBeNull());
     await first.unmount();
     const again = await renderHook(() => useAuthorisedImageSource(url));
-    await waitFor(() => expect(again.result.current.source).not.toBeNull());
+    expect(again.result.current.source).toEqual({ uri: kept(photo), cacheKey: `${photo}#"e1"` });
+    await again.unmount();
+    expect(asked).toHaveLength(1);
+
+    appGoes('background');
+    appGoes('active');
+    const resumed = await renderHook(() => useAuthorisedImageSource(url));
+    await waitFor(() => expect(resumed.result.current.source).not.toBeNull());
     expect(asked.map((call) => call.headers['If-None-Match'])).toEqual([undefined, '"e1"']);
   });
 

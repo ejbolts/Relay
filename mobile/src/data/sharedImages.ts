@@ -1,12 +1,19 @@
 import { Directory, File, Paths } from 'expo-file-system';
+import { AppState } from 'react-native';
 import { sessionEpoch } from '../session/sessionEpoch';
 
 // Friends' photos (anything the API serves under /api/sharing/) are `private, no-cache`: a photo
 // has to stop showing as soon as its owner stops sharing it. So they never go into expo-image's
 // disk cache, which would show them without asking. Their bytes are kept here with their ETag
-// instead, and every time a screen shows one it asks the server again with If-None-Match. Only a
-// 304 (the kept file) or a fresh 200 lets it show. A 403 or 404 deletes it, and when the server
-// can't be reached it stays hidden, as it would on the web.
+// instead, and a screen showing one asks the server again with If-None-Match. Only a 304 (the
+// kept file) or a fresh 200 lets it show. A 403 or 404 deletes it, and when the server can't be
+// reached it stays hidden, as it would on the web.
+//
+// Once confirmed, a photo shows at once on every screen without asking again until the app goes
+// to the background, a friendship or a friend's shared activity changes, a page is pulled to
+// refresh (`expireConfirmedSharedImages`), or two minutes pass: Home, the Social tab and a profile
+// showing the same avatar ask once between them, and every launch and return to the app asks
+// afresh.
 
 type Headers = Record<string, string>;
 export type SharedImage = { uri: string; cacheKey: string };
@@ -17,9 +24,20 @@ const FOLDER = 'shared-images';
 const SHARED = /^https?:\/\/[^/]+\/api\/sharing\//;
 
 const running = new Map<string, Promise<SharedImageResult>>();
-/** Images confirmed with the server during this session, drawn as placeholders. */
-const confirmed = new Map<string, SharedImage>();
+/**
+ * Images confirmed with the server during this session, drawn as placeholders, with the `round`
+ * their request started in: confirmed in the current round, they show without asking again.
+ */
+const confirmed = new Map<string, { image: SharedImage; round: number }>();
 let confirmedEpoch = sessionEpoch();
+/** Moves on when the photos confirmed so far must be asked about again before they next show. */
+let round = 0;
+/**
+ * Confirmations also expire this long after their round began, so a photo stays on screen without
+ * asking for at most this long even while the app stays in the foreground.
+ */
+const ROUND_MS = 2 * 60_000;
+let roundStarted = Date.now();
 /** Moves on when the store is cleared, so an answer that arrives later is dropped. */
 let generation = 0;
 
@@ -67,6 +85,37 @@ function currentConfirmed() {
   return confirmed;
 }
 
+/**
+ * The photos confirmed so far are asked about again before they next show: the app came back from
+ * the background, a friendship or a friend's shared activity changed, or a page was pulled to
+ * refresh. Their kept files and ETags stay, so an unchanged photo costs a 304, and they stay usable
+ * as placeholders.
+ */
+export function expireConfirmedSharedImages() {
+  round += 1;
+  roundStarted = Date.now();
+}
+
+function currentRound() {
+  if (Date.now() - roundStarted >= ROUND_MS) expireConfirmedSharedImages();
+  return round;
+}
+
+let watchingForeground = false;
+/** Expires the confirmations whenever the app returns from the background (from the first ask). */
+function watchForeground() {
+  if (watchingForeground) return;
+  watchingForeground = true;
+  let away = false;
+  AppState.addEventListener?.('change', (state) => {
+    if (state === 'background') away = true;
+    else if (state === 'active' && away) {
+      away = false;
+      expireConfirmedSharedImages();
+    }
+  });
+}
+
 /** Deletes an image that is no longer shared, with the other copies of it seen this session. */
 function forget(uri: string) {
   const photo = uri.split('?')[0];
@@ -83,6 +132,7 @@ function forget(uri: string) {
 async function ask(uri: string, headers: Headers): Promise<SharedImageResult> {
   const epoch = sessionEpoch();
   const started = generation;
+  const askedIn = currentRound();
   const current = () => sessionEpoch() === epoch && generation === started;
   const { image, tag } = files(uri);
   let etag: string | null = null;
@@ -102,7 +152,7 @@ async function ask(uri: string, headers: Headers): Promise<SharedImageResult> {
   if (!current()) return null;
   if (response.status === 304 && etag && image.exists) {
     const shown = { uri: image.uri, cacheKey: `${uri}#${etag}` };
-    currentConfirmed().set(uri, shown);
+    currentConfirmed().set(uri, { image: shown, round: askedIn });
     return shown;
   }
   if (response.status === 403 || response.status === 404 || response.status === 410) {
@@ -135,15 +185,19 @@ async function ask(uri: string, headers: Headers): Promise<SharedImageResult> {
     return null;
   }
   const shown = { uri: image.uri, cacheKey: `${uri}#${next ?? Date.now()}` };
-  currentConfirmed().set(uri, shown);
+  currentConfirmed().set(uri, { image: shown, round: askedIn });
   return shown;
 }
 
 /**
  * Asks the server whether a friend's photo can still be shown, sending the kept copy's ETag, and
- * resolves to the file to draw. Calls for the same address at the same time share one request.
+ * resolves to the file to draw. Calls for the same address at the same time share one request,
+ * and a photo confirmed since the confirmations last expired resolves at once without asking.
  */
 export function revalidateSharedImage(uri: string, headers: Headers): Promise<SharedImageResult> {
+  watchForeground();
+  const fresh = freshSharedImage(uri);
+  if (fresh) return Promise.resolve(fresh);
   const pending = running.get(uri);
   if (pending) return pending;
   const promise = ask(uri, headers).finally(() => {
@@ -155,7 +209,13 @@ export function revalidateSharedImage(uri: string, headers: Headers): Promise<Sh
 
 /** The copy of a friend's photo confirmed earlier this session, for a placeholder; else null. */
 export function confirmedSharedImage(uri: string): SharedImage | null {
-  return currentConfirmed().get(uri) ?? null;
+  return currentConfirmed().get(uri)?.image ?? null;
+}
+
+/** A friend's photo confirmed since the confirmations last expired, to draw at once; else null. */
+export function freshSharedImage(uri: string): SharedImage | null {
+  const entry = currentConfirmed().get(uri);
+  return entry && entry.round === currentRound() ? entry.image : null;
 }
 
 /** Deletes every kept friend's photo, as when the account signs out or another signs in. */
