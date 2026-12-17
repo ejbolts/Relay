@@ -1,6 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { useContext, useRef, type ComponentRef } from 'react';
+import { useContext, useRef, useState, type ComponentRef } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -33,7 +34,7 @@ import { useLinkedScroll } from './linkedScroll';
 import { useSocialNavigation } from './navigation';
 import { ReactionBar } from './ReactionBar';
 import { useScrollToComment } from './scrollToComment';
-import { useSharedProfile, useSharedWorkout } from './socialQueries';
+import { cachedMember, useSharedProfile, useSharedWorkout } from './socialQueries';
 import { WorkoutPhotoActions } from './WorkoutPhotoActions';
 import { WorkoutPhotos } from './WorkoutPhotos';
 import { TrainedWithPill } from '../train/TrainedWithPill';
@@ -65,8 +66,12 @@ export function SharedWorkoutScreen({
   const router = useRouter();
   const nav = useSocialNavigation();
   const unit = useWeightUnit();
+  const client = useQueryClient();
   const query = useSharedWorkout(workoutId, memberId, date);
-  const member = useSharedProfile(memberId).data;
+  // Who logged it shows at once from the feed, Home's card or the friends list, until their
+  // profile arrives.
+  const [listed] = useState(() => cachedMember(client, memberId));
+  const member = useSharedProfile(memberId).data ?? listed;
   const data = query.data;
   const thread = useCommentThread(workoutId, data?.reactions ?? null);
   // Keeps a tapped exercise in view while the photos and comments around it load.

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -30,8 +30,13 @@ import { useTheme } from '../../ui/theme';
 import { useBlockScope } from '../blocks/blockQueries';
 import { FieldLabel, RadioRow } from '../blocks/parts';
 import { blockRoutes } from '../blocks/routes';
-import { useScopedExerciseLibrary } from '../exercises/exerciseQueries';
+import {
+  scopedExerciseProgressQuery,
+  useScopedExerciseLibrary,
+  weightMappingQuery,
+} from '../exercises/exerciseQueries';
 import { exerciseRoutes } from '../exercises/routes';
+import { usePressIntent } from '../../ui/pressIntent';
 import { CreateExerciseSheet } from '../workout/CreateExerciseSheet';
 import { ExerciseMuscleHelpButton, ExerciseMuscleHelpSheet } from './ExerciseMuscleHelp';
 import { trainingIcons } from './icons';
@@ -94,8 +99,17 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
     update();
     setShown(PAGE);
   };
-  const openExercise = (id: string) =>
+  // An exercise's chart and machines start loading while its row is held, and at the latest as
+  // the tap lands: the same reads its screen makes, so nothing is read twice.
+  const warmExercise = (id: string) => {
+    if (!onlineManager.isOnline()) return;
+    if (blocks.known) void client.prefetchQuery(scopedExerciseProgressQuery(id, blocks.block));
+    void client.prefetchQuery(weightMappingQuery(id));
+  };
+  const openExercise = (id: string) => {
+    warmExercise(id);
     router.push({ pathname: '/training/exercise/[id]', params: { id } });
+  };
   const create = async (input: ExerciseCreateInput) => {
     const exercise = await apiSend<Exercise>('/api/exercises', 'POST', input);
     created.current = exercise.id;
@@ -253,6 +267,7 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
                 summary={summaries.get(exercise.id)}
                 trendsLoading={library.isPending}
                 unit={unit}
+                onWarm={() => warmExercise(exercise.id)}
                 onPress={() => openExercise(exercise.id)}
                 onHelp={() => setHelpExercise(exercise)}
               />
@@ -395,6 +410,7 @@ function ExerciseRow({
   summary,
   trendsLoading,
   unit,
+  onWarm,
   onPress,
   onHelp,
 }: {
@@ -402,10 +418,12 @@ function ExerciseRow({
   summary: ExerciseLibrarySummary | undefined;
   trendsLoading: boolean;
   unit: 'kg' | 'lb';
+  onWarm: () => void;
   onPress: () => void;
   onHelp: () => void;
 }) {
   const { colors, type } = useTheme();
+  const intent = usePressIntent(onWarm);
   const change = summary?.change_kg ?? null;
   const initials = exercise.name
     .split(/\s+/)
@@ -424,6 +442,7 @@ function ExerciseRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${exercise.name}, ${meta}`}
+        {...intent}
         onPress={onPress}
         style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.6 }]}
       >

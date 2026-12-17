@@ -28,6 +28,7 @@ import type {
   SharedWorkoutFilters,
   SharedWorkoutKind,
   SharedWorkoutPage,
+  SharingConnection,
   Timeline,
   TimelineItem,
   TrackedWorkout,
@@ -401,13 +402,18 @@ export function sharedWorkoutList(data: InfiniteData<SharedWorkoutPage> | undefi
   };
 }
 
-export function useComments(workoutId: string) {
-  return useInfiniteQuery({
+/** A workout's comments, for its screen and for loading them as it opens. */
+export function commentsQuery(workoutId: string) {
+  return infiniteQueryOptions({
     queryKey: socialKeys.comments(workoutId),
     queryFn: ({ pageParam, signal }) => socialApi.comments(workoutId, pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (last: CommentPage) => last.next_offset ?? undefined,
   });
+}
+
+export function useComments(workoutId: string) {
+  return useInfiniteQuery(commentsQuery(workoutId));
 }
 
 export function useReactionPeople(workoutId: string) {
@@ -522,13 +528,43 @@ export function cachedWorkout(client: QueryClient, workoutId: string): SharedWor
   return null;
 }
 
+/** Who logged a workout, as the feed, Home's card or the friends list already holds them. */
+export function cachedMember(
+  client: QueryClient,
+  memberId: string,
+): Pick<SharingConnection, 'id' | 'display_name' | 'profile_photo_url' | 'profile_border'> | null {
+  const timeline = client.getQueryData<InfiniteData<Timeline>>(socialKeys.timeline);
+  for (const item of timeline?.pages.flatMap((page) => page.items) ?? []) {
+    if (item.member.id === memberId) return item.member;
+  }
+  for (const [, feed] of client.getQueriesData<FriendFeed>({ queryKey: ['social', 'feed'] })) {
+    const item = feed?.items.find((entry) => entry.friend.id === memberId);
+    if (item) return item.friend;
+  }
+  return (
+    client
+      .getQueryData<FriendConnections>(socialKeys.friends)
+      ?.friends.find((friend) => friend.id === memberId) ?? null
+  );
+}
+
 /**
  * A shared workout, read from its owner's history on its day. It opens from a cached copy and is
  * still read again, for its sets, records and latest reactions.
  */
 export function useSharedWorkout(workoutId: string, memberId: string, date: string) {
   const client = useQueryClient();
-  return useQuery({
+  return useQuery(sharedWorkoutDetailQuery(client, workoutId, memberId, date));
+}
+
+/** A shared workout's screen read, for the screen and for starting it as the screen opens. */
+export function sharedWorkoutDetailQuery(
+  client: QueryClient,
+  workoutId: string,
+  memberId: string,
+  date: string,
+) {
+  return queryOptions({
     queryKey: socialKeys.workout(workoutId),
     queryFn: async ({ signal }): Promise<SharedWorkoutData> => {
       const cached = cachedWorkout(client, workoutId);
