@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createRef } from 'react';
+import { act, createRef, Profiler } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -71,6 +71,32 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.documentElement.removeAttribute('data-reduce-motion');
+});
+
+it('tracks the finger and shade without committing a React render on any move', async () => {
+  const committed = vi.fn();
+  await act(async () =>
+    root.render(
+      <Profiler id="sheet" onRender={committed}>
+        <LiveWorkoutSheet active enabled onMinimise={minimise}>
+          <header className="live-workout-header" />
+        </LiveWorkoutSheet>
+      </Profiler>,
+    ),
+  );
+  await pointer('pointerdown', 100, 10);
+  committed.mockClear();
+  const shade = container.querySelector<HTMLElement>('.live-workout-sheet-backdrop')!;
+  for (const offset of [30, 120, 2]) {
+    await pointer('pointermove', 100, 10 + offset);
+    expect(sheet().style.transform).toBe(`translate3d(0, ${offset}px, 0)`);
+    expect(Number(shade.style.opacity)).toBeCloseTo(1 - offset / window.innerHeight);
+  }
+  expect(committed).not.toHaveBeenCalled();
+  await pointer('pointercancel', 100, 12);
+  expect(shade.style.opacity).toBe('1');
+  expect(shade.classList.contains('is-dragging')).toBe(false);
+  expect(sheet().classList.contains('sheet-dragging')).toBe(false);
 });
 
 it('moves the whole sheet with the finger and completes dismissal after the slide', async () => {
