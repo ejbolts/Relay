@@ -24,9 +24,9 @@ BUSY_TIMEOUT_SECONDS = 8
 POOL_SIZE = 5
 
 # Request sessions open at once; later requests wait their turn (see `request_session_turn`).
-# This keeps the busiest moment's connections, and the memory their page caches use, at what
-# the old 15-connection pool allowed.
-REQUEST_SESSION_LIMIT = 15
+# Keep HTTP requests within the reusable pool during an opening burst. Background work can
+# still open extra connections without waiting for a request to give one back.
+REQUEST_SESSION_LIMIT = POOL_SIZE
 
 
 class Base(DeclarativeBase):

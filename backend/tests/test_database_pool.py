@@ -75,6 +75,8 @@ def test_simultaneous_requests_finish_while_worker_threads_are_scarce(client):
     assert elapsed < 20
     # Requests beyond the limit waited for a turn instead of opening more connections.
     assert checked_out[1] <= REQUEST_SESSION_LIMIT
+    # Requests share the retained connections, even when workers are scarce.
+    assert checked_out[1] <= POOL_SIZE
 
 
 def test_each_event_loop_gets_its_own_turns():
