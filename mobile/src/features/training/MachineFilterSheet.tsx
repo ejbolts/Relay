@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { filterMachines, machineLastUsedLabel } from '../../../../frontend/src/machineHistory';
 import type { MachinePhotoUsage } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { ErrorState, Loading, errorMessage } from '../../ui/components';
 import { TextField } from '../../ui/controls';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 import { useAllMachinePhotos } from '../workout/loggerQueries';
@@ -109,7 +109,6 @@ function MachineOption({
   onPress: () => void;
 }) {
   const { colors, type, radius } = useTheme();
-  const image = useAuthorisedImage(machine.thumbnail_url);
   const caption = machine.caption || 'Machine';
   const lastUsed = machineLastUsedLabel(machine.last_used_date, today);
   const count =
@@ -130,11 +129,8 @@ function MachineOption({
       ]}
     >
       <View style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}>
-        {image ? (
-          <Image source={{ uri: image }} style={StyleSheet.absoluteFill} />
-        ) : (
-          <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
-        )}
+        <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
+        <ServerImage url={machine.thumbnail_url} style={StyleSheet.absoluteFill} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[type.headline, { color: colors.text }]} numberOfLines={2}>

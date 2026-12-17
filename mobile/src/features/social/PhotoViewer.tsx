@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -12,12 +11,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHOTO_UNAVAILABLE } from '../../../../frontend/src/workoutPhotoRules';
-import { loadAuthorisedImage } from '../../data/authorisedImage';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 
 export interface ViewerPhoto {
   id: string;
   url: string;
+  /** A smaller copy already shown on the screen behind, drawn until the photo arrives. */
+  placeholderUrl?: string;
   /** Spoken description, such as "Photo 2 of Alex’s Push day". */
   label: string;
 }
@@ -112,33 +113,28 @@ function ViewerImage({
   width: number;
   height: number;
 }) {
-  const [loaded, setLoaded] = useState<{ url: string; uri: string | null } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void loadAuthorisedImage(photo.url).then((uri) => {
-      if (!cancelled) setLoaded({ url: photo.url, uri });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [photo.url]);
-  const result = loaded?.url === photo.url ? loaded : null;
+  const [result, setResult] = useState<{ url: string; loaded: boolean } | null>(null);
+  const shown = result?.url === photo.url ? result : null;
   return (
     <View style={[styles.slide, { width, height }]}>
-      {!result ? (
-        <ActivityIndicator color="#fff" accessibilityLabel="Loading photo" />
-      ) : result.uri ? (
-        <Image
-          source={{ uri: result.uri }}
-          resizeMode="contain"
-          style={{ width, height }}
-          accessibilityLabel={photo.label}
-          accessibilityIgnoresInvertColors
-        />
-      ) : (
+      {shown && !shown.loaded ? (
         <Text accessibilityRole="alert" style={styles.problem}>
           {PHOTO_UNAVAILABLE}
         </Text>
+      ) : (
+        <>
+          {/* Behind the photo: seen only until it (or the copy standing in for it) appears. */}
+          {!shown && <ActivityIndicator color="#fff" accessibilityLabel="Loading photo" />}
+          <ServerImage
+            url={photo.url}
+            placeholderUrl={photo.placeholderUrl}
+            contentFit="contain"
+            style={[StyleSheet.absoluteFill, { width, height }]}
+            accessibilityLabel={photo.label}
+            onLoad={() => setResult({ url: photo.url, loaded: true })}
+            onError={() => setResult({ url: photo.url, loaded: false })}
+          />
+        </>
       )}
     </View>
   );

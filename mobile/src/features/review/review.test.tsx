@@ -52,7 +52,10 @@ jest.mock('../../data/api', () => ({
   clientVersionHeaders: () => ({ 'X-Relay-Version': mockAppVersion }),
 }));
 jest.mock('../../data/session', () => ({ sessionToken: jest.fn(async () => 'token') }));
-jest.mock('../../data/authorisedImage', () => ({ useAuthorisedImage: () => null }));
+jest.mock('../../data/authorisedImage', () => ({
+  useAuthorisedImage: () => null,
+  useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
+}));
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 let mockUser: User;
 jest.mock('../../session/SessionProvider', () => ({ useUser: () => mockUser }));
