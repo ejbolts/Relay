@@ -1,10 +1,13 @@
 import { useEffect, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { loadScreenStyles } from './screenStyles';
 
 type LoadState<P> =
   | { status: 'idle' | 'loading' | 'failed'; component: null }
   | { status: 'loaded'; component: ComponentType<P> };
 
 export interface LazyOptions<P> {
+  /** Sign-in can render with the opening sheet, without waiting for every app screen. */
+  openingStyles?: boolean;
   /** Shown while the file downloads the first time it is needed. Nothing by default. */
   placeholder?: (props: P) => ReactNode;
   /** Shown when the file could not be downloaded. Nothing by default. */
@@ -66,7 +69,11 @@ export function lazyComponent<P extends object>(
     if (state.status === 'loaded') return Promise.resolve();
     if (!loading) {
       set({ status: 'loading', component: null });
-      loading = load().then(
+      // A direct visit may need this screen before Home's background prefetch starts.
+      const styles = options.openingStyles ? undefined : loadScreenStyles();
+      const file = load();
+      const ready = styles ? Promise.all([file, styles]).then(([component]) => component) : file;
+      loading = ready.then(
         (component) => set({ status: 'loaded', component }),
         () => {
           loading = null;

@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { homeStylesPlugin } from './homeStyles';
 import { VitePWA } from 'vite-plugin-pwa';
 import releaseHistory from './release-history.json';
 import releaseMetadata from './release.json';
@@ -86,6 +87,7 @@ function resetProductionWorkerDuringDevelopment(): Plugin {
 export default defineConfig({
   plugins: [
     react(),
+    homeStylesPlugin(),
     releaseNotesPlugin(),
     resetProductionWorkerDuringDevelopment(),
     VitePWA({
