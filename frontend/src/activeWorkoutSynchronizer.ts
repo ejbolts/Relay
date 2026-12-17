@@ -137,19 +137,35 @@ export class ActiveWorkoutSynchronizer {
           }
         }
         const base = (this.base ?? this.replacement)!;
-        // The completion queue owns a finished draft until the save succeeds or needs review.
-        if (this.deps.queued(base.draft?.clientSessionId)) {
+        const sent = this.deps.local();
+        // The completion queue owns a finished draft until the save succeeds or needs review:
+        // it is never sent again, which would make the server hold it as live beside its save,
+        // and never brought back from the server. This includes the moment the queue announces
+        // it, before the same finish has cleared it from the active draft.
+        if (
+          this.deps.queued(base.draft?.clientSessionId) ||
+          this.deps.queued(sent?.clientSessionId)
+        ) {
           const remote = await this.deps.read();
           if (this.stopped) return;
-          if (remote.draft?.clientSessionId === base.draft?.clientSessionId) {
+          const local = this.deps.local();
+          if (this.deps.queued(remote.draft?.clientSessionId) || local?.pendingSave) {
             this.report('synced');
             return;
           }
-          this.remember(remote);
-          this.again = true;
+          if (local && !this.deps.queued(local.clientSessionId)) {
+            // A workout started here since: send it against what the server holds now.
+            this.remember(remote);
+            this.again = true;
+            continue;
+          }
+          // Nothing new here: take what the server has. Never send a deletion based on the
+          // finished workout, which would end another device's new one.
+          if (!local) this.accept(remote);
+          else this.remember(remote);
+          this.report('synced');
           continue;
         }
-        const sent = this.deps.local();
         if (sent?.pendingSave) return;
         if (!this.replacement && draftSignature(sent) === draftSignature(base.draft)) {
           const remote = await this.deps.read();
@@ -157,6 +173,12 @@ export class ActiveWorkoutSynchronizer {
           if (draftSignature(this.deps.local()) !== draftSignature(sent)) {
             this.again = true;
             continue;
+          }
+          if (this.deps.queued(remote.draft?.clientSessionId)) {
+            // A finished workout still live on the server until its save arrives: not reopened.
+            this.remember(remote);
+            this.report('synced');
+            return;
           }
           this.accept(remote);
           this.report('synced');
@@ -171,6 +193,20 @@ export class ActiveWorkoutSynchronizer {
           ...(replacing && { replace: true }),
         });
         if (this.stopped) return;
+        if (
+          response.conflict &&
+          !replacing &&
+          sent === null &&
+          this.deps.local() === null &&
+          response.draft?.clientSessionId !== base.draft?.clientSessionId
+        ) {
+          // The workout ended here is already gone from the server, which now holds another
+          // device's new one (or none): take it rather than ask which to keep.
+          this.conflict = null;
+          this.accept(response);
+          this.report('synced');
+          continue;
+        }
         if (response.conflict) {
           this.conflict = { local: this.deps.local(), remote: response };
           this.report('conflict');
@@ -245,11 +281,12 @@ export class ActiveWorkoutSynchronizer {
           : 'Could not sync the workout. Try again before finishing.',
       );
     }
-    return this.base?.draft?.clientSessionId === before?.clientSessionId && this.base?.revision
-      ? {
-          active_workout_revision: this.base.revision,
-          active_workout_session_id: before?.clientSessionId,
-        }
-      : {};
+    const sessionId = before?.clientSessionId;
+    if (!sessionId) return {};
+    // Without an agreed revision (offline since the workout started) the session alone still
+    // lets the server end this workout's live copy with the save.
+    return this.base?.draft?.clientSessionId === sessionId && this.base.revision
+      ? { active_workout_revision: this.base.revision, active_workout_session_id: sessionId }
+      : { active_workout_session_id: sessionId };
   }
 }

@@ -224,6 +224,56 @@ def snapshot(row: ActiveWorkoutSync | None) -> dict:
     return {"revision": row.revision if row else 0, "draft": row.draft if row else None}
 
 
+def session_saved(db: Session, user_id: str, session_id: str | None) -> bool:
+    """Whether a workout was already saved from this live session (it can never be live again)."""
+    return bool(
+        session_id
+        and db.query(TrainingWorkout.id)
+        .filter_by(user_id=user_id, client_session_id=session_id)
+        .first()
+    )
+
+
+def end_session_draft(db: Session, user_id: str, session_id: str | None) -> bool:
+    """End the live draft of ``session_id``, whatever its revision, in the caller's transaction.
+
+    Only for a session whose workout is saved: its draft could otherwise only come back as a
+    finished workout shown as still in progress. The draft of any other session (a workout
+    another device started since) is never touched.
+    """
+    if session_id is None:
+        return False
+    changed = db.execute(
+        update(ActiveWorkoutSync)
+        .where(
+            ActiveWorkoutSync.user_id == user_id,
+            ActiveWorkoutSync.session_id == session_id,
+            ActiveWorkoutSync.draft.is_not(None),
+        )
+        .values(
+            draft=None,
+            revision=ActiveWorkoutSync.revision + 1,
+            last_activity_at=None,
+            auto_save=None,
+            auto_save_client_version=None,
+        )
+    )
+    return changed.rowcount == 1
+
+
+def read_draft(db: Session, user_id: str) -> dict:
+    """The shared draft, ending first one whose workout is already saved (a finished workout
+    left live by an older app or an interrupted finish), so no device opens it as in progress."""
+    row = db.get(ActiveWorkoutSync, user_id)
+    if row is None or row.draft is None or not session_saved(db, user_id, row.session_id):
+        return snapshot(row)
+    if end_session_draft(db, user_id, row.session_id):
+        db.commit()
+        hub.active_workout_changed(user_id)
+    db.expire_all()
+    return snapshot(db.get(ActiveWorkoutSync, user_id))
+
+
 def change_draft(
     db: Session,
     user_id: str,
@@ -297,11 +347,7 @@ def change_draft(
         if accept is not None and not accept(remote, merged):
             return {**current, "conflict": True}
         session_id = merged["clientSessionId"]
-        if (
-            db.query(TrainingWorkout.id)
-            .filter_by(user_id=user_id, client_session_id=session_id)
-            .first()
-        ):
+        if session_saved(db, user_id, session_id):
             return {**current, "conflict": True}
         activity = min(
             datetime.fromtimestamp(merged.get("lastActiveAt", merged["startedAt"]) / 1000, UTC),
@@ -333,8 +379,6 @@ def change_draft(
         db.add(ActiveWorkoutSync(user_id=user_id, **values))
         try:
             db.flush()
-            affected = draft_changed(db, user_id, remote, merged)
-            db.commit()
         except IntegrityError:
             db.rollback()
             return {**snapshot(db.get(ActiveWorkoutSync, user_id)), "conflict": True}
@@ -353,8 +397,14 @@ def change_draft(
             if attempts > 1:
                 return change_draft(db, user_id, change, attempts - 1, client_version, accept)
             return {**snapshot(db.get(ActiveWorkoutSync, user_id)), "conflict": True}
-        affected = draft_changed(db, user_id, remote, merged)
-        db.commit()
+    # Checked again now that this transaction holds the write lock: a save of the same session
+    # that committed after the check above would otherwise leave its finished workout live.
+    if merged is not None and session_saved(db, user_id, session_id):
+        db.rollback()
+        db.expire_all()
+        return {**snapshot(db.get(ActiveWorkoutSync, user_id)), "conflict": True}
+    affected = draft_changed(db, user_id, remote, merged)
+    db.commit()
     hub.active_workout_changed(user_id)
     notify(affected)
     return {"revision": values["revision"], "draft": merged, "conflict": False}
@@ -363,9 +413,17 @@ def change_draft(
 def finish_shared_draft(
     db: Session, user_id: str, session_id: str | None, revision: int | None
 ) -> None:
-    """Consume the shared revision in the same transaction as the final workout save."""
+    """Consume the shared revision in the same transaction as the final workout save.
+
+    Call it after the save's first write, so the transaction holds the write lock and sees any
+    draft save that committed before it (``change_draft`` refuses any that commit after).
+    """
     if revision is None:
-        return  # Deployed clients retain their existing save contract.
+        # Older apps, and a finish made before this device agreed any revision for the workout
+        # (it started offline, or its draft saves failed), send none. The session's draft still
+        # ends with its save: left behind, it would reopen the finished workout as in progress.
+        end_session_draft(db, user_id, session_id)
+        return
     changed = db.execute(
         update(ActiveWorkoutSync)
         .where(
