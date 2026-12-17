@@ -593,6 +593,28 @@ test('pinching an exercise progress graph zooms it, lights the nearest range and
   expect(screen.getByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeVisible();
 });
 
+test('scrubbing an exercise progress graph redraws only its readout', async () => {
+  await open(<ExerciseDetailScreen exerciseId="bench" />);
+  expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  const graph = () =>
+    screen.getAllByLabelText('Bench Press Est. 1RM').find((view) => view.props.gestures)!;
+  await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  // The graph's cursor works out its animated styles each time the graph renders.
+  const reanimated =
+    jest.requireMock<typeof import('../../testing/reanimatedMock')>('react-native-reanimated');
+  const styles = jest.spyOn(reanimated, 'useAnimatedStyle');
+  try {
+    const scrub = chartGesture(graph(), 'pan');
+    await act(async () => scrub.onBegin!({ x: 0, y: 100 }));
+    expect(screen.getByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeVisible();
+    await act(async () => scrub.onUpdate!({ x: 340, numberOfPointers: 1 }));
+    expect(screen.queryByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeNull();
+    expect(styles).not.toHaveBeenCalled();
+  } finally {
+    styles.mockRestore();
+  }
+});
+
 test('a session opens in full and can be repeated', async () => {
   await open(<SessionDetailScreen workoutId="w-upper" exerciseId="bench" />);
   expect(await screen.findByText('Bench Press')).toBeVisible();
