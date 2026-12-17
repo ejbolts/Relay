@@ -96,6 +96,23 @@ export function onPresenceConnectionChange(listener: () => void): () => void {
   };
 }
 
+const adminRequestListeners = new Set<() => void>();
+
+/**
+ * An administrator's password reset or username request lists changed (`admin_requests`), or the
+ * socket reconnected and may have missed that.
+ */
+export function onAdminRequestsChanged(listener: () => void): () => void {
+  adminRequestListeners.add(listener);
+  return () => {
+    adminRequestListeners.delete(listener);
+  };
+}
+
+export function publishAdminRequestsChanged(): void {
+  for (const listener of adminRequestListeners) listener();
+}
+
 function updatePresenceConnected(wasOpen: boolean, nextOpen: boolean): boolean {
   if (wasOpen === nextOpen) return nextOpen;
   openConnections = Math.max(0, openConnections + (nextOpen ? 1 : -1));
@@ -220,6 +237,7 @@ export function usePresenceConnection(userId: string | null): void {
         // are reading the same data already (just started, shown again or back online).
         if (!shouldCatchUpOnOpen(freshAt, Date.now())) return;
         notifyNotificationsChanged();
+        publishAdminRequestsChanged();
         window.dispatchEvent(new Event(SHARED_WORKOUT_CHANGED));
         window.dispatchEvent(new Event(TRAIN_TOGETHER_CHANGED));
       };
@@ -247,6 +265,9 @@ export function usePresenceConnection(userId: string | null): void {
             break;
           case 'notifications':
             notifyNotificationsChanged();
+            break;
+          case 'admin_requests':
+            publishAdminRequestsChanged();
             break;
           case 'presence':
             publishFriendPresence(message.user_id, message.presence);

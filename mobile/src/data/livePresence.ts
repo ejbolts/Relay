@@ -11,6 +11,7 @@ import {
 } from '../../../frontend/src/presenceProtocol';
 import type { FriendPresence } from '../../../frontend/src/types';
 import type { ActiveWorkoutDraft } from '../../../frontend/src/workoutDraft';
+import { publishAdminRequestsChanged } from './adminRequestsSignal';
 import { apiOrigin, clientVersionHeaders, serverOrigin } from './api';
 import { newId, readJson, writeJson } from './deviceStorage';
 import {
@@ -159,6 +160,7 @@ export function connectLivePresence(listeners: Listeners) {
         sendAdminSubscription();
         listeners.onOpen();
         publishTrainTogether('reconnect');
+        publishAdminRequestsChanged('reconnect');
       };
       current.onmessage = (event) => {
         if (socket !== current) return;
@@ -172,6 +174,7 @@ export function connectLivePresence(listeners: Listeners) {
         if (message?.type === 'admin_activity_sync') publishAdminActivity(null);
         if (message?.type === 'admin_activity')
           publishAdminActivity({ userId: message.user_id, presence: message.presence });
+        if (message?.type === 'admin_requests') publishAdminRequestsChanged('message');
       };
       current.onclose = (event) => {
         if (socket !== current) return;

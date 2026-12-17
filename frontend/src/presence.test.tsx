@@ -9,6 +9,7 @@ import {
   activeAgo,
   byLiveActivity,
   liveWorkoutReport,
+  onAdminRequestsChanged,
   onFriendPresence,
   presenceStatus,
   presenceText,
@@ -207,6 +208,24 @@ it('reports visibility and workout changes, relays friends’ presence and recon
   await act(async () => retry.drop(4401));
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(FakeSocket.instances).toHaveLength(2);
+  stop();
+});
+
+it('tells the admin bell when request lists change, and after a reconnect', async () => {
+  const heard = vi.fn();
+  const stop = onAdminRequestsChanged(heard);
+  await act(async () => root.render(<Connection userId="me" />));
+  const [socket] = FakeSocket.instances;
+  // The first connection opens alongside the screens' own reads.
+  await act(async () => socket.open());
+  expect(heard).not.toHaveBeenCalled();
+  await act(async () => socket.onmessage?.({ data: '{"type":"admin_requests"}' }));
+  expect(heard).toHaveBeenCalledTimes(1);
+  // A socket that comes back later may have missed one.
+  await act(async () => socket.drop());
+  await act(async () => vi.advanceTimersByTime(60_000));
+  await act(async () => FakeSocket.instances[1].open());
+  expect(heard).toHaveBeenCalledTimes(2);
   stop();
 });
 

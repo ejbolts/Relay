@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { publishAdminRequestsChanged } from './presence';
 import { notifyNotificationsChanged } from './notificationEvents';
 import metadata from '../release.json';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
@@ -737,6 +738,30 @@ it('shows admins who asked for their username until it is handled, and opens the
   } finally {
     stop();
   }
+});
+
+it('reads the admin requests again when the socket says they changed', async () => {
+  let requests: Awaited<ReturnType<typeof api.admin.passwordResetRequests>> = [];
+  vi.spyOn(api.admin, 'passwordResetRequests').mockImplementation(async () => requests);
+  vi.spyOn(api.admin, 'usernameReminderRequests').mockResolvedValue([]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={adminSession}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications');
+  requests = [
+    {
+      user_id: 'riley',
+      username: 'riley',
+      display_name: 'Riley Sample',
+      requested_at: '2026-10-20T09:00:00Z',
+    },
+  ];
+  await act(async () => publishAdminRequestsChanged());
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
 });
 
 it('never asks the admin API for members', async () => {
