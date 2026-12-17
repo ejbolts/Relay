@@ -6,7 +6,9 @@ import type { TimeRange } from './dateRanges';
 // A chart shows a window of time (ms since the epoch) out of its data's domain. Pinching scales
 // the window about the pinch centre and moving the fingers pans it; the window stays inside the
 // domain and no narrower than a week. The functions marked 'worklet' also run on the app's UI
-// thread (Reanimated), so they use plain numbers and arrays, and call only other worklets.
+// thread (Reanimated), so they use plain numbers and arrays, and call only other worklets. Their
+// default parameters must not name module constants: a worklet doesn't capture those, and the
+// app crashes when the default is used.
 
 export const CHART_DAY_MS = 86_400_000;
 /** The narrowest window a pinch reaches. */
@@ -62,11 +64,12 @@ export function clampChartWindow(
   end: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
+  const least = minSpan ?? MIN_CHART_WINDOW_MS;
   const domainSpan = Math.max(domainEnd - domainStart, 0);
-  const span = Math.min(Math.max(end - start, Math.min(minSpan, domainSpan)), domainSpan);
+  const span = Math.min(Math.max(end - start, Math.min(least, domainSpan)), domainSpan);
   const first = Math.min(Math.max(start, domainStart), domainEnd - span);
   return { start: first, end: first + span };
 }
@@ -84,16 +87,17 @@ export function pinchChartWindow(
   anchorTo: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
+  const least = minSpan ?? MIN_CHART_WINDOW_MS;
   const span = Math.max(from.end - from.start, 0);
   const safeScale = Number.isFinite(scale) && scale > 0 ? Math.max(scale, 0.01) : 1;
   const domainSpan = Math.max(domainEnd - domainStart, 0);
-  const nextSpan = Math.min(Math.max(span / safeScale, Math.min(minSpan, domainSpan)), domainSpan);
+  const nextSpan = Math.min(Math.max(span / safeScale, Math.min(least, domainSpan)), domainSpan);
   const anchorTime = from.start + anchorFrom * span;
   const start = anchorTime - anchorTo * nextSpan;
-  return clampChartWindow(start, start + nextSpan, domainStart, domainEnd, minSpan);
+  return clampChartWindow(start, start + nextSpan, domainStart, domainEnd, least);
 }
 
 /** The window moved by a fraction of its width (positive shows later dates). */
@@ -102,7 +106,7 @@ export function panChartWindow(
   fraction: number,
   domainStart: number,
   domainEnd: number,
-  minSpan = MIN_CHART_WINDOW_MS,
+  minSpan?: number,
 ): ChartWindow {
   'worklet';
   const shift = (from.end - from.start) * fraction;
@@ -190,6 +194,82 @@ export function chartVisibleRange(
   return [first, last - 1];
 }
 
+/** A goal drawn from one dated value to another (times in ms). */
+export interface ChartGoalLine {
+  start: number;
+  end: number;
+  startValue: number;
+  endValue: number;
+}
+
+/** The part of a goal line inside a window, with its values where it is cut; null outside it. */
+export function chartGoalInWindow(goal: ChartGoalLine, window: ChartWindow): ChartGoalLine | null {
+  const from = Math.max(goal.start, window.start);
+  const to = Math.min(goal.end, window.end);
+  if (from > to) return null;
+  const valueAt = (time: number) =>
+    goal.end === goal.start
+      ? goal.endValue
+      : goal.startValue +
+        ((time - goal.start) / (goal.end - goal.start)) * (goal.endValue - goal.startValue);
+  return { start: from, end: to, startValue: valueAt(from), endValue: valueAt(to) };
+}
+
+/**
+ * Everything a chart can show (its domain: the series, background readings, goal and marker) and
+ * its usual view: from `viewStart` on, beginning at the first thing drawn there, as a range of the
+ * data would. The usual view is null when no point of the series falls in it.
+ */
+export function chartViews(
+  times: readonly number[],
+  background: readonly number[],
+  goal: { start: number; end: number } | null,
+  marker: number | null,
+  viewStart: number | null,
+): { domain: ChartWindow | null; base: ChartWindow | null } {
+  if (!times.length) return { domain: null, base: null };
+  const ends = [times[0], times[times.length - 1]];
+  if (background.length) ends.push(background[0], background[background.length - 1]);
+  if (goal) ends.push(goal.start, goal.end);
+  if (marker !== null) ends.push(marker);
+  const whole = { start: Math.min(...ends), end: Math.max(...ends) };
+  if (viewStart === null) return { domain: whole, base: whole };
+  const firstShown = chartLowerBound(times, viewStart);
+  if (firstShown >= times.length) return { domain: whole, base: null };
+  const firsts = [times[firstShown]];
+  const backFirst = chartLowerBound(background, viewStart);
+  if (backFirst < background.length) firsts.push(background[backFirst]);
+  if (goal && goal.end >= viewStart) firsts.push(Math.max(goal.start, viewStart));
+  if (marker !== null && marker >= viewStart) firsts.push(marker);
+  return { domain: whole, base: { start: Math.min(...firsts), end: whole.end } };
+}
+
+/**
+ * What a window's value axis must hold: the series inside it (or the points either side when none
+ * are), the background readings inside it, and the line where it crosses the window's edges, so a
+ * zoomed line stays on the axis. `first` and `last` are the series indexes used, for records.
+ */
+export function chartWindowValues(
+  times: readonly number[],
+  values: readonly number[],
+  backgroundTimes: readonly number[],
+  backgroundValues: readonly number[],
+  window: ChartWindow,
+): { values: number[]; first: number; last: number } {
+  let [first, last] = chartVisibleRange(times, window.start, window.end);
+  if (last < first) [first, last] = chartIndexRange(times, window.start, window.end);
+  const [backFirst, backLast] = chartVisibleRange(backgroundTimes, window.start, window.end);
+  const shown = [
+    ...values.slice(first, last + 1),
+    ...backgroundValues.slice(backFirst, backLast + 1),
+  ];
+  for (const edge of [window.start, window.end]) {
+    const value = chartValueAt(times, values, edge);
+    if (value !== null) shown.push(value);
+  }
+  return { values: shown, first, last };
+}
+
 function pathNumber(value: number): string {
   'worklet';
   return (Math.round(value * 10) / 10).toString();
@@ -266,7 +346,7 @@ export function chartAreaPath(
 }
 
 /**
- * Dots for points `first`..`last` as one path of zero-length, round-capped segments (draw it with
+ * Dots for points `first`..`last` as one path of tiny round-capped segments (draw it with
  * `stroke-linecap: round` and a stroke as wide as a dot). Dots sharing a `cell`-pixel square are
  * drawn once, so years of daily readings stay light to draw.
  */
@@ -294,7 +374,7 @@ export function chartDotsPath(
       continue;
     }
     rows.push(row);
-    path += `M${pathNumber(x)},${pathNumber(y)}h0`;
+    path += `M${pathNumber(x)},${pathNumber(y)}h0.1`;
   }
   return path;
 }

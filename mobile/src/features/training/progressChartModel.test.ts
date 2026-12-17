@@ -1,4 +1,14 @@
 import { chartModel, type ChartPoint } from './ProgressChart';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
+
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 
 const points: ChartPoint[] = [
   { date: '2026-10-08', value: 80, id: 'a', detail: '' },

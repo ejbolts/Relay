@@ -9,8 +9,19 @@ import {
   ringSegments,
   shiftMonth,
 } from './calendarModel';
-import { chartModel, nearestPoint } from './ProgressChart';
+import { nearestChartIndex } from '../../../../frontend/src/chartViewport';
+import { chartModel } from './ProgressChart';
 import { dashboard } from './trainingFixtures';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
+
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 
 const view = (
   hidden: string[] = [],
@@ -145,7 +156,12 @@ test('lays out the progress chart and finds the session under a finger', () => {
   // Higher values sit higher up.
   expect(model.coords[2].y).toBeLessThan(model.coords[0].y);
   expect([...model.records]).toEqual([0, 2]);
-  expect(nearestPoint(model.coords, model.coords[1].x + 5)).toBe(1);
+  expect(
+    nearestChartIndex(
+      model.coords.map((point) => point.x),
+      model.coords[1].x + 5,
+    ),
+  ).toBe(1);
   expect(chartModel([], 300, 200)).toBeNull();
 });
 

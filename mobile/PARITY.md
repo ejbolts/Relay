@@ -62,10 +62,10 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **All-time PR halo ring:** all-time PR badges keep their gold colour with the same bright turquoise outer halo ring as the web, but stay still rather than repeating the outward pulse, for the same idle and redraw reasons as today's calendar ring.
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
+- **Chart zoom:** both apps zoom and pan the exercise progress chart (Block included), the Body trend and a shared profile's body weight with two fingers, show the dates in view in a pill that zooms back out, and zoom out on a double tap. The web also zooms with a trackpad pinch, a sideways scroll and the plus and minus keys. The machine weights preview stays still in both.
 
 ## Known platform gaps
 
-- **Chart zoom:** on the web, the exercise progress chart (Block included) and the Body trend zoom and pan continuously with two fingers (or a trackpad pinch, a sideways scroll, or the plus and minus keys), show the dates in view in a pill that zooms back out, and zoom out on a double tap. The app still steps between the range chips when pinched, and not on Block. Being ported in the follow-up native charts PR.
 - **Built, but needs a development build to confirm.** Expo Go can't run most of these, and this PC can't build iOS:
   - opening friend links from the camera or browser (universal links and App Links, from `RELAY_APP_LINK_HOSTS` and the server's well-known settings). Android's App Links can't match the `#friend=` fragment, so they match the server's whole root address: on a configured Android phone, any link to Relay's web address opens the app, which then reads the fragment itself. Train-together links (`#train=`) are matched and opened the same way, and joined once signed in;
   - remote push delivery (an EAS project, FCM and APNs credentials, `RELAY_GOOGLE_SERVICES_FILE`), and that an alert sent twice shows once;

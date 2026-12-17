@@ -289,6 +289,7 @@ function MachineWeightsEditor({
               markRecords={false}
               formatValue={(value) => Number(value.toFixed(1)).toLocaleString('en-GB')}
               marker={freshStart ? { date: freshStart, label: FRESH_START_MARKER_LABEL } : null}
+              zoomable={false}
             />
           </Card>
         )}
