@@ -1031,6 +1031,7 @@ export const api = {
     trainingBlocks: () => savedAccountRead<TrainingBlocks>('/api/training-blocks'),
     trainingPreferences: () => savedAccountRead<TrainingPreferences>('/api/training-preferences'),
     homeLayout: () => savedAccountRead<HomeLayout>('/api/home-layout'),
+    notifications: () => savedAccountRead<SharingNotifications>(NOTIFICATIONS_PATH),
     workoutTypes: () => savedAccountRead<WorkoutType[]>('/api/workout-types'),
     workoutTypeExercises: () =>
       savedAccountRead<WorkoutTypeExercises[]>('/api/workout-type-exercises'),
@@ -1039,7 +1040,6 @@ export const api = {
     friends: () =>
       savedAccountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
     timeline: () => savedAccountRead<Timeline>('/api/sharing/timeline', TIMELINE_SAVED_KEY),
-    notifications: () => savedAccountRead<SharingNotifications>(NOTIFICATIONS_PATH),
   },
   savedStartupData,
   rememberStartupData,
