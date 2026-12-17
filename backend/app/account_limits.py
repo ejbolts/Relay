@@ -19,12 +19,13 @@ from typing import Annotated
 
 from annotated_types import Ge, Le
 from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .auth import CurrentUser
-from .config import Settings, get_settings
+from .auth import AppSettings, CurrentUser
+from .config import Settings
 from .database import get_db
 from .errors import api_error
 from .models import ServerSetting, TrainingWorkout, User
@@ -212,15 +213,16 @@ class SaveRateLimiter:
             return True
 
 
-def limit_save_rate(
+async def limit_save_rate(
     request: Request,
     user: CurrentUser,
     db: Annotated[Session, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: AppSettings,
 ) -> None:
     """Router dependency: refuse an account's changes beyond the per-minute rate."""
     if request.method in SAFE_METHODS or user.is_admin:
         return
-    per_minute = load_account_limits(db, settings).saves_per_minute
-    if not request.app.state.save_rate_limiter.allow(user.id, per_minute):
+    # Only writes need a trip to a worker to read the configured limits.
+    limits = await run_in_threadpool(load_account_limits, db, settings)
+    if not request.app.state.save_rate_limiter.allow(user.id, limits.saves_per_minute):
         raise refuse(user, "saves_per_minute", TRY_AGAIN_SOON, status_code=429)
