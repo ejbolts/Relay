@@ -73,17 +73,18 @@ function publishAdminActivity(activity: AdminActivity | null) {
 
 // Train together: the socket says `train_together` when a session or a member's workout changes,
 // and the session is read again. A reconnect is also a reason to read it again, since messages
-// sent while the socket was down are lost.
-const trainListeners = new Set<() => void>();
+// sent while the socket was down are lost, unless the session was read moments ago.
+export type TrainTogetherReason = 'message' | 'reconnect';
+const trainListeners = new Set<(reason: TrainTogetherReason) => void>();
 
 /** Hears `train_together` messages and socket reconnects. Returns the unsubscribe. */
-export function onTrainTogether(listener: () => void): () => void {
+export function onTrainTogether(listener: (reason: TrainTogetherReason) => void): () => void {
   trainListeners.add(listener);
   return () => void trainListeners.delete(listener);
 }
 
-function publishTrainTogether() {
-  trainListeners.forEach((listener) => listener());
+function publishTrainTogether(reason: TrainTogetherReason = 'message') {
+  trainListeners.forEach((listener) => listener(reason));
 }
 
 /** One socket for the signed-in engine, while the app is visible and the network is available. */
@@ -157,7 +158,7 @@ export function connectLivePresence(listeners: Listeners) {
         adminSubscribed = false;
         sendAdminSubscription();
         listeners.onOpen();
-        publishTrainTogether();
+        publishTrainTogether('reconnect');
       };
       current.onmessage = (event) => {
         if (socket !== current) return;

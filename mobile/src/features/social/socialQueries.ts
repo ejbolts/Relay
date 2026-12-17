@@ -37,6 +37,7 @@ import type {
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
 import { usePresenceSocketOpen } from '../../data/presenceSocketState';
+import { needsSocketCatchUp } from '../../data/socketCatchUp';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { accessRevoked, socialApi } from './socialApi';
 
@@ -120,8 +121,11 @@ export function refreshFriendActivity(client: QueryClient, memberIds: ReadonlySe
 
 /** Recover any presence changes missed while the socket was closed. */
 export function refreshFriendPresence(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: socialKeys.friends });
-  void client.invalidateQueries({ queryKey: ['social', 'feed'] });
+  // Lists being read, or read moments ago as the app opened or came back, are already current.
+  const now = Date.now();
+  const missed = (query: Query) => needsSocketCatchUp(query, now);
+  void client.invalidateQueries({ queryKey: socialKeys.friends, predicate: missed });
+  void client.invalidateQueries({ queryKey: ['social', 'feed'], predicate: missed });
 }
 
 /**

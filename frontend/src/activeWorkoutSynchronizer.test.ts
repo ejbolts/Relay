@@ -43,6 +43,44 @@ function harness(overrides: Partial<SyncDependencies>, local: ActiveWorkoutDraft
 }
 
 describe('the shared synchronizer', () => {
+  it.each([
+    ['nothing on either side', null, null],
+    ['the server workout', null, draft('6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c', 'Web')],
+    [
+      'the same workout',
+      draft('6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c'),
+      draft('6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c'),
+    ],
+  ])('reads the server once on a first sync that finds %s', async (_, local, remote) => {
+    const { sync, box, deps } = harness({}, local);
+    box.server = { revision: 3, draft: remote };
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(deps.read).toHaveBeenCalledOnce();
+    expect(deps.put).not.toHaveBeenCalled();
+    expect(box.local).toEqual(remote);
+    expect(deps.saveBase).toHaveBeenLastCalledWith({ revision: 3, draft: remote });
+  });
+
+  it('reads once when the server still holds a finished workout waiting to save', async () => {
+    const finished = draft('6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c');
+    const { sync, box, deps } = harness({ queued: (id) => id === finished.clientSessionId }, null);
+    box.server = { revision: 4, draft: finished };
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(deps.read).toHaveBeenCalledOnce();
+    expect(box.local).toBeNull();
+  });
+
+  it('still sends a workout only this device has after the first read', async () => {
+    const mine = draft('6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c', 'Phone');
+    const { sync, box, deps } = harness({}, mine);
+    await sync.sync();
+    expect(deps.read).toHaveBeenCalledOnce();
+    expect(deps.put).toHaveBeenCalledOnce();
+    expect(box.server.draft?.notes).toBe('Phone');
+  });
+
   it("keeps this device's ended workout as a new session made by the platform", async () => {
     const mine = draft('37be7007-c0dc-4df2-932f-eb40d4a5ecbc', 'Phone');
     const { sync, box } = harness({}, mine);

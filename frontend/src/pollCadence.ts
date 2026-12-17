@@ -23,10 +23,11 @@ export type PollKind =
 export const POLL_INTERVALS_MS: Readonly<
   Record<PollKind, Readonly<{ disconnected: number; connected: number }>>
 > = {
-  // Web training revision fallback: matches legacy 5 s when socket is down; 60 s when connected.
-  training_revision: { disconnected: 5_000, connected: 60_000 },
-  // Mobile cellular-friendly revision fallback: 20 s when socket is down; 60 s when connected.
-  training_revision_mobile: { disconnected: 20_000, connected: 60_000 },
+  // Web training revision fallback: legacy 5 s when the socket is down. The socket pushes
+  // `training_revision` after every change, so while connected this is a five-minute safety net.
+  training_revision: { disconnected: 5_000, connected: 300_000 },
+  // Mobile cellular-friendly revision fallback: 20 s when the socket is down; 5 min connected.
+  training_revision_mobile: { disconnected: 20_000, connected: 300_000 },
   // Active workout sync: WS pushes `active_workout` immediately on changes.
   active_workout_idle: { disconnected: 15_000, connected: 120_000 },
   active_workout_live: { disconnected: 15_000, connected: 60_000 },

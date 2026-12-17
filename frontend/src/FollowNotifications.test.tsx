@@ -109,6 +109,27 @@ it('fetches again when events arrive during a request rather than losing the new
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
 });
 
+it('joins the read already on its way when what the bell shows arrives just after opening', async () => {
+  let resolve!: (value: SharingNotifications) => void;
+  vi.mocked(api.sharing.notifications).mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  await render();
+  // The weekly review notice arriving restarts the reading effect while its read is out.
+  await act(async () =>
+    publishWeeklyReviewNotice({ weekStart: '2026-11-02', weekEnd: '2026-11-08', unread: true }),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(1);
+  await act(async () => resolve({ requests: [person], accepted: [] }));
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+  // A change pushed by the server always reads again.
+  await act(async () => notifyNotificationsChanged());
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(2);
+});
+
 it('refreshes and reads incoming events while the inbox is open, without a read-event loop', async () => {
   await render();
   await click('Notifications');

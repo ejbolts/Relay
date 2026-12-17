@@ -11,9 +11,9 @@ import {
 describe('pollCadence', () => {
   it('relaxes polling cadence when the presence socket is connected and falls back when down', () => {
     expect(pollIntervalMs('training_revision', false)).toBe(5_000);
-    expect(pollIntervalMs('training_revision', true)).toBe(60_000);
+    expect(pollIntervalMs('training_revision', true)).toBe(300_000);
     expect(pollIntervalMs('training_revision_mobile', false)).toBe(20_000);
-    expect(pollIntervalMs('training_revision_mobile', true)).toBe(60_000);
+    expect(pollIntervalMs('training_revision_mobile', true)).toBe(300_000);
     expect(pollIntervalMs('active_workout_idle', false)).toBe(15_000);
     expect(pollIntervalMs('active_workout_idle', true)).toBe(120_000);
     expect(pollIntervalMs('active_workout_live', true)).toBe(60_000);
