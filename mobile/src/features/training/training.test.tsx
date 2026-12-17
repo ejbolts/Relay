@@ -569,12 +569,18 @@ test('pinching an exercise progress graph zooms it, lights the nearest range and
   await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
   // Spreading two fingers zooms in about them; on release the range tabs follow the zoom.
+  const paths = () =>
+    screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
   const pinch = chartGesture(graph(), 'pinch');
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  // While the fingers move, the drawn graph moves rather than being drawn again.
+  const moving = paths();
   for (const scale of [1.25, 1.6, 2]) {
     await act(async () => pinch.onUpdate!({ scale, focalX: 200 }));
   }
+  expect(paths()).toEqual(moving);
   await act(async () => pinch.onFinalize!({}));
+  expect(paths()).not.toEqual(moving);
   expect(rangeTab('1M')).toBeSelected();
   const zoomOut = screen.getByRole('button', {
     name: /^Showing .+\. Zoom out to the whole range$/,
