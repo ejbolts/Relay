@@ -1,4 +1,5 @@
 import asyncio
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -291,6 +292,75 @@ def test_idle_socket_closes_after_session_ends(client, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_json()
         assert closed.value.code == 4401
+
+
+def still_open(socket) -> bool:
+    socket.send_json({"type": "session"})
+    return socket.receive_json()["type"] == "session"
+
+
+def test_a_window_hidden_too_long_is_closed_and_friends_keep_its_workout(
+    client, other_client, monkeypatch
+):
+    monkeypatch.setattr(presence, "HIDDEN_CLOSE_SECONDS", 0.2)
+    befriend(client, other_client)
+    with client.websocket_connect(SOCKET) as viewer:
+        with other_client.websocket_connect(SOCKET) as phone:
+            phone.send_json(report(workout=live()))
+            assert viewer.receive_json()["presence"]["online"] is True
+            phone.send_json(report(visible=False, workout=live()))  # the app went to the background
+            assert viewer.receive_json()["presence"]["online"] is False
+            with pytest.raises(WebSocketDisconnect) as closed:
+                phone.receive_json()
+            assert closed.value.code == presence.HIDDEN_TOO_LONG
+            # The viewer never reported hidden, so it stays open, and closing a window that was
+            # already offline told it nothing (the next message is the session answer).
+            assert still_open(viewer)
+    # As with a locked phone, friends still see the workout in progress.
+    presence_now = friend_presence(client, other_client)
+    assert presence_now["online"] is False
+    assert presence_now["workout"]["name"] == "Push day"
+
+
+def test_visible_windows_and_windows_that_never_report_hidden_stay_open(
+    client, other_client, monkeypatch
+):
+    monkeypatch.setattr(presence, "HIDDEN_CLOSE_SECONDS", 0.1)
+    # Older apps report only while visible and close their socket when they leave.
+    with client.websocket_connect(SOCKET) as silent:
+        with other_client.websocket_connect(SOCKET) as shown:
+            shown.send_json(report())
+            time.sleep(0.5)
+            assert still_open(silent)
+            assert still_open(shown)
+
+
+def test_showing_the_window_again_in_time_stops_the_clock(client, monkeypatch):
+    monkeypatch.setattr(presence, "HIDDEN_CLOSE_SECONDS", 1.0)
+    with client.websocket_connect(SOCKET) as phone:
+        phone.send_json(report(visible=False))
+        time.sleep(0.1)
+        phone.send_json(report())  # back within the limit
+        time.sleep(1.3)  # past where the first clock would have ended
+        assert still_open(phone)
+        phone.send_json(report(visible=False))  # leaving again starts a new clock
+        with pytest.raises(WebSocketDisconnect) as closed:
+            phone.receive_json()
+        assert closed.value.code == presence.HIDDEN_TOO_LONG
+
+
+def test_reporting_hidden_again_does_not_restart_the_clock(client, monkeypatch):
+    monkeypatch.setattr(presence, "HIDDEN_CLOSE_SECONDS", 1.0)
+    with client.websocket_connect(SOCKET) as phone:
+        started = time.monotonic()
+        phone.send_json(report(visible=False))
+        time.sleep(0.9)
+        phone.send_json(report(visible=False, workout=live()))  # a set logged while away
+        with pytest.raises(WebSocketDisconnect) as closed:
+            phone.receive_json()
+        assert closed.value.code == presence.HIDDEN_TOO_LONG
+        # Closed on the first report's clock (1.0 s), not a restarted one (1.9 s).
+        assert time.monotonic() - started < 1.6
 
 
 def count_calls(monkeypatch, name: str) -> list:
