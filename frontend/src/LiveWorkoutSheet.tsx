@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   commitsDrag,
   DRAG_START_PX,
@@ -27,10 +35,9 @@ export function LiveWorkoutSheet({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   const close = useRef(onMinimise);
   close.current = onMinimise;
-  const [offset, setOffset] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const [closing, setClosing] = useState(false);
   const [opening, setOpening] = useState(false);
   const openTimer = useRef<number | null>(null);
@@ -39,9 +46,24 @@ export function LiveWorkoutSheet({
   const gesture = useRef<{ id: number; x: number; y: number; samples: DragSample[] } | null>(null);
   const suppressClick = useRef(false);
 
+  // A move only updates the two composited layers. The logger and its context stay untouched.
+  const position = useCallback((offset: number, dragging = false) => {
+    const sheet = dialog.current;
+    const shade = backdrop.current;
+    if (!sheet || !shade) return;
+    sheet.classList.toggle('is-dragging', dragging);
+    sheet.classList.toggle('sheet-dragging', dragging);
+    shade.classList.toggle('is-dragging', dragging);
+    sheet.style.transform = `translate3d(0, ${offset}px, 0)`;
+    shade.style.opacity = String(Math.max(0, 1 - offset / Math.max(1, window.innerHeight)));
+  }, []);
+
   // Before the first paint, so the sheet never shows in place and then jumps down to slide up.
   useLayoutEffect(() => {
     if (!enabled || !active) return;
+    position(0);
+    setClosing(false);
+    suppressClick.current = false;
     if (motionReduced() || performance.now() < OPEN_ANIMATION_AFTER_LOAD_MS) return;
     setOpening(true);
     openTimer.current = window.setTimeout(() => setOpening(false), OPEN_ANIMATION_MS + 80);
@@ -50,14 +72,11 @@ export function LiveWorkoutSheet({
       openTimer.current = null;
       setOpening(false);
     };
-  }, [active, enabled]);
+  }, [active, enabled, position]);
 
   useEffect(() => {
     const element = dialog.current;
     if (!enabled || !active || !element) return;
-    setOffset(0);
-    setClosing(false);
-    setDragging(false);
     closingRef.current = false;
     element.querySelector<HTMLButtonElement>('.workout-sheet-grab')?.focus({ preventScroll: true });
     // Keep this lock separate from nested dialogs' saved inline overflow values.
@@ -72,37 +91,36 @@ export function LiveWorkoutSheet({
     };
   }, [active, enabled]);
 
-  function finish() {
+  const finish = useCallback(() => {
     if (!closingRef.current) return;
     closingRef.current = false;
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     close.current();
-  }
-  function minimise() {
+  }, []);
+  const minimise = useCallback(() => {
     if (closingRef.current) return;
     gesture.current = null;
-    setDragging(false);
     closingRef.current = true;
     setClosing(true);
-    setOffset(window.innerHeight);
+    position(window.innerHeight);
     if (motionReduced()) finish();
     else timer.current = window.setTimeout(finish, 320);
-  }
+  }, [finish, position]);
+  const controls = useMemo(() => ({ minimise }), [minimise]);
   function cancelGesture() {
     gesture.current = null;
-    setDragging(false);
-    if (!closingRef.current) setOffset(0);
+    if (!closingRef.current) position(0);
   }
 
   if (!enabled) return children;
   return (
-    <LiveWorkoutSheetContext.Provider value={{ minimise }}>
+    <LiveWorkoutSheetContext.Provider value={controls}>
       <div
-        className={`live-workout-sheet-backdrop${dragging ? ' is-dragging' : ''}${opening ? ' is-opening' : ''}`}
+        ref={backdrop}
+        className={`live-workout-sheet-backdrop${opening ? ' is-opening' : ''}`}
         hidden={!active}
         aria-hidden="true"
-        style={{ opacity: Math.max(0, 1 - offset / Math.max(1, window.innerHeight)) }}
         onClick={minimise}
       />
       <div
@@ -111,9 +129,8 @@ export function LiveWorkoutSheet({
         aria-modal={active ? true : undefined}
         hidden={!active}
         tabIndex={-1}
-        className={`live-workout-sheet${dragging ? ' is-dragging sheet-dragging' : ''}${closing ? ' is-closing' : ''}${opening ? ' is-opening' : ''}`}
+        className={`live-workout-sheet${closing ? ' is-closing' : ''}${opening ? ' is-opening' : ''}`}
         aria-label="Live workout"
-        style={{ transform: `translate3d(0, ${offset}px, 0)` }}
         onKeyDown={(event) => {
           // React events from nested portal dialogs bubble through this component too.
           if (!(event.target instanceof Node) || !dialog.current?.contains(event.target)) return;
@@ -183,12 +200,11 @@ export function LiveWorkoutSheet({
             cancelGesture();
             return;
           }
-          if (dy > DRAG_START_PX) {
+          if (dy > DRAG_START_PX || suppressClick.current) {
             trackDragSample(start.samples, event.clientY, event.timeStamp);
-            event.currentTarget.setPointerCapture?.(event.pointerId);
+            if (!suppressClick.current) event.currentTarget.setPointerCapture?.(event.pointerId);
             suppressClick.current = true;
-            setDragging(true);
-            setOffset(Math.max(0, dy));
+            position(Math.max(0, dy), true);
           }
         }}
         onPointerUp={(event) => {
