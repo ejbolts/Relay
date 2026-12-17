@@ -1,3 +1,4 @@
+import { chartLabelWidth } from '../../../../frontend/src/chartLayout';
 import type { ChartWindow } from '../../../../frontend/src/chartViewport';
 
 // The arithmetic behind a chart's moving layer (ChartGestures.tsx), run on the UI thread.
@@ -58,4 +59,49 @@ export function chartPinnedShift(pin: ChartLabelPin, k: number, e: number) {
   const liveEnd = Math.min(liveX2, right);
   const liveY = liveX2 === liveX1 ? y2 : y1 + ((y2 - y1) * (liveEnd - liveX1)) / (liveX2 - liveX1);
   return { dx: liveEnd - restEnd, dy: liveY - restY };
+}
+
+/** A date label on a chart's time axis (as an SVG text anchored at `x`). */
+export interface ChartDateLabel {
+  x: number;
+  label: string;
+  anchor: 'start' | 'middle' | 'end';
+}
+
+function labelBox({ x, label, anchor }: ChartDateLabel) {
+  const width = chartLabelWidth(label);
+  const left = anchor === 'start' ? x : anchor === 'end' ? x - width : x - width / 2;
+  return { left, right: left + width };
+}
+
+/**
+ * A moving layer's date labels: the view's own (`dates`, as drawn at rest), then the ones the
+ * windows a view's width to each side would show (`ticks` gives a window's labels), so the dates
+ * a pan or a pinch out brings in are already there. Those are kept between `from` and `to` (what
+ * the layer draws) and left out where they would crowd a label already placed.
+ */
+export function chartMotionDates(
+  view: ChartWindow,
+  dates: ChartDateLabel[],
+  ticks: (window: ChartWindow) => { x: number; label: string }[],
+  from: number,
+  to: number,
+): ChartDateLabel[] {
+  const span = view.end - view.start;
+  const placed = dates.map(labelBox);
+  const labels = [...dates];
+  // Nearest the view first, so a crowded one gives way to the view's own.
+  const beside = [
+    ...ticks({ start: view.start - span, end: view.start }).reverse(),
+    ...ticks({ start: view.end, end: view.end + span }),
+  ];
+  for (const tick of beside) {
+    if (tick.x < from || tick.x > to) continue;
+    const label: ChartDateLabel = { x: tick.x, label: tick.label, anchor: 'middle' };
+    const box = labelBox(label);
+    if (placed.some((other) => box.left < other.right + 8 && box.right > other.left - 8)) continue;
+    placed.push(box);
+    labels.push(label);
+  }
+  return labels;
 }

@@ -1,5 +1,11 @@
 import { chartX, type ChartFrame } from '../../../../frontend/src/chartViewport';
-import { chartMotionExtent, chartPinnedShift, chartShift } from './chartMotion';
+import {
+  chartMotionDates,
+  chartMotionExtent,
+  chartPinnedShift,
+  chartShift,
+  type ChartDateLabel,
+} from './chartMotion';
 
 const DAY = 86_400_000;
 const frame: ChartFrame = {
@@ -64,4 +70,26 @@ test('a goal label stays by the visible end of its line while the drawing moves'
   const zoomOut = chartPinnedShift(pin, 0.5, 20);
   expect(zoomOut.dx).toBeCloseTo(270 - 328, 6);
   expect(zoomOut.dy).toBeCloseTo(140 - lineY(100, 500, 328), 6);
+});
+
+test('a moving layer labels the dates beside the view without crowding its own', () => {
+  const view = { start: 100 * DAY, end: 130 * DAY };
+  const x = (time: number) => chartX(frame, time);
+  // Day labels at a window's ends and a third of the way in from each.
+  const ticks = (window: { start: number; end: number }) =>
+    [0, 1, 2, 3].map((step) => {
+      const time = window.start + ((window.end - window.start) * step) / 3;
+      return { x: x(time), label: `day ${time / DAY}` };
+    });
+  const dates: ChartDateLabel[] = ticks(view).map((tick, index) => ({
+    ...tick,
+    anchor: index === 0 ? 'start' : index === 3 ? 'end' : 'middle',
+  }));
+  const labels = chartMotionDates(view, dates, ticks, x(85 * DAY), x(145 * DAY));
+  // The view's own labels come first, as they were.
+  expect(labels.slice(0, 4)).toEqual(dates);
+  // Beside them: centred labels within the span drawn (85 to 145), none on top of another (the
+  // windows' shared ends are labelled once).
+  expect(labels.slice(4).map((label) => label.label)).toEqual(['day 90', 'day 140']);
+  expect(labels.slice(4).every((label) => label.anchor === 'middle')).toBe(true);
 });

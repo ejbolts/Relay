@@ -766,6 +766,30 @@ test('pinching out past what the moving trend drew redraws it around the view', 
   }
 });
 
+test('while fingers move, the months beside the view are already labelled', async () => {
+  responses['/api/body-measurements'] = Array.from({ length: 240 }, (_, index) =>
+    checkIn(`d${index}`, index, 80 + (index % 7) * 0.3),
+  );
+  await renderBody('80 kg');
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const texts = () =>
+    screen.root!.queryAll((node) => node.type === 'RNSVGTSpan').map((node) => node.props.content);
+  const atRest = texts();
+  const month = (date: Date) => date.toLocaleString('en-GB', { month: 'short' });
+  const before = new Date();
+  before.setMonth(before.getMonth() - 4, 1);
+  expect(atRest).not.toContain(month(before));
+
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  // The view's labels stay, and a pinch out or a pan finds the earlier months labelled.
+  expect(texts()).toEqual(expect.arrayContaining(atRest));
+  expect(texts()).toContain(month(before));
+  await act(async () => pinch.onFinalize!({}));
+  expect(texts()).toEqual(atRest);
+});
+
 test('the dates pill catches up with the last pinch move once the fingers stop', async () => {
   const clock = Date.now();
   const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);

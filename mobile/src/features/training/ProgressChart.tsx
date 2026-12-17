@@ -43,7 +43,7 @@ import {
   type ChartLabel,
   type ChartZoomProps,
 } from '../charts/ChartGestures';
-import { chartMotionExtent } from '../charts/chartMotion';
+import { chartMotionDates, chartMotionExtent, type ChartDateLabel } from '../charts/chartMotion';
 
 export interface ChartPoint {
   date: string;
@@ -161,20 +161,28 @@ function layoutFor(
       dots.push({ index, x: x(series.times[index]), y: y(series.values[index]), record });
     }
   }
-  const span = Math.max(view.end - view.start, 1);
   const count = Math.min(4, Math.max(2, Math.floor(plotWidth / 80)));
+  const dayTicks = (window: ChartWindow) => {
+    const span = Math.max(window.end - window.start, 1);
+    return Array.from({ length: count }, (_, index) => {
+      const time = window.start + (span * index) / (count - 1);
+      const date = new Date(time);
+      return { x: x(time), label: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
+    });
+  };
   const single = points.length === 1 && markerTime === null;
   const dates = single
     ? [{ x: x(series.times[0]), label: shortDate(points[0].date) }]
-    : Array.from({ length: count }, (_, index) => {
-        const time = view.start + (span * index) / (count - 1);
-        const date = new Date(time);
-        return { x: x(time), label: `${date.getDate()} ${MONTHS[date.getMonth()]}` };
-      });
+    : dayTicks(view);
   const markerX = markerTime === null ? null : x(markerTime);
   // A moving layer reaches a little past its span, for the dots' rings.
   const from = x(drawn.start) - 6;
   const to = x(drawn.end) + 6;
+  // The end labels sit inside the plot's sides.
+  const anchored = dates.map((date, index): ChartDateLabel => ({
+    ...date,
+    anchor: index === 0 ? 'start' : index === dates.length - 1 ? 'end' : 'middle',
+  }));
   return {
     frame,
     from,
@@ -186,7 +194,10 @@ function layoutFor(
     coords: series.times.map((time, index) => ({ x: x(time), y: y(series.values[index]) })),
     records: scale.records,
     gridlines: scale.ticks.map((value) => ({ y: y(value), value })),
-    dates,
+    dates: anchored,
+    /** A moving layer's date labels: the view's, and those beside it within its span. */
+    motionDates:
+      extent && !single ? chartMotionDates(view, anchored, dayTicks, from, to) : anchored,
     baseline,
     top,
     years,
@@ -372,18 +383,18 @@ const ProgressPlot = memo(function ProgressPlot({
   const { colors } = useTheme();
   const clipId = `progress-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame } = model;
-  const anchor = (index: number) =>
-    index === 0 ? 'start' : index === model.dates.length - 1 ? 'end' : 'middle';
-  const labels = (): ChartLabel[] => [
-    ...model.dates.map((date, index) => ({
+  // The dates follow the moving layer (they reach past the view); the marker the settled view.
+  const dateLabels = (dates: ProgressModel['dates']): ChartLabel[] =>
+    dates.map((date, index) => ({
       key: `date-${index}`,
       x: date.x,
       y: height - 6,
-      anchor: anchor(index) as ChartLabel['anchor'],
+      anchor: date.anchor,
       text: date.label,
       fontSize: 10,
       fill: colors.muted,
-    })),
+    }));
+  const labels = (): ChartLabel[] => [
     ...(model.marker
       ? [
           {
@@ -428,7 +439,7 @@ const ProgressPlot = memo(function ProgressPlot({
               y={height - 6}
               fontSize={10}
               fill={colors.muted}
-              textAnchor={anchor(index)}
+              textAnchor={date.anchor}
             >
               {date.label}
             </SvgText>
@@ -467,6 +478,11 @@ const ProgressPlot = memo(function ProgressPlot({
               </G>
             </Svg>
           </ChartMovingLayer>
+          <ChartMovingLabels
+            frame={motion.frame}
+            labels={dateLabels(motion.motionDates)}
+            clip={{ left: 0, top: 0, right: width, bottom: height }}
+          />
           <ChartMovingLabels
             frame={frame}
             labels={labels()}

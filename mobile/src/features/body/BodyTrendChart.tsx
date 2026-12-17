@@ -63,7 +63,7 @@ import {
   type ChartLabel,
   type ChartZoomProps,
 } from '../charts/ChartGestures';
-import { chartMotionExtent } from '../charts/chartMotion';
+import { chartMotionDates, chartMotionExtent } from '../charts/chartMotion';
 import {
   chartYearMarks,
   usePickedYear,
@@ -278,6 +278,17 @@ function layoutFor({
       baseline: index === 0,
     })),
     dates,
+    /** A moving layer's date labels: the view's, and those beside it within its span. */
+    motionDates:
+      extent && !single
+        ? chartMotionDates(
+            view,
+            dates,
+            (window) => chartDateTicks(window.start, window.end, plotWidth, x),
+            from,
+            to,
+          )
+        : dates,
     years,
     /** The years whose lines are drawn (a moving layer's span can hold more than the view). */
     yearLines: extent ? chartYearMarks(yearLines, drawn.start, drawn.end, x) : years,
@@ -883,8 +894,9 @@ const TrendDrawing = memo(function TrendDrawing({
   const { colors } = useTheme();
   const clipId = `trend-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame, goal } = model;
-  const labels = (): ChartLabel[] => [
-    ...model.dates.map((date, index) => ({
+  // The dates follow the moving layer (they reach past the view); the rest the settled view.
+  const dateLabels = (dates: TrendModel['dates']): ChartLabel[] =>
+    dates.map((date, index) => ({
       key: `date-${index}`,
       x: date.x,
       y: height - 7,
@@ -892,7 +904,8 @@ const TrendDrawing = memo(function TrendDrawing({
       text: date.label,
       fontSize: 10.5,
       fill: colors.muted,
-    })),
+    }));
+  const labels = (): ChartLabel[] => [
     ...(model.marker
       ? [
           {
@@ -995,6 +1008,11 @@ const TrendDrawing = memo(function TrendDrawing({
               </G>
             </Svg>
           </ChartMovingLayer>
+          <ChartMovingLabels
+            frame={motion.frame}
+            labels={dateLabels(motion.motionDates)}
+            clip={{ left: 0, top: 0, right: width, bottom: height }}
+          />
           <ChartMovingLabels
             frame={frame}
             labels={labels()}
