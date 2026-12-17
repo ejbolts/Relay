@@ -8,7 +8,7 @@ import { useHeightAnimation } from './motionHooks';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PopupDialog } from './PopupDialog';
 import { ShowMoreButton } from './ShowMoreButton';
-import type { WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
+import type { CommentPage, WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
 import {
   addPendingComment,
   commentsWithPending,
@@ -36,6 +36,7 @@ const EmojiReactionSheet = lazy(() => import('./EmojiReactionSheet'));
 
 export function WorkoutComments({
   workoutId,
+  firstPage,
   onOpenMember,
   onCountChange,
   active = true,
@@ -43,6 +44,7 @@ export function WorkoutComments({
   onLayoutChange,
 }: {
   workoutId: string;
+  firstPage?: Promise<CommentPage | null> | null;
   /** A comment to find, scroll to and highlight, such as one opened from a notification. */
   focusComment?: string;
   onOpenMember?: (person: WorkoutComment['author']) => void;
@@ -124,7 +126,9 @@ export function WorkoutComments({
     if (!active) return;
     let cancelled = false;
     (async () => {
-      let page = await api.sharing.comments(workoutId);
+      let page =
+        (firstPage && !focusComment ? await firstPage : null) ??
+        (await api.sharing.comments(workoutId));
       const rows = [...page.items];
       // Load further pages only until the comment being opened appears.
       while (
@@ -152,7 +156,7 @@ export function WorkoutComments({
     return () => {
       cancelled = true;
     };
-  }, [workoutId, active, focusComment]);
+  }, [workoutId, active, focusComment, firstPage]);
 
   useEffect(() => {
     if (loading || !focusComment) return;
