@@ -4386,6 +4386,11 @@ function WorkoutLogger({
     restoreRestTimer(initialWorkout ? null : readStoredRestTimer(), clientSessionId),
   )[0];
   const [restLeft, setRestLeft] = useState(restoredRest.secondsLeft);
+  // When a running rest ends: the rest pill counts the seconds down itself, so the logger only
+  // re-renders when a rest starts, changes or ends rather than every second.
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(
+    restoredRest.timer && restoredRest.timer.pausedLeft == null ? restoredRest.timer.endsAt : null,
+  );
   // Each new rest opens the pill; hiding it tucks the countdown into the bottom-edge notch.
   const [restTotal, setRestTotal] = useState(restoredRest.totalSeconds);
   const [restHidden, setRestHidden] = useState(false);
@@ -4572,8 +4577,9 @@ function WorkoutLogger({
       const active = activeRestTimerRef.current;
       if (!active || active.pausedLeft !== null) return;
       const next = restSecondsLeft(active.endsAt);
-      setRestLeft(next);
       if (next > 0) return;
+      setRestLeft(0);
+      setRestEndsAt(null);
       activeRestTimerRef.current = null;
       setRestHidden(false);
       onRestTimerChange?.(null);
@@ -4941,6 +4947,7 @@ function WorkoutLogger({
     activeRestTimerRef.current = timer;
     setRestDone(null);
     setRestLeft(seconds);
+    setRestEndsAt(timer.endsAt);
     setRestTotal(seconds);
     setRestHidden(false);
     onRestTimerChange?.(timer.endsAt);
@@ -4966,6 +4973,7 @@ function WorkoutLogger({
     }
     timer.endsAt = Date.now() + left * 1000;
     setRestLeft(left);
+    setRestEndsAt(timer.endsAt);
     // The rest's full length stays put, so the pill's fill moves by the whole 30 seconds.
     setRestTotal((total) => Math.max(left, total));
     onRestTimerChange?.(timer.endsAt);
@@ -4991,6 +4999,7 @@ function WorkoutLogger({
     const timer = activeRestTimerRef.current;
     activeRestTimerRef.current = null;
     setRestLeft(0);
+    setRestEndsAt(null);
     setRestHidden(false);
     setRestDone(null);
     onRestTimerChange?.(null);
@@ -5007,6 +5016,7 @@ function WorkoutLogger({
     if (left <= 0) return;
     timer.pausedLeft = left;
     setRestLeft(left);
+    setRestEndsAt(null);
     onRestTimerChange?.(null);
     cancelRestTimerPush(timer);
   }
@@ -5018,6 +5028,7 @@ function WorkoutLogger({
     timer.endsAt = Date.now() + timer.pausedLeft * 1000;
     timer.pausedLeft = null;
     setRestLeft(restSecondsLeft(timer.endsAt));
+    setRestEndsAt(timer.endsAt);
     onRestTimerChange?.(timer.endsAt);
     const endpoint = restNotificationEndpointRef.current;
     if (endpoint) scheduleRestTimerPush(timer, endpoint);
@@ -6044,6 +6055,7 @@ function WorkoutLogger({
       {showTimerDock && (
         <WorkoutTimerDock
           restSeconds={restLeft}
+          restEndsAt={restEndsAt}
           restTotal={restTotal}
           restHidden={restHidden}
           paused={workoutPaused}
