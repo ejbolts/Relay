@@ -464,6 +464,7 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { completeRemainingSets, hasRecordedPerformance } from './workoutSets';
+import { setOpeningSettled } from './openingSettled';
 import { restIsSuggestion, restRowShown, restToAdd } from './workoutRestHistory';
 import { movementWithAddedSet } from './workoutSetInsert';
 import { pinnedAfterMerge } from './machinePhotoMerge';
@@ -1013,6 +1014,11 @@ function AppContent() {
   homeConfirmedRef.current = homeConfirmed;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
   const waitingStartRef = useRef<{ run: () => void; finish: () => void } | null>(null);
+  // Reads nothing on Home needs (an administrator's counts) follow the opening refresh.
+  useEffect(() => {
+    setOpeningSettled(startupRefreshed);
+    return () => setOpeningSettled(false);
+  }, [startupRefreshed]);
   /** Counts exercise changes made here, so a read that began before one cannot undo it. */
   const exerciseEditsRef = useRef(0);
   const exerciseLibrary = useExerciseLibrary(

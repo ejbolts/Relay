@@ -28,6 +28,7 @@ import {
 } from './notificationReadState';
 import { ProfileAvatar } from './ProfileAvatar';
 import { onNotificationsChanged } from './notificationEvents';
+import { useOpeningSettled } from './openingSettled';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
@@ -204,6 +205,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
   const isAdmin = sessionUser?.is_admin === true;
+  const openingSettled = useOpeningSettled();
   const initialShared = readSharedInbox(userId);
   const [items, setItems] = useState<SharingNotifications | null>(() => initialShared.items);
   const [open, setOpen] = useState(false);
@@ -341,8 +343,8 @@ export function FollowNotifications({ active }: { active: boolean }) {
 
   useEffect(() => {
     // Administrators also see people waiting for a temporary password or their username, until
-    // it is handled.
-    if (!active || !isAdmin) return;
+    // it is handled. Home doesn't need them to open, so they wait for its opening reads.
+    if (!active || !isAdmin || !openingSettled) return;
     let cancelled = false;
     let timer: number | undefined;
     function refresh() {
@@ -394,7 +396,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [active, isAdmin, open, userId]);
+  }, [active, isAdmin, open, userId, openingSettled]);
   const waitingResets = isAdmin ? resetRequests : [];
   const waitingUsernames = isAdmin ? usernameRequests : [];
 

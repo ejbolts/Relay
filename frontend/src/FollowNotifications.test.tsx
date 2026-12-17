@@ -21,6 +21,7 @@ import { clearWorkoutFocus, useWorkoutFocus, type WorkoutFocus } from './workout
 import { onAdminAccountFocusRequested } from './adminAccountFocus';
 import { UserContext, type UserSession } from './userContext';
 import { onSharedProfileRequested } from './sharedProfileRequest';
+import { setOpeningSettled } from './openingSettled';
 
 // A silent patch keeps announcing the release whose notes it ships.
 const announced = announcedVersion(metadata);
@@ -53,6 +54,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   snapshot = { requests: [], accepted: [], reactions: [] };
+  setOpeningSettled(true);
   vi.spyOn(api.sharing, 'notifications').mockImplementation(async () => snapshot);
   vi.spyOn(api.sharing, 'markNotificationsRead').mockImplementation(async (refs) => {
     snapshot = markNotificationSnapshotRead(snapshot, refs);
@@ -625,6 +627,25 @@ const adminSession: UserSession = {
   signOut: async () => undefined,
   accountDeleted: async () => undefined,
 };
+
+it('asks for admin requests only once the opening reads have settled', async () => {
+  setOpeningSettled(false);
+  const resets = vi.spyOn(api.admin, 'passwordResetRequests').mockResolvedValue([]);
+  const usernames = vi.spyOn(api.admin, 'usernameReminderRequests').mockResolvedValue([]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={adminSession}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalled();
+  expect(resets).not.toHaveBeenCalled();
+  expect(usernames).not.toHaveBeenCalled();
+  await act(async () => setOpeningSettled(true));
+  expect(resets).toHaveBeenCalledOnce();
+  expect(usernames).toHaveBeenCalledOnce();
+});
 
 it('shows admins who asked for a password reset until it is handled, and opens the account', async () => {
   let requests = [
