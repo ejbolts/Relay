@@ -1,12 +1,14 @@
 """Saved routines and independent copies, scoped to the profile's existing audience."""
 
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import date
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .account_limits import limit_save_rate
 from .accounts import no_store
@@ -64,11 +66,48 @@ def routine_content(db: Session, user_id: str, routine_id: str) -> RoutineInput:
     return RoutineInput.model_validate_json(row.value)
 
 
-def read_routine(db: Session, user_id: str, routine_id: str, content: RoutineInput) -> RoutineRead:
-    types = {item.id: item for item in workout_type_catalog(db, user_id)}
-    exercises = {
-        item.id: item for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
+@dataclass
+class RoutineContext:
+    """An account's workout types and the exercises its routines use, each read once."""
+
+    types: dict[str, WorkoutTypeRead]
+    exercises: dict[str, ExerciseRead]
+
+
+def routine_context(db: Session, user_id: str, contents: Iterable[RoutineInput]) -> RoutineContext:
+    used = {
+        movement.exercise_id
+        for content in contents
+        for day in content.days
+        for movement in day.movements
     }
+    exercises = (
+        db.scalars(
+            select(Exercise)
+            .where(Exercise.user_id == user_id, Exercise.id.in_(used))
+            .options(selectinload(Exercise.muscle_contributions))
+        )
+        if used
+        else ()
+    )
+    return RoutineContext(
+        types={item.id: item for item in workout_type_catalog(db, user_id)},
+        exercises={
+            item.id: ExerciseRead.model_validate(item).model_copy(update={"is_favorite": False})
+            for item in exercises
+        },
+    )
+
+
+def read_routine(
+    db: Session,
+    user_id: str,
+    routine_id: str,
+    content: RoutineInput,
+    context: RoutineContext | None = None,
+) -> RoutineRead:
+    context = context or routine_context(db, user_id, [content])
+    types = context.types
     return RoutineRead(
         **content.model_dump(exclude={"days"}),
         id=routine_id,
@@ -83,9 +122,7 @@ def read_routine(db: Session, user_id: str, routine_id: str, content: RoutineInp
                 movements=[
                     RoutineMovementRead(
                         **movement.model_dump(),
-                        exercise=ExerciseRead.model_validate(
-                            exercises[movement.exercise_id]
-                        ).model_copy(update={"is_favorite": False}),
+                        exercise=context.exercises[movement.exercise_id],
                     )
                     for movement in day.movements
                 ],
@@ -160,12 +197,18 @@ def save_routine(
     return read_routine(db, user_id, routine_id, content)
 
 
-def library(db: Session, user_id: str) -> list[RoutineRead]:
+def library(db: Session, user_id: str, legacy: RoutineInput | None = None) -> list[RoutineRead]:
+    """The account's saved routines, after its pre-library split when given.
+
+    Their exercises and workout types are read once for all of them.
+    """
+    routines = {} if legacy is None else {"current-split": legacy}
+    for row in routine_rows(db, user_id):
+        routines[row.key[len(PREFIX) :]] = RoutineInput.model_validate_json(row.value)
+    context = routine_context(db, user_id, routines.values())
     return [
-        read_routine(
-            db, user_id, row.key[len(PREFIX) :], RoutineInput.model_validate_json(row.value)
-        )
-        for row in routine_rows(db, user_id)
+        read_routine(db, user_id, routine_id, content, context)
+        for routine_id, content in routines.items()
     ]
 
 
@@ -194,10 +237,7 @@ def list_routines(db: Db, user: CurrentUser):
 @router.get("/profile/{user_id}", response_model=list[RoutineRead])
 def profile_routines(user_id: str, db: Db, user: CurrentUser):
     viewable_member(db, user, user_id)
-    result = library(db, user_id)
-    if plan := legacy_plan(db, user_id):
-        result.insert(0, read_routine(db, user_id, "current-split", plan))
-    return result
+    return library(db, user_id, legacy_plan(db, user_id))
 
 
 @router.post("", response_model=RoutineRead, status_code=201)

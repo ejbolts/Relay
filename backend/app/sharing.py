@@ -1377,6 +1377,7 @@ def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWor
             .where(*owned, MachinePhoto.user_id == member.id)
             .distinct()
             .order_by(MachinePhoto.caption)
+            .options(selectinload(MachinePhoto.merged_photos))
         )
         for photo in photos:
             item = MachinePhotoRead.model_validate(photo)
