@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import presence
 from .account_limits import load_account_limits
 from .auth import (
     ACCOUNT_LOGIN_MAX_FAILURES,
@@ -392,6 +393,7 @@ def create_user(
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
     """Delete a user and everything they own, including files on disk."""
     user_id = user.id
+    requested = user.password_reset_requested_at or user.username_reminder_requested_at
     youtube_credentials = None
     youtube_connection = db.get(YouTubeConnection, user_id)
     if youtube_connection:
@@ -476,6 +478,8 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     db.commit()
     notify(trained)
     session_events.changed(user_id)
+    if requested:
+        presence.hub.admin_requests_changed()
     if youtube_credentials:
         revoke_credentials(youtube_credentials)
 
@@ -617,6 +621,7 @@ def login(
     if password_needs_rehash(user.password_hash):
         # Upgrade hashes made with older cost settings; committed with the new session.
         user.password_hash = hash_password(payload.password)
+    requested = user.password_reset_requested_at or user.username_reminder_requested_at
     # They remembered it, so an admin no longer needs to reset it; committed with the session.
     user.password_reset_requested_at = None
     # Likewise, they found their username.
@@ -633,6 +638,8 @@ def login(
             else None
         ),
     )
+    if requested:
+        presence.hub.admin_requests_changed()
     report_workout_revision(response, db, user.id)
     read = user_to_read(db, user, settings).model_dump()
     if payload.session == "token":
@@ -909,6 +916,7 @@ def change_password(
         )
     user.password_hash = hash_password(payload.new_password)
     user.must_change_password = False
+    requested = user.password_reset_requested_at
     user.password_reset_requested_at = None
     # A password change signs out every other device.
     db.execute(
@@ -918,6 +926,8 @@ def change_password(
     )
     db.commit()
     session_events.changed(user.id)
+    if requested:
+        presence.hub.admin_requests_changed()
 
 
 @profile_router.delete("", status_code=204)

@@ -31,6 +31,7 @@ from .database import SessionLocal, get_db
 from .errors import api_error
 from .models import User
 from .notifications import send_push_notification
+from .presence import hub
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +158,7 @@ def request_password_reset(
     if open_request_time(user) is None:
         user.password_reset_requested_at = utc_now()
         db.commit()
+        background.add_task(hub.admin_requests_changed)
         background.add_task(
             notify_admins,
             SessionLocal,
@@ -196,3 +198,4 @@ def dismiss_password_reset_request(user_id: str, db: DbDependency) -> None:
     if user.password_reset_requested_at is not None:
         user.password_reset_requested_at = None
         db.commit()
+        hub.admin_requests_changed()
