@@ -5,6 +5,11 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import {
+  compactSnapshotPath,
+  fullSnapshot,
+  type SnapshotAnswer,
+} from '../../../frontend/src/compactSnapshot';
 import { initialHistoryStart } from '../../../frontend/src/historyWindow';
 import type {
   DashboardData,
@@ -176,9 +181,12 @@ export function useWorkoutHistory() {
     queryKey: queryKeys.workouts(start),
     queryFn: async (context) => {
       const epoch = sessionEpoch();
-      const snapshot = await conditionalGet<WorkoutSnapshot>(
-        context,
-        `/api/workouts/snapshot?start=${start}`,
+      // Each exercise once (the compact form); older servers answer in full.
+      const snapshot = fullSnapshot<WorkoutSnapshot>(
+        await conditionalGet<SnapshotAnswer>(
+          context,
+          compactSnapshotPath(`/api/workouts/snapshot?start=${start}`),
+        ),
       );
       // Seed the revision only when no revision is known yet, so an older in-flight snapshot
       // landing after a newer save cannot report an earlier UUID and trigger a ping-pong refresh.
