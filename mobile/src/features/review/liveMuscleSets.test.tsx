@@ -25,6 +25,8 @@ import { forgetJustSavedWorkouts } from './justSavedWorkouts';
 import { resetNoticeMemory } from './noticeMemory';
 import { WeeklyReviewScreen } from './WeeklyReviewScreen';
 import { MuscleSetsCard } from '../home/MuscleSetsCard';
+import { ProfileCard } from '../home/ProfileCard';
+import { WorkoutsStat } from '../home/StatCards';
 
 const mockRouter = {
   push: jest.fn(),
@@ -532,6 +534,51 @@ test('counts a resumed saved workout in place of its saved sets through queue, s
   expect(movers().queryByText(/^3\.5/)).toBeNull();
   expect(movers().queryByText(/^9/)).toBeNull();
 
+  await view.unmount();
+});
+
+test("Home's workout counts include a finished workout waiting to sync, but not a refused one", async () => {
+  const REFUSED_SESSION_ID = '55555555-5555-4555-8555-555555555555';
+  serverDashboard = {
+    ...serverDashboard,
+    history: {
+      total_workouts: 1368,
+      strength_workouts: 1368,
+      first_workout_date: weekBefore,
+      last_workout_date: addDays(lastWeek, 2),
+      has_sample_workouts: false,
+    },
+  } as unknown as DashboardData;
+  addFinishedWorkout(makeFinished('me', { clientSessionId: REFUSED_SESSION_ID }), deviceStorage);
+  addFinishedWorkout(makeFinished('me', { clientSessionId: FINISHED_SESSION_ID }), deviceStorage);
+  jest.mocked(apiSend).mockImplementation((path, method, body) => {
+    if (path === '/api/workouts' && method === 'POST')
+      return (body as { client_session_id: string }).client_session_id === REFUSED_SESSION_ID
+        ? Promise.reject(new ApiError(422, 'Workout name is required.'))
+        : new Promise(() => undefined);
+    return Promise.resolve({});
+  });
+  function HomeCards() {
+    const workout = useWorkout();
+    useLayoutEffect(() => {
+      workoutApi = workout;
+    });
+    return (
+      <>
+        <ProfileCard />
+        <WorkoutsStat settings={{ weeks: 4 }} />
+      </>
+    );
+  }
+  const view = await renderWithClient(
+    <WorkoutProvider>
+      <HomeCards />
+    </WorkoutProvider>,
+  );
+  await waitFor(() => expect(workoutApi.queue.refusals).toHaveProperty([REFUSED_SESSION_ID]));
+  // The one still sending counts in the totals and in this week; the refused one waits for review.
+  expect(await screen.findByLabelText(`Workouts: ${(1369).toLocaleString()}`)).toBeVisible();
+  expect(screen.getByLabelText(/^Workouts: 1, /)).toBeVisible();
   await view.unmount();
 });
 

@@ -16,6 +16,7 @@ import { useTheme } from '../../ui/theme';
 import { mixColor } from './color';
 import { DayRing } from './DayRing';
 import { useTypeColors } from './homeData';
+import { useDashboardWithFinished } from './finishedPreviews';
 import { prettyDate } from '../../../../frontend/src/appShared';
 
 /**
@@ -36,7 +37,8 @@ export function ThisWeekCard({
   const dashboard = useDashboard();
   const { types, categoryColors } = useTypeColors();
   const today = localDate();
-  const data = dashboard.data;
+  // Finished workouts still being sent count too, as on the web.
+  const data = useDashboardWithFinished(dashboard.data);
   const weekStartDay = weekStartDayFrom(data?.weekly_sets?.week_start ?? data?.zone2?.week_start);
   const entries = useMemo(
     () => new Map((data?.heatmap ?? []).map((entry) => [entry.workout_date, entry])),

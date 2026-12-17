@@ -401,12 +401,12 @@ import {
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
 } from './workoutDeletion';
+import { isPendingWorkoutId } from './pendingWorkoutPreview';
 import {
-  dashboardWithPreview,
-  isPendingWorkoutId,
-  pendingWorkoutPreview,
-  workoutsWithPreview,
-} from './pendingWorkoutPreview';
+  dashboardWithPreviews,
+  waitingWorkoutPreviews,
+  workoutsWithPreviews,
+} from './homePendingWorkouts';
 import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
@@ -1041,20 +1041,15 @@ function AppContent() {
   const workoutSaveBlocked = editingWorkoutSaving;
   // Finished workouts show straight away from this device's copy while they sync. One the server
   // refused waits for review instead, so it is not presented as saved.
-  const waitingWorkouts = useMemo(
-    () =>
-      finishedQueue.items.filter(
-        (finished) => !(finishedWorkoutKey(finished) in finishedQueue.refusals),
-      ),
-    [finishedQueue.items, finishedQueue.refusals],
-  );
   const finishedPreviews = useMemo(
     () =>
-      waitingWorkouts.flatMap((finished) => {
-        const workout = pendingWorkoutPreview(finished.pendingSave, exercises, workoutTypes.types);
-        return workout ? [{ workout, isNew: finished.pendingSave.workoutId === null }] : [];
-      }),
-    [exercises, waitingWorkouts, workoutTypes.types],
+      waitingWorkoutPreviews(
+        finishedQueue.items,
+        finishedQueue.refusals,
+        exercises,
+        workoutTypes.types,
+      ),
+    [exercises, finishedQueue.items, finishedQueue.refusals, workoutTypes.types],
   );
   const syncingWorkoutIds = useMemo(
     () => finishedPreviews.map((preview) => preview.workout.id),
@@ -1086,18 +1081,18 @@ function AppContent() {
   const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
   const shownWorkouts = useMemo(
     () =>
-      finishedPreviews
-        .reduce((current, preview) => workoutsWithPreview(current, preview.workout), workouts)
-        .filter((workout) => workout.id !== deletingWorkoutId),
+      workoutsWithPreviews(workouts, finishedPreviews).filter(
+        (workout) => workout.id !== deletingWorkoutId,
+      ),
     [deletingWorkoutId, finishedPreviews, workouts],
   );
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
-    const today = localDate();
-    return [...awaitingDashboard, ...finishedPreviews].reduce(
-      (current, preview) =>
-        dashboardWithPreview(current, preview.workout, workoutTypes.types, today, preview.isNew),
+    return dashboardWithPreviews(
       dashboard,
+      [...awaitingDashboard, ...finishedPreviews],
+      workoutTypes.types,
+      localDate(),
     );
   }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
   const finishedMuscleSources = useMemo(
