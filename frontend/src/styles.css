@@ -566,20 +566,6 @@ select {
   display: none !important;
 }
 
-/* Keep the opening rows and the editable grid in normal layout. Farther down, reuse the
-   card's measured height on subsequent visits while its contents are off screen. */
-.feed-cards:not(.feed-loading-skeleton) > .feed-card:nth-child(n + 4),
-.history-session-pages .history-week:nth-child(n + 2) .history-card:not(.open),
-.home-sections:not(.is-editing) > .home-section:nth-child(n + 7) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 14rem;
-  overflow-clip-margin: 1rem;
-}
-
-.history-session-pages .history-week:nth-child(n + 2) .history-card:not(.open) {
-  contain-intrinsic-block-size: auto 5rem;
-}
-
 .content-page {
   margin: 0 auto;
 }
