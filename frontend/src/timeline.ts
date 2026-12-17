@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
+import { isSavedCopy } from './connectionStatus';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { TimelineItem } from './types';
@@ -20,6 +21,8 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
  * Social's feed, a page at a time. While `active` it reloads on focus, when the app is shown
  * again or comes back online, and every minute, so new sessions and reactions appear. With
  * `preload`, the first page is read once in the background before the feed is first shown.
+ * The newest page this device saved shows until the first read answers, and stays when the
+ * server cannot be reached, instead of a skeleton or an error.
  */
 export function useTimeline(active: boolean, preload = false) {
   const [items, setItems] = useState<TimelineItem[] | null>(null);
@@ -35,6 +38,15 @@ export function useTimeline(active: boolean, preload = false) {
   const lastVersion = useRef(0);
   // The shown list's read, so a pull to refresh can read it again and wait for the answer.
   const loader = useRef<(() => Promise<void>) | null>(null);
+  const savedShown = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the feed is shown.
@@ -42,6 +54,20 @@ export function useTimeline(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    if (!savedShown.current && !settled.current) {
+      // This device's copy fills the feed, in its final shape, until the server answers.
+      savedShown.current = true;
+      void api.saved
+        ?.timeline?.()
+        .then((saved) => {
+          // Kept across a re-run (the feed opened while preloading), but never after the read.
+          if (!mounted.current || settled.current || !saved) return;
+          setItems((existing) => existing ?? withoutRepeats(saved.items));
+          setHasMore(saved.has_more);
+          setState('ready');
+        })
+        .catch(() => undefined);
+    }
     function load(): Promise<void> {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
@@ -51,7 +77,9 @@ export function useTimeline(active: boolean, preload = false) {
         .then((page) => {
           if (cancelled || current !== request) return;
           settled.current = true;
-          lastLoadedAt.current = Date.now();
+          // A saved copy (offline, or the server too slow) is not a fresh read: the next visit
+          // still asks the server.
+          if (!isSavedCopy(page)) lastLoadedAt.current = Date.now();
           setItems((existing) => {
             // Workouts beyond the reloaded part stay as they were.
             const kept = existing && existing.length > size ? existing.slice(size) : [];

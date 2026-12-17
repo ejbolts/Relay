@@ -119,6 +119,7 @@ import {
   reportServerReached,
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
+import { savedFriendConnections } from './socialSavedCopy';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImport';
@@ -383,8 +384,15 @@ async function preferServer<T>(
   }
 }
 
-/** An account read that keeps working offline from an encrypted copy saved on this device. */
-function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T> {
+/**
+ * An account read that keeps working offline from an encrypted copy saved on this device.
+ * `fromSaved` shapes a saved copy before it is shown, for parts a copy cannot vouch for.
+ */
+function accountRead<T>(
+  path: string,
+  savedKey = `response:${path}`,
+  fromSaved?: (copy: T) => T,
+): Promise<T> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return request<T>(path);
@@ -398,7 +406,8 @@ function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T>
       }),
     async () => {
       const saved = await readOffline<T>(savedKey, owner);
-      return scope.isCurrent() ? saved : null;
+      if (!saved || !scope.isCurrent()) return null;
+      return fromSaved ? { ...saved, value: fromSaved(saved.value) } : saved;
     },
   );
 }
@@ -408,12 +417,17 @@ function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T>
  * none. Screens show it while the usual read is under way, so they open in their final shape
  * instead of rearranging when the answer arrives.
  */
-async function savedAccountRead<T>(path: string, savedKey = `response:${path}`): Promise<T | null> {
+async function savedAccountRead<T>(
+  path: string,
+  savedKey = `response:${path}`,
+  fromSaved?: (copy: T) => T,
+): Promise<T | null> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
   const saved = await readOffline<T>(savedKey, owner);
-  return saved && scope.isCurrent() ? saved.value : null;
+  if (!saved || !scope.isCurrent()) return null;
+  return fromSaved ? fromSaved(saved.value) : saved.value;
 }
 
 async function requestBlob(path: string): Promise<Blob> {
@@ -482,6 +496,9 @@ async function listCachedWorkouts(
 }
 
 const EXERCISES_PATH = '/api/exercises';
+const FRIENDS_PATH = '/api/sharing/friends';
+/** Social's newest feed page keeps one copy on this device, whatever its length. */
+const TIMELINE_SAVED_KEY = 'response:/api/sharing/timeline';
 const PERSONAL_RECORDS_PATH = '/api/personal-records?include_blocks=true&include_fresh_start=true';
 /** Records which revision this device's saved copies of the opening data were all read at. */
 const STARTUP_STAMP_KEY = 'startup-data-v1';
@@ -836,7 +853,8 @@ export const api = {
     /** Remove a friend, cancel your request, or decline theirs. */
     removeFriend: (userId: string) =>
       request<void>(`/api/sharing/friends/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
-    friends: () => request<FriendConnections>('/api/sharing/friends'),
+    /** Kept on this device too, so Social opens offline and while a slow refresh retries. */
+    friends: () => accountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
     notifications: () => request<SharingNotifications>('/api/sharing/notifications'),
     markNotificationsRead: (items: NotificationReadReference[]) =>
       request<void>('/api/sharing/notifications/read', {
@@ -845,9 +863,13 @@ export const api = {
         body: JSON.stringify({ items }),
       }),
     feed: (limit = 5) => request<FriendFeed>(`/api/sharing/feed?limit=${limit}`),
-    /** Social's feed: your workouts and your friends', newest first. */
-    timeline: (offset = 0, limit = 10) =>
-      request<Timeline>(`/api/sharing/timeline?offset=${offset}&limit=${limit}`),
+    /** Social's feed: your workouts and your friends', newest first. The newest page is kept. */
+    timeline: (offset = 0, limit = 10) => {
+      const path = `/api/sharing/timeline?offset=${offset}&limit=${limit}`;
+      return offset === 0
+        ? accountRead<Timeline>(path, TIMELINE_SAVED_KEY)
+        : request<Timeline>(path);
+    },
     reactionPeople: (workoutId: string, offset = 0) =>
       request<WorkoutReactionPage>(
         `/api/sharing/workouts/${encodeURIComponent(workoutId)}/reactions?offset=${offset}`,
@@ -1012,6 +1034,9 @@ export const api = {
       savedAccountRead<WorkoutTypeExercises[]>('/api/workout-type-exercises'),
     cardioOverview: () => savedAccountRead<CardioOverview>('/api/cardio'),
     bodyWeightGoals: () => savedAccountRead<BodyWeightGoal[]>('/api/body-weight-goals'),
+    friends: () =>
+      savedAccountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
+    timeline: () => savedAccountRead<Timeline>('/api/sharing/timeline', TIMELINE_SAVED_KEY),
   },
   savedStartupData,
   rememberStartupData,

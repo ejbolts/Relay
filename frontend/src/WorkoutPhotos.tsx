@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react';
+import { useConnectionState } from './connectionStatus';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { Icon } from './Icon';
@@ -38,6 +39,8 @@ function sizes(layout: Layout, count: number): string {
  * A workout's photos: a collage in the feed, or a row of small tiles in a workout's details.
  * Each opens full screen, where its owner can remove it.
  */
+const NO_TILES: ReadonlySet<string> = new Set();
+
 export function WorkoutPhotos({
   photos,
   subject,
@@ -53,6 +56,14 @@ export function WorkoutPhotos({
 }) {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // Tiles whose image could not load, such as offline before it was ever downloaded. They show an
+  // empty box at the photo's shape instead of the browser's broken-image icon, and load again
+  // once the connection changes.
+  const connected = useConnectionState().phase !== 'offline';
+  const [brokenTiles, setBrokenTiles] = useState<{ connected: boolean; ids: ReadonlySet<string> }>(
+    () => ({ connected, ids: new Set() }),
+  );
+  const broken = brokenTiles.connected === connected ? brokenTiles.ids : NO_TILES;
   const [removeError, setRemoveError] = useState<string | null>(null);
   const viewing = photos.find((photo) => photo.id === viewingId) ?? null;
   const position = viewing ? photos.indexOf(viewing) : -1;
@@ -87,16 +98,24 @@ export function WorkoutPhotos({
               setViewingId(photo.id);
             }}
           >
-            <img
-              src={photo.thumbnail_url}
-              srcSet={sources(photo)}
-              sizes={sizes(layout, photos.length)}
-              width={photo.width}
-              height={photo.height}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
+            {!broken.has(photo.id) && (
+              <img
+                src={photo.thumbnail_url}
+                srcSet={sources(photo)}
+                sizes={sizes(layout, photos.length)}
+                width={photo.width}
+                height={photo.height}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onError={() =>
+                  setBrokenTiles((current) => ({
+                    connected,
+                    ids: new Set(current.connected === connected ? current.ids : []).add(photo.id),
+                  }))
+                }
+              />
+            )}
           </button>
         ))}
       </div>
