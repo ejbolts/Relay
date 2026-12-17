@@ -47,7 +47,7 @@ export function HomeLayoutScreen() {
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {home.confirmed ? (
         <Editor saved={home.layout} />
-      ) : home.isError ? (
+      ) : home.isError || home.unreachable ? (
         <ErrorState message={errorMessage(home.error)} onRetry={() => void home.refetch()} />
       ) : home.fetchStatus === 'paused' ? (
         // Offline, a layout copied on this phone is only a placeholder: say so instead of spinning.

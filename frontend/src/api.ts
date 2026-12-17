@@ -497,6 +497,7 @@ async function listCachedWorkouts(
 
 const EXERCISES_PATH = '/api/exercises';
 const FRIENDS_PATH = '/api/sharing/friends';
+const NOTIFICATIONS_PATH = '/api/sharing/notifications';
 /** Social's newest feed page keeps one copy on this device, whatever its length. */
 const TIMELINE_SAVED_KEY = 'response:/api/sharing/timeline';
 const PERSONAL_RECORDS_PATH = '/api/personal-records?include_blocks=true&include_fresh_start=true';
@@ -855,7 +856,8 @@ export const api = {
       request<void>(`/api/sharing/friends/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
     /** Kept on this device too, so Social opens offline and while a slow refresh retries. */
     friends: () => accountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
-    notifications: () => request<SharingNotifications>('/api/sharing/notifications'),
+    /** Kept on this device too, so the bell shows its count at once and offline. */
+    notifications: () => accountRead<SharingNotifications>(NOTIFICATIONS_PATH),
     markNotificationsRead: (items: NotificationReadReference[]) =>
       request<void>('/api/sharing/notifications/read', {
         method: 'POST',
@@ -1037,6 +1039,7 @@ export const api = {
     friends: () =>
       savedAccountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
     timeline: () => savedAccountRead<Timeline>('/api/sharing/timeline', TIMELINE_SAVED_KEY),
+    notifications: () => savedAccountRead<SharingNotifications>(NOTIFICATIONS_PATH),
   },
   savedStartupData,
   rememberStartupData,

@@ -605,6 +605,29 @@ const adminSession: UserSession = {
   accountDeleted: async () => undefined,
 };
 
+it('counts what this device saw last until the first read answers, then the answer', async () => {
+  const member: UserSession = { ...adminSession, user: { ...adminSession.user!, is_admin: false } };
+  vi.spyOn(api.saved, 'notifications').mockResolvedValue({
+    requests: [person],
+    accepted: [],
+    reactions: [reaction],
+  });
+  let answer!: (value: SharingNotifications) => void;
+  vi.mocked(api.sharing.notifications).mockImplementationOnce(
+    () => new Promise((resolve) => (answer = resolve)),
+  );
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={member}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+  await act(async () => answer({ requests: [person], accepted: [], reactions: [] }));
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
+});
+
 it('shows admins who asked for a password reset until it is handled, and opens the account', async () => {
   let requests = [
     {
