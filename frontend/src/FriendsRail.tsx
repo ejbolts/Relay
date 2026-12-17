@@ -4,7 +4,7 @@ import { PresenceAvatar } from './PresenceAvatar';
 import { byLiveActivity, presenceStatus, presenceText, useNow, workoutElapsed } from './presence';
 import { PREFETCH_REFRESH_MS, profilePrefetchTargets, profileSignature } from './profilePrefetch';
 import { prefetchSharedProfile, prefetchSharedProfiles } from './sharedProfileCache';
-import type { FriendActivity } from './types';
+import type { FriendActivity, TimelineItem } from './types';
 import { useUserSession } from './userContext';
 
 /**
@@ -13,11 +13,13 @@ import { useUserSession } from './userContext';
  */
 export function FriendsRail({
   friends,
+  feed,
   today,
   active,
   onOpenFriend,
 }: {
   friends: FriendActivity[];
+  feed?: TimelineItem[];
   today: string;
   /** Whether the row is on screen; the first few profiles load in the background while it is. */
   active: boolean;
@@ -28,7 +30,7 @@ export function FriendsRail({
   const ordered = byLiveActivity(friends, (friend) => friend.presence);
   const week = lastWeek(today);
   // Opening one of the first few friends is instant: their profiles load while the feed is idle.
-  const prefetchKey = JSON.stringify(profilePrefetchTargets(friends));
+  const prefetchKey = JSON.stringify(profilePrefetchTargets(friends, undefined, feed));
   useEffect(() => {
     if (!active) return;
     const targets = JSON.parse(prefetchKey) as { id: string; signature: string }[];
@@ -67,6 +69,7 @@ export function FriendsRail({
               }, trained on ${activeDays} of the last ${week.length} days`}
               title={friend.display_name}
               onMouseEnter={intent}
+              onPointerDown={intent}
               onFocus={intent}
               onClick={() => onOpenFriend(friend)}
             >

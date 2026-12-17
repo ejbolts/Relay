@@ -1,4 +1,5 @@
 import { api } from './api';
+import { canPrefetch } from './webPrefetch';
 import { PREFETCH_LIMIT, prefetchedCopyIsCurrent } from './profilePrefetch';
 import { SHARED_WORKOUT_PAGE_SIZE } from './sharedProfileDisplay';
 import type {
@@ -112,13 +113,6 @@ export function pendingSharedProfile(
   return inFlight.get(profileId) ?? null;
 }
 
-function cannotPrefetch(): boolean {
-  if (typeof navigator === 'undefined' || typeof document === 'undefined') return true;
-  if (navigator.onLine === false || document.visibilityState === 'hidden') return true;
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  return connection?.saveData === true;
-}
-
 /**
  * Loads a friend's profile ahead of opening it. Skipped while offline, hidden or saving data, and
  * when a recent copy already matches `signature`. A failed load is dropped silently: opening the
@@ -135,7 +129,7 @@ export function prefetchSharedProfile(
   if (running) return running;
   const entry = entries.get(profileId);
   if (entry && prefetchedCopyIsCurrent(entry, signature, now)) return Promise.resolve(entry);
-  if (cannotPrefetch()) return Promise.resolve(null);
+  if (!canPrefetch()) return Promise.resolve(null);
   const request = Promise.all([
     api.sharing.profile(profileId),
     api.sharing.workouts(profileId, 0, SHARED_WORKOUT_PAGE_SIZE, {}),
