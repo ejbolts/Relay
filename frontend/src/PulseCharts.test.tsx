@@ -60,6 +60,43 @@ describe('TrendChart goal path', () => {
     );
     expect(markup).toContain('Goal 85 kg');
   });
+
+  it('moves the goal label to the other side of its line when the trend runs through it', () => {
+    const goal = (points: TrendPoint[]) => {
+      const markup = renderToStaticMarkup(
+        <TrendChart
+          points={points}
+          label="Bodyweight"
+          seriesLabel="7-day average"
+          unit="kg"
+          goalPath={{
+            startDate: '2026-10-20',
+            startValue: 84,
+            endDate: '2026-12-31',
+            endValue: 80,
+            label: 'Goal 80 kg',
+          }}
+        />,
+      );
+      const end = markup.match(
+        /<g class="pulse-chart-goal pulse-chart-goal-path"><line[^>]*y2="([\d.]+)"/,
+      );
+      const text = markup.match(/<text x="[\d.]+" y="([\d.]+)" text-anchor="end">Goal 80 kg/);
+      return { lineEnd: Number(end?.[1]), label: Number(text?.[1]) };
+    };
+    const start = [
+      { date: '2026-09-01', value: 76 },
+      { date: '2026-10-01', value: 86 },
+      { date: '2026-11-15', value: 83 },
+    ];
+
+    // Away from the trend, a falling goal's label sits under the end of its line.
+    const clear = goal([...start, { date: '2026-12-25', value: 82.5 }]);
+    expect(clear.label).toBeGreaterThan(clear.lineEnd);
+    // The trend ending just under the goal would run through that label, so it goes above.
+    const crossed = goal([...start, { date: '2026-12-25', value: 79.4 }]);
+    expect(crossed.label).toBeLessThan(crossed.lineEnd);
+  });
 });
 
 describe('TrendChart marker', () => {

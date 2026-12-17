@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_START_PX } from './edgeSwipe';
-import { chartDateTicks, chartPointerX, goalLabelY } from './chartLayout';
+import { chartDateTicks, chartPointerX, goalLabelPlacement } from './chartLayout';
 import {
   CHART_DAY_MS,
   chartAreaPath,
@@ -170,6 +170,8 @@ interface TrendLayout {
     y2: number;
     label: string;
     band: { top: number; bottom: number } | null;
+    /** Where the label sits: by the line's end, clear of the plotted series when it can be. */
+    text: { x: number; y: number; anchor: 'start' | 'end' };
   } | null;
   years: Array<{ year: number; x0: number; x1: number }>;
   markerLine: { x: number; label: string } | null;
@@ -311,6 +313,27 @@ export function TrendChart({
     const monthTicks = (shown.end - shown.start) / CHART_DAY_MS > 45;
     const goalSegment = goalLine ? chartGoalInWindow(goalLine, shown) : null;
     const markerX = markerTime === null ? null : x(markerTime);
+    const goalCoords =
+      goalPath && goalSegment
+        ? {
+            x1: x(goalSegment.start),
+            y1: y(goalSegment.startValue),
+            x2: x(goalSegment.end),
+            y2: y(goalSegment.endValue),
+            label: goalPath.label,
+          }
+        : null;
+    const goalBand =
+      goalPath && goalPath.minValue != null && goalPath.maxValue != null
+        ? { top: y(goalPath.maxValue), bottom: y(goalPath.minValue) }
+        : null;
+    const [visibleFirst, visibleLast] = chartVisibleRange(series.times, shown.start, shown.end);
+    const seriesCoords: { x: number; y: number }[] = [];
+    if (goalCoords) {
+      for (let index = visibleFirst; index <= visibleLast; index += 1) {
+        seriesCoords.push({ x: x(series.times[index]), y: y(series.values[index]) });
+      }
+    }
     return {
       frame,
       top,
@@ -325,20 +348,18 @@ export function TrendChart({
           ? [{ x: x(series.times[0]), label: shortDate(points[0].date) }]
           : chartDateTicks(shown.start, shown.end, plotWidth, x),
       goalY: goal === null ? null : y(goal),
-      goalLine:
-        goalPath && goalSegment
-          ? {
-              x1: x(goalSegment.start),
-              y1: y(goalSegment.startValue),
-              x2: x(goalSegment.end),
-              y2: y(goalSegment.endValue),
-              label: goalPath.label,
-              band:
-                goalPath.minValue != null && goalPath.maxValue != null
-                  ? { top: y(goalPath.maxValue), bottom: y(goalPath.minValue) }
-                  : null,
-            }
-          : null,
+      goalLine: goalCoords
+        ? {
+            ...goalCoords,
+            band: goalBand,
+            text: goalLabelPlacement(
+              goalCoords,
+              { width, height, plotRight: width - PAD.right, plotBottom: height - PAD.bottom },
+              goalBand?.top ?? null,
+              seriesCoords,
+            ),
+          }
+        : null,
       years: years.map((item) => ({ year: item.year, x0: x(item.start), x1: x(item.end) })),
       markerLine:
         marker && markerX !== null && markerX >= PAD.left - 1 && markerX <= width - PAD.right + 1
@@ -1027,11 +1048,7 @@ const TrendBase = memo(function TrendBase({
           ) : (
             <line x1={goalLine.x1} y1={goalLine.y1} x2={goalLine.x2} y2={goalLine.y2} />
           )}
-          <text
-            x={Math.min(goalLine.x2, plotRight) - 4}
-            y={goalLine.band ? goalLine.band.top - 6 : goalLabelY(goalLine, height - PAD.bottom)}
-            textAnchor="end"
-          >
+          <text x={goalLine.text.x} y={goalLine.text.y} textAnchor={goalLine.text.anchor}>
             {goalLine.label}
           </text>
         </g>
