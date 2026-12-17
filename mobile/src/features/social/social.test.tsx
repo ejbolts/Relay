@@ -30,7 +30,7 @@ import { CollectionSheet } from './CollectionSheet';
 import { AwardCelebrations } from './AwardCelebrations';
 import { ProfileScreen } from './ProfileScreen';
 import { commentSpoken, CommentsSheet } from './Comments';
-import { PendingCommentSender } from './pendingComments';
+import { PendingCommentSender, sendWaitingComments } from './pendingComments';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 import { SharedWorkoutScreen } from './SharedWorkoutScreen';
@@ -1381,6 +1381,40 @@ test('a reply written offline waits on the phone, shows under its comment, then 
   await waitFor(() => expect(screen.queryByText('Waiting to send')).toBeNull());
   expect(screen.getAllByText('@Alex Morgan Thanks!')).toHaveLength(1);
   expect(apiSend).toHaveBeenCalledTimes(1);
+});
+
+test('a comment Relay does not answer waits on the phone and leaves the composer free at once', async () => {
+  const first = comment('c1', alex, 'Strong pressing!');
+  workoutWithComments({ 0: { items: [first], next: null } });
+  await show(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+  expect(await screen.findByText('Strong pressing!')).toBeVisible();
+  // The phone says it's online, but Relay answers nothing: not the send, nor a refetch after it.
+  jest
+    .mocked(apiSend)
+    .mockRejectedValue(new Error('Could not reach Relay. Check your connection, then try again.'));
+  const load = jest.mocked(apiGet).getMockImplementation()!;
+  jest
+    .mocked(apiGet)
+    .mockImplementation((path: string, signal?: AbortSignal) =>
+      path.includes('/comments') ? new Promise(() => {}) : load(path, signal),
+    );
+  await fireEvent.changeText(screen.getByLabelText('Comment'), 'See you Thursday');
+  await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
+  expect(await screen.findByText('Waiting to send')).toBeVisible();
+  expect(screen.getByLabelText('Comment')).toHaveDisplayValue('');
+  expect(screen.getByLabelText('Comment')).toBeEnabled();
+  // Nothing is still being written, so a reply can start straight away.
+  await fireEvent.press(screen.getByRole('button', { name: 'Reply' }));
+  expect(screen.getByText('Replying to @Alex Morgan')).toBeVisible();
+  // Relay answers again and the comment posts, so nothing waits on the phone after this test.
+  jest.mocked(apiGet).mockImplementation(load);
+  jest
+    .mocked(apiSend)
+    .mockResolvedValue(
+      comment('c2', { id: 'me', display_name: 'Preview', profile_photo_url: null }, 'See you'),
+    );
+  await act(() => sendWaitingComments('me'));
+  expect(screen.queryByText('Waiting to send')).toBeNull();
 });
 
 test('a comment notification loads later pages and scrolls to its comment', async () => {

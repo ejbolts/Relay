@@ -150,12 +150,14 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
       }
     },
     // On failure the draft, and the reply or edit it belongs to, stay as they were.
-    onSuccess: async () => {
+    onSuccess: async (saved) => {
       haptics.success();
       setBody('');
       setReply(null);
       setEditing(null);
-      await refresh();
+      // A comment kept on the phone has nothing new on Relay yet, and waiting for the refetch
+      // there would keep the composer busy until Relay answers.
+      if (saved) await refresh();
     },
   });
   const remove = useMutation({
