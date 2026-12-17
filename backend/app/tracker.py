@@ -1282,6 +1282,7 @@ def update_exercise(
     exercise = get_owned(db, Exercise, exercise_id, user.id)
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
+    described_as = (exercise.name, exercise.equipment)
     if payload.name is not None and payload.name != exercise.name:
         if not exercise.is_custom:
             raise HTTPException(status_code=422, detail="Only your own exercises can be renamed.")
@@ -1328,6 +1329,11 @@ def update_exercise(
             raise HTTPException(status_code=422, detail="Cardio exercises have no reps to track.")
         # Sets keep the partial and assisted reps they already have when this is turned off.
         exercise.extra_reps_enabled = payload.extra_reps_enabled
+    if (exercise.name, exercise.equipment) != described_as:
+        # Records read the equipment (bodyweight lifts) and name (run distances); cardio
+        # sessions mirrored from workouts carry the name.
+        sync_all_workout_cardio_sessions(db, user.id)
+        rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
     try:
         reconcile_profile_awards(db, user)
