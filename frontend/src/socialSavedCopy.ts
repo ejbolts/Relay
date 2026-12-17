@@ -1,4 +1,4 @@
-import type { FriendConnections, Timeline } from './types';
+import type { FriendConnections, FriendFeed, Timeline } from './types';
 
 // Social keeps its last friends list and newest feed page on the device, so it opens offline and
 // while a slow refresh retries instead of showing an error. Plain functions with no React or
@@ -27,4 +27,29 @@ export function savedTimelinePages<T extends { pages: Timeline[]; pageParams: un
   return data.pages.length <= 1
     ? data
     : { ...data, pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) };
+}
+
+/** Sessions Home's friends card shows before "Show more", and so the most it keeps on the device. */
+export const SAVED_FRIEND_FEED_ITEMS = 5;
+
+/**
+ * A saved copy of Home's friends card as it can be shown later: its first sessions, without who is
+ * online or training now, which a copy cannot know. Live status comes back with the first refresh
+ * or presence message.
+ */
+export function savedFriendFeed(feed: FriendFeed): FriendFeed {
+  return {
+    ...feed,
+    items: feed.items.slice(0, SAVED_FRIEND_FEED_ITEMS).map((item) =>
+      item.friend.presence
+        ? {
+            ...item,
+            friend: {
+              ...item.friend,
+              presence: { ...item.friend.presence, online: null, workout: null },
+            },
+          }
+        : item,
+    ),
+  };
 }
