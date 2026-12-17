@@ -11,6 +11,7 @@ import {
   useContext,
   startTransition,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -465,8 +466,10 @@ function AppContent() {
   const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
   const dashboardDateRef = useRef(localDate());
   const [dataRevision, setDataRevision] = useState<string | null>(null);
-  currentTabRef.current = tab;
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
+  // Record the visit before rendering the panels, like Training's visited sections. An effect
+  // here would render every mounted screen a second time just after the first paint.
+  if (!visitedTabs.has(tab)) setVisitedTabs(new Set([...visitedTabs, tab]));
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [exerciseCatalogue, setExerciseCatalogue] = useState<{
     exercises: Exercise[];
@@ -1116,6 +1119,9 @@ function AppContent() {
         setTab('social', { replace: true });
         return;
       }
+      // A second tap can arrive while a different tab is still being prepared.
+      setTabState(current);
+      restoreScrollRef.current = null;
       setTabRootRequest((request) => request + 1);
       window.scrollTo({ top: 0, behavior: motionReduced() ? 'auto' : 'smooth' });
       return;
@@ -1127,7 +1133,8 @@ function AppContent() {
           : lastHistorySection
         : nextMain;
     restoreScrollRef.current = tabScrollRef.current.get(tabScrollKey(next)) ?? 0;
-    setTab(next, { replace: isMainTabScreen(current) });
+    // Keep the current page intact while React builds the destination in interruptible chunks.
+    startTransition(() => setTab(next, { replace: isMainTabScreen(current) }));
   }
 
   function navigateBack() {
@@ -1628,17 +1635,9 @@ function AppContent() {
     if (tab !== 'settings') setCsvGuideOpen(false);
   }, [tab]);
 
-  useEffect(() => {
-    // Navigation reveals an already-cached screen; synchronization runs independently.
-    setVisitedTabs((current) => {
-      if (current.has(tab)) return current;
-      const next = new Set(current);
-      next.add(tab);
-      return next;
-    });
-  }, [tab]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Only the committed tab owns the scroll position, even if a later tap interrupts a render.
+    currentTabRef.current = tab;
     const action = navigationActionRef.current;
     // Screens share the page scroll: new screens open at the top, and going back returns to
     // where that screen was left.
