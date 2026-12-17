@@ -56,6 +56,7 @@ from .relative_strength import (
     estimated_max,
     strength_for_size,
 )
+from .user_settings import stored_setting
 from .weight_factors import normalising_factors
 
 KG_TO_LB = 2.2046226218
@@ -305,8 +306,8 @@ HIDDEN_MUSCLE_GROUPS = {"External rotators", "Brachialis"}
 
 
 def get_setting(db: Session, user_id: str, key: str, default: str) -> str:
-    setting = db.get(UserSetting, (user_id, key))
-    return setting.value if setting else default
+    value = stored_setting(db, user_id, key)
+    return default if value is None else value
 
 
 def set_setting(db: Session, user_id: str, key: str, value: str) -> None:
