@@ -11,7 +11,8 @@ import {
   type NextBlockPlan,
 } from './trainingBlockForm';
 import { summaryRange, summaryTiles } from './trainingBlockStats';
-import { TrainingBlockDialog, type TrainingBlockDialogStart } from './TrainingBlockDialog';
+import { TrainingBlockDialog } from './lazyScreens';
+import type { TrainingBlockDialogStart } from './TrainingBlockDialog';
 import { TrainingBlockHomeCard, TrainingBlockStartCard } from './TrainingBlockHomeCard';
 import { useToast } from './Toast';
 import type { TrainingBlockCardStyle } from './homeLayout';

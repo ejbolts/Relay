@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -140,6 +141,10 @@ export default defineConfig({
       },
     }),
   ],
+  test: {
+    // Loads the screens and dialogs that the app downloads on demand before each file's tests.
+    setupFiles: ['./src/testSetup.ts'],
+  },
   server: {
     allowedHosts: [loadEnv('development', '.', 'GYM_DEV_HOST').GYM_DEV_HOST].filter(Boolean),
     proxy: { '/api': { target: 'http://127.0.0.1:8000', ws: true } },
