@@ -2,6 +2,7 @@ import { MachineWeightTip } from './FeatureDiscoveryTips';
 import { TipsProvider, TipsSettings, TipSlot, useTips } from './Tips';
 import { SetupGuideHost, SetupGuidesSettings } from './SetupGuide';
 import { captureAccountCacheScope } from './accountCacheScope';
+import { canPrefetch } from './webPrefetch';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
 import {
   prepareWorkoutAutoSave,
@@ -8556,11 +8557,26 @@ export function ProgressScreen({
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
 
+  const progressKey = useCallback(
+    (id: string) =>
+      `exercise-progress:${id}:${blockId ?? 'all'}:${block?.start_date ?? ''}:${block?.end_date ?? ''}`,
+    [blockId, block?.start_date, block?.end_date],
+  );
+  const warmProgress = useCallback(
+    (id: string) => {
+      if (!dataRevision || !canPrefetch() || !captureAccountCacheScope().owner) return;
+      void readRevisionCached(progressKey(id), dataRevision, () =>
+        api.exerciseProgress(id, blockId),
+      ).catch(() => undefined);
+    },
+    [blockId, dataRevision, progressKey],
+  );
+
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
     let cancelled = false;
     setSessionPage(1);
-    const cacheKey = `exercise-progress:${exerciseId}:${blockId ?? 'all'}:${block?.start_date ?? ''}:${block?.end_date ?? ''}`;
+    const cacheKey = progressKey(exerciseId);
     const cached =
       progressAttempt === 0
         ? peekRevisionCached<ExerciseProgress>(cacheKey, dataRevision)
@@ -8595,16 +8611,7 @@ export function ProgressScreen({
     return () => {
       cancelled = true;
     };
-  }, [
-    exerciseId,
-    progressAttempt,
-    dataRevision,
-    libraryMode,
-    browseFirst,
-    blockId,
-    block?.start_date,
-    block?.end_date,
-  ]);
+  }, [exerciseId, progressAttempt, dataRevision, libraryMode, browseFirst, blockId, progressKey]);
 
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
@@ -8754,6 +8761,7 @@ export function ProgressScreen({
           <ExerciseLibraryList
             exercises={strengthExercises}
             library={exerciseLibrary}
+            onIntent={libraryMode ? warmProgress : undefined}
             onCreate={onCreateExercise}
             onMerge={
               onExercisesMerged && exercises.some((item) => item.is_custom)

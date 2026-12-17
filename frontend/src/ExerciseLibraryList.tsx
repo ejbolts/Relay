@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePanelShown } from './panelShown';
+import { whenIdle } from './webPrefetch';
 import { Icon } from './Icon';
 import { ExerciseEquipmentFilter } from './ExerciseEquipmentFilter';
 import { ExerciseCustomFilter } from './ExerciseCustomFilter';
@@ -71,12 +73,14 @@ export function ExerciseLibraryList({
   exercises,
   library,
   onOpen,
+  onIntent,
   onCreate,
   onMerge,
 }: {
   exercises: Exercise[];
   library: ExerciseLibraryState;
   onOpen: (id: string) => void;
+  onIntent?: (id: string) => void;
   onCreate?: () => void;
   onMerge?: () => void;
 }) {
@@ -121,6 +125,17 @@ export function ExerciseLibraryList({
   const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   const currentPage = Math.min(page, totalPages);
   const pageItems = list.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const shown = usePanelShown();
+  // Only speculate on the first two trained rows. Searching and paging use explicit intent.
+  const first = pageItems[0]?.id;
+  const second = pageItems[1]?.id;
+  useEffect(() => {
+    if (!shown || !onIntent || loading || query || currentPage !== 1) return;
+    return whenIdle(() => {
+      if (first && byId.has(first)) onIntent(first);
+      if (second && byId.has(second)) onIntent(second);
+    });
+  }, [shown, onIntent, loading, query, currentPage, first, second, byId]);
   return (
     <section className="exercise-list-library" aria-label="Exercise library">
       <div className="exercise-list-toolbar">
@@ -367,6 +382,9 @@ export function ExerciseLibraryList({
                     type="button"
                     className="exercise-list-open"
                     data-exercise-id={exercise.id}
+                    onMouseEnter={() => onIntent?.(exercise.id)}
+                    onPointerDown={() => onIntent?.(exercise.id)}
+                    onFocus={() => onIntent?.(exercise.id)}
                     onClick={() => onOpen(exercise.id)}
                   >
                     <strong>{exercise.name}</strong>

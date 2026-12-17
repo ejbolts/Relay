@@ -14,7 +14,7 @@ import { FriendsRail } from './FriendsRail';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ShowMoreButton } from './ShowMoreButton';
 import { LoadProblem, SharingLocked, type LinkedWorkout } from './SharedProfiles';
-import { updateCachedReactions } from './sharedProfileCache';
+import { prefetchSharedProfile, updateCachedReactions } from './sharedProfileCache';
 import { useTimeline } from './timeline';
 import { usePullRefresh } from './pullToRefresh';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -63,6 +63,7 @@ function FeedCard({
   viewerId,
   picking,
   focus,
+  warmComments,
   onPickingChange,
   onOpenMember,
   onOpenWorkout,
@@ -76,6 +77,7 @@ function FeedCard({
   picking: boolean;
   /** A notification's request to reveal this card and open its reactions or comments. */
   focus: WorkoutFocus | null;
+  warmComments: boolean;
   onPickingChange: (open: boolean) => void;
   /** Opens whoever logged the workout: a friend's profile, or your own. */
   onOpenMember: () => void;
@@ -87,6 +89,9 @@ function FeedCard({
   onPhotosChange: (photos: WorkoutPhoto[]) => void;
 }) {
   const { member, workout } = item;
+  const warmProfile = () => {
+    if (!member.is_you) void prefetchSharedProfile(viewerId, member.id);
+  };
   const session = friendSession(workout);
   const owner = member.is_you ? 'Your' : `${member.display_name}’s`;
   const subject = `${owner} ${workout.name}`;
@@ -121,6 +126,7 @@ function FeedCard({
     <div className="feed-card-social">
       <WorkoutReactionControl
         compact
+        warmComments={warmComments}
         ownWorkout={member.is_you}
         onOpenMember={onOpenPerson}
         workoutId={workout.id}
@@ -147,6 +153,8 @@ function FeedCard({
             className="feed-card-avatar"
             tabIndex={-1}
             aria-hidden="true"
+            onMouseEnter={warmProfile}
+            onPointerDown={warmProfile}
             onClick={onOpenMember}
           >
             <ProfileAvatar
@@ -166,6 +174,9 @@ function FeedCard({
             <button
               type="button"
               className="feed-card-person"
+              onMouseEnter={warmProfile}
+              onPointerDown={warmProfile}
+              onFocus={warmProfile}
               aria-label={
                 member.is_you ? 'Open your profile' : `Open ${member.display_name}’s profile`
               }
@@ -293,6 +304,12 @@ export function SocialFeed({
   // A workout beyond the pages searched opens its reactions or comments over the feed instead.
   const [detached, setDetached] = useState<WorkoutFocus | null>(null);
   const searched = useRef({ key: 0, pages: 0 });
+  const discussions = active
+    ? items
+        ?.slice(0, 3)
+        .filter((item) => item.reactions.comment_count)
+        .slice(0, 2)
+    : undefined;
 
   useEffect(() => {
     if (!active || !request || loadingMore) return;
@@ -330,6 +347,7 @@ export function SocialFeed({
     <div className="social-feed">
       <FriendsRail
         friends={friends ?? []}
+        feed={items}
         today={today}
         active={active}
         onOpenFriend={onOpenProfile}
@@ -358,6 +376,7 @@ export function SocialFeed({
                 today={today}
                 viewerId={viewerId}
                 picking={picking === workout.id}
+                warmComments={discussions?.includes(item) ?? false}
                 focus={focus?.workoutId === workout.id ? focus : null}
                 onPickingChange={(open) =>
                   setPicking((current) =>

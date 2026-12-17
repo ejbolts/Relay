@@ -31,6 +31,19 @@ it('warms the first few friends, training now first', () => {
   expect(targets[0]).toEqual({ id: 'live', signature: ':2' });
 });
 
+it('gives the first cards priority without warming a stranger, yourself or a duplicate', () => {
+  const friends = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => friend(id));
+  const card = (id: string, is_you = false) => ({ member: { ...friend(id), is_you } });
+  expect(
+    profilePrefetchTargets(friends, 4, [card('f'), card('e'), card('f'), card('d')]).map(
+      (t) => t.id,
+    ),
+  ).toEqual(['f', 'e', 'a', 'b']);
+  expect(
+    profilePrefetchTargets(friends, 2, [card('x'), card('e', true), card('d')]).map((t) => t.id),
+  ).toEqual(['d', 'a']);
+});
+
 it("reloads a copy once it's old or the friend has logged a session", () => {
   const signature = profileSignature({ latest: null, recent_workout_count: 3 });
   const copy = { fetchedAt: 1_000, signature };
