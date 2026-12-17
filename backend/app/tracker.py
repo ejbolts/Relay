@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import case, delete, func, select, update
@@ -98,6 +98,7 @@ from .photo_storage import (
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
+from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
     carries_bodyweight,
@@ -2473,12 +2474,35 @@ def delete_body_weight_goal(goal_id: str, db: DbSession, user: CurrentUser) -> N
 
 @router.get("/personal-records", response_model=list[PersonalRecordRead])
 def list_personal_records(
+    request: Request,
+    response: Response,
     db: DbSession,
     user: CurrentUser,
     exercise_id: str | None = None,
     workout_id: str | None = None,
     include_blocks: bool = False,
     include_fresh_start: bool = False,
+) -> Response:
+    # Replaying every block's and fresh start's workouts is the costliest read the apps make on
+    # opening; it only changes when the account's data does.
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: personal_records(
+            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        ),
+    )
+
+
+def personal_records(
+    db: Session,
+    user: User,
+    exercise_id: str | None,
+    workout_id: str | None,
+    include_blocks: bool,
+    include_fresh_start: bool,
 ) -> list[PersonalRecordRead]:
     query = (
         select(PersonalRecord)
