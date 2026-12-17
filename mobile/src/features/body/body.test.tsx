@@ -17,7 +17,7 @@ import { tipStorageKey } from '../../../../frontend/src/tipsState';
 import { localDate } from '../../../../frontend/src/utils';
 import { formatWeight } from '../../../../frontend/src/weightUnits';
 import { apiGet, apiSend } from '../../data/api';
-import { chartGesture } from '../../testing/chartGestureMock';
+import { chartGesture, type ChartGestureCallbacks } from '../../testing/chartGestureMock';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { ToastHost } from '../../ui/Toast';
 import { tipAnchorLayout } from '../guides/LoggerTips';
@@ -816,6 +816,54 @@ test('the dates pill catches up with the last pinch move once the fingers stop',
   } finally {
     now.mockRestore();
   }
+});
+
+test('two fingers moving sideways pan the zoomed trend without spreading', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const showing = () =>
+    screen.queryByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ })?.props
+      .accessibilityLabel as string | undefined;
+  const twoFingers = () =>
+    (plot().props.gestures as (ChartGestureCallbacks & { minPointers?: number })[]).find(
+      (gesture) => gesture.kind === 'pan' && gesture.minPointers === 2,
+    )!;
+  // Zoom in first, so there is room to pan.
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+  }
+  await act(async () => pinch.onFinalize!({}));
+  const zoomed = showing();
+  expect(zoomed).toBeDefined();
+
+  // Dragging both fingers right brings earlier days into view, the same length of time.
+  const pan = twoFingers();
+  await act(async () => pan.onActivate!({ translationX: 8 } as never));
+  for (const x of [20, 40, 60, 80]) {
+    await act(async () => pan.onUpdate!({ translationX: x, numberOfPointers: 2 } as never));
+  }
+  // A finger lifting (the centre jumps to the other finger) doesn't move it further.
+  await act(async () => pan.onUpdate!({ translationX: 200, numberOfPointers: 2 } as never));
+  await act(async () => pan.onUpdate!({ translationX: 200, numberOfPointers: 1 } as never));
+  await act(async () => pan.onFinalize!({}));
+  const panned = showing();
+  expect(panned).toBeDefined();
+  expect(panned).not.toBe(zoomed);
+  const days = (label: string) => {
+    const [from, to] = label.replace(/^Showing (.+)\. Zoom.*$/, '$1').split(' – ');
+    const year = to.slice(-4);
+    const start = new Date(/\d{4}$/.test(from) ? from : `${from} ${year}`);
+    return [start.getTime(), new Date(to).getTime()];
+  };
+  const [zoomStart, zoomEnd] = days(zoomed!);
+  const [panStart, panEnd] = days(panned!);
+  expect(panStart).toBeLessThan(zoomStart);
+  // About 72 of the plot's 288 points: a quarter of the window.
+  expect(Math.round((zoomStart - panStart) / 86_400_000)).toBeGreaterThan(0);
+  expect(Math.abs(panEnd - panStart - (zoomEnd - zoomStart))).toBeLessThanOrEqual(86_400_000);
 });
 
 test('a finger lifting before the other leaves the zoomed trend where both fingers left it', async () => {
