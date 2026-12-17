@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Text, View } from 'react-native';
 import Svg, {
   Circle,
@@ -212,6 +212,46 @@ function layoutFor(
 
 type ProgressModel = ReturnType<typeof layoutFor>;
 
+/** The session picked on a graph, for the points it was picked from. */
+interface Pick {
+  points: ChartPoint[];
+  index: number;
+}
+
+/** Holds the picked session outside React state, so a pick redraws only the readout. */
+function pickStore() {
+  let picked: Pick | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => picked,
+    set: (next: Pick | null) => {
+      if (next?.points === picked?.points && next?.index === picked?.index) return;
+      picked = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+type PickStore = ReturnType<typeof pickStore>;
+
+/** The session picked on the graph, for these points and still in view; null otherwise. */
+function pickedIn(
+  picked: Pick | null,
+  points: ChartPoint[],
+  times: number[],
+  window: ChartWindow | null,
+) {
+  if (picked?.points !== points || picked.index >= points.length || !window) return null;
+  const time = times[picked.index];
+  return time >= window.start && time <= window.end ? picked.index : null;
+}
+
 /** A session-by-session line chart; touching it shows the session under the finger. */
 export function ProgressChart({
   points,
@@ -241,14 +281,14 @@ export function ProgressChart({
   viewStart?: string;
   onPinchActiveChange?: (active: boolean) => void;
 } & ChartZoomProps) {
-  const { colors, type } = useTheme();
+  const { colors } = useTheme();
   const [width, setWidth] = useState(0);
-  // The session picked on the graph, for these points; new points start with none.
-  const [picked, setPicked] = useState<{ points: ChartPoint[]; index: number } | null>(null);
-  const selected = picked?.points === points ? picked.index : null;
+  // The session picked on the graph, for these points; new points start with none. Picking one
+  // redraws only the readout; the graph reads the pick when it redraws for other reasons.
+  const [picks] = useState(pickStore);
   const setSelected = useCallback(
-    (index: number | null) => setPicked(index === null ? null : { points, index }),
-    [points],
+    (index: number | null) => picks.set(index === null ? null : { points, index }),
+    [picks, points],
   );
   const [pickedYear, setPickedYear] = usePickedYear(yearLines);
   const series = useMemo(() => seriesOf(points), [points]);
@@ -297,25 +337,27 @@ export function ProgressChart({
         : null,
     [moving, model, scale, series, points, width, height, yearLines, marker, markerTime, domain],
   );
-  const inView = (index: number) =>
-    committed !== null &&
-    series.times[index] >= committed.start &&
-    series.times[index] <= committed.end;
-  const active =
-    selected !== null && selected < points.length && inView(selected) ? selected : null;
-  const [, lastInView] = committed
-    ? chartVisibleRange(series.times, committed.start, committed.end)
-    : [0, -1];
-  const reading = active !== null ? points[active] : lastInView >= 0 ? points[lastInView] : null;
+  const active = pickedIn(picks.get(), points, series.times, committed);
+  const cursor = useMemo(
+    () => ({ line: colors.lineStrong, dot: colors.accent, ring: colors.surface, radius: 5.5 }),
+    [colors],
+  );
+  const accessibility = useMemo(
+    () => ({ accessibilityRole: 'image' as const, accessibilityLabel: label }),
+    [label],
+  );
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   const pickedMotion = motion?.yearLines.find((item) => item.year === pickedYear) ?? null;
   return (
     <View style={{ gap: 6 }}>
-      <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
-        {reading
-          ? `${shortDate(reading.date)} · ${formatValue(reading.value)} ${unit} · ${reading.detail}`
-          : ' '}
-      </Text>
+      <ProgressReadout
+        picks={picks}
+        points={points}
+        times={series.times}
+        window={committed}
+        formatValue={formatValue}
+        unit={unit}
+      />
       <ChartGestureArea
         frame={model?.frame ?? null}
         times={series.times}
@@ -324,10 +366,10 @@ export function ProgressChart({
         onSelect={setSelected}
         zoom={chartZoom}
         onPinchActiveChange={onPinchActiveChange}
-        cursor={{ line: colors.lineStrong, dot: colors.accent, ring: colors.surface, radius: 5.5 }}
+        cursor={cursor}
         height={height}
         onWidth={setWidth}
-        accessibility={{ accessibilityRole: 'image', accessibilityLabel: label }}
+        accessibility={accessibility}
         overlay={
           model && model.years.length > 0 ? (
             <YearPills
@@ -358,6 +400,36 @@ export function ProgressChart({
     </View>
   );
 }
+
+/** The picked session, or the latest one in view, above the graph. */
+const ProgressReadout = memo(function ProgressReadout({
+  picks,
+  points,
+  times,
+  window,
+  formatValue,
+  unit,
+}: {
+  picks: PickStore;
+  points: ChartPoint[];
+  times: number[];
+  window: ChartWindow | null;
+  formatValue: (value: number) => string;
+  unit: string;
+}) {
+  const { colors, type } = useTheme();
+  const picked = useSyncExternalStore(picks.subscribe, picks.get);
+  const active = pickedIn(picked, points, times, window);
+  const [, lastInView] = window ? chartVisibleRange(times, window.start, window.end) : [0, -1];
+  const reading = active !== null ? points[active] : lastInView >= 0 ? points[lastInView] : null;
+  return (
+    <Text style={[type.footnote, type.number, { color: colors.secondary }]} numberOfLines={1}>
+      {reading
+        ? `${shortDate(reading.date)} · ${formatValue(reading.value)} ${unit} · ${reading.detail}`
+        : ' '}
+    </Text>
+  );
+});
 
 /**
  * The drawing, redrawn only when the view or data change (not while a finger reads values). While
