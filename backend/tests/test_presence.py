@@ -291,3 +291,167 @@ def test_idle_socket_closes_after_session_ends(client, monkeypatch):
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_json()
         assert closed.value.code == 4401
+
+
+def count_calls(monkeypatch, name: str) -> list:
+    calls = []
+    original = getattr(presence, name)
+
+    def counted(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(presence, name, counted)
+    return calls
+
+
+def test_unchanged_heartbeats_touch_nothing(client, other_client, monkeypatch):
+    befriend(client, other_client)
+    checks = count_calls(monkeypatch, "session_details")
+    saves = count_calls(monkeypatch, "save_live_workout")
+    workout = live()
+    with client.websocket_connect(SOCKET) as viewer:
+        with other_client.websocket_connect(SOCKET) as phone:
+            phone.send_json(report(workout=workout))
+            assert viewer.receive_json()["presence"]["workout"]["name"] == "Push day"
+            checks_after_first, saves_after_first = len(checks), len(saves)
+            for _ in range(5):
+                phone.send_json(report(workout=workout))  # the 25 s heartbeat resends its state
+            # A change afterwards is processed in order, so the heartbeats were handled first.
+            phone.send_json(report(workout=None))
+            assert viewer.receive_json()["presence"]["workout"] is None
+    # The heartbeats asked nothing: one session check and one save for the final change only.
+    assert len(saves) == saves_after_first + 1
+    assert len(checks) <= checks_after_first + 1
+
+
+def test_repeated_reports_do_not_write(client, monkeypatch):
+    from sqlalchemy import event
+
+    from app.database import engine
+
+    owner = client.user["id"]
+    workout = LiveWorkoutReport(**live())
+    writes = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        verb = statement.split(None, 1)[0]
+        if "live_workouts" in statement and verb in ("INSERT", "UPDATE", "DELETE"):
+            writes.append(verb)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        assert save_live_workout(owner, "phone", workout) is True
+        assert save_live_workout(owner, "phone", workout) is False
+        assert save_live_workout(owner, "phone", workout) is False
+        assert writes == ["INSERT"]
+        # A later expiry (the app logged another set) is stored, but friends see no change.
+        later = LiveWorkoutReport(**live(expires_in=timedelta(hours=2)))
+        assert save_live_workout(owner, "phone", later) is False
+        assert writes == ["INSERT", "UPDATE"]
+        # Another device reporting the same workout takes it over.
+        assert save_live_workout(owner, "tablet", later) is False
+        assert writes == ["INSERT", "UPDATE", "UPDATE"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+def test_broadcasts_trust_each_window_s_recent_session_check(client, other_client, monkeypatch):
+    befriend(client, other_client)
+    with client.websocket_connect(SOCKET) as viewer:
+        with other_client.websocket_connect(SOCKET) as phone:
+            phone.send_json(report(workout=live()))
+            viewer.receive_json()
+            checks = count_calls(monkeypatch, "session_details")
+            phone.send_json(report(workout=live("Legs")))
+            assert viewer.receive_json()["presence"]["workout"]["name"] == "Legs"
+            phone.send_json(report(workout=live("Arms")))
+            assert viewer.receive_json()["presence"]["workout"]["name"] == "Arms"
+    # Only the sender's own changes are checked; the viewer's deliveries ask nothing.
+    assert [args[0] for args in checks] == [
+        other_client.cookies.get(get_settings().session_cookie)
+    ] * 2
+
+
+def test_opening_a_window_checks_its_session_once(client, other_client, monkeypatch):
+    befriend(client, other_client)
+    with client.websocket_connect(SOCKET) as viewer:
+        viewer.send_json(report())
+        viewer.send_json({"type": "session"})  # answered in order, so the report was handled
+        assert viewer.receive_json()["type"] == "session"
+        checks = count_calls(monkeypatch, "session_details")
+        with other_client.websocket_connect(SOCKET) as phone:
+            phone.send_json(report(workout=live()))
+            assert viewer.receive_json()["presence"]["workout"]["name"] == "Push day"
+    # The phone's session was asked twice, as before sockets became cheap: on the handshake and
+    # for its first report (its window was not checked yet). Nothing else asked: the viewer's
+    # delivery trusted the viewer's own earlier check.
+    assert [args[0] for args in checks] == [
+        other_client.cookies.get(get_settings().session_cookie)
+    ] * 2
+
+
+def test_logout_closes_an_idle_socket_at_once(client):
+    import time
+
+    with client.websocket_connect(SOCKET) as socket:
+        # Nothing is sent, and the regular check is 30 s away.
+        started = time.monotonic()
+        assert client.post("/api/auth/logout").status_code == 204
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+        assert closed.value.code == 4401
+        assert time.monotonic() - started < 10
+
+
+def test_password_change_closes_other_devices_sockets_only(client):
+    from test_session_events import another_device
+
+    phone, _ = another_device(client)
+    with (
+        client.websocket_connect(SOCKET) as current,
+        phone.websocket_connect(SOCKET) as other,
+    ):
+        changed = client.put(
+            "/api/profile/password",
+            json={"current_password": TEST_PASSWORD, "new_password": "a new secure password"},
+        )
+        assert changed.status_code == 204, changed.text
+        with pytest.raises(WebSocketDisconnect) as closed:
+            other.receive_json()
+        assert closed.value.code == 4401
+        current.send_json({"type": "session"})
+        assert current.receive_json() == {"type": "session", "user_id": client.user["id"]}
+    phone.close()
+
+
+def test_socket_says_which_account_it_belongs_to(client):
+    with client.websocket_connect(SOCKET) as socket:
+        socket.send_json({"type": "session"})
+        assert socket.receive_json() == {"type": "session", "user_id": client.user["id"]}
+
+
+def test_session_changes_distrust_open_windows_until_checked_again(client):
+    token = client.cookies.get(get_settings().session_cookie)
+    user_id = client.user["id"]
+
+    class Socket:
+        async def send_json(self, message):
+            pass
+
+    async def scenario():
+        window = hub.connect(user_id, "check", Socket(), token)
+        try:
+            assert not window.trusted()  # never checked
+            assert await presence.confirm_session(window) is not None
+            assert window.trusted()
+            hub.sessions_changed(user_id)
+            assert not window.trusted()
+            assert await presence.confirm_session(window) is not None
+            assert window.trusted()
+            window.session_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            assert not window.trusted()  # past the session's expiry: ask again
+        finally:
+            hub.disconnect(user_id, "check")
+
+    asyncio.run(scenario())
