@@ -466,6 +466,21 @@ class WorkoutSnapshotRead(WorkoutCacheRevisionRead):
     workouts: list[TrainingWorkoutRead]
 
 
+class CompactMovementRead(WorkoutMovementRead):
+    # Keep the same validation, but serialize the computed exercise fields only once.
+    exercise: ExerciseRead = Field(exclude=True)
+    exercise_id: str
+
+
+class CompactWorkoutRead(TrainingWorkoutRead):
+    movements: list[CompactMovementRead] = Field(default_factory=list)
+
+
+class CompactWorkoutSnapshotRead(WorkoutCacheRevisionRead):
+    workouts: list[CompactWorkoutRead]
+    exercises: dict[str, ExerciseRead]
+
+
 class WorkoutHistorySummaryRead(BaseModel):
     """Whole-log facts, so screens that load recent history in windows know what lies beyond."""
 
