@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -17,9 +16,9 @@ import { cleanMachineSettings } from '../../../../frontend/src/setMachines';
 import type { Exercise, MachinePhotoUsage, MachineSetting } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiSend } from '../../data/api';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { Button, errorMessage } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { promptText, showMenu } from '../../ui/prompts';
 import { Sheet } from '../../ui/Sheet';
 import { showToast } from '../../ui/Toast';
@@ -332,7 +331,6 @@ function MachineRow({
   onActions: () => void;
 }) {
   const { colors, type, radius } = useTheme();
-  const image = useAuthorisedImage(photo.thumbnail_url);
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -355,11 +353,8 @@ function MachineRow({
         onPress={onView}
         style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}
       >
-        {image ? (
-          <Image source={{ uri: image }} style={styles.thumbImage} />
-        ) : (
-          <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
-        )}
+        <Icon name={{ sf: 'photo', md: 'photo' }} size={18} color={colors.muted} />
+        <ServerImage url={photo.thumbnail_url} style={StyleSheet.absoluteFill} />
       </Pressable>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[type.headline, { color: colors.text }]} numberOfLines={1}>
@@ -523,7 +518,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  thumbImage: { width: 52, height: 52 },
   more: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   check: {
     width: 24,
