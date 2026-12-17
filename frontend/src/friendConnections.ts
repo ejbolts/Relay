@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
+import { isSavedCopy } from './connectionStatus';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import {
   isPresenceConnected,
@@ -25,7 +26,8 @@ export function readFriendConnectionsAhead(): void {
  * shown again or comes back online, when a friend's shared activity or a friendship changes, and
  * every few minutes in case a change was missed. Friends' live activity updates as soon as the
  * presence connection reports it. With `preload`, the list is read once in the background before
- * Social is first opened, so it opens without waiting.
+ * Social is first opened, so it opens without waiting. The list this device saved shows until the
+ * first read answers, and stays when the server cannot be reached.
  */
 export function useFriendConnections(active: boolean, preload = false) {
   const [connections, setConnections] = useState<FriendConnections | null>(null);
@@ -37,6 +39,15 @@ export function useFriendConnections(active: boolean, preload = false) {
   const lastVersion = useRef(0);
   // The shown list's read, so a pull to refresh can read it again and wait for the answer.
   const loader = useRef<(() => Promise<void>) | null>(null);
+  const savedShown = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the screen is shown.
@@ -44,6 +55,18 @@ export function useFriendConnections(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    if (!savedShown.current && !settled.current) {
+      // This device's copy fills the list, in its final shape, until the server answers.
+      savedShown.current = true;
+      void api.saved
+        ?.friends?.()
+        .then((saved) => {
+          if (!mounted.current || settled.current || !saved) return;
+          setConnections((current) => current ?? saved);
+          setState(saved.locked ? 'locked' : 'ready');
+        })
+        .catch(() => undefined);
+    }
     function load(): Promise<void> {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
@@ -52,7 +75,8 @@ export function useFriendConnections(active: boolean, preload = false) {
         .then((next) => {
           if (cancelled || current !== request) return;
           settled.current = true;
-          lastLoadedAt.current = Date.now();
+          // A saved copy (offline, or the server too slow) is not a fresh read.
+          if (!isSavedCopy(next)) lastLoadedAt.current = Date.now();
           setConnections(next);
           setState(next.locked ? 'locked' : 'ready');
           setError(null);

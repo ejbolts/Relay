@@ -2,6 +2,8 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { relayUnreachable } from '../../data/api';
+import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import type { FriendActivity, TimelineItem } from '../../../../frontend/src/types';
 import { profileBadgeText } from '../../../../frontend/src/profileButton';
 import { localDate } from '../../../../frontend/src/utils';
@@ -137,7 +139,9 @@ export function SocialScreen() {
             items={timeline.data}
             friends={connections?.friends ?? null}
             pending={timeline.isPending}
+            offline={waitingForNetwork(timeline)}
             error={timeline.error}
+            pageError={timeline.isFetchNextPageError}
             hasMore={timeline.hasNextPage}
             loadingMore={timeline.isFetchingNextPage}
             onLoadMore={() => void timeline.fetchNextPage()}
@@ -147,9 +151,9 @@ export function SocialScreen() {
           />
         ) : connections ? (
           <FriendsSection connections={connections} onOpenQr={() => setQrOpen(true)} />
-        ) : friends.error ? (
+        ) : friends.error || waitingForNetwork(friends) ? (
           <ErrorState
-            message={errorMessage(friends.error)}
+            message={friends.error ? errorMessage(friends.error) : OFFLINE_MESSAGE}
             onRetry={() => void friends.refetch()}
           />
         ) : (
@@ -281,7 +285,9 @@ function Feed({
   items,
   friends,
   pending,
+  offline,
   error,
+  pageError,
   hasMore,
   loadingMore,
   onLoadMore,
@@ -292,7 +298,11 @@ function Feed({
   items: TimelineItem[] | undefined;
   friends: FriendActivity[] | null;
   pending: boolean;
+  /** Offline with no saved feed: nothing will load until the phone is back online. */
+  offline: boolean;
   error: Error | null;
+  /** Loading older workouts failed, rather than refreshing the newest. */
+  pageError: boolean;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
@@ -304,8 +314,13 @@ function Feed({
   const nav = useSocialNavigation();
   const [pickingId, setPickingId] = useState<string | null>(null);
   const today = localDate();
+  // A refresh that could not reach Relay keeps the saved feed on screen without an error: the
+  // offline notice already says so. A failed "Show older workouts" and Relay's refusals still show.
+  const shownError = error && (pageError || !relayUnreachable(error)) ? error : null;
   if (!items) {
-    return pending ? (
+    return offline ? (
+      <ErrorState message={OFFLINE_MESSAGE} onRetry={onRetry} />
+    ) : pending ? (
       <Loading label="Loading the feed" />
     ) : (
       <ErrorState message={errorMessage(error)} onRetry={onRetry} />
@@ -352,9 +367,9 @@ function Feed({
           </View>
         ))
       )}
-      {error && (
+      {shownError && (
         <Text accessibilityRole="alert" style={[type.callout, { color: colors.danger }]}>
-          {errorMessage(error)}
+          {errorMessage(shownError)}
         </Text>
       )}
       {hasMore && (

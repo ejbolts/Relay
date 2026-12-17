@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { GATEWAY_FAILURES } from '../../../frontend/src/connectionMonitor';
 import type { User } from '../../../frontend/src/types';
 import {
   finishSignOut,
@@ -35,6 +36,14 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+/**
+ * A request that never got Relay's own answer: nothing came back in time, or a proxy said Relay is
+ * down. Retrying later can work, and the offline notice already tells the person.
+ */
+export function relayUnreachable(error: unknown) {
+  return !(error instanceof ApiError) || GATEWAY_FAILURES.has(error.status);
 }
 
 /** The `member` an error body names (train together's `train_not_friends`), when well formed. */
