@@ -264,9 +264,21 @@ describe('session keychain coalescing and journal fast-path', () => {
 
   test('coalesces simultaneous sessionToken calls and skips repeat empty journal scans', async () => {
     let sessionMod!: typeof import('./session');
-    jest.isolateModules(() => {
-      sessionMod = jest.requireActual<typeof import('./session')>('./session');
-    });
+    // The note the phone keeps between launches.
+    let noted = false;
+    const note = {
+      read: () => noted,
+      write: (empty: boolean) => {
+        noted = empty;
+        return true;
+      },
+    };
+    const launch = () =>
+      jest.isolateModules(() => {
+        sessionMod = jest.requireActual<typeof import('./session')>('./session');
+        sessionMod.keepJournalNote(note);
+      });
+    launch();
 
     const tokens = await Promise.all([
       sessionMod.sessionToken('https://relay.test'),
@@ -275,6 +287,9 @@ describe('session keychain coalescing and journal fast-path', () => {
       sessionMod.sessionToken('https://relay.test'),
     ]);
     expect(tokens).toEqual(['tok-1', 'tok-1', 'tok-1', 'tok-1']);
+    expect(mockGetItemSpy).toHaveBeenCalledTimes(1);
+    // Later requests reuse it until the session changes.
+    await expect(sessionMod.sessionToken('https://relay.test')).resolves.toBe('tok-1');
     expect(mockGetItemSpy).toHaveBeenCalledTimes(1);
 
     mockGetItemSpy.mockClear();
@@ -285,6 +300,20 @@ describe('session keychain coalescing and journal fast-path', () => {
     mockGetItemSpy.mockClear();
     expect(await sessionMod.pendingSignOuts('https://relay.test')).toEqual([]);
     expect(mockGetItemSpy).toHaveBeenCalledTimes(0);
+
+    // So does the next launch, from the note the phone keeps.
+    expect(noted).toBe(true);
+    launch();
+    expect(await sessionMod.pendingSignOuts('https://relay.test')).toEqual([]);
+    expect(mockGetItemSpy).toHaveBeenCalledTimes(0);
+
+    // Until a sign-out is journaled: then that launch looks again, and finds it.
+    await sessionMod.startSignOut('https://relay.test');
+    expect(noted).toBe(false);
+    launch();
+    expect(
+      (await sessionMod.pendingSignOuts('https://relay.test')).map((item) => item.token),
+    ).toEqual(['tok-1']);
   });
 
   test('migrating multiple legacy pending sign-outs preserves every entry in separate slots', async () => {
