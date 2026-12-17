@@ -1,6 +1,19 @@
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
+
+from app.database import SessionLocal
+from app.models import TrainingWorkout
+from app.relative_strength import BodyweightHistory
+from app.training_metrics import (
+    personal_record_events,
+    record_reading,
+    replay_workouts,
+    workout_query,
+)
+from app.weight_factors import normalising_factors
 
 
 def exercise(client, name="Barbell Bench Press"):
@@ -404,3 +417,72 @@ def test_a_missed_rep_does_not_make_the_heaviest_set(client):
     ]
     # Volume keeps every set.
     assert points[0]["volume_kg"] == 112.5 * 6 + 122.5 * 3
+
+
+def test_block_replay_rows_read_sets_as_saved_workouts_do(client):
+    """Block and fresh-start records replay plain rows (``replay_workouts``), not the saved
+    workout objects; every kind of set must come out of both the same."""
+    bench, pull_up = exercise(client), exercise(client, "Pull-up")
+    running = exercise(client, "Running")
+    client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 80})
+    first = log(
+        client,
+        bench["id"],
+        [
+            {"weight_kg": 40, "reps": 10, "set_type": "warmup"},
+            {"weight_kg": 80, "reps": 5},
+            {"weight_kg": 60, "reps": 8, "set_type": "drop"},
+        ],
+    )
+    log(
+        client,
+        bench["id"],
+        [
+            {"weight_kg": 85, "reps": 5, "bodyweight_kg": 82},
+            {"weight_kg": 90, "reps": 3, "failed": True, "target_reps": 5},
+            {"weight_kg": 90, "reps": 5, "completed": False},
+            {"weight_kg": 87.5, "reps": 5},
+        ],
+        "2026-01-08",
+    )
+    for day, sets in (
+        ("2026-01-02", [{"weight_kg": 0, "reps": 8}]),
+        ("2026-01-09", [{"weight_kg": 5, "reps": 8}, {"weight_kg": 0, "reps": 12}]),
+    ):
+        log(client, pull_up["id"], sets, day)
+    for day, sets in (
+        ("2026-01-03", [{"duration_seconds": 1800, "distance_km": 5}]),
+        ("2026-01-10", [{"duration_seconds": 2400, "distance_km": 7.5}]),
+    ):
+        log(client, running["id"], sets, day)
+
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, first["id"]).user_id
+        bodyweights = BodyweightHistory(db, user_id)
+        factors = normalising_factors(db, user_id)
+
+        def events(workouts):
+            return [
+                (
+                    event.workout.id,
+                    event.workout.workout_date,
+                    event.movement.exercise_id,
+                    event.item.id,
+                    event.record_type,
+                    event.pace_km,
+                    record_reading(event, "kg", bodyweights.on(event.workout.workout_date, None)),
+                )
+                for event in personal_record_events(workouts, bodyweights, factors)
+            ]
+
+        saved = events(list(db.scalars(workout_query(user_id))))
+        assert len(saved) >= 5
+        assert events(replay_workouts(db, user_id, date(2026, 1, 1))) == saved
+        # The window is inclusive at both ends.
+        window = replay_workouts(db, user_id, date(2026, 1, 2), date(2026, 1, 9))
+        assert sorted(workout.workout_date.isoformat() for workout in window) == [
+            "2026-01-02",
+            "2026-01-03",
+            "2026-01-08",
+            "2026-01-09",
+        ]
