@@ -4,7 +4,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Animated, Appearance, Platform } from 'react-native';
+import { Appearance, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { readJson, writeJson } from '../data/deviceStorage';
@@ -36,12 +36,11 @@ import { useTheme } from '../ui/theme';
 // The splash stays until Home has drawn with its data (or the sign-in form shows), so the app
 // opens on a finished screen rather than one filling in, and never longer than SPLASH_LIMIT_MS.
 // On Android the app draws at once on a copy of the splash (plugins/withAndroidLaunchWindow.js)
-// and its screens fade in over it (LaunchReveal); iOS keeps its launch screen up meanwhile.
+// and its screens show over it once drawn (LaunchReveal); iOS keeps its launch screen up meanwhile
+// and fades it out quickly.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SplashScreen.setOptions({ duration: 150, fade: true });
 const SPLASH_LIMIT_MS = 3000;
-/** How long Android's screens take to fade in over the splash. */
-const REVEAL_MS = 150;
 // Android draws icons with a font: it loads behind the splash, so no icon pops in.
 const iconFont =
   Platform.OS === 'android' ? MaterialIcons.loadFont().catch(() => undefined) : Promise.resolve();
@@ -225,43 +224,31 @@ function Navigation() {
     </ThemeProvider>
   );
   return (
-    <LaunchReveal revealed={revealed} background={colors.page} instant={reducedMotion}>
+    <LaunchReveal revealed={revealed} background={colors.page}>
       {screens}
     </LaunchReveal>
   );
 }
 
 /**
- * Android: the screens stay see-through over the window's copy of the splash until the first
- * screen has drawn, then fade in, and from then on cover it with the page colour. iOS keeps its
- * launch screen up meanwhile, so there the screens draw as they are.
+ * Android: the screens stay hidden over the window's copy of the splash until the first screen has
+ * drawn, then show at once (a fade would only hold the finished screen back), and from then on
+ * cover the copy with the page colour. iOS keeps its launch screen up meanwhile, so there the
+ * screens draw as they are.
  */
 function LaunchReveal({
   revealed,
   background,
-  instant,
   children,
 }: {
   revealed: boolean;
   background: string;
-  instant: boolean;
   children: ReactNode;
 }) {
-  const [opacity] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    if (!revealed) return;
-    const fade = Animated.timing(opacity, {
-      toValue: 1,
-      duration: instant ? 0 : REVEAL_MS,
-      useNativeDriver: true,
-    });
-    fade.start();
-    return () => fade.stop();
-  }, [revealed, instant, opacity]);
   if (Platform.OS !== 'android') return children;
   return (
-    <Animated.View style={{ flex: 1, backgroundColor: background, opacity }}>
+    <View style={{ flex: 1, backgroundColor: background, opacity: revealed ? 1 : 0 }}>
       {children}
-    </Animated.View>
+    </View>
   );
 }
