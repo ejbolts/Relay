@@ -114,6 +114,9 @@ export function refreshFriendPresence(client: QueryClient) {
   const missed = (query: Query) => needsSocketCatchUp(query, now);
   void client.invalidateQueries({ queryKey: socialKeys.friends, predicate: missed });
   void client.invalidateQueries({ queryKey: ['social', 'feed'], predicate: missed });
+  // Friends' new workouts are pushed only while the socket is open, so read Social's feed again
+  // too: at once if it is on screen, or else when it is next shown.
+  void client.invalidateQueries({ queryKey: socialKeys.timeline, predicate: missed });
 }
 
 /**

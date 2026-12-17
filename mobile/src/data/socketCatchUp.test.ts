@@ -15,6 +15,26 @@ test('a reopened socket reads again only the lists not read moments ago', () => 
   client.clear();
 });
 
+test('a reopened socket reads Social’s feed again unless it was read moments ago', () => {
+  const client = new QueryClient();
+  const now = Date.now();
+  client.setQueryData(
+    socialKeys.timeline,
+    { pages: [], pageParams: [] },
+    { updatedAt: now - 60_000 },
+  );
+  refreshFriendPresence(client);
+  expect(client.getQueryState(socialKeys.timeline)?.isInvalidated).toBe(true);
+  client.setQueryData(
+    socialKeys.timeline,
+    { pages: [], pageParams: [] },
+    { updatedAt: now - 1_000 },
+  );
+  refreshFriendPresence(client);
+  expect(client.getQueryState(socialKeys.timeline)?.isInvalidated).toBe(false);
+  client.clear();
+});
+
 test('a query being read needs no catch-up; one never read does', () => {
   const client = new QueryClient();
   const query = client.getQueryCache().build(client, { queryKey: socialKeys.friends });
