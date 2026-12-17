@@ -37,7 +37,7 @@ from math import ceil, floor
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -1053,7 +1053,11 @@ def load_border_history(
         db, user.id, today
     )
     efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
-    completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
+    # Checked per movement through the (movement, order) index; an IN list would scan every
+    # account's sets.
+    has_completed_set = exists().where(
+        WorkoutSet.movement_id == WorkoutMovement.id, WorkoutSet.completed.is_(True)
+    )
     movement_rows = db.execute(
         select(
             TrainingWorkout.id,
@@ -1067,7 +1071,7 @@ def load_border_history(
             TrainingWorkout.user_id == user.id,
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date <= today,
-            WorkoutMovement.id.in_(completed_movements),
+            has_completed_set,
         )
         .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
     ).all()
