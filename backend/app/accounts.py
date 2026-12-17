@@ -16,6 +16,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import presence
 from .account_limits import load_account_limits
 from .auth import (
     ACCOUNT_LOGIN_MAX_FAILURES,
@@ -97,7 +98,6 @@ from .photo_storage import (
     profile_photo_path,
     store_profile_photo,
 )
-from .presence import hub
 from .profile_badges import (
     BadgesRead,
     PinnedBadge,
@@ -477,7 +477,7 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     notify(trained)
     session_events.changed(user_id)
     if requested:
-        hub.admin_requests_changed()
+        presence.hub.admin_requests_changed()
     if youtube_credentials:
         revoke_credentials(youtube_credentials)
 
@@ -637,7 +637,7 @@ def login(
         ),
     )
     if requested:
-        hub.admin_requests_changed()
+        presence.hub.admin_requests_changed()
     report_workout_revision(response, db, user.id)
     read = user_to_read(db, user, settings).model_dump()
     if payload.session == "token":
@@ -895,7 +895,7 @@ def change_password(
     db.commit()
     session_events.changed(user.id)
     if requested:
-        hub.admin_requests_changed()
+        presence.hub.admin_requests_changed()
 
 
 @profile_router.delete("", status_code=204)
