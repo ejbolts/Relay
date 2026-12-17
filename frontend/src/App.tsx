@@ -389,6 +389,7 @@ import {
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
+import { usePendingCommentSender } from './pendingComments';
 import {
   queuedWorkoutIds,
   WORKOUT_SYNCING_MESSAGE,
@@ -1003,6 +1004,8 @@ function AppContent() {
   const { show: showToast, dismiss: dismissToast, active: toastActive } = useToast();
   const [backgroundActivities, setBackgroundActivities] = useState<BackgroundActivity[]>([]);
   const [editingWorkoutSaving, setWorkoutSaving] = useState(false);
+  // Comments written offline send once Relay answers, from any screen.
+  usePendingCommentSender(user?.id ?? null);
   const finishedQueue = useFinishedWorkoutQueue(user?.id ?? null, (saved, resumedId, queued) =>
     completeWorkoutSave(saved, false, resumedId, queued),
   );
