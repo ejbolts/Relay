@@ -953,6 +953,10 @@ class MachinePhoto(Base):
         return f"/api/machine-photos/{self.id}/image?variant=thumbnail"
 
     @property
+    def medium_url(self) -> str:
+        return f"/api/machine-photos/{self.id}/image?variant=medium"
+
+    @property
     def full_url(self) -> str:
         return f"/api/machine-photos/{self.id}/image?variant=full"
 
@@ -1074,6 +1078,10 @@ class WorkoutPhoto(Base):
     @property
     def thumbnail_url(self) -> str:
         return f"/api/workout-photos/{self.id}/image?variant=thumbnail"
+
+    @property
+    def medium_url(self) -> str:
+        return f"/api/workout-photos/{self.id}/image?variant=medium"
 
     @property
     def full_url(self) -> str:

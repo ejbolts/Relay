@@ -45,6 +45,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
+from . import photo_variants
 from .account_backups import (
     ACCOUNT_ROWS,
     BACKUP_DATABASE,
@@ -548,6 +549,10 @@ def remove_photo_files(settings: Settings, names) -> None:
     for name in names:
         if isinstance(name, str) and SAFE_FILE_NAME.fullmatch(name):
             (settings.machine_photos_dir / name).unlink(missing_ok=True)
+            # A full photo's medium copy goes with it (made at upload or on request).
+            if name.endswith("-full.webp"):
+                medium = photo_variants.medium_filename(name)
+                (settings.machine_photos_dir / medium).unlink(missing_ok=True)
 
 
 def live_rows(table: str) -> str:

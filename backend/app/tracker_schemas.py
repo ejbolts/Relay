@@ -200,6 +200,8 @@ class MachinePhotoImageRead(BaseModel):
     exercise_id: str
     caption: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
@@ -217,6 +219,8 @@ class WorkoutPhotoRead(BaseModel):
 
     id: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
