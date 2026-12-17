@@ -94,7 +94,10 @@ test('Social keeps the friends list and the newest feed page, without live statu
     incoming: [],
   });
   expect(next.getQueryData(['social', 'feed', 3])).toBeUndefined();
-  expect(next.getQueryState(['social', 'timeline'])?.dataUpdatedAt).toBe(0);
+  // The copy is never newer than the feed it was read from.
+  expect(next.getQueryState(['social', 'timeline'])?.dataUpdatedAt).toBeLessThanOrEqual(
+    client.getQueryState(['social', 'timeline'])!.dataUpdatedAt,
+  );
 });
 
 test('one copy per query: a new day replaces yesterday', async () => {

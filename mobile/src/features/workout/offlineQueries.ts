@@ -77,8 +77,9 @@ function familyOf(queryKey: QueryKey): string | null {
   return OFFLINE_QUERIES.includes(first as (typeof OFFLINE_QUERIES)[number]) ? String(first) : null;
 }
 
-/** What a family keeps of its data: the feed's newest page, and friends without live status. */
-function keptData(family: string, data: unknown): unknown {
+/** What a query's copy keeps: the feed's newest page, and friends without live status. */
+function keptData(queryKey: QueryKey, data: unknown): unknown {
+  const family = familyOf(queryKey);
   if (family === 'social/timeline' && isPagedTimeline(data)) return savedTimelinePages(data);
   if (family === 'social/friends' && isFriendConnections(data)) return savedFriendConnections(data);
   return data;
@@ -182,7 +183,7 @@ export function saveOfflineQueries(client: QueryClient, userId: string): () => v
     if (
       !writeJson(key, {
         queryKey,
-        data: keptData(family, state.data),
+        data: keptData(queryKey, state.data),
         updatedAt: state.dataUpdatedAt,
       })
     )
