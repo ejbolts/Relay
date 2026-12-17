@@ -6,7 +6,7 @@ import hmac
 import re
 import shutil
 import threading
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
@@ -121,6 +121,7 @@ from .profile_collection import (
     collection_progress,
     progress_range,
 )
+from .profile_history_cache import read_border_history
 from .profile_sex import Sex, known_sex
 from .profile_unlocks import (
     UnlocksRead,
@@ -741,7 +742,14 @@ def update_profile(
 def profile_borders(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    return conditional_read(request, response, db, user, lambda: borders_for(db, user))
+    today = date.today()
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: borders_for(db, user, today, read_border_history(db, user, today)),
+    )
 
 
 @profile_router.get("/collection", response_model=ProfileCollectionRead)
@@ -789,7 +797,14 @@ class BadgePins(BaseModel):
 def profile_badges(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    return conditional_read(request, response, db, user, lambda: badges_for(db, user))
+    today = date.today()
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: badges_for(db, user, today, read_border_history(db, user, today)),
+    )
 
 
 @profile_router.put("/badges/pins", response_model=BadgesRead)

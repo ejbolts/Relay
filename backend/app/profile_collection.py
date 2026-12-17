@@ -25,9 +25,9 @@ from .profile_borders import (
     _read,
     borders_for,
     limited_borders,
-    load_border_history,
     value_of,
 )
+from .profile_history_cache import read_border_history
 from .training_metrics import preferred_weight_unit
 
 # The longest range the weekly review can ask about, in days, both ends included.
@@ -44,7 +44,7 @@ class ProfileCollectionRead(BaseModel):
 def collection_for(db: Session, user: User, today: date | None = None) -> ProfileCollectionRead:
     """The bodies of GET /api/profile/borders and /badges, from one load of the history."""
     today = today or date.today()
-    history = load_border_history(db, user, today)
+    history = read_border_history(db, user, today)
     return ProfileCollectionRead(
         borders=borders_for(db, user, today, history),
         badges=badges_for(db, user, today, history),
@@ -137,7 +137,7 @@ def collection_progress(
     if start > today:
         return CollectionProgressRead(start=start, end=end, earned=[], progressed=[])
     through = min(end, today)
-    history = load_border_history(db, user, today)
+    history = read_border_history(db, user, today)
     # Reading the collection records anything newly earned first, with the day it was earned.
     collection = borders_for(db, user, today, history)
     badges = sync_badges(db, user, today, history).earned
