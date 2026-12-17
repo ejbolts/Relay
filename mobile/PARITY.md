@@ -11,7 +11,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Sign-in, account creation and session         | ✅     |                                                                                                                     |
 | Navigation (tab bar, Start menu)              | ✅     |                                                                                                                     |
 | Home: cards, saved layouts and layout editing | ✅     |                                                                                                                     |
-| Training: Sessions                            | ✅     |                                                                                                                     |
+| Training: Sessions                            | 🟡     | Finished workouts still being sent: Home counts them on both, but only the web lists them in History before the server confirms them |
 | Training: Exercises                           | ✅     |                                                                                                                     |
 | Training: Cardio                              | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |

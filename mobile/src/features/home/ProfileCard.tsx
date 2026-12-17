@@ -14,6 +14,7 @@ import { Icon, type IconPair } from '../../ui/Icon';
 import { ProfilePhoto } from '../../ui/ProfilePhoto';
 import { useTheme } from '../../ui/theme';
 import { socialRoutes } from '../social';
+import { useDashboardWithFinished } from './finishedPreviews';
 import { homeIcons } from './homeIcons';
 
 /** The signed-in account with its all-time totals, as Home's Profile section on the web. */
@@ -23,7 +24,8 @@ export function ProfileCard() {
   const user = useUser();
   const dashboard = useDashboard();
   const records = usePersonalRecords();
-  const data = dashboard.data;
+  // Finished workouts still being sent count too, as on the web.
+  const data = useDashboardWithFinished(dashboard.data);
   const prs = useMemo(() => (records.data ? prSetCount(records.data) : null), [records.data]);
   const memberSince = formatMemberSince(user.created_at, 'short');
   const name = user.display_name.trim() || user.username;
