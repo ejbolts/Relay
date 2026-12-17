@@ -1,0 +1,71 @@
+"""Consecutive award reads can reuse the inputs, never another account's results."""
+
+from datetime import date, timedelta
+
+from test_profile_borders import BENCH, cardio, set_sex, workout
+from test_sharing import befriend
+
+from app import profile_history_cache as histories
+from app import read_cache
+from app.database import SessionLocal
+from app.models import User
+
+
+def read(client, day=None):
+    with SessionLocal() as db:
+        user = db.get(User, client.user["id"])
+        return histories.read_border_history(db, user, day or date.today())
+
+
+def test_award_pages_load_the_history_once_then_follow_changes(client, other_client, monkeypatch):
+    befriend(client, other_client)
+    set_sex(client, "male")
+    today = date.today()
+    workout(client, today, BENCH, [{"weight_kg": 45, "reps": 1}])
+    cardio(client, today, 30, distance_km=6)
+    client.get("/api/profile/collection").raise_for_status()  # record any new awards
+    with histories._lock:
+        histories._recent.clear()
+    read_cache.cache.clear()
+    loads = []
+    real_load = histories.load_border_history
+
+    def count(db, user, day):
+        loads.append(user.id)
+        return real_load(db, user, day)
+
+    monkeypatch.setattr(histories, "load_border_history", count)
+    for path in ("unlocks", "collection", "borders", "badges"):
+        client.get("/api/profile/" + path).raise_for_status()
+    url = f"/api/sharing/profiles/{client.user['id']}/collection"
+    shared = other_client.get(url).json()
+    earned = next(row for row in shared["borders"] if row["key"] == "bench-club-1")
+    assert earned["unlocked_on"] == today.isoformat()
+    assert loads == [client.user["id"]]
+
+    first = read(client)
+    first.stats_on(today)
+    again = read(client)
+    assert not again._stats
+    assert again.cardio[0].distance_km == 6
+    assert not read(other_client).cardio
+    assert loads == [client.user["id"], other_client.user["id"]]
+    cardio(client, today - timedelta(days=1), 10)
+    assert len(read(client).cardio) == 2
+    assert len(read(client, today - timedelta(days=1)).cardio) == 1
+    assert loads[-2:] == [client.user["id"], client.user["id"]]
+
+
+def test_expiry_and_memory_limits(client, other_client, monkeypatch):
+    assert histories.HISTORY_BYTES + read_cache.CACHE_BUDGET_BYTES <= 8 * 1024 * 1024
+    monkeypatch.setattr(histories, "MAX_ACCOUNTS", 1)
+    monkeypatch.setattr(histories, "monotonic", lambda: 1)
+    first = read(client)
+    assert first.workouts is read(client).workouts
+    monkeypatch.setattr(histories, "monotonic", lambda: 1 + histories.WINDOW_SECONDS)
+    next_read = read(client)
+    assert first.workouts is not next_read.workouts
+    read(other_client)
+    assert list(histories._recent) == [other_client.user["id"]]
+    monkeypatch.setattr(histories, "HISTORY_BYTES", 1)
+    assert read(client).workouts is not read(client).workouts

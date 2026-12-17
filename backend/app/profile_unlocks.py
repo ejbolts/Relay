@@ -20,7 +20,8 @@ from sqlalchemy.orm import Session
 
 from .models import ProfileBadgeUnlock, ProfileBorderUnlock, User
 from .profile_badges import BADGES_BY_KEY, BadgeKind, requirement_for, sync_badges
-from .profile_borders import Rarity, borders_for, load_border_history
+from .profile_borders import Rarity, borders_for
+from .profile_history_cache import read_border_history
 
 # Only unlocks from this many days back are celebrated: one earned long ago, say in an app
 # without celebrations, is old news by the time this app opens.
@@ -71,7 +72,7 @@ def new_unlocks(db: Session, user: User, today: date | None = None) -> UnlocksRe
     since = max(celebrations_since(user), today - timedelta(days=CELEBRATE_DAYS))
     # Reading them records anything newly earned, with the day it was earned. Both read the
     # same history, loaded once.
-    history = load_border_history(db, user, today)
+    history = read_border_history(db, user, today)
     borders = {
         read.key: read for read in borders_for(db, user, today, history).borders if read.unlocked
     }

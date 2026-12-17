@@ -36,7 +36,6 @@ from sqlalchemy.orm import Session, aliased
 from .cardio_estimates import is_on_foot
 from .errors import api_error
 from .models import (
-    CardioSession,
     ProfileBadgeUnlock,
     ProfileChallengeRun,
     TrainingWorkout,
@@ -44,6 +43,7 @@ from .models import (
     User,
 )
 from .profile_borders import (
+    AwardCardio,
     BorderHistory,
     body_weight_on,
     effort_seconds,
@@ -513,7 +513,7 @@ CHALLENGES: dict[str, ChallengeRule] = {
 }
 
 
-def run_sessions(history: BorderHistory, run: ProfileChallengeRun) -> list[CardioSession]:
+def run_sessions(history: BorderHistory, run: ProfileChallengeRun) -> list[AwardCardio]:
     """Cardio dated inside the run and logged by the day after its last day."""
     deadline = _deadline(run)
     return [

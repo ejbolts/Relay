@@ -70,6 +70,7 @@ from .database import get_db
 from .errors import api_error
 from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
 from .photo_storage import PhotoValidationError, _write_machine_variants
+from .read_cache import note_external_write
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
 from .training_metrics import rebuild_personal_records, set_setting
 
@@ -818,6 +819,9 @@ def restore_archive(
     rebuild_personal_records(db, user_id)
     # A new revision tells this account's other devices to reload their training data.
     set_setting(db, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
+    # The restore also cleared friends' comments, reactions and train together links on this
+    # account's old workouts, through its own connection.
+    note_external_write(db, everyone=True)
     db.commit()
     logger.info("Restored an account archive for %s.", user.username)
     return ArchiveRestored(restored=restored, photos_skipped=len(skipped))
