@@ -4,7 +4,7 @@
  * (`screenPrefetch.ts`), or straight away when one is opened before then. The offline worker
  * keeps every file, so a returning device has them all.
  *
- * Styles are not split: every stylesheet still loads first, in one order, from `appStyles.ts`.
+ * Each waits for the complete stylesheet in `appStyles.ts` order before rendering.
  */
 import type { ComponentProps } from 'react';
 import { readFriendConnectionsAhead } from './friendConnections';
@@ -41,6 +41,18 @@ export const PlannedDaySheet = lazyComponent(
 );
 
 // Tabs and screens.
+export const LiveWorkoutSheet = lazyComponent(
+  () => import('./LiveWorkoutSheet').then((module) => module.LiveWorkoutSheet),
+  { ...screen, soon: true },
+);
+export const WorkoutBrowser = lazyComponent(
+  () => import('./WorkoutBrowser').then((module) => module.WorkoutBrowser),
+  { ...screen, soon: true },
+);
+export const FinishedWorkoutCard = lazyComponent(
+  () => import('./FinishedWorkoutCard').then((module) => module.FinishedWorkoutCard),
+  panel,
+);
 export const WorkoutLogger = lazyComponent(
   () => import('./WorkoutLoggerScreen').then((module) => module.WorkoutLogger),
   { ...screen, soon: true },
@@ -187,6 +199,14 @@ export const DataExportDialog = lazyComponent(
 );
 
 // Prompts that open by themselves now and then.
+export const WeeklyReviewPrompt = lazyComponent(
+  () => import('./WeeklyReviewPrompt').then((module) => module.WeeklyReviewPrompt),
+  { needed: ({ enabled }) => enabled, soon: true },
+);
+export const UnlockCelebrations = lazyComponent(
+  () => import('./UnlockSpotlight').then((module) => module.UnlockCelebrations),
+  { needed: ({ ready }) => ready, soon: true },
+);
 // What's new brings the earlier releases' notes with it.
 export const ReleaseAnnouncement = lazyComponent(
   () =>

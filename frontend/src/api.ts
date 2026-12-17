@@ -136,6 +136,7 @@ import {
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
+import { waitForFirstHome } from './firstHome';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
 import {
@@ -294,6 +295,11 @@ async function request<T>(
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
+  const wait = method === 'GET' && waitForFirstHome(path);
+  if (wait) {
+    await wait;
+    checkAccount();
+  }
   if (changes && sessionConfirmation()) {
     await changeAllowed(path);
     checkAccount();
@@ -1401,6 +1407,12 @@ export const api = {
     request<void>(
       `/api/machine-photos/${photoId}${detachFromWorkouts ? '?detach_from_workouts=true' : ''}`,
       { method: 'DELETE' },
+    ),
+  // Transient totals only. Never store a response without previous weeks' exercise details
+  // under the full dashboard's offline key, even on servers that ignore the new parameter.
+  previewDashboard: (start: string) =>
+    request<DashboardData>(
+      `/api/dashboard?${new URLSearchParams({ on_date: localDate(), calendar_start: start, compact: '1' })}`,
     ),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>

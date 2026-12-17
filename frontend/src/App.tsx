@@ -24,7 +24,7 @@ import {
   type OpeningRead,
   type SavedStartupData,
 } from './api';
-import { WorkoutBrowser } from './WorkoutBrowser';
+import { WorkoutBrowser } from './lazyScreens';
 import { saveBodyFatCheckIn, saveBodyweightCheckIn } from './bodyweightCheckIn';
 import { useBodyMeasurementSync } from './useBodyMeasurementSync';
 import { TrainingPreferencesProvider } from './TrainingPreferencesProvider';
@@ -83,7 +83,7 @@ import { AppUpdateCheck } from './AppUpdateCheck';
 import { CLIENT_VERSION } from './clientVersion';
 import { canShowReleaseAnnouncement } from './releaseAnnouncements';
 import { HomeScreenGuide } from './lazyScreens';
-import { WeeklyReviewPrompt } from './WeeklyReviewPrompt';
+import { WeeklyReviewPrompt } from './lazyScreens';
 import { useHomeScreenGuide } from './useHomeScreenGuide';
 import { AppGuide } from './lazyScreens';
 import {
@@ -97,6 +97,7 @@ import { ImportHistoryPrompt } from './lazyScreens';
 import { BackgroundActivityBar } from './BackgroundActivityBar';
 import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
+import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
 import { closeTopOverlay } from './overlayBack';
 import { useExerciseLibrary } from './useExerciseLibrary';
@@ -185,12 +186,11 @@ import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNot
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
-import { LiveWorkoutSheet } from './LiveWorkoutSheet';
-import { FinishedWorkoutCard } from './FinishedWorkoutCard';
+import { LiveWorkoutSheet, FinishedWorkoutCard } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
-import { UnlockCelebrations } from './UnlockSpotlight';
+import { UnlockCelebrations } from './lazyScreens';
 import { CollectionPrefetch } from './CollectionPrefetch';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
@@ -1224,6 +1224,12 @@ function AppContent() {
       if (!current()) return;
       if (revision) onRevision?.(revision.revision);
       const windowStart = historyStartRef.current;
+      if (onRevision) {
+        await showFirstDashboard(windowStart, (preview) => {
+          if (current()) startTransition(() => setDashboard((previous) => previous ?? preview));
+        });
+        if (!current()) return;
+      }
       const dashboardRequestDate = localDate();
       const target: RefreshTarget = {
         revision: revision?.revision ?? null,

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { preloadLazyComponents, preloadSoonComponents } from './lazyComponent';
 import { clearReadAheads } from './readAhead';
+import { finishFirstHome, firstHomePainted } from './firstHome';
 
 /** How long the offline worker waits at most for the first screen and its files. */
 export const PAGE_FILES_WAIT_MS = 30_000;
@@ -68,11 +69,15 @@ export function usePrefetchScreens(firstScreenShowing: boolean) {
   useEffect(() => {
     appOpened = true;
     // Reads started ahead belong to this account's app.
-    return clearReadAheads;
+    return () => {
+      finishFirstHome();
+      clearReadAheads();
+    };
   }, []);
   useEffect(() => {
     if (!firstScreenShowing) return;
     markShown();
+    firstHomePainted(afterPaint);
     void prefetchScreens();
   }, [firstScreenShowing]);
 }
