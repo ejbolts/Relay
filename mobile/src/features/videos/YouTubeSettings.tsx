@@ -3,6 +3,7 @@ import { canUploadVideos } from '../../../../frontend/src/videoAccess';
 import { youtubeStatusLabel } from '../../../../frontend/src/videoSessions';
 import { useUser } from '../../session/SessionProvider';
 import { Row, Section, SettingsPage } from '../settings/SettingsList';
+import { SETTINGS_STALE_TIME_MS } from '../settings/settingsData';
 import { useYouTubeConnection } from './videoData';
 import { YouTubeCard } from './YouTubeCard';
 import { YOUTUBE_INTERRUPTED } from './youtubeConnect';
@@ -12,7 +13,7 @@ const youtubeIcon = { sf: 'play.rectangle', md: 'smart-display' } as const;
 /** Settings' YouTube row: the web shows its channel panel in Settings too. */
 export function YouTubeSettingsRow() {
   const router = useRouter();
-  const connection = useYouTubeConnection();
+  const connection = useYouTubeConnection({ staleTime: SETTINGS_STALE_TIME_MS });
   return (
     <Section title="YouTube">
       <Row

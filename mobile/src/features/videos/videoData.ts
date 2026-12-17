@@ -73,10 +73,12 @@ export const videoApi = {
     ),
 };
 
-export function useYouTubeConnection() {
+/** Settings' row passes a longer `staleTime`; the channel panel and Videos read it afresh. */
+export function useYouTubeConnection(options: { staleTime?: number } = {}) {
   return useQuery({
     queryKey: videoKeys.youtube,
     queryFn: ({ signal }) => videoApi.youtube(signal),
+    ...options,
   });
 }
 

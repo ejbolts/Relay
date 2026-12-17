@@ -23,6 +23,12 @@ export const settingsKeys = {
   trainingSplit: ['training-split'] as const,
 };
 
+/**
+ * How long Settings' rows show what they last read before reading it again when Settings opens.
+ * Settings updates these values itself when they change here; another device changes them rarely.
+ */
+export const SETTINGS_STALE_TIME_MS = 10 * 60_000;
+
 /** Everything that shows the account's training: Home, Up next, history and records. */
 function refreshDerived(client: QueryClient) {
   return Promise.all(
@@ -54,6 +60,7 @@ export function useAutoSave() {
   return useQuery({
     queryKey: settingsKeys.autoSave,
     queryFn: ({ signal }) => apiGet<AutoSave>('/api/workout-auto-save', signal),
+    staleTime: SETTINGS_STALE_TIME_MS,
   });
 }
 
@@ -157,11 +164,16 @@ export function useRoutines() {
   });
 }
 
-export function useTrainingSplit() {
+/**
+ * Settings' row passes `SETTINGS_STALE_TIME_MS`; the split editors keep the default, so they
+ * open on what the server has before saving a whole split over it.
+ */
+export function useTrainingSplit(options: { staleTime?: number } = {}) {
   return useQuery({
     queryKey: settingsKeys.trainingSplit,
     queryFn: ({ signal }) =>
       apiGet<TrainingSplit | null>(`/api/training-split?on_date=${localDate()}`, signal),
+    ...options,
   });
 }
 
