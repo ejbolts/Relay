@@ -109,6 +109,16 @@ async function click(element: Element) {
   await act(async () => (element as HTMLElement).click());
 }
 
+/** The library's + opens a menu; New exercise opens the creation dialog. */
+async function openNewExercise() {
+  await click(host.querySelector('.exercise-list-toolbar [aria-label="Add"]')!);
+  await click(
+    [...host.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === 'New exercise',
+    )!,
+  );
+}
+
 async function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) {
   await act(async () => {
     const prototype =
@@ -134,9 +144,8 @@ it.each(['history', 'progress'] as const)(
         [...host.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === 'Exercises')!,
       );
     }
-    const shortcut = host.querySelector('.exercise-list-toolbar [aria-label="Add exercise"]')!;
-    expect(shortcut).not.toBeNull();
-    await click(shortcut);
+    expect(host.querySelector('.exercise-list-toolbar [aria-label="Add"]')).not.toBeNull();
+    await openNewExercise();
     const dialog = document.querySelector<HTMLDialogElement>('.create-exercise-dialog')!;
     expect(dialog.open).toBe(true);
     await setValue(dialog.querySelector('input[placeholder="Exercise name"]')!, 'Custom press');
@@ -178,7 +187,7 @@ it.each(['history', 'progress'] as const)(
 it('cancels without a write or changing the current exercise filters', async () => {
   await render('progress');
   await setValue(host.querySelector('[aria-label="Search exercises"]')!, 'Sample');
-  await click(host.querySelector('.exercise-list-toolbar [aria-label="Add exercise"]')!);
+  await openNewExercise();
   const dialog = document.querySelector('.create-exercise-dialog')!;
   await click(dialog.querySelector('.create-exercise-cancel')!);
   expect(document.querySelector('.create-exercise-dialog')).toBeNull();

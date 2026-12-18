@@ -409,3 +409,16 @@ def test_empty_and_future_only_periods_are_empty():
             for item in summaries
         )
         assert all(item.start_date <= item.end_date for item in summaries)
+
+
+def test_cardio_sessions_name_their_library_exercise(client):
+    exercise = next(
+        item for item in client.get("/api/exercises").json() if item["kind"] == "cardio"
+    )
+    linked = client.post("/api/cardio", json=cardio_payload(exercise_id=exercise["id"])).json()
+    assert linked["exercise_id"] == exercise["id"]
+    free_text = client.post("/api/cardio", json=cardio_payload(activity_type="Coastal walk"))
+    assert free_text.json()["exercise_id"] is None
+    sessions = {item["id"]: item for item in client.get("/api/cardio").json()["sessions"]}
+    assert sessions[linked["id"]]["exercise_id"] == exercise["id"]
+    assert sessions[free_text.json()["id"]]["exercise_id"] is None

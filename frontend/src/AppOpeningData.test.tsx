@@ -179,6 +179,16 @@ async function click(element: Element) {
   await act(async () => (element as HTMLElement).click());
 }
 
+/** The library's + opens a menu; New exercise opens the creation dialog. */
+async function openNewExercise() {
+  await click(host.querySelector('.exercise-list-toolbar [aria-label="Add"]')!);
+  await click(
+    [...host.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === 'New exercise',
+    )!,
+  );
+}
+
 async function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) {
   await act(async () => {
     const prototype =
@@ -335,7 +345,7 @@ it('keeps an exercise added here when an older read of the list answers afterwar
   vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
   await open(await signedIn('rev-1'), 'progress');
 
-  await click(host.querySelector('.exercise-list-toolbar [aria-label="Add exercise"]')!);
+  await openNewExercise();
   const dialog = document.querySelector<HTMLDialogElement>('.create-exercise-dialog')!;
   await setValue(dialog.querySelector('input[placeholder="Exercise name"]')!, 'Custom press');
   await setValue(dialog.querySelector('select')!, 'push');

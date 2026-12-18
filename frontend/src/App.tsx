@@ -569,6 +569,16 @@ import {
 import { LoadingState } from './LoadingState';
 import { BodyCompositionScreen } from './BodyCompositionScreen';
 import { CardioScreen } from './CardioScreen';
+import {
+  cardioLibrary,
+  isCardioActivityRow,
+  libraryRowSummaries,
+  type CardioLibrary,
+} from './cardioLibrary';
+import type { ExerciseAddAction } from './ExerciseAddMenu';
+import { useCardioSessions } from './useCardioSessions';
+import type { CardioSession } from './types';
+import { cardioWorkoutForSharing } from './workoutCard';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { onWorkoutFocusRequested } from './workoutFocus';
@@ -950,6 +960,7 @@ function AppContent() {
   const [historyExerciseId, setHistoryExerciseId] = useState<string | null>(null);
   const [historyMovementId, setHistoryMovementId] = useState<string | null>(null);
   const [historyOpenCount, setHistoryOpenCount] = useState(0);
+  const [cardioTrendRequest, setCardioTrendRequest] = useState(0);
   const sectionFromTab = historySectionForTab(tab);
   const [lastHistorySection, setLastHistorySection] = useState<HistorySection>(
     sectionFromTab ?? 'history',
@@ -2423,6 +2434,8 @@ function AppContent() {
 
   function openSetting(destination: SettingsDestination) {
     setSettingsJump({ destination, serial: ++settingsJumpSerial.current });
+    // Heart-rate zones are edited on the cardio trend page, opened from Sessions.
+    if (destination.page === 'cardio') setCardioTrendRequest((request) => request + 1);
     setTab(destination.page);
   }
 
@@ -2680,13 +2693,12 @@ function AppContent() {
     if (destination) openSetting(destination);
   }
 
+  /** Opens Training at a section; a cardio exercise's id opens its page in Exercises, as a lift's. */
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {
     setHistoryOpenId(null);
-    const cardio =
-      section === 'progress' && exercises.some((e) => e.id === exerciseId && e.kind === 'cardio');
     setHistoryExerciseId(exerciseId);
     setHistoryMovementId(null);
-    setTab(cardio ? 'cardio' : section);
+    setTab(section);
   }
 
   function openSavedWorkout(
@@ -2874,7 +2886,7 @@ function AppContent() {
             measurements={measurements}
             today={localDate()}
             onOpenProgress={(exerciseId) => openHistorySection('progress', exerciseId ?? null)}
-            onOpenCardio={() => openHistorySection('cardio')}
+            onOpenCardio={() => openHistorySection('history')}
             onOpenBody={() => setTab('body')}
           />
         )}
@@ -3152,7 +3164,7 @@ function AppContent() {
                   onOpenProgress={(exerciseId) =>
                     openHistorySection('progress', exerciseId ?? null)
                   }
-                  onOpenCardio={() => openHistorySection('cardio')}
+                  onOpenCardio={() => openHistorySection('history')}
                   onOpenBody={() => setTab('body')}
                   onOpenSettings={openAllSettings}
                   onOpenVideos={videosAllowed ? () => setTab('videos') : undefined}
@@ -3472,6 +3484,7 @@ function AppContent() {
                 onStartWorkout={startOnDay}
                 onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
                 onEditSplit={openSplitSchedule}
+                cardioTrendRequest={cardioTrendRequest}
               />
             </CachedTabPanel>
           )}
@@ -8412,6 +8425,9 @@ export function ProgressScreen({
   onExercisesMerged,
   onRecordsChange,
   onOpenMember,
+  cardio = null,
+  cardioAddActions,
+  renderCardio,
 }: {
   exerciseLibrary: ExerciseLibraryState;
   dataRevision?: string | null;
@@ -8434,6 +8450,11 @@ export function ProgressScreen({
   onExercisesMerged?: () => Promise<void>;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
   onRecordsChange?: () => Promise<void>;
+  /** Cardio rows for the library; each opens the page `renderCardio` draws. */
+  cardio?: CardioLibrary | null;
+  /** The library's + menu, offering cardio as well as a new exercise. */
+  cardioAddActions?: ExerciseAddAction[];
+  renderCardio?: (machine: Exercise) => ReactNode;
 }) {
   const { block, config: blockConfig, select: selectBlock } = useTrainingBlocks();
   const blockId = block?.id;
@@ -8453,8 +8474,20 @@ export function ProgressScreen({
     return preferred ?? strengthExercises[0]?.id ?? '';
   });
   const [metric, setMetric] = useState<ProgressMetric>('estimated_1rm');
-  const [fullProgress, setFullProgress] = useState(!browseFirst || Boolean(initialExerciseId));
+  // A cardio exercise opens its own page from the library, in place of a lift's progress.
+  const isCardioRow = (id: string | null | undefined): id is string =>
+    Boolean(
+      id && (isCardioActivityRow(id) || exercises.some((e) => e.id === id && e.kind === 'cardio')),
+    );
+  const [cardioId, setCardioId] = useState<string | null>(() =>
+    browseFirst && isCardioRow(initialExerciseId) ? initialExerciseId : null,
+  );
+  const [fullProgress, setFullProgress] = useState(
+    !browseFirst || (Boolean(initialExerciseId) && !isCardioRow(initialExerciseId)),
+  );
+  // Lift progress loads only while a lift's page is open.
   const libraryMode = browseFirst && !fullProgress;
+  const openedId = useRef<string | null>(null);
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
   const [openingView, setOpeningView] = useState(true);
   const freshStart = useLatestFreshStart();
@@ -8536,28 +8569,49 @@ export function ProgressScreen({
 
   const backToExercises = useCallback(() => {
     setFullProgress(false);
+    setCardioId(null);
+    const returnTo = openedId.current ?? exerciseId;
     requestAnimationFrame(() => {
       window.scrollTo({ top: libraryScroll.current, behavior: 'instant' });
       const button = [
         ...(libraryRoot.current?.querySelectorAll<HTMLButtonElement>('[data-exercise-id]') ?? []),
-      ].find((item) => item.dataset.exerciseId === exerciseId);
+      ].find((item) => item.dataset.exerciseId === returnTo);
       button?.focus({ preventScroll: true });
     });
   }, [exerciseId]);
+  const cardioRow = cardioId ? (cardio?.rows.find((row) => row.id === cardioId) ?? null) : null;
+  const cardioSessionCount = cardioId ? (cardio?.sessions.get(cardioId)?.length ?? 0) : null;
+  // Logged activities that are not library exercises cannot be hidden or merged.
+  const cardioExercise = cardioRow && !isCardioActivityRow(cardioRow.id) ? cardioRow : null;
+  const openCardioMerge = useCallback(
+    () => setMergeRequest({ sourceId: cardioExercise?.id }),
+    [cardioExercise?.id],
+  );
+  const toggleCardioHidden = useCallback(() => {
+    if (cardioExercise) void setSelectedHidden(cardioExercise, !cardioExercise.hidden, true);
+  }, [cardioExercise, setSelectedHidden]);
   const progressSessionCount = progress?.points.length ?? null;
   useEffect(() => {
     onDetailChange?.(
-      browseFirst && fullProgress && selectedExercise
+      browseFirst && cardioRow
         ? {
-            exercise: selectedExercise,
-            sessionCount: progressSessionCount,
-            blockName: block?.name ?? null,
+            exercise: cardioRow,
+            sessionCount: cardioSessionCount,
             onBack: backToExercises,
-            onMerge: canMergeSelected ? openSelectedMerge : undefined,
-            onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
-            onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
+            onMerge: cardioExercise?.is_custom && onExercisesMerged ? openCardioMerge : undefined,
+            onToggleHidden: cardioExercise && onExercisesMerged ? toggleCardioHidden : undefined,
           }
-        : null,
+        : browseFirst && fullProgress && selectedExercise
+          ? {
+              exercise: selectedExercise,
+              sessionCount: progressSessionCount,
+              blockName: block?.name ?? null,
+              onBack: backToExercises,
+              onMerge: canMergeSelected ? openSelectedMerge : undefined,
+              onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
+              onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
+            }
+          : null,
     );
   }, [
     onDetailChange,
@@ -8572,8 +8626,30 @@ export function ProgressScreen({
     openSelectedMerge,
     openSelectedEdit,
     toggleSelectedHidden,
+    cardioRow,
+    cardioSessionCount,
+    cardioExercise,
+    onExercisesMerged,
+    openCardioMerge,
+    toggleCardioHidden,
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
+  const libraryExercises = useMemo(
+    () => (cardio ? [...strengthExercises, ...cardio.rows] : strengthExercises),
+    [cardio, strengthExercises],
+  );
+  const librarySummaries = useMemo(
+    () =>
+      cardio?.summaries.length
+        ? [
+            ...libraryRowSummaries(
+              exerciseLibrary.summaries ?? undefined,
+              cardio.summaries,
+            ).values(),
+          ]
+        : exerciseLibrary.summaries,
+    [cardio, exerciseLibrary.summaries],
+  );
 
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
@@ -8769,11 +8845,12 @@ export function ProgressScreen({
         </button>
       )}
       {browseFirst && (
-        <div ref={libraryRoot} hidden={!libraryMode}>
+        <div ref={libraryRoot} hidden={!libraryMode || cardioId !== null}>
           <ExerciseLibraryList
-            exercises={strengthExercises}
-            library={exerciseLibrary}
+            exercises={libraryExercises}
+            library={{ ...exerciseLibrary, summaries: librarySummaries }}
             onCreate={onCreateExercise}
+            addActions={cardioAddActions}
             onMerge={
               onExercisesMerged && exercises.some((item) => item.is_custom)
                 ? () => setMergeRequest({})
@@ -8781,8 +8858,12 @@ export function ProgressScreen({
             }
             onOpen={(id) => {
               libraryScroll.current = window.scrollY;
-              setExerciseId(id);
-              setFullProgress(true);
+              openedId.current = id;
+              if (isCardioRow(id)) setCardioId(id);
+              else {
+                setExerciseId(id);
+                setFullProgress(true);
+              }
               requestAnimationFrame(() => {
                 if (onDetailChange) window.scrollTo({ top: 0, behavior: 'instant' });
                 else libraryRoot.current?.parentElement?.scrollIntoView?.({ block: 'start' });
@@ -8831,6 +8912,7 @@ export function ProgressScreen({
           }}
         />
       )}
+      {cardioId !== null && (cardioRow ? renderCardio?.(cardioRow) : <LoadingState />)}
       <section
         className="exercise-progress-detail"
         aria-label="Full exercise progress"
@@ -9873,6 +9955,7 @@ function HistoryScreen({
   onOpenSettings,
   accountActions,
   rootRequest = 0,
+  cardioTrendRequest = 0,
 }: {
   exerciseLibrary: ExerciseLibraryState;
   dataRevision: string | null;
@@ -9913,13 +9996,47 @@ function HistoryScreen({
   accountActions?: ReactNode;
   /** Each increase returns from an exercise's detail to the list (the tab bar's re-tap). */
   rootRequest?: number;
+  /** Each increase opens the cardio trend page, where heart-rate zones are edited. */
+  cardioTrendRequest?: number;
 }) {
   const weightUnit = useWeightUnit();
   const [exerciseHeader, setExerciseHeader] = useState<ExerciseDetailHeader | null>(null);
+  // Cardio's pages over Training: the log form (from the week strip or the library's + menu,
+  // with any screenshot picked there) and the all-cardio trend with its zone goals.
+  const [cardioPage, setCardioPage] = useState<
+    { view: 'log'; screenshot?: File } | { view: 'trend' } | null
+  >(() => (cardioTrendRequest ? { view: 'trend' } : null));
+  const cardioPageScroll = useRef(0);
+  const cardioImportInput = useRef<HTMLInputElement>(null);
+  const [cardioShare, setCardioShare] = useState<CardioSession | null>(null);
+  const openCardioPage = useCallback((page: NonNullable<typeof cardioPage>) => {
+    cardioPageScroll.current = window.scrollY;
+    setCardioPage(page);
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  }, []);
+  const closeCardioPage = useCallback(() => {
+    setCardioPage(null);
+    requestAnimationFrame(() =>
+      window.scrollTo({ top: cardioPageScroll.current, behavior: 'instant' }),
+    );
+  }, []);
+  const handledTrendRequest = useRef(cardioTrendRequest);
+  useEffect(() => {
+    if (cardioTrendRequest === handledTrendRequest.current) return;
+    handledTrendRequest.current = cardioTrendRequest;
+    openCardioPage({ view: 'trend' });
+  }, [cardioTrendRequest, openCardioPage]);
+  const cardioSessions = useCardioSessions(dataRevision);
+  const cardio = useMemo(
+    () => (cardioSessions ? cardioLibrary(exercises, cardioSessions) : null),
+    [cardioSessions, exercises],
+  );
   const exerciseHeaderRef = useRef(exerciseHeader);
   exerciseHeaderRef.current = exerciseHeader;
   useEffect(() => {
-    if (rootRequest) exerciseHeaderRef.current?.onBack();
+    if (!rootRequest) return;
+    exerciseHeaderRef.current?.onBack();
+    setCardioPage(null);
   }, [rootRequest]);
   const [createExerciseOpen, setCreateExerciseOpen] = useState(false);
   const [createdExercise, setCreatedExercise] = useState<Exercise | null>(null);
@@ -10006,6 +10123,22 @@ function HistoryScreen({
     () => mostTrainedExerciseId(workouts, today),
     [today, workouts],
   );
+  // A session logged inside a workout is edited in that workout.
+  const editCardioWorkout = (workoutId: string) => {
+    const workout = workouts.find((item) => item.id === workoutId);
+    if (workout) onEdit(workout);
+    else onOpenWorkout(workoutId, null);
+  };
+  const cardioAddActions: ExerciseAddAction[] = [
+    { label: 'Log cardio session', icon: 'pulse', run: () => openCardioPage({ view: 'log' }) },
+    // The picker opens from the menu's own click; browsers refuse it from later code.
+    {
+      label: 'Import cardio screenshot',
+      icon: 'camera',
+      run: () => cardioImportInput.current?.click(),
+    },
+    { label: 'New exercise', icon: 'plus', run: openExerciseCreation },
+  ];
   const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
@@ -10151,13 +10284,41 @@ function HistoryScreen({
 
   return (
     <section
-      className={`history-screen content-page${section === 'progress' && exerciseHeader ? ' exercise-header-view' : ''}`}
+      className={`history-screen content-page${cardioPage || (section === 'progress' && exerciseHeader) ? ' exercise-header-view' : ''}`}
     >
-      {section === 'progress' && exerciseHeader ? (
+      <input
+        ref={cardioImportInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        aria-label="Import cardio screenshot"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file) openCardioPage({ view: 'log', screenshot: file });
+        }}
+      />
+      {cardioShare && (
+        <WorkoutShareCard
+          workout={cardioWorkoutForSharing(cardioShare)}
+          records={0}
+          onClose={() => setCardioShare(null)}
+        />
+      )}
+      {cardioPage ? (
+        <OverlayScreenHeader
+          title={cardioPage.view === 'log' ? 'Log cardio session' : 'Cardio trend'}
+          subtitle={null}
+          onBack={closeCardioPage}
+          backLabel="Back to training"
+        />
+      ) : section === 'progress' && exerciseHeader ? (
         <OverlayScreenHeader
           title={exerciseHeader.exercise.name}
           subtitle={[
-            exerciseHeader.exercise.muscle_group,
+            exerciseHeader.exercise.kind === 'cardio'
+              ? 'Cardio'
+              : exerciseHeader.exercise.muscle_group,
             // A block-scoped count names its block; the equipment makes room for it.
             exerciseHeader.blockName ? null : exerciseHeader.exercise.equipment,
             exerciseHeader.sessionCount === null
@@ -10170,7 +10331,9 @@ function HistoryScreen({
           backLabel="Back to exercises"
           actions={
             <>
-              <ExerciseMuscleHelp exercise={exerciseHeader.exercise} />
+              {exerciseHeader.exercise.kind !== 'cardio' && (
+                <ExerciseMuscleHelp exercise={exerciseHeader.exercise} />
+              )}
               <ExerciseOptionsMenu
                 key={exerciseHeader.exercise.id}
                 exerciseName={exerciseHeader.exercise.name}
@@ -10215,15 +10378,6 @@ function HistoryScreen({
             >
               Exercises
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === 'cardio'}
-              className={section === 'cardio' ? 'active' : ''}
-              onClick={() => onSectionChange('cardio')}
-            >
-              Cardio
-            </button>
           </div>
         </>
       )}
@@ -10260,9 +10414,38 @@ function HistoryScreen({
           onDismiss={() => setCreatedExercise(null)}
         />
       )}
+      {cardioPage && (
+        <CardioScreen
+          key={cardioPage.view}
+          view={cardioPage.view}
+          screenshot={cardioPage.view === 'log' ? cardioPage.screenshot : undefined}
+          dataRevision={dataRevision}
+          exercises={exercises}
+          onDataChange={onDataChange}
+          onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
+          onEditWorkout={editCardioWorkout}
+          onClose={closeCardioPage}
+          onShare={setCardioShare}
+        />
+      )}
       {visitedSections.has('progress') && (
-        <CachedTabPanel active={section === 'progress'}>
+        <CachedTabPanel active={section === 'progress' && !cardioPage}>
           <ProgressScreen
+            cardio={cardio}
+            cardioAddActions={cardioAddActions}
+            renderCardio={(machine) => (
+              <CardioScreen
+                key={machine.id}
+                view="machine"
+                machine={machine}
+                dataRevision={dataRevision}
+                exercises={exercises}
+                onDataChange={onDataChange}
+                onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
+                onEditWorkout={editCardioWorkout}
+                onShare={setCardioShare}
+              />
+            )}
             exerciseLibrary={exerciseLibrary}
             dataRevision={dataRevision}
             exercises={exercises}
@@ -10284,26 +10467,19 @@ function HistoryScreen({
           />
         </CachedTabPanel>
       )}
-      {visitedSections.has('cardio') && (
-        <CachedTabPanel active={section === 'cardio'}>
-          <CardioScreen
-            initialActivity={
-              exercises.find((e) => e.id === initialExerciseId && e.kind === 'cardio')?.name
-            }
-            dataRevision={dataRevision}
-            exercises={exercises}
-            onDataChange={onDataChange}
-            onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
-            onEditWorkout={(workoutId) => {
-              const workout = workouts.find((item) => item.id === workoutId);
-              if (workout) onEdit(workout);
-              else onOpenWorkout(workoutId, null);
-            }}
-          />
-        </CachedTabPanel>
-      )}
       {visitedSections.has('history') && (
-        <CachedTabPanel active={section === 'history'}>
+        <CachedTabPanel active={section === 'history' && !cardioPage}>
+          {!machineFilter && (
+            <CardioScreen
+              view="week"
+              dataRevision={dataRevision}
+              exercises={exercises}
+              onDataChange={onDataChange}
+              onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
+              onLog={() => openCardioPage({ view: 'log' })}
+              onTrend={() => openCardioPage({ view: 'trend' })}
+            />
+          )}
           {machineFilter ? (
             <section ref={machineFilterRef} className="machine-filter-results">
               <MachineFilterBanner

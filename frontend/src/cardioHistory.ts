@@ -7,26 +7,11 @@ import type { WeightUnit } from './weightUnits';
 /** History pages hold whole weeks, so a week's sessions are never split across pages. */
 export const CARDIO_HISTORY_WEEKS_PER_PAGE = 3;
 
-export type CardioHistoryFilter = 'all' | 'pure_cardio' | 'workout_plus_cardio';
-
-export const CARDIO_HISTORY_FILTERS: ReadonlyArray<readonly [CardioHistoryFilter, string]> = [
-  ['all', 'All'],
-  ['pure_cardio', 'Cardio only'],
-  ['workout_plus_cardio', 'With workout'],
-];
-
 /** Whether a session was logged on its own or alongside a strength workout. */
 export function cardioWorkoutContext(
   session: Pick<CardioSession, 'workout_context'>,
-): Exclude<CardioHistoryFilter, 'all'> {
+): 'pure_cardio' | 'workout_plus_cardio' {
   return session.workout_context === 'workout_plus_cardio' ? 'workout_plus_cardio' : 'pure_cardio';
-}
-
-export function filterCardioHistory<T extends Pick<CardioSession, 'workout_context'>>(
-  sessions: T[],
-  filter: CardioHistoryFilter,
-): T[] {
-  return sessions.filter((session) => filter === 'all' || cardioWorkoutContext(session) === filter);
 }
 
 /** A history value, marked with ≈ when it was calculated rather than logged. */

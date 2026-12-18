@@ -1,8 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
+import {
+  cardioLibrary,
+  isCardioSummary,
+  libraryRowSummaries,
+} from '../../../../frontend/src/cardioLibrary';
 import { exerciseEquipmentOptions } from '../../../../frontend/src/exerciseEquipment';
 import { mergeSources } from '../../../../frontend/src/exerciseMergeTargets';
 import {
@@ -11,6 +16,7 @@ import {
   filterExerciseLibrary,
 } from '../../../../frontend/src/exerciseLibraryFilter';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
+import { exerciseInitials } from '../../../../frontend/src/exerciseInitials';
 import { blockOn } from '../../../../frontend/src/trainingBlocks';
 import type {
   Exercise,
@@ -24,22 +30,25 @@ import { queryKeys, useExercises, useWeightUnit } from '../../data/queries';
 import { Button, Card, IconButton } from '../../ui/components';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Icon } from '../../ui/Icon';
+import { showMenu } from '../../ui/prompts';
 import { Sheet } from '../../ui/Sheet';
 import { showToast } from '../../ui/Toast';
 import { useTheme } from '../../ui/theme';
 import { useBlockScope } from '../blocks/blockQueries';
 import { FieldLabel, RadioRow } from '../blocks/parts';
 import { blockRoutes } from '../blocks/routes';
+import { openCardioImportMenu } from '../cardio/cardioScreenshotImport';
 import { useScopedExerciseLibrary } from '../exercises/exerciseQueries';
 import { exerciseRoutes } from '../exercises/routes';
 import { CreateExerciseSheet } from '../workout/CreateExerciseSheet';
 import { ExerciseMuscleHelpButton, ExerciseMuscleHelpSheet } from './ExerciseMuscleHelp';
 import { trainingIcons } from './icons';
 import { Chip, Divider, MoreButton, Note, Segmented } from './parts';
+import { useCardioOverview } from './trainingQueries';
 
 const PAGE = 20;
 
-/** Exercises: the strength exercise library, searchable and filtered as on the web. */
+/** Exercises: the library of lifts and cardio, searchable and filtered as on the web. */
 export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
   const { colors, radius, scheme, type } = useTheme();
   const router = useRouter();
@@ -55,13 +64,23 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
       ? 'current'
       : blocks.block.id
     : 'all';
-  const strength = useMemo(
-    () => (exercises.data ?? []).filter((exercise) => exercise.kind === 'strength'),
-    [exercises.data],
+  // Cardio rows come with the cardio overview: each cardio exercise, and any logged activity that
+  // matches none, by its minutes.
+  const overview = useCardioOverview(active);
+  const cardio = useMemo(
+    () => cardioLibrary(exercises.data ?? [], overview.data?.sessions ?? []),
+    [exercises.data, overview.data?.sessions],
+  );
+  const rows = useMemo(
+    () => [
+      ...(exercises.data ?? []).filter((exercise) => exercise.kind === 'strength'),
+      ...cardio.rows,
+    ],
+    [exercises.data, cardio.rows],
   );
   const summaries = useMemo(
-    () => new Map((library.data ?? []).map((item) => [item.exercise_id, item])),
-    [library.data],
+    () => libraryRowSummaries(library.data, cardio.summaries),
+    [library.data, cardio.summaries],
   );
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState('All');
@@ -76,11 +95,11 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
   const [searchFocused, setSearchFocused] = useState(false);
   // The exercise just created, told apart from an existing one picked from the suggestions.
   const created = useRef<string | null>(null);
-  const muscles = useMemo(() => exerciseLibraryMuscles(strength), [strength]);
-  const hiddenCount = strength.filter((exercise) => exercise.hidden).length;
+  const muscles = useMemo(() => exerciseLibraryMuscles(rows), [rows]);
+  const hiddenCount = rows.filter((exercise) => exercise.hidden).length;
   const list = useMemo(
     () =>
-      filterExerciseLibrary(strength, summaries, {
+      filterExerciseLibrary(rows, summaries, {
         query,
         muscle,
         equipment,
@@ -88,7 +107,7 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
         hiddenOnly,
         sort,
       }),
-    [strength, summaries, query, muscle, equipment, customOnly, hiddenOnly, sort],
+    [rows, summaries, query, muscle, equipment, customOnly, hiddenOnly, sort],
   );
   const changed = (update: () => void) => {
     update();
@@ -105,6 +124,34 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
     void client.invalidateQueries({ queryKey: queryKeys.exercises });
     return exercise;
   };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  /** The web's + menu: log cardio, import a cardio screenshot, or add an exercise. */
+  const openAddMenu = () =>
+    showMenu(undefined, [
+      {
+        label: 'Log cardio session',
+        onPress: () => router.push('/cardio/log'),
+      },
+      {
+        label: 'Import cardio screenshot',
+        onPress: () =>
+          void openCardioImportMenu(
+            (source) =>
+              router.push({
+                pathname: '/cardio/log',
+                params: { import: source },
+              }),
+            () => mounted.current,
+          ),
+      },
+      { label: 'New exercise', onPress: () => setCreating(true) },
+    ]);
   /** Closes the options sheet on the way to another screen. */
   const leaveOptions = (go: () => void) => {
     setOptionsOpen(false);
@@ -182,7 +229,10 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
             onPress={() => setOptionsOpen(true)}
             style={[
               styles.toolButton,
-              { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
+              {
+                backgroundColor: colors.surface2,
+                borderColor: colors.lineStrong,
+              },
             ]}
           />
           {/* A filter is on, as the web's dot on the options button. */}
@@ -196,8 +246,8 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
         <IconButton
           icon="plus"
           accent
-          accessibilityLabel="Add exercise"
-          onPress={() => setCreating(true)}
+          accessibilityLabel="Add"
+          onPress={openAddMenu}
           style={styles.toolButton}
         />
       </View>
@@ -239,9 +289,7 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
       )}
       {list.length === 0 ? (
         <Note>
-          {strength.length
-            ? 'No exercises match your search and filters.'
-            : 'No strength exercises yet.'}
+          {rows.length ? 'No exercises match your search and filters.' : 'No exercises yet.'}
         </Note>
       ) : (
         <Card style={styles.list}>
@@ -251,7 +299,7 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
               <ExerciseRow
                 exercise={exercise}
                 summary={summaries.get(exercise.id)}
-                trendsLoading={library.isPending}
+                trendsLoading={exercise.kind === 'cardio' ? overview.isPending : library.isPending}
                 unit={unit}
                 onPress={() => openExercise(exercise.id)}
                 onHelp={() => setHelpExercise(exercise)}
@@ -316,7 +364,7 @@ export function ExercisesSection({ active = true }: { active?: boolean } = {}) {
               { backgroundColor: colors.surface2, borderRadius: radius.lg },
             ]}
           >
-            {['', ...exerciseEquipmentOptions(strength)].map((option, index) => {
+            {['', ...exerciseEquipmentOptions(rows)].map((option, index) => {
               const selected = equipment === option;
               return (
                 <View key={option || 'all'}>
@@ -406,14 +454,13 @@ function ExerciseRow({
   onHelp: () => void;
 }) {
   const { colors, type } = useTheme();
-  const change = summary?.change_kg ?? null;
-  const initials = exercise.name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .slice(0, 2)
-    .join('');
+  // Cardio shows its last session's minutes, as lifts show their estimated 1RM.
+  const cardio = exercise.kind === 'cardio';
+  const minutes = isCardioSummary(summary) ? summary : null;
+  const change = (minutes ? minutes.minutes_change : summary?.change_kg) ?? null;
+  const initials = exerciseInitials(exercise.name);
   const meta = [
-    exercise.muscle_group,
+    cardio ? 'Cardio' : exercise.muscle_group,
     exercise.equipment,
     summary ? formatLastDone(summary.last_date, localDate()) : trendsLoading ? null : 'Not trained',
   ]
@@ -427,8 +474,19 @@ function ExerciseRow({
         onPress={onPress}
         style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.6 }]}
       >
-        <View style={[styles.initials, { backgroundColor: colors.surface2 }]}>
-          <Text style={[type.footnote, { color: colors.secondary, fontWeight: '700' }]}>
+        {/* Cardio's tile is tinted, as on the web. */}
+        <View
+          style={[
+            styles.initials,
+            { backgroundColor: cardio ? colors.accentSoft : colors.surface2 },
+          ]}
+        >
+          <Text
+            style={[
+              type.footnote,
+              { color: cardio ? colors.accentText : colors.secondary, fontWeight: '700' },
+            ]}
+          >
             {initials}
           </Text>
         </View>
@@ -442,7 +500,7 @@ function ExerciseRow({
           </Text>
         </View>
       </Pressable>
-      <ExerciseMuscleHelpButton exercise={exercise} onPress={onHelp} />
+      {!cardio && <ExerciseMuscleHelpButton exercise={exercise} onPress={onHelp} />}
       <Pressable
         accessible={false}
         onPress={onPress}
@@ -459,11 +517,13 @@ function ExerciseRow({
             </Text>
           )}
           <Text style={[type.callout, type.number, { color: colors.text, fontWeight: '700' }]}>
-            {summary?.latest_estimated_1rm == null
-              ? '—'
-              : `${summary.normalised ? '≈ ' : ''}${formatWeightNumber(summary.latest_estimated_1rm, unit, 1)}`}
-            {summary?.latest_estimated_1rm != null && (
-              <Text style={[type.caption, { color: colors.muted }]}> {unit}</Text>
+            {minutes
+              ? minutes.last_minutes
+              : summary?.latest_estimated_1rm == null
+                ? '—'
+                : `${summary.normalised ? '≈ ' : ''}${formatWeightNumber(summary.latest_estimated_1rm, unit, 1)}`}
+            {(minutes || summary?.latest_estimated_1rm != null) && (
+              <Text style={[type.caption, { color: colors.muted }]}> {minutes ? 'min' : unit}</Text>
             )}
           </Text>
           {change != null && (
@@ -477,7 +537,9 @@ function ExerciseRow({
               ]}
             >
               {change > 0 ? '+' : change < 0 ? '−' : ''}
-              {Number(weightFromKg(Math.abs(change), unit).toFixed(1))} {unit}
+              {minutes
+                ? `${Math.abs(change)} min`
+                : `${Number(weightFromKg(Math.abs(change), unit).toFixed(1))} ${unit}`}
             </Text>
           )}
         </View>
@@ -486,10 +548,13 @@ function ExerciseRow({
   );
 }
 
-/** The estimated 1RM's recent trend, as the web's library rows draw it. */
+/** The estimated 1RM's recent trend, or cardio's minutes, as the web's library rows draw it. */
 function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined }) {
   const { colors } = useTheme();
-  const values = summary?.trend.map((point) => point.estimated_1rm) ?? [];
+  const cardio = isCardioSummary(summary);
+  const values = cardio
+    ? summary.minutes_trend
+    : (summary?.trend.map((point) => point.estimated_1rm) ?? []);
   if (values.length < 2) return <View style={styles.spark} />;
   const minimum = Math.min(...values);
   const span = Math.max(...values) - minimum || 1;
@@ -498,7 +563,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
       (value, i) => `${2 + (i / (values.length - 1)) * 56},${24 - ((value - minimum) / span) * 20}`,
     )
     .join(' ');
-  const change = summary?.change_kg ?? 0;
+  const change = (cardio ? summary.minutes_change : summary?.change_kg) ?? 0;
   return (
     <Svg width={44} height={22} viewBox="0 0 60 28" style={styles.spark}>
       <Polyline
@@ -527,7 +592,14 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, paddingVertical: 10 },
   toolButton: { width: 46, height: 46, borderRadius: 13 },
-  optionsDot: { position: 'absolute', top: 7, right: 7, width: 7, height: 7, borderRadius: 4 },
+  optionsDot: {
+    position: 'absolute',
+    top: 7,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
   chips: { gap: 8, paddingRight: 8 },
   list: { paddingVertical: 4, gap: 0 },
   row: {
