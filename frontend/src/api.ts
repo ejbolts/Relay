@@ -124,7 +124,7 @@ import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
-import { importFormFields } from './workoutImport';
+import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
 import { sessionConfirmation } from './sessionGate';
 import { beginWrite, reportClientOutdated, trackWrite } from './appUpdates';
@@ -137,7 +137,7 @@ import {
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
-import { waitForFirstHome } from './firstHome';
+import { takeOpeningRead, waitForFirstHome } from './firstHome';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
 import {
@@ -290,6 +290,9 @@ async function request<T>(
   init?: RequestInit,
   { signalExpiredSession = true, onHeaders, ifNoneMatch }: RequestOptions = {},
 ): Promise<T> {
+  // A first visit asked for this read while the app downloaded. That request ran these checks.
+  const early = init === undefined && takeOpeningRead(path);
+  if (early) return early as Promise<T>;
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
@@ -1420,6 +1423,8 @@ export const api = {
     request<DashboardData>(
       `/api/dashboard?${new URLSearchParams({ on_date: localDate(), calendar_start: start, compact: '1' })}`,
     ),
+  /** A read Home's first paint needs, asked for while the app file downloads (see firstHome). */
+  openingRead: (path: string) => request<unknown>(path),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
     accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),

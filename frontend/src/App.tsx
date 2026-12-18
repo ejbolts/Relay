@@ -4,7 +4,6 @@ import { captureAccountCacheScope } from './accountCacheScope';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
 import { useActiveWorkoutSync } from './activeWorkoutSync';
 import { useWorkoutAutoSaveAccount } from './workoutAutoSaveChoice';
-import { ActiveWorkoutSyncDialog } from './ActiveWorkoutSyncDialog';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import {
   useCallback,
@@ -36,7 +35,6 @@ import { builtinTypeColors } from './workoutTypes';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import type { PlannedStart } from './PlannedDaySheet';
 import { useWeightUnit } from './trainingPreferencesContext';
-import { RestAlertReminder } from './RestAlertReminder';
 import { shouldShowRestAlertReminder } from './restAlertReminderState';
 import type {
   BodyMeasurement,
@@ -130,7 +128,7 @@ import { AppTabBar } from './AppTabBar';
 import { useHomeLayout } from './useHomeLayout';
 import { SettingsButton, TodayScreen, TodaySkeleton } from './TodayScreen';
 // B5 (data): the import's confirmations, shared with the app.
-import { importSavedMessage, importUndoneMessage } from './workoutImport';
+import { importSavedMessage, importUndoneMessage } from './workoutImportMessages';
 import { WorkoutShareCard } from './lazyScreens';
 import { sessionTemplateFor, weekStartDayFrom, type SessionTemplate } from './trainingSummary';
 import { useUpNextSession } from './upNext';
@@ -143,13 +141,11 @@ import type { LinkedWorkout } from './SharedProfiles';
 import { onSharedProfileRequested } from './sharedProfileRequest';
 import { FriendsActivityCard } from './FriendsActivity';
 import { SocialScreen } from './lazyScreens';
-import {
-  SettingsNavigationContext,
-  SETTINGS_DESTINATIONS,
-  type SettingsDestination,
-  type SettingsJump,
-  type SettingsGroupId,
-} from './settingsNavigation';
+import { ActiveWorkoutSyncDialog } from './lazyScreens';
+import { RestAlertReminder } from './lazyScreens';
+import { TrainTogetherStartSheet } from './lazyScreens';
+import { SettingsNavigationContext, type SettingsJump } from './settingsNavigationContext';
+import type { SettingsDestination, SettingsGroupId } from './settingsSearchIndex';
 import { useOpenFeedbackCount } from './friendsActivityData';
 import { AccountHeaderActions } from './AccountHeaderActions';
 import { AdminScreen } from './lazyScreens';
@@ -269,7 +265,6 @@ import {
 import { usePartnerPalettes, useTrainTogether } from './useTrainTogether';
 import { TrainTogetherPartnerView } from './lazyScreens';
 import { TrainTogetherSheet } from './lazyScreens';
-import { TrainTogetherStartSheet } from './TrainTogetherStartSheet';
 import { type HistoryBaselines } from './WorkoutLoggerScreen';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
@@ -2337,8 +2332,11 @@ function AppContent() {
   }
 
   function openSharingSettings() {
-    const destination = SETTINGS_DESTINATIONS.find((entry) => entry.id === 'sharing');
-    if (destination) openSetting(destination);
+    // Settings search's index is only needed here, so it is not part of the opening download.
+    void import('./settingsSearchIndex').then(({ SETTINGS_DESTINATIONS }) => {
+      const destination = SETTINGS_DESTINATIONS.find((entry) => entry.id === 'sharing');
+      if (destination) openSetting(destination);
+    });
   }
 
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {

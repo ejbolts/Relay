@@ -1,14 +1,12 @@
 import { bestExerciseMatches } from './importExerciseMatches';
-import type {
-  CsvImportPreview,
-  CsvImportResult,
-  ImportBatch,
-  ImportUndoResult,
-  WorkoutImportOptions,
-} from './types';
+import type { CsvImportPreview, ImportBatch, WorkoutImportOptions } from './types';
 
 // The rules and wording of the workout CSV import, shared by the web and the app: the source
 // apps, the review's totals, and the confirmations after saving or undoing an import.
+
+// Kept in files of their own, which the app's first download needs without the rest of this one.
+export { importFormFields } from './workoutImportRequest';
+export { importSavedMessage, importUndoneMessage } from './workoutImportMessages';
 
 export type ImportSource = WorkoutImportOptions['source'];
 
@@ -75,22 +73,6 @@ export function importSourceSummary(options: WorkoutImportOptions): string {
   return options.source === 'strong'
     ? `${name} · Workout units: ${options.weight_unit}, ${options.distance_unit}. Measurement units come from the file.`
     : name;
-}
-
-/** The form fields sent with the file, leaving out mappings back to the automatic match. */
-export function importFormFields(options: WorkoutImportOptions): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(options).map(([key, value]) => [
-      key,
-      key === 'exercise_mappings'
-        ? JSON.stringify(
-            Object.fromEntries(
-              Object.entries(value as Record<string, string>).filter(([, id]) => id),
-            ),
-          )
-        : (value as string),
-    ]),
-  );
 }
 
 /** Options with one imported exercise mapped to an existing one ('' for the automatic match). */
@@ -183,38 +165,6 @@ export function reviewSessionsOverflow(total: number): string | null {
   return total > REVIEW_SESSION_LIMIT
     ? `Showing the first ${REVIEW_SESSION_LIMIT} of ${total} sessions. Totals include all rows.`
     : null;
-}
-
-function plural(value: number, word: string) {
-  return `${value} ${value === 1 ? word : `${word}s`}`;
-}
-
-/** The confirmation after an import saves. */
-export function importSavedMessage(result: CsvImportResult): string {
-  const bodyweightCount = result.body_measurements_created + result.body_measurements_updated;
-  if (
-    !result.sets_imported &&
-    !result.workouts_created &&
-    !result.workouts_skipped &&
-    bodyweightCount
-  )
-    return `Imported ${plural(bodyweightCount, 'body-weight check-in')}.`;
-  return `Imported ${plural(result.sets_imported, 'set')} across ${plural(result.workouts_created, 'workout')}${
-    result.exercises_created ? ` and added ${plural(result.exercises_created, 'exercise')}` : ''
-  }${bodyweightCount ? `; added ${plural(bodyweightCount, 'body-weight check-in')}` : ''}${
-    result.workouts_skipped
-      ? `; skipped ${plural(result.workouts_skipped, 'identical session')}`
-      : ''
-  }.`;
-}
-
-/** The confirmation after an import is undone. */
-export function importUndoneMessage(result: ImportUndoResult): string {
-  return `Import undone: removed ${plural(result.workouts_removed, 'session')} and ${plural(result.body_measurements_removed, 'check-in')}.${
-    result.body_measurements_preserved
-      ? ` Kept ${plural(result.body_measurements_preserved, 'edited check-in')}.`
-      : ''
-  }`;
 }
 
 /** What an import batch still holds, or '' when nothing is left to remove. */
