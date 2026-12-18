@@ -1499,8 +1499,8 @@ function AppContent() {
           : lastHistorySection
         : nextMain;
     restoreScrollRef.current = tabScrollRef.current.get(tabScrollKey(next)) ?? 0;
-    // Keep the current page intact while React builds the destination in interruptible chunks.
-    startTransition(() => setTab(next, { replace: isMainTabScreen(current) }));
+    // A tab tap should reveal cached content in the click update, ahead of background refreshes.
+    setTab(next, { replace: isMainTabScreen(current) });
   }
 
   function navigateBack() {
