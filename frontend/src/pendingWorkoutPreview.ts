@@ -78,6 +78,7 @@ export function pendingWorkoutPreview(
         calories_kcal: item.calories_kcal ?? null,
         average_heart_rate_bpm: item.average_heart_rate_bpm ?? null,
         incline_percent: item.incline_percent ?? null,
+        steps_per_minute: item.steps_per_minute ?? null,
         speed_kph: item.speed_kph ?? null,
         bodyweight_kg: item.bodyweight_kg ?? null,
         percentile: item.percentile ?? null,

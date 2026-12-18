@@ -1,6 +1,7 @@
 from calendar import monthrange
 from datetime import date, timedelta
 
+from .cardio_estimates import STAIR_ACTIVITY
 from .models import CardioSession
 from .tracker_schemas import CardioEnergyPeriodRead
 from .training_metrics import start_of_week
@@ -68,8 +69,14 @@ def cardio_energy_periods(
                     previous_metrics["distance_km"] if previous_start is not None else None
                 ),
                 average_speed_kph=metrics["average_speed_kph"],
+                average_steps_per_minute=metrics["average_steps_per_minute"],
                 previous_average_speed_kph=(
                     previous_metrics["average_speed_kph"] if previous_start is not None else None
+                ),
+                previous_average_steps_per_minute=(
+                    previous_metrics["average_steps_per_minute"]
+                    if previous_start is not None
+                    else None
                 ),
                 average_incline_percent=metrics["average_incline_percent"],
                 previous_average_incline_percent=(
@@ -125,10 +132,13 @@ def weighted_average(sessions: list[CardioSession], field: str) -> float | None:
 
 
 def cardio_performance_metrics(sessions: list[CardioSession]) -> dict[str, float | int | None]:
+    stairs = [item for item in sessions if STAIR_ACTIVITY.search(item.activity_type or "")]
+    linear = [item for item in sessions if not STAIR_ACTIVITY.search(item.activity_type or "")]
     return {
         "average_heart_rate_bpm": weighted_average(sessions, "average_heart_rate_bpm"),
         "distance_km": round(sum(session.distance_km or 0 for session in sessions), 2),
-        "average_speed_kph": weighted_average(sessions, "average_speed_kph"),
+        "average_speed_kph": weighted_average(linear, "average_speed_kph"),
+        "average_steps_per_minute": weighted_average(stairs, "average_steps_per_minute"),
         "average_incline_percent": weighted_average(sessions, "incline_percent"),
         # MET and elevation gain count the logged value, or the estimate when blank.
         "average_mets": weighted_average(sessions, "effective_mets"),
@@ -147,7 +157,7 @@ def cardio_performance_metrics(sessions: list[CardioSession]) -> dict[str, float
             session.average_heart_rate_bpm is not None for session in sessions
         ),
         "distance_sessions": sum(session.distance_km is not None for session in sessions),
-        "speed_sessions": sum(session.average_speed_kph is not None for session in sessions),
+        "speed_sessions": sum(session.average_speed_kph is not None for session in linear),
         "incline_sessions": sum(session.incline_percent is not None for session in sessions),
         "mets_sessions": sum(session.effective_mets is not None for session in sessions),
         "elevation_sessions": sum(

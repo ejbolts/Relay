@@ -10,6 +10,7 @@ from app.tracker_csv import (
     CSV_HEADERS,
     REP_METRICS,
     SESSION_HEADERS,
+    STEP_HEADERS,
     WORKOUT_TYPE_HEADERS,
 )
 
@@ -31,7 +32,14 @@ def csv_content(rows):
     stream = StringIO()
     writer = csv.DictWriter(
         stream,
-        (*CSV_HEADERS, *SESSION_HEADERS, *WORKOUT_TYPE_HEADERS, *CARDIO_HEADERS, *REP_METRICS),
+        (
+            *CSV_HEADERS,
+            *SESSION_HEADERS,
+            *WORKOUT_TYPE_HEADERS,
+            *CARDIO_HEADERS,
+            *REP_METRICS,
+            *STEP_HEADERS,
+        ),
     )
     writer.writeheader()
     writer.writerows(rows)
@@ -115,6 +123,31 @@ def test_standalone_cardio_export_range_isolation_round_trip_and_undo(client, ot
     assert response.status_code == 200, response.text
     assert other_client.get("/api/workouts").json() == []
     assert len(sessions(other_client)) == 1  # The unrelated standalone session survives.
+
+
+def test_stair_step_rate_round_trips_in_columns_after_the_older_ones(client, other_client):
+    create_cardio(
+        client,
+        activity_type="Stair Climber",
+        distance_km=None,
+        average_speed_kph=None,
+        incline_percent=None,
+        average_steps_per_minute=62,
+    )
+    content, rows = export(client)
+    header = content.decode("utf-8-sig").splitlines()[0].split(",")
+    assert header[-2:] == ["Step rate (spm)", "Average step rate (spm)"]
+    assert float(rows[0]["Step rate (spm)"]) == 62
+    assert float(rows[0]["Average step rate (spm)"]) == 62
+    assert rows[0]["Speed (km/h)"] == ""
+
+    result = upload(other_client, content)
+    assert result.status_code == 201, result.text
+    restored = next(item for item in sessions(other_client) if item["source_workout_id"])
+    assert restored["average_steps_per_minute"] == 62
+    assert restored["average_speed_kph"] is None
+    workout = other_client.get("/api/workouts").json()[0]
+    assert workout["movements"][0]["sets"][0]["steps_per_minute"] == 62
 
 
 def test_mixed_workout_preserves_completed_sets_and_session_metrics(client, other_client):

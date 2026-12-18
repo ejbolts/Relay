@@ -1,3 +1,4 @@
+import { isStairClimber } from './cardioForm';
 import { MachineWeightTip } from './FeatureDiscoveryTips';
 import { TipsProvider, TipsSettings, TipSlot, useTips } from './Tips';
 import { SetupGuideHost, SetupGuidesSettings } from './SetupGuide';
@@ -634,6 +635,7 @@ function setTypeTitle(item: Pick<DraftSet, 'set_type' | 'warmup' | 'failed'>): s
 function completedSetPerformance(
   item: DraftSet,
   cardio: boolean,
+  stairs: boolean,
   weightUnit: WeightUnit = 'kg',
 ): string {
   if (cardio) {
@@ -641,7 +643,11 @@ function completedSetPerformance(
       item.duration_seconds !== null ? formatDuration(item.duration_seconds) : null,
       item.distance_km !== null ? `${item.distance_km} km` : null,
       item.incline_percent != null ? `${item.incline_percent}% incline` : null,
-      item.speed_kph != null ? `${item.speed_kph} km/h` : null,
+      stairs && item.steps_per_minute != null
+        ? `${item.steps_per_minute} spm`
+        : !stairs && item.speed_kph != null
+          ? `${item.speed_kph} km/h`
+          : null,
     ].filter((value): value is string => value !== null);
     return values.join(' · ') || 'No result entered';
   }
@@ -2676,9 +2682,11 @@ function AppContent() {
 
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {
     setHistoryOpenId(null);
+    const cardio =
+      section === 'progress' && exercises.some((e) => e.id === exerciseId && e.kind === 'cardio');
     setHistoryExerciseId(exerciseId);
     setHistoryMovementId(null);
-    setTab(section);
+    setTab(cardio ? 'cardio' : section);
   }
 
   function openSavedWorkout(
@@ -6494,8 +6502,9 @@ function MovementCard({
     if (hasRepRange) learnTip('repRange');
   }, [hasRepRange, learnTip]);
   const cardio = movement.exercise.kind === 'cardio';
+  const stairs = isStairClimber(movement.exercise.name);
   const treadmill =
-    cardio && (movement.exercise.equipment?.toLowerCase().includes('treadmill') ?? false);
+    cardio && /treadmill/i.test(movement.exercise.name + ' ' + movement.exercise.equipment);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
   const extraRepsTracked = tracksExtraReps(movement.exercise, useExtraRepsEnabled());
@@ -6911,7 +6920,7 @@ function MovementCard({
               'duration',
               'Edit time and distance',
               'completed-set-cardio',
-              completedSetPerformance(item, true),
+              completedSetPerformance(item, true, stairs),
             )
           ) : (
             <>
@@ -7173,18 +7182,22 @@ function MovementCard({
                 />
               </label>
               <label>
-                km/h
+                {stairs ? 'spm' : 'km/h'}
                 <input
                   inputMode="decimal"
                   type="number"
                   min="0"
-                  max="100"
+                  max={stairs ? 500 : 100}
                   step="0.1"
-                  value={item.speed_kph ?? ''}
+                  value={(stairs ? item.steps_per_minute : item.speed_kph) ?? ''}
                   onChange={(event) =>
-                    onUpdateSet(item.key, { speed_kph: numberOrNull(event.target.value) })
+                    onUpdateSet(item.key, {
+                      [stairs ? 'steps_per_minute' : 'speed_kph']: numberOrNull(event.target.value),
+                    })
                   }
-                  aria-label="Average speed kilometres per hour"
+                  aria-label={
+                    stairs ? 'Average steps per minute' : 'Average speed kilometres per hour'
+                  }
                 />
               </label>
               {treadmill && (
@@ -7524,7 +7537,13 @@ function MovementCard({
                   <strong>{prettyDate(entry.workoutDate)}</strong>
                   <small>{entry.workoutName}</small>
                 </header>
-                {entry.sets.length > 0 && <HistorySetFlow sets={entry.sets} personalRecords={[]} />}
+                {entry.sets.length > 0 && (
+                  <HistorySetFlow
+                    activity={movement.exercise.name}
+                    sets={entry.sets}
+                    personalRecords={[]}
+                  />
+                )}
                 {entry.sets
                   .filter((item) => item.notes)
                   .map((item) => (
@@ -10268,6 +10287,9 @@ function HistoryScreen({
       {visitedSections.has('cardio') && (
         <CachedTabPanel active={section === 'cardio'}>
           <CardioScreen
+            initialActivity={
+              exercises.find((e) => e.id === initialExerciseId && e.kind === 'cardio')?.name
+            }
             dataRevision={dataRevision}
             exercises={exercises}
             onDataChange={onDataChange}
@@ -10794,7 +10816,7 @@ function HistoryWorkoutCard({
                 sets={movement.sets}
                 personalRecords={personalRecords}
                 machinePhotos={movement.machine_photos}
-                formatSet={(item) => setResult(item, weightUnit)}
+                formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                 describeRecord={(record) =>
                   `${recordScopeLabel(record)} ${recordTypeLabel(record)}`
                 }
@@ -10808,7 +10830,7 @@ function HistoryWorkoutCard({
                   machinePhotos={movement.machine_photos}
                   ratioColumn={ratioColumn}
                   recordColumn={recordColumn}
-                  formatSet={(item) => setResult(item, weightUnit)}
+                  formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                   recordLabel={recordTypeLabel}
                 />
                 {/* A completed set's note sits under its row in the table. */}
@@ -10966,11 +10988,13 @@ function HistoryWorkoutCard({
 }
 
 function HistorySetFlow({
+  activity,
   bodyweight = null,
   sets,
   personalRecords,
   machinePhotos = [],
 }: {
+  activity: string;
   bodyweight?: number | null;
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
@@ -10983,7 +11007,7 @@ function HistorySetFlow({
         <Fragment key={item.id}>
           <div className="history-set-pill" data-set-type={setKindOf(item)}>
             <b>Set {item.order_index + 1}</b>
-            <span>{setResult(item, weightUnit)}</span>
+            <span>{setResult(item, weightUnit, activity)}</span>
             {hasExtraReps(item) && <small>{extraRepsText(item)}</small>}
             {(item.bodyweight_kg ?? bodyweight) != null && (
               <small>

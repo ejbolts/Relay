@@ -16,6 +16,13 @@ const metricFields: MetricField[] = [
   { key: 'calories_kcal', label: 'Calories (kcal)', min: 0, max: 100_000, step: 1 },
   { key: 'average_heart_rate_bpm', label: 'Average HR (bpm)', min: 20, max: 250, step: 1 },
   { key: 'distance_km', label: 'Distance (km)', min: 0, max: 10_000, step: 0.01 },
+  {
+    key: 'average_steps_per_minute',
+    label: 'Average step rate (spm)',
+    min: 0,
+    max: 500,
+    step: 0.1,
+  },
   { key: 'average_speed_kph', label: 'Average speed (km/h)', min: 0, max: 100, step: 0.1 },
   { key: 'incline_percent', label: 'Incline (%)', min: 0, max: 100, step: 0.1 },
   {
@@ -39,10 +46,18 @@ const metricFields: MetricField[] = [
 
 export const CARDIO_DURATION = { min: 1, max: 1440 };
 
+export function isStairClimber(name: string) {
+  return /stair|step/i.test(name);
+}
+
 export function cardioMetricFields(activity: string) {
   const name = activity.toLocaleLowerCase();
-  return metricFields.filter(
-    (field) => !field.cyclingOnly || name.includes('cycl') || name.includes('bike'),
+  return metricFields.filter((field) =>
+    field.key === 'average_steps_per_minute'
+      ? isStairClimber(activity)
+      : field.key === 'average_speed_kph'
+        ? !isStairClimber(activity)
+        : !field.cyclingOnly || name.includes('cycl') || name.includes('bike'),
   );
 }
 
@@ -127,6 +142,7 @@ export function cardioSessionEditInput(
     calories_kcal: session.calories_kcal ?? null,
     average_heart_rate_bpm: session.average_heart_rate_bpm ?? null,
     distance_km: session.distance_km ?? null,
+    average_steps_per_minute: session.average_steps_per_minute ?? null,
     average_speed_kph: session.average_speed_kph ?? null,
     incline_percent: session.incline_percent ?? null,
     average_power_watts: session.average_power_watts ?? null,

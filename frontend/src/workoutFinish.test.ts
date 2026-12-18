@@ -135,6 +135,7 @@ describe('finishing a live workout', () => {
               calories_kcal: undefined,
               average_heart_rate_bpm: undefined,
               incline_percent: null,
+              steps_per_minute: null,
               speed_kph: null,
               bodyweight_kg: undefined,
               percentile: undefined,

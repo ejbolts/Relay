@@ -39,7 +39,12 @@ MIN_WRITE_CLIENT_VERSION: str | None = None
 FIELDS_ADDED_IN: dict[str, dict[str, str]] = {
     "workout": {},
     "movement": {},
-    "set": {"machine_photo_id": "1.3.0", "partial_reps": "1.4.0", "assisted_reps": "1.4.0"},
+    "set": {
+        "steps_per_minute": "1.5.0",
+        "machine_photo_id": "1.3.0",
+        "partial_reps": "1.4.0",
+        "assisted_reps": "1.4.0",
+    },
     "body_weight_goal": {
         "maintenance_min_kg": "1.2.1",
         "maintenance_max_kg": "1.2.1",

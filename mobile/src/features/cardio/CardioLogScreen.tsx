@@ -223,7 +223,13 @@ function CardioLogForm({
       if (update.session_date != null) setDate(update.session_date);
       if (update.exercise_id != null) setActivityId(update.exercise_id);
       if (update.duration_minutes != null) setDuration(String(update.duration_minutes));
-      setMetrics(cardioMetricDraft(update));
+      setMetrics((current) => {
+        const next = cardioMetricDraft(update);
+        for (const key of Object.keys(next) as (keyof typeof next)[]) {
+          if (!(key in update)) next[key] = current[key];
+        }
+        return next;
+      });
       setScanWarning(warning);
       showToast('Screenshot scanned. Review the fields before saving.', undefined, { account });
     } catch (reason) {

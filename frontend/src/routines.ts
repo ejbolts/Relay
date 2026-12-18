@@ -69,6 +69,7 @@ function plannedSessionTemplate(
             id: 'planned',
             order_index: 0,
             incline_percent: null,
+            steps_per_minute: null,
             speed_kph: null,
             bodyweight_kg: null,
             percentile: null,

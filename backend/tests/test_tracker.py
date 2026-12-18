@@ -407,6 +407,7 @@ def test_workout_sets_notes_rest_and_rpe_are_saved(client):
         "average_heart_rate_bpm": None,
         "incline_percent": None,
         "speed_kph": None,
+        "steps_per_minute": None,
         "bodyweight_kg": None,
         "percentile": None,
         "warmup": False,
@@ -768,7 +769,8 @@ def test_csv_import_and_export_use_supplied_column_format(client):
         "Distance (km),Calories (kcal),Average heart rate (bpm),Speed (km/h),Incline (%),"
         "Cardio session calories (kcal),Cardio session average heart rate (bpm),"
         "Cardio session distance (km),Average speed (km/h),Cardio session incline (%),"
-        "Average power (W),Average METs,Elevation gain (m),Partial reps,Assisted reps"
+        "Average power (W),Average METs,Elevation gain (m),Partial reps,Assisted reps,"
+        "Step rate (spm),Average step rate (spm)"
     )
     assert "2026-07-17,Cable Rear Delt Fly,45,99.2,10,83.6,184.3,38,1" in decoded
 

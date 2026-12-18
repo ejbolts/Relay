@@ -70,3 +70,14 @@ describe('cardio form rules', () => {
     );
   });
 });
+
+it('uses a separate step rate for stair machines', () => {
+  const fields = (name: string) => cardioMetricFields(name).map((field) => field.key);
+  expect(fields('Stair Climber')).toContain('average_steps_per_minute');
+  expect(fields('Stepper')).not.toContain('average_speed_kph');
+  expect(fields('Walking')).not.toContain('average_steps_per_minute');
+  expect(parseCardioMetrics(cardioMetricDraft({ average_steps_per_minute: 62 }))).toMatchObject({
+    average_steps_per_minute: 62,
+    average_speed_kph: null,
+  });
+});
