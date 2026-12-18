@@ -5,9 +5,12 @@ import { rememberUser } from './deviceAccount';
 import {
   finishFirstHome,
   firstHomePainted,
+  OPENING_READS,
+  OPENING_READS_GRACE_MS,
   showFirstDashboard,
   startFirstHome,
   takeFirstLayout,
+  takeOpeningRead,
   waitForFirstHome,
 } from './firstHome';
 import { initialHistoryStart } from './historyWindow';
@@ -20,11 +23,13 @@ const owner = { id: 'one', display_name: 'Sample' } as User;
 const reads = {
   previewDashboard: vi.fn(async () => dashboard),
   getHomeLayout: vi.fn(async () => layout),
+  openingRead: vi.fn<(path: string) => Promise<unknown>>(async () => ({})),
 };
 
 beforeEach(() => {
   rememberUser(owner);
   vi.clearAllMocks();
+  reads.openingRead.mockImplementation(async () => ({}));
 });
 afterEach(() => {
   finishFirstHome();
@@ -70,6 +75,7 @@ it('does not give a preview or a queued request to another account', async () =>
   const pending = api.admin.feedbackSummary();
   rememberUser({ ...owner, id: 'two' });
   expect(takeFirstLayout()).toBeUndefined();
+  expect(takeOpeningRead('/api/training-blocks')).toBeUndefined();
   expect(waitForFirstHome('/api/exercises')).toBeUndefined();
   finishFirstHome();
   await showing;
@@ -103,4 +109,48 @@ it('requests compact only for the preview and leaves the full dashboard request 
   const queries = fetch.mock.calls.map(([path]) => new URL(path, location.origin).searchParams);
   expect(queries.map((query) => query.get('compact'))).toEqual(['1', null]);
   expect(queries.map((query) => query.get('calendar_start'))).toEqual([start, start]);
+});
+
+it("hands each opening read to the app's own read once, and shows Home once they have answered", async () => {
+  const fetch = vi.fn(async () => Response.json({ weekly_muscle_set_goal: 12 }));
+  vi.stubGlobal('fetch', fetch);
+  let answer!: (value: unknown) => void;
+  const preferences = new Promise((resolve) => {
+    answer = resolve;
+  });
+  reads.openingRead.mockImplementation(async (path: string) =>
+    path === '/api/training-preferences' ? preferences : {},
+  );
+  startFirstHome('one', reads);
+  expect(reads.openingRead.mock.calls.map(([path]) => path)).toEqual(OPENING_READS);
+  const show = vi.fn();
+  void showFirstDashboard(initialHistoryStart(), show);
+  // The preview has answered, but the preferences have not.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(show).not.toHaveBeenCalled();
+  const read = api.getTrainingPreferences();
+  answer({ weekly_muscle_set_goal: 9 });
+  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(dashboard));
+  expect(await read).toEqual({ weekly_muscle_set_goal: 9 });
+  expect(fetch).not.toHaveBeenCalled();
+  // Only once: a later read asks the server, as do reads that are not opening reads.
+  expect(await api.getTrainingPreferences()).toEqual({ weekly_muscle_set_goal: 12 });
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(takeOpeningRead('/api/exercises')).toBeUndefined();
+  // Home has painted: the remaining early answers are dropped, not handed out later.
+  firstHomePainted(async () => {});
+  await vi.waitFor(() => expect(waitForFirstHome('/api/exercises')).toBeUndefined());
+  expect(takeOpeningRead('/api/workout-types')).toBeUndefined();
+});
+
+it('shows the preview without waiting long for an opening read that is slow to answer', async () => {
+  vi.useFakeTimers();
+  reads.openingRead.mockReturnValue(new Promise(() => {}));
+  startFirstHome('one', reads);
+  const show = vi.fn();
+  void showFirstDashboard(initialHistoryStart(), show);
+  await vi.advanceTimersByTimeAsync(OPENING_READS_GRACE_MS - 1);
+  expect(show).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(show).toHaveBeenCalledWith(dashboard);
 });
