@@ -121,6 +121,7 @@ import {
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
+import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImport';
@@ -657,8 +658,11 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
-  // Read alongside, so Home's friends card can start from it when Home first shows.
-  void savedFriendFeedCopy().catch(() => undefined);
+  // Home's friends card starts from this device's copy too. With a size remembered from an earlier
+  // visit the card holds that size and draws its sessions just after Home's first frame, so its
+  // copy is read after Home's own; without one it is read alongside, so Home first shows with it.
+  const friendsCardWaits = rememberedFriendsCardHeight(owner) !== null;
+  if (!friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   try {
     const stamp = await readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner);
     if (!stamp || stamp.value.version !== CLIENT_VERSION) return null;
@@ -689,6 +693,8 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
     };
   } catch {
     return null;
+  } finally {
+    if (friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   }
 }
 
