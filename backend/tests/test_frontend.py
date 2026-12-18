@@ -73,6 +73,8 @@ def brotli_client(tmp_path):
     (tmp_path / "assets" / "home-abc123.css.br").write_bytes(BROTLI_COPY)
     (tmp_path / "assets" / "small-abc123.js").write_text("export {}", encoding="utf-8")
     (tmp_path / "index.html.br").write_bytes(BROTLI_COPY)
+    (tmp_path / "sw.js").write_text("the worker itself", encoding="utf-8")
+    (tmp_path / "sw.js.br").write_bytes(BROTLI_COPY)
     app = FastAPI()
     app.mount("/", FrontendFiles(directory=tmp_path, html=True))
     with TestClient(app) as client:
@@ -116,14 +118,35 @@ def test_other_browsers_get_the_file_itself(brotli_client, accept):
     assert encoded.headers["etag"] != response.headers["etag"]
 
 
-def test_files_without_a_copy_and_the_app_shell_are_sent_as_before(brotli_client):
+@pytest.mark.parametrize("path", ["/", "/index.html"])
+def test_app_shell_sends_its_brotli_copy_and_still_revalidates(brotli_client, path):
+    response, body = raw_get(brotli_client, path, **{"Accept-Encoding": "gzip, br"})
+    assert response.status_code == 200
+    assert body == BROTLI_COPY
+    assert response.headers["content-encoding"] == "br"
+    assert response.headers["content-type"] == "text/html; charset=utf-8"
+    assert response.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
+    assert "accept-encoding" in response.headers["vary"].lower()
+    unchanged = brotli_client.get(
+        path, headers={"Accept-Encoding": "br", "If-None-Match": response.headers["etag"]}
+    )
+    assert unchanged.status_code == 304
+    assert unchanged.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
+    plain, body = raw_get(brotli_client, path, **{"Accept-Encoding": "gzip"})
+    assert "content-encoding" not in plain.headers
+    assert body == b"current app"
+    assert plain.headers["etag"] != response.headers["etag"]
+    assert "accept-encoding" in plain.headers["vary"].lower()
+
+
+def test_files_without_a_copy_and_other_files_are_sent_as_before(brotli_client):
     small, body = raw_get(brotli_client, "/assets/small-abc123.js", **{"Accept-Encoding": "br"})
     assert small.status_code == 200
     assert "content-encoding" not in small.headers
     assert body == b"export {}"
-    shell, body = raw_get(brotli_client, "/", **{"Accept-Encoding": "br"})
-    assert "content-encoding" not in shell.headers
-    assert body == b"current app"
-    assert shell.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
+    worker, body = raw_get(brotli_client, "/sw.js", **{"Accept-Encoding": "br"})
+    assert "content-encoding" not in worker.headers
+    assert body == b"the worker itself"
+    assert worker.headers["cache-control"] == "no-cache, max-age=0, must-revalidate"
     missing = brotli_client.get("/assets/old-abc123.js", headers={"Accept-Encoding": "br"})
     assert missing.status_code == 404

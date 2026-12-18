@@ -10,7 +10,7 @@ afterEach(async () => {
   if (dist) await rm(dist, { recursive: true, force: true });
 });
 
-it('writes a Brotli copy of each script and stylesheet large enough to gain from one', async () => {
+it('writes a Brotli copy of the page and each script and stylesheet large enough to gain from one', async () => {
   dist = await mkdtemp(path.join(tmpdir(), 'relay-precompress-'));
   const assets = path.join(dist, 'assets');
   await mkdir(assets);
@@ -20,9 +20,16 @@ it('writes a Brotli copy of each script and stylesheet large enough to gain from
   await writeFile(path.join(assets, 'index-abc.css'), style);
   await writeFile(path.join(assets, 'tiny-abc.js'), 'export {};'.padEnd(MIN_BYTES - 1));
   await writeFile(path.join(assets, 'squat-abc.webp'), 'x'.repeat(4 * MIN_BYTES));
-  await writeFile(path.join(dist, 'index.html'), '<!doctype html>'.repeat(200));
+  const page = '<!doctype html><style>.pulse-card{padding:12px}</style>'.repeat(40);
+  await writeFile(path.join(dist, 'index.html'), page);
+  await writeFile(path.join(dist, 'manifest.webmanifest'), '{"name":"Relay"}'.repeat(100));
 
-  expect(await precompressAssets(dist)).toEqual(['App-abc.js', 'index-abc.css']);
+  expect(await precompressAssets(dist)).toEqual([
+    'assets/App-abc.js',
+    'assets/index-abc.css',
+    'index.html',
+  ]);
+  expect((await readdir(dist)).filter((name) => name.endsWith('.br'))).toEqual(['index.html.br']);
   expect((await readdir(assets)).filter((name) => name.endsWith('.br')).sort()).toEqual([
     'App-abc.js.br',
     'index-abc.css.br',
@@ -33,4 +40,7 @@ it('writes a Brotli copy of each script and stylesheet large enough to gain from
   expect(
     brotliDecompressSync(await readFile(path.join(assets, 'index-abc.css.br'))).toString(),
   ).toBe(style);
+  expect(brotliDecompressSync(await readFile(path.join(dist, 'index.html.br'))).toString()).toBe(
+    page,
+  );
 });
