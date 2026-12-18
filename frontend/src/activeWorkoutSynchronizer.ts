@@ -63,6 +63,8 @@ export class ActiveWorkoutSynchronizer {
   private replacement: SharedWorkoutSnapshot | null = null;
   private connectionFailure = false;
   private lastError: string | null = null;
+  /** How many times the server's copy has replaced a different one on this device. */
+  private remoteEdits = 0;
   status: WorkoutSyncStatus = 'syncing';
 
   constructor(
@@ -88,8 +90,10 @@ export class ActiveWorkoutSynchronizer {
   }
 
   private accept(remote: SharedWorkoutSnapshot) {
+    const replaces = draftSignature(remote.draft) !== draftSignature(this.deps.local());
     if (!this.deps.apply(remote.draft))
       throw new Error('Could not store the synced workout on this device.');
+    if (replaces) this.remoteEdits += 1;
     this.remember(remote);
   }
 
@@ -272,9 +276,17 @@ export class ActiveWorkoutSynchronizer {
     active_workout_session_id?: string;
   }> {
     const before = this.deps.local();
+    const remoteEdits = this.remoteEdits;
     await this.sync();
     if (this.conflict) throw new Error('Resolve the workout sync conflict before finishing.');
-    if (draftSignature(before) !== draftSignature(this.deps.local())) {
+    // Only the server's copy replacing this device's means another device changed the workout.
+    // This device's own late changes while the sync waits on a slow link (a machine pinned or a
+    // set suggested when its answer arrives) are sent with it, and the finish keeps what was
+    // confirmed.
+    if (
+      this.remoteEdits !== remoteEdits &&
+      draftSignature(before) !== draftSignature(this.deps.local())
+    ) {
       throw new Error(
         'Workout updated from another device. Review the latest sets, then finish again.',
       );
