@@ -5,6 +5,7 @@ import { ExerciseCustomFilter } from './ExerciseCustomFilter';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseAddMenu, type ExerciseAddAction } from './ExerciseAddMenu';
 import { isCardioSummary } from './cardioLibrary';
+import { exerciseInitials } from './exerciseInitials';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -368,12 +369,8 @@ export function ExerciseLibraryList({
             change = minutes ? minutes.minutes_change : summary?.change_kg;
           return (
             <li key={exercise.id}>
-              <span className="exercise-list-icon" aria-hidden="true">
-                {exercise.name
-                  .split(/\s+/)
-                  .map((word) => word[0])
-                  .slice(0, 2)
-                  .join('')}
+              <span className={`exercise-list-icon${cardio ? ' cardio' : ''}`} aria-hidden="true">
+                {exerciseInitials(exercise.name)}
               </span>
               <div className="exercise-list-copy">
                 <div className="exercise-list-name">

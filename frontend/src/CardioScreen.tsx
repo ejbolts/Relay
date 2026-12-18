@@ -719,7 +719,9 @@ export function CardioScreen({
         ))}
       </section>
       <section className="pulse-card cardio-history" ref={historyRef}>
-        <h2>History</h2>
+        <div className="cardio-history-header">
+          <h2>History</h2>
+        </div>
         {filteredSessions.length === 0 && (
           <p className="cardio-history-empty">No sessions logged yet.</p>
         )}

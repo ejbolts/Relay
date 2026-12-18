@@ -16,6 +16,7 @@ import {
   filterExerciseLibrary,
 } from '../../../../frontend/src/exerciseLibraryFilter';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
+import { exerciseInitials } from '../../../../frontend/src/exerciseInitials';
 import { blockOn } from '../../../../frontend/src/trainingBlocks';
 import type {
   Exercise,
@@ -457,11 +458,7 @@ function ExerciseRow({
   const cardio = exercise.kind === 'cardio';
   const minutes = isCardioSummary(summary) ? summary : null;
   const change = (minutes ? minutes.minutes_change : summary?.change_kg) ?? null;
-  const initials = exercise.name
-    .split(/\s+/)
-    .map((word) => word[0])
-    .slice(0, 2)
-    .join('');
+  const initials = exerciseInitials(exercise.name);
   const meta = [
     cardio ? 'Cardio' : exercise.muscle_group,
     exercise.equipment,
@@ -477,17 +474,22 @@ function ExerciseRow({
         onPress={onPress}
         style={({ pressed }) => [styles.rowMain, pressed && { opacity: 0.6 }]}
       >
-        {cardio ? (
-          <View style={[styles.initials, { backgroundColor: colors.accentSoft }]}>
-            <Icon name={trainingIcons.heart} size={17} color={colors.accentText} />
-          </View>
-        ) : (
-          <View style={[styles.initials, { backgroundColor: colors.surface2 }]}>
-            <Text style={[type.footnote, { color: colors.secondary, fontWeight: '700' }]}>
-              {initials}
-            </Text>
-          </View>
-        )}
+        {/* Cardio's tile is tinted, as on the web. */}
+        <View
+          style={[
+            styles.initials,
+            { backgroundColor: cardio ? colors.accentSoft : colors.surface2 },
+          ]}
+        >
+          <Text
+            style={[
+              type.footnote,
+              { color: cardio ? colors.accentText : colors.secondary, fontWeight: '700' },
+            ]}
+          >
+            {initials}
+          </Text>
+        </View>
         {/* Long names and details wrap onto a second line, as on the web, instead of cutting off. */}
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[type.callout, { color: colors.text, fontWeight: '600' }]} numberOfLines={2}>

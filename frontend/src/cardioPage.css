@@ -480,3 +480,9 @@
   overflow: visible;
   white-space: nowrap;
 }
+
+/* Cardio in the exercise library: its rows' tiles are tinted, as on its page. */
+.exercise-list-icon.cardio {
+  background: var(--p-accent-soft);
+  color: var(--p-accent-text);
+}
