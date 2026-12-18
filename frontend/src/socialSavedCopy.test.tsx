@@ -6,6 +6,7 @@ import { api } from './api';
 import { reportServerReached, resetConnectionStatus } from './connectionStatus';
 import { LAST_USER_KEY } from './deviceAccount';
 import { FriendsActivityCard } from './FriendsActivity';
+import { friendsCardSizeKey } from './friendsCardSize';
 import { replaceOfflineBackend, type OfflineBackend } from './offlineStore';
 import { SocialFeed } from './SocialFeed';
 import {
@@ -335,5 +336,145 @@ describe("Home's friends card from this device's copy", () => {
     await act(async () => answer(json(fresh)));
     await vi.waitFor(() => expect(host.textContent).toContain('Fresh session'));
     expect(sessions()).toBe(5);
+  });
+
+  describe('with its size from an earlier visit', () => {
+    const rememberSize = (height: number, width = window.innerWidth) =>
+      localStorage.setItem(friendsCardSizeKey('sample'), JSON.stringify({ width, height }));
+
+    /** Holds animation frames until `nextFrame()`, as a browser does until it draws one. */
+    function holdFrames() {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+        frames.push(callback),
+      );
+      vi.stubGlobal('cancelAnimationFrame', () => undefined);
+      return async () =>
+        act(async () => {
+          for (const frame of frames.splice(0)) frame(performance.now());
+          await new Promise((done) => setTimeout(done, 0));
+        });
+    }
+
+    const card = () => host.querySelector<HTMLElement>('.friends-activity')!;
+
+    it("keeps that size in Home's first frame and draws the sessions just after it", async () => {
+      await saveOnline(friendFeed(5));
+      reopen();
+      rememberSize(663);
+      await api.savedStartupData(TODAY);
+      await vi.waitFor(() => expect(api.saved.friendFeedNow()).not.toBeNull());
+      fetchMock.mockImplementation(() => new Promise(() => undefined));
+      const nextFrame = holdFrames();
+      await render();
+      // The first frame: the card at its final size, without sessions or a "Loading" line.
+      expect(card().style.minHeight).toBe('663px');
+      expect(card().getAttribute('aria-busy')).toBe('true');
+      expect(sessions()).toBe(0);
+      expect(host.textContent).not.toContain('Loading your friends');
+      await nextFrame();
+      expect(sessions()).toBe(5);
+      expect(card().style.minHeight).toBe('');
+      expect(card().hasAttribute('aria-busy')).toBe(false);
+    });
+
+    it('keeps that size while the copy is still being read', async () => {
+      await saveOnline(friendFeed(5));
+      reopen();
+      rememberSize(663);
+      let release!: () => void;
+      const gate = new Promise<void>((done) => (release = done));
+      const slow = new MemoryBackend();
+      slow.values = new Map(memory.values);
+      const get = slow.get.bind(slow);
+      slow.get = async (key: string) => {
+        if (key.endsWith('/api/sharing/feed')) await gate;
+        return get(key);
+      };
+      replaceOfflineBackend(slow);
+      fetchMock.mockImplementation(() => new Promise(() => undefined));
+      const nextFrame = holdFrames();
+      await render();
+      await nextFrame();
+      expect(card().style.minHeight).toBe('663px');
+      expect(host.textContent).toContain('Loading your friends');
+      await act(async () => release());
+      await vi.waitFor(() => expect(sessions()).toBe(5));
+      expect(card().style.minHeight).toBe('');
+    });
+
+    it("reads Home's own copies first; without a size the card's copy is read first", async () => {
+      await saveOnline(friendFeed(5));
+      const order = async (withSize: boolean) => {
+        const reads: string[] = [];
+        const next = new MemoryBackend();
+        next.values = new Map(memory.values);
+        const get = next.get.bind(next);
+        next.get = async (key: string) => {
+          reads.push(key);
+          return get(key);
+        };
+        replaceOfflineBackend(next);
+        localStorage.removeItem(friendsCardSizeKey('sample'));
+        if (withSize) rememberSize(663);
+        await api.savedStartupData(TODAY);
+        await vi.waitFor(() => expect(reads).toContain('response:/api/sharing/feed'));
+        return reads.indexOf('startup-data-v1') < reads.indexOf('response:/api/sharing/feed');
+      };
+      expect(await order(true)).toBe(true);
+      expect(await order(false)).toBe(false);
+    });
+
+    it('is not used at another window width', async () => {
+      await saveOnline(friendFeed(5));
+      reopen();
+      rememberSize(663, window.innerWidth + 100);
+      await api.savedStartupData(TODAY);
+      await vi.waitFor(() => expect(api.saved.friendFeedNow()).not.toBeNull());
+      fetchMock.mockImplementation(() => new Promise(() => undefined));
+      await render();
+      expect(sessions()).toBe(5);
+      expect(card().style.minHeight).toBe('');
+    });
+
+    function observeSizes() {
+      const observed: { callback: ResizeObserverCallback; element: Element }[] = [];
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private callback: ResizeObserverCallback) {}
+          observe(element: Element) {
+            observed.push({ callback: this.callback, element });
+          }
+          disconnect() {}
+        },
+      );
+      return (height: number) => {
+        const [{ callback, element }] = observed;
+        Object.defineProperty(element, 'offsetHeight', { configurable: true, value: height });
+        callback([], {} as ResizeObserver);
+      };
+    }
+
+    it('remembers the size the card has with the sessions a copy shows', async () => {
+      const resize = observeSizes();
+      fetchMock.mockResolvedValue(json(savedFriendFeed(friendFeed(5))));
+      await render();
+      await vi.waitFor(() => expect(sessions()).toBe(5));
+      resize(640.4);
+      expect(JSON.parse(localStorage.getItem(friendsCardSizeKey('sample'))!)).toEqual({
+        width: window.innerWidth,
+        height: 640,
+      });
+    });
+
+    it('does not remember a size with a friend working out now', async () => {
+      const resize = observeSizes();
+      fetchMock.mockResolvedValue(json(friendFeed(5)));
+      await render();
+      await vi.waitFor(() => expect(host.textContent).toContain('Working out'));
+      resize(700);
+      expect(localStorage.getItem(friendsCardSizeKey('sample'))).toBeNull();
+    });
   });
 });
