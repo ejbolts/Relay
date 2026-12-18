@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import releaseHistory from '../release-history.json';
 import releaseMetadata from '../release.json';
 import type { AppNoticesState } from './appNotices';
 import { releaseNoticeState } from './appNoticeRules';
@@ -9,11 +8,10 @@ import {
   rememberRelease,
   rememberReleaseNoticeRead,
 } from './releaseAnnouncements';
-import { announcedRelease, parseRelease, parseReleaseHistory } from './releaseMetadata';
+import { announcedRelease, parseRelease } from './releaseMetadata';
 
 // A silent patch keeps announcing the notes of the release it follows, so nothing reopens.
 const bundledRelease = announcedRelease(parseRelease(releaseMetadata)!);
-const bundledHistory = parseReleaseHistory(releaseHistory, bundledRelease.version)!;
 
 const ALWAYS_READY: Pick<AppNoticesState, 'ready' | 'notices' | 'record'> = {
   ready: true,
@@ -59,7 +57,6 @@ export function useReleaseAnnouncement(
   const automatic = userId !== null && state.automatic;
   return {
     release: bundledRelease,
-    history: bundledHistory,
     open: userId !== null && (chosen ?? automatic),
     /** False until the account has said what it has already seen, so nothing opens too early. */
     checked: notices.ready,

@@ -1,7 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api } from './api';
+import { api, revisionAtSignIn } from './api';
+import { appTabFromHash } from './appNavigation';
+import { finishFirstHome, startFirstHome } from './firstHome';
 import { applyUpdateOnSignIn } from './appUpdates';
-import { AuthBrand, AuthScreen } from './AuthScreen';
+import { AuthBrand } from './AuthBrand';
+import { lazyComponent } from './lazyComponent';
+import { loadScreenStyles } from './screenStyles';
 import { subscribeAuthExpired } from './authEvents';
 import { reportSavedDataUsed } from './connectionStatus';
 import { PasswordChangeRequired } from './PasswordChangeRequired';
@@ -57,6 +61,17 @@ export function AuthUnreachable({ message, onRetry }: { message: string; onRetry
     </main>
   );
 }
+
+const AuthScreen = lazyComponent(() => import('./AuthScreen').then((module) => module.AuthScreen), {
+  openingStyles: true,
+  placeholder: () => <AuthLoading />,
+  failed: () => (
+    <AuthUnreachable
+      message="Relay could not finish loading. Check your connection and try again."
+      onRetry={() => window.location.reload()}
+    />
+  ),
+});
 
 export interface AuthGateViewProps {
   state: AuthState;
@@ -136,6 +151,18 @@ function opening(): { state: AuthState; accountId: string | null; hold: SessionH
   };
 }
 
+function prepareHome(state: AuthState) {
+  if (
+    state.status === 'authenticated' &&
+    !state.offline &&
+    !state.user.must_change_password &&
+    revisionAtSignIn(state.user) &&
+    appTabFromHash(window.location.hash) === 'dashboard'
+  ) {
+    startFirstHome(state.user.id, api);
+  }
+}
+
 /**
  * Asks the server who is signed in. A device with no remembered account shows nothing of the
  * app until it answers. A remembered account opens at once from this device's saved copies while
@@ -176,6 +203,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const started = generation.current;
+    // An installed copy already has the full sheet and Inter. Start both before saved Home draws.
+    if (opened.accountId && navigator.serviceWorker?.controller)
+      void loadScreenStyles()?.catch(() => {});
     void resolveSession({
       ...browserDeps(),
       me: api.auth.me,
@@ -183,6 +213,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }).then((next) => {
       if (cancelled || generation.current !== started) return;
       if (next.status === 'authenticated' && next.offline) reportSavedDataUsed();
+      if (!opened.accountId) prepareHome(next);
       // Changes held since the account opened go ahead only for that same account. Offline, the
       // app keeps working from this device as it always has.
       settleHold(
@@ -205,6 +236,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       subscribeAuthExpired(() => {
+        finishFirstHome();
         generation.current += 1;
         settleHold('end');
         // Drop the app's in-memory state and its offline account data together, keeping the
@@ -219,6 +251,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const signedOut = state.status === 'signed-out';
   useEffect(() => {
     if (!signedOut) return;
+    // Get the full sheet (including the font) in the background while signing in.
+    void loadScreenStyles()?.catch(() => {});
     let cancelled = false;
     void api.auth
       .config()
@@ -257,6 +291,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       // The page is reloading; keep showing "Signing in…" until it does.
       return new Promise<void>(() => undefined);
     }
+    prepareHome(next);
     setSignInExiting(true);
     setState(next);
   }, []);

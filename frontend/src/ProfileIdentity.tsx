@@ -25,7 +25,7 @@ import { motionReduced } from './motion';
 import { formatMemberSince, SEX_LABELS } from './profileDisplay';
 import { SexMark } from './SexMark';
 import type { Sex, User } from './types';
-import { SettingsNavigationContext } from './settingsNavigation';
+import { SettingsNavigationContext } from './settingsNavigationContext';
 
 /** Identity is read-only until Edit profile; photo and text drafts share Save and Cancel. */
 export function ProfileIdentity({

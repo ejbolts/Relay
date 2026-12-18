@@ -7,8 +7,8 @@ import { useHeightAnimation } from './motionHooks';
 import { pendingReactionLabel } from './pendingReactionQueue';
 import { queueReaction, usePendingReaction } from './pendingReactions';
 import type { WorkoutReactionKind, WorkoutReactions, WorkoutComment } from './types';
-import { WorkoutComments } from './WorkoutComments';
-import { WorkoutReactionPeople } from './WorkoutReactionPeople';
+// Their own files: Home shows this row, but its comments and people open only when asked for.
+import { WorkoutComments, WorkoutReactionPeople } from './lazyScreens';
 import type { WorkoutFocus } from './workoutFocus';
 
 // Loaded when first opened, so the emoji catalogue stays out of the app's first download.

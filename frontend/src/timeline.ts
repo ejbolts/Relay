@@ -3,13 +3,21 @@ import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
-import type { TimelineItem } from './types';
+import { readAhead, takeReadAhead } from './readAhead';
+import type { Timeline, TimelineItem } from './types';
 
 const PAGE_SIZE = 10;
 /** The most workouts one request returns; a longer feed refreshes only its newest part. */
 const MAX_PAGE_SIZE = 50;
 
 export type TimelineState = 'loading' | 'ready' | 'locked' | 'error';
+
+const READ_AHEAD_KEY = 'timeline';
+
+/** Starts the feed's first read before Social's file is in; `useTimeline` takes it (`readAhead.ts`). */
+export function readTimelineAhead(): void {
+  readAhead(READ_AHEAD_KEY, () => api.sharing.timeline(0, PAGE_SIZE));
+}
 
 function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
   const seen = new Set<string>();
@@ -46,8 +54,8 @@ export function useTimeline(active: boolean, preload = false) {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
       const size = Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current));
-      return api.sharing
-        .timeline(0, size)
+      const ahead = settled.current ? undefined : takeReadAhead<Timeline>(READ_AHEAD_KEY);
+      return (ahead ?? api.sharing.timeline(0, size))
         .then((page) => {
           if (cancelled || current !== request) return;
           settled.current = true;

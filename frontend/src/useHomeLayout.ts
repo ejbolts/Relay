@@ -1,6 +1,7 @@
 import { useTips } from './Tips';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import { takeFirstLayout } from './firstHome';
 import { defaultHomeLayout, homeLayoutDraft, isHomeSectionId } from './homeLayout';
 import { useUserSession } from './userContext';
 
@@ -59,8 +60,7 @@ export function useHomeLayout(active = true) {
         if (!cancelled && !answered && copy) setLayout(copy);
       })
       .catch(() => undefined);
-    void api
-      .getHomeLayout()
+    void (takeFirstLayout() ?? api.getHomeLayout())
       .then((saved) => {
         answered = true;
         if (!cancelled) {
