@@ -36,6 +36,31 @@ export function chartShift(
   return { k, e: left - left * k + ((start - live.start) * width) / span };
 }
 
+/** True while a drawing shows its own window (`chartShift` gives no move): fingers aren't moving it. */
+export function chartStill(k: number, e: number) {
+  'worklet';
+  return Math.abs(k - 1) < 1e-6 && Math.abs(e) < 0.01;
+}
+
+/**
+ * How opaque something kept drawn for moving views is while the view is still: invisible, yet
+ * drawn and on the GPU already when a gesture shows it (a fully transparent view can skip both).
+ */
+export const CHART_AHEAD_REST_OPACITY = 0.01;
+
+/**
+ * How opaque a chart layer is at `k`, `e` (chartShift): one shown 'always', one shown while the
+ * view is 'still' (the settled drawing), or one shown while fingers are 'moving' it (the wider
+ * drawing and the labels beside the view, kept ready for that).
+ */
+export function chartLayerOpacity(shows: 'always' | 'still' | 'moving', k: number, e: number) {
+  'worklet';
+  if (shows === 'always') return 1;
+  const still = chartStill(k, e);
+  if (shows === 'still') return still ? 1 : 0;
+  return still ? CHART_AHEAD_REST_OPACITY : 1;
+}
+
 /** A line a label stays beside: its ends as drawn, and the plot's right edge it never passes. */
 export interface ChartLabelPin {
   x1: number;
@@ -67,6 +92,8 @@ export interface ChartDateLabel {
   x: number;
   label: string;
   anchor: 'start' | 'middle' | 'end';
+  /** Placed beside the view (for a moving view to bring in), not in it. */
+  beside?: boolean;
 }
 
 function labelBox({ x, label, anchor }: ChartDateLabel) {
@@ -82,7 +109,8 @@ function labelBox({ x, label, anchor }: ChartDateLabel) {
  * nearest first as far as `extent` (the span drawn, by default a view's width on each side), and
  * labels are kept between `from` and `to` (that span, placed the same way). A label is left out
  * where it would crowd one already placed at `scale` (how much wider the view shows than it is
- * drawn: below 1 while pinching out, when labels move closer together).
+ * drawn: below 1 while pinching out, when labels move closer together). The added ones are marked
+ * `beside`.
  */
 export function chartMotionDates(
   view: ChartWindow,
@@ -114,7 +142,12 @@ export function chartMotionDates(
     ];
     for (const tick of beside) {
       if (tick.x < from || tick.x > to) continue;
-      const label: ChartDateLabel = { x: tick.x, label: tick.label, anchor: 'middle' };
+      const label: ChartDateLabel = {
+        x: tick.x,
+        label: tick.label,
+        anchor: 'middle',
+        beside: true,
+      };
       const box = shown(label);
       if (placed.some((other) => box.left < other.right + 8 && box.right > other.left - 8)) {
         continue;

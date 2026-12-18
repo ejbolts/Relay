@@ -40,7 +40,13 @@ import {
   type ChartWindow,
 } from '../../../../frontend/src/chartViewport';
 import { haptics } from '../../ui/haptics';
-import { chartMotionExtent, chartPinnedShift, chartShift, type ChartLabelPin } from './chartMotion';
+import {
+  chartLayerOpacity,
+  chartMotionExtent,
+  chartPinnedShift,
+  chartShift,
+  type ChartLabelPin,
+} from './chartMotion';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 
@@ -51,9 +57,12 @@ import { useTheme } from '../../ui/theme';
 // While fingers move, nothing is redrawn: the chart's series sit in a layer (ChartMovingLayer)
 // that the UI thread moves and stretches to the live window, and its labels slide with it
 // (ChartMovingLabels). Both stay mounted at rest, so a pinch starts by moving what is already
-// drawn; only when the view leaves that drawing is a wider layer drawn around it. Lifting the
-// fingers redraws the chart once at the new window. (react-native-svg redraws a whole drawing into
-// a new bitmap for any change to it, so a pinch that redraws each frame misses frames.)
+// drawn. A moment after a chart first draws, it also keeps its series drawn a view's width either
+// side of the view (and the dates there labelled), all but invisible until fingers move the view,
+// so a pan or pinch out that far draws nothing either; only when the view leaves that drawing is
+// a wider layer drawn around it. Lifting the fingers redraws the chart once at the new window,
+// both drawings in the same frame. (react-native-svg redraws a whole drawing into a new bitmap for
+// any change to it, so a pinch that redraws each frame misses frames.)
 
 /** A chart's zoom settings, as its parent passes them. */
 export interface ChartZoomProps {
@@ -81,6 +90,25 @@ export interface ChartZoom {
   settle: (start: number, end: number) => void;
   cancel: () => void;
   reset: () => void;
+}
+
+/** How long after a chart first draws it draws the layer kept for moving views (`drawsAhead`). */
+const AHEAD_DELAY_MS = 600;
+
+/**
+ * Whether a chart keeps its series drawn a view's width either side of the settled view yet (see
+ * ChartGestureArea's `drawsAhead`): from a moment after it first draws, so that wider layer doesn't
+ * slow the chart's first frame, and only while it can zoom. After that it is redrawn with each
+ * settled view, in the same frame.
+ */
+export function useDrawAhead(drawn: boolean, canZoom: boolean) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (on || !drawn || !canZoom) return;
+    const timer = setTimeout(() => setOn(true), AHEAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [on, drawn, canZoom]);
+  return on && canZoom;
 }
 
 /**
@@ -216,7 +244,9 @@ const ChartMotion = createContext<SharedValue<ChartWindow | null> | null>(null);
  * A drawing of the window `frame` shows, laid out across `from`–`to` (chart x, so it may reach
  * past the plot) and `top`–`bottom` (chart y; the drawing inside starts at `top`), moved and
  * stretched with the live window on the UI thread and clipped to the plot's sides (`clip`). Give it
- * a `key` of its window, so a new drawing starts where the live window puts it.
+ * a `key` of its window, so a new drawing starts where the live window puts it. `shows` 'still'
+ * shows it only while the view is still, 'moving' only while fingers move the view (a drawing
+ * kept ready for that, so a gesture needs no redraw as it starts).
  */
 export function ChartMovingLayer({
   frame,
@@ -225,6 +255,7 @@ export function ChartMovingLayer({
   top = 0,
   bottom,
   clip,
+  shows = 'always',
   children,
 }: {
   frame: ChartFrame;
@@ -233,6 +264,7 @@ export function ChartMovingLayer({
   top?: number;
   bottom: number;
   clip: { left: number; right: number };
+  shows?: 'always' | 'still' | 'moving';
   children: ReactNode;
 }) {
   const live = useContext(ChartMotion);
@@ -242,7 +274,9 @@ export function ChartMovingLayer({
   const moved = useAnimatedStyle(() => {
     const { k, e } = chartShift(left, width, start, end, live ? live.get() : null);
     // Scaling is about the layer's centre.
-    return { transform: [{ translateX: e - centre * (1 - k) }, { scaleX: k }] };
+    const transform = [{ translateX: e - centre * (1 - k) }, { scaleX: k }];
+    if (shows === 'always') return { transform };
+    return { transform, opacity: chartLayerOpacity(shows, k, e) };
   });
   return (
     <View
@@ -275,6 +309,8 @@ export interface ChartLabel {
   pin?: ChartLabelPin;
   /** What a screen reader finds on the label, when it should find it. */
   accessibilityLabel?: string;
+  /** Placed beside the view, for a moving view to bring in: shown only while fingers move it. */
+  beside?: boolean;
 }
 
 const LABEL_BOX = { width: 176, height: 18, baseline: 13 };
@@ -323,9 +359,15 @@ function MovingLabel({
 }) {
   const live = useContext(ChartMotion);
   const { start, end, left, width } = frame;
-  const { x, pin } = label;
+  const { x, pin, beside } = label;
   const moved = useAnimatedStyle(() => {
     const { k, e } = chartShift(left, width, start, end, live ? live.get() : null);
+    if (beside) {
+      return {
+        transform: [{ translateX: x * (k - 1) + e }],
+        opacity: chartLayerOpacity('moving', k, e),
+      };
+    }
     if (!pin) return { transform: [{ translateX: x * (k - 1) + e }] };
     const { dx, dy } = chartPinnedShift(pin, k, e);
     return { transform: [{ translateX: dx }, { translateY: dy }] };
@@ -395,6 +437,7 @@ export function ChartGestureArea({
   height,
   onWidth,
   accessibility,
+  drawsAhead = false,
   children,
   overlay,
 }: {
@@ -413,6 +456,11 @@ export function ChartGestureArea({
   onWidth: (width: number) => void;
   /** What a screen reader finds on the chart (its role, label, value and actions). */
   accessibility?: Omit<ViewProps, 'style' | 'children' | 'onLayout'>;
+  /**
+   * The chart also keeps its series drawn a view's width either side of the settled view (in a
+   * layer shown only while fingers move), so a gesture moves that far before anything is redrawn.
+   */
+  drawsAhead?: boolean;
   children: ReactNode;
   overlay?: ReactNode;
 }) {
@@ -427,9 +475,14 @@ export function ChartGestureArea({
   const lastPinch = useSharedValue({ focalX: 0, scale: 1 });
   const domainValue = useSharedValue<ChartWindow | null>(zoom.domain);
   const zoomedValue = useSharedValue(zoom.zoomed);
-  // The window the chart's series are drawn around now: the settled view, or the wider layer
-  // drawn once a moving view left it. A gesture moves this drawing until the view leaves it.
-  const drawn = zoom.moving ? chartMotionExtent(zoom.moving, zoom.domain) : zoom.committed;
+  // The window the chart's series are drawn around now: the settled view (with the drawing kept
+  // either side of it, when the chart keeps one), or the wider layer drawn once a moving view left
+  // that. A gesture moves this drawing until the view leaves it.
+  const drawn = zoom.moving
+    ? chartMotionExtent(zoom.moving, zoom.domain)
+    : drawsAhead && zoom.committed
+      ? chartMotionExtent(zoom.committed, zoom.domain)
+      : zoom.committed;
   const drawnValue = useSharedValue<ChartWindow | null>(drawn);
   const panStart = useSharedValue({ y: 0, active: false });
   const twoPanning = useSharedValue(false);

@@ -1,5 +1,7 @@
 import { chartX, type ChartFrame } from '../../../../frontend/src/chartViewport';
 import {
+  CHART_AHEAD_REST_OPACITY,
+  chartLayerOpacity,
   chartMotionDates,
   chartMotionExtent,
   chartPinnedShift,
@@ -54,6 +56,29 @@ test('a moving layer draws a window more on each side, within the data', () => {
   // A view reaching past the data (the usual view can) is kept whole.
   expect(chartMotionExtent(view, { start: 105 * DAY, end: 125 * DAY })).toEqual(view);
   expect(chartMotionExtent(view, null)).toEqual({ start: 70 * DAY, end: 160 * DAY });
+});
+
+test('the settled drawing shows while the view is still, and the one kept wider only while it moves', () => {
+  const shown = (live: { start: number; end: number } | null) => {
+    const { k, e } = chartShift(frame.left, frame.width, frame.start, frame.end, live);
+    return {
+      still: chartLayerOpacity('still', k, e),
+      moving: chartLayerOpacity('moving', k, e),
+      always: chartLayerOpacity('always', k, e),
+    };
+  };
+  const rest = { still: 1, moving: CHART_AHEAD_REST_OPACITY, always: 1 };
+  // No gesture, or one that hasn't moved the view yet (a new drawing settled where it was).
+  expect(shown(null)).toEqual(rest);
+  expect(shown({ start: frame.start, end: frame.end })).toEqual(rest);
+  // Panned or pinched: the wider drawing takes over.
+  const moved = { still: 0, moving: 1, always: 1 };
+  expect(shown({ start: 103 * DAY, end: 133 * DAY })).toEqual(moved);
+  expect(shown({ start: 110 * DAY, end: 125 * DAY })).toEqual(moved);
+  expect(shown({ start: 90 * DAY, end: 140 * DAY })).toEqual(moved);
+  // Kept drawn while still, but not so you'd see it.
+  expect(CHART_AHEAD_REST_OPACITY).toBeGreaterThan(0);
+  expect(CHART_AHEAD_REST_OPACITY).toBeLessThanOrEqual(0.01);
 });
 
 test('a goal label stays by the visible end of its line while the drawing moves', () => {
