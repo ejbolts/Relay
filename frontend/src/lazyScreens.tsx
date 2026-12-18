@@ -40,6 +40,16 @@ export const PlannedDaySheet = lazyComponent(
   dialog(),
 );
 
+// Opened from Home's friend activity: a workout's comments and who reacted.
+export const WorkoutComments = lazyComponent(
+  () => import('./WorkoutComments').then((module) => module.WorkoutComments),
+  panel,
+);
+export const WorkoutReactionPeople = lazyComponent(
+  () => import('./WorkoutReactionPeople').then((module) => module.WorkoutReactionPeople),
+  dialog(),
+);
+
 // Tabs and screens.
 export const LiveWorkoutSheet = lazyComponent(
   () => import('./LiveWorkoutSheet').then((module) => module.LiveWorkoutSheet),
@@ -151,6 +161,10 @@ export const TrainTogetherSheet = lazyComponent(
   () => import('./TrainTogetherSheet').then((module) => module.TrainTogetherSheet),
   dialog(),
 );
+export const TrainTogetherStartSheet = lazyComponent(
+  () => import('./TrainTogetherStartSheet').then((module) => module.TrainTogetherStartSheet),
+  dialog(),
+);
 export const TrainTogetherPartnerView = lazyComponent(
   () => import('./TrainTogetherPartnerView').then((module) => module.TrainTogetherPartnerView),
   panel,
@@ -199,6 +213,14 @@ export const DataExportDialog = lazyComponent(
 );
 
 // Prompts that open by themselves now and then.
+export const RestAlertReminder = lazyComponent(
+  () => import('./RestAlertReminder').then((module) => module.RestAlertReminder),
+  dialog(),
+);
+export const ActiveWorkoutSyncDialog = lazyComponent(
+  () => import('./ActiveWorkoutSyncDialog').then((module) => module.ActiveWorkoutSyncDialog),
+  dialog(),
+);
 export const WeeklyReviewPrompt = lazyComponent(
   () => import('./WeeklyReviewPrompt').then((module) => module.WeeklyReviewPrompt),
   { needed: ({ enabled }) => enabled, soon: true },

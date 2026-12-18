@@ -121,7 +121,7 @@ import {
 import { readOffline, writeOffline } from './offlineStore';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
-import { importFormFields } from './workoutImport';
+import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
 import { sessionConfirmation } from './sessionGate';
 import { beginWrite, reportClientOutdated, trackWrite } from './appUpdates';
