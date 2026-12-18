@@ -367,8 +367,13 @@ function MinutesPerWeek({
                   ]}
                 />
               </View>
+              {/* Wider than a narrow week's column, so a label overflows onto its unlabelled neighbours. */}
               <Text
-                style={[type.caption, { color: active ? colors.text : colors.muted, fontSize: 10 }]}
+                style={[
+                  type.caption,
+                  styles.weekLabel,
+                  { color: active ? colors.text : colors.muted },
+                ]}
                 numberOfLines={1}
               >
                 {(weeks.length - 1 - index) % labelEvery === 0 ? shortDay(week.start) : ' '}
@@ -886,6 +891,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   bar: { width: '65%', borderTopLeftRadius: 5, borderTopRightRadius: 5 },
+  weekLabel: { fontSize: 10, width: 52, textAlign: 'center' },
   weekStats: { flexDirection: 'row', gap: 8 },
   weekStat: { flex: 1, gap: 4, paddingHorizontal: 11, paddingVertical: 10 },
   weekHeader: {
