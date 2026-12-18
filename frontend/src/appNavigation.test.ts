@@ -40,7 +40,9 @@ describe('app navigation history', () => {
     expect(historySectionForTab('history')).toBe('history');
     expect(historySectionForTab('training')).toBe('history');
     expect(historySectionForTab('progress')).toBe('progress');
-    expect(historySectionForTab('cardio')).toBe('cardio');
+    // Cardio is no longer a section; its old links and history entries open Sessions.
+    expect(historySectionForTab('cardio')).toBe('history');
+    expect(tabScrollKey('cardio')).toBe('history');
     expect(historySectionForTab('body')).toBeNull();
 
     expect(mainTabFor('dashboard')).toBe('dashboard');

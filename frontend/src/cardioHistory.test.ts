@@ -6,7 +6,6 @@ import {
   cardioSessionEnergy,
   cardioSessionPerformance,
   estimatedMetric,
-  filterCardioHistory,
 } from './cardioHistory';
 import { cardioTrendSelection } from './cardioTrend';
 import type { CardioSession } from './types';
@@ -33,14 +32,6 @@ const session = (overrides: Partial<CardioSession> = {}): CardioSession => ({
 });
 
 describe('cardio history rows', () => {
-  it('filters sessions logged alone or with a workout', () => {
-    const alone = session({ id: 'alone' });
-    const withWorkout = session({ id: 'with', workout_context: 'workout_plus_cardio' });
-    expect(filterCardioHistory([alone, withWorkout], 'all')).toHaveLength(2);
-    expect(filterCardioHistory([alone, withWorkout], 'pure_cardio')).toEqual([alone]);
-    expect(filterCardioHistory([alone, withWorkout], 'workout_plus_cardio')).toEqual([withWorkout]);
-  });
-
   it('names the workout a session was logged with, or its zone', () => {
     expect(
       cardioSessionContextLabel(

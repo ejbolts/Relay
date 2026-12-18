@@ -20,8 +20,8 @@ export type AppTab = (typeof APP_TABS)[number];
 /** Destinations shown in the persistent bottom tab bar. */
 export type MainTab = 'dashboard' | 'training' | 'social' | 'body';
 
-/** History, exercise progress, and cardio share one cached screen and its open-workout state. */
-export type HistorySection = 'history' | 'progress' | 'cardio';
+/** History and exercise progress share one cached screen and its open-workout state. */
+export type HistorySection = 'history' | 'progress';
 
 export interface AppHistoryState {
   gymLogger: true;
@@ -54,9 +54,10 @@ export function createAppHistoryState(tab: AppTab, index: number): AppHistorySta
   return { gymLogger: true, index, tab };
 }
 
+/** Training's section for a screen. Cardio is no longer a section: its old links open Sessions. */
 export function historySectionForTab(tab: AppTab): HistorySection | null {
-  if (tab === 'training') return 'history';
-  if (tab === 'history' || tab === 'progress' || tab === 'cardio') return tab;
+  if (tab === 'training' || tab === 'cardio') return 'history';
+  if (tab === 'history' || tab === 'progress') return tab;
   return null;
 }
 

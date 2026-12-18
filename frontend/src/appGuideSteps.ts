@@ -30,14 +30,14 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Your training in one place',
       description:
-        'Training keeps your calendar and saved workouts in Sessions. Review notes, machine photos and older workouts here, or switch to Cardio.',
+        'Training keeps your calendar and saved workouts in Sessions, with this week’s cardio at the top. Review notes, machine photos and older workouts here.',
       target: 'training',
       tab: 'training',
     },
     {
       title: 'Watch your progress',
       description:
-        'Open Exercises in Training and choose a lift to explore its existing charts, records and previous sessions.',
+        'Open Exercises in Training and choose a lift or cardio machine to explore its charts, records and previous sessions.',
       target: 'progress',
       tab: 'progress',
     },
@@ -58,7 +58,7 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Keep cardio in the picture',
       description:
-        'Open Cardio from this Home card. Log sessions and machine metrics, and compare your time, distance and energy across date ranges.',
+        'This Home card opens your cardio week in Sessions. Log sessions there or from the + menu in Exercises, and open Cardio trend to compare time, distance and energy.',
       target: 'cardio',
       tab: 'dashboard',
     },
