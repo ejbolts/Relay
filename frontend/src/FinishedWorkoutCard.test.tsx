@@ -106,6 +106,10 @@ it('shows the workout with its time, sets and volume, and the change from last t
       item.textContent?.replace(/\s+/g, ' '),
     ),
   ).toEqual(['Time1 h 12 min', 'Sets15−1', 'Volume9,800 kg+450 kg']);
+  // A narrow tile may break the time between the hours and minutes, never inside either.
+  expect(container.querySelector('.weekly-review-stats dd')?.textContent).toBe(
+    '1\u00a0h 12\u00a0min',
+  );
   await click(byText('View workout', container));
   expect(actions.onOpenWorkout).toHaveBeenCalledOnce();
   await click(
