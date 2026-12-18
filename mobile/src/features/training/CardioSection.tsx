@@ -1,21 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { prettyDate } from '../../../../frontend/src/appShared';
+import { Stack, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { prettyDate, RANGE_LABELS } from '../../../../frontend/src/appShared';
 import { hasCardioMetrics } from '../../../../frontend/src/cardioForm';
 import {
-  CARDIO_HISTORY_FILTERS,
   CARDIO_HISTORY_WEEKS_PER_PAGE,
   cardioDeletion,
   cardioSessionContextLabel,
   cardioSessionsPerWorkout,
   cardioSessionEnergy,
   cardioSessionPerformance,
-  filterCardioHistory,
   type CardioDeletion,
-  type CardioHistoryFilter,
 } from '../../../../frontend/src/cardioHistory';
+import {
+  cardioLibrary,
+  cardioMinutesPerWeek,
+  cardioRangeWeeks,
+  cardioRecords,
+  cardioWeekStrip,
+  isCardioActivityRow,
+} from '../../../../frontend/src/cardioLibrary';
 import {
   CARDIO_TREND_METRICS,
   cardioTrendSelection,
@@ -23,19 +28,22 @@ import {
   groupCardioHistory,
   type CardioTrendMetricKey,
 } from '../../../../frontend/src/cardioTrend';
+import { TIME_RANGE_OPTIONS, type TimeRange } from '../../../../frontend/src/dateRanges';
+import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
 import { weekStartDayFrom } from '../../../../frontend/src/trainingSummary';
 import type { CardioOverview, CardioSession } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { refreshTraining, useWeightUnit } from '../../data/queries';
-import { Button, Card, CardHeader, errorMessage } from '../../ui/components';
+import { refreshTraining, useExercises, useWeightUnit } from '../../data/queries';
+import { Button, Card, CardHeader, errorMessage, Loading } from '../../ui/components';
 import { OFFLINE_MESSAGE, waitingForNetwork } from '../../data/offline';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { showToast } from '../../ui/Toast';
 import { CardioAllStats } from '../cardio/CardioAllStats';
 import { deleteCardioEntry } from '../cardio/cardioData';
-import { openCardioImportMenu } from '../cardio/cardioScreenshotImport';
+import { CardioPage } from '../cardio/CardioFields';
 import { CardioShareSheet } from '../cardio/CardioShareSheet';
+import { ExerciseOptionsMenu } from '../exercises/ExerciseOptionsMenu';
 import { chartNeutral } from './contrast';
 import { trainingIcons } from './icons';
 import { Chip, Divider, MoreButton, Note, Segmented } from './parts';
@@ -48,18 +56,99 @@ const shortDay = (value: string) =>
     month: 'short',
   });
 
-/** Cardio: the weekly trend, the session history and the weekly zone goals, as on the web. */
-export function CardioSection({ active = true }: { active?: boolean } = {}) {
+/**
+ * Cardio in Training, as on the web: this week's cardio at the top of Sessions, a page of its
+ * own for each cardio exercise in the library, and the trend with zone goals behind "Cardio trend".
+ */
+
+/** "Cardio this week" above Sessions; hidden until the account logs cardio or sets zones. */
+export function CardioWeekStrip({ active = true }: { active?: boolean } = {}) {
   const overview = useCardioOverview(active);
   const router = useRouter();
-  const openingMenu = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const { colors, radius, type } = useTheme();
+  const strip = overview.data ? cardioWeekStrip(overview.data, localDate()) : null;
+  if (!strip) return null;
+  const goal = strip.zone2;
+  const share =
+    goal && strip.zonesSet
+      ? Math.min(1, goal.completed_minutes / Math.max(goal.goal_minutes, 1))
+      : 0;
+  return (
+    <Card accessibilityLabel="Cardio this week">
+      <View style={styles.stripHead}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text accessibilityRole="header" style={[type.cardTitle, { color: colors.text }]}>
+            Cardio this week
+          </Text>
+          <Text style={[type.title, type.number, { color: colors.text }]}>
+            {strip.minutes}
+            <Text style={[type.headline, { color: colors.muted }]}> min</Text>
+            <Text style={[type.callout, { color: colors.secondary }]}>
+              {' · '}
+              {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
+            </Text>
+          </Text>
+        </View>
+        <Button
+          label="Log cardio"
+          icon="plus"
+          size="small"
+          onPress={() => router.push('/cardio/log')}
+        />
+      </View>
+      {goal && (
+        <View style={{ gap: 6 }}>
+          <View style={styles.goal}>
+            <Text style={[type.footnote, { color: colors.secondary, flex: 1 }]}>Zone 2</Text>
+            <Text style={[type.footnote, type.number, { color: colors.text, fontWeight: '600' }]}>
+              {strip.zonesSet ? goal.completed_minutes : '–'} / {goal.goal_minutes} min
+            </Text>
+          </View>
+          {strip.zonesSet && (
+            <View
+              accessible
+              accessibilityRole="progressbar"
+              accessibilityLabel="Zone 2 goal"
+              accessibilityValue={{
+                min: 0,
+                max: goal.goal_minutes,
+                now: goal.completed_minutes,
+              }}
+              style={[
+                styles.goalTrack,
+                { backgroundColor: colors.surface2, borderRadius: radius.pill },
+              ]}
+            >
+              <View
+                style={{
+                  width: `${share * 100}%`,
+                  height: '100%',
+                  borderRadius: radius.pill,
+                  backgroundColor: goal.complete ? colors.good : colors.accent,
+                }}
+              />
+            </View>
+          )}
+        </View>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cardio trend"
+        onPress={() => router.push('/cardio/trend')}
+        hitSlop={8}
+        style={({ pressed }) => [styles.trendLink, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={[type.callout, { color: colors.accentText, fontWeight: '600' }]}>
+          Cardio trend
+        </Text>
+        <Icon name="chevronRight" size={12} color={colors.accentText} />
+      </Pressable>
+    </Card>
+  );
+}
+
+/** The overview's loading, offline and error states; null once it has loaded. */
+function OverviewState({ overview }: { overview: ReturnType<typeof useCardioOverview> }) {
   if (waitingForNetwork(overview))
     return (
       <Note
@@ -70,7 +159,7 @@ export function CardioSection({ active = true }: { active?: boolean } = {}) {
         {OFFLINE_MESSAGE}
       </Note>
     );
-  if (overview.isPending) return <Note>Loading cardio…</Note>;
+  if (overview.isPending) return <Loading label="Loading cardio" />;
   if (overview.isError)
     return (
       <Note
@@ -81,40 +170,262 @@ export function CardioSection({ active = true }: { active?: boolean } = {}) {
         Could not load cardio.
       </Note>
     );
-  async function openImport() {
-    if (openingMenu.current) return;
-    openingMenu.current = true;
-    try {
-      await openCardioImportMenu(
-        (source) => router.push({ pathname: '/cardio/log', params: { import: source } }),
-        () => mounted.current,
-      );
-    } finally {
-      openingMenu.current = false;
-    }
-  }
+  return null;
+}
+
+/** Cardio trend: the weekly trend, all stats and the weekly zone goals. */
+export function CardioTrendScreen() {
+  const overview = useCardioOverview();
   return (
-    <View style={{ gap: 20 }}>
-      {/* The web's two actions, side by side: log by hand, or read a watch screenshot. */}
-      <View style={styles.actions}>
-        <Button
-          label="Log session"
-          icon="plus"
-          style={styles.action}
-          onPress={() => router.push('/cardio/log')}
-        />
-        <Button
-          label="Import screenshot"
-          variant="secondary"
-          icon={{ sf: 'camera', md: 'photo-camera' }}
-          style={styles.action}
-          onPress={() => void openImport()}
-        />
+    <CardioPage title="Cardio trend">
+      {overview.data ? (
+        <>
+          <CardioTrend overview={overview.data} />
+          <ZoneGoals overview={overview.data} />
+        </>
+      ) : (
+        <OverviewState overview={overview} />
+      )}
+    </CardioPage>
+  );
+}
+
+/**
+ * A cardio exercise's page, as a lift's: minutes per week, its records and its sessions. An
+ * activity that matches no exercise (`activity-…`) has one too, so its sessions stay editable.
+ */
+export function CardioExerciseScreen({ exerciseId }: { exerciseId: string }) {
+  const { colors, space, type } = useTheme();
+  const client = useQueryClient();
+  const exercises = useExercises();
+  const overview = useCardioOverview();
+  const [refreshing, setRefreshing] = useState(false);
+  const library = useMemo(
+    () => cardioLibrary(exercises.data ?? [], overview.data?.sessions ?? []),
+    [exercises.data, overview.data?.sessions],
+  );
+  const machine = library.rows.find((row) => row.id === exerciseId);
+  const sessions = library.sessions.get(exerciseId) ?? [];
+  const exercise = isCardioActivityRow(exerciseId) ? undefined : machine;
+  const last = sessions[0]?.session_date;
+  const meta = [
+    'Cardio',
+    machine?.equipment,
+    overview.data ? `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}` : null,
+    last ? `Last done ${formatLastDone(last, localDate())}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <>
+      <Stack.Screen
+        options={{
+          title: machine?.name ?? 'Cardio',
+          headerRight: exercise ? () => <ExerciseOptionsMenu exercise={exercise} /> : undefined,
+        }}
+      />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.page }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{
+          padding: space.lg,
+          gap: space.lg,
+          paddingBottom: space.xxl * 2,
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void refreshTraining(client).finally(() => setRefreshing(false));
+            }}
+          />
+        }
+      >
+        <Text style={[type.footnote, { color: colors.secondary }]}>{meta}</Text>
+        {overview.data ? (
+          <>
+            <MinutesPerWeek overview={overview.data} sessions={sessions} />
+            <CardioRecords name={machine?.name ?? ''} sessions={sessions} />
+            <CardioHistory overview={overview.data} sessions={sessions} />
+          </>
+        ) : (
+          <OverviewState overview={overview} />
+        )}
+      </ScrollView>
+    </>
+  );
+}
+
+function MinutesPerWeek({
+  overview,
+  sessions,
+}: {
+  overview: CardioOverview;
+  sessions: CardioSession[];
+}) {
+  const { colors, type } = useTheme();
+  const [range, setRange] = useState<TimeRange>('3m');
+  const [selectedStart, setSelectedStart] = useState<string | null>(null);
+  const today = localDate();
+  const currentWeek = overview.current_week.week_start;
+  const months = TIME_RANGE_OPTIONS.find((option) => option.value === range)!.months;
+  const weeks = useMemo(
+    () =>
+      cardioMinutesPerWeek(
+        sessions,
+        weekStartDayFrom(currentWeek),
+        today,
+        cardioRangeWeeks(months),
+      ),
+    [sessions, currentWeek, today, months],
+  );
+  const found = weeks.findIndex((week) => week.start === selectedStart);
+  const shownIndex = found >= 0 ? found : weeks.length - 1;
+  const shown = weeks[shownIndex];
+  const before = weeks[shownIndex - 1];
+  const difference = before ? shown.minutes - before.minutes : null;
+  const most = Math.max(1, ...weeks.map((week) => week.minutes));
+  // Long ranges label a few weeks so the dates stay readable.
+  const labelEvery = Math.max(1, Math.ceil(weeks.length / 6));
+  const neutral = chartNeutral(colors);
+  const tone =
+    difference === null || difference === 0
+      ? colors.muted
+      : difference > 0
+        ? colors.good
+        : colors.danger;
+  return (
+    <Card accessibilityLabel="Minutes per week">
+      <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
+        <Text style={[type.largeTitle, type.number, { color: colors.text }]}>
+          {shown.minutes}
+          <Text style={[type.headline, { color: colors.muted }]}> min</Text>
+        </Text>
+        <Text style={[type.footnote, { color: colors.secondary }]}>
+          {shown.start === currentWeek ? 'This week' : `Week of ${shortDay(shown.start)}`} ·{' '}
+          {shown.sessions} {shown.sessions === 1 ? 'session' : 'sessions'}
+        </Text>
+        {difference !== null && (
+          <View style={styles.delta}>
+            {difference !== 0 && (
+              <Icon
+                name={difference > 0 ? trainingIcons.up : trainingIcons.down}
+                size={12}
+                color={tone}
+              />
+            )}
+            <Text style={[type.footnote, type.number, { color: tone, fontWeight: '600' }]}>
+              {difference === 0
+                ? 'No change'
+                : `${difference > 0 ? '+' : '−'}${Math.abs(difference)} min`}{' '}
+              vs previous week
+            </Text>
+          </View>
+        )}
       </View>
-      <CardioTrend overview={overview.data} />
-      <CardioHistory overview={overview.data} />
-      <ZoneGoals overview={overview.data} />
+      <Segmented
+        accessibilityLabel="Minutes per week range"
+        values={TIME_RANGE_OPTIONS.map((option) => RANGE_LABELS[option.value])}
+        selectedIndex={TIME_RANGE_OPTIONS.findIndex((option) => option.value === range)}
+        onChange={(index) => {
+          setRange(TIME_RANGE_OPTIONS[index].value);
+          setSelectedStart(null);
+        }}
+      />
+      <View style={[styles.bars, weeks.length > 16 && { gap: 1 }]}>
+        {weeks.map((week, index) => {
+          const active = index === shownIndex;
+          return (
+            <Pressable
+              key={week.start}
+              accessibilityRole="button"
+              accessibilityLabel={`Week of ${shortDay(week.start)}: ${week.minutes} min`}
+              accessibilityState={{ selected: active }}
+              onPress={() => {
+                haptics.selection();
+                setSelectedStart(week.start);
+              }}
+              style={styles.barColumn}
+            >
+              <View style={[styles.track, { borderBottomColor: colors.line }]}>
+                <View
+                  style={[
+                    styles.bar,
+                    weeks.length > 16 && { width: '80%' },
+                    week.minutes
+                      ? {
+                          height: `${Math.max(3, (week.minutes / most) * 100)}%`,
+                          backgroundColor: active ? colors.accent : neutral,
+                        }
+                      : {
+                          height: '4%',
+                          borderWidth: 1,
+                          borderStyle: 'dashed',
+                          borderColor: active ? colors.accent : colors.muted,
+                        },
+                  ]}
+                />
+              </View>
+              <Text
+                style={[type.caption, { color: active ? colors.text : colors.muted, fontSize: 10 }]}
+                numberOfLines={1}
+              >
+                {(weeks.length - 1 - index) % labelEvery === 0 ? shortDay(week.start) : ' '}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Card>
+  );
+}
+
+/** The web's grid of records: longest, most calories, the machine's best and the session count. */
+function CardioRecords({ name, sessions }: { name: string; sessions: CardioSession[] }) {
+  const { colors, type } = useTheme();
+  const records = cardioRecords(name, sessions);
+  const tile = (record: (typeof records)[number]) => (
+    <View key={record.key} style={styles.record}>
+      <Text style={[type.footnote, { color: colors.muted }]} numberOfLines={1}>
+        {record.label}
+      </Text>
+      <Text
+        style={[type.title, type.number, { color: colors.text }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+      >
+        {record.value === null
+          ? '–'
+          : `${record.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}${record.unit ? ` ${record.unit}` : ''}`}
+      </Text>
+      <Text style={[type.caption, { color: colors.muted }]} numberOfLines={1}>
+        {record.date
+          ? `${record.key === 'sessions' ? 'Since ' : ''}${shortDay(record.date)}`
+          : 'Not logged'}
+      </Text>
     </View>
+  );
+  return (
+    <Card accessibilityLabel="Records" style={styles.records}>
+      {[records.slice(0, 2), records.slice(2)].map((row, index) => (
+        <View key={index}>
+          {index > 0 && (
+            <View
+              style={{
+                height: StyleSheet.hairlineWidth,
+                backgroundColor: colors.line,
+              }}
+            />
+          )}
+          <View style={styles.recordsRow}>
+            {tile(row[0])}
+            <View style={[styles.recordsDivider, { backgroundColor: colors.line }]} />
+            {tile(row[1])}
+          </View>
+        </View>
+      ))}
+    </Card>
   );
 }
 
@@ -276,17 +587,19 @@ function WeekStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function CardioHistory({ overview }: { overview: CardioOverview }) {
+/** One exercise's sessions by week, each opening to its details and actions. */
+function CardioHistory({
+  overview,
+  sessions,
+}: {
+  overview: CardioOverview;
+  sessions: CardioSession[];
+}) {
   const { colors, type } = useTheme();
-  const [filter, setFilter] = useState<CardioHistoryFilter>('all');
   const [weeks, setWeeks] = useState(CARDIO_HISTORY_WEEKS_PER_PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [sharing, setSharing] = useState<CardioSession | null>(null);
   const client = useQueryClient();
-  const sessions = useMemo(
-    () => filterCardioHistory(overview.sessions, filter),
-    [overview.sessions, filter],
-  );
   // Deleting a session deletes its workout only when that is all the workout holds.
   const perWorkout = useMemo(
     () => cardioSessionsPerWorkout(overview.sessions),
@@ -308,7 +621,10 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
                 void refreshTraining(client);
                 showToast('Session deleted');
               },
-              (reason) => showToast(errorMessage(reason), undefined, { variant: 'error' }),
+              (reason) =>
+                showToast(errorMessage(reason), undefined, {
+                  variant: 'error',
+                }),
             ),
         },
       ],
@@ -321,16 +637,7 @@ function CardioHistory({ overview }: { overview: CardioOverview }) {
   return (
     <Card accessibilityLabel="Cardio history">
       <CardHeader title="History" />
-      <Segmented
-        accessibilityLabel="Filter cardio history"
-        values={CARDIO_HISTORY_FILTERS.map(([, label]) => label)}
-        selectedIndex={CARDIO_HISTORY_FILTERS.findIndex(([value]) => value === filter)}
-        onChange={(index) => {
-          setFilter(CARDIO_HISTORY_FILTERS[index][0]);
-          setWeeks(CARDIO_HISTORY_WEEKS_PER_PAGE);
-        }}
-      />
-      {sessions.length === 0 && <Note>No cardio sessions match this filter.</Note>}
+      {sessions.length === 0 && <Note>No sessions logged yet.</Note>}
       {groups.slice(0, weeks).map((group) => (
         <View key={group.start} style={{ gap: 2 }}>
           <View style={styles.weekHeader}>
@@ -403,11 +710,12 @@ function CardioRow({
           <Icon name={trainingIcons.heart} size={16} color={colors.accentText} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
+          {/* The page names the exercise, so each row leads with its date, as on the web. */}
           <Text style={[type.callout, { color: colors.text, fontWeight: '600' }]} numberOfLines={1}>
-            {session.activity_type}
+            {prettyDate(session.session_date)}
           </Text>
           <Text style={[type.caption, { color: colors.secondary }]} numberOfLines={1}>
-            {prettyDate(session.session_date)} · {cardioSessionContextLabel(session)}
+            {cardioSessionContextLabel(session)}
           </Text>
         </View>
         <Text style={[type.callout, type.number, { color: colors.text, fontWeight: '600' }]}>
@@ -429,7 +737,10 @@ function CardioRow({
               label={hasCardioMetrics(session) ? 'Edit metrics' : 'Log metrics'}
               variant="link"
               onPress={() =>
-                router.push({ pathname: '/cardio/metrics/[id]', params: { id: session.id } })
+                router.push({
+                  pathname: '/cardio/metrics/[id]',
+                  params: { id: session.id },
+                })
               }
             />
             <Button
@@ -443,8 +754,14 @@ function CardioRow({
               // A session inside a workout is edited there, as on the web.
               onPress={() =>
                 linked
-                  ? router.push({ pathname: '/edit-workout/[id]', params: { id: linked } })
-                  : router.push({ pathname: '/cardio/edit/[id]', params: { id: session.id } })
+                  ? router.push({
+                      pathname: '/edit-workout/[id]',
+                      params: { id: linked },
+                    })
+                  : router.push({
+                      pathname: '/cardio/edit/[id]',
+                      params: { id: session.id },
+                    })
               }
             />
             {!!linked && (
@@ -546,8 +863,18 @@ function ZoneGoals({ overview }: { overview: CardioOverview }) {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', gap: 10 },
-  action: { flex: 1, paddingHorizontal: 10 },
+  stripHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  trendLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+  },
+  delta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  records: { padding: 0, gap: 0 },
+  recordsRow: { flexDirection: 'row' },
+  recordsDivider: { width: StyleSheet.hairlineWidth },
+  record: { flex: 1, gap: 3, paddingHorizontal: 16, paddingVertical: 14 },
   kicker: { fontWeight: '600', letterSpacing: 0.6 },
   bars: { flexDirection: 'row', gap: 4, height: 136, alignItems: 'flex-end' },
   barColumn: { flex: 1, alignItems: 'center', gap: 6, height: '100%' },
@@ -576,7 +903,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rowDetail: { paddingLeft: 44, paddingBottom: 12, gap: 4 },
-  rowActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 2 },
+  rowActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: 16,
+    rowGap: 2,
+  },
   goal: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   goalTrack: { height: 6, overflow: 'hidden' },
 });

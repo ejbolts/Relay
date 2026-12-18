@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { refreshTraining } from '../../data/queries';
 import { Screen } from '../../ui/components';
 import { CheckInSyncCard } from '../body/BodyNotices';
-import { CardioSection } from './CardioSection';
+import { CardioWeekStrip } from './CardioSection';
 import { ExercisesSection } from './ExercisesSection';
 import { Segmented } from './parts';
 import { TrainingHeaderActions } from './TrainingHeaderActions';
@@ -12,19 +12,24 @@ import { SessionsSection } from './SessionsSection';
 import { useTrainingHistory } from './trainingQueries';
 
 /** Training's sections, named as the web's segmented control names them. */
-export const TRAINING_SECTIONS = ['Sessions', 'Exercises', 'Cardio'] as const;
-
-/** The section names other screens open Training at, such as Home's cardio cards. */
-export type TrainingSection = 'sessions' | 'exercises' | 'cardio';
-const SECTION_PARAMS: readonly TrainingSection[] = ['sessions', 'exercises', 'cardio'];
+export const TRAINING_SECTIONS = ['Sessions', 'Exercises'] as const;
 
 /**
- * The web's Training tab: Sessions, Exercises and Cardio under one header. Another screen opens
+ * The section names other screens open Training at. Cardio, which Home's cardio cards and older
+ * links ask for, is this week's cardio at the top of Sessions.
+ */
+export type TrainingSection = 'sessions' | 'exercises' | 'cardio';
+const SECTION_PARAMS: readonly TrainingSection[] = ['sessions', 'exercises'];
+const sectionIndex = (name: string | undefined) =>
+  name === 'cardio' ? 0 : SECTION_PARAMS.indexOf(name as TrainingSection);
+
+/**
+ * The web's Training tab: Sessions and Exercises under one header. Another screen opens
  * it at a section with `requestedSection`; each request has its own `requestId`, so asking for
  * the same section again switches back to it after the person has moved on.
  *
- * Visited sections stay mounted (hidden via `display: 'none'`) so switching between Sessions,
- * Exercises and Cardio is instantaneous and preserves filters, search and expanded cards, matching
+ * Visited sections stay mounted (hidden via `display: 'none'`) so switching between Sessions
+ * and Exercises is instantaneous and preserves filters, search and expanded cards, matching
  * the web's `HistoryScreen`.
  */
 export function TrainingTabScreen({
@@ -36,7 +41,7 @@ export function TrainingTabScreen({
 } = {}) {
   const client = useQueryClient();
   const history = useTrainingHistory();
-  const requested = SECTION_PARAMS.indexOf(requestedSection as TrainingSection);
+  const requested = sectionIndex(requestedSection);
   const initialSection = Math.max(requested, 0);
   const [section, setSection] = useState(initialSection);
   const [visited, setVisited] = useState<readonly number[]>(() => [initialSection]);
@@ -78,10 +83,11 @@ export function TrainingTabScreen({
       <View>
         {visited.includes(0) && (
           <View
-            style={section === 0 ? undefined : styles.hidden}
+            style={section === 0 ? styles.sessions : styles.hidden}
             accessibilityElementsHidden={section !== 0}
             importantForAccessibility={section === 0 ? 'auto' : 'no-hide-descendants'}
           >
+            <CardioWeekStrip active={section === 0} />
             <SessionsSection history={history} />
           </View>
         )}
@@ -94,20 +100,12 @@ export function TrainingTabScreen({
             <ExercisesSection active={section === 1} />
           </View>
         )}
-        {visited.includes(2) && (
-          <View
-            style={section === 2 ? undefined : styles.hidden}
-            accessibilityElementsHidden={section !== 2}
-            importantForAccessibility={section === 2 ? 'auto' : 'no-hide-descendants'}
-          >
-            <CardioSection active={section === 2} />
-          </View>
-        )}
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  sessions: { gap: 20 },
   hidden: { display: 'none' },
 });
