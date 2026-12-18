@@ -174,29 +174,34 @@ def test_first_screen_reads_go_before_requests_already_waiting():
         await asyncio.sleep(0)
         assert first.done() and not other.done()
         assert busy(gate) == (1, 1)
-        # While the app opens, other requests take one turn at a time.
+        # Other requests wait while a first-screen read runs...
         gate.release(OTHER)
         await asyncio.sleep(0)
+        assert not other.done()
+        # ...and take one turn at a time while the app is still opening.
+        gate.release(FIRST_SCREEN)
+        await asyncio.sleep(0)
         assert other.done()
-        assert busy(gate) == (1, 1)
+        assert busy(gate) == (0, 1)
 
     asyncio.run(scenario())
 
 
-def test_other_requests_take_one_turn_at_a_time_while_an_app_opens(monkeypatch):
+def test_other_requests_wait_while_an_app_opens(monkeypatch):
     monkeypatch.setattr(database, "OPENING_GRACE_SECONDS", 0.05)
 
     async def scenario():
         gate = RequestSessionGate(5)
         await gate.acquire(FIRST_SCREEN)
-        await gate.acquire(OTHER)
-        waiting = await start(gate, OTHER)
-        assert not waiting.done()
+        first_other = await start(gate, OTHER)
+        assert not first_other.done()
         gate.release(FIRST_SCREEN)
         await asyncio.sleep(0)
-        # The app's next first-screen reads may follow straight away.
-        assert not waiting.done()
-        await asyncio.wait_for(waiting, 1)
+        assert first_other.done()
+        # The app's next first-screen reads may follow straight away: one turn at a time.
+        second_other = await start(gate, OTHER)
+        assert not second_other.done()
+        await asyncio.wait_for(second_other, 1)
         assert busy(gate) == (0, 2)
 
     asyncio.run(scenario())
@@ -208,18 +213,18 @@ def test_a_request_that_waited_too_long_goes_next(monkeypatch):
     async def scenario():
         gate = RequestSessionGate(3)
         await gate.acquire(FIRST_SCREEN)
-        await gate.acquire(OTHER)
         waiting = await start(gate, OTHER)
         # Turns are free, but the app is still opening.
         assert not waiting.done()
         await asyncio.wait_for(waiting, 1)
-        assert busy(gate) == (1, 2)
+        assert busy(gate) == (1, 1)
 
+        await gate.acquire(FIRST_SCREEN)
         late = await start(gate, OTHER)
         await asyncio.sleep(0.06)
         first = await start(gate, FIRST_SCREEN)
         assert not late.done() and not first.done()
-        gate.release(OTHER)
+        gate.release(FIRST_SCREEN)
         await asyncio.sleep(0)
         assert late.done() and not first.done()
 

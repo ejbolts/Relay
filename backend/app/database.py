@@ -48,9 +48,10 @@ FIRST_SCREEN_PATHS = CHAIN_PATHS | {
 }
 # Turn priorities, highest first.
 CHAIN, FIRST_SCREEN, OTHER = 0, 1, 2
-# While an app is opening (a first-screen read is waiting or running, or finished within the
-# grace period), other requests hold at most this many turns, so the first-screen reads keep
-# most of a small CPU. Between openings other requests may use every turn.
+# Other requests do not start while a first-screen read is waiting or running: on a small CPU
+# every running request slows the rest. In the gaps of an opening (until OPENING_GRACE_SECONDS
+# after the last first-screen read) they hold at most OTHER_TURNS_WHILE_OPENING turns, and
+# between openings they may use every turn.
 OTHER_TURNS_WHILE_OPENING = 1
 OPENING_GRACE_SECONDS = 1.0
 # Another request that has waited this long takes the next free turn regardless.
@@ -127,10 +128,10 @@ class _LoopTurns:
 class RequestSessionGate:
     """Turns for request sessions, taken on the event loop.
 
-    Free turns go to waiting requests by priority (CHAIN, then FIRST_SCREEN, then OTHER). While
-    an app is opening, other requests start only while fewer than OTHER_TURNS_WHILE_OPENING of
-    them hold a turn. One that has waited OTHER_MAX_WAIT_SECONDS goes next. Waiting needs no
-    worker thread.
+    Free turns go to waiting requests by priority (CHAIN, then FIRST_SCREEN, then OTHER). Other
+    requests wait while a first-screen read holds a turn, and share OTHER_TURNS_WHILE_OPENING
+    turns until the opening's grace period ends. One that has waited OTHER_MAX_WAIT_SECONDS goes
+    next. Waiting needs no worker thread.
 
     The server runs one event loop. Tests start one per client, so each loop gets its own
     turns; a holder always gives its turn back on the loop it took it on.
@@ -198,9 +199,9 @@ class RequestSessionGate:
 
     def _other_may_start(self, turns: _LoopTurns, now: float) -> bool:
         """Whether another request may take a free turn now (before waiting too long)."""
-        if turns.waiting[CHAIN] or turns.waiting[FIRST_SCREEN]:
+        if turns.first_busy or turns.waiting[CHAIN] or turns.waiting[FIRST_SCREEN]:
             return False
-        opening = turns.first_busy or now < turns.first_done_at + OPENING_GRACE_SECONDS
+        opening = now < turns.first_done_at + OPENING_GRACE_SECONDS
         return not opening or turns.other_busy < OTHER_TURNS_WHILE_OPENING
 
     def _hand_out(self, turns: _LoopTurns, now: float) -> None:
