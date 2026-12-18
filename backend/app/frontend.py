@@ -31,22 +31,28 @@ def accepts_brotli(scope: Scope) -> bool:
 class FrontendFiles(StaticFiles):
     """Revalidate the app shell and worker; only hashed assets are immutable.
 
-    The build writes a Brotli copy beside larger hashed scripts and stylesheets
-    (frontend/scripts/precompress-assets.mjs). A browser that accepts Brotli gets that copy, which
-    is smaller than the proxy's own compression and costs nothing per request; the proxy leaves an
-    already encoded answer as it is. Any other browser gets the file itself.
+    The build writes a Brotli copy beside the app shell, which carries Home's opening styles, and
+    beside larger hashed scripts and stylesheets (frontend/scripts/precompress-assets.mjs). A
+    browser that accepts Brotli gets that copy, which is smaller than the proxy's own compression
+    and costs nothing per request; the proxy leaves an already encoded answer as it is. Any other
+    browser gets the file itself.
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         hashed = Path(path).parts[:1] == ("assets",)
-        response = await self._brotli_response(path, scope) if hashed else None
+        # "/" arrives as ".", which html=True answers with index.html.
+        shell = path in {".", "index.html"}
+        response = None
+        if hashed or shell:
+            response = await self._brotli_response("index.html" if shell else path, scope)
         if response is None:
             response = await super().get_response(path, scope)
         if hashed and response.status_code in {200, 304}:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-            response.headers.add_vary_header("Accept-Encoding")
         else:
             response.headers["Cache-Control"] = "no-cache, max-age=0, must-revalidate"
+        if (hashed or shell) and response.status_code in {200, 304}:
+            response.headers.add_vary_header("Accept-Encoding")
         return response
 
     async def _brotli_response(self, path: str, scope: Scope) -> Response | None:

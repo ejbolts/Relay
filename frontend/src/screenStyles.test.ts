@@ -4,7 +4,9 @@ import { loadScreenStyles } from './screenStyles';
 
 it('keeps Home styled through a failed load, shares the retry and swaps only on success', async () => {
   expect(loadScreenStyles()).toBeUndefined();
-  const home = document.createElement('link');
+  // The build puts Home's rules in the page and names the original sheet beside them.
+  const home = document.createElement('style');
+  home.textContent = '.next-session { padding: 1rem; }';
   home.dataset.screenStyles = '/app.css';
   document.head.append(home);
   const first = loadScreenStyles();

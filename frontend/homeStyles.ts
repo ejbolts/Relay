@@ -62,9 +62,9 @@ function openingCode(bundle: Rollup.OutputBundle): string {
 }
 
 /**
- * Work on the final HTML, after Vite and the startup outline. A small, fingerprinted copy of
- * Home's rules blocks the first render. The original, ordered appStyles.ts bundle stays in the
- * offline precache and loads after Home (or on demand for a deep link).
+ * Work on the final HTML, after Vite and the startup outline. A copy of Home's rules, in the page
+ * itself, blocks the first render. The original, ordered appStyles.ts bundle stays in the offline
+ * precache and loads after Home (or on demand for a deep link).
  */
 export function homeStylesPlugin(): Plugin {
   return {
@@ -74,7 +74,7 @@ export function homeStylesPlugin(): Plugin {
     generateBundle(_, bundle) {
       const page = bundle['index.html'];
       if (page?.type !== 'asset' || typeof page.source !== 'string') return;
-      const match = /<link rel="stylesheet"[^>]*href="\/([^"]+)"/.exec(page.source);
+      const match = /<link rel="stylesheet"[^>]*href="\/([^"]+)"[^>]*>/.exec(page.source);
       const full = match && bundle[match[1]];
       if (!match || full?.type !== 'asset' || typeof full.source !== 'string')
         this.error('home-styles: expected the appStyles.ts stylesheet in index.html');
@@ -85,10 +85,12 @@ export function homeStylesPlugin(): Plugin {
         )
       )
         this.error('home-styles: missing Home, sign-in or loading outline rules');
-      const ref = this.emitFile({ type: 'asset', name: 'home.css', source });
+      if (/<\/style/i.test(source)) this.error('home-styles: the rules would end their <style>');
+      // Vite writes the module script first, so on a first visit these bytes arrive while that
+      // script is being asked for, rather than as a file of their own beside it.
       page.source = page.source.replace(
         match[0],
-        match[0].replace('href=', `href="/${this.getFileName(ref)}" data-screen-styles=`),
+        () => `<style data-screen-styles="/${match[1]}">${source}</style>`,
       );
     },
   };
