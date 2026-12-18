@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Alert, I18nManager } from 'react-native';
+import { AccessibilityInfo, Alert, I18nManager, StyleSheet } from 'react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
@@ -572,18 +572,37 @@ test('pinching an exercise progress graph zooms it, lights the nearest range and
   await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
   // Spreading two fingers zooms in about them; on release the range tabs follow the zoom.
-  const paths = () =>
-    screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
+  const drawing = () =>
+    screen
+      .root!.queryAll((node) => node.type === 'RNSVGPath' || node.type === 'RNSVGTSpan')
+      .map((node) => node.props.d ?? node.props.content);
+  // The layers the UI thread moves and stretches: the settled view, and (a moment after the graph
+  // first draws) the graph a view wider on each side, kept for fingers to move.
+  const movingLayers = () =>
+    screen.root!.queryAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        (StyleSheet.flatten(node.props.style)?.transform ?? []).some(
+          (step: object) => 'scaleX' in step,
+        ),
+    );
+  expect(movingLayers()).toHaveLength(1);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
+  expect(movingLayers().map((node) => StyleSheet.flatten(node.props.style).opacity)).toEqual([
+    1, 0.01,
+  ]);
+  const atRest = drawing();
   const pinch = chartGesture(graph(), 'pinch');
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
-  // While the fingers move, the drawn graph moves rather than being drawn again.
-  const moving = paths();
+  // While the fingers move, the graph as drawn at rest moves: nothing is drawn again, not even as
+  // the pinch starts.
   for (const scale of [1.25, 1.6, 2]) {
     await act(async () => pinch.onUpdate!({ scale, focalX: 200 }));
   }
-  expect(paths()).toEqual(moving);
+  expect(drawing()).toEqual(atRest);
   await act(async () => pinch.onFinalize!({}));
-  expect(paths()).not.toEqual(moving);
+  expect(drawing()).not.toEqual(atRest);
+  expect(movingLayers()).toHaveLength(2);
   expect(rangeTab('1M')).toBeSelected();
   const zoomOut = screen.getByRole('button', {
     name: /^Showing .+\. Zoom out to the whole range$/,
@@ -602,6 +621,8 @@ test('scrubbing an exercise progress graph redraws only its readout', async () =
   const graph = () =>
     screen.getAllByLabelText('Bench Press Est. 1RM').find((view) => view.props.gestures)!;
   await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  // Once the graph has drawn what it keeps for pinches (a moment after it first draws)...
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
   // The graph's cursor works out its animated styles each time the graph renders.
   const reanimated =
     jest.requireMock<typeof import('../../testing/reanimatedMock')>('react-native-reanimated');

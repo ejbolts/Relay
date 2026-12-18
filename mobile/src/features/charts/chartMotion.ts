@@ -4,8 +4,9 @@ import type { ChartWindow } from '../../../../frontend/src/chartViewport';
 // The arithmetic behind a chart's moving layer (ChartGestures.tsx), run on the UI thread.
 
 /**
- * What a moving layer draws for `window`: one more window's width of time on each side (within
- * the data), so a pinch out or a pan finds readings already drawn.
+ * What a moving layer draws for `window` once the view leaves what the chart drew at rest: one
+ * more window's width of time on each side (within the data), so the rest of a pinch out or a pan
+ * finds readings already drawn.
  */
 export function chartMotionExtent(window: ChartWindow, domain: ChartWindow | null): ChartWindow {
   'worklet';
@@ -33,6 +34,31 @@ export function chartShift(
   if (!live || !(span > 0)) return { k: 1, e: 0 };
   const k = (end - start) / span;
   return { k, e: left - left * k + ((start - live.start) * width) / span };
+}
+
+/** True while a drawing shows its own window (`chartShift` gives no move): fingers aren't moving it. */
+export function chartStill(k: number, e: number) {
+  'worklet';
+  return Math.abs(k - 1) < 1e-6 && Math.abs(e) < 0.01;
+}
+
+/**
+ * How opaque something kept drawn for moving views is while the view is still: invisible, yet
+ * drawn and on the GPU already when a gesture shows it (a fully transparent view can skip both).
+ */
+export const CHART_AHEAD_REST_OPACITY = 0.01;
+
+/**
+ * How opaque a chart layer is at `k`, `e` (chartShift): one shown 'always', one shown while the
+ * view is 'still' (the settled drawing), or one shown while fingers are 'moving' it (the wider
+ * drawing and the labels beside the view, kept ready for that).
+ */
+export function chartLayerOpacity(shows: 'always' | 'still' | 'moving', k: number, e: number) {
+  'worklet';
+  if (shows === 'always') return 1;
+  const still = chartStill(k, e);
+  if (shows === 'still') return still ? 1 : 0;
+  return still ? CHART_AHEAD_REST_OPACITY : 1;
 }
 
 /** A line a label stays beside: its ends as drawn, and the plot's right edge it never passes. */
@@ -66,6 +92,8 @@ export interface ChartDateLabel {
   x: number;
   label: string;
   anchor: 'start' | 'middle' | 'end';
+  /** Placed beside the view (for a moving view to bring in), not in it. */
+  beside?: boolean;
 }
 
 function labelBox({ x, label, anchor }: ChartDateLabel) {
@@ -75,10 +103,14 @@ function labelBox({ x, label, anchor }: ChartDateLabel) {
 }
 
 /**
- * A moving layer's date labels: the view's own (`dates`, as drawn at rest), then the ones the
- * windows a view's width to each side would show (`ticks` gives a window's labels), so the dates
- * a pan or a pinch out brings in are already there. Those are kept between `from` and `to` (what
- * the layer draws) and left out where they would crowd a label already placed.
+ * The date labels while a view moves: the view's own (`dates`, as drawn at rest), then the ones
+ * the windows a view's width apart on each side would show (`ticks` gives a window's labels, placed
+ * as `dates` are), so the dates a pan or a pinch out brings in are already there. Windows are added
+ * nearest first as far as `extent` (the span drawn, by default a view's width on each side), and
+ * labels are kept between `from` and `to` (that span, placed the same way). A label is left out
+ * where it would crowd one already placed at `scale` (how much wider the view shows than it is
+ * drawn: below 1 while pinching out, when labels move closer together). The added ones are marked
+ * `beside`.
  */
 export function chartMotionDates(
   view: ChartWindow,
@@ -86,22 +118,43 @@ export function chartMotionDates(
   ticks: (window: ChartWindow) => { x: number; label: string }[],
   from: number,
   to: number,
+  extent?: ChartWindow,
+  scale = 1,
 ): ChartDateLabel[] {
   const span = view.end - view.start;
-  const placed = dates.map(labelBox);
+  if (!(span > 0)) return dates;
+  const reach = extent ?? { start: view.start - span, end: view.end + span };
+  // Boxes as they show at `scale` (the spacing changes, the text doesn't).
+  const shown = (label: ChartDateLabel) => labelBox({ ...label, x: label.x * scale });
+  const placed = dates.map(shown);
   const labels = [...dates];
-  // Nearest the view first, so a crowded one gives way to the view's own.
-  const beside = [
-    ...ticks({ start: view.start - span, end: view.start }).reverse(),
-    ...ticks({ start: view.end, end: view.end + span }),
-  ];
-  for (const tick of beside) {
-    if (tick.x < from || tick.x > to) continue;
-    const label: ChartDateLabel = { x: tick.x, label: tick.label, anchor: 'middle' };
-    const box = labelBox(label);
-    if (placed.some((other) => box.left < other.right + 8 && box.right > other.left - 8)) continue;
-    placed.push(box);
-    labels.push(label);
+  const before = Math.min(Math.ceil((view.start - reach.start) / span), 24);
+  const after = Math.min(Math.ceil((reach.end - view.end) / span), 24);
+  // Nearest the view first, so a crowded one gives way to the view's own and the nearer ones.
+  for (let step = 1; step <= Math.max(before, after); step += 1) {
+    const beside = [
+      ...(step <= before
+        ? ticks({ start: view.start - step * span, end: view.start - (step - 1) * span }).reverse()
+        : []),
+      ...(step <= after
+        ? ticks({ start: view.end + (step - 1) * span, end: view.end + step * span })
+        : []),
+    ];
+    for (const tick of beside) {
+      if (tick.x < from || tick.x > to) continue;
+      const label: ChartDateLabel = {
+        x: tick.x,
+        label: tick.label,
+        anchor: 'middle',
+        beside: true,
+      };
+      const box = shown(label);
+      if (placed.some((other) => box.left < other.right + 8 && box.right > other.left - 8)) {
+        continue;
+      }
+      placed.push(box);
+      labels.push(label);
+    }
   }
   return labels;
 }
