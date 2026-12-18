@@ -49,6 +49,11 @@
   height: 2.75rem;
 }
 
+/* The weekly review's compact tiles, so "2 h 22 min" stays on one line on most phones. */
+.finished-workout .weekly-review-stats > div {
+  padding-inline: 0.625rem;
+}
+
 .finished-workout-steps {
   display: grid;
   gap: 0.5rem;
