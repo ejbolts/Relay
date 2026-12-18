@@ -15,6 +15,7 @@ function spansResult(item: TrackedSet): boolean {
     (Boolean(item.duration_seconds) ||
       item.distance_km !== null ||
       item.incline_percent !== null ||
+      item.steps_per_minute != null ||
       item.speed_kph !== null)
   );
 }

@@ -475,6 +475,7 @@ it('clears a metric without replacing the session itself', async () => {
       average_heart_rate_bpm: 126,
       distance_km: null,
       average_speed_kph: null,
+      average_steps_per_minute: null,
       incline_percent: null,
       average_power_watts: null,
       average_mets: null,

@@ -57,6 +57,7 @@ SET_METRICS = {
     "Calories (kcal)": ("calories_kcal", int, 0, 100_000),
     "Average heart rate (bpm)": ("average_heart_rate_bpm", int, 20, 250),
     "Speed (km/h)": ("speed_kph", float, 0, 100),
+    "Step rate (spm)": ("steps_per_minute", float, 0, 500),
     "Incline (%)": ("incline_percent", float, 0, 100),
 }
 SESSION_METRICS = {
@@ -64,6 +65,7 @@ SESSION_METRICS = {
     "Cardio session average heart rate (bpm)": ("average_heart_rate_bpm", int, 20, 250),
     "Cardio session distance (km)": ("distance_km", float, 0, 10_000),
     "Average speed (km/h)": ("average_speed_kph", float, 0, 100),
+    "Average step rate (spm)": ("average_steps_per_minute", float, 0, 500),
     "Cardio session incline (%)": ("incline_percent", float, 0, 100),
     "Average power (W)": ("average_power_watts", int, 1, 3_000),
     "Average METs": ("average_mets", float, 0, 50),
@@ -1271,6 +1273,7 @@ def standalone_cardio_workout(
                         calories_kcal=session.calories_kcal,
                         average_heart_rate_bpm=session.average_heart_rate_bpm,
                         speed_kph=session.average_speed_kph,
+                        steps_per_minute=session.average_steps_per_minute,
                         incline_percent=session.incline_percent,
                     )
                 ],

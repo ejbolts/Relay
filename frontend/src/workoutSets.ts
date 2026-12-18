@@ -23,6 +23,7 @@ export function createWorkoutSet(
     calories_kcal: kind === 'cardio' ? (previous?.calories_kcal ?? null) : null,
     average_heart_rate_bpm: kind === 'cardio' ? (previous?.average_heart_rate_bpm ?? null) : null,
     incline_percent: kind === 'cardio' ? (previous?.incline_percent ?? null) : null,
+    steps_per_minute: kind === 'cardio' ? (previous?.steps_per_minute ?? null) : null,
     speed_kph: kind === 'cardio' ? (previous?.speed_kph ?? null) : null,
     notes: null,
     set_type: setType,
@@ -166,6 +167,7 @@ export function hasRecordedPerformance(
     | 'calories_kcal'
     | 'average_heart_rate_bpm'
     | 'incline_percent'
+    | 'steps_per_minute'
     | 'speed_kph'
   >,
 ): boolean {
@@ -176,6 +178,7 @@ export function hasRecordedPerformance(
       item.calories_kcal,
       item.average_heart_rate_bpm,
       item.incline_percent,
+      item.steps_per_minute,
       item.speed_kph,
     ].some((value) => value != null);
   }

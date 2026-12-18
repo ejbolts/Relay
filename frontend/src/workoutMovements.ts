@@ -143,6 +143,7 @@ export function savedWorkoutMovements(
       calories_kcal: item.calories_kcal,
       average_heart_rate_bpm: item.average_heart_rate_bpm,
       incline_percent: item.incline_percent,
+      steps_per_minute: item.steps_per_minute,
       speed_kph: item.speed_kph,
       bodyweight_kg: item.bodyweight_kg,
       percentile: item.percentile,

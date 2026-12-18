@@ -147,6 +147,7 @@ function invalidSetFieldMessage(movements: WorkoutDraftMovement[]): string | nul
       };
       const error =
         checkRange(set.average_heart_rate_bpm, 20, 250, 'average heart rate', ' bpm', true) ??
+        checkRange(set.steps_per_minute, 0, 500, 'step rate', ' spm') ??
         checkRange(set.speed_kph, 0, 100, 'speed', ' km/h') ??
         checkRange(set.incline_percent, 0, 100, 'incline', '%') ??
         (set.duration_seconds != null &&
@@ -311,6 +312,7 @@ export function finishedWorkoutInput(
         calories_kcal: item.calories_kcal,
         average_heart_rate_bpm: item.average_heart_rate_bpm,
         incline_percent: item.incline_percent ?? null,
+        steps_per_minute: item.steps_per_minute ?? null,
         speed_kph: item.speed_kph ?? null,
         bodyweight_kg: item.bodyweight_kg,
         percentile: item.percentile,

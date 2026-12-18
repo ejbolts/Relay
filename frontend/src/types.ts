@@ -195,6 +195,7 @@ export interface TrackedSet {
   calories_kcal?: number | null;
   average_heart_rate_bpm?: number | null;
   incline_percent: number | null;
+  steps_per_minute?: number | null;
   speed_kph: number | null;
   bodyweight_kg: number | null;
   percentile: number | null;
@@ -273,6 +274,7 @@ export interface WorkoutSetInput {
   calories_kcal?: number | null;
   average_heart_rate_bpm?: number | null;
   incline_percent?: number | null;
+  steps_per_minute?: number | null;
   speed_kph?: number | null;
   bodyweight_kg?: number | null;
   percentile?: number | null;
@@ -746,6 +748,7 @@ export interface CardioSessionInput {
   calories_kcal?: number | null;
   average_heart_rate_bpm?: number | null;
   distance_km?: number | null;
+  average_steps_per_minute?: number | null;
   average_speed_kph?: number | null;
   incline_percent?: number | null;
   average_power_watts?: number | null;
@@ -777,8 +780,10 @@ export interface CardioScreenshotScan {
   calories_kcal: number | null;
   average_heart_rate_bpm: number | null;
   distance_km: number | null;
+  average_steps_per_minute?: number | null;
   average_speed_kph: number | null;
   elevation_gain_m?: number | null;
+  incline_percent?: number | null;
   fields_found: string[];
   warning: string | null;
 }
@@ -807,7 +812,9 @@ export interface CardioEnergyPeriod {
   previous_average_heart_rate_bpm: number | null;
   distance_km: number;
   previous_distance_km: number | null;
+  average_steps_per_minute?: number | null;
   average_speed_kph: number | null;
+  previous_average_steps_per_minute?: number | null;
   previous_average_speed_kph: number | null;
   average_incline_percent: number | null;
   previous_average_incline_percent: number | null;
@@ -827,6 +834,7 @@ export interface CardioMetricsInput {
   calories_kcal: number | null;
   average_heart_rate_bpm: number | null;
   distance_km: number | null;
+  average_steps_per_minute?: number | null;
   average_speed_kph: number | null;
   incline_percent: number | null;
   average_power_watts?: number | null;
@@ -1658,6 +1666,7 @@ export type SharedCardioSession = Pick<
   | 'calories_kcal'
   | 'average_heart_rate_bpm'
   | 'distance_km'
+  | 'average_steps_per_minute'
   | 'average_speed_kph'
   | 'incline_percent'
   | 'average_power_watts'

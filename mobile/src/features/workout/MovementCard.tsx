@@ -1,3 +1,4 @@
+import { isStairClimber } from '../../../../frontend/src/cardioForm';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
@@ -999,7 +1000,10 @@ function SetRow({
                 item={item}
                 number={number}
                 open={extrasOpen}
-                treadmill={/treadmill/i.test(movement.exercise.equipment ?? movement.exercise.name)}
+                stairs={isStairClimber(movement.exercise.name)}
+                treadmill={/treadmill/i.test(
+                  movement.exercise.name + ' ' + movement.exercise.equipment,
+                )}
                 onToggle={() => setExtrasOpen((value) => !value)}
                 update={update}
               />
@@ -1163,6 +1167,7 @@ function CardioExtras({
   item,
   number,
   open,
+  stairs,
   treadmill,
   onToggle,
   update,
@@ -1170,6 +1175,7 @@ function CardioExtras({
   item: WorkoutDraftSet;
   number: number;
   open: boolean;
+  stairs: boolean;
   treadmill: boolean;
   onToggle: () => void;
   update: (values: Partial<WorkoutDraftSet>) => void;
@@ -1178,6 +1184,7 @@ function CardioExtras({
   const filled = [
     item.calories_kcal,
     item.average_heart_rate_bpm,
+    item.steps_per_minute,
     item.speed_kph,
     item.incline_percent,
   ].some((value) => value != null);
@@ -1203,11 +1210,11 @@ function CardioExtras({
       set: (average_heart_rate_bpm) => ({ average_heart_rate_bpm }),
     },
     {
-      label: 'Average speed kilometres per hour',
-      short: 'km/h',
-      value: item.speed_kph ?? null,
+      label: stairs ? 'Average steps per minute' : 'Average speed kilometres per hour',
+      short: stairs ? 'spm' : 'km/h',
+      value: (stairs ? item.steps_per_minute : item.speed_kph) ?? null,
       whole: false,
-      set: (speed_kph) => ({ speed_kph }),
+      set: (speed_kph) => (stairs ? { steps_per_minute: speed_kph } : { speed_kph }),
     },
     ...(treadmill || item.incline_percent != null
       ? [

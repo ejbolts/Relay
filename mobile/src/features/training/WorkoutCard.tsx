@@ -295,6 +295,7 @@ function MovementBlock({
         </Text>
       )}
       <SetTable
+        activity={movement.exercise.name}
         sets={movement.sets.filter((item) => item.completed)}
         personalRecords={personalRecords}
         bodyweight={bodyweight}
@@ -326,12 +327,14 @@ function spansResult(item: TrackedSet) {
     (Boolean(item.duration_seconds) ||
       item.distance_km !== null ||
       item.incline_percent !== null ||
+      item.steps_per_minute != null ||
       item.speed_kph !== null)
   );
 }
 
 /** One row per set under Set, Weight, Reps and RPE, as the web's history table. */
 export function SetTable({
+  activity,
   sets,
   personalRecords,
   bodyweight,
@@ -340,6 +343,7 @@ export function SetTable({
   recordColumn,
   machineCaptions,
 }: {
+  activity?: string;
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
   bodyweight: number | null;
@@ -410,7 +414,7 @@ export function SetTable({
                 </View>
               </View>
               {spansResult(item) ? (
-                <Text style={[cell, styles.resultCol]}>{setResult(item, unit)}</Text>
+                <Text style={[cell, styles.resultCol]}>{setResult(item, unit, activity)}</Text>
               ) : (
                 <>
                   <Text style={[cell, styles.weightCol]}>
