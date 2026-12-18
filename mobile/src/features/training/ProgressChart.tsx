@@ -195,9 +195,8 @@ function layoutFor(
     records: scale.records,
     gridlines: scale.ticks.map((value) => ({ y: y(value), value })),
     dates: anchored,
-    /** A moving layer's date labels: the view's, and those beside it within its span. */
-    motionDates:
-      extent && !single ? chartMotionDates(view, anchored, dayTicks, from, to) : anchored,
+    /** The date labels another window would show, placed for this view (none for one session). */
+    ticks: (window: ChartWindow) => (single ? [] : dayTicks(window)),
     baseline,
     top,
     years,
@@ -337,6 +336,23 @@ export function ProgressChart({
         : null,
     [moving, model, scale, series, points, width, height, yearLines, marker, markerTime, domain],
   );
+  // The date labels slide with the drawing from the settled view's places. Once a moving view has
+  // left the settled one, the dates beside it are labelled as far as the wider layer reaches.
+  const dates = useMemo<ChartDateLabel[]>(() => {
+    if (!model) return [];
+    if (!motion || !moving) return model.dates;
+    const { frame } = model;
+    const extent = chartMotionExtent(moving, domain);
+    return chartMotionDates(
+      { start: frame.start, end: frame.end },
+      model.dates,
+      model.ticks,
+      chartX(frame, extent.start) - 6,
+      chartX(frame, extent.end) + 6,
+      extent,
+      (frame.end - frame.start) / Math.max(moving.end - moving.start, 1),
+    );
+  }, [model, motion, moving, domain]);
   const active = pickedIn(picks.get(), points, series.times, committed);
   const cursor = useMemo(
     () => ({ line: colors.lineStrong, dot: colors.accent, ring: colors.surface, radius: 5.5 }),
@@ -389,6 +405,7 @@ export function ProgressChart({
           <ProgressPlot
             model={model}
             motion={motion}
+            dates={dates}
             width={width}
             height={height}
             picked={pickedMark}
@@ -432,12 +449,15 @@ const ProgressReadout = memo(function ProgressReadout({
 });
 
 /**
- * The drawing, redrawn only when the view or data change (not while a finger reads values). While
- * fingers move, the gridlines and value labels hold still and the rest moves on the UI thread.
+ * The drawing, redrawn only when the view or data change (not while a finger reads values). The
+ * gridlines and value labels hold still; the series and their labels sit in layers the UI thread
+ * moves while fingers move, mounted at rest too, so a gesture starts without redrawing anything.
+ * `motion` is the wider layer drawn once a moving view leaves the settled one.
  */
 const ProgressPlot = memo(function ProgressPlot({
   model,
   motion,
+  dates,
   width,
   height,
   picked,
@@ -446,6 +466,7 @@ const ProgressPlot = memo(function ProgressPlot({
 }: {
   model: ProgressModel;
   motion: ProgressModel | null;
+  dates: ChartDateLabel[];
   width: number;
   height: number;
   picked: YearMark | null;
@@ -455,18 +476,22 @@ const ProgressPlot = memo(function ProgressPlot({
   const { colors } = useTheme();
   const clipId = `progress-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame } = model;
-  // The dates follow the moving layer (they reach past the view); the marker the settled view.
-  const dateLabels = (dates: ProgressModel['dates']): ChartLabel[] =>
-    dates.map((date, index) => ({
-      key: `date-${index}`,
+  const layer = motion ?? model;
+  // The layer reaches a little past the plot's top and bottom, for the dots' rings; the date
+  // labels below it are drawn apart.
+  const top = Math.max(layer.top - 6, 0);
+  const bottom = Math.min(layer.baseline + 6, height);
+  // The labels sit where the settled view puts them and slide with the drawing.
+  const labels: ChartLabel[] = [
+    ...dates.map((date) => ({
+      key: `date-${date.x.toFixed(1)}-${date.label}`,
       x: date.x,
       y: height - 6,
       anchor: date.anchor,
       text: date.label,
       fontSize: 10,
       fill: colors.muted,
-    }));
-  const labels = (): ChartLabel[] => [
+    })),
     ...(model.marker
       ? [
           {
@@ -503,88 +528,63 @@ const ProgressPlot = memo(function ProgressPlot({
             {formatValue(grid.value)}
           </SvgText>
         ))}
-        {!motion &&
-          model.dates.map((date, index) => (
-            <SvgText
-              key={`date-${index}`}
-              x={date.x}
-              y={height - 6}
-              fontSize={10}
-              fill={colors.muted}
-              textAnchor={date.anchor}
-            >
-              {date.label}
-            </SvgText>
-          ))}
-        {!motion && (
-          <ProgressSeries
-            model={model}
-            clipId={clipId}
-            clip={{ left: frame.left - 1, right: frame.left + frame.width + 1 }}
-            width={width}
-            picked={picked}
-            labels
-          />
-        )}
       </Svg>
-      {motion && (
-        <>
-          <ChartMovingLayer
-            key={`${motion.frame.start}:${motion.frame.end}`}
-            frame={motion.frame}
-            from={motion.from}
-            to={motion.to}
-            clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
-            height={height}
-          >
-            <Svg width={Math.max(motion.to - motion.from, 0)} height={height}>
-              <G x={-motion.from}>
-                <ProgressSeries
-                  model={motion}
-                  clipId={`${clipId}-moving`}
-                  clip={{ left: motion.from, right: motion.to }}
-                  width={width}
-                  picked={pickedMotion}
-                  labels={false}
-                />
-              </G>
-            </Svg>
-          </ChartMovingLayer>
-          <ChartMovingLabels
-            frame={motion.frame}
-            labels={dateLabels(motion.motionDates)}
-            clip={{ left: 0, top: 0, right: width, bottom: height }}
-          />
-          <ChartMovingLabels
-            frame={frame}
-            labels={labels()}
-            clip={{ left: 0, top: 0, right: width, bottom: height }}
-          />
-        </>
-      )}
+      <ChartMovingLayer
+        key={`layer-${layer.frame.start}:${layer.frame.end}`}
+        frame={layer.frame}
+        from={layer.from}
+        to={layer.to}
+        top={top}
+        bottom={bottom}
+        clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
+      >
+        <Svg width={Math.max(layer.to - layer.from, 0)} height={Math.max(bottom - top, 0)}>
+          <G x={-layer.from} y={-top}>
+            <ProgressSeries
+              model={layer}
+              clipId={clipId}
+              // At rest the line stops at the plot's sides; a wider layer runs on past them.
+              clip={
+                motion
+                  ? { left: layer.from, right: layer.to }
+                  : { left: frame.left - 1, right: frame.left + frame.width + 1 }
+              }
+              clipDots={motion !== null}
+              width={width}
+              picked={motion ? pickedMotion : picked}
+            />
+          </G>
+        </Svg>
+      </ChartMovingLayer>
+      <ChartMovingLabels
+        key={`labels-${frame.start}:${frame.end}`}
+        frame={frame}
+        labels={labels}
+        clip={{ left: 0, top: 0, right: width, bottom: height }}
+      />
     </View>
   );
 });
 
 /**
- * The year lines, marker, filled line and record dots. A moving layer leaves the labels to
- * ChartMovingLabels, and clips the dots to the plot's height (its span can hold sessions outside
- * the value axis).
+ * The year lines, marker, filled line and record dots (their labels are drawn apart, in
+ * ChartMovingLabels). A wider moving layer clips the dots to the plot's height (`clipDots`: its
+ * span can hold sessions outside the value axis).
  */
 function ProgressSeries({
   model,
   clipId,
   clip,
+  clipDots,
   width,
   picked,
-  labels,
 }: {
   model: ProgressModel;
   clipId: string;
   clip: { left: number; right: number };
+  clipDots: boolean;
   width: number;
   picked: YearMark | null;
-  labels: boolean;
 }) {
   const { colors } = useTheme();
   const { frame } = model;
@@ -628,7 +628,7 @@ function ProgressSeries({
           top={model.top}
           baseline={model.baseline}
           width={width}
-          label={labels}
+          label={false}
         />
       )}
       <G clipPath={`url(#${clipId})`}>
@@ -644,7 +644,7 @@ function ProgressSeries({
           />
         ) : null}
       </G>
-      {labels ? dots : <G clipPath={`url(#${clipId})`}>{dots}</G>}
+      {clipDots ? <G clipPath={`url(#${clipId})`}>{dots}</G> : dots}
     </>
   );
 }

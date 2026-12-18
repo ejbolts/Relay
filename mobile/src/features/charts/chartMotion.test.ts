@@ -93,3 +93,38 @@ test('a moving layer labels the dates beside the view without crowding its own',
   expect(labels.slice(4).map((label) => label.label)).toEqual(['day 90', 'day 140']);
   expect(labels.slice(4).every((label) => label.anchor === 'middle')).toBe(true);
 });
+
+test('a wider span labels the windows further out, spaced as they show while pinching out', () => {
+  const view = { start: 100 * DAY, end: 130 * DAY };
+  const x = (time: number) => chartX(frame, time);
+  const ticks = (window: { start: number; end: number }) =>
+    [0, 1, 2, 3].map((step) => {
+      const time = window.start + ((window.end - window.start) * step) / 3;
+      return { x: x(time), label: `day ${time / DAY}` };
+    });
+  const dates: ChartDateLabel[] = ticks(view).map((tick, index) => ({
+    ...tick,
+    anchor: index === 0 ? 'start' : index === 3 ? 'end' : 'middle',
+  }));
+  // Two windows' worth before the view and one after: the windows further out are labelled too,
+  // nearest first (each window's end is labelled once).
+  const extent = { start: 40 * DAY, end: 160 * DAY };
+  const wide = chartMotionDates(view, dates, ticks, x(40 * DAY), x(160 * DAY), extent);
+  expect(wide.slice(4).map((label) => label.label)).toEqual([
+    'day 90',
+    'day 80',
+    'day 70',
+    'day 140',
+    'day 150',
+    'day 160',
+    'day 60',
+    'day 50',
+    'day 40',
+  ]);
+  // Shown at under a third of the width (a pinch out), neighbours ten days apart would touch: some
+  // give way, and the view's own stay.
+  const out = chartMotionDates(view, dates, ticks, x(40 * DAY), x(160 * DAY), extent, 0.3);
+  expect(out.slice(0, 4)).toEqual(dates);
+  expect(out.length).toBeLessThan(wide.length);
+  expect(wide).toEqual(expect.arrayContaining(out));
+});

@@ -683,12 +683,15 @@ test('pinching the trend zooms through the readings and lights the nearest range
   );
 });
 
-test('a pinch moves the drawn trend without redrawing it, and redraws once when the fingers lift', async () => {
+test('a pinch moves the trend as drawn at rest without redrawing anything, and redraws once when the fingers lift', async () => {
   await renderBody();
   const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
   await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
-  const paths = () =>
-    screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
+  // Everything drawn: the series' paths and every label.
+  const drawing = () =>
+    screen
+      .root!.queryAll((node) => node.type === 'RNSVGPath' || node.type === 'RNSVGTSpan')
+      .map((node) => node.props.d ?? node.props.content);
   // The layer the UI thread moves and stretches.
   const movingLayers = () =>
     screen.root!.queryAll(
@@ -699,31 +702,31 @@ test('a pinch moves the drawn trend without redrawing it, and redraws once when 
         ),
     );
   const pill = () => screen.queryByRole('button', { name: /Zoom out to the whole range$/ });
-  const atRest = paths();
+  // The series sit in their moving layer at rest too, unmoved.
+  const atRest = drawing();
   expect(atRest.length).toBeGreaterThan(0);
-  expect(movingLayers()).toHaveLength(0);
+  expect(movingLayers()).toHaveLength(1);
+  const [layer] = movingLayers();
 
   const pinch = chartGesture(plot(), 'pinch');
-  // The series are drawn once into a moving layer, for the UI thread to move.
+  // Zooming in stays inside what is drawn: the same layer moves, and nothing is drawn again.
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
-  expect(movingLayers()).toHaveLength(1);
-  const moving = paths();
   for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
     await act(async () => pinch.onUpdate!({ scale, focalX: 300, numberOfPointers: 2 }));
   }
-  // Nothing is redrawn while the fingers move...
-  expect(paths()).toEqual(moving);
-  // ...but the pill names the live window as it goes.
+  expect(drawing()).toEqual(atRest);
+  expect(movingLayers()).toEqual([layer]);
+  // ...while the pill names the live window as it goes.
   expect(pill()).toBeVisible();
 
   await act(async () => pinch.onFinalize!({}));
-  expect(movingLayers()).toHaveLength(0);
-  expect(paths()).not.toEqual(atRest);
+  expect(movingLayers()).toHaveLength(1);
+  expect(drawing()).not.toEqual(atRest);
   expect(pill()).toBeVisible();
   expect(screen.getByRole('button', { name: '1 month' })).toBeSelected();
 });
 
-test('pinching out past what the moving trend drew redraws it around the view', async () => {
+test('leaving what the trend drew draws a wider layer around the view at once, then at most four times a second', async () => {
   let clock = Date.now();
   const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
   try {
@@ -742,23 +745,32 @@ test('pinching out past what the moving trend drew redraws it around the view', 
 
     pinch = chartGesture(plot(), 'pinch');
     await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
-    const drawn = paths();
-    // A small pinch out stays inside what was drawn.
-    clock += 300;
-    await act(async () => pinch.onUpdate!({ scale: 0.8, focalX: 200, numberOfPointers: 2 }));
-    expect(paths()).toEqual(drawn);
-    // Pinching out further leaves it: the layer is drawn again around the view...
-    for (const scale of [0.6, 0.45, 0.35]) {
+    const atRest = paths();
+    // Zooming in a little stays inside the drawing.
+    clock += 40;
+    await act(async () => pinch.onUpdate!({ scale: 1.15, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(atRest);
+    // Pinching out leaves it: a layer a view wider on each side is drawn straight away...
+    clock += 40;
+    await act(async () => pinch.onUpdate!({ scale: 0.9, focalX: 200, numberOfPointers: 2 }));
+    const wider = paths();
+    expect(wider).not.toEqual(atRest);
+    // ...which the rest of a pinch out finds already drawn.
+    for (const scale of [0.7, 0.55, 0.45]) {
       clock += 40;
       await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
     }
+    expect(paths()).toEqual(wider);
+    // Leaving that too draws again, but not within a quarter of a second of the last drawing.
+    clock += 40;
+    await act(async () => pinch.onUpdate!({ scale: 0.2, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(wider);
     clock += 300;
-    await act(async () => pinch.onUpdate!({ scale: 0.3, focalX: 200, numberOfPointers: 2 }));
+    await act(async () => pinch.onUpdate!({ scale: 0.19, focalX: 200, numberOfPointers: 2 }));
     const redrawn = paths();
-    expect(redrawn).not.toEqual(drawn);
-    // ...and not again until the view leaves that too.
+    expect(redrawn).not.toEqual(wider);
     clock += 300;
-    await act(async () => pinch.onUpdate!({ scale: 0.29, focalX: 200, numberOfPointers: 2 }));
+    await act(async () => pinch.onUpdate!({ scale: 0.185, focalX: 200, numberOfPointers: 2 }));
     expect(paths()).toEqual(redrawn);
     await act(async () => pinch.onFinalize!({}));
   } finally {
@@ -766,7 +778,7 @@ test('pinching out past what the moving trend drew redraws it around the view', 
   }
 });
 
-test('while fingers move, the months beside the view are already labelled', async () => {
+test('once the view moves past the drawing, the months beside it are already labelled', async () => {
   responses['/api/body-measurements'] = Array.from({ length: 240 }, (_, index) =>
     checkIn(`d${index}`, index, 80 + (index % 7) * 0.3),
   );
@@ -783,9 +795,13 @@ test('while fingers move, the months beside the view are already labelled', asyn
 
   const pinch = chartGesture(plot(), 'pinch');
   await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
-  // The view's labels stay, and a pinch out or a pan finds the earlier months labelled.
+  expect(texts()).toEqual(atRest);
+  // A pinch out leaves the drawing: the view's labels stay, and the earlier months are labelled.
+  await act(async () => pinch.onUpdate!({ scale: 0.9, focalX: 200, numberOfPointers: 2 }));
   expect(texts()).toEqual(expect.arrayContaining(atRest));
   expect(texts()).toContain(month(before));
+  // Back where it started, the chart settles on the usual view with its own labels.
+  await act(async () => pinch.onUpdate!({ scale: 1, focalX: 200, numberOfPointers: 2 }));
   await act(async () => pinch.onFinalize!({}));
   expect(texts()).toEqual(atRest);
 });

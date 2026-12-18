@@ -63,7 +63,7 @@ import {
   type ChartLabel,
   type ChartZoomProps,
 } from '../charts/ChartGestures';
-import { chartMotionDates, chartMotionExtent } from '../charts/chartMotion';
+import { chartMotionDates, chartMotionExtent, type ChartDateLabel } from '../charts/chartMotion';
 import {
   chartYearMarks,
   usePickedYear,
@@ -278,17 +278,9 @@ function layoutFor({
       baseline: index === 0,
     })),
     dates,
-    /** A moving layer's date labels: the view's, and those beside it within its span. */
-    motionDates:
-      extent && !single
-        ? chartMotionDates(
-            view,
-            dates,
-            (window) => chartDateTicks(window.start, window.end, plotWidth, x),
-            from,
-            to,
-          )
-        : dates,
+    /** The date labels another window would show, placed for this view (none for one reading). */
+    ticks: (window: ChartWindow) =>
+      single ? [] : chartDateTicks(window.start, window.end, plotWidth, x),
     years,
     /** The years whose lines are drawn (a moving layer's span can hold more than the view). */
     yearLines: extent ? chartYearMarks(yearLines, drawn.start, drawn.end, x) : years,
@@ -701,6 +693,23 @@ export function TrendPlot({
       domain,
     ],
   );
+  // The date labels slide with the drawing from the settled view's places. Once a moving view has
+  // left the settled one, the dates beside it are labelled as far as the wider layer reaches.
+  const dates = useMemo<ChartDateLabel[]>(() => {
+    if (!model) return [];
+    if (!motion || !moving) return model.dates;
+    const { frame } = model;
+    const extent = chartMotionExtent(moving, domain);
+    return chartMotionDates(
+      { start: frame.start, end: frame.end },
+      model.dates,
+      model.ticks,
+      chartX(frame, extent.start) - 6,
+      chartX(frame, extent.end) + 6,
+      extent,
+      (frame.end - frame.start) / Math.max(moving.end - moving.start, 1),
+    );
+  }, [model, motion, moving, domain]);
   const pickedMark = model?.years.find((item) => item.year === pickedYear) ?? null;
   const pickedMotion = motion?.yearLines.find((item) => item.year === pickedYear) ?? null;
   const [firstInView, lastInView] = committed
@@ -856,6 +865,7 @@ export function TrendPlot({
         <TrendDrawing
           model={model}
           motion={motion}
+          dates={dates}
           width={width}
           height={height}
           picked={pickedMark}
@@ -869,12 +879,15 @@ export function TrendPlot({
 }
 
 /**
- * The drawing, redrawn only when the view or data change (not while a finger reads values). While
- * fingers move, the gridlines and value labels hold still and the rest moves on the UI thread.
+ * The drawing, redrawn only when the view or data change (not while a finger reads values). The
+ * gridlines and value labels hold still; the series and their labels sit in layers the UI thread
+ * moves while fingers move, mounted at rest too, so a gesture starts without redrawing anything.
+ * `motion` is the wider layer drawn once a moving view leaves the settled one.
  */
 const TrendDrawing = memo(function TrendDrawing({
   model,
   motion,
+  dates,
   width,
   height,
   picked,
@@ -884,6 +897,7 @@ const TrendDrawing = memo(function TrendDrawing({
 }: {
   model: TrendModel;
   motion: TrendModel | null;
+  dates: ChartDateLabel[];
   width: number;
   height: number;
   picked: YearMark | null;
@@ -894,18 +908,22 @@ const TrendDrawing = memo(function TrendDrawing({
   const { colors } = useTheme();
   const clipId = `trend-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { frame, goal } = model;
-  // The dates follow the moving layer (they reach past the view); the rest the settled view.
-  const dateLabels = (dates: TrendModel['dates']): ChartLabel[] =>
-    dates.map((date, index) => ({
-      key: `date-${index}`,
+  const layer = motion ?? model;
+  // The layer reaches a little past the plot's top and bottom, for the dots and the latest
+  // reading's ring; the date labels below it are drawn apart.
+  const top = Math.max(layer.top - 6, 0);
+  const bottom = Math.min(layer.baseline + 6, height);
+  // The labels sit where the settled view puts them and slide with the drawing.
+  const labels: ChartLabel[] = [
+    ...dates.map((date) => ({
+      key: `date-${date.x.toFixed(1)}-${date.label}`,
       x: date.x,
       y: height - 7,
       anchor: date.anchor,
       text: date.label,
       fontSize: 10.5,
       fill: colors.muted,
-    }));
-  const labels = (): ChartLabel[] => [
+    })),
     ...(model.marker
       ? [
           {
@@ -927,6 +945,7 @@ const TrendDrawing = memo(function TrendDrawing({
             fontWeight: '600' as const,
             fill: colors.secondary,
             pin: { x1: goal.x1, y1: goal.y1, x2: goal.x2, y2: goal.y2, right: width - PAD.right },
+            accessibilityLabel: goal.text,
           },
         ]
       : []),
@@ -957,96 +976,69 @@ const TrendDrawing = memo(function TrendDrawing({
             {Number(grid.value.toFixed(1))}
           </SvgText>
         ))}
-        {!motion &&
-          model.dates.map((date, index) => (
-            <SvgText
-              key={`date-${index}`}
-              x={date.x}
-              y={height - 7}
-              fontSize={10.5}
-              fill={colors.muted}
-              textAnchor={date.anchor}
-            >
-              {date.label}
-            </SvgText>
-          ))}
-        {!motion && (
-          <TrendSeries
-            model={model}
-            clipId={clipId}
-            clip={{ left: frame.left - 1, right: frame.left + frame.width + 1 }}
-            width={width}
-            picked={picked}
-            ink={ink}
-            showLast={showLast}
-            labels
-          />
-        )}
       </Svg>
-      {motion && (
-        <>
-          <ChartMovingLayer
-            key={`${motion.frame.start}:${motion.frame.end}`}
-            frame={motion.frame}
-            from={motion.from}
-            to={motion.to}
-            clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
-            height={height}
-          >
-            <Svg width={Math.max(motion.to - motion.from, 0)} height={height}>
-              <G x={-motion.from}>
-                <TrendSeries
-                  model={motion}
-                  clipId={`${clipId}-moving`}
-                  clip={{ left: motion.from, right: motion.to }}
-                  width={width}
-                  picked={pickedMotion}
-                  ink={ink}
-                  showLast={showLast}
-                  labels={false}
-                />
-              </G>
-            </Svg>
-          </ChartMovingLayer>
-          <ChartMovingLabels
-            frame={motion.frame}
-            labels={dateLabels(motion.motionDates)}
-            clip={{ left: 0, top: 0, right: width, bottom: height }}
-          />
-          <ChartMovingLabels
-            frame={frame}
-            labels={labels()}
-            clip={{ left: 0, top: 0, right: width, bottom: height }}
-          />
-        </>
-      )}
+      <ChartMovingLayer
+        key={`layer-${layer.frame.start}:${layer.frame.end}`}
+        frame={layer.frame}
+        from={layer.from}
+        to={layer.to}
+        top={top}
+        bottom={bottom}
+        clip={{ left: frame.left - 5, right: frame.left + frame.width + 5 }}
+      >
+        <Svg width={Math.max(layer.to - layer.from, 0)} height={Math.max(bottom - top, 0)}>
+          <G x={-layer.from} y={-top}>
+            <TrendSeries
+              model={layer}
+              clipId={clipId}
+              // At rest the line stops at the plot's sides; a wider layer runs on past them.
+              clip={
+                motion
+                  ? { left: layer.from, right: layer.to }
+                  : { left: frame.left - 1, right: frame.left + frame.width + 1 }
+              }
+              clipDots={motion !== null}
+              width={width}
+              picked={motion ? pickedMotion : picked}
+              ink={ink}
+              showLast={showLast}
+            />
+          </G>
+        </Svg>
+      </ChartMovingLayer>
+      <ChartMovingLabels
+        key={`labels-${frame.start}:${frame.end}`}
+        frame={frame}
+        labels={labels}
+        clip={{ left: 0, top: 0, right: width, bottom: height }}
+      />
     </View>
   );
 });
 
 /**
- * The year lines, marker, goal, weigh-ins, line and latest reading. A moving layer leaves the
- * labels to ChartMovingLabels, and clips the weigh-ins to the plot's height (its span can hold
- * readings outside the value axis).
+ * The year lines, marker, goal, weigh-ins, line and latest reading (their labels are drawn apart,
+ * in ChartMovingLabels). A wider moving layer clips the weigh-ins to the plot's height
+ * (`clipDots`: its span can hold readings outside the value axis).
  */
 function TrendSeries({
   model,
   clipId,
   clip,
+  clipDots,
   width,
   picked,
   ink,
   showLast,
-  labels,
 }: {
   model: TrendModel;
   clipId: string;
   clip: { left: number; right: number };
+  clipDots: boolean;
   width: number;
   picked: YearMark | null;
   ink: string;
   showLast: boolean;
-  labels: boolean;
 }) {
   const { colors } = useTheme();
   const { frame, goal } = model;
@@ -1085,7 +1077,7 @@ function TrendSeries({
           top={model.top}
           baseline={model.baseline}
           width={width}
-          label={labels}
+          label={false}
         />
       )}
       {goal && (
@@ -1126,23 +1118,10 @@ function TrendSeries({
               strokeDasharray="0.1 5.5"
             />
           )}
-          {labels && (
-            <SvgText
-              accessibilityLabel={goal.text}
-              x={goal.label.x}
-              y={goal.label.y}
-              fontSize={10.5}
-              fontWeight="600"
-              fill={colors.secondary}
-              textAnchor={goal.label.anchor}
-            >
-              {goal.text}
-            </SvgText>
-          )}
         </>
       )}
       {/* Muted at 75 % keeps the daily dots about 3:1 on the card in light and dark. */}
-      {dots && (labels ? dots : <G clipPath={`url(#${clipId})`}>{dots}</G>)}
+      {dots && (clipDots ? <G clipPath={`url(#${clipId})`}>{dots}</G> : dots)}
       {model.line ? (
         <G clipPath={`url(#${clipId})`}>
           <Path
