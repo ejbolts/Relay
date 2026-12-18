@@ -10,7 +10,8 @@ import {
   exerciseLibraryMuscles,
   filterExerciseLibrary,
 } from './exerciseLibraryFilter';
-import { TrainingBlockDialog, type TrainingBlockDialogStart } from './TrainingBlockDialog';
+import { TrainingBlockDialog } from './lazyScreens';
+import type { TrainingBlockDialogStart } from './TrainingBlockDialog';
 import { useToast } from './Toast';
 import { blockOn } from './trainingBlocks';
 import { useTrainingBlocks } from './trainingBlocksContext';

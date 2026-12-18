@@ -121,7 +121,7 @@ import {
 import { readOffline, writeOffline } from './offlineStore';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
-import { importFormFields } from './workoutImport';
+import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
 import { sessionConfirmation } from './sessionGate';
 import { beginWrite, reportClientOutdated, trackWrite } from './appUpdates';
@@ -134,6 +134,7 @@ import {
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
+import { takeOpeningRead, waitForFirstHome } from './firstHome';
 import { localDate } from './utils';
 import {
   deleteLocalBodyMeasurement,
@@ -269,12 +270,20 @@ async function request<T>(
   init?: RequestInit,
   { signalExpiredSession = true, onHeaders }: RequestOptions = {},
 ): Promise<T> {
+  // A first visit asked for this read while the app downloaded. That request ran these checks.
+  const early = init === undefined && takeOpeningRead(path);
+  if (early) return early as Promise<T>;
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
+  const wait = method === 'GET' && waitForFirstHome(path);
+  if (wait) {
+    await wait;
+    checkAccount();
+  }
   if (changes && sessionConfirmation()) {
     await changeAllowed(path);
     checkAccount();
@@ -1127,6 +1136,14 @@ export const api = {
       `/api/machine-photos/${photoId}${detachFromWorkouts ? '?detach_from_workouts=true' : ''}`,
       { method: 'DELETE' },
     ),
+  // Transient totals only. Never store a response without previous weeks' exercise details
+  // under the full dashboard's offline key, even on servers that ignore the new parameter.
+  previewDashboard: (start: string) =>
+    request<DashboardData>(
+      `/api/dashboard?${new URLSearchParams({ on_date: localDate(), calendar_start: start, compact: '1' })}`,
+    ),
+  /** A read Home's first paint needs, asked for while the app file downloads (see firstHome). */
+  openingRead: (path: string) => request<unknown>(path),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
     accountRead<DashboardData>(
