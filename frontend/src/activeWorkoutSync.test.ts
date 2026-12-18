@@ -184,6 +184,56 @@ describe('shared active workout synchronization', () => {
     });
   });
 
+  it("finishes when this device's own late change lands while the finish's read waits", async () => {
+    // A slow link: the last-used machine's answer arrives and pins it during the finish's read.
+    const { sync, box, deps } = harness(draft(), { revision: 1, draft: draft() });
+    box.server = { revision: 1, draft: draft() };
+    deps.read.mockImplementationOnce(async () => {
+      const server = structuredClone(box.server);
+      box.local = draft('Machine pinned here');
+      return server;
+    });
+    await expect(sync.finishFields()).resolves.toEqual({
+      active_workout_revision: 2,
+      active_workout_session_id: draft().clientSessionId,
+    });
+    expect(deps.put).toHaveBeenCalledTimes(1);
+    expect(box.server.draft?.notes).toBe('Machine pinned here');
+    expect(box.local?.notes).toBe('Machine pinned here');
+  });
+
+  it("finishes when this device's own late change lands while the finish's save waits", async () => {
+    const { sync, box, deps } = harness(draft('Last set ticked'), { revision: 1, draft: draft() });
+    box.server = { revision: 1, draft: draft() };
+    deps.put.mockImplementationOnce(async (change) => {
+      box.server = { revision: 2, draft: change.draft };
+      box.local = draft('Machine pinned here');
+      return { ...structuredClone(box.server), conflict: false };
+    });
+    await expect(sync.finishFields()).resolves.toEqual({
+      active_workout_revision: 3,
+      active_workout_session_id: draft().clientSessionId,
+    });
+    expect(deps.put).toHaveBeenCalledTimes(2);
+    expect(box.server.draft?.notes).toBe('Machine pinned here');
+  });
+
+  it('still forces review when the server merges in another device’s edits during the finish', async () => {
+    const { sync, box, deps } = harness(draft(), { revision: 1, draft: draft() });
+    box.server = { revision: 2, draft: draft('Remote changes') };
+    deps.read.mockImplementationOnce(async () => {
+      const server = structuredClone(box.server);
+      box.local = draft('Machine pinned here');
+      return server;
+    });
+    deps.put.mockImplementationOnce(async () => {
+      box.server = { revision: 3, draft: draft('Remote changes and machine pinned here') };
+      return { ...structuredClone(box.server), conflict: false };
+    });
+    await expect(sync.finishFields()).rejects.toThrow('Review the latest sets');
+    expect(box.local?.notes).toBe('Remote changes and machine pinned here');
+  });
+
   it('allows offline finishing with its last known revision and preserves the draft', async () => {
     const { sync, box, deps } = harness(draft('Offline'), { revision: 1, draft: draft() });
     deps.put.mockRejectedValue(new TypeError('Network unavailable'));
