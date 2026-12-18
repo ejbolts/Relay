@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
-import { TrainingBlockDialog } from './TrainingBlockDialog';
+import { TrainingBlockDialog } from './lazyScreens';
 import {
   blockSuggestion,
   blockSuggestionLabel,

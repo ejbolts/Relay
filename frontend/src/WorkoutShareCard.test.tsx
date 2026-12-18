@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import logo from '../public/relay-logo.png?inline';
 import { WorkoutShareCard } from './WorkoutShareCard';
 import { WorkoutShareReminderSetting } from './WorkoutShareReminderSetting';
 import { UserContext } from './userContext';
@@ -10,6 +11,7 @@ import {
   defaultWorkoutCardStats,
   cardioWorkoutForSharing,
   workoutCardPng,
+  workoutCardLogo,
   workoutCardStats,
   workoutCardSvg,
 } from './workoutCard';
@@ -19,6 +21,7 @@ import type { CardioSession, Exercise, TrackedSet, TrackedWorkout } from './type
 vi.mock('./workoutCard', async (original) => ({
   ...(await original<typeof import('./workoutCard')>()),
   workoutCardPng: vi.fn(),
+  workoutCardLogo: vi.fn(),
   downloadWorkoutCard: vi.fn(),
 }));
 
@@ -110,6 +113,7 @@ describe('card data and drawing', () => {
 
   it('exports only chosen stats and date, escapes titles and excludes all notes and identifiers', () => {
     const drawing = workoutCardSvg({
+      logo,
       workout: { ...workout, name: '<script> & "go"' },
       stats: workoutCardStats(workout, 'kg', 2).filter((stat) => stat.id === 'sets'),
       style: 'paper',
@@ -128,6 +132,7 @@ describe('card data and drawing', () => {
 
   it('keeps long Unicode names and all eight stats within a fixed portrait export', () => {
     const drawing = workoutCardSvg({
+      logo,
       workout: { ...workout, name: '🏋️ Longer workout name with several extra words and emoji 💪' },
       stats: workoutCardStats(workout, 'kg', 0),
       style: 'midnight',
@@ -141,6 +146,7 @@ describe('card data and drawing', () => {
     ).toBeNull();
     expect(
       workoutCardSvg({
+        logo,
         workout: { ...workout, name: 'WWWWWWWWWWWWWWWWWW' },
         stats: [],
         style: 'paper',
@@ -190,6 +196,7 @@ describe('card data and drawing', () => {
     );
     expect(stats.map((stat) => stat.value)).toEqual(['30 min', '5 km', '300 kcal']);
     const svg = workoutCardSvg({
+      logo,
       workout: cardio,
       stats,
       style: 'midnight',
@@ -203,9 +210,9 @@ describe('card data and drawing', () => {
     expect(drawing.querySelector('image')?.getAttribute('href')).toMatch(
       /^data:image\/png;base64,/,
     );
-    expect(workoutCardSvg({ workout, stats: [], style: 'paper', showDate: false })).not.toContain(
-      'BUILT ONE SESSION',
-    );
+    expect(
+      workoutCardSvg({ logo, workout, stats: [], style: 'paper', showDate: false }),
+    ).not.toContain('BUILT ONE SESSION');
   });
 });
 
@@ -242,6 +249,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
+  vi.mocked(workoutCardLogo).mockResolvedValue(logo);
   vi.mocked(workoutCardPng).mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
   Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
   Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined });
@@ -418,4 +426,23 @@ it('keeps reminder choices isolated between signed-in accounts', async () => {
   expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
   await act(async () => render('first'));
   expect(document.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
+});
+
+it('never prepares a card without its logo and lets the user retry', async () => {
+  vi.mocked(workoutCardLogo).mockRejectedValueOnce(new Error('offline'));
+  await mount();
+  expect(workoutCardPng).not.toHaveBeenCalled();
+  await act(async () => button('Retry').click());
+  expect(previewSvg()).toContain(logo);
+});
+
+it('reads the precached PNG as a self-contained data URL', async () => {
+  const { workoutCardLogo: readLogo } =
+    await vi.importActual<typeof import('./workoutCard')>('./workoutCard');
+  const fetch = vi
+    .fn()
+    .mockResolvedValue({ ok: true, blob: async () => new Blob(['png'], { type: 'image/png' }) });
+  vi.stubGlobal('fetch', fetch);
+  expect(await readLogo()).toBe('data:image/png;base64,cG5n');
+  expect(fetch).toHaveBeenCalledWith('/relay-logo.png');
 });

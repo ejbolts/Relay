@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { useCollapseAnimation } from './motionHooks';
-import { useSettingsReveal } from './settingsNavigation';
+import { useSettingsReveal } from './settingsNavigationContext';
 import './collapsibleSection.css';
 
 /**
