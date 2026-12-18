@@ -1,6 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../../frontend/src/appShared';
 import { emptyBodySizeLog } from '../../../../../frontend/src/bodySizeEntries';
@@ -1022,6 +1023,14 @@ test('TrendPlot keeps default goal label placement for Body unless avoidLineOver
     label: 'Goal 75 kg',
   };
   const drawn = { includeHiddenElements: true };
+  // Where the goal label's baseline sits on the chart: the label is drawn in a view of its own
+  // (which slides with the drawing), at its text's baseline within it.
+  const goalY = () => {
+    const text = screen.getByLabelText('Goal 75 kg', drawn);
+    let box = text.parent;
+    while (box && typeof StyleSheet.flatten(box.props.style)?.top !== 'number') box = box.parent;
+    return Number(StyleSheet.flatten(box!.props.style).top) + Number(text.props.y);
+  };
 
   // Default (Body screen): label stays below the falling goal line.
   const bodyView = await show(
@@ -1038,7 +1047,7 @@ test('TrendPlot keeps default goal label placement for Body unless avoidLineOver
   await fireEvent(screen.getByLabelText('Body chart'), 'layout', {
     nativeEvent: { layout: { width: 320, height: 170 } },
   });
-  const bodyY = Number(screen.getByLabelText('Goal 75 kg', drawn).props.y);
+  const bodyY = goalY();
   await bodyView.unmount();
 
   // Opt-in (friend profile): label flips above the falling goal line to clear the plotted series.
@@ -1057,7 +1066,7 @@ test('TrendPlot keeps default goal label placement for Body unless avoidLineOver
   await fireEvent(screen.getByLabelText('Profile chart'), 'layout', {
     nativeEvent: { layout: { width: 320, height: 170 } },
   });
-  const profileY = Number(screen.getByLabelText('Goal 75 kg', drawn).props.y);
+  const profileY = goalY();
   await profileView.unmount();
 
   expect(profileY).toBeLessThan(bodyY);
