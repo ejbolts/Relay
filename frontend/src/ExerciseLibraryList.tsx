@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePanelShown } from './panelShown';
 import { whenIdle } from './webPrefetch';
 import { Icon } from './Icon';
@@ -111,20 +111,37 @@ export function ExerciseLibraryList({
     () => new Map(summaries?.map((item) => [item.exercise_id, item])),
     [summaries],
   );
-  const muscles = exerciseLibraryMuscles(exercises);
-  const hiddenCount = exercises.filter((exercise) => exercise.hidden).length;
+  // The list stays mounted, hidden, while an exercise is open, and its parent renders again then.
+  // Filtering and the rows are kept until their inputs change, so opening an exercise does not
+  // rebuild them; the rows' buttons call the latest callbacks through `actions`.
+  const muscles = useMemo(() => exerciseLibraryMuscles(exercises), [exercises]);
+  const hiddenCount = useMemo(
+    () => exercises.filter((exercise) => exercise.hidden).length,
+    [exercises],
+  );
   const showHidden = hiddenOnly && hiddenCount > 0;
-  const list = filterExerciseLibrary(exercises, byId, {
-    query,
-    muscle,
-    equipment,
-    customOnly,
-    hiddenOnly,
-    sort,
-  });
+  const list = useMemo(
+    () =>
+      filterExerciseLibrary(exercises, byId, {
+        query,
+        muscle,
+        equipment,
+        customOnly,
+        hiddenOnly,
+        sort,
+      }),
+    [exercises, byId, query, muscle, equipment, customOnly, hiddenOnly, sort],
+  );
   const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pageItems = list.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageItems = useMemo(
+    () => list.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [list, currentPage, pageSize],
+  );
+  const actions = useRef({ onOpen, onIntent });
+  useLayoutEffect(() => {
+    actions.current = { onOpen, onIntent };
+  }, [onOpen, onIntent]);
   const shown = usePanelShown();
   // Only speculate on the first two trained rows. Searching and paging use explicit intent.
   const first = pageItems[0]?.id;
@@ -136,6 +153,82 @@ export function ExerciseLibraryList({
       if (second && byId.has(second)) onIntent(second);
     });
   }, [shown, onIntent, loading, query, currentPage, first, second, byId]);
+  const rows = useMemo(
+    () =>
+      pageItems.map((exercise) => {
+        const summary = byId.get(exercise.id),
+          change = summary?.change_kg;
+        return (
+          <li key={exercise.id}>
+            <span className="exercise-list-icon" aria-hidden="true">
+              {exercise.name
+                .split(/\s+/)
+                .map((word) => word[0])
+                .slice(0, 2)
+                .join('')}
+            </span>
+            <div className="exercise-list-copy">
+              <div className="exercise-list-name">
+                <button
+                  type="button"
+                  className="exercise-list-open"
+                  data-exercise-id={exercise.id}
+                  onMouseEnter={() => actions.current.onIntent?.(exercise.id)}
+                  onPointerDown={() => actions.current.onIntent?.(exercise.id)}
+                  onFocus={() => actions.current.onIntent?.(exercise.id)}
+                  onClick={() => actions.current.onOpen(exercise.id)}
+                >
+                  <strong>{exercise.name}</strong>
+                </button>
+              </div>
+              <small>
+                {[
+                  exercise.muscle_group,
+                  exercise.equipment,
+                  summary
+                    ? new Date(`${summary.last_date}T12:00:00`).toLocaleDateString(undefined, {
+                        day: 'numeric',
+                        month: 'short',
+                      })
+                    : loading || error
+                      ? null
+                      : 'Not trained',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+            <ExerciseMuscleHelp exercise={exercise} />
+            <Sparkline summary={summary} />
+            <span className="exercise-list-value">
+              {summary?.latest_estimated_1rm != null && (
+                <small className="exercise-list-metric">
+                  <abbr title="Estimated one-rep max">e1RM</abbr>
+                </small>
+              )}
+              <b title={summary?.normalised ? 'In your reference machine’s weights' : undefined}>
+                {summary?.latest_estimated_1rm == null ? (
+                  '—'
+                ) : (
+                  <>
+                    {summary.normalised && <span aria-hidden="true">≈ </span>}
+                    {formatWeightNumber(summary.latest_estimated_1rm, weightUnit, 1)}{' '}
+                    <small>{weightUnit}</small>
+                  </>
+                )}
+              </b>
+              {change != null && (
+                <small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>
+                  {change > 0 ? '+' : change < 0 ? '−' : ''}
+                  {Number(weightFromKg(Math.abs(change), weightUnit).toFixed(1))} {weightUnit}
+                </small>
+              )}
+            </span>
+          </li>
+        );
+      }),
+    [pageItems, byId, loading, error, weightUnit],
+  );
   return (
     <section className="exercise-list-library" aria-label="Exercise library">
       <div className="exercise-list-toolbar">
@@ -364,78 +457,7 @@ export function ExerciseLibraryList({
         </p>
       )}
       <ul className="exercise-list-rows" ref={listRef}>
-        {pageItems.map((exercise) => {
-          const summary = byId.get(exercise.id),
-            change = summary?.change_kg;
-          return (
-            <li key={exercise.id}>
-              <span className="exercise-list-icon" aria-hidden="true">
-                {exercise.name
-                  .split(/\s+/)
-                  .map((word) => word[0])
-                  .slice(0, 2)
-                  .join('')}
-              </span>
-              <div className="exercise-list-copy">
-                <div className="exercise-list-name">
-                  <button
-                    type="button"
-                    className="exercise-list-open"
-                    data-exercise-id={exercise.id}
-                    onMouseEnter={() => onIntent?.(exercise.id)}
-                    onPointerDown={() => onIntent?.(exercise.id)}
-                    onFocus={() => onIntent?.(exercise.id)}
-                    onClick={() => onOpen(exercise.id)}
-                  >
-                    <strong>{exercise.name}</strong>
-                  </button>
-                </div>
-                <small>
-                  {[
-                    exercise.muscle_group,
-                    exercise.equipment,
-                    summary
-                      ? new Date(`${summary.last_date}T12:00:00`).toLocaleDateString(undefined, {
-                          day: 'numeric',
-                          month: 'short',
-                        })
-                      : loading || error
-                        ? null
-                        : 'Not trained',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </div>
-              <ExerciseMuscleHelp exercise={exercise} />
-              <Sparkline summary={summary} />
-              <span className="exercise-list-value">
-                {summary?.latest_estimated_1rm != null && (
-                  <small className="exercise-list-metric">
-                    <abbr title="Estimated one-rep max">e1RM</abbr>
-                  </small>
-                )}
-                <b title={summary?.normalised ? 'In your reference machine’s weights' : undefined}>
-                  {summary?.latest_estimated_1rm == null ? (
-                    '—'
-                  ) : (
-                    <>
-                      {summary.normalised && <span aria-hidden="true">≈ </span>}
-                      {formatWeightNumber(summary.latest_estimated_1rm, weightUnit, 1)}{' '}
-                      <small>{weightUnit}</small>
-                    </>
-                  )}
-                </b>
-                {change != null && (
-                  <small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>
-                    {change > 0 ? '+' : change < 0 ? '−' : ''}
-                    {Number(weightFromKg(Math.abs(change), weightUnit).toFixed(1))} {weightUnit}
-                  </small>
-                )}
-              </span>
-            </li>
-          );
-        })}
+        {rows}
       </ul>
       <PaginationControls
         currentPage={currentPage}
