@@ -10,9 +10,10 @@ export function homeStyles(css: string, code: string): string {
   const names = new Set(code.match(/[\w-]+/g));
   const prefixes = [...names].filter((name) => name.length > 1 && name.endsWith('-'));
   function mayMatch(selector: string) {
-    // A missing class inside :not(), :is() etc. cannot rule out the selector.
-    if (selector.includes('(') || selector.includes('\\')) return true;
-    for (const [, name] of selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)) {
+    if (selector.includes('\\')) return true;
+    // A missing class inside :not(), :is() etc. cannot rule out the selector, but one outside
+    // them can: every element the selector names must carry it.
+    for (const [, name] of outsideParentheses(selector).matchAll(/\.([a-zA-Z_][\w-]*)/g)) {
       if (!names.has(name) && !prefixes.some((prefix) => name.startsWith(prefix))) return false;
     }
     return true;
@@ -25,6 +26,18 @@ export function homeStyles(css: string, code: string): string {
     if (rule.name === 'font-face' || rule.nodes?.length === 0) rule.remove();
   });
   return root.toString();
+}
+
+/** The selector without what its functional pseudo-classes, such as :not(.x), hold. */
+function outsideParentheses(selector: string): string {
+  let depth = 0;
+  let outside = '';
+  for (const character of selector) {
+    if (character === '(') depth += 1;
+    else if (character === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0) outside += character;
+  }
+  return outside;
 }
 
 /** Sign-in is lazy too, but must not wait for a signed-in app's worth of styles. */
