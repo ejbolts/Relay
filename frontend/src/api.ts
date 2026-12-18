@@ -104,7 +104,7 @@ import type {
   RoutineMovement,
   YouTubeConnection,
 } from './types';
-import { captureAccountCacheScope } from './accountCacheScope';
+import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
@@ -113,13 +113,15 @@ import {
   writeWorkoutCache,
 } from './workoutCache';
 import {
+  isSavedCopy,
   isUsingSavedData,
   reportConnectionFailure,
   reportSavedDataUsed,
   reportServerReached,
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
-import { savedFriendConnections } from './socialSavedCopy';
+import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
+import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImport';
@@ -499,6 +501,30 @@ const EXERCISES_PATH = '/api/exercises';
 const FRIENDS_PATH = '/api/sharing/friends';
 /** Social's newest feed page keeps one copy on this device, whatever its length. */
 const TIMELINE_SAVED_KEY = 'response:/api/sharing/timeline';
+const FRIEND_FEED_PATH = '/api/sharing/feed';
+/** One copy whatever page size was read; `savedFriendFeed` keeps its first sessions. */
+const FRIEND_FEED_SAVED_KEY = `response:${FRIEND_FEED_PATH}`;
+/**
+ * Home's friends card as last read on this device, kept in memory once it is known so a card that
+ * mounts later starts from it in its final size instead of "Loading" and then growing.
+ */
+let friendFeedInMemory: { scope: AccountCacheScope; feed: FriendFeed } | null = null;
+
+function rememberFriendFeed(scope: AccountCacheScope, feed: FriendFeed | null) {
+  if (feed && scope.isCurrent()) friendFeedInMemory = { scope, feed: savedFriendFeed(feed) };
+}
+
+/** This device's copy of Home's friends card, read once and then kept in memory. */
+async function savedFriendFeedCopy(): Promise<FriendFeed | null> {
+  const scope = captureAccountCacheScope();
+  const copy = await savedAccountRead<FriendFeed>(
+    FRIEND_FEED_PATH,
+    FRIEND_FEED_SAVED_KEY,
+    savedFriendFeed,
+  );
+  if (!friendFeedInMemory?.scope.isCurrent()) rememberFriendFeed(scope, copy);
+  return copy;
+}
 const PERSONAL_RECORDS_PATH = '/api/personal-records?include_blocks=true&include_fresh_start=true';
 /** Records which revision this device's saved copies of the opening data were all read at. */
 const STARTUP_STAMP_KEY = 'startup-data-v1';
@@ -543,6 +569,11 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
+  // Home's friends card starts from this device's copy too. With a size remembered from an earlier
+  // visit the card holds that size and draws its sessions just after Home's first frame, so its
+  // copy is read after Home's own; without one it is read alongside, so Home first shows with it.
+  const friendsCardWaits = rememberedFriendsCardHeight(owner) !== null;
+  if (!friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   try {
     const stamp = await readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner);
     if (!stamp || stamp.value.version !== CLIENT_VERSION) return null;
@@ -565,6 +596,8 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
     };
   } catch {
     return null;
+  } finally {
+    if (friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   }
 }
 
@@ -862,7 +895,18 @@ export const api = {
         headers: jsonHeaders,
         body: JSON.stringify({ items }),
       }),
-    feed: (limit = 5) => request<FriendFeed>(`/api/sharing/feed?limit=${limit}`),
+    /** Home's friends card. Kept on the device, without live status, for offline and slow opens. */
+    feed: (limit = 5) => {
+      const scope = captureAccountCacheScope();
+      return accountRead<FriendFeed>(
+        `${FRIEND_FEED_PATH}?limit=${limit}`,
+        FRIEND_FEED_SAVED_KEY,
+        savedFriendFeed,
+      ).then((feed) => {
+        if (!isSavedCopy(feed)) rememberFriendFeed(scope, feed);
+        return feed;
+      });
+    },
     /** Social's feed: your workouts and your friends', newest first. The newest page is kept. */
     timeline: (offset = 0, limit = 10) => {
       const path = `/api/sharing/timeline?offset=${offset}&limit=${limit}`;
@@ -1037,6 +1081,10 @@ export const api = {
     friends: () =>
       savedAccountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
     timeline: () => savedAccountRead<Timeline>('/api/sharing/timeline', TIMELINE_SAVED_KEY),
+    friendFeed: savedFriendFeedCopy,
+    /** Home's friends card if this device already has it in memory, without waiting. */
+    friendFeedNow: (): FriendFeed | null =>
+      friendFeedInMemory?.scope.isCurrent() ? friendFeedInMemory.feed : null,
   },
   savedStartupData,
   rememberStartupData,
