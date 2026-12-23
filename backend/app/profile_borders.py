@@ -29,7 +29,7 @@ import calendar
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
@@ -59,6 +59,7 @@ from .models import (
     WorkoutSet,
 )
 from .profile_sex import Sex
+from .runs import MONTHS_OFF, NONE_OFF, WEEKS_OFF, TimeOff, run_lengths
 from .training_metrics import (
     KG_TO_LB,
     get_setting,
@@ -93,6 +94,13 @@ TOTAL_DAYS, BODY_WEIGHT_DAYS = 90, 30
 # 45-day stretch with a quarter of that, more than Everest's 8,849 m, so it can't be earned
 # without Everest.
 CLIMB_WINDOWS = {"climb_45_m": (45, "45 days"), "climb_180_m": (180, "180 days")}
+# Seven Strong, Locked In and Hundred Days count the days logged inside a window of this many
+# days, so rest days, illness and travel never undo them.
+LOG_WINDOWS = {
+    "logged_21_days": (21, "three weeks"),
+    "logged_90_days": (90, "90 days"),
+    "logged_200_days": (200, "200 days"),
+}
 # 5K Pace reads runs this long or longer, at their average pace. Anything faster than this
 # many seconds for 5 km beats the world record, so it is a logging mistake.
 PACE_KM, FASTEST_5K_SECONDS = 5.0, 12 * 60 + 30
@@ -208,14 +216,24 @@ BODYWEIGHT_MOVES = {
 
 METRICS = {
     "workouts": Metric("Consistency", "Log {target} workouts", "workouts"),
-    "log_streak": Metric(
-        "Consistency", "Log a workout, cardio or weigh-in {target} days in a row", "days"
-    ),
-    "monday_streak": Metric("Consistency", "Train on {target} Mondays in a row", "Mondays"),
     **{
         metric: Metric(
             "Consistency",
-            f"Work out {days} or more days a week for {{target}} weeks straight",
+            f"Log a workout, cardio or weigh-in on {{target}} days within any {span}",
+            "days",
+        )
+        for metric, (_, span) in LOG_WINDOWS.items()
+    },
+    "monday_streak": Metric(
+        "Consistency",
+        "Train on {target} Mondays, with up to two missed in any eight",
+        "Mondays",
+    ),
+    **{
+        metric: Metric(
+            "Consistency",
+            f"Work out {days} or more days a week for {{target}} weeks, "
+            "with up to two lighter weeks in any eight",
             "weeks",
         )
         for metric, days in WEEK_STREAK_DAYS.items()
@@ -224,7 +242,8 @@ METRICS = {
     "late_starts": Metric("Consistency", "Start {target} workouts after 9 pm", "workouts"),
     "months_trained": Metric(
         "Consistency",
-        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months in a row",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months, "
+        "with up to two missed in any twelve",
         "months",
     ),
     "same_workout": Metric(
@@ -387,13 +406,12 @@ def five_tiers(
 # lift is elite, which is why it is the only route to mythic.
 # In the order the app lists them: by group, then roughly by how long each takes to earn.
 BORDERS: tuple[Border, ...] = (
-    *tiers(
-        "streak",
-        "log_streak",
-        ("seven-straight", "Seven Straight", "common", 7),
-        ("locked-in", "Locked In", "rare", 30),
-        ("hundred-days", "Hundred Days", "epic", 100),
+    # One family on three measures: each tier has a longer window.
+    Border(
+        "seven-straight", "Seven Strong", "common", "logged_21_days", 7, family="streak", tier=1
     ),
+    Border("locked-in", "Locked In", "rare", "logged_90_days", 30, family="streak", tier=2),
+    Border("hundred-days", "Hundred Days", "epic", "logged_200_days", 100, family="streak", tier=3),
     *tiers(
         "workouts",
         "workouts",
@@ -402,7 +420,7 @@ BORDERS: tuple[Border, ...] = (
         ("centurion", "Centurion", "rare", 100),
         ("veteran", "Veteran", "epic", 250),
     ),
-    Border("monday-club", "Never Miss a Monday", "rare", "monday_streak", 12),
+    Border("monday-club", "Monday Club", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
     Border("night-shift", "Night Shift", "rare", "late_starts", 25),
     Border("specialist", "The Specialist", "rare", "same_workout", 25),
@@ -522,6 +540,20 @@ BORDERS: tuple[Border, ...] = (
 
 BORDERS_BY_KEY = {border.key: border for border in BORDERS}
 
+# These first asked for their number in a row, without a miss. Someone who met that by this day
+# keeps the date it gave, even if they haven't opened their collection since (see
+# first_rule_date). The day is safely after the release that allows time off, 1.5.0.
+FIRST_RULE_BORDERS = {
+    "seven-straight",
+    "locked-in",
+    "hundred-days",
+    "monday-club",
+    "iron-habit",
+    "iron-legion",
+    "four-seasons",
+}
+FIRST_RULES_UNTIL = date(2027, 3, 31)
+
 # Single lifts, whose targets also read as plates on the bar.
 PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 
@@ -618,15 +650,20 @@ class TimedProgress(BorderProgress):
     kind: Literal["time"] = "time"
 
 
-StreakUnit = Literal["days", "Mondays", "weeks"]
+StreakUnit = Literal["days", "Mondays", "weeks", "months"]
 
 
 class BorderStreak(BaseModel):
+    """A run border's latest and longest run (see run_details), or the days a window border has
+    now and had at best (see window_details)."""
+
     unit: StreakUnit
     current: int = 0
     current_start: date | None = None
     current_end: date | None = None
+    # The latest run can still go on.
     active: bool = False
+    # The first day of the week or month (or the Monday) whose miss ended the latest run.
     broken_on: date | None = None
     best: int = 0
     best_start: date | None = None
@@ -691,42 +728,110 @@ def worn_border_name(user: User) -> str | None:
     return border.name if border else None
 
 
-def longest_run(days: Iterable[date], step: int = 1) -> int:
-    """The most dates in a row that are each ``step`` days after the one before."""
-    return max((length for length, _, _ in streak_runs(days, step)), default=0)
+class RunRule(NamedTuple):
+    """What a border counts in a row: Mondays, weeks or months with enough training days."""
+
+    unit: StreakUnit
+    training_days: int
+    off: TimeOff
 
 
-def streak_runs(days: Iterable[date], step: int) -> Iterable[tuple[int, date, date]]:
-    start = end = None
-    length = 0
-    for day in sorted(set(days)):
-        if end is None or (day - end).days != step:
-            if start is not None and end is not None:
-                yield length, start, end
-            start = day
-            length = 0
-        length += 1
-        end = day
-    if start is not None and end is not None:
-        yield length, start, end
+RUN_RULES = {
+    "monday_streak": RunRule("Mondays", 1, WEEKS_OFF),
+    **{metric: RunRule("weeks", days, WEEKS_OFF) for metric, days in WEEK_STREAK_DAYS.items()},
+    "months_trained": RunRule("months", DAYS_IN_A_TRAINED_MONTH, MONTHS_OFF),
+}
 
 
-def streak_details(
-    days: Iterable[date], unit: StreakUnit, step: int, active_since: date
+def run_number(unit: StreakUnit, day: date) -> int:
+    """The number of this Monday, week or month, by its first day; ones in a row follow on."""
+    return day.year * 12 + day.month - 1 if unit == "months" else day.toordinal() // 7
+
+
+def run_day(unit: StreakUnit, first: date, count: int) -> date:
+    """The first day of the week or month (or the Monday) this many after the one from `first`."""
+    if unit != "months":
+        return first + timedelta(weeks=count)
+    number = run_number(unit, first) + count
+    return date(number // 12, number % 12 + 1, 1)
+
+
+def counted_days(
+    training_days: Iterable[date], rule: RunRule, week_of: Callable[[date], date]
+) -> dict[date, date]:
+    """Each Monday, week or month trained enough, by its first day, oldest first, with the
+    training day that made it enough."""
+    counted: dict[date, date] = {}
+    trained: Counter[date] = Counter()
+    for day in sorted(training_days):
+        if rule.unit == "Mondays":
+            if day.weekday():
+                continue
+            first = day
+        else:
+            first = week_of(day) if rule.unit == "weeks" else day.replace(day=1)
+        trained[first] += 1
+        if trained[first] == rule.training_days:
+            counted[first] = day
+    return counted
+
+
+def run_details(
+    counted: Sequence[date], rule: RunRule, through: date, week_of: Callable[[date], date]
 ) -> BorderStreak:
-    streak = BorderStreak(unit=unit)
-    for length, start, end in streak_runs(days, step):
-        streak.current = length
-        streak.current_start = start
-        streak.current_end = end
-        if length >= streak.best:
-            streak.best = length
-            streak.best_start = start
-            streak.best_end = end
-    if streak.current_end is not None:
-        streak.active = streak.current_end >= active_since
-        if not streak.active:
-            streak.broken_on = streak.current_end + timedelta(days=step)
+    """The latest and the longest run of these Mondays, weeks or months (see counted_days)."""
+    streak = BorderStreak(unit=rule.unit)
+    if not counted:
+        return streak
+    unit = rule.unit
+    numbers = [run_number(unit, first) for first in counted]
+    # The next one that can still count: this week or month, or the first Monday from today.
+    if unit == "Mondays":
+        upcoming = run_number(unit, through + timedelta(days=-through.weekday() % 7))
+    else:
+        upcoming = run_number(unit, week_of(through) if unit == "weeks" else through)
+    lengths = run_lengths(numbers, rule.off)
+
+    def last_day(first: date) -> date:
+        """Its last day, or today while that week or month is on."""
+        if unit == "Mondays":
+            return first
+        return min(run_day(unit, first, 1) - timedelta(days=1), through)
+
+    streak.best = max(lengths)
+    # The latest of equally long runs.
+    last = len(lengths) - 1 - lengths[::-1].index(streak.best)
+    streak.best_start = counted[last - streak.best + 1]
+    streak.best_end = last_day(counted[last])
+    streak.current = lengths[-1]
+    streak.active = True
+    if upcoming > numbers[-1]:
+        # The run that counting the next one would carry on, shorter once a miss too many leaves
+        # its first part behind, and over once nothing is left of it.
+        open_length = run_lengths([*numbers, upcoming], rule.off)[-1] - 1
+        streak.active = open_length > 0
+        streak.current = open_length or lengths[-1]
+    streak.current_start = counted[-streak.current]
+    streak.current_end = last_day(counted[-1])
+    if not streak.active:
+        streak.broken_on = run_day(unit, counted[-1], rule.off.missed + 1)
+    return streak
+
+
+def window_details(logged: Sequence[date], span: int, through: date) -> BorderStreak:
+    """The days logged in the `span` days up to `through`, and the most in any such window."""
+    streak = BorderStreak(unit="days")
+    first = 0
+    for last, day in enumerate(logged):
+        while (day - logged[first]).days >= span:
+            first += 1
+        if last - first + 1 >= streak.best:
+            streak.best = last - first + 1
+            streak.best_start, streak.best_end = logged[first], day
+    if recent := logged[bisect_right(logged, through - timedelta(days=span)) :]:
+        streak.current = len(recent)
+        streak.current_start, streak.current_end = recent[0], recent[-1]
+        streak.active = True
     return streak
 
 
@@ -1430,17 +1535,6 @@ def old_rival_days(
     return days
 
 
-def longest_month_run(months: Iterable[tuple[int, int]]) -> int:
-    """The most (year, month) pairs in a row, with no month missing between them."""
-    best = run = 0
-    previous = None
-    for index in sorted(year * 12 + month for year, month in months):
-        run = run + 1 if previous == index - 1 else 1
-        best = max(best, run)
-        previous = index
-    return best
-
-
 def compute_border_stats(history: BorderHistory, through: date) -> Stats:
     week_of = history.week_of
     workouts = [row for row in history.workouts if row[0] <= through]
@@ -1485,11 +1579,6 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
 
     record_counts = [count for day, count in history.records if day <= through]
 
-    days_per_week: dict[date, int] = defaultdict(int)
-    days_per_month: dict[tuple[int, int], int] = defaultdict(int)
-    for day in training_days:
-        days_per_week[week_of(day)] += 1
-        days_per_month[(day.year, day.month)] += 1
     routines = Counter(routine for day, routine in history.routines if day <= through)
     lifting_days_per_week: dict[date, int] = defaultdict(int)
     for day in lifting_days:
@@ -1499,40 +1588,24 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
         if day <= through:
             regions_per_week[week_of(day)] |= regions
 
-    monday = through - timedelta(days=through.weekday())
-    if through == monday:
-        monday -= timedelta(weeks=1)
+    logged = sorted({*training_days, *(session.session_date for session in cardio), *weigh_in_days})
     streaks = {
-        "log_streak": streak_details(
-            [*training_days, *(session.session_date for session in cardio), *weigh_in_days],
-            "days",
-            1,
-            through - timedelta(days=1),
-        ),
-        "monday_streak": streak_details(
-            (day for day in training_days if day.weekday() == 0), "Mondays", 7, monday
-        ),
+        **{
+            metric: window_details(logged, days, through)
+            for metric, (days, _) in LOG_WINDOWS.items()
+        },
+        **{
+            metric: run_details(
+                list(counted_days(training_days, rule, week_of)), rule, through, week_of
+            )
+            for metric, rule in RUN_RULES.items()
+        },
     }
-    for metric, needed in WEEK_STREAK_DAYS.items():
-        weeks = streak_details(
-            (week for week, days in days_per_week.items() if days >= needed),
-            "weeks",
-            7,
-            week_of(through) - timedelta(weeks=1),
-        )
-        # A run of weeks ends on the last day of its last week, or today while that week is on.
-        for end in ("current_end", "best_end"):
-            if (last := getattr(weeks, end)) is not None:
-                setattr(weeks, end, min(last + timedelta(days=6), through))
-        streaks[metric] = weeks
     values = {
         "workouts": len(workouts),
         **{metric: streak.best for metric, streak in streaks.items()},
         "early_starts": sum(EARLY_FROM <= start < EARLY_UNTIL for start in starts),
         "late_starts": sum(start >= LATE_FROM or start < EARLY_FROM for start in starts),
-        "months_trained": longest_month_run(
-            month for month, days in days_per_month.items() if days >= DAYS_IN_A_TRAINED_MONTH
-        ),
         "same_workout": max(routines.values(), default=0),
         # To the gram: a sum of many sets can end a hair either side of the kilos it adds up to.
         "tonnes": round(lifted_kg, 3) / 1000,
@@ -1849,6 +1922,26 @@ def border_attempt(
     )
 
 
+def first_rule_date(border: Border, history: BorderHistory) -> date | None:
+    """The day the account met this border's first rule, its number in a row without a miss, if
+    that was by FIRST_RULES_UNTIL. None for a border whose rule was never narrower."""
+    if border.key not in FIRST_RULE_BORDERS:
+        return None
+    days = {day for day, *_ in history.workouts}
+    if rule := RUN_RULES.get(border.metric):
+        counted = counted_days(days, rule, history.week_of)
+        numbers = [run_number(rule.unit, first) for first in counted]
+        reached = list(counted.values())
+    else:
+        days |= {session.session_date for session in history.cardio} | {*history.weigh_in_days}
+        reached = sorted(days)
+        numbers = [day.toordinal() for day in reached]
+    for day, length in zip(reached, run_lengths(numbers, NONE_OFF), strict=True):
+        if day <= FIRST_RULES_UNTIL and length >= border.target:
+            return day
+    return None
+
+
 def sync_unlock_dates(
     db: Session,
     user: User,
@@ -1872,6 +1965,9 @@ def sync_unlock_dates(
         dates = history.dates() or [date.today()]
         stats_on = cache(history.stats_on)
         for border in missing:
+            if first_date := first_rule_date(border, history):
+                stored[border.key] = first_date
+                continue
             low, high = 0, len(dates) - 1
             while low < high:
                 middle = (low + high) // 2
