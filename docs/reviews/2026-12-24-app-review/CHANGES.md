@@ -50,6 +50,138 @@ another one to merge first.
   "+2.5 kg on the first of three equal sets" still moves all three.
 - **Status:** Building.
 
+### A3. A set row you can hit, and a heavier weight in one tap
+
+- **Change:** The tick, weight and reps fill the row, done sets look done, a second tap by accident no longer unticks,
+  and an open set has "− 2.5" and "+ 2.5" buttons.
+- **Why:** On a phone the tick was 36 px and the reps box 47 x 36. Ticking opened a line that moved the next rows by up to
+  26 px under the thumb, and a double tap unticked the set, 5 times out of 5. "Same as last time plus 2.5 kg" cost 15
+  typed characters for five exercises.
+- **Plan:** The layout with the drag handle kept (three were compared). The body-weight line moves under the last set and
+  names the set it is about. The steps take the place of the rest select where the same rest time already shows below, so
+  the editor does not grow. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
+  Names for screen readers use the number you see.
+- **Done when:** Every control is measured at 320 to 440 px, no row moves on a tick, and ticking a set is not slower.
+- **Status:** Planned.
+
+### A4. Back closes the open menu first
+
+- **Change:** Back and Escape close the menu that is open. They no longer minimise the whole workout.
+- **Why:** With a menu open in a workout, Back put the workout away. Every way was tried and all did it.
+- **Plan:** A small list of open layers next to the one for popups. An open set editor is not a layer: sets without a last
+  time are open from the start, and Back would close them one by one.
+- **Done when:** Each menu closes with Back and with Escape, and a workout still minimises when none is open.
+- **Status:** Planned.
+
+### A5. Back goes one place back
+
+- **Change:** From an exercise you return to the list, from a settings page to Settings, and from a tab to Home before the
+  app closes. Settings pages carry their own name.
+- **Why:** All nine places tried went somewhere else: out of the app from every tab, from an exercise to Sessions, from a
+  settings page to Home.
+- **Plan:** Tabs are still not replayed, as decided in July. The history remembers where the nearest Home entry lies, so a
+  step back never lands on another page, and only one step runs at a time. Leaving Home's edit mode asks when something
+  changed.
+- **Done when:** The nine places, a reload on each, fast double and triple taps, a popup that opens at that moment and
+  browser Forward are scripted before and after.
+- **Status:** Planned. After A4 and A9.
+
+### A6. Errors and colours you can read in both themes
+
+- **Change:** Errors are readable with a real Retry button and plain words, coming days show in the dark calendar, and a
+  photo that cannot load says so.
+- **Why:** Error text in light mode was nearly black on red (3.3:1), coming days 1.24:1, the block's name 2.5:1, and a
+  missing photo was a blank box 408 px high.
+- **Plan:** The theme's own colours, one fix per colour. "Something went wrong on our side" only for the server's own
+  faults, with the code still shown. A failed photo keeps its size, so nothing moves while you read.
+- **Done when:** Every changed colour reaches 4.5:1 in light, dark, OLED and tinted looks with all accents.
+- **Status:** Planned.
+
+### A7. An exercise list that reads in one glance
+
+- **Change:** Names and dates stay in one piece in Training's exercise list, and more exercises fit on the screen.
+- **Why:** All 10 rows broke their grey line at every phone width ("Dec / 22"), and four names ran over two lines at 390 px.
+- **Plan:** Two layouts were compared and a third is tried first: name on the first line with the full width, the grey line
+  below, the number and chart beside it.
+- **Done when:** No date or number breaks at 320 to 440 px, and rows are no taller than today.
+- **Status:** Planned.
+
+### A8. Labels, dates and small cards stay in one piece
+
+- **Change:** Buttons, dates, units and labels no longer split across lines on Home, Training blocks, Settings,
+  notifications and shared workouts. Tapping the comment button brings the comments into view.
+- **Why:** "8 / weeks", "83.3 / kg BW", "Merge / exercises", a workout menu that cuts off "Upper b…", and a Home card at
+  half width that wrote "Up next" as six lines of one letter. Comments opened 130 px below the screen.
+- **Plan:** More room first, then rearranging, then shorter words. The sweep's list decides which places.
+- **Done when:** The wrapping check finds none of the listed places at 320 to 440 px, at full and half card width.
+- **Status:** Planned.
+
+### A9. Unsaved changes are never dropped without a word
+
+- **Change:** Leaving the split editor with changes asks first, and choosing "Private" says plainly that it is not done yet.
+- **Why:** Back, the arrow and "All splits" each lost a whole split; building one takes about 45 taps. "Private" looked
+  selected while the profile was still public.
+- **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
+- **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
+- **Status:** Planned.
+
+### A10. Cardio saves without signal
+
+- **Change:** Cardio logged without signal is kept on the phone and sent later, like a workout, and appears at once.
+- **Why:** "Failed to fetch", and nothing kept. A lost answer and a second tap also saved the session twice.
+- **Plan:** No new queue. A cardio session already is a workout with one exercise, so it uses the finished-workout queue
+  and its duplicate protection, with one added optional field for watts, METs and climb.
+- **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
+  number, and a refused session reopens with nothing missing.
+- **Status:** Planned.
+
+### A11. Popups wait their turn
+
+- **Change:** The weekly review opens on Home, never over a workout or under your thumb, and one popup per visit.
+- **Why:** It opened over Training, Social, the split editor and a just-opened workout, twice under a tap, and was then
+  marked as seen.
+- **Plan:** Only on Home, not after a tap on a control, only once scrolling has stopped, and not when the answer about
+  "already seen" is late. It can come up again on a new day. The bell always has it.
+- **Done when:** Tests cover a slow answer, a tab changed while waiting, and a reward and a review due together.
+- **Status:** Planned. After C3.
+
+### A12. A missed day opens with its plan
+
+- **Change:** Logging Monday's workout on Wednesday offers Monday's exercises, and it is no longer stored as a one-minute
+  workout done just now.
+- **Why:** An empty "Other workout" opened with a running clock, and Monday's session was saved as 17:08 to 17:09.
+- **Plan:** The server already says which type was missed, for both kinds of split. Times are kept only when the workout
+  belongs to the day it was started, or just after midnight. "Duration not known" is an added mark in the phone's queue,
+  so that no older release throws the entry away.
+- **Done when:** Both kinds of split, midnight, an offline finish and an older release's queue are tested.
+- **Status:** Planned.
+
+### A13. Body history that belongs to the app
+
+- **Change:** The measurement history gets the app's own colours and spacing, and a weight change is green only when it
+  moves towards your goal.
+- **Why:** Warm greys and another blue from an older design, and "−1.2 kg" in green for somebody who wants to gain.
+- **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
+  weekly review.
+- **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
+- **Status:** Planned. After C11.
+
+### A14. Menus that look like one app
+
+- **Change:** The exercise menu, the workout menu and the Body menu share one look, with rows you can hit.
+- **Why:** Three different corners, text sizes and spacings for the same thing.
+- **Plan:** One small stylesheet. Same items, same order.
+- **Done when:** The three menus match in both themes and every row is 44 px high.
+- **Status:** Planned. After A3 and A4.
+
+### A15. Editing cardio shows cardio
+
+- **Change:** Editing a cardio session opens on time, distance and calories instead of "Reps 0", "BW kg" and "Add set".
+- **Why:** The strength editor opened for cardio, with calories and heart rate hidden behind a tap.
+- **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
+- **Done when:** Every number that could be edited still can, and nothing is lost on saving.
+- **Status:** Planned. After A3.
+
 ## C. Features and engagement
 
 ### C1. A streak that counts weeks

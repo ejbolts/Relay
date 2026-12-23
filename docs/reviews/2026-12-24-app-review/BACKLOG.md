@@ -7,6 +7,7 @@
 | **Records follow body weight.** A person who gains weight and lifts their heaviest ever gets no record; one who loses weight gets one for lifting less (76 "records" in a 20-week test with unchanged weights) | Count a record when the estimated one-rep max itself is the best ever **or** the body-weight one is. Nobody loses a record. It touches stored records, the feed and several rewards, so it deserves its own decision |
 | **Season targets.** Somebody who trains three times a week finished 3 of 20 seasons in five simulated years, because one missed session is enough to fail. The numbers were set on purpose this month, so they are unchanged | Lower them to what three sessions a week with a two-week holiday can reach: New Year 10, Winter 30, Halloween 10, Christmas 8. Holders keep theirs |
 | **A default rest time for new accounts.** The timer is "On" but nothing starts, because the default rest is None, as decided in #425 | 1:30 for new accounts only |
+| **Home cards at a third of the width** still cut off their text (Sets per muscle, Check-in, Friends) | Stop these cards at half width. It would change saved layouts, so it is not changed here |
 | **An email address at sign-up**, so that a forgotten username or password does not need an admin | Worth it once an email service is chosen; it costs money and needs a privacy note |
 | **Registering still tells a person with a valid invite code whether a name is taken, without a limit** (as before) | Limit failed registrations the way the new check is limited |
 
@@ -20,11 +21,18 @@
 | A timer and seconds for planks and hangs | A new kind of set through the whole app and the native one |
 | A vibration when a reward lands | Not offered to web apps on iPhone; needs a real device |
 | A weekly goal shared with a friend | New feature with privacy choices |
+| Finish and the "···" menu within reach of the thumb | A new layout for the whole workout screen |
+| Building a split from templates, with pictures | A new workflow, close to the exercise work in #676 |
+| Editing watts, METs and climb of a saved cardio session | They can be logged but not edited; needs fields in the editor |
+| One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
 
 ## Decided against
 
 | Idea | Why |
 | --- | --- |
+| Popups and toasts that fade out | Every close would take about 0.18 s longer, and a quick next tap would be lost |
+| A session that unfolds slowly | It measures the page on every draw, the pattern the performance work removes |
+| Hiding the calendar's empty sixth row | Six rows are deliberate, so that the page does not move when you swipe months |
 | Points, daily quests, leaderboards | They pay for opening the app, not for training |
 | "Earned by 4% of members" | Exposes members on a small server and discourages |
 | A manual "I'm ill or away" switch | Streaks pause by themselves, with nothing to find or remember |
