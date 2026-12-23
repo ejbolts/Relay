@@ -76,6 +76,7 @@ import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
 import { useReduceMotion } from '../settings/devicePreferences';
 import { useRoutines } from '../settings/settingsData';
+import { exerciseRoutes } from '../exercises/routes';
 import { splitRoutes } from '../settings/split/friendSplits';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
@@ -526,7 +527,7 @@ function LiveLogger({
         { label: 'Swap exercise', onPress: () => setSwapping(movementKey) },
         ...(movement.exercise.kind === 'cardio'
           ? []
-          : [{ label: 'Machines', onPress: () => openMachines(movementKey) }]),
+          : [{ label: 'Machine', onPress: () => openMachines(movementKey) }]),
       ];
       if (current.movements.length > 1)
         options.push({ label: 'Reorder exercises', onPress: () => setReorderFrom(movementKey) });
@@ -825,6 +826,13 @@ function LiveLogger({
   function editSplit() {
     router.back();
     router.push(splitRoutes.editActive(dashboard?.training_split));
+  }
+
+  /** Minimises the workout, which keeps running, and opens the exercise's Machine weights. */
+  function adjustMachineWeights(exerciseId: string) {
+    setMachinesFor(null);
+    router.back();
+    router.push(exerciseRoutes.machineWeights(exerciseId));
   }
 
   function openMenu() {
@@ -1181,6 +1189,9 @@ function LiveLogger({
         }}
         onMerged={(mergedId, awayIds) =>
           change((latest) => mergeMachines(latest, mergedId, awayIds))
+        }
+        onAdjustWeights={
+          machineMovement ? () => adjustMachineWeights(machineMovement.exercise.id) : undefined
         }
         onClose={() => setMachinesFor(null)}
       />

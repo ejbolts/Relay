@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { act, type ReactElement } from 'react';
 import { type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ProgressScreen } from './App';
 import { api } from './api';
 import { TrainingBlocksContext } from './trainingBlocksContext';
+import * as photoOptimise from './photoOptimise';
 import * as utils from './utils';
 import { useExerciseLibrary } from './useExerciseLibrary';
 import type {
   Exercise,
   ExerciseProgress,
+  MachinePhotoUsage,
   MachineProgressPoint,
   TrainingBlock,
   WeightMapping,
@@ -87,7 +89,7 @@ async function type(label: string, value: string) {
   });
 }
 
-function Screen() {
+function Screen({ openMachineWeights = false }: { openMachineWeights?: boolean }) {
   const exerciseLibrary = useExerciseLibrary([press], null);
   return (
     <ProgressScreen
@@ -98,6 +100,7 @@ function Screen() {
       onOpenWorkout={() => {}}
       embedded
       initialExerciseId="press"
+      openMachineWeights={openMachineWeights}
     />
   );
 }
@@ -158,10 +161,7 @@ it('filters progress by machine and normalises All machines once mapped', async 
   expect(hero()).toBe('69kg');
   expect(host.querySelectorAll('.progress-sessions li')).toHaveLength(2);
 
-  // Named for what it does, and filled in once weights are normalised.
-  expect(button('Normalise').getAttribute('aria-label')).toBe('Normalise machine weights');
-  await click(button('Normalise'));
-  await click(document.querySelector('[role="switch"][aria-label="Normalise weights"]')!);
+  await switchOn();
   // The most used machine becomes the reference and leads the tree, with an arrow to Life Fitness.
   const items = [...document.querySelectorAll('.machine-weights-list.is-tree > li')];
   expect(items.map((item) => item.className)).toEqual(['is-reference', 'is-spoke']);
@@ -289,9 +289,13 @@ const previewLine = () =>
 /** The preview line's heights, one per session. */
 const lineHeights = () => [...previewLine().matchAll(/[ML][\d.]+,([\d.]+)/g)].map(([, y]) => y);
 
-async function switchOn() {
-  await click(button('Normalise'));
-  await click(document.querySelector('[role="switch"][aria-label="Normalise weights"]')!);
+const normaliseSwitch = () =>
+  document.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Normalise weights"]')!;
+
+/** Opens the full Machine weights editor, as its tip and setup guide do, and switches it on. */
+async function switchOn(screen: ReactElement = <Screen openMachineWeights />) {
+  await act(async () => root.render(screen));
+  await click(normaliseSwitch());
 }
 
 it('keeps the conversion when your weight is emptied and typed again', async () => {
@@ -441,7 +445,7 @@ it('works matches out from the whole history while Progress shows one training b
     spreadProgress(blockId ? spread.filter((point) => point.workout_date >= '2026-09-01') : spread),
   );
   vi.mocked(api.getWeightMapping).mockResolvedValue(threeMachines);
-  await remount(
+  const inBlock = (openMachineWeights: boolean) => (
     <TrainingBlocksContext.Provider
       value={{
         config: { blocks: [block] },
@@ -453,11 +457,12 @@ it('works matches out from the whole history while Progress shows one training b
         retry: () => {},
       }}
     >
-      <Screen />
-    </TrainingBlocksContext.Provider>,
+      <Screen openMachineWeights={openMachineWeights} />
+    </TrainingBlocksContext.Provider>
   );
+  await remount(inBlock(false));
   expect(api.exerciseProgress).toHaveBeenCalledWith('press', 'b2');
-  await switchOn();
+  await switchOn(inBlock(true));
   expect(api.exerciseProgress).toHaveBeenLastCalledWith('press');
   // Technogym's sessions are all before the block.
   expect(field('Matching weight on Hammer for Technogym').value).toBe('100');
@@ -476,4 +481,146 @@ it("shows the strongest lift-to-bodyweight ratio with that set's bodyweight", as
   await click(button('Life Fitness'));
   expect(relative().querySelector('b')?.textContent).toBe('0.69× BW');
   expect(relative().querySelector('small')?.textContent).toContain('at 100 kg BW');
+});
+
+describe('the Machine option on an exercise’s progress', () => {
+  const saved = (id: string, caption: string, workouts: number): MachinePhotoUsage => ({
+    id,
+    exercise_id: 'press',
+    exercise_name: press.name,
+    caption,
+    thumbnail_url: `/${id}.webp`,
+    full_url: `/${id}-full.webp`,
+    width: 800,
+    height: 600,
+    created_at: '2026-09-01T00:00:00Z',
+    workout_count: workouts,
+    last_used_date: workouts ? '2026-10-29' : null,
+  });
+  const hammer = saved('hammer', 'Hammer', 3);
+  const life = saved('life', 'Life Fitness', 2);
+  const row = (id: string) => document.querySelector<HTMLElement>(`[data-machine-id="${id}"]`)!;
+  const note = () => document.querySelector('#machine-normalise-note')?.textContent;
+
+  it('normalises in one tap, matching each machine from its sessions, and turns off again', async () => {
+    vi.spyOn(utils, 'localDate').mockReturnValue('2026-11-01');
+    vi.spyOn(api, 'listMachinePhotos').mockResolvedValue([hammer, life]);
+    await click(button('Machine'));
+    expect(document.querySelector('.machine-sheet h2')?.textContent).toBe('Machine');
+    expect(row('hammer').textContent).toContain('3 workouts');
+    expect(row('hammer').querySelector('.machine-row-match')).toBeNull();
+    expect(normaliseSwitch().getAttribute('aria-checked')).toBe('false');
+
+    await click(normaliseSwitch());
+    // The most used machine becomes the reference; the other gets its suggested match.
+    expect(api.saveWeightMapping).toHaveBeenCalledWith('press', {
+      enabled: true,
+      reference_machine_id: 'hammer',
+      machines: [
+        unmapped.machines[0],
+        { ...unmapped.machines[1], machine_kg: 69, reference_kg: 85.6 },
+      ],
+    });
+    expect(normaliseSwitch().getAttribute('aria-checked')).toBe('true');
+    expect(toastText()).toBe('Weights normalised');
+    expect(note()).toContain('in Hammer weights');
+    expect(row('hammer').querySelector('.machine-row-match')?.textContent).toBe('★ Reference');
+    expect(row('life').querySelector('.machine-row-match')?.textContent).toBe(
+      '69 kg ≈ 85.6 kg on the reference',
+    );
+    // The page behind already reads in those weights.
+    expect(hero()).toBe('≈ 88kg');
+    expect(button('Machine, weights normalised')).toBeTruthy();
+
+    // Fine tuning is one tap further on.
+    await click(button('Adjust matches'));
+    expect(field('Matching weight on Hammer for Life Fitness').value).toBe('85.6');
+    await click(document.querySelector('.machine-weights-dialog .popup-dialog-close')!);
+
+    await click(normaliseSwitch());
+    expect(vi.mocked(api.saveWeightMapping).mock.lastCall?.[1].enabled).toBe(false);
+    expect(toastText()).toBe('Weights shown as logged');
+    expect(hero()).toBe('88kg');
+  });
+
+  it('keeps the switch off and says why when saving fails', async () => {
+    vi.spyOn(api, 'listMachinePhotos').mockResolvedValue([hammer, life]);
+    vi.mocked(api.saveWeightMapping).mockRejectedValueOnce(new Error('Relay is offline.'));
+    await click(button('Machine'));
+    await click(normaliseSwitch());
+    expect(document.querySelector('.machine-normalise [role="alert"]')?.textContent).toBe(
+      'Relay is offline.',
+    );
+    expect(normaliseSwitch().getAttribute('aria-checked')).toBe('false');
+    expect(normaliseSwitch().disabled).toBe(false);
+  });
+
+  it('says a second machine is needed before weights can be compared', async () => {
+    vi.spyOn(api, 'listMachinePhotos').mockResolvedValue([hammer]);
+    vi.mocked(api.getWeightMapping).mockResolvedValue({
+      ...unmapped,
+      machines: [unmapped.machines[0]],
+    });
+    await remount(<Screen />);
+    await click(button('Machine'));
+    expect(note()).toBe('Save a second machine for this exercise to compare their weights.');
+    expect(normaliseSwitch().disabled).toBe(true);
+    expect(document.querySelector('.machine-sheet-merge')).toBeNull();
+  });
+
+  it('offers Add machine on a machine exercise with none saved, and saves one from there', async () => {
+    const none = { ...unmapped, machines: [] };
+    vi.spyOn(api, 'listMachinePhotos').mockResolvedValue([]);
+    vi.mocked(api.getWeightMapping).mockResolvedValue(none);
+    vi.spyOn(photoOptimise, 'optimisePhoto').mockImplementation(async (file) => file);
+    vi.spyOn(api, 'uploadMachinePhoto').mockResolvedValue(hammer);
+    URL.createObjectURL = vi.fn(() => 'blob:machine');
+    URL.revokeObjectURL = vi.fn();
+    await remount(<Screen />);
+    await click(button('Add machine'));
+    expect(document.querySelector('.machine-sheet')?.textContent).toContain('Save a photo');
+    expect(document.querySelector('.machine-normalise')).toBeNull();
+    const input = document.querySelector<HTMLInputElement>('.machine-sheet input[capture]')!;
+    const file = new File(['machine'], 'hammer.jpg', { type: 'image/jpeg' });
+    await act(async () => {
+      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const name = document.querySelector<HTMLInputElement>('.machine-details-name input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        name,
+        'Hammer',
+      );
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    vi.mocked(api.getWeightMapping).mockResolvedValue({
+      ...none,
+      machines: [unmapped.machines[0]],
+    });
+    await click(button('Save machine'));
+    expect(api.uploadMachinePhoto).toHaveBeenCalledWith('press', file, 'Hammer', []);
+    // Outside a workout there is nothing to choose, so the sheet stays on the saved machines.
+    expect(row('hammer').querySelector('[aria-pressed]')).toBeNull();
+    expect(toastText()).toBe('Machine saved');
+    expect(button('Machine')).toBeTruthy();
+  });
+
+  it('is in the options of every strength exercise, with no button beside a barbell lift’s chart', async () => {
+    vi.spyOn(api, 'listMachinePhotos').mockResolvedValue([]);
+    vi.mocked(api.getWeightMapping).mockResolvedValue({ ...unmapped, machines: [] });
+    vi.mocked(api.exerciseProgress).mockResolvedValue({
+      ...progress,
+      machine_points: machinePoints.map((item) => ({ ...item, machine_photo_id: null })),
+    });
+    press.equipment = 'Barbell';
+    onTestFinished(() => {
+      press.equipment = 'Machine';
+    });
+    await remount(<Screen />);
+    expect(host.querySelector('.progress-machine-settings')).toBeNull();
+    await click(button('Options for Machine Chest Press'));
+    await click(button('Machine'));
+    expect(document.querySelector('.machine-sheet-add')).not.toBeNull();
+  });
 });

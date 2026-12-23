@@ -1,3 +1,4 @@
+import { NO_SAVED_MACHINES_NOTE } from './exerciseMachines';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api } from './api';
 import { Icon } from './Icon';
@@ -156,10 +157,7 @@ export function MachineFilterPicker({
         </p>
       )}
       {machines && machines.length === 0 && (
-        <p className="machine-filter-message">
-          No saved machine photos yet. While logging an exercise, open Equipment photo and use Take
-          photo or Choose photo to save one.
-        </p>
+        <p className="machine-filter-message">{NO_SAVED_MACHINES_NOTE}</p>
       )}
       {machines && machines.length > 0 && (
         <div

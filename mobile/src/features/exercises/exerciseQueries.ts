@@ -58,9 +58,10 @@ export function useScopedExerciseProgress(
 }
 
 /** The exercise's saved machines and how their weights compare. */
-export function useWeightMapping(id: string) {
+export function useWeightMapping(id: string, enabled = true) {
   return useQuery({
     queryKey: exerciseKeys.mapping(id),
+    enabled,
     queryFn: ({ signal }) =>
       apiGet<WeightMapping>(`/api/exercises/${encodeURIComponent(id)}/weight-mapping`, signal),
     staleTime: TRAINING_STALE_TIME_MS,

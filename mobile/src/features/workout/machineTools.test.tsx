@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
-import type { MachinePhotoUsage } from '../../../../frontend/src/types';
+import type { MachinePhotoUsage, WeightMapping } from '../../../../frontend/src/types';
 import { apiGet, apiSend } from '../../data/api';
 import { promptText, showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
@@ -57,8 +57,25 @@ function machine(id: string, caption: string, images = 1): MachinePhotoUsage {
   };
 }
 
+const compared = (id: string, caption: string) => ({
+  id,
+  caption,
+  thumbnail_url: '',
+  workout_count: 1,
+  last_used_date: null,
+  machine_kg: null,
+  reference_kg: null,
+});
+const mapping: WeightMapping = {
+  enabled: false,
+  reference_machine_id: null,
+  machines: [compared('cybex', 'Cybex'), compared('hammer', 'Hammer')],
+};
+
 const option = (options: MenuOption[], label: string) => options.find((o) => o.label === label)!;
 
+/** The machines the server holds, which every change reads back. */
+let saved: MachinePhotoUsage[];
 let client: QueryClient;
 afterEach(() => client?.clear());
 
@@ -85,13 +102,24 @@ async function openSheet(
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(apiGet)
-    .mockResolvedValue([machine('cybex', 'Cybex', 2), machine('hammer', 'Hammer')]);
+  saved = [machine('cybex', 'Cybex', 2), machine('hammer', 'Hammer')];
+  jest.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path.endsWith('/machine-photos')) return saved as never;
+    if (path.endsWith('/weight-mapping')) return mapping as never;
+    if (path.includes('/machine-settings')) return { settings: [] } as never;
+    if (path.startsWith('/api/progress/'))
+      return { exercise: bench, points: [], machine_points: [] } as never;
+    if (path === '/api/training-preferences') return { weight_unit: 'kg' } as never;
+    throw new Error(`Unexpected request ${path}`);
+  });
 });
 
 test('a machine can be renamed and enlarged', async () => {
-  jest.mocked(apiSend).mockResolvedValue(machine('cybex', 'Cybex chest press', 2));
+  const renamed = machine('cybex', 'Cybex chest press', 2);
+  jest.mocked(apiSend).mockImplementation(async () => {
+    saved = [renamed, saved[1]];
+    return renamed;
+  });
   await openSheet();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Actions for Cybex' })));
   const [, actions] = jest.mocked(showMenu).mock.calls[0];
@@ -112,7 +140,9 @@ test('a machine can be renamed and enlarged', async () => {
 });
 
 test('deleting a pinned machine asks first, then unpins it', async () => {
-  jest.mocked(apiSend).mockResolvedValue(undefined);
+  jest.mocked(apiSend).mockImplementation(async () => {
+    saved = [saved[1]];
+  });
   const alert = jest.spyOn(Alert, 'alert');
   const onChoose = await openSheet();
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Actions for Cybex' })));
@@ -128,7 +158,10 @@ test('deleting a pinned machine asks first, then unpins it', async () => {
 });
 
 test('duplicates merge into one machine, and its pin moves to it', async () => {
-  jest.mocked(apiSend).mockResolvedValue(machine('hammer', 'Hammer press', 3));
+  jest.mocked(apiSend).mockImplementation(async () => {
+    saved = [machine('hammer', 'Hammer press', 3)];
+    return saved[0];
+  });
   const onChoose = await openSheet(['cybex']);
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Merge duplicates' })));
   expect(screen.getByRole('button', { name: 'Select 2 or more to merge' })).toBeDisabled();
@@ -169,4 +202,33 @@ test('in the logger, a merge hands over every merged-away id instead of re-pinni
     expect.any(Array),
   );
   expect(onChoose).not.toHaveBeenCalled();
+});
+
+test('ticking two machines says each set will ask which one it was on', async () => {
+  const onChoose = await openSheet(['cybex', 'hammer']);
+  expect(screen.getByText(/^2 machines are ticked/)).toBeVisible();
+  await act(async () => fireEvent.press(screen.getByRole('checkbox', { name: 'Hammer' })));
+  expect(onChoose).toHaveBeenCalledWith(['cybex'], expect.any(Array));
+});
+
+test('weights normalise from the workout, and a failed save says so', async () => {
+  jest.mocked(apiSend).mockRejectedValueOnce(new Error('Relay is offline.'));
+  await openSheet();
+  const toggle = screen.getByRole('switch', { name: 'Normalise weights' });
+  await waitFor(() => expect(toggle.props.disabled).toBe(false));
+  await act(async () => fireEvent(toggle, 'valueChange', true));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Relay is offline.');
+  expect(showToast).not.toHaveBeenCalled();
+
+  jest
+    .mocked(apiSend)
+    .mockResolvedValue({ ...mapping, enabled: true, reference_machine_id: 'cybex' });
+  await act(async () => fireEvent(toggle, 'valueChange', true));
+  await waitFor(() => expect(showToast).toHaveBeenCalledWith('Weights normalised'));
+  // Neither machine has a session to compare, so nothing is guessed.
+  expect(apiSend).toHaveBeenLastCalledWith('/api/exercises/bench/weight-mapping', 'PUT', {
+    enabled: true,
+    reference_machine_id: 'cybex',
+    machines: ['cybex', 'hammer'].map((id) => ({ id, machine_kg: null, reference_kg: null })),
+  });
 });

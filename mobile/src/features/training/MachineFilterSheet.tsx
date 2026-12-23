@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { NO_SAVED_MACHINES_NOTE } from '../../../../frontend/src/exerciseMachines';
 import {
   filterMachines,
   machineExerciseLabel,
@@ -80,8 +81,7 @@ function MachineChoices({ onSelect }: { onSelect: (filter: MachineFilter) => voi
   if (!machines.length)
     return (
       <Text style={[type.callout, styles.message, { color: colors.muted }]}>
-        No saved machine photos yet. While logging an exercise, tap Choose machine, then Add machine
-        photo to save one.
+        {NO_SAVED_MACHINES_NOTE}
       </Text>
     );
 

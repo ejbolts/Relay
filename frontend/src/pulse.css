@@ -6002,16 +6002,6 @@ html[data-reduce-motion] ::backdrop {
   font-weight: 650;
 }
 
-.machine-photo-rail .machine-last-used {
-  display: block;
-  margin: 0.15rem 0.1rem 0;
-  overflow: hidden;
-  color: var(--p-muted);
-  font-size: 0.625rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Equipment photo disclosure: a drawn chevron, centred on the row, instead of a text glyph. */
 .machine-photo-chevron {
   display: grid;

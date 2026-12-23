@@ -12,7 +12,7 @@ export const TIP_DEFINITIONS = {
   normalise: {
     title: 'Different machines, one progress chart',
     homeBody: 'Compare different machines on one chart with Machine weights.',
-    body: 'Open Machine weights to normalise different stacks against a reference machine. Your logged weights stay unchanged.',
+    body: 'Turn on Normalise weights in Machine to show different stacks on one scale. Your logged weights stay unchanged.',
     surface: 'hint',
     action: { label: 'Open Machine weights', target: 'machine-weights' },
     reminds: true,
@@ -20,7 +20,7 @@ export const TIP_DEFINITIONS = {
   mergeMachines: {
     title: 'Saved the same machine twice?',
     homeBody: 'Merge duplicate machines to keep their history together.',
-    body: 'Merge duplicates in saved equipment to keep their photos and workout links together.',
+    body: 'Open Machine and merge them to keep their photos and workout links together.',
     surface: 'hint',
   },
   maintenance: {
@@ -60,8 +60,8 @@ export const TIP_DEFINITIONS = {
   },
   machine: {
     title: 'Remember your machine',
-    homeBody: 'Save an equipment photo with your seat and pin settings for next time.',
-    body: 'Save an equipment photo with its seat and pin settings for next time.',
+    homeBody: 'Save a photo of your machine with its seat and pin settings for next time.',
+    body: 'Tap Machine to save its photo with your seat and pin settings for next time.',
     surface: 'hint',
   },
   cardio: {

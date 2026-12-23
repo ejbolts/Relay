@@ -1,29 +1,36 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { machineButtonLabel, machineButtonShown } from '../../../../frontend/src/exerciseMachines';
 import type { MachineView } from '../../../../frontend/src/machineWeights';
 import type { MachineWeight, WeightMapping } from '../../../../frontend/src/types';
+import { Icon } from '../../ui/Icon';
+import { useTheme } from '../../ui/theme';
 import { Chip } from '../training/parts';
 
 /**
  * The exercise's machines: every machine together (in the reference machine's weights while
- * normalising, marked "≈"), or one machine as logged; and the way into Machine weights once
- * there is more than one machine to compare.
+ * normalising, marked "≈"), or one machine as logged; and the exercise's Machine option, with
+ * their photos, settings and normalising.
  */
 export function MachineFilter({
+  equipment,
   machines,
   mapping,
   view,
   onChange,
-  onNormalise,
+  onMachines,
 }: {
+  equipment: string | null | undefined;
   /** Saved machines with sessions in this progress, most used first. */
   machines: MachineWeight[];
   mapping: WeightMapping | null;
   view: MachineView;
   onChange: (view: MachineView) => void;
-  onNormalise: () => void;
+  onMachines: () => void;
 }) {
-  const canNormalise = (mapping?.machines.length ?? 0) > 1;
-  if (!machines.length && !canNormalise) return null;
+  const saved = mapping?.machines.length ?? 0;
+  const shown = machineButtonShown(equipment, saved);
+  const { colors } = useTheme();
+  if (!machines.length && !shown) return null;
   return (
     <View style={styles.row}>
       {machines.length > 0 && (
@@ -49,14 +56,17 @@ export function MachineFilter({
           ))}
         </ScrollView>
       )}
-      {canNormalise && (
+      {shown && (
         <Chip
-          label={mapping?.enabled ? 'Normalised' : 'Normalise'}
+          label={machineButtonLabel(saved)}
           accessibilityLabel={
-            mapping?.enabled ? 'Machine weights, normalised' : 'Normalise machine weights'
+            mapping?.enabled ? 'Machine, weights normalised' : machineButtonLabel(saved)
           }
           selected={!!mapping?.enabled}
-          onPress={onNormalise}
+          leading={
+            <Icon name={{ sf: 'camera', md: 'photo-camera' }} size={14} color={colors.accentText} />
+          }
+          onPress={onMachines}
         />
       )}
     </View>

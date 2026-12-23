@@ -27,6 +27,11 @@ import {
 import { lastDoneShort, timeSince } from '../../../../frontend/src/machineHistory';
 import { bodyweightContext, heaviestLoggedSetKey } from '../../../../frontend/src/relativeStrength';
 import { progressionHint, progressionTarget } from '../../../../frontend/src/repProgression';
+import {
+  machineRowLabel,
+  machineSettingsLine,
+  usesMachine,
+} from '../../../../frontend/src/exerciseMachines';
 import { unusualSetEntryWarning } from '../../../../frontend/src/setEntryConfirmation';
 import {
   RPE_OPTIONS,
@@ -104,7 +109,6 @@ export interface MovementActions {
 }
 
 const NO_BADGES: ReadonlyMap<string, string[]> = new Map();
-const MACHINE_EQUIPMENT = /machine|cable|smith/i;
 /** The web's vertical ⋮ beside each exercise. */
 const MORE_VERTICAL: IconPair = { sf: 'ellipsis', md: 'more-vert' };
 
@@ -159,9 +163,7 @@ export const MovementCard = memo(function MovementCard({
   const exerciseId = movement.exercise.id;
   // Machines show for machine, cable and Smith exercises, and whenever one is pinned.
   const machineRow =
-    !cardio &&
-    (movement.machinePhotoIds.length > 0 ||
-      MACHINE_EQUIPMENT.test(movement.exercise.equipment ?? ''));
+    !cardio && (movement.machinePhotoIds.length > 0 || usesMachine(movement.exercise.equipment));
   const machines = useMachinePhotos(exerciseId, machineRow).data;
   const aliases = useMemo(() => machineAliases(machines ?? []), [machines]);
   const machineNames = useMemo(
@@ -388,7 +390,7 @@ export const MovementCard = memo(function MovementCard({
             accessibilityLabel={
               pinnedMachine
                 ? `Machine: ${machineNames.get(pinnedMachine) ?? 'pinned'}`
-                : `Choose a machine for ${name}`
+                : `${machineRowLabel(machines?.length ?? 0)} for ${name}`
             }
             onPress={() => actions.openMachines(movement.key)}
             style={({ pressed }) => [
@@ -405,13 +407,11 @@ export const MovementCard = memo(function MovementCard({
               >
                 {pinnedMachine
                   ? `${machineNames.get(pinnedMachine) ?? 'Machine'}${movement.machinePhotoIds.length > 1 ? ` +${movement.machinePhotoIds.length - 1}` : ''}`
-                  : 'Choose machine'}
+                  : machineRowLabel(machines?.length ?? 0)}
               </Text>
               {!!movement.machineSettings?.length && (
                 <Text style={[type.footnote, { color: colors.muted }]} numberOfLines={1}>
-                  {movement.machineSettings
-                    .map((setting) => `${setting.name} ${setting.value}`)
-                    .join(' · ')}
+                  {machineSettingsLine(movement.machineSettings)}
                 </Text>
               )}
             </View>

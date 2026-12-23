@@ -6,12 +6,15 @@ import { leavesMenu } from './menuDismiss';
 export function ExerciseOptionsMenu({
   exerciseName,
   hidden = false,
+  onMachines,
   onEdit,
   onMerge,
   onToggleHidden,
 }: {
   exerciseName: string;
   hidden?: boolean;
+  /** Opens the exercise's saved machines. */
+  onMachines?: () => void;
   /** Custom exercises only. */
   onEdit?: (trigger: HTMLButtonElement) => void;
   /** Custom exercises only. */
@@ -43,7 +46,7 @@ export function ExerciseOptionsMenu({
     if (action && trigger.current) action(trigger.current);
   }
 
-  if (!onEdit && !onMerge && !onToggleHidden) return null;
+  if (!onMachines && !onEdit && !onMerge && !onToggleHidden) return null;
 
   return (
     <span
@@ -95,6 +98,17 @@ export function ExerciseOptionsMenu({
           role="menu"
           aria-label={`Options for ${exerciseName}`}
         >
+          {onMachines && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              onClick={() => choose(onMachines)}
+            >
+              <Icon name="camera" />
+              Machine
+            </button>
+          )}
           {onEdit && (
             <button type="button" role="menuitem" onClick={() => choose(onEdit)}>
               <Icon name="edit" />

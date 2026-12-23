@@ -18,6 +18,7 @@ import './freshStartSetting.css';
 import './activeWorkoutSync.css';
 import './machinePhotoMerge.css';
 import './machineSettings.css';
+import './machineSheet.css';
 import './swipeFold.css';
 import './guideCard.css';
 import './machineWeights.css';
