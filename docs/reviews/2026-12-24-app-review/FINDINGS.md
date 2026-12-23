@@ -7,7 +7,37 @@ processor core and 1 GB to imitate a very small server; they compare before with
 
 ## A. Experience and look
 
-_Being completed._
+**In short:** Relay reads as one well-made app from 320 to 1440 px wide, in dark and light, and logging a planned workout
+is quick. It lets people down in five places: a few ways to lose or block training data, Back that goes somewhere
+unexpected, error states that say the account is empty, small targets in the set row, and text that breaks badly on
+narrow phones.
+
+| Finding | Evidence |
+| --- | --- |
+| **Removing one exercise of a superset stops the workout from saving.** Finish says "Workout finished", then the server refuses it, and Review leads back to the same error | Seen; the only way out is a menu nothing mentions |
+| **Leaving the split editor drops every change without asking**; "Remove exercise" deletes logged sets with no undo | Seen |
+| Lighter back-off sets are forgotten: 40/35/35 kg comes back as 40/40/40 | Seen on the next planned day |
+| A failed load says "0 workouts logged" and "Your log is empty" to somebody with 43 workouts, with no Retry | Forced server errors; only Social handles this well |
+| Back skips a level (exercise to Sessions, settings page to Home), reopens a minimised workout, and minimises the workout instead of closing its menu | Seen in Chromium |
+| A second tap on a set's tick unticks it, and the row moves up under the finger | 5 of 5 tries |
+| Set row targets are small: tick drawn 36x36, rest time 62x26, exercise name 94x20, workout time 63x14 | Measured |
+| Error boxes are near-black in the light theme (3.3:1 or worse, about 34 uses); coming days in the dark calendar are nearly invisible (1.24:1); block names fail on their bar in light | Measured |
+| The weekly review can open over another tab or a workout that was just started; prompts stack | Seen under heavy load |
+| Cardio saved offline fails with "Failed to fetch", while everything else waits and sends itself; editing cardio opens the strength editor | Seen |
+| Choosing "Private" looks done but is not until another button is pressed | Seen |
+| Expanding a session on Training makes the list jump; centred dialogs, full-screen editors and toasts have an entrance but no exit | Watched frame by frame |
+| Screen readers hear "Complete set 2" for the row shown as 1, without the exercise's name | Accessibility tree |
+| The calendar keeps a blank sixth row on four screens; at 375x667 no session is visible on Training | Seen |
+| Body's history table, the logger's two menus, Log cardio and Videos still have an older look | Seen |
+
+**The owner's leads:** the cut-off goal label on Body, the "Goal" label over the chart line and exercise names on three or
+four lines are all confirmed. A forgotten username or password does go through an admin, because sign-up asks for no
+email; adding one needs an email service, so it is a decision for the owner.
+
+**Leave alone, already good:** set entry and the rest bar, finger-following sheets, live workouts that survive reloads and
+going offline, undo toasts, Social's loading and empty states, complete reduced-motion support, focus handling in dialogs.
+
+_The wrapping sweep's results are being added._
 
 ## B. Performance
 
