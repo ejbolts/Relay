@@ -10667,7 +10667,6 @@ export function SharedWorkoutHistory({
                   discussion={
                     reactions && onReactionsChange && owner ? (
                       <WorkoutReactionControl
-                        compact
                         ownWorkout={owner.is_you}
                         workoutId={workout.id}
                         subject={`${owner.is_you ? 'Your' : `${owner.display_name}’s`} ${workoutDisplayName(workout)}`}
@@ -10704,8 +10703,8 @@ export function SharedWorkoutHistory({
 function HistoryWorkoutCard({
   bodyweight = null,
   detailsOnly = false,
-  linked = false,
   shared = false,
+  linked = false,
   workout,
   open,
   summaryRef,
@@ -10732,9 +10731,9 @@ function HistoryWorkoutCard({
   bodyweight?: number | null;
   detailsOnly?: boolean;
   /** A profile's read-only session: totals, records and each exercise's sets laid out to read. */
+  shared?: boolean;
   /** The workout a profile was opened at, outlined briefly. */
   linked?: boolean;
-  shared?: boolean;
   workout: TrackedWorkout;
   open: boolean;
   summaryRef: RefObject<HTMLButtonElement | null> | null;

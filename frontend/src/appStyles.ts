@@ -78,6 +78,7 @@ import './liftComparison.css';
 import './emojiReactionSheet.css';
 import './accountSession.css';
 import './sharedWorkout.css';
+import './reactionPile.css';
 import './workoutReactionPeople.css';
 import './socialFeed.css';
 import './settingsSearch.css';

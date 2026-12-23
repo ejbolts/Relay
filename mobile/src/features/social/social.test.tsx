@@ -315,6 +315,17 @@ async function show(children: ReactNode) {
   return { rerender: (content: ReactNode) => view.rerender(tree(content)) };
 }
 
+/** The emojis in the only pile on screen, front to back. */
+function pile() {
+  const layer = (item: { props: Record<string, unknown> }) =>
+    (StyleSheet.flatten(item.props.style as object) as { zIndex: number }).zIndex;
+  return within(screen.getByTestId('reaction-pile', { includeHiddenElements: true }))
+    .getAllByTestId('piled-emoji', { includeHiddenElements: true })
+    .sort((left, right) => layer(right) - layer(left))
+    .map((item) => within(item).getByText(/./, { includeHiddenElements: true }).props.children)
+    .join('');
+}
+
 test("the feed shows friends' workouts, and a reaction is sent and shown", async () => {
   jest.mocked(apiSend).mockResolvedValue({
     counts: [
@@ -382,6 +393,12 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
     await screen.findByRole('button', {
       name: 'Your reaction to Alex Morgan’s Upper body: Strong. Change reaction',
     }),
+  ).toBeVisible();
+  // Yours leads the pile, with what others chose tucked behind, and the total counts everyone.
+  expect(pile()).toBe('💪🔥');
+  expect(screen.queryByRole('button', { name: 'React to Alex Morgan’s Upper body' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'View 3 reactions on Alex Morgan’s Upper body' }),
   ).toBeVisible();
   // The comment count is kept, since the reaction answer leaves it out.
   expect(

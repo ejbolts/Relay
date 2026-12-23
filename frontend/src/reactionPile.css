@@ -1,0 +1,73 @@
+/* Reactions tucked in a row, each behind the one before it. */
+.reaction-pile {
+  --step: 0.72em;
+  position: relative;
+  display: inline-block;
+  width: calc(1.25em + var(--behind) * var(--step));
+  height: 1.25em;
+  font-size: 1.3125rem;
+  line-height: 1.25;
+  transition: width 260ms var(--ease-out);
+}
+
+.reaction-pile > span {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1.25em;
+  text-align: center;
+  transform: translateX(calc(var(--place) * var(--step)));
+  transition: transform 320ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+/* An edge in the card's colour cuts each emoji out from the one behind it. */
+.reaction-pile > span:not(:only-child) {
+  --edge: var(--p-surface-solid, var(--p-surface));
+  filter: drop-shadow(1.5px 0 0 var(--edge)) drop-shadow(-1.5px 0 0 var(--edge))
+    drop-shadow(0 1.5px 0 var(--edge)) drop-shadow(0 -1.5px 0 var(--edge));
+}
+
+/* Not the ones the pile opened with, so a feed opens with its reactions at rest. */
+.reaction-pile > span.is-joining {
+  animation: reaction-drop 360ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.reaction-pile > span.is-leaving {
+  animation: reaction-lift 200ms ease-in forwards;
+}
+
+@keyframes reaction-drop {
+  from {
+    opacity: 0;
+    transform: translate(calc(var(--place) * var(--step)), -0.95em) scale(1.5);
+  }
+}
+
+@keyframes reaction-lift {
+  to {
+    opacity: 0;
+    transform: translate(calc(var(--place) * var(--step)), -0.95em) scale(1.5);
+  }
+}
+
+html[data-reduce-motion] .reaction-pile,
+html[data-reduce-motion] .reaction-pile > span {
+  animation: none;
+  transition: none;
+}
+
+html[data-reduce-motion] .reaction-pile > .is-leaving {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reaction-pile,
+  .reaction-pile > span,
+  .reaction-pile > span.is-joining {
+    animation: none;
+    transition: none;
+  }
+
+  .reaction-pile > .is-leaving {
+    display: none;
+  }
+}

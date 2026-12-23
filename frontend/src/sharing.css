@@ -1332,17 +1332,6 @@
   width: 1.375rem;
   height: 1.375rem;
 }
-.workout-discussion .discussion-button > span[aria-hidden='true'] {
-  font-size: 1.125rem;
-  line-height: 1;
-}
-/* The top reactions on your own workout tuck together so they take less of the header. */
-.workout-discussion .discussion-reaction-emojis {
-  display: inline-flex;
-}
-.workout-discussion .discussion-reaction-emojis > span + span {
-  margin-left: -0.125em;
-}
 .workout-discussion :is(.discussion-button, .discussion-reaction-count):focus-visible {
   outline: 2px solid var(--p-accent);
   outline-offset: -2px;
@@ -1352,7 +1341,7 @@
     color: var(--p-ink);
   }
 }
-/* Your own reaction shows its emoji in place of the outline face, with the count in accent. */
+/* Once you react, yours leads the pile in place of the outline face, with the count in accent. */
 .workout-discussion .discussion-button.is-yours {
   color: var(--p-accent-text);
 }
@@ -1360,23 +1349,30 @@
 .workout-discussion .discussion-comments-button[aria-expanded='true'] {
   color: var(--p-accent-text);
 }
+/* The pile and its total, with the buttons over them: the total's reaches over the whole pile
+   until you react, and then your own reaction has the pile. */
 .workout-discussion .discussion-reaction-summary {
-  cursor: pointer;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  gap: 0;
+  padding: 0;
+}
+.discussion-reaction-summary > .reaction-pile {
+  grid-area: 1 / 1;
+  margin-left: 0.4rem;
+  pointer-events: none;
 }
 /* Chosen offline: grayed out and locked until it reaches the server. */
-.workout-discussion .friend-react-button.is-pending {
+.workout-discussion .friend-react-button.is-pending,
+.workout-discussion .is-pending > .reaction-pile {
   opacity: 0.45;
   filter: grayscale(1);
   cursor: default;
 }
-.workout-discussion .discussion-reaction-summary:is(.is-yours, .is-joined) {
-  gap: 0;
-  padding: 0;
-}
-.workout-discussion .discussion-reaction-summary > .friend-react-button,
-.workout-discussion .discussion-reaction-count {
+.workout-discussion .discussion-reaction-summary > button {
+  align-self: stretch;
   min-width: 0;
-  min-height: 44px;
   border: 0;
   border-radius: 12px;
   background: transparent;
@@ -1385,10 +1381,29 @@
   cursor: pointer;
 }
 .workout-discussion .discussion-reaction-summary > .friend-react-button {
-  padding: 0 0.15rem 0 0.5rem;
+  z-index: 1;
+  grid-area: 1 / 1;
+  padding: 0;
 }
 .workout-discussion .discussion-reaction-count {
-  padding: 0 0.5rem 0 0.15rem;
+  grid-area: 1 / 2;
+  padding: 0 0.5rem 0 0.3rem;
+}
+.discussion-reaction-count::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+.friend-react-button ~ .discussion-reaction-count {
+  position: relative;
+}
+.workout-discussion .discussion-reaction-count:focus-visible {
+  outline: 0;
+}
+.discussion-reaction-count:focus-visible::before {
+  outline: 2px solid var(--p-accent);
+  outline-offset: -2px;
 }
 .friend-activity-session-row > .workout-discussion {
   display: contents;
@@ -1416,14 +1431,12 @@
   height: 1.25rem;
 }
 
-.friend-activity-session-row .discussion-reaction-summary.is-yours {
+.friend-activity-session-row .discussion-reaction-summary {
   padding: 0;
 }
 
-.friend-activity-session-row
-  :is(.discussion-reaction-summary > .friend-react-button, .discussion-reaction-count) {
-  min-width: 0;
-  min-height: 40px;
+:is(.friend-activity-session-row, .history-card-social) .reaction-pile {
+  font-size: 1.1875rem;
 }
 
 .friend-activity-session-row :is(.friend-react-picker, .workout-discussion-thread) {
@@ -1449,9 +1462,8 @@
   height: 1.25rem;
 }
 
-.history-card-social
-  :is(.discussion-reaction-summary > .friend-react-button, .discussion-reaction-count) {
-  min-height: 40px;
+.history-card-social .discussion-reaction-summary {
+  padding: 0;
 }
 
 .history-card-social .workout-comments {

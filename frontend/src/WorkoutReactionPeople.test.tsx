@@ -55,7 +55,7 @@ afterEach(async () => {
 });
 async function openPeople(ownWorkout = true) {
   await act(async () => root.render(<Harness ownWorkout={ownWorkout} />));
-  const trigger = host.querySelector<HTMLButtonElement>('.discussion-reaction-summary')!;
+  const trigger = host.querySelector<HTMLButtonElement>('.discussion-reaction-count')!;
   await act(async () => trigger.click());
   return trigger;
 }
@@ -191,7 +191,7 @@ it('loads pages until a highlighted person appears, and opening it yourself drop
       next_offset: null,
     });
     await act(async () =>
-      host.querySelector<HTMLButtonElement>('.discussion-reaction-summary')!.click(),
+      host.querySelector<HTMLButtonElement>('.discussion-reaction-count')!.click(),
     );
     expect(document.querySelectorAll('.reaction-people-list li')).toHaveLength(2);
     expect(document.querySelector('.reaction-people-list li.is-highlighted')).toBeNull();

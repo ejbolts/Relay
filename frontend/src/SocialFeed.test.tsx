@@ -139,6 +139,14 @@ function cards() {
   return [...host.querySelectorAll<HTMLElement>('.feed-card article')];
 }
 
+/** The emojis piled on a card, front to back. */
+function pile(scope: ParentNode) {
+  return [...scope.querySelectorAll<HTMLElement>('.reaction-pile > span')]
+    .sort((left, right) => Number(right.style.zIndex) - Number(left.style.zIndex))
+    .map((item) => item.textContent)
+    .join('');
+}
+
 function button(scope: ParentNode, label: string) {
   return [...scope.querySelectorAll<HTMLButtonElement>('button')].find(
     (item) => item.getAttribute('aria-label') === label || item.textContent?.trim() === label,
@@ -296,15 +304,15 @@ it('shows one reaction total in the card header, and no exercise line that repea
   const [own, friendCard] = cards();
   // Your own workout: the emojis people chose and one total, which opens who reacted.
   const total = button(own, 'View 3 reactions on Your Bench press')!;
-  expect(total.textContent).toBe('💪🔥 3');
-  expect(own.querySelectorAll('.discussion-reaction-summary')).toHaveLength(1);
+  expect(total.textContent).toBe('3');
+  expect(pile(own)).toBe('💪🔥');
   expect(button(own, '0 comments on Your Bench press')?.textContent).toBe('');
   // The workout is one exercise with the same name, so it is not repeated underneath.
   expect(own.querySelector('.feed-exercises')).toBeNull();
 
   // A friend's workout: your reaction and the total side by side, then the comment count.
   const yours = friendCard.querySelector('.discussion-reaction-summary.is-yours')!;
-  expect(yours.textContent).toBe('🔥 2');
+  expect(yours.textContent).toBe('🔥2');
   expect(button(friendCard, 'View 2 reactions on Alex Sample’s Upper body')).toBeDefined();
   expect(button(friendCard, '3 comments on Alex Sample’s Upper body')?.textContent).toBe('3');
 });
