@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { publishFriendActivity } from './presence';
 import { readFriendConnectionsAhead, useFriendConnections } from './friendConnections';
 import { clearReadAheads, readAhead, takeReadAhead } from './readAhead';
 import { readTimelineAhead, useTimeline } from './timeline';
@@ -91,4 +92,31 @@ it('reads for itself when nothing was started ahead', async () => {
   }
   await act(async () => root.render(<Feed />));
   await vi.waitFor(() => expect(timeline).toHaveBeenCalledWith(0, 10));
+});
+
+it('reads Social again when a friend changed something while another tab was showing', async () => {
+  const timeline = vi
+    .spyOn(api.sharing, 'timeline')
+    .mockResolvedValue({ items: [], has_more: false } as Timeline);
+  const friends = vi
+    .spyOn(api.sharing, 'friends')
+    .mockResolvedValue({ friends: [], locked: false } as unknown as FriendConnections);
+  function Social({ active }: { active: boolean }) {
+    useTimeline(active);
+    useFriendConnections(active);
+    return null;
+  }
+  const show = (active: boolean) => act(async () => root.render(<Social active={active} />));
+  await show(true);
+  await show(false);
+  await show(true);
+  expect(timeline).toHaveBeenCalledTimes(1);
+  expect(friends).toHaveBeenCalledTimes(1);
+
+  // The hint is not sent again, so coming straight back reads though the last read is recent.
+  await show(false);
+  await act(async () => publishFriendActivity(new Set(['alex'])));
+  await show(true);
+  expect(timeline).toHaveBeenCalledTimes(2);
+  expect(friends).toHaveBeenCalledTimes(2);
 });
