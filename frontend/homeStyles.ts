@@ -25,6 +25,14 @@ export function homeStyles(css: string, code: string): string {
   root.walkAtRules((rule) => {
     if (rule.name === 'font-face' || rule.nodes?.length === 0) rule.remove();
   });
+  // Animations of the rules that went. One the code names itself stays.
+  const animated = new Set<string>();
+  root.walkDecls(/^animation(-name)?$/, ({ value }) => {
+    for (const word of value.split(/[\s,]+/)) animated.add(word);
+  });
+  root.walkAtRules('keyframes', (rule) => {
+    if (!animated.has(rule.params) && !names.has(rule.params)) rule.remove();
+  });
   return root.toString();
 }
 

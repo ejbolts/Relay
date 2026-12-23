@@ -29,3 +29,17 @@ it('drops a rule whose class outside :not(), :is() or :has() the opening code ne
     [css[0], css[2], css[4], css[6]].join(''),
   );
 });
+
+it('keeps only the animations its rules or the opening code use', () => {
+  const css = [
+    '.home{animation:fade .2s ease-out,rise 1s}',
+    '.logger{animation-name:spin}',
+    '@keyframes fade{to{opacity:1}}',
+    '@keyframes rise{to{top:0}}',
+    '@keyframes spin{to{rotate:1turn}}',
+    '@keyframes pop{to{scale:1}}',
+  ];
+  expect(homeStyles(css.join(''), 'className: "home"; run("pop")')).toBe(
+    [css[0], css[2], css[3], css[5]].join(''),
+  );
+});
