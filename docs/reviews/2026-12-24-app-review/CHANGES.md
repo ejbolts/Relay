@@ -182,6 +182,56 @@ another one to merge first.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
 - **Status:** Planned. After A3.
 
+## B. Performance
+
+Times are medians from the same busy machine, old and new taking turns. "Heavy" is the sample account with seven years of
+training, "regular" the one with a year. They show the difference between two versions, not how fast a real phone is.
+
+### B5. An import no longer freezes everybody
+
+- **Change:** Other members can keep using Relay while somebody imports a file.
+- **Why:** The import ran on the server's only loop: with a year of data on a simulated small server, everybody waited
+  10 seconds; with a whole history, 50.
+- **Plan:** The import moves to a worker thread like every other request. Because saves then wait for the database
+  instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
+  instead of a bare error.
+- **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
+- **Status:** Planned.
+
+### B6. Nothing unchanged is downloaded twice, or worked out twice
+
+- **Change:** The first opening of a day no longer downloads what the phone already has, and several windows of one
+  account asking for the same thing get one answer.
+- **Why:** The label that says "unchanged" followed a counter and the date, not the content: 338 KB again every day for
+  heavy, 127 KB for regular. Three windows at once cost the server 3.3 seconds instead of 0.45.
+- **Plan:** The label also carries a fingerprint of the content, tied to the account and address. The server remembers
+  labels apart from the answers themselves; without that, ordinary openings would have become 13 times slower once its
+  memory was full, which the debate found. The second asker waits for the first.
+- **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
+  once, and a settled opening costs what it costs today.
+- **Status:** Planned.
+
+### B7. Only the exercise that changed is worked out again
+
+- **Change:** Saving cardio and opening an exercise answer much sooner with a long history.
+- **Why:** Saving one cardio session rebuilt every record of every exercise: about 0.5 seconds of server work for heavy.
+- **Plan:** An exercise's records depend on its own sets alone, which saving a workout already uses. Unit changes,
+  imports, weigh-ins and archiving still rebuild everything.
+- **Done when:** A test with random histories gives exactly the same records both ways (11,800 comparisons, no
+  difference), and cardio costs about 27 instead of 500 ms.
+- **Status:** Building.
+
+### B8. A long history is read once for all awards
+
+- **Change:** The collection opens sooner and "Checking awards…" is shorter for people with long histories.
+- **Why:** The shared copy of a long history was counted as three times its real size, so it was never kept and loaded
+  twice. Checking a deletion loaded whole workouts.
+- **Plan:** Count each object once and leave the limit alone. Sum the kilos in the database. Read only what the check
+  needs.
+- **Done when:** The same people hold the same rewards with the same dates, including somebody exactly on a target;
+  collection about 350 to 56 ms.
+- **Status:** Building.
+
 ## C. Features and engagement
 
 ### C1. A streak that counts weeks
