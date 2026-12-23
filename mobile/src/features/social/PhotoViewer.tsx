@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -9,11 +8,14 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type ScrollViewInstance,
 } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHOTO_UNAVAILABLE } from '../../../../frontend/src/workoutPhotoRules';
 import { loadAuthorisedImage } from '../../data/authorisedImage';
 import { Icon } from '../../ui/Icon';
+import { ZoomablePhoto } from './ZoomablePhoto';
 
 export interface ViewerPhoto {
   id: string;
@@ -23,8 +25,8 @@ export interface ViewerPhoto {
 }
 
 /**
- * Photos full screen on black, as the web's viewer: swipe between them, and on your own workout,
- * remove the one showing. Close returns to the screen behind.
+ * Photos full screen on black, as the web's viewer: swipe between them, pinch or double tap to
+ * zoom, and on your own workout, remove the one showing. Close returns to the screen behind.
  */
 export function PhotoViewer({
   photos,
@@ -43,6 +45,10 @@ export function PhotoViewer({
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(initialIndex);
+  /** A zoomed or pinched photo has the fingers to itself: the pages stop until it is let go or removed. */
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const held = photos.some((photo) => photo.id === heldId);
+  const pages = useRef<ScrollViewInstance>(null);
   const current = photos[Math.min(index, photos.length - 1)];
   const bar = 52;
   const area = height - insets.top - insets.bottom - bar;
@@ -56,7 +62,10 @@ export function PhotoViewer({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {/* A modal is a separate native window, so its gestures need their own root. */}
+      <GestureHandlerRootView
+        style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+      >
         <View style={[styles.bar, { height: bar }]}>
           <Pressable
             accessibilityRole="button"
@@ -85,19 +94,34 @@ export function PhotoViewer({
           )}
         </View>
         <ScrollView
+          ref={pages}
+          testID="photo-pages"
           horizontal
           pagingEnabled
+          scrollEnabled={!held}
           showsHorizontalScrollIndicator={false}
           contentOffset={{ x: initialIndex * width, y: 0 }}
           onMomentumScrollEnd={(event) =>
             setIndex(Math.round(event.nativeEvent.contentOffset.x / width))
           }
         >
-          {photos.map((photo) => (
-            <ViewerImage key={photo.id} photo={photo} width={width} height={area} />
+          {photos.map((photo, page) => (
+            <ViewerImage
+              key={photo.id}
+              photo={photo}
+              width={width}
+              height={area}
+              onHold={(next) => {
+                setHeldId((held) => (next ? photo.id : held === photo.id ? null : held));
+                if (!next) return;
+                // A pinch that caught the pages part way between two photos keeps this one.
+                pages.current?.scrollTo({ x: page * width, animated: false });
+                setIndex(page);
+              }}
+            />
           ))}
         </ScrollView>
-      </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
@@ -107,10 +131,12 @@ function ViewerImage({
   photo,
   width,
   height,
+  onHold,
 }: {
   photo: ViewerPhoto;
   width: number;
   height: number;
+  onHold: (held: boolean) => void;
 }) {
   const [loaded, setLoaded] = useState<{ url: string; uri: string | null } | null>(null);
   useEffect(() => {
@@ -128,12 +154,12 @@ function ViewerImage({
       {!result ? (
         <ActivityIndicator color="#fff" accessibilityLabel="Loading photo" />
       ) : result.uri ? (
-        <Image
-          source={{ uri: result.uri }}
-          resizeMode="contain"
-          style={{ width, height }}
-          accessibilityLabel={photo.label}
-          accessibilityIgnoresInvertColors
+        <ZoomablePhoto
+          uri={result.uri}
+          label={photo.label}
+          width={width}
+          height={height}
+          onHold={onHold}
         />
       ) : (
         <Text accessibilityRole="alert" style={styles.problem}>

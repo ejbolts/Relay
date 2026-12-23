@@ -14,6 +14,7 @@ import {
   workoutPhotoLabel,
   workoutPhotoTitle,
 } from './workoutPhotoRules';
+import { ZoomablePhoto } from './ZoomablePhoto';
 import './profilePhotoViewer.css';
 import './workoutPhotos.css';
 
@@ -130,7 +131,7 @@ export function WorkoutPhotos({
             {failed === viewing.id ? (
               <p role="alert">{PHOTO_UNAVAILABLE}</p>
             ) : (
-              <img
+              <ZoomablePhoto
                 src={viewing.full_url}
                 alt={`Photo ${position + 1} of ${subject}`}
                 onError={() => setFailed(viewing.id)}
