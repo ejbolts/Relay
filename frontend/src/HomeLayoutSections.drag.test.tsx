@@ -10,9 +10,9 @@ let container: HTMLDivElement;
 let pointTarget: Element | null;
 const changed = vi.fn();
 const initial: HomeLayout = {
-  order: ['consistency', 'friends', 'zone2', 'bodyweight-trend'],
+  order: ['this-week', 'friends', 'zone2', 'bodyweight-trend'],
   hidden: [],
-  widths: { consistency: 'compact', friends: 'full' },
+  widths: { 'this-week': 'compact', friends: 'full' },
 };
 function Harness({ initialLayout = initial }: { initialLayout?: HomeLayout }) {
   const [layout, setLayout] = useState(initialLayout);
@@ -81,34 +81,34 @@ afterEach(async () => {
 describe('Home empty-space dragging', () => {
   it('highlights the empty half-row and fills it without changing the other card widths', async () => {
     const handle = await begin('zone2');
-    pointTarget = container.querySelector('[data-home-drop-after="consistency"]');
+    pointTarget = container.querySelector('[data-home-drop-after="this-week"]');
     await pointer(handle, 'pointermove');
     expect(pointTarget!.classList.contains('is-drop-target')).toBe(true);
     await pointer(handle, 'pointerup');
     expect(changed.mock.lastCall![0]).toEqual({
       ...initial,
-      order: ['consistency', 'zone2', 'friends', 'bodyweight-trend'],
+      order: ['this-week', 'zone2', 'friends', 'bodyweight-trend'],
       widths: { ...initial.widths, zone2: 'compact' },
     });
-    expect(container.querySelector('[data-home-drop-after="consistency"]')).toBeNull();
+    expect(container.querySelector('[data-home-drop-after="this-week"]')).toBeNull();
     expect(
       container.querySelector('[data-home-section="zone2"]')!.getAttribute('data-home-span'),
     ).toBe('3');
   });
   it('shrinks an explicitly expanded card when dropped into a half-row', async () => {
     const handle = await begin('friends');
-    pointTarget = container.querySelector('[data-home-drop-after="consistency"]');
+    pointTarget = container.querySelector('[data-home-drop-after="this-week"]');
     await pointer(handle, 'pointermove');
     expect(pointTarget!.classList.contains('is-drop-target')).toBe(true);
     await pointer(handle, 'pointerup');
     expect(changed.mock.lastCall![0]).toEqual({
       ...initial,
-      widths: { consistency: 'compact', friends: 'compact' },
+      widths: { 'this-week': 'compact', friends: 'compact' },
     });
     expect(
       container.querySelector('[data-home-section="friends"]')!.getAttribute('data-home-span'),
     ).toBe('3');
-    expect(container.querySelector('[data-home-drop-after="consistency"]')).toBeNull();
+    expect(container.querySelector('[data-home-drop-after="this-week"]')).toBeNull();
   });
   it('fits an expanded section into a third-width space', async () => {
     await act(async () =>
@@ -140,7 +140,7 @@ describe('Home empty-space dragging', () => {
         <Harness
           key="add"
           initialLayout={{
-            order: ['workouts', 'cardio-sessions', 'friends', 'consistency'],
+            order: ['workouts', 'cardio-sessions', 'friends', 'this-week'],
             hidden: ['friends'],
             widths: { workouts: 'compact', 'cardio-sessions': 'compact' },
           }}
@@ -162,7 +162,7 @@ describe('Home empty-space dragging', () => {
         .click(),
     );
     expect(changed.mock.lastCall![0]).toEqual({
-      order: ['workouts', 'cardio-sessions', 'friends', 'consistency'],
+      order: ['workouts', 'cardio-sessions', 'friends', 'this-week'],
       hidden: [],
       widths: { workouts: 'compact', 'cardio-sessions': 'compact', friends: 'third' },
     });
@@ -170,7 +170,7 @@ describe('Home empty-space dragging', () => {
     expect(document.querySelector('.home-section-picker')).toBeNull();
   });
   it('shows an empty state when all sections are added and closes without changing the draft', async () => {
-    const gap = container.querySelector<HTMLButtonElement>('[data-home-drop-after="consistency"]')!;
+    const gap = container.querySelector<HTMLButtonElement>('[data-home-drop-after="this-week"]')!;
     await act(async () => gap.click());
     expect(document.querySelectorAll('.home-section-picker .home-section-choice')).toHaveLength(0);
     expect(document.querySelector('.home-section-picker')!.textContent).toContain(
@@ -184,7 +184,7 @@ describe('Home empty-space dragging', () => {
   });
   it('cancels a highlighted drop without changing the draft', async () => {
     const handle = await begin('friends');
-    pointTarget = container.querySelector('[data-home-drop-after="consistency"]');
+    pointTarget = container.querySelector('[data-home-drop-after="this-week"]');
     await pointer(handle, 'pointermove');
     await act(async () => {
       handle.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
@@ -196,12 +196,12 @@ describe('Home empty-space dragging', () => {
   });
   it('retains existing card-to-card reorder behaviour', async () => {
     const handle = await begin('zone2');
-    pointTarget = container.querySelector('[data-home-section="consistency"]');
+    pointTarget = container.querySelector('[data-home-section="this-week"]');
     await pointer(handle, 'pointermove');
     await pointer(handle, 'pointerup');
     expect(changed.mock.lastCall![0]).toEqual({
       ...initial,
-      order: ['zone2', 'consistency', 'friends', 'bodyweight-trend'],
+      order: ['zone2', 'this-week', 'friends', 'bodyweight-trend'],
     });
   });
 });

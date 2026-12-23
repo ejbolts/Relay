@@ -133,6 +133,19 @@ def test_older_layout_appends_new_sections_without_unhiding_old_sections(client)
     assert result["settings"]["cardio_sessions"] == {"weeks": 8}
 
 
+def test_apps_without_a_calendar_card_leave_it_hidden_for_older_ones(client):
+    # Newer apps show the calendar inside This week and no longer send its own section.
+    order = [section for section in SECTION_IDS if section not in ("consistency", "weekly-review")]
+    saved = client.put("/api/home-layout", json={"order": order, "hidden": ["records"]}).json()
+    assert set(saved["order"]) == set(SECTION_IDS)
+    assert [section for section in saved["order"] if section in order] == order
+    assert saved["hidden"][:2] == ["records", "consistency"]
+    assert client.get("/api/home-layout").json() == saved
+    # A layout that still names it keeps it as it was.
+    kept = client.put("/api/home-layout", json={"order": SECTION_IDS, "hidden": []}).json()
+    assert "consistency" not in kept["hidden"]
+
+
 def test_saved_layout_gains_the_weekly_review_visible_at_the_end(client):
     saved = ["profile", "records", "consistency"]
     with SessionLocal() as db:

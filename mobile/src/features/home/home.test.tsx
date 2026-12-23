@@ -31,14 +31,18 @@ import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/s
 import { ApiError, apiGet, apiSend } from '../../data/api';
 import { connection } from '../../data/connectionStatus';
 import { ToastHost } from '../../ui/Toast';
+import { reduceMotion } from '../settings/devicePreferences';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeScreen } from './HomeScreen';
 import { OFFLINE_MESSAGE } from '../../data/offline';
+import { memoryKv } from '../../testing/memoryKvStore';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 
+jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
   apiOrigin: 'https://relay.test',
+  serverOrigin: () => 'https://relay.test',
   apiGet: jest.fn(),
   apiSend: jest.fn(),
 }));
@@ -263,6 +267,7 @@ const workout = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  memoryKv.clear();
   responses = {
     '/api/dashboard': dashboard(),
     '/api/workouts/snapshot': { revision: '1', workouts: [upperWorkout] },
@@ -562,7 +567,7 @@ test('a live workout replaces Up next with Resume, keeping Edit split', async ()
   expect(mockRouter.push).toHaveBeenLastCalledWith(activeSplitEditor);
 });
 
-test('Profile, This week, Consistency and records show the account data', async () => {
+test('Profile, This week and records show the account data', async () => {
   await open();
   const profile = screen.getByLabelText('Profile');
   expect(within(profile).getByText('Preview')).toBeVisible();
@@ -571,13 +576,54 @@ test('Profile, This week, Consistency and records show the account data', async 
   expect(within(profile).getByLabelText('PRs: 1')).toBeVisible();
 
   expect(screen.getByText('Lower')).toBeVisible();
-  expect(screen.getByLabelText('Streak: 8 days')).toBeVisible();
-  expect(screen.getByText('Last 12 weeks')).toBeVisible();
+  expect(screen.getByText('8-day streak')).toBeVisible();
 
   expect(screen.getByText('Barbell Bench Press')).toBeVisible();
   expect(screen.getByText(`Weight PR · ${shortDate(record.achieved_date)}`)).toBeVisible();
   expect(screen.getByText('at 83.5 kg BW')).toBeVisible();
   expect(screen.getByText('85 kg')).toBeVisible();
+});
+
+test('This week turns into the calendar and back, and opens on the view last chosen', async () => {
+  reduceMotion.set(true);
+  try {
+    await open();
+    expect(screen.getByLabelText('This week')).toBeVisible();
+    expect(screen.queryByTestId('training-calendar')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show calendar' }));
+    // The same card: its heading, note and content change places.
+    expect(screen.getByRole('header', { name: 'Calendar' })).toBeVisible();
+    expect(screen.getByText('Last 12 weeks')).toBeVisible();
+    expect(screen.getByLabelText('Streak: 8 days')).toBeVisible();
+    expect(screen.getByTestId('training-calendar')).toBeVisible();
+    expect(screen.queryByLabelText('This week')).toBeNull();
+    expect(screen.queryByRole('header', { name: 'This week' })).toBeNull();
+
+    // Home opens on it again next time.
+    await screen.unmount();
+    await renderHome();
+    expect(await screen.findByLabelText('Streak: 8 days')).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Show this week' }));
+    expect(screen.getByLabelText('This week')).toBeVisible();
+    expect(screen.queryByTestId('training-calendar')).toBeNull();
+  } finally {
+    reduceMotion.set(false);
+  }
+});
+
+test('a Home that showed only the calendar keeps it, as This week, in the same place', async () => {
+  responses['/api/home-layout'] = savedLayout({
+    order: ['records', 'consistency' as never, 'workouts', 'this-week'],
+    hidden: ['this-week'],
+  });
+  await renderHome();
+  expect(await screen.findByRole('button', { name: 'Show calendar' })).toBeVisible();
+  const order = screen
+    .getAllByText(/^(Recent records|This week|Workouts)$/)
+    .map((node) => node.props.children);
+  expect(order).toEqual(['Recent records', 'This week', 'Workouts']);
 });
 
 test('today’s outline shows its workout type before and during the workout', async () => {
@@ -590,9 +636,13 @@ test('today’s outline shows its workout type before and during the workout', a
   responses['/api/dashboard'] = dashboard({ heatmap: [] });
   const show = async () => {
     await renderHome();
+    // The card's calendar side, which the second visit opens on.
+    await screen.findByRole('button', { name: /^Show (calendar|this week)$/ });
+    const toCalendar = screen.queryByRole('button', { name: 'Show calendar' });
+    if (toCalendar) await fireEvent.press(toCalendar);
     await screen.findByLabelText('Streak: 8 days');
     // The calendar draws its months once it knows its width.
-    await fireEvent(screen.getByTestId('consistency-calendar'), 'layout', {
+    await fireEvent(screen.getByTestId('training-calendar'), 'layout', {
       nativeEvent: { layout: { width: 326, height: 320 } },
     });
   };
@@ -659,7 +709,7 @@ test('a failed load shows each card’s error with a retry, never a blank screen
   responses['/api/dashboard'] = new Error('Could not reach Relay.');
   responses['/api/personal-records'] = new Error('Could not reach Relay.');
   await renderHome();
-  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(5));
+  await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(4));
   expect(screen.getByText('Home')).toBeVisible();
   expect(screen.getByText('Preview')).toBeVisible();
 
@@ -773,10 +823,12 @@ test("a saved layout orders and hides Home's cards and applies their settings", 
       'workouts',
       'next-workout',
       'zone2',
-      'consistency',
+      'this-week',
+      // The calendar's old card, and a section this release doesn't know.
+      'consistency' as never,
       'weekly-review' as never,
     ],
-    hidden: ['consistency'],
+    hidden: ['this-week', 'consistency' as never],
     settings: {
       ...DEFAULT_HOME_SECTION_SETTINGS,
       workouts: { weeks: 4 },
@@ -784,8 +836,8 @@ test("a saved layout orders and hides Home's cards and applies their settings", 
     },
   });
   await open();
-  // Records leads, then Workouts, then Up next; Consistency is hidden and the rest follow.
-  await waitFor(() => expect(screen.queryByText('Last 12 weeks')).toBeNull());
+  // Records leads, then Workouts, then Up next; This week is hidden and the rest follow.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Show calendar' })).toBeNull());
   const order = screen
     .getAllByText(/^(Recent records|Upper body day|Workouts)$/)
     .map((node) => node.props.children);
@@ -804,18 +856,10 @@ test('an account that never arranged Home gets a few cards that say what the hid
   };
   await open();
   await waitFor(() => expect(screen.queryByText('Recent records')).toBeNull());
-  for (const hidden of ['profile', 'workouts', 'consistency', 'zone2', 'bodyweight-trend'])
+  for (const hidden of ['profile', 'workouts', 'zone2', 'bodyweight-trend'])
     expect(screen.queryByTestId(`home-card-${hidden}`)).toBeNull();
   // The week's count and the streak, in This week.
-  await fireEvent.press(
-    screen.getByRole('button', {
-      name: '1 workout · 8-day streak. Open your training calendar',
-    }),
-  );
-  expect(mockRouter.navigate).toHaveBeenLastCalledWith({
-    pathname: '/training',
-    params: { section: 'sessions', request: expect.any(String) },
-  });
+  expect(screen.getByText('1 workout · 8-day streak')).toBeVisible();
   // The trend, in the check-in.
   const card = screen.getByLabelText('Body weight check-in');
   await fireEvent.press(
@@ -833,7 +877,8 @@ test('an account that never arranged Home gets a few cards that say what the hid
 
 test('This week and the check-in leave out what another card on Home shows', async () => {
   await open();
-  expect(screen.queryByRole('button', { name: /Open your training calendar/ })).toBeNull();
+  // Workouts and Cardio sessions have their own cards; the streak has none.
+  expect(screen.getByText('8-day streak')).toBeVisible();
   expect(screen.queryByRole('button', { name: /^Body weight trend/ })).toBeNull();
 });
 

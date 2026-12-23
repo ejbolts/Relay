@@ -189,6 +189,12 @@ class HomeLayout(BaseModel):
             self.order.insert(self.order.index("consistency"), "this-week")
             if "consistency" in self.hidden and "this-week" not in self.hidden:
                 self.hidden.append("this-week")
+        # Newer apps show the calendar as this week's other view and no longer name its own card.
+        # Added back as a new section it would appear, unasked, on older apps, so it stays hidden.
+        elif "consistency" not in self.order and "this-week" in self.order:
+            self.order.append("consistency")
+            if "consistency" not in self.hidden:
+                self.hidden.append("consistency")
         # Append newly introduced sections without changing existing saved positions. Opt-in
         # sections arrive hidden; once in the order, their hidden state is the account's choice.
         # A layout without an order predates every opt-in section, so it starts without them.

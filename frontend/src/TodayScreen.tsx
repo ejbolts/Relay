@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import './liveSession.css';
 import { Toast } from './Toast';
 import type { UndoBodyweightCheckIn } from './bodyweightCheckIn';
-import { ConsistencyCard } from './ConsistencyCard';
+import { ConsistencyStats } from './ConsistencyCard';
 import { consistencyWeeks } from './consistencyWeeks';
 import { recordKindLabel } from './recordLabels';
 import { Icon } from './Icon';
@@ -57,6 +57,7 @@ import type {
 } from './types';
 import { localDate } from './utils';
 import { useTrainingPreferences, useWeightUnit } from './trainingPreferencesContext';
+import { WeekCard } from './WeekCard';
 import { WeightInput } from './WeightInput';
 import { useDailyCheckIns } from './useDailyCheckIns';
 import { ProfileButton } from './AccountHeaderActions';
@@ -217,8 +218,8 @@ export interface TodayScreenProps {
   accountActions?: ReactNode;
   /** Unresolved app feedback, shown to administrators beside friend requests. */
   openFeedback?: number;
+  /** The two views of the This week card: the training calendar, and this week's days. */
   calendar?: ReactNode;
-  /** This week's days, as their own section. */
   thisWeek?: ReactNode;
   /** The Friends card with friends' latest sessions; omitted outside the signed-in app. */
   friendsActivity?: ReactNode;
@@ -671,26 +672,25 @@ export function TodayScreen({
       </button>
     ),
     'this-week': thisWeek ? (
-      <ThisWeekCard
+      <WeekCard
         summary={weekSummary(folds, {
           workouts: workoutsThisWeek,
           cardio: cardioSessionsThisWeek,
           streak: data?.current_streak ?? 0,
         })}
-        onOpen={onOpenHistory}
-      >
-        {thisWeek}
-      </ThisWeekCard>
+        week={thisWeek}
+        calendar={
+          <>
+            <ConsistencyStats
+              streak={data?.current_streak ?? 0}
+              trainingDays={trainingDays}
+              weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
+            />
+            {calendar}
+          </>
+        }
+      />
     ) : null,
-    consistency: (
-      <ConsistencyCard
-        streak={data?.current_streak ?? 0}
-        trainingDays={trainingDays}
-        weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
-      >
-        {calendar}
-      </ConsistencyCard>
-    ),
     'muscle-sets': (
       <MuscleSetsCard
         weeklySets={muscleSets?.weeklySets ?? data?.weekly_sets}
@@ -1416,35 +1416,3 @@ export function DashboardQuickBodyweight({
 }
 
 export { TodaySkeleton } from './TodaySkeleton';
-
-function ThisWeekCard({
-  summary,
-  onOpen,
-  children,
-}: {
-  /** The week's figures for the cards Home hides, opening Training's calendar. */
-  summary: string | null;
-  onOpen: () => void;
-  children: ReactNode;
-}) {
-  const titleId = useId();
-  return (
-    <section className="pulse-card this-week-card" aria-labelledby={titleId}>
-      <header className="pulse-card-header">
-        <h2 id={titleId}>This week</h2>
-        {summary && (
-          <button
-            type="button"
-            className="this-week-summary"
-            aria-label={`${summary}. Open your training calendar`}
-            onClick={onOpen}
-          >
-            {summary}
-            <Icon name="chevron-right" />
-          </button>
-        )}
-      </header>
-      {children}
-    </section>
-  );
-}

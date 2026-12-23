@@ -154,7 +154,7 @@ describe('Home cardio goals', () => {
 });
 
 describe("This week's summary", () => {
-  const all = { workouts: true, cardio: true, streak: true };
+  const all = { workouts: true, cardio: true };
   it('counts the week for the cards Home hides', () => {
     expect(weekSummary(all, { workouts: 2, cardio: 1, streak: 5 })).toBe(
       '2 workouts · 1 cardio · 5-day streak',

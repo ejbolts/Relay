@@ -16,7 +16,7 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Your training, at a glance',
       description:
-        'Home brings together your week, training calendar and suggested next session. Come back here to see how you are doing.',
+        'Home brings together your week and suggested next session. Tap the calendar on This week for every day you have trained.',
       target: 'today',
       tab: 'dashboard',
     },

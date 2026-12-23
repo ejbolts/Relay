@@ -14,7 +14,7 @@ export const HOME_SECTIONS = [
   {
     id: 'this-week',
     title: 'This week',
-    description: 'Each day, with your workouts and streak',
+    description: 'Each day this week, or your full calendar',
     icon: 'calendar',
     size: 'full',
   },
@@ -73,13 +73,6 @@ export const HOME_SECTIONS = [
     description: 'Weekly average and trend',
     icon: 'body',
     size: 'stat',
-  },
-  {
-    id: 'consistency',
-    title: 'Consistency',
-    description: 'Streak and training calendar',
-    icon: 'calendar',
-    size: 'full',
   },
   {
     id: 'zone2',
@@ -165,7 +158,6 @@ export const DEFAULT_HIDDEN_HOME_SECTIONS: readonly HomeSectionId[] = [
   'workouts',
   'cardio-sessions',
   'weekly-bodyweight',
-  'consistency',
   'zone2',
   'bodyweight-trend',
   'records',
@@ -279,12 +271,37 @@ export function updateHomeSectionSettings<Id extends keyof HomeSectionSettings>(
 export function homeSectionFolds(layout: Pick<HomeLayout, 'hidden'>) {
   const hidden = (id: HomeSectionId) => layout.hidden.includes(id);
   return {
-    /** In This week: the week's workouts and cardio sessions, and the streak. */
+    /** In This week: the week's workouts and cardio sessions. */
     workouts: hidden('workouts'),
     cardio: hidden('cardio-sessions'),
-    streak: hidden('consistency'),
     /** In the check-in: the recent trend and its change. */
     bodyweightTrend: hidden('weekly-bodyweight') && hidden('bodyweight-trend'),
+  };
+}
+
+/** The calendar's own card, before it became This week's other view. */
+const CALENDAR_CARD = 'consistency';
+
+/**
+ * A saved layout as this release shows it. Where the calendar still had its own card, This week
+ * stands for both: it takes the calendar's place if only that was on Home. The old card is then
+ * marked hidden, so hiding This week later is not undone. Older apps keep reading their card.
+ */
+export function mergedCalendarLayout(saved: HomeLayout): HomeLayout {
+  const order: string[] = saved.order;
+  const hidden: string[] = saved.hidden;
+  if (!order.includes(CALENDAR_CARD) || hidden.includes(CALENDAR_CARD)) return saved;
+  const layout = { ...saved, hidden: [...hidden, CALENDAR_CARD] as HomeSectionId[] };
+  if (!hidden.includes('this-week')) return layout;
+  const width = (saved.widths as Record<string, HomeSectionWidth> | undefined)?.[CALENDAR_CARD];
+  return {
+    ...layout,
+    // The two swap places, so every other card keeps its own.
+    order: order.map((id) =>
+      id === CALENDAR_CARD ? 'this-week' : id === 'this-week' ? CALENDAR_CARD : id,
+    ) as HomeSectionId[],
+    hidden: layout.hidden.filter((id) => id !== 'this-week'),
+    ...(width && { widths: { ...saved.widths, 'this-week': width } }),
   };
 }
 

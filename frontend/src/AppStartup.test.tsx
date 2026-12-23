@@ -111,6 +111,7 @@ function renderToday(
       }}
     >
       <TodayPreview
+        thisWeek={<div className="week-strip" />}
         layout={layout}
         editing={editing}
         data={
@@ -348,7 +349,8 @@ describe('App startup', () => {
     expect(markup).not.toContain('Side delts</span>');
     expect(markup).toContain('1 muscles not trained yet');
     expect(markup).toContain('120 min to go');
-    expect(markup).toContain('4 days');
+    // The week's counts have their own cards here, so This week adds only the streak.
+    expect(markup).toContain('<span>4-day streak</span>');
     expect(markup).toContain('Bodyweight in kilograms');
     expect(markup).toContain('aria-label="Video logger"');
     expect(markup).toContain('aria-label="Settings"');
@@ -384,7 +386,6 @@ describe('App startup', () => {
     );
     expect(markup).toContain('Workouts</span><strong>1</strong><em>8-wk avg 0.3</em>');
     expect(markup).toContain('Cardio sessions</span><strong>0</strong><em>8-wk avg 0.0</em>');
-    expect(markup).toContain('Last 12 weeks');
   });
 
   it.each([4, 8, 12] as const)(

@@ -40,18 +40,19 @@ export function homeActivityStats({
 }
 
 /**
- * This week's figures for the cards Home hides: "2 workouts · 1 cardio · 5-day streak". Cardio and
- * the streak wait until there is something to say, and null leaves the card with its title only.
+ * This week's figures: "2 workouts · 1 cardio · 5-day streak". The counts leave when their own
+ * cards are on Home; cardio and the streak wait until there is something to say, and null leaves
+ * the card with its title only.
  */
 export function weekSummary(
-  folds: { workouts: boolean; cardio: boolean; streak: boolean },
+  folds: { workouts: boolean; cardio: boolean },
   figures: { workouts: number | null; cardio: number | null; streak: number },
 ): string | null {
   const parts: string[] = [];
   if (folds.workouts && figures.workouts !== null)
     parts.push(`${figures.workouts} ${figures.workouts === 1 ? 'workout' : 'workouts'}`);
   if (folds.cardio && figures.cardio) parts.push(`${figures.cardio} cardio`);
-  if (folds.streak && figures.streak > 1) parts.push(`${figures.streak}-day streak`);
+  if (figures.streak > 1) parts.push(`${figures.streak}-day streak`);
   return parts.join(' · ') || null;
 }
 

@@ -361,21 +361,21 @@ function layoutBox(
 
 test('dragging a card into an empty half-row fills the space and saves the layout', async () => {
   responses['/api/home-layout'] = {
-    order: ['consistency', 'friends', 'zone2', 'bodyweight-trend'],
+    order: ['this-week', 'friends', 'zone2', 'bodyweight-trend'],
     hidden: [],
-    widths: { consistency: 'compact', friends: 'full' },
+    widths: { 'this-week': 'compact', friends: 'full' },
   };
   await show(<HomeLayoutScreen />);
-  const dropSpace = (await screen.findByTestId('home-drop-space-consistency')).parent!;
-  const consistencySlot = screen.getByTestId('home-layout-card-consistency').parent!;
-  const row0 = consistencySlot.parent!;
+  const dropSpace = (await screen.findByTestId('home-drop-space-this-week')).parent!;
+  const weekSlot = screen.getByTestId('home-layout-card-this-week').parent!;
+  const row0 = weekSlot.parent!;
   const friendsSlot = screen.getByTestId('home-layout-card-friends').parent!;
   const row1 = friendsSlot.parent!;
   const zone2Slot = screen.getByTestId('home-layout-card-zone2').parent!;
   const row2 = zone2Slot.parent!;
 
   await layoutBox(row0, { x: 0, y: 0, width: 360, height: 100 });
-  await layoutBox(consistencySlot, { x: 0, y: 0, width: 175, height: 100 });
+  await layoutBox(weekSlot, { x: 0, y: 0, width: 175, height: 100 });
   await layoutBox(dropSpace, { x: 185, y: 0, width: 175, height: 100 });
   await layoutBox(row1, { x: 0, y: 110, width: 360, height: 60 });
   await layoutBox(friendsSlot, { x: 0, y: 0, width: 360, height: 60 });
@@ -385,39 +385,39 @@ test('dragging a card into an empty half-row fills the space and saves the layou
   const pan = mockPanGestures.get('home-layout-card-zone2')!;
   await act(async () => {
     pan.onActivate?.({ x: 80, y: 50, absoluteY: 300 });
-    // Moves from (80, 230) to (260, 50), landing inside the empty space after Consistency.
+    // Moves from (80, 230) to (260, 50), landing inside the empty space after This week.
     pan.onUpdate?.({ translationX: 180, translationY: -180, absoluteY: 120 });
     pan.onDeactivate?.({ canceled: false });
   });
 
-  expect(screen.queryByTestId('home-drop-space-consistency')).toBeNull();
+  expect(screen.queryByTestId('home-drop-space-this-week')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Save Home layout' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   expect(savedLayout()).toMatchObject({
-    order: ['consistency', 'zone2', 'friends', 'bodyweight-trend'],
-    widths: { consistency: 'compact', friends: 'full', zone2: 'compact' },
+    order: ['this-week', 'zone2', 'friends', 'bodyweight-trend'],
+    widths: { 'this-week': 'compact', friends: 'full', zone2: 'compact' },
   });
 });
 
 test('dragging onto another card reorders without losing cards, and cancelling keeps the draft', async () => {
   responses['/api/home-layout'] = {
     ...fullLayout(),
-    // Friends last, so the drag moves it up past Consistency.
+    // Friends last, so the drag moves it up past This week.
     order: [...fullLayout().order.filter((id) => id !== 'friends'), 'friends'],
-    widths: { consistency: 'compact', friends: 'full' },
+    widths: { 'this-week': 'compact', friends: 'full' },
   };
   await show(<HomeLayoutScreen />);
-  const consistencySlot = (await screen.findByTestId('home-layout-card-consistency')).parent!;
-  const row0 = consistencySlot.parent!;
+  const weekSlot = (await screen.findByTestId('home-layout-card-this-week')).parent!;
+  const row0 = weekSlot.parent!;
   const friendsSlot = screen.getByTestId('home-layout-card-friends').parent!;
   const row1 = friendsSlot.parent!;
 
   await layoutBox(row0, { x: 0, y: 0, width: 360, height: 100 });
-  await layoutBox(consistencySlot, { x: 0, y: 0, width: 175, height: 100 });
+  await layoutBox(weekSlot, { x: 0, y: 0, width: 175, height: 100 });
   await layoutBox(row1, { x: 0, y: 110, width: 360, height: 60 });
   await layoutBox(friendsSlot, { x: 0, y: 0, width: 360, height: 60 });
 
-  // Cancel a drag over Consistency: Save stays disabled.
+  // Cancel a drag over This week: Save stays disabled.
   const friendsPan = mockPanGestures.get('home-layout-card-friends')!;
   await act(async () => {
     friendsPan.onActivate?.({ x: 50, y: 30, absoluteY: 200 });
@@ -426,7 +426,7 @@ test('dragging onto another card reorders without losing cards, and cancelling k
   });
   expect(screen.getByRole('button', { name: 'Save Home layout' })).toBeDisabled();
 
-  // Complete the drag onto Consistency.
+  // Complete the drag onto This week.
   const latestPan = mockPanGestures.get('home-layout-card-friends')!;
   await act(async () => {
     latestPan.onActivate?.({ x: 50, y: 30, absoluteY: 200 });
@@ -439,12 +439,12 @@ test('dragging onto another card reorders without losing cards, and cancelling k
   const saved = savedLayout();
   expect(saved.order).toHaveLength(HOME_SECTIONS.length);
   expect(new Set(saved.order).size).toBe(HOME_SECTIONS.length);
-  expect(saved.order.indexOf('friends')).toBeLessThan(saved.order.indexOf('consistency'));
+  expect(saved.order.indexOf('friends')).toBeLessThan(saved.order.indexOf('this-week'));
 });
 
 test('tapping an empty space adds a hidden section into that slot', async () => {
   responses['/api/home-layout'] = {
-    order: ['workouts', 'cardio-sessions', 'friends', 'consistency'],
+    order: ['workouts', 'cardio-sessions', 'friends', 'this-week'],
     hidden: ['friends'],
     widths: { workouts: 'compact', 'cardio-sessions': 'compact' },
   };
@@ -458,7 +458,7 @@ test('tapping an empty space adds a hidden section into that slot', async () => 
   await fireEvent.press(screen.getByRole('button', { name: 'Save Home layout' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   expect(savedLayout()).toMatchObject({
-    order: ['workouts', 'cardio-sessions', 'friends', 'consistency'],
+    order: ['workouts', 'cardio-sessions', 'friends', 'this-week'],
     hidden: [],
     widths: { workouts: 'compact', 'cardio-sessions': 'compact', friends: 'third' },
   });
@@ -466,7 +466,7 @@ test('tapping an empty space adds a hidden section into that slot', async () => 
 
 test('the empty-space sheet lists sections without repeating its title, and says when none are left', async () => {
   responses['/api/home-layout'] = {
-    order: ['workouts', 'cardio-sessions', 'friends', 'consistency'],
+    order: ['workouts', 'cardio-sessions', 'friends', 'this-week'],
     hidden: ['friends'],
     widths: { workouts: 'compact', 'cardio-sessions': 'compact' },
   };
@@ -483,12 +483,12 @@ test('the empty-space sheet lists sections without repeating its title, and says
 
 test('compact cards give their move buttons a 44 pt touch frame around a 32 pt circle', async () => {
   responses['/api/home-layout'] = {
-    order: ['workouts', 'cardio-sessions', 'consistency'],
+    order: ['workouts', 'cardio-sessions', 'this-week'],
     hidden: [],
-    widths: { workouts: 'compact', 'cardio-sessions': 'compact', consistency: 'compact' },
+    widths: { workouts: 'compact', 'cardio-sessions': 'compact', 'this-week': 'compact' },
   };
   await show(<HomeLayoutScreen />);
-  for (const label of ['Move Workouts down', 'Move Cardio sessions up', 'Move Consistency up']) {
+  for (const label of ['Move Workouts down', 'Move Cardio sessions up', 'Move This week up']) {
     const button = await screen.findByRole('button', { name: label });
     expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: 44, height: 44 });
   }
