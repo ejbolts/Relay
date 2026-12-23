@@ -11,10 +11,10 @@ interface BackLayer {
 /** Open layers, newest last. */
 const layers: BackLayer[] = [];
 
-/** A touch this close to a side can be the start of a Back swipe, for this long. */
+/** A touch this close to a side can be the start of a Back swipe. */
 const BACK_SWIPE_EDGE_PX = 40;
-const BACK_SWIPE_MS = 2000;
-let edgePress: { layer: BackLayer; at: number } | null = null;
+/** The layer that was open when such a touch began, until it proves to be a tap or a scroll. */
+let layerAtSwipe: BackLayer | null = null;
 let watchingPresses = false;
 
 /** The newest open sheet or dialog. The live workout has its own minimise gesture, so not that. */
@@ -27,10 +27,10 @@ export function topOverlay(): HTMLElement | null {
 }
 
 function onScreen(place: Element): boolean {
-  return [place, ...place.querySelectorAll('*')].some((part) => {
-    const box = part.getBoundingClientRect();
-    return box.bottom >= 0 && box.top <= window.innerHeight;
-  });
+  const boxes = [place, ...place.querySelectorAll('*')]
+    .map((part) => part.getBoundingClientRect())
+    .filter((box) => box.height > 0);
+  return !boxes.length || boxes.some((box) => box.bottom > 0 && box.top < window.innerHeight);
 }
 
 /**
@@ -67,22 +67,20 @@ function watchPresses() {
   window.addEventListener(
     'pointerdown',
     ({ clientX }) => {
-      const layer = topLayer();
       const atSide = Math.min(clientX, window.innerWidth - clientX) <= BACK_SWIPE_EDGE_PX;
-      edgePress = layer && atSide ? { layer, at: performance.now() } : null;
+      layerAtSwipe = atSide ? topLayer() : null;
     },
     true,
   );
-  // A tap ends in a click; a swipe doesn't.
-  window.addEventListener('click', () => (edgePress = null), true);
+  const notASwipe = () => (layerAtSwipe = null);
+  window.addEventListener('click', notASwipe, true);
+  window.addEventListener('scroll', notASwipe, { capture: true, passive: true });
 }
 
 function closedByBackSwipe(): boolean {
-  const press = edgePress;
-  edgePress = null;
-  return (
-    press !== null && !layers.includes(press.layer) && performance.now() - press.at < BACK_SWIPE_MS
-  );
+  const layer = layerAtSwipe;
+  layerAtSwipe = null;
+  return layer !== null && !layers.includes(layer);
 }
 
 /** Adds an open layer; call the result once it has closed. `useBackLayer` does both. */

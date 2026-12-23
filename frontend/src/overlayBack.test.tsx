@@ -175,10 +175,10 @@ describe('Back with a menu open', () => {
     expect(await back()).toBe(false);
     await act(async () => root.render(<Menus />));
     const box = vi.spyOn(Element.prototype, 'getBoundingClientRect');
-    box.mockReturnValue({ top: -300, bottom: -20 } as DOMRect);
+    box.mockReturnValue({ top: -300, bottom: -20, height: 280 } as DOMRect);
     expect(await back()).toBe(false);
     expect(foldOpen()).toBe(true);
-    box.mockReturnValue({ top: -300, bottom: 20 } as DOMRect);
+    box.mockReturnValue({ top: -300, bottom: 20, height: 320 } as DOMRect);
     expect(await back()).toBe(true);
   });
 
@@ -203,7 +203,7 @@ describe('Back with a menu open', () => {
     expect(await back()).toBe(false);
   });
 
-  it('lets Back change screen after a tap beside the menu, or a touch long ago', async () => {
+  it('lets Back change screen after a tap or a scroll that closed the menu', async () => {
     await click('#menu');
     await press(find('main'));
     expect(await back()).toBe(false);
@@ -213,8 +213,7 @@ describe('Back with a menu open', () => {
     expect(await back()).toBe(false);
     await click('#menu');
     await press(find('main'), 6);
-    const later = performance.now() + 5000;
-    vi.spyOn(performance, 'now').mockReturnValue(later);
+    find('main').dispatchEvent(new Event('scroll'));
     expect(await back()).toBe(false);
   });
 
