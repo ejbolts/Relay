@@ -9,18 +9,21 @@ import {
 import { freshTips, parseTips, tipStorageKey } from '../../../../frontend/src/tipsState';
 import { resetTipsForTests, startTipSync, tipsFor } from '../guides/tips';
 import { apiGet, apiSend, currentUser } from '../../data/api';
-import type { TrackedWorkout, WorkoutInput } from '../../../../frontend/src/types';
+import type { RoutineMovement, TrackedWorkout, WorkoutInput } from '../../../../frontend/src/types';
 import { deviceStorage } from '../../data/deviceStorage';
 import { useUpNext } from '../../data/queries';
 import { SessionProvider } from '../../session/SessionProvider';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu, type MenuOption } from '../../ui/prompts';
 import { showToast } from '../../ui/Toast';
-import { pushDay, types } from './testFixtures';
+import { exercises, pushDay, types } from './testFixtures';
 import { useWorkout, WorkoutProvider } from './WorkoutProvider';
 import { setDropIndex } from './SetDrag';
 import { WorkoutSheet } from './WorkoutSheet';
 
+const mockSavedExercises: { value: Record<string, RoutineMovement[]> } = {
+  value: {},
+};
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -109,7 +112,7 @@ jest.mock('../../data/queries', () => {
       isPlaceholderData: false,
       fetchStatus: 'idle',
     }),
-    useSavedExercises: () => ({ data: {} }),
+    useSavedExercises: () => ({ data: mockSavedExercises.value }),
     useExercises: () => ({ data: fixtures.exercises }),
     useTrainingPreferences: () => ({
       data: { preferred_weight_unit: 'kg', default_rest_seconds: 90 },
@@ -128,6 +131,7 @@ beforeEach(() => {
   resetTipsForTests();
   mockSavedHistory.value = false;
   mockSavedHistory.five = false;
+  mockSavedExercises.value = {};
   mockPromptOpen.value = false;
   jest.replaceProperty(Platform, 'OS', 'android');
   jest.mocked(currentUser).mockResolvedValue(user);
@@ -332,6 +336,47 @@ describe('correcting the workout time', () => {
       mockRouter.push.mock.invocationCallOrder.at(-1)!,
     );
     expect(draft()?.movements.length).toBeGreaterThan(0);
+  });
+
+  test('a new workout type offers its exercises, keeping logged ones, and can be undone', async () => {
+    const overhead = exercises.find((item) => item.id === 'press')!;
+    mockSavedExercises.value = {
+      pull: [
+        {
+          exercise_id: overhead.id,
+          exercise: overhead,
+          sets: [{ set_type: 'normal' }],
+        } as unknown as RoutineMovement,
+      ],
+    };
+    await openLogger();
+    const ids = () => draft()!.movements.map((movement) => movement.exerciseId);
+    const before = ids();
+    const pull = types.find((item) => item.id === 'pull')!;
+    const pick = async (name: string) => {
+      await fireEvent.press(screen.getByRole('button', { name: /^Workout type: / }));
+      await act(async () => option(menuCall('Workout type'), name).onPress());
+    };
+    await pick(pull.name);
+    expect(screen.getByRole('button', { name: `Workout type: ${pull.name}` })).toBeVisible();
+    expect(screen.getByText(`Switch to your ${pull.name} exercises?`)).toBeVisible();
+    // Nothing moves until it is answered.
+    expect(ids()).toEqual(before);
+    await fireEvent.press(screen.getByRole('button', { name: 'Keep current' }));
+    expect(ids()).toEqual(before);
+    expect(screen.queryByText(`Switch to your ${pull.name} exercises?`)).toBeNull();
+
+    // A logged exercise stays; the others make way.
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Complete set 1' })[0]);
+    await pick('Push');
+    await pick(pull.name);
+    expect(screen.getByText('Keeps (already logged)')).toBeVisible();
+    await fireEvent.press(screen.getByRole('button', { name: 'Switch exercises' }));
+    expect(ids()).toEqual([before[0], overhead.id]);
+    const [message, action] = jest.mocked(showToast).mock.calls.at(-1)!;
+    expect(message).toBe(`Swapped to your ${pull.name} exercises`);
+    await act(async () => action!.run());
+    expect(ids()).toEqual(before);
   });
 
   test('out-of-range time stops the save instead of being clamped or cut short', async () => {

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { api } from './api';
 import { workoutTypeColor } from './dayColors';
 import { Icon } from './Icon';
 import {
@@ -12,6 +11,7 @@ import {
   type PlannedStart,
 } from './plannedDay';
 import { PopupDialog } from './PopupDialog';
+import { loadSplitRoutine } from './splitRoutineRequest';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { latestTopSets, upNextSetLabel } from './trainingSummary';
 import type { Routine, TrackedWorkout, TrainingSplit, WorkoutTypeColors } from './types';
@@ -19,21 +19,6 @@ import { useWorkoutTypes } from './workoutTypesContext';
 import './calendarDay.css';
 
 export type { PlannedStart } from './plannedDay';
-
-// One request per split as saved; a refreshed dashboard hands over a new split object.
-const routineRequests = new WeakMap<TrainingSplit, Promise<Routine | null>>();
-
-function loadSplitRoutine(split: TrainingSplit): Promise<Routine | null> {
-  let request = routineRequests.get(split);
-  if (!request) {
-    request = api.routines
-      .list()
-      .then((routines) => routines.find((routine) => routine.id === split.routine_id) ?? null);
-    routineRequests.set(split, request);
-    request.catch(() => routineRequests.delete(split));
-  }
-  return request;
-}
 
 /**
  * Today or a later day in the calendar: what the split plans there and a way to start it now.

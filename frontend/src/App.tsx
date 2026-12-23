@@ -216,6 +216,14 @@ import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { ExerciseEditDialog } from './ExerciseEditDialog';
 import { ExerciseReorderSheet } from './ExerciseReorderSheet';
 import { ExerciseSwapSheet } from './ExerciseSwapSheet';
+import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
+import {
+  applyWorkoutTypeSwap,
+  workoutTypeSwap,
+  workoutTypeTemplate,
+  type WorkoutTypeSwap,
+} from './workoutTypeSwap';
+import { loadSplitRoutine } from './splitRoutineRequest';
 import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
@@ -3284,6 +3292,7 @@ function AppContent() {
                                 exercises={exercises}
                                 restoredDraftMovements={restoredDraftMovements}
                                 recommendation={dashboard?.recommendation ?? null}
+                                trainingSplit={dashboard?.training_split ?? null}
                                 template={workoutTemplate}
                                 startCategory={workoutStartCategory}
                                 startType={workoutStartType}
@@ -3995,6 +4004,7 @@ function WorkoutLogger({
   restoredDraftMovements,
   categoryColors,
   recommendation,
+  trainingSplit = null,
   template,
   startCategory = null,
   startType = null,
@@ -4036,6 +4046,8 @@ function WorkoutLogger({
   restoredDraftMovements: DraftMovement[];
   categoryColors: WorkoutTypeColors;
   recommendation: WorkoutRecommendation | null;
+  /** The active split, whose day for a newly chosen type names its exercises. */
+  trainingSplit?: TrainingSplit | null;
   template: SessionTemplate | null;
   /** A type chosen before starting, such as Cardio from the Start menu. */
   startCategory?: WorkoutCategory | null;
@@ -4156,6 +4168,44 @@ function WorkoutLogger({
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
+    else if (!initialWorkout && !readOnly && movements.length && type.id !== selectedType.id)
+      void offerTypeSwap(type);
+  }
+  /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
+  async function offerTypeSwap(type: WorkoutType) {
+    const request = ++typeSwapRequest.current;
+    // The split's plan is worth a short wait; without it the type's own exercises are offered.
+    const routine =
+      trainingSplit?.enabled && trainingSplit.routine_id
+        ? await Promise.race([
+            loadSplitRoutine(trainingSplit).catch(() => null),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_000)),
+          ])
+        : null;
+    if (request !== typeSwapRequest.current) return;
+    const swap = workoutTypeSwap(
+      latestMovements.current,
+      workoutTypeTemplate({
+        type,
+        routine,
+        workouts: historicalWorkouts,
+        savedExercises: workoutTypes.savedExercises,
+        today: workoutDate,
+        weightUnit,
+      }),
+    );
+    setTypeSwap(swap && { typeName: type.name, swap });
+  }
+  function swapTypeExercises() {
+    if (!typeSwap) return;
+    const drafts = templateMovements(typeSwap.swap.added);
+    setSwapUndo((current) => ({
+      id: (current?.id ?? 0) + 1,
+      movements,
+      exerciseName: `your ${typeSwap.typeName} exercises`,
+    }));
+    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
+    setTypeSwap(null);
   }
   useEffect(() => {
     if (
@@ -4205,6 +4255,14 @@ function WorkoutLogger({
       : restoredDraft
         ? restoredDraftMovements
         : templateMovements(template?.exercises ?? []),
+  );
+  const latestMovements = useRef(movements);
+  useEffect(() => {
+    latestMovements.current = movements;
+  }, [movements]);
+  const typeSwapRequest = useRef(0);
+  const [typeSwap, setTypeSwap] = useState<{ typeName: string; swap: WorkoutTypeSwap } | null>(
+    null,
   );
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
@@ -5500,6 +5558,41 @@ function WorkoutLogger({
     );
   }
 
+  // A live workout shows its type beside Workout details, so changing it takes no digging.
+  const typeSelect = (
+    <label className={initialWorkout ? undefined : 'workout-type-chip'}>
+      {initialWorkout ? (
+        'Workout type'
+      ) : (
+        <>
+          <span className="sr-only">Workout type</span>
+          <i
+            className="category-dot"
+            style={{ background: workoutTypeColor(selectedType, categoryColors) }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+      <select
+        value={customTypeId ?? category}
+        onChange={(event) => chooseWorkoutType(event.target.value)}
+        disabled={readOnly || workoutTypes.loading}
+      >
+        {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
+          <option value={customTypeId ?? category} disabled>
+            Choose a workout type
+          </option>
+        )}
+        {typeOptions.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.name}
+            {type.archived ? ' (removed)' : ''}
+          </option>
+        ))}
+      </select>
+      {!initialWorkout && <Icon name="chevron-down" />}
+    </label>
+  );
   return (
     <section
       className={`logger-screen content-page${!initialWorkout ? ' is-live-workout' : ''} ${dockSpacing}`}
@@ -5686,6 +5779,7 @@ function WorkoutLogger({
           >
             Workout details <Icon name="chevron-down" />
           </button>
+          {!initialWorkout && typeSelect}
         </header>
         <section
           id={detailsBodyId}
@@ -5703,26 +5797,7 @@ function WorkoutLogger({
                   onChange={(event) => setWorkoutDate(event.target.value)}
                 />
               </label>
-              <label>
-                Workout type
-                <select
-                  value={customTypeId ?? category}
-                  onChange={(event) => chooseWorkoutType(event.target.value)}
-                  disabled={readOnly || workoutTypes.loading}
-                >
-                  {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
-                    <option value={customTypeId ?? category} disabled>
-                      Choose a workout type
-                    </option>
-                  )}
-                  {typeOptions.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                      {type.archived ? ' (removed)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {initialWorkout && typeSelect}
               {initialWorkout && !readOnly && (
                 <fieldset
                   className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
@@ -6148,6 +6223,14 @@ function WorkoutLogger({
         </PopupDialog>
       )}
 
+      {visibleInForeground && typeSwap && (
+        <WorkoutTypeSwapDialog
+          typeName={typeSwap.typeName}
+          swap={typeSwap.swap}
+          onSwap={swapTypeExercises}
+          onKeep={() => setTypeSwap(null)}
+        />
+      )}
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
