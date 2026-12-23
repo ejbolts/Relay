@@ -220,7 +220,12 @@
 }
 
 .unlock-count {
-  opacity: 0.75;
+  opacity: 0.85;
+}
+
+/* The light behind it changes, so the label brings its own dark backing. */
+.unlock-spotlight .border-rarity {
+  background: rgb(6 8 11 / 60%);
 }
 
 /* 1 · Common, stamped: the frame drops and lands in a puff of dust. */
@@ -414,7 +419,28 @@
 }
 
 .unlock-grade-5 .unlock-copy {
+  position: relative;
+  isolation: isolate;
   animation-delay: 1.25s;
+}
+
+/* Bright light turns past behind the words, so a soft shade keeps them easy to read. */
+.unlock-grade-5 .unlock-copy::before {
+  position: absolute;
+  z-index: -1;
+  inset: -3rem -6rem -4rem;
+  background: radial-gradient(
+    closest-side,
+    rgb(6 8 11 / 66%),
+    rgb(6 8 11 / 56%) 38%,
+    rgb(6 8 11 / 22%) 72%,
+    transparent
+  );
+  content: '';
+}
+
+.unlock-spotlight .border-rarity.mythic {
+  color: #ff9a9a;
 }
 
 .unlock-flash {
@@ -449,45 +475,50 @@
   margin: -25rem 0 0 -25rem;
   background:
     radial-gradient(
-      circle 14.5rem at 50% 30%,
-      rgb(251 147 203 / 90%),
-      rgb(251 147 203 / 40%) 52%,
-      rgb(251 147 203 / 12%) 76%,
+      circle 17rem at 50% 34%,
+      rgb(255 120 194 / 95%),
+      rgb(255 120 194 / 82%) 25%,
+      rgb(255 120 194 / 48%) 50%,
+      rgb(255 120 194 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 69% 43.8%,
-      rgb(139 233 250 / 90%),
-      rgb(139 233 250 / 40%) 52%,
-      rgb(139 233 250 / 12%) 76%,
+      circle 17rem at 65.2% 45.1%,
+      rgb(102 226 255 / 95%),
+      rgb(102 226 255 / 82%) 25%,
+      rgb(102 226 255 / 48%) 50%,
+      rgb(102 226 255 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 61.8% 66.2%,
-      rgb(253 220 116 / 90%),
-      rgb(253 220 116 / 40%) 52%,
-      rgb(253 220 116 / 12%) 76%,
+      circle 17rem at 59.4% 62.9%,
+      rgb(255 211 77 / 95%),
+      rgb(255 211 77 / 82%) 25%,
+      rgb(255 211 77 / 48%) 50%,
+      rgb(255 211 77 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 38.2% 66.2%,
-      rgb(183 157 249 / 90%),
-      rgb(183 157 249 / 40%) 52%,
-      rgb(183 157 249 / 12%) 76%,
+      circle 17rem at 40.6% 62.9%,
+      rgb(165 131 255 / 95%),
+      rgb(165 131 255 / 82%) 25%,
+      rgb(165 131 255 / 48%) 50%,
+      rgb(165 131 255 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 31% 43.8%,
-      rgb(116 234 159 / 90%),
-      rgb(116 234 159 / 40%) 52%,
-      rgb(116 234 159 / 12%) 76%,
+      circle 17rem at 34.8% 45.1%,
+      rgb(85 229 140 / 95%),
+      rgb(85 229 140 / 82%) 25%,
+      rgb(85 229 140 / 48%) 50%,
+      rgb(85 229 140 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 20rem,
-      rgb(205 190 222 / 62%),
-      rgb(205 190 222 / 54%) 45%,
-      rgb(205 190 222 / 18%) 75%,
+      circle 24rem,
+      rgb(205 190 222 / 25%),
+      rgb(205 190 222 / 22%) 40%,
+      rgb(205 190 222 / 9%) 72%,
       transparent
     );
   opacity: 0.4;
@@ -498,30 +529,40 @@
 .unlock-aurora-late {
   background:
     radial-gradient(
-      circle 14.5rem at 60% 32.7%,
-      rgb(134 166 255 / 95%),
-      rgb(134 166 255 / 42%) 52%,
-      rgb(134 166 255 / 12%) 76%,
+      circle 17rem at 57.5% 37%,
+      rgb(106 145 255 / 95%),
+      rgb(106 145 255 / 82%) 25%,
+      rgb(106 145 255 / 48%) 50%,
+      rgb(106 145 255 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 60% 67.3%,
-      rgb(255 147 168 / 95%),
-      rgb(255 147 168 / 42%) 52%,
-      rgb(255 147 168 / 12%) 76%,
+      circle 17rem at 57.5% 63%,
+      rgb(255 120 147 / 95%),
+      rgb(255 120 147 / 82%) 25%,
+      rgb(255 120 147 / 48%) 50%,
+      rgb(255 120 147 / 14%) 75%,
       transparent
     ),
     radial-gradient(
-      circle 14.5rem at 30% 50%,
-      rgb(111 230 203 / 95%),
-      rgb(111 230 203 / 42%) 52%,
-      rgb(111 230 203 / 12%) 76%,
+      circle 17rem at 35% 50%,
+      rgb(72 226 190 / 95%),
+      rgb(72 226 190 / 82%) 25%,
+      rgb(72 226 190 / 48%) 50%,
+      rgb(72 226 190 / 14%) 75%,
       transparent
     );
   opacity: 0.3;
   animation:
     unlock-spin 9s linear infinite reverse,
     unlock-fade-in 3s ease-in-out infinite alternate;
+}
+
+@media (min-width: 481px) {
+  /* The buttons share a row here, so the border sits lower and the light with it. */
+  .unlock-aurora {
+    top: 42%;
+  }
 }
 
 .unlock-shockwave {

@@ -481,9 +481,6 @@ function AppContent() {
   const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
   const [dataRevision, setDataRevision] = useState<string | null>(null);
-  // The revision to look for new borders and badges at: `dataRevision`, except that a finished
-  // workout's comes as soon as it has been sent, ahead of the refresh that follows it.
-  const [rewardsRevision, setRewardsRevision] = useState<string | null>(null);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
   // Record the visit before rendering the panels, like Training's visited sections. An effect
   // here would render every mounted screen a second time just after the first paint.
@@ -1426,7 +1423,6 @@ function AppContent() {
         unansweredRefreshRef.current = null;
         trainingRevisionRef.current = revision?.revision ?? null;
         setDataRevision(revision?.revision ?? null);
-        setRewardsRevision(revision?.revision ?? null);
         // Every read was just saved on this device at this revision, so the next opening can
         // start from those copies while it reads again.
         if (revision)
@@ -1608,7 +1604,6 @@ function AppContent() {
       if (cancelled || !shown || !serverRevision || refreshedRef.current) return;
       if (shown.revision === serverRevision) {
         setDataRevision((current) => current ?? serverRevision);
-        setRewardsRevision((current) => current ?? serverRevision);
         // The saved dashboard was read for a particular day, so it is only current on that day.
         if (shown.dashboardDate === localDate()) setHomeConfirmed(true);
       } else updated ??= beginBackgroundActivity('Updating your training…');
@@ -1846,12 +1841,7 @@ function AppContent() {
           if (inPopup) setFinishRecords(withFresh);
           else setCompletionRecords(withFresh);
         })
-        .catch(() => undefined)
-        .finally(() => {
-          // Behind the records, which the finish pop-up is waiting to show.
-          if (!queued || queued.remaining === 0)
-            setRewardsRevision((current) => revisionAfterSave(saved) ?? current);
-        });
+        .catch(() => undefined);
     }
     // Refresh once the last waiting workout lands rather than after each one.
     if (!queued || queued.remaining === 0)
@@ -2702,7 +2692,7 @@ function AppContent() {
         )}
         {/* New borders and badges, after a save; a workout's wait until its pop-up closes. */}
         <UnlockCelebrations
-          revision={rewardsRevision}
+          revision={dataRevision}
           mayAsk={rewardsMayAsk}
           ready={rewardsMayAsk && !finishPopupOpen}
           onOpenChange={setUnlockSpotlightOpen}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, createElement, useSyncExternalStore, type ComponentProps } from 'react';
 import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -43,14 +43,29 @@ vi.mock('./api', async (importOriginal) => {
     revisionAfterSave: vi.fn(() => 'saved'),
   };
 });
-/** The profile's code arrives when the first test lets it, as over a slow line. */
+/** Whether the profile's code is in; a test can hold it back, as a slow line does. */
 const profileCode = vi.hoisted(() => {
-  let arrive: () => void = () => undefined;
-  return { arrived: new Promise<void>((resolve) => (arrive = resolve)), arrive: () => arrive() };
+  let loaded = true;
+  const listeners = new Set<() => void>();
+  return {
+    loaded: () => loaded,
+    set: (next: boolean) => {
+      loaded = next;
+      listeners.forEach((listener) => listener());
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
 });
-vi.mock('./ProfileScreen', async (importOriginal) => {
-  await profileCode.arrived;
-  return importOriginal();
+vi.mock('./lazyScreens', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./lazyScreens')>();
+  function ProfileScreen(props: ComponentProps<typeof original.ProfileScreen>) {
+    const loaded = useSyncExternalStore(profileCode.subscribe, profileCode.loaded);
+    return loaded ? createElement(original.ProfileScreen, props) : null;
+  }
+  return { ...original, ProfileScreen };
 });
 vi.mock('./workoutCache', () => ({
   readDashboardCache: vi.fn().mockResolvedValue(null),
@@ -181,6 +196,7 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
+  profileCode.set(true);
   window.localStorage.setItem('gym-logger-home-screen-guide:user-1', 'done');
   window.history.replaceState(null, '', '#log');
 
@@ -275,14 +291,14 @@ async function closeFirstReward() {
   await until(() => toastText() !== null);
 }
 
-// First, as it holds the profile's code back.
 it('leaves the Collection closed when another tab is opened before the profile has loaded', async () => {
+  profileCode.set(false);
   await closeFirstReward();
   await click(toastButton('Open'));
   expect(window.location.hash).toBe('#profile');
   await click(tabButton('Home'));
   expect(window.location.hash).toBe('#dashboard');
-  profileCode.arrive();
+  await act(async () => profileCode.set(true));
   await until(() => document.querySelector('.profile-identity') !== null);
   await settle(200);
   expect(document.querySelector('dialog.border-picker')).toBeNull();
