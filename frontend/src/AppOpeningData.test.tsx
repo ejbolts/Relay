@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { publishTrainingRevision } from './presence';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
 import { localDate } from './utils';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
@@ -22,6 +23,11 @@ import type {
 } from './types';
 import { UserContext, type UserSession } from './userContext';
 
+const socket = vi.hoisted(() => ({ open: false }));
+vi.mock('./presence', async (original) => ({
+  ...(await original<typeof import('./presence')>()),
+  isPresenceConnected: () => socket.open,
+}));
 vi.mock('./workoutCache', () => ({
   readDashboardCache: vi.fn().mockResolvedValue(null),
   writeDashboardCache: vi.fn().mockResolvedValue(undefined),
@@ -124,6 +130,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  socket.open = false;
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -591,4 +599,45 @@ it('stops waiting for a figure once its read has failed', async () => {
   expect(host.querySelector('.today-loading-skeleton')).toBeNull();
   expect(prCount()?.querySelector('.pending-value')).toBeNull();
   expect(host.querySelector('.record-list.is-pending')).toBeNull();
+});
+
+// With the socket open the timed check runs every ten minutes, and a push is never repeated.
+it('reads again for a revision pushed while it was busy reading an earlier one', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  socket.open = true;
+  await open(await signedIn('rev-1'), 'progress');
+  expect(api.listExercises).toHaveBeenCalledTimes(1);
+
+  // Another device saves twice; the second arrives while the first is still being read.
+  const reading = held<Exercise[]>();
+  vi.mocked(api.listExercises).mockReturnValueOnce(reading.promise);
+  await act(async () => publishTrainingRevision('rev-2'));
+  expect(api.listExercises).toHaveBeenCalledTimes(2);
+  await act(async () => publishTrainingRevision('rev-3'));
+  await act(async () => reading.answer([exercise('Server press')]));
+
+  vi.mocked(api.listExercises).mockResolvedValue([exercise('Newest press')]);
+  vi.mocked(api.workoutRevision).mockClear();
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-3' });
+  await act(async () => vi.advanceTimersByTime(5_000));
+  expect(host.textContent).toContain('Newest press');
+  expect(api.rememberStartupData).toHaveBeenLastCalledWith('rev-3', localDate());
+
+  // Settled: no further checks until the next push.
+  await act(async () => vi.advanceTimersByTime(60_000));
+  expect(api.workoutRevision).toHaveBeenCalledTimes(1);
+});
+
+it('soon asks again for what the server did not answer, though the socket is open', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  socket.open = true;
+  await open(await signedIn('rev-1'), 'progress');
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-2' });
+  vi.mocked(api.listExercises).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await act(async () => publishTrainingRevision('rev-2'));
+  expect(host.textContent).toContain('Server press');
+
+  vi.mocked(api.listExercises).mockResolvedValue([exercise('Newest press')]);
+  await act(async () => vi.advanceTimersByTime(30_000));
+  expect(host.textContent).toContain('Newest press');
 });
