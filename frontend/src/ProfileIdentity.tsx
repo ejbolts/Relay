@@ -32,11 +32,16 @@ import { SettingsNavigationContext } from './settingsNavigationContext';
 export function ProfileIdentity({
   user,
   onSaved,
+  openCollection = null,
+  onCollectionClosed,
   onChooseSharing,
   children,
 }: {
   user: User;
   onSaved: (user: User) => void;
+  /** Opens the Collection at this tab without a tap here; `onCollectionClosed` ends the request. */
+  openCollection?: CollectionTab | null;
+  onCollectionClosed?: () => void;
   /** Shows the friend QR code button, which can lead to the sharing choices. */
   onChooseSharing?: () => void;
   children?: ReactNode;
@@ -59,6 +64,13 @@ export function ProfileIdentity({
     badge: string | null;
     opener: HTMLElement | null;
   } | null>(null);
+  useEffect(() => {
+    if (openCollection) setCollection({ tab: openCollection, badge: null, opener: null });
+  }, [openCollection]);
+  function closeCollection() {
+    setCollection(null);
+    onCollectionClosed?.();
+  }
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [cropSource, setCropSource] = useState<File | string | null>(null);
@@ -455,11 +467,11 @@ export function ProfileIdentity({
           initialBadge={collection.badge}
           onClose={() => {
             const opener = collection.opener;
-            setCollection(null);
+            closeCollection();
             requestAnimationFrame(() => opener?.focus());
           }}
           onSetSex={() => {
-            setCollection(null);
+            closeCollection();
             requestedFocus.current = '.profile-sex-field [role="radio"]';
             edit();
           }}

@@ -1212,6 +1212,8 @@ export const api = {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify(seen),
+      // Sent as the app is hidden or closed too.
+      keepalive: true,
     }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
