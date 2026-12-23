@@ -22,7 +22,7 @@ import {
   waitingRequestsLabel,
   type AccountFilter,
 } from './adminAccounts';
-import { useAdminUsers } from './adminActivity';
+import { useAdminUsers } from './useAdminUsers';
 import { adminUserRowId, clearAdminAccountFocus, useAdminAccountFocus } from './adminAccountFocus';
 import { useNow, workoutElapsed } from './presence';
 import {
