@@ -26,6 +26,11 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
+  splitEditorStart,
+  splitOpensInUse,
+  splitSavedMessage,
+  splitSaveSchedule,
+  type SplitSchedule,
   splitDayContribution as dayContribution,
   splitDayCount as dayCount,
   splitDayExtraChoices,
@@ -197,6 +202,8 @@ export function RoutinePanel({
   embedded = false,
   activeId,
   initialOpenId,
+  editActive = false,
+  onEditedActive,
   onOpenSplits,
   onUsed,
   onChanged,
@@ -214,6 +221,10 @@ export function RoutinePanel({
   embedded?: boolean;
   activeId?: string | null;
   initialOpenId?: string;
+  /** Opens on the active split's editor, which goes back through `onEditedActive` when it closes. */
+  editActive?: boolean;
+  /** Called with a message to show after a save, or null when nothing was saved. */
+  onEditedActive?: (message: string | null) => void;
   onOpenSplits?: (routineId?: string) => void;
   onUsed?: (split: TrainingSplit) => void;
   onChanged?: (routineId: string) => void;
@@ -303,6 +314,15 @@ export function RoutinePanel({
   }
   const legacy = embedded ? legacySplitRoutine(trainingSplit, types.types) : null;
   const items = [...(legacy ? [legacy] : []), ...(routines ?? [])];
+  // An Edit split button goes straight to the editor; the library waits behind All splits.
+  const [direct, setDirect] = useState<'waiting' | 'open' | null>(
+    editActive && activeId ? 'waiting' : null,
+  );
+  if (direct === 'waiting' && routines && !types.loading) {
+    const active = items.find((routine) => routine.id === activeId);
+    setDirect(active ? 'open' : null);
+    if (active) setEditing(structuredClone(active));
+  }
   const displayed = splitsActiveFirst(items, activeId);
   const hasTemplate = (preset: (typeof SPLIT_TEMPLATES)[number]) =>
     hasSplitTemplate(routines, preset);
@@ -551,11 +571,25 @@ export function RoutinePanel({
           busy={busy}
           error={error}
           guide={guide ? splitEditorGuide(guideFlow, editing) : undefined}
+          activeId={activeId}
+          activeName={items.find((item) => item.id === activeId)?.name}
+          // A profile's splits don't know which one is in use, so only the splits page offers it.
+          canUse={own && embedded}
+          onShowAll={
+            direct === 'open'
+              ? () => {
+                  if (busy) return;
+                  setDirect(null);
+                  setEditing(null);
+                  setError(null);
+                }
+              : undefined
+          }
           onClose={() => {
-            if (!busy) {
-              setEditing(null);
-              setError(null);
-            }
+            if (busy) return;
+            setEditing(null);
+            setError(null);
+            if (direct === 'open') onEditedActive?.(null);
           }}
           onSave={(next, schedule) =>
             void run(async () => {
@@ -576,14 +610,22 @@ export function RoutinePanel({
               focusCard.current = saved.id;
               setEditing(null);
               setExpandedId(saved.id);
-              setNotice('Split saved.');
+              const started = !!schedule?.enabled && next.id !== activeId;
+              const message = splitSavedMessage(saved.name, started);
+              if (direct !== 'open') setNotice(message);
               if (guide) {
-                // Saving the active split finishes the guide; a new one still needs starting.
-                const outcome = splitSavedOutcome(saved.id, activeId, legacyEdit);
+                // A split saved without using it still needs starting.
+                const outcome = splitSavedOutcome(
+                  saved.id,
+                  activeId,
+                  legacyEdit,
+                  !!schedule?.enabled,
+                );
                 if (outcome.finish) finishGuide('split');
                 else updateGuide('split', { useRoutineId: outcome.useRoutineId });
               }
               onChanged?.(saved.id);
+              if (direct === 'open') onEditedActive?.(message);
             })
           }
         />
@@ -768,6 +810,10 @@ function RoutineEditor({
   busy,
   error,
   guide,
+  activeId,
+  activeName,
+  canUse,
+  onShowAll,
   onSave,
   onClose,
 }: {
@@ -777,15 +823,22 @@ function RoutineEditor({
   error: string | null;
   /** The splits guide's steps inside the editor, while it runs. */
   guide?: SplitEditorGuide;
-  onSave: (
-    value: Routine,
-    schedule?: Pick<TrainingSplit, 'start_date' | 'enabled' | 'progression'>,
-  ) => void;
+  /** The split in use, which using this one replaces. */
+  activeId?: string | null;
+  activeName?: string;
+  /** Whether the editor offers Use this split. */
+  canUse: boolean;
+  /** Opens the library from an editor that was opened without it. */
+  onShowAll?: () => void;
+  onSave: (value: Routine, schedule?: SplitSchedule) => void;
   onClose: () => void;
 }) {
   const formId = useId();
-  const [startDate, setStartDate] = useState(schedule?.start_date ?? localDate());
-  const [enabled, setEnabled] = useState(schedule?.enabled ?? false);
+  const [startDate, setStartDate] = useState(() => splitEditorStart(schedule, localDate()));
+  const [inUse, setInUse] = useState(
+    () => canUse && splitOpensInUse(routine, schedule, activeId, !!guide),
+  );
+  const replaces = inUse && activeId && activeId !== routine.id ? activeName : undefined;
   const [typeName, setTypeName] = useState('');
   const [addingType, setAddingType] = useState(false);
   const [value, setValue] = useState(() => structuredClone(routine));
@@ -918,12 +971,7 @@ function RoutineEditor({
     const invalid = routineSaveError(value, types.types);
     setValidation(invalid);
     if (invalid) return;
-    onSave(
-      value,
-      schedule
-        ? { start_date: startDate, enabled, progression: schedule.progression ?? 'workouts' }
-        : undefined,
-    );
+    onSave(value, splitSaveSchedule(inUse, startDate, schedule));
   }
   const canSave = !busy && !addingType && !types.loading && !types.error && !loadError;
   return (
@@ -954,27 +1002,43 @@ function RoutineEditor({
               value={value.name}
               onChange={(event) => setValue({ ...value, name: event.target.value })}
             />
-            {schedule && (
-              <div className="split-editor-schedule">
-                <input
-                  type="date"
-                  aria-label="Starts"
-                  required
-                  value={startDate}
-                  onChange={(event) => setStartDate(event.target.value)}
-                />
-                <label className="routine-active-toggle">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={enabled}
-                    onChange={(event) => setEnabled(event.target.checked)}
-                  />
-                  <span>Active</span>
-                </label>
-              </div>
+            {onShowAll && (
+              <button
+                type="button"
+                className="pulse-button link small routine-link split-editor-all"
+                onClick={onShowAll}
+              >
+                All splits
+                <Icon name="chevron-right" />
+              </button>
             )}
           </div>
+          {canUse && (
+            <div className="split-editor-schedule">
+              <label className="routine-active-toggle">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={inUse}
+                  onChange={(event) => setInUse(event.target.checked)}
+                />
+                <span>Use this split</span>
+              </label>
+              {inUse && (
+                <label className="split-editor-start">
+                  from
+                  <input
+                    type="date"
+                    aria-label="Starts"
+                    required
+                    value={startDate}
+                    onChange={(event) => setStartDate(event.target.value)}
+                  />
+                </label>
+              )}
+              {replaces && <p className="split-editor-replaces">Replaces {replaces}.</p>}
+            </div>
+          )}
           {types.error && (
             <p className="inline-error" role="alert">
               {types.error}{' '}
@@ -1306,8 +1370,13 @@ function RoutineEditor({
   function editorCoachStep(): CoachStep {
     const unit = musclePreferences?.preferred_weight_unit ?? 'kg';
     return coachStep(
-      splitEditorCoach(guideStep, guide, value, guideFacts?.lift, (kg) =>
-        formatWeight(kg, unit, 1),
+      splitEditorCoach(
+        guideStep,
+        guide,
+        value,
+        guideFacts?.lift,
+        (kg) => formatWeight(kg, unit, 1),
+        inUse,
       ),
       () => setGuideStep(splitEditorNextStage(guideStep)),
     );

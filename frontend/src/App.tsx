@@ -969,6 +969,7 @@ function AppContent() {
   const [workoutTemplate, setWorkoutTemplate] = useState<SessionTemplate | null>(null);
   const [splitDestination, setSplitDestination] = useState<{
     routineId?: string;
+    edit?: boolean;
   }>({});
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
@@ -2438,6 +2439,12 @@ function AppContent() {
     setTab('split');
   }
 
+  /** Edit split buttons go straight to the active split's editor, or to the library without one. */
+  function editActiveSplit() {
+    setSplitDestination({ edit: true });
+    setTab('split');
+  }
+
   /** Saves the split's new day and reloads Home; a refused move throws. */
   async function moveSplit(
     step: number,
@@ -3144,7 +3151,7 @@ function AppContent() {
                   }
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
-                  onEditSplit={openSplitSchedule}
+                  onEditSplit={editActiveSplit}
                   onSkipSplitDay={splitSkip ? () => void skipSplitDay() : undefined}
                   skippingSplitDay={splitMoving}
                   onOpenHistory={() => openHistorySection('history')}
@@ -3193,7 +3200,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                   thisWeek={
@@ -3213,7 +3220,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                 />
@@ -3321,7 +3328,7 @@ function AppContent() {
                                   openHistorySection('progress', exerciseId)
                                 }
                                 onEditSplit={
-                                  editingWorkout || viewedWorkout ? undefined : openSplitSchedule
+                                  editingWorkout || viewedWorkout ? undefined : editActiveSplit
                                 }
                                 onExerciseFavorite={updateExerciseFavorite}
                                 onCreateExercise={createExercise}
@@ -3472,13 +3479,18 @@ function AppContent() {
                 onResumeWorkout={() => setTab('log')}
                 onStartWorkout={startOnDay}
                 onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                onEditSplit={openSplitSchedule}
+                onEditSplit={editActiveSplit}
               />
             </CachedTabPanel>
           )}
           {!loading && tab === 'split' && (
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
+              editActive={splitDestination.edit}
+              onEditedActive={(message) => {
+                if (message) showToast(message);
+                navigateBack();
+              }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
               }}

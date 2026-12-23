@@ -11,7 +11,8 @@ describe('shared guide rules', () => {
     expect(blocksGuideSteps(lift)[3].body).toContain('Bench press records start fresh');
     expect(blocksGuideSteps(null)[3].body).toContain('and records start fresh');
     const split = splitGuideSteps({ lift, rotation: ['Push', 'Pull', 'Legs'] }, (kg) => `${kg} kg`);
-    expect(split).toHaveLength(6);
+    expect(split).toHaveLength(4);
+    expect(split[3].title).toBe('Save and start');
     expect(split[0].body).toContain('went Push, Pull, Legs');
     expect(split[2].body).toContain('stay at 80 kg on Bench press');
   });

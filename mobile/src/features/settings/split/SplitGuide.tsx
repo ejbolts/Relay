@@ -12,7 +12,12 @@ export function SplitGuide({ editor = false }: { editor?: boolean }) {
   const [step, setStep] = useState<number | null>(null);
   const steps = editor
     ? [SPLIT_GUIDE_COPY.plan, SPLIT_GUIDE_COPY.reps, SPLIT_GUIDE_COPY.save]
-    : Object.values(SPLIT_GUIDE_COPY);
+    : [
+        SPLIT_GUIDE_COPY.template,
+        SPLIT_GUIDE_COPY.plan,
+        SPLIT_GUIDE_COPY.reps,
+        SPLIT_GUIDE_COPY.save,
+      ];
   const current = step ?? 0;
   const close = () => setStep(null);
   return (

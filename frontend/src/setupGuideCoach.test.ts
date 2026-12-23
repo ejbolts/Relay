@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   blocksCoachSteps,
   NEW_SPLIT_STEPS,
+  UNUSED_SPLIT_STEPS,
   normaliseCoachSteps,
   normaliseFirstStep,
   normaliseStepAfterToggle,
@@ -67,16 +68,16 @@ describe('split coaching', () => {
     expect(splitPageCoach({ facts }, 'edit', 'r1', null).total).toBe(3);
   });
 
-  it('asks for Use split on the saved split once the editor saved a new one', () => {
+  it('asks for Use split on a split saved without using it', () => {
     const place = splitPageCoach({ facts: { rotation: [] }, useRoutineId: 'r2' }, 'new', null, []);
-    expect(place).toMatchObject({ index: NEW_SPLIT_STEPS - 2, total: NEW_SPLIT_STEPS });
+    expect(place).toMatchObject({ index: UNUSED_SPLIT_STEPS - 2, total: UNUSED_SPLIT_STEPS });
     expect(place.step).toMatchObject({
       title: SPLIT_GUIDE_COPY.use.title,
       target: 'split.use',
       routineId: 'r2',
     });
     expect(splitConfirmCoach()).toMatchObject({
-      index: NEW_SPLIT_STEPS - 1,
+      index: UNUSED_SPLIT_STEPS - 1,
       step: { title: 'Pick a start date', target: 'split.confirm' },
     });
     expect(splitConfirmCoach().step.next).toBeUndefined();
@@ -121,14 +122,20 @@ describe('split coaching', () => {
     const save = splitEditorCoach('save', guide, ranged, lift, weight);
     expect(save).toMatchObject({ target: 'split.save', body: SPLIT_GUIDE_COPY.save.body });
     expect(save.next).toBeUndefined();
+    // Switched off, saving only keeps the split for later.
+    expect(splitEditorCoach('save', guide, ranged, lift, weight, false)).toMatchObject({
+      title: 'Save your split',
+      body: 'Tap Save. Then you’ll make it the split you use.',
+    });
     expect(splitEditorCoach('save', { ...guide, flow: 'edit' }, ranged, lift, weight).body).toBe(
       'Tap Save. Your next workout shows the target as you log.',
     );
   });
 
-  it('finishes on saving the active split and otherwise moves on to Use split', () => {
+  it('finishes on saving the split in use and otherwise moves on to Use split', () => {
     expect(splitSavedOutcome('r1', 'r1', false)).toEqual({ finish: true });
     expect(splitSavedOutcome('r9', 'current-split', true)).toEqual({ finish: true });
+    expect(splitSavedOutcome('r2', null, false, true)).toEqual({ finish: true });
     expect(splitSavedOutcome('r2', null, false)).toEqual({ finish: false, useRoutineId: 'r2' });
   });
 });

@@ -29,11 +29,17 @@ import {
 } from '../../guides/setupGuides';
 import { nextSessionEpoch } from '../../../session/sessionEpoch';
 import { resetTipsForTests, tipsFor } from '../../guides/tips';
+import { splitRoutes } from './friendSplits';
 import { SplitEditorScreen } from './SplitEditorScreen';
 import { expectOfflineUntilOnline } from '../../../testing/offlineScreen';
 import { SplitLibraryScreen } from './SplitLibraryScreen';
 
-const mockRouter = { push: jest.fn(), back: jest.fn(), canGoBack: () => true };
+const mockRouter = {
+  push: jest.fn(),
+  back: jest.fn(),
+  replace: jest.fn(),
+  canGoBack: () => true,
+};
 let mockParams: Record<string, string> = {};
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
@@ -280,6 +286,40 @@ describe('the split editor', () => {
     expect(showToast).toHaveBeenCalledWith('Split saved.');
   });
 
+  it('saves a split and uses it in one step, saying what it replaces', async () => {
+    mockParams = { template: 'ppl' };
+    await show(<SplitEditorScreen />);
+    const inUse = await screen.findByLabelText('Use this split');
+    // The split in use is never replaced unasked.
+    expect(screen.queryByText('Starts')).toBeNull();
+    await fireEvent(inUse, 'valueChange', true);
+    expect(screen.getByText('Replaces Push / Pull / Legs.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save split' }));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(jest.mocked(apiSend).mock.calls[0][2]).toMatchObject({
+      schedule: { start_date: today, enabled: true, progression: 'workouts' },
+    });
+    expect(showToast).toHaveBeenCalledWith('Split saved. Now using Push / Pull / Legs.');
+  });
+
+  it('opened from Edit split, reaches the library through All splits', async () => {
+    expect(splitRoutes.editActive(split)).toEqual({
+      pathname: '/split/edit',
+      params: { id: 'ppl', direct: '1' },
+    });
+    expect(splitRoutes.editActive({ ...split, enabled: false })).toBe('/split');
+    mockParams = { id: 'ppl', direct: '1' };
+    await show(<SplitEditorScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'All splits' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/split');
+    await act(async () => client.clear());
+
+    mockParams = { id: 'ppl' };
+    await show(<SplitEditorScreen />);
+    expect(await screen.findByDisplayValue('Push / Pull / Legs')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'All splits' })).toBeNull();
+  });
+
   it('edits the active split with its schedule: sets, rep ranges and days', async () => {
     mockParams = { id: 'ppl' };
     await show(<SplitEditorScreen />);
@@ -296,7 +336,7 @@ describe('the split editor', () => {
       .onPress();
     await fireEvent.press(screen.getByRole('button', { name: 'Add rest day' }));
     expect(screen.getByText('Cycle · 5 days')).toBeTruthy();
-    await fireEvent(screen.getByLabelText('Active'), 'valueChange', false);
+    await fireEvent(screen.getByLabelText('Use this split'), 'valueChange', false);
     await fireEvent.press(screen.getByRole('button', { name: 'Save split' }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
     const [path, method, body] = jest.mocked(apiSend).mock.calls[0];
@@ -501,11 +541,11 @@ describe('the splits setup guide', () => {
     withoutActiveSplit();
     await show(<SplitLibraryScreen />);
     expect(await screen.findByText('Start from a template')).toBeTruthy();
-    expect(screen.getByText('Setup guide · 1 of 6')).toBeTruthy();
+    expect(screen.getByText('Setup guide · 1 of 4')).toBeTruthy();
     expect(coachHighlight()).toBe('split.templates');
   });
 
-  it('builds a split from a template, saves it as new and makes that split active', async () => {
+  it('builds a split from a template, saves it for later, then makes it active', async () => {
     withoutActiveSplit();
     const created: Routine = {
       id: 'created',
@@ -526,7 +566,7 @@ describe('the splits setup guide', () => {
     mockParams = { template: 'upper-lower' };
     await show(<SplitEditorScreen />);
     expect(await screen.findByText('Plan your days')).toBeTruthy();
-    expect(screen.getByText('Setup guide · 2 of 6')).toBeTruthy();
+    expect(screen.getByText('Setup guide · 2 of 4')).toBeTruthy();
     expect(coachHighlight()).toBe('split.days');
     // Next waits until a day plans an exercise.
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
@@ -544,7 +584,10 @@ describe('the splits setup guide', () => {
     );
     await act(async () => chooseReps());
     await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
-    expect(screen.getByText('Tap Save. Then you’ll make it your active split.')).toBeTruthy();
+    expect(screen.getByText('Save and start')).toBeTruthy();
+    // Switched off, saving keeps it for later.
+    await fireEvent(screen.getByLabelText('Use this split'), 'valueChange', false);
+    expect(screen.getByText('Tap Save. Then you’ll make it the split you use.')).toBeTruthy();
     expect(coachHighlight()).toBe('split.save');
     jest.mocked(apiSend).mockImplementationOnce(async (_path, _method, body) => ({
       ...(body as object),
@@ -582,13 +625,13 @@ describe('the splits setup guide', () => {
     expect(tipsFor('u1').get().seen).toMatchObject({ split: 'learned', repRange: 'learned' });
   });
 
-  it('adds a rep range to an inactive split, then moves on to Use split for it', async () => {
+  it('adds a rep range to a saved split, and saving starts it and finishes the guide', async () => {
     withoutActiveSplit();
     startSetupGuide('split', 'u1', []);
     mockParams = { id: 'ul' };
     await show(<SplitEditorScreen />);
     expect(await screen.findByText('Plan your days')).toBeTruthy();
-    expect(screen.getByText('Setup guide · 2 of 6')).toBeTruthy();
+    expect(screen.getByText('Setup guide · 2 of 4')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
     await fireEvent.press(
       screen.getByRole('button', { name: 'Rep range for Bench press on day 1: Any' }),
@@ -598,7 +641,8 @@ describe('the splits setup guide', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Save split' }));
     await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
     expect(jest.mocked(apiSend).mock.calls[0].slice(0, 2)).toEqual(['/api/routines/ul', 'PUT']);
-    expect(activeSetupGuide()?.useRoutineId).toBe('ul');
+    expect(jest.mocked(apiSend).mock.calls[0][2]).toMatchObject({ schedule: { enabled: true } });
+    expect(activeSetupGuide()).toBeNull();
   });
 
   it('a late split save moves on only its own guide, in this session or another account', async () => {

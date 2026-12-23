@@ -21,6 +21,7 @@ import {
 import { Button, Loading } from '../../ui/components';
 import { useTheme } from '../../ui/theme';
 import { useRoutines } from '../settings/settingsData';
+import { splitRoutes } from '../settings/split/friendSplits';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { homeIcons } from './homeIcons';
 import { useTypeColors } from './homeData';
@@ -73,7 +74,7 @@ export function PlannedDaySheet({ date, onClose }: { date: string | null; onClos
               ),
             )
           }
-          onEditSplit={() => closeThen(() => router.push('/split'))}
+          onEditSplit={() => closeThen(() => router.push(splitRoutes.editActive(split)))}
         />
       )}
     </HomeSheet>

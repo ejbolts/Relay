@@ -77,6 +77,7 @@ import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
 import { useReduceMotion } from '../settings/devicePreferences';
 import { useRoutines } from '../settings/settingsData';
+import { splitRoutes } from '../settings/split/friendSplits';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
 import { ExercisePicker } from './ExercisePicker';
@@ -821,10 +822,10 @@ function LiveLogger({
     );
   }
 
-  /** Minimises the workout, which keeps running, and opens the splits over Home, as the web does. */
+  /** Minimises the workout, which keeps running, and opens the split's editor over Home. */
   function editSplit() {
     router.back();
-    router.push('/split');
+    router.push(splitRoutes.editActive(dashboard?.training_split));
   }
 
   function openMenu() {

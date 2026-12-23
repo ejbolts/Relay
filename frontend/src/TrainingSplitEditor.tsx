@@ -6,7 +6,12 @@ import { Icon } from './Icon';
 import { WorkoutCalendar } from './WorkoutCalendar';
 import { splitCalendarMonths } from './splitCalendar';
 import { addDays, parseLocalDate, shortDate } from './trainingSummary';
-import { needsSplitProgress, splitPreviewDayLabel, withSplitProgress } from './splitEditing';
+import {
+  activeSplitId,
+  needsSplitProgress,
+  splitPreviewDayLabel,
+  withSplitProgress,
+} from './splitEditing';
 import {
   followsWorkouts,
   splitPreview,
@@ -22,9 +27,14 @@ import './trainingSplit.css';
 export function TrainingSplitEditor({
   onSaved,
   initialRoutineId,
+  editActive,
+  onEditedActive,
 }: {
   onSaved: (split: TrainingSplit) => Promise<void>;
   initialRoutineId?: string;
+  /** Opens straight on the active split's editor; see `RoutinePanel`. */
+  editActive?: boolean;
+  onEditedActive?: (message: string | null) => void;
 }) {
   const [split, setSplit] = useState<TrainingSplit | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -73,7 +83,9 @@ export function TrainingSplitEditor({
           heading="My splits"
           trainingSplit={split}
           initialOpenId={initialRoutineId}
-          activeId={split?.enabled ? (split.routine_id ?? 'current-split') : null}
+          activeId={activeSplitId(split)}
+          editActive={editActive}
+          onEditedActive={onEditedActive}
           renderPreview={(current) => (
             <SplitPreview
               key={`${current.routine_id}:${current.start_date}:${current.progression}`}

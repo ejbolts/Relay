@@ -456,10 +456,15 @@ test('large text moves the header buttons to their own row instead of cutting th
   expect(StyleSheet.flatten(row.props.style as never)).toMatchObject({ flexWrap: 'wrap' });
 });
 
-test('Edit split opens the split screen', async () => {
+const activeSplitEditor = {
+  pathname: '/split/edit',
+  params: { id: 'current-split', direct: '1' },
+};
+
+test('Edit split opens the active split’s editor', async () => {
   await open();
   await fireEvent.press(screen.getByRole('button', { name: 'Edit split' }));
-  expect(mockRouter.push).toHaveBeenLastCalledWith('/split');
+  expect(mockRouter.push).toHaveBeenLastCalledWith(activeSplitEditor);
 });
 
 test('a running training block shows its card on Home and opens the blocks', async () => {
@@ -554,7 +559,7 @@ test('a live workout replaces Up next with Resume, keeping Edit split', async ()
   expect(workout.open).toHaveBeenCalled();
   const card = screen.getByLabelText('Workout in progress');
   await fireEvent.press(await within(card).findByRole('button', { name: 'Edit split' }));
-  expect(mockRouter.push).toHaveBeenLastCalledWith('/split');
+  expect(mockRouter.push).toHaveBeenLastCalledWith(activeSplitEditor);
 });
 
 test('Profile, This week, Consistency and records show the account data', async () => {

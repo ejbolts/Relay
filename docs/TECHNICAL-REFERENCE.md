@@ -452,7 +452,10 @@ responses; saves from older apps that still send `false` are accepted and ignore
 The unified **Your splits** page lists all owned copies, including private imports, with
 the active plan's week/calendar preview and inline templates. After copying, **View my splits**
 navigates to that copy and opens its card. The own profile links to this page from its
-consistency header; other profiles show their saved plans. Importing does not activate a
+consistency header; other profiles show their saved plans. **Edit split** buttons open the active
+split's editor directly. The editor's **Use this split** sends `schedule` with the same
+create/save request, so a split is saved and activated together; it starts on only when no split
+is active, and saving without it leaves the active split alone. Importing does not activate a
 split automatically. Templates remain disabled while a saved plan matches their ordered
 workout/rest days. Each saved split other than the active one has a delete button.
 Recommendations include that day's planned movements; the logger prefills them as
@@ -713,6 +716,7 @@ releases that are already deployed. The rules for changing it are in `AGENTS.md`
   matching exercises by position and exercise and sets by position.
   Home layout saves preserve registered section settings omitted by older apps. Explicit settings
   are accepted for feature previews before the release coordinator assigns their version.
+- An account that has never saved its Home order or hidden cards starts with the cards in neither `DEFAULT_HIDDEN_HOME_SECTIONS` (`frontend/src/homeLayout.ts`) nor its server copy, `DEFAULT_HIDDEN_SECTIONS` (`backend/app/home_layout.py`); keep the two in step. While a card is hidden, `homeSectionFolds` shows its headline in a card that is showing: workout and cardio counts and the streak in This week, and the weight trend in the check-in.
 - An update downloaded within a minute of opening the app applies by itself when nothing is
   in progress (see [Detailed app behavior](#detailed-app-behavior)), so most devices move to
   a new release the next time they are opened.

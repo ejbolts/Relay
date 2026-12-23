@@ -166,7 +166,7 @@ export function splitTemplateStep(rotation: string[]): GuideStepCopy {
 }
 
 /**
- * The split guide, from choosing a template to making the split active. `weight` formats the
+ * The split guide, from choosing a template to saving it as the split in use. `weight` formats the
  * favourite lift's latest top set in the person's unit.
  */
 export function splitGuideSteps(
@@ -184,7 +184,5 @@ export function splitGuideSteps(
         : SPLIT_GUIDE_COPY.reps.body,
     },
     SPLIT_GUIDE_COPY.save,
-    SPLIT_GUIDE_COPY.use,
-    SPLIT_GUIDE_COPY.confirm,
   ];
 }

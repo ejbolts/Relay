@@ -3,6 +3,7 @@ import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-route
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
+  activeSplitId,
   hasSplitTemplate,
   legacySplitRoutine,
   splitDayCount,
@@ -127,7 +128,7 @@ function Library({
   const { colors, type } = useTheme();
   const [using, setUsing] = useState<Routine | null>(null);
   const [busy, setBusy] = useState(false);
-  const activeId = split?.enabled ? (split.routine_id ?? 'current-split') : null;
+  const activeId = activeSplitId(split);
   const legacy = legacySplitRoutine(split, types);
   const displayed = splitsActiveFirst([...(legacy ? [legacy] : []), ...routines], activeId);
   // Opened from a friend's profile after Save split, at the saved copy, as the web's View my splits.

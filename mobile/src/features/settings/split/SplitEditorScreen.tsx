@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  activeSplitId,
   canAddSplitDay,
   canAddSplitDayType,
   legacySplitRoutine,
@@ -29,7 +30,11 @@ import {
   splitDayName,
   splitDaySummary,
   splitDayTypes,
+  splitEditorStart,
   splitFailure,
+  splitOpensInUse,
+  splitSavedMessage,
+  splitSaveSchedule,
   splitTypeNameError,
   movePlannedExercise,
   swapPlannedExercise,
@@ -81,6 +86,7 @@ import { promptText, showMenu } from '../../../ui/prompts';
 import { showToast } from '../../../ui/Toast';
 import { useTheme } from '../../../ui/theme';
 import { ExercisePicker } from '../../workout/ExercisePicker';
+import { HeaderBack } from '../HeaderBack';
 import { settingsIcons } from '../icons';
 import {
   refreshSplits,
@@ -118,12 +124,12 @@ import {
 import { DateStepper, StepButton } from './SplitParts';
 
 /**
- * Creates or edits a split, as the web's split editor: its name, the days of its cycle with their
- * workout types and planned exercises, and, for the active split, when it starts and whether it
- * is on. Opened with `id` (a saved split) or `template` (a new one).
+ * Creates or edits a split, as the web's split editor: its name, whether it is the split you use
+ * and from when, and the days of its cycle with their workout types and planned exercises. Opened
+ * with `id` (a saved split) or `template` (a new one), and `direct` from an Edit split button.
  */
 export function SplitEditorScreen() {
-  const params = useLocalSearchParams<{ id?: string; template?: string }>();
+  const params = useLocalSearchParams<{ id?: string; template?: string; direct?: string }>();
   const routines = useRoutines();
   const split = useTrainingSplit();
   const types = useWorkoutTypes();
@@ -180,7 +186,9 @@ export function SplitEditorScreen() {
       routine={JSON.parse(JSON.stringify(routine)) as Routine}
       schedule={schedule}
       types={allTypes}
-      activeId={current?.enabled ? (current.routine_id ?? 'current-split') : null}
+      activeId={activeSplitId(current)}
+      activeName={current?.name}
+      direct={params.direct === '1'}
     />
   );
 }
@@ -192,12 +200,17 @@ function Editor({
   schedule,
   types,
   activeId,
+  activeName,
+  direct,
 }: {
   routine: Routine;
   schedule?: TrainingSplit;
   types: WorkoutType[];
-  /** The active split, which the splits guide adds rep ranges to. */
+  /** The split in use: the splits guide adds rep ranges to it, and using this one replaces it. */
   activeId: string | null;
+  activeName?: string;
+  /** Opened without the library under it, so the header goes back and All splits opens it. */
+  direct: boolean;
 }) {
   const router = useRouter();
   const client = useQueryClient();
@@ -211,8 +224,7 @@ function Editor({
   const typeActions = useWorkoutTypeActions();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [value, setValue] = useState(routine);
-  const [startDate, setStartDate] = useState(schedule?.start_date ?? localDate());
-  const [enabled, setEnabled] = useState(schedule?.enabled ?? false);
+  const [startDate, setStartDate] = useState(() => splitEditorStart(schedule, localDate()));
   const [openDay, setOpenDay] = useState<number | null>(() => {
     const first = routine.days.findIndex((item) => item.workout_type_id);
     return first < 0 ? 0 : first;
@@ -227,6 +239,8 @@ function Editor({
   const [picking, setPicking] = useState<Picking | null>(null);
   // The splits guide coaches the editor while it runs, as the web's.
   const running = useSetupGuide('split');
+  const [inUse, setInUse] = useState(() => splitOpensInUse(routine, schedule, activeId, !!running));
+  const replaces = inUse && activeId && activeId !== routine.id ? activeName : undefined;
   // The editor is part of the splits guide's feature, with the splits page under it.
   useExitGuideOnLeave('split');
   const [guide] = useState(() =>
@@ -345,20 +359,15 @@ function Editor({
     // Only the guide running when the save starts can be moved on or finished by it.
     const ticket = setupGuideTicket('split');
     try {
-      const saved = await saveRoutine(
-        value,
-        schedule
-          ? { start_date: startDate, enabled, progression: schedule.progression ?? 'workouts' }
-          : undefined,
-      );
+      const saved = await saveRoutine(value, splitSaveSchedule(inUse, startDate, schedule));
       void refreshSplits(client);
       if (ticket) {
-        // Saving the active split finishes the guide; a new one still needs starting.
-        const outcome = splitSavedOutcome(saved.id, activeId, value.id === 'current-split');
+        // A split saved without using it still needs starting.
+        const outcome = splitSavedOutcome(saved.id, activeId, value.id === 'current-split', inUse);
         if (outcome.finish) finishSetupGuide(ticket);
         else updateSetupGuide(ticket, { useRoutineId: outcome.useRoutineId });
       }
-      showToast('Split saved.');
+      showToast(splitSavedMessage(saved.name, inUse && value.id !== activeId));
       router.back();
     } catch (reason) {
       setSaving(false);
@@ -431,6 +440,7 @@ function Editor({
       <Stack.Screen
         options={{
           title: routine.id ? 'Edit split' : 'New split',
+          ...(direct && { headerLeft: HeaderBack }),
           headerRight: () => (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
               <SplitGuide editor />
@@ -493,25 +503,41 @@ function Editor({
             },
           ]}
         />
-        {schedule && (
-          <View style={[cardSurface(colors), { overflow: 'hidden' }]}>
-            <DateStepper
-              label="Starts"
-              date={startDate}
-              onChange={setStartDate}
-              disabled={saving}
-            />
-            <View style={[styles.separator, { backgroundColor: colors.line }]} />
-            <View style={styles.switchRow}>
-              <Text style={[type.body, { color: colors.text, flex: 1 }]}>Active</Text>
-              <Switch
-                accessibilityLabel="Active"
-                value={enabled}
-                disabled={saving}
-                onChange={setEnabled}
-              />
+        <View style={[cardSurface(colors), { overflow: 'hidden' }]}>
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[type.body, { color: colors.text }]}>Use this split</Text>
+              {!!replaces && (
+                <Text style={[type.footnote, { color: colors.muted }]}>Replaces {replaces}.</Text>
+              )}
             </View>
+            <Switch
+              accessibilityLabel="Use this split"
+              value={inUse}
+              disabled={saving}
+              onChange={setInUse}
+            />
           </View>
+          {inUse && (
+            <>
+              <View style={[styles.separator, { backgroundColor: colors.line }]} />
+              <DateStepper
+                label="Starts"
+                date={startDate}
+                onChange={setStartDate}
+                disabled={saving}
+              />
+            </>
+          )}
+        </View>
+        {direct && (
+          <Button
+            label="All splits"
+            variant="link"
+            size="small"
+            disabled={saving}
+            onPress={() => router.replace('/split')}
+          />
         )}
         {exercises.error && (
           <ErrorState
@@ -599,8 +625,13 @@ function Editor({
       </ScrollView>
       {running && guide && (
         <GuideCoach
-          step={splitEditorCoach(guideStage, guide, value, running.facts.lift, (kg) =>
-            formatWeight(kg, unit, 1),
+          step={splitEditorCoach(
+            guideStage,
+            guide,
+            value,
+            running.facts.lift,
+            (kg) => formatWeight(kg, unit, 1),
+            inUse,
           )}
           index={splitEditorIndex(guide, guideStage)}
           total={guide.total}

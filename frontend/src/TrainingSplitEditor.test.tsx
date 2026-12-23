@@ -31,7 +31,14 @@ const current: TrainingSplit = {
   rest_saved: false,
   next_date: '2026-10-26',
 };
-function Harness({ initial = DEFAULT_WORKOUT_TYPES }: { initial?: WorkoutType[] }) {
+const edited = vi.fn();
+function Harness({
+  initial = DEFAULT_WORKOUT_TYPES,
+  editActive,
+}: {
+  initial?: WorkoutType[];
+  editActive?: boolean;
+}) {
   const [types, setTypes] = useState(initial);
   return (
     <WorkoutTypesContext.Provider
@@ -45,12 +52,12 @@ function Harness({ initial = DEFAULT_WORKOUT_TYPES }: { initial?: WorkoutType[] 
         applySavedExercises: () => undefined,
       }}
     >
-      <TrainingSplitEditor onSaved={saved} />
+      <TrainingSplitEditor onSaved={saved} editActive={editActive} onEditedActive={edited} />
     </WorkoutTypesContext.Provider>
   );
 }
-async function mount(initial?: WorkoutType[]) {
-  await act(async () => root.render(<Harness initial={initial} />));
+async function mount(initial?: WorkoutType[], editActive?: boolean) {
+  await act(async () => root.render(<Harness initial={initial} editActive={editActive} />));
 }
 function button(text: string) {
   const b = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
@@ -128,6 +135,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   saved.mockClear();
+  edited.mockClear();
 });
 it('shows one page with the active split expanded, preview and inline templates without tabs', async () => {
   await mount();
@@ -253,6 +261,67 @@ it('activates a different split after date confirmation, expands it and refreshe
   );
   expect(saved).toHaveBeenCalledOnce();
   expect(host.querySelectorAll('.split-card-preview')).toHaveLength(1);
+});
+const useSwitch = () =>
+  document.querySelector<HTMLInputElement>('.split-editor-schedule [role="switch"]')!;
+it('goes straight to the active split from Edit split, and back after saving', async () => {
+  await mount(undefined, true);
+  expect(document.querySelector<HTMLInputElement>('.routine-editor input')?.value).toBe(plan.name);
+  await submit();
+  expect(api.routines.save).toHaveBeenCalledOnce();
+  expect(edited).toHaveBeenCalledExactlyOnceWith('Split saved.');
+});
+it('goes back without a message, or on to the library from All splits', async () => {
+  await mount(undefined, true);
+  await closeEditor();
+  expect(edited).toHaveBeenCalledExactlyOnceWith(null);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await mount(undefined, true);
+  await click('All splits');
+  expect(document.querySelector('dialog.routine-editor-screen')).toBeNull();
+  // From here the editor belongs to the library again, so closing it stays put.
+  await click('Edit split');
+  expect(document.querySelector('.split-editor-all')).toBeNull();
+  await closeEditor();
+  expect(edited).toHaveBeenCalledOnce();
+});
+it('opens the library from Edit split when no split is in use', async () => {
+  vi.mocked(api.getTrainingSplit).mockResolvedValue(null);
+  await mount(undefined, true);
+  expect(document.querySelector('dialog.routine-editor-screen')).toBeNull();
+  expect(host.querySelector('.split-library-templates')).not.toBeNull();
+});
+it('saves a first split and starts using it in one step', async () => {
+  vi.mocked(api.getTrainingSplit).mockResolvedValue(null);
+  vi.mocked(api.routines.list).mockResolvedValue([]);
+  await mount();
+  await click('Push / Pull / Legs');
+  expect(useSwitch().checked).toBe(true);
+  await input('.split-editor-schedule input[type="date"]', '2026-11-02');
+  await submit();
+  expect(vi.mocked(api.routines.create).mock.calls[0][1]).toEqual({
+    start_date: '2026-11-02',
+    enabled: true,
+    progression: 'workouts',
+  });
+  expect(host.querySelector('.routine-active')?.textContent).toBe('Active');
+  expect(document.body.textContent).toContain('Split saved. Now using Push / Pull / Legs.');
+});
+it('replaces the split in use only once switched on, and says so first', async () => {
+  await mount();
+  await click('Push / Pull / Legs');
+  expect(useSwitch().checked).toBe(false);
+  expect(document.querySelector('.split-editor-replaces')).toBeNull();
+  await act(async () => useSwitch().click());
+  expect(document.querySelector('.split-editor-replaces')?.textContent).toBe(
+    `Replaces ${plan.name}.`,
+  );
+  await submit();
+  expect(vi.mocked(api.routines.create).mock.calls[0][1]).toMatchObject({ enabled: true });
+  expect(host.querySelector('.routine-active')?.closest('.routine-card')?.textContent).toContain(
+    'Push / Pull / Legs',
+  );
 });
 it('edits the active split and its start/enabled state in one save', async () => {
   await mount();
