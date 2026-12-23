@@ -9,12 +9,15 @@ import http2 from "node:http2";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { createGzip } from "node:zlib";
 
 export const LINKS = {
   poor: { rtt: 400, kbps: 400 },
   "4g": { rtt: 170, kbps: 9000 },
   none: { rtt: 0, kbps: 0 },
+  /** Shaped, but too fast to notice: for a link that is slowed down part-way. */
+  fast: { rtt: 0, kbps: 1_000_000 },
 };
 
 const COMPRESSIBLE = /json|javascript|css|html|svg|text|manifest/;
@@ -38,10 +41,11 @@ export function random(seed) {
   };
 }
 
+/** `link` is read as bytes pass, so changing its numbers changes the speed from then on. */
 function shaper(link, targetPort) {
-  const bytesPerMs = link.kbps / 8;
+  const bytesPerMs = () => link.kbps / 8;
   // Enough in flight to fill the link, and little more, so urgent answers are not stuck behind it.
-  const window = Math.max(32 * 1024, bytesPerMs * link.rtt * 1.5);
+  const window = () => Math.max(32 * 1024, bytesPerMs() * link.rtt * 1.5);
   const free = { up: 0, down: 0 };
   /** One queue and one timer per direction, so bytes always arrive in the order they were sent. */
   function pipe(from, to, direction, holdUntil) {
@@ -58,7 +62,7 @@ function shaper(link, targetPort) {
         queued -= part.length;
         if (!to.destroyed) to.write(part);
       }
-      if (queued < window / 2 && from.isPaused()) from.resume();
+      if (queued < window() / 2 && from.isPaused()) from.resume();
       if (queue.length)
         timer = setTimeout(deliver, Math.max(0, queue[0].due - now));
       else if (ended) to.end();
@@ -68,12 +72,12 @@ function shaper(link, targetPort) {
         const part = chunk.subarray(at, at + SLICE);
         free[direction] =
           Math.max(free[direction], performance.now()) +
-          part.length / bytesPerMs;
+          part.length / bytesPerMs();
         last = Math.max(last, free[direction] + link.rtt / 2);
         queue.push({ part, due: last });
         queued += part.length;
       }
-      if (queued > window) from.pause();
+      if (queued > window()) from.pause();
       if (!timer) deliver();
     });
     from.on("end", () => {
@@ -85,7 +89,7 @@ function shaper(link, targetPort) {
       if (!queue.length) to.destroy();
     });
   }
-  return net.createServer((client) => {
+  const listener = net.createServer((client) => {
     client.setNoDelay(true);
     const server = net.connect(targetPort, "127.0.0.1");
     server.setNoDelay(true);
@@ -94,6 +98,50 @@ function shaper(link, targetPort) {
     pipe(client, server, "up", open);
     pipe(server, client, "down", 0);
   });
+  /** Bytes on their way to the phone that the link has not carried yet. */
+  listener.backlog = () =>
+    Math.max(0, free.down - performance.now()) * bytesPerMs();
+  return listener;
+}
+
+const PIECE = 4 * 1024;
+/** About what a server's kernel holds for a slow connection. */
+const SEND_BUFFER = 32 * 1024;
+
+/**
+ * Sends answers through the link a piece of each in turn, as the production proxy does, and only
+ * as fast as the link takes them. Loopback TCP would otherwise swallow whole files, and a
+ * 300-byte answer would wait behind seconds of a download that was asked for just before it.
+ */
+function inTurns(backlog) {
+  const waiting = [];
+  let timer;
+  const pump = () => {
+    timer = undefined;
+    let room = SEND_BUFFER - backlog();
+    while (room > 0 && waiting.length) {
+      const answer = waiting.shift();
+      const piece = answer.body.read(PIECE) ?? answer.body.read();
+      if (!piece) {
+        // Nothing to send yet: back in line when there is.
+        answer.waiting = false;
+        continue;
+      }
+      room -= piece.length;
+      if (!answer.response.destroyed) answer.response.write(piece);
+      waiting.push(answer);
+    }
+    if (waiting.length) timer = setTimeout(pump, 4);
+  };
+  return (body, response) => {
+    const answer = { body, response, waiting: false };
+    body.on("readable", () => {
+      if (!answer.waiting) waiting.push(answer);
+      answer.waiting = true;
+      if (!timer) pump();
+    });
+    body.on("end", () => response.end());
+  };
 }
 
 const listen = (server) =>
@@ -129,6 +177,7 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
     { stdio: "ignore" },
   );
   const requests = [];
+  let send = (body, response) => body.pipe(response);
   const sockets = new Set();
   const agent = new http.Agent({ keepAlive: true });
   const state = { fault, offline: false };
@@ -206,7 +255,7 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
         const body = compress ? answer.pipe(createGzip({ level: 5 })) : answer;
         body.on("data", (chunk) => (entry.bytes += chunk.length));
         body.on("end", () => (entry.ms = performance.now() - entry.at));
-        body.pipe(response);
+        send(body.pipe(new PassThrough()), response);
       },
     );
     upstream.on("error", reset);
@@ -234,6 +283,7 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
   const servers = [tls];
   if (link.kbps) {
     const shaped = shaper(link, port);
+    send = inTurns(shaped.backlog);
     port = await listen(shaped);
     servers.push(shaped);
   }

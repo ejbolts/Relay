@@ -8,7 +8,8 @@ import { build, type Plugin, type Rollup } from 'vite';
  * - The outline's markup goes into `#root`. React replaces it with the same outline when it starts.
  * - The stylesheet's rules for that markup are copied into the page.
  * - A small script puts this device's saved look on the page before it draws, so the outline has
- *   the right colours from the first frame.
+ *   the right colours from the first frame. On a first visit it also asks who is signed in, and
+ *   starts the signed-in app's download once the server has said (`startupSession.ts`).
  * - The stylesheet's link moves below the outline, so the outline can draw while it downloads. The
  *   app's script still waits for the whole stylesheet before it runs. (Safari draws nothing while a
  *   stylesheet is loading, so there the outline shows once the stylesheet is in rather than once the
@@ -90,12 +91,40 @@ export function startupShellHtml(
   if (!html.includes(EMPTY_ROOT) || !html.includes('</head>')) {
     throw new Error('startup-shell: index.html needs an empty #root and a </head>');
   }
+  const appFiles = signedInAppFiles(bundle).join(' ');
   // Functions, so `$` in the script or styles is never read as a replacement pattern.
   return html
     .replace(link, () => '')
-    .replace('</head>', () => `<script>${script}</script>\n<style>${styles}</style>\n</head>`)
+    .replace(
+      '</head>',
+      () =>
+        `<script data-app-files="${appFiles}">${script}</script>\n<style>${styles}</style>\n</head>`,
+    )
     .replace(EMPTY_ROOT, () => `<div id="root">${STARTUP_OUTLINE_HTML}</div>\n${link.trim()}`);
 }
+
+/** The signed-in app's file and what it imports, less what the page's own script brings. */
+export function signedInAppFiles(bundle: Rollup.OutputBundle): string[] {
+  const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+  const withImports = (chunk: Rollup.OutputChunk, found = new Set<string>()) => {
+    if (found.has(chunk.fileName)) return found;
+    found.add(chunk.fileName);
+    for (const name of chunk.imports) {
+      const imported = bundle[name];
+      if (imported?.type === 'chunk') withImports(imported, found);
+    }
+    return found;
+  };
+  const entry = chunks.find((chunk) => chunk.isEntry);
+  const app = chunks.find((chunk) =>
+    chunk.moduleIds.some((id) => id.replaceAll('\\', '/').endsWith(SIGNED_IN_APP)),
+  );
+  if (!entry || !app) throw new Error(`startup-shell: ${SIGNED_IN_APP} is not in this build`);
+  const loaded = withImports(entry);
+  return [...withImports(app)].filter((name) => !loaded.has(name)).map((name) => `/${name}`);
+}
+
+const SIGNED_IN_APP = '/src/App.tsx';
 
 /**
  * The rules in `css` that could apply to `markup`, inside their media and support queries, with the
@@ -164,9 +193,9 @@ export function criticalCss(css: string, markup: string): string {
 
 const GROUPING_RULES = new Set(['media', 'supports', 'layer', 'container']);
 
-const APPEARANCE_SCRIPT_ENTRY = 'src/startupAppearanceScript.ts';
+const STARTUP_SCRIPT_ENTRY = 'src/startupScript.ts';
 
-/** `startupAppearanceScript.ts` and what it imports, as one script for the page to run inline. */
+/** `startupScript.ts` and what it imports, as one script for the page to run inline. */
 export async function buildStartupScript(root?: string): Promise<string> {
   const result = await build({
     configFile: false,
@@ -177,7 +206,7 @@ export async function buildStartupScript(root?: string): Promise<string> {
       write: false,
       modulePreload: false,
       reportCompressedSize: false,
-      rollupOptions: { input: APPEARANCE_SCRIPT_ENTRY, output: { format: 'iife' } },
+      rollupOptions: { input: STARTUP_SCRIPT_ENTRY, output: { format: 'iife' } },
     },
   });
   const outputs = (Array.isArray(result) ? result : [result]).flatMap((entry) =>
@@ -185,7 +214,7 @@ export async function buildStartupScript(root?: string): Promise<string> {
   );
   const [script] = outputs;
   if (outputs.length !== 1 || script.type !== 'chunk') {
-    throw new Error(`startup-shell: ${APPEARANCE_SCRIPT_ENTRY} must build to a single script`);
+    throw new Error(`startup-shell: ${STARTUP_SCRIPT_ENTRY} must build to a single script`);
   }
   return script.code.trim();
 }

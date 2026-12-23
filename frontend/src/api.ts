@@ -134,6 +134,7 @@ import {
   isClientOutdated,
   withClientVersion,
 } from './clientVersion';
+import { earlySessionAnswer } from './startupSession';
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
@@ -189,6 +190,8 @@ interface RequestOptions {
    * current, which resolves to NOT_MODIFIED instead of a body.
    */
   ifNoneMatch?: string | null;
+  /** Sends the request, or uses its answer when the page asked for it earlier. */
+  send?: (ask: () => Promise<Response>) => Promise<Response>;
 }
 
 /** The server's "not modified": the copy named by If-None-Match is still its answer. */
@@ -217,10 +220,15 @@ export function revisionAtSignIn(user: User): string | null {
   return revisionsAtSignIn.get(user) ?? null;
 }
 
-function signedInRequest(path: string, init?: RequestInit): Promise<User> {
+function signedInRequest(
+  path: string,
+  init?: RequestInit,
+  send?: RequestOptions['send'],
+): Promise<User> {
   let revision: string | null = null;
   return request<User>(path, init, {
     signalExpiredSession: false,
+    send,
     onHeaders: (headers) => {
       revision = headers.get('X-Workout-Revision');
     },
@@ -288,7 +296,7 @@ async function changeAllowed(path: string): Promise<void> {
 async function request<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders, ifNoneMatch }: RequestOptions = {},
+  { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
 ): Promise<T> {
   // A first visit asked for this read while the app downloaded. That request ran these checks.
   const early = init === undefined && takeOpeningRead(path);
@@ -310,14 +318,16 @@ async function request<T>(
   }
   const headers = withClientVersion(init?.headers);
   if (ifNoneMatch) headers.set('If-None-Match', ifNoneMatch);
-  const sent = fetch(path, {
-    ...init,
-    headers,
-    credentials: 'same-origin',
-    // Asking about this device's own copy: the page sees the server's 304 itself, and the
-    // browser's cache neither answers in its place nor keeps a second copy.
-    ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
-  });
+  const ask = () =>
+    fetch(path, {
+      ...init,
+      headers,
+      credentials: 'same-origin',
+      // Asking about this device's own copy: the page sees the server's 304 itself, and the
+      // browser's cache neither answers in its place nor keeps a second copy.
+      ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
+    });
+  const sent = send ? send(ask) : ask();
   let response: Response;
   try {
     response = await (changes ? trackWrite(sent) : sent);
@@ -900,7 +910,7 @@ export const api = {
     friendInvite: () => request<{ invite_code: string | null }>('/api/auth/friend-invite'),
     config: () =>
       request<AuthConfig>('/api/auth/config', undefined, { signalExpiredSession: false }),
-    me: () => signedInRequest('/api/auth/me'),
+    me: () => signedInRequest('/api/auth/me', undefined, earlySessionAnswer),
     login: (payload: LoginInput) =>
       signedInRequest('/api/auth/login', {
         method: 'POST',

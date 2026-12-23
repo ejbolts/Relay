@@ -39,7 +39,9 @@ for (let run = 0; run < Number(options.runs); run += 1) {
   } else {
     // Prime over the same address, then slow the link down: a cache belongs to its address.
     await edge.close();
-    measured = await startEdge({ appPort, link: { ...LINKS[options.link] } });
+    // At full speed, or saving everything for offline use takes longer than the wait below.
+    const link = { ...LINKS.fast };
+    measured = await startEdge({ appPort, link });
     url = measured.url;
     context = await phone(browser, url, cookie);
     const primer = await context.newPage();
@@ -54,6 +56,7 @@ for (let run = 0; run < Number(options.runs); run += 1) {
     );
     await settled(measured, 3000, 90_000);
     await primer.close();
+    Object.assign(link, LINKS[options.link]);
     measured.requests.length = 0;
   }
   const page = await context.newPage();

@@ -4,10 +4,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   buildStartupScript,
   criticalCss,
+  signedInAppFiles,
   STARTUP_OUTLINE_HTML,
   startupShellHtml,
 } from '../startupShell';
 import { AuthLoading } from './AuthGate';
+import { LAST_USER_KEY } from './deviceAccount';
 import { applySavedAppearance } from './startupAppearance';
 
 it('puts the same outline in the page as the app first draws', () => {
@@ -61,9 +63,23 @@ describe('startupShellHtml', () => {
     '<link rel="stylesheet" crossorigin href="/assets/index-2.css">',
     '</head><body><div id="root"></div></body></html>',
   ].join('\n');
+  const chunk = (fileName: string, module: string, imports: string[] = [], isEntry = false) => ({
+    [fileName]: {
+      type: 'chunk',
+      fileName,
+      isEntry,
+      imports,
+      moduleIds: [`/relay/frontend/src/${module}`],
+    },
+  });
   const bundle = (source: string) =>
     ({
       'assets/index-2.css': { type: 'asset', fileName: 'assets/index-2.css', source },
+      ...chunk('assets/index-1.js', 'main.tsx', ['assets/shared-3.js'], true),
+      ...chunk('assets/shared-3.js', 'api.ts'),
+      ...chunk('assets/App-4.js', 'App.tsx', ['assets/index-1.js', 'assets/Avatar-5.js']),
+      ...chunk('assets/Avatar-5.js', 'ProfileAvatar.tsx', ['assets/shared-3.js']),
+      ...chunk('assets/AuthScreen-6.js', 'AuthScreen.tsx'),
     }) as unknown as Rollup.OutputBundle;
   const css = '.today-loading-skeleton .skeleton-block{display:block}.unrelated{color:red}';
 
@@ -73,12 +89,19 @@ describe('startupShellHtml', () => {
       [
         '<!doctype html><html><head><title>Relay</title>',
         '<script type="module" crossorigin src="/assets/index-1.js"></script>',
-        '<script>run("$&")</script>',
+        '<script data-app-files="/assets/App-4.js /assets/Avatar-5.js">run("$&")</script>',
         '<style>.today-loading-skeleton .skeleton-block{display:block}</style>',
         `</head><body><div id="root">${STARTUP_OUTLINE_HTML}</div>`,
         '<link rel="stylesheet" crossorigin href="/assets/index-2.css"></body></html>',
       ].join('\n'),
     );
+  });
+
+  it('names the signed-in app’s files that the page’s own script does not bring', () => {
+    expect(signedInAppFiles(bundle(css))).toEqual(['/assets/App-4.js', '/assets/Avatar-5.js']);
+    const without = bundle(css);
+    delete without['assets/App-4.js'];
+    expect(() => signedInAppFiles(without)).toThrow(/not in this build/);
   });
 
   it('stops the build when the stylesheet has nothing for the outline', () => {
@@ -109,7 +132,7 @@ describe('startupShellHtml', () => {
   });
 });
 
-describe('the appearance script', () => {
+describe('the startup script', () => {
   let script: string;
 
   beforeAll(async () => {
@@ -203,7 +226,35 @@ describe('the appearance script', () => {
     expect(page.look().dataset.colourTheme).toBeTruthy();
   });
 
-  it('builds to a script that runs on its own', () => {
+  it('asks who is signed in on a first visit, naming the files the page gave it', async () => {
+    const page = { ...fakePage({}, true), fetch: vi.fn(async () => new Response('{}')) };
+    const links: Array<{ href?: string }> = [];
+    Object.assign(page.document, {
+      currentScript: { dataset: { appFiles: '/assets/App-4.js /assets/Avatar-5.js' } },
+      createElement: () => ({}),
+      head: { append: (link: object) => void links.push(link) },
+    });
+    const run = () =>
+      new Function('document', 'localStorage', 'window', 'fetch', script)(
+        page.document,
+        page.localStorage,
+        page.window,
+        page.fetch,
+      );
+    run();
+    expect(page.fetch).toHaveBeenCalledWith('/api/auth/me', expect.anything());
+    await vi.waitFor(() =>
+      expect(links.map((link) => link.href)).toEqual(['/assets/App-4.js', '/assets/Avatar-5.js']),
+    );
+
+    page.localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: 'a', display_name: 'A' }));
+    run();
+    expect(page.fetch).toHaveBeenCalledOnce();
+  });
+
+  it('builds to a small script that runs on its own', () => {
     expect(script).not.toMatch(/\bimport\b|\bexport\b/);
+    // It is in every page load: the release notes, for one, must stay out of it.
+    expect(script.length).toBeLessThan(8000);
   });
 });

@@ -357,6 +357,12 @@ function withinDeadline<T>(task: Promise<T>, milliseconds: number): Promise<T> {
   });
 }
 
+/** Whether an earlier visit left a worker here. A forced reload has one without its control. */
+async function hasWorker(): Promise<boolean> {
+  const { serviceWorker } = navigator;
+  return Boolean(serviceWorker.controller ?? (await serviceWorker.getRegistration()));
+}
+
 /**
  * Signing in opens nothing yet, so it is a safe moment to move to the newest release. When an
  * update is ready, or finishes downloading within a few seconds, it activates and the page
@@ -380,8 +386,12 @@ export async function applyUpdateOnSignIn({
   const attempt = (async () => {
     const deadline = Date.now() + timeoutMs;
     const remaining = () => Math.max(0, deadline - Date.now());
+    // A first visit runs the release it has just downloaded. Its worker is saving that release
+    // for offline use, which takes far longer than this and is not an update to wait for. If it
+    // has not started, leave it until the page has its own files (`registerAppUpdates`).
+    if (!registration && !(await withinDeadline(hasWorker(), remaining()))) return;
     const current = await withinDeadline(ensureRegistration(), remaining());
-    if (!current) return;
+    if (!current || !(hadInstalledWorker || updateReady())) return;
     if (!updateReady()) {
       if (!navigator.onLine) return;
       await withinDeadline(checkForAppUpdate(), remaining());
