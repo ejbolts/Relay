@@ -152,6 +152,18 @@ describe('finishing a live workout', () => {
     });
   });
 
+  it('leaves what a set was suggested out of the saved workout', () => {
+    const suggested = { weight_kg: 47.5, reps: 5 };
+    const finishing = state({
+      movements: [movement(press, [set({ reps: 5, weight_kg: 50, completed: true, suggested })])],
+    });
+    const check = checkWorkoutFinish(finishing, undefined, startedAt + 45 * 60_000);
+    if (check.kind !== 'ready') throw new Error('not ready');
+    const [saved] = finishedWorkoutInput(finishing, check).movements[0].sets;
+    expect(saved).toMatchObject({ weight_kg: 50, reps: 5 });
+    expect(saved).not.toHaveProperty('suggested');
+  });
+
   it('needs a ticked set, and never saves a ticked set with nothing in it', () => {
     expect(checkWorkoutFinish(state({ movements: [] }))).toMatchObject({ kind: 'blocked' });
     const empty = state({ movements: [movement(press, [set({ completed: true })])] });

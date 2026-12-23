@@ -707,6 +707,38 @@ describe('after the recheck', () => {
     expect(live.get().movements[0].sets.map((item) => item.weight_kg)).toEqual([null, null]);
   });
 
+  it('carries the first load entered to the next set when they were left empty', async () => {
+    const request = heldRoutes();
+    // Cybex's sets were 85 and 70 kg: neither load is kept, so neither holds the other back.
+    const lighterSecond = {
+      ...pressOnCybex,
+      movements: pressOnCybex.movements.map((movement) => ({
+        ...movement,
+        sets: movement.sets.map((item, index) => ({ ...item, weight_kg: index ? 70 : 85 })),
+      })),
+    };
+    const live = logger([lastPush, lighterSecond]);
+    const movementKey = live.get().movements[0].key;
+    const settled = swapOntoMachine(live.change, movementKey, press, live.context, {
+      press: 'hammer',
+    });
+    request(settingsPath).resolve({ settings: [] });
+    request(historyPath).reject(new Error('Relay is unavailable'));
+    await act(async () => settled);
+    const [first] = live.get().movements[0].sets;
+    live.change(
+      (current) =>
+        updateSet(
+          current,
+          movementKey,
+          first.key,
+          { weight_kg: 50, completed: true },
+          { addedByHand: false, workoutBodyweight: null },
+        ).state,
+    );
+    expect(live.get().movements[0].sets.map((item) => item.weight_kg)).toEqual([50, 50]);
+  });
+
   it('ignores a session chosen for an earlier date when the workout was redated meanwhile', async () => {
     const request = heldRoutes();
     const live = logger([lastPush, pressOnCybex]);

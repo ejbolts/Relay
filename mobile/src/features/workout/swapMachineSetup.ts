@@ -162,7 +162,16 @@ function swappedMovement(current: LoggerState, next: LoggerState, exerciseId: st
 
 /** Planned sets with their loads left empty; logged sets as they are. */
 function withoutLoads(sets: WorkoutDraftSet[]): WorkoutDraftSet[] {
-  return sets.map((item) => (item.completed ? item : { ...item, weight_kg: null }));
+  return sets.map((item) =>
+    item.completed
+      ? item
+      : {
+          ...item,
+          weight_kg: null,
+          // Nothing is suggested for the load any more, so the first one entered reaches them all.
+          ...(item.suggested && { suggested: { ...item.suggested, weight_kg: null } }),
+        },
+  );
 }
 
 /** Replaces a row's sets, only while it still holds `expected`. */
