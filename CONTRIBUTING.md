@@ -24,7 +24,7 @@ To reproduce the full GitHub checks locally, from the repository root with the d
 python -m unittest discover -s .github/scripts -p 'test_*.py'
 ruff format --check backend .github/scripts
 ruff check backend .github/scripts
-pytest
+pytest -n auto
 ```
 
 From `frontend/`:

@@ -2,8 +2,10 @@ name: Checks
 
 on:
   pull_request:
+  # Tests what each merge actually produced: a PR can pass against an older develop.
+  # Release PRs already run every suite on the exact tree that reaches main.
   push:
-    branches: [main]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -71,7 +73,7 @@ jobs:
         run: ruff check backend .github/scripts
       - name: Run all backend tests
         if: needs.changes.outputs.backend == 'true'
-        run: python -m pytest --durations=10
+        run: python -m pytest -n auto --durations=10
 
   frontend:
     name: Frontend checks
@@ -169,4 +171,4 @@ jobs:
         run: npm run lint
       - name: Run mobile tests
         if: needs.changes.outputs.mobile == 'true'
-        run: npm test -- --ci
+        run: npm test -- --ci --maxWorkers=100%
