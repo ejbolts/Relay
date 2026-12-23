@@ -61,8 +61,19 @@ async function until(check, timeout = 30_000, every = 250) {
 function expect(value, message) {
   if (!value) throw new Error(message);
 }
-const tab = (page, name) =>
-  page.locator(".app-tab", { hasText: name }).first().click();
+/** Closes the summary a finished workout opens over Home, as a person does before moving on. */
+async function closeSummary(page) {
+  const done = page
+    .locator("dialog", { hasText: "Workout finished" })
+    .getByRole("button", { name: "Done", exact: true });
+  if (!(await done.isVisible())) return;
+  await done.click();
+  await done.waitFor({ state: "hidden" });
+}
+async function tab(page, name) {
+  await closeSummary(page);
+  await page.locator(".app-tab", { hasText: name }).first().click();
+}
 const text = (page) => page.evaluate(() => document.body.innerText);
 /** The number of workouts on Home's profile card. */
 const homeTotal = async (page) =>
@@ -176,6 +187,7 @@ async function signInOnScreen(page, username) {
   await page.locator(".auth-submit").first().click();
 }
 async function signOut(page) {
+  await closeSummary(page);
   await page.evaluate(() => (window.location.hash = "#settings"));
   await page.getByRole("button", { name: /Account & privacy/ }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
