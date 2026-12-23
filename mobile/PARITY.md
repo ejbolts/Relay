@@ -24,7 +24,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Body                                          | ✅     |                                                                                                                     |
 | Settings                                      | ✅     | Phone alerts (remote push) and connecting YouTube in the app are built; confirm them in a development build (below) |
 | Guides and tips                               | ✅     |                                                                                                                     |
-| Weekly review and What's new                  | ✅     | Includes the week's borders and badges: earned, and closer to the next tier.                                        |
+| Weekly review and What's new                  | 🟡     | The deload line and weight-goal colour (below). Includes the week's borders and badges: earned, and closer to the next tier. |
 | Split editor and split library                | ✅     |                                                                                                                     |
 | Imports, exports and backups                  | ✅     |                                                                                                                     |
 | Admin and video logger                        | ✅     | Connecting YouTube in the app is built; confirm its return in a development build (below)                           |
@@ -71,6 +71,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 
 ## Known gaps
 
+- **Weekly review:** both show more training in green and less in grey, never red (`reviewDelta` in `frontend/src/weeklyReviewDisplay.ts`). Only the web says when the week was a planned deload, shows a weight change in green when it goes towards the goal, and names the link to every record after the Exercises tab (the app still says "in Progress"). The rules are shared: the app needs to pass its training blocks and weight goals to `weeklyReview`, then show `review.deload` and `reviewBodyDelta`.
 - **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
 
 ## Known platform gaps

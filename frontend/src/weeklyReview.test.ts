@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reviewHasActivity, weeklyReview, type WeeklyReviewInput } from './weeklyReview';
 import { reviewCardioWeek, reviewRecord, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
+import type { TrainingBlock } from './types';
 
 // Sunday 8 Nov 2026, with Monday-start weeks: this week is 2–8 Nov, last week 26 Oct – 1 Nov.
 const base: WeeklyReviewInput = {
@@ -212,11 +213,87 @@ describe('weeklyReview', () => {
         { measurement_date: '2026-10-29', weight_kg: 82 },
       ],
     });
-    expect(review.body).toEqual({ averageKg: 80.5, previousAverageKg: 82, checkIns: 2 });
+    expect(review.body).toEqual({
+      averageKg: 80.5,
+      previousAverageKg: 82,
+      checkIns: 2,
+      towardsGoal: false,
+    });
     expect(weeklyReview(base).body).toEqual({
       averageKg: null,
       previousAverageKg: null,
       checkIns: 0,
+      towardsGoal: false,
     });
+  });
+
+  it('judges a change of weight by the goal in force that week', () => {
+    const measurements = [
+      { measurement_date: '2026-11-03', weight_kg: 83 },
+      { measurement_date: '2026-10-29', weight_kg: 82 },
+      { measurement_date: '2026-10-20', weight_kg: 84 },
+    ];
+    const cut = { start_date: '2026-09-01', start_weight_kg: 90, target_weight_kg: 80 };
+    const gain = { start_date: '2026-11-02', start_weight_kg: 82, target_weight_kg: 86 };
+    const towardsGoal = (bodyGoals: Array<typeof cut>, weeksAgo: number) =>
+      weeklyReview({ ...base, measurements, bodyGoals, weeksAgo }).body.towardsGoal;
+    // Down 2 kg last week while cutting, then up 1 kg this week while gaining.
+    expect(towardsGoal([cut, gain], 1)).toBe(true);
+    expect(towardsGoal([cut, gain], 0)).toBe(true);
+    // Up 1 kg this week is not towards a goal to lose.
+    expect(towardsGoal([cut], 0)).toBe(false);
+    // The goal to gain had not started last week.
+    expect(towardsGoal([gain], 1)).toBe(false);
+  });
+
+  it('knows a planned deload week, and that a block runs on after its planned end', () => {
+    const block = (start: string, extra: Partial<TrainingBlock> = {}): TrainingBlock => ({
+      id: start,
+      name: 'Deload week',
+      start_date: start,
+      end_date: null,
+      deload: true,
+      ...extra,
+    });
+    const deloads = (...blocks: TrainingBlock[]) =>
+      [0, 1, 2].map((weeksAgo) => weeklyReview({ ...base, blocks, weeksAgo }).deload);
+
+    // Planned for the whole of last week, and still the running block this week.
+    expect(deloads(block('2026-10-26', { planned_end_date: '2026-11-01' }))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    // Thursday to Wednesday: four days of last week, three of this one.
+    expect(deloads(block('2026-10-29', { planned_end_date: '2026-11-04' }))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    // Friday to Thursday: three days of last week, four of this one.
+    expect(deloads(block('2026-10-30', { planned_end_date: '2026-11-05' }))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // Two planned weeks are both deload weeks.
+    expect(deloads(block('2026-10-26', { planned_end_date: '2026-11-08' }))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    // The next block started after three days, whatever had been planned.
+    expect(
+      deloads(
+        block('2026-10-26', { planned_end_date: '2026-11-08', end_date: '2026-10-29' }),
+        block('2026-10-29', { deload: false }),
+      ),
+    ).toEqual([false, false, false]);
+    // No planned end, or not a deload at all.
+    expect(deloads(block('2026-10-26'))).toEqual([false, false, false]);
+    expect(deloads(block('2026-10-26', { planned_end_date: '2026-11-08', deload: false }))).toEqual(
+      [false, false, false],
+    );
+    expect(deloads()).toEqual([false, false, false]);
   });
 });

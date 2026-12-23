@@ -1,6 +1,14 @@
+import { bodyGoalOn, movedTowardsGoal, type BodyHistoryGoal } from './bodyMeasurementHistory';
 import { muscleSetGoal, type MuscleSetGoals } from './muscleSetGoals';
 import type { MuscleSetsWeek } from './liveMuscleSets';
-import type { BodyMeasurement, CardioWeek, PersonalRecord, TrackedWorkout } from './types';
+import { deloadWeek } from './trainingBlocks';
+import type {
+  BodyMeasurement,
+  CardioWeek,
+  PersonalRecord,
+  TrackedWorkout,
+  TrainingBlock,
+} from './types';
 import {
   addDays,
   averageOf,
@@ -56,6 +64,8 @@ export interface WeeklyBodyReview {
   averageKg: number | null;
   previousAverageKg: number | null;
   checkIns: number;
+  /** Whether the change went towards the weight goal in force that week; false without a goal. */
+  towardsGoal: boolean;
 }
 
 export interface WeeklyReview {
@@ -63,6 +73,8 @@ export interface WeeklyReview {
   weekEnd: string;
   /** False while the week is still running, so its totals are "so far". */
   complete: boolean;
+  /** Most of the week was planned as a deload, so it was meant to be lighter. */
+  deload: boolean;
   training: WeeklyTrainingTotals;
   previousTraining: WeeklyTrainingTotals;
   records: PersonalRecord[];
@@ -86,6 +98,10 @@ export interface WeeklyReviewInput {
   muscleGoals?: MuscleSetGoals;
   /** Weeks of cardio from the dashboard, matched to the review by their start date. */
   cardioWeeks: CardioWeek[];
+  /** Training blocks, to say when the week was planned as a deload. */
+  blocks?: TrainingBlock[];
+  /** Weight goals, past and present, to tell which way a change of weight was meant to go. */
+  bodyGoals?: BodyHistoryGoal[];
   today: string;
   weekStartDay: number;
   /** 0 is the current week. */
@@ -197,10 +213,14 @@ export function weeklyReview(input: WeeklyReviewInput): WeeklyReview {
       .filter((item) => inWeek(item.measurement_date, weekStart, input.today))
       .map((item) => item.weight_kg);
   const bodyWeights = weights(start);
+  const averageKg = averageOf(bodyWeights);
+  const previousAverageKg = averageOf(weights(previousStart));
+  const end = addDays(start, 6);
   return {
     weekStart: start,
-    weekEnd: addDays(start, 6),
-    complete: addDays(start, 6) <= input.today,
+    weekEnd: end,
+    complete: end <= input.today,
+    deload: deloadWeek(input.blocks ?? [], start),
     training: trainingTotals(workoutsIn(start)),
     previousTraining: trainingTotals(workoutsIn(previousStart)),
     records: recentRecords(recordsIn(start), Number.POSITIVE_INFINITY),
@@ -215,9 +235,13 @@ export function weeklyReview(input: WeeklyReviewInput): WeeklyReview {
     ),
     cardio: cardioReview(input.cardioWeeks, start, previousStart),
     body: {
-      averageKg: averageOf(bodyWeights),
-      previousAverageKg: averageOf(weights(previousStart)),
+      averageKg,
+      previousAverageKg,
       checkIns: bodyWeights.length,
+      towardsGoal:
+        averageKg !== null &&
+        previousAverageKg !== null &&
+        movedTowardsGoal(bodyGoalOn(input.bodyGoals ?? [], end), previousAverageKg, averageKg),
     },
   };
 }
