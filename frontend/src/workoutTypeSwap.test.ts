@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { Exercise, Routine, RoutineMovement, TrackedWorkout, WorkoutType } from './types';
 import {
   applyWorkoutTypeSwap,
+  workoutTypeChange,
   workoutTypeSwap,
   workoutTypeSwapLines,
   workoutTypeTemplate,
 } from './workoutTypeSwap';
 import type { WorkoutDraftMovement } from './workoutMovements';
+import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 
 const exercise = (id: string): Exercise =>
   ({ id, name: id, category: 'other', kind: 'strength', muscle_group: 'Biceps' }) as Exercise;
@@ -107,9 +109,154 @@ describe('swapping them in', () => {
     expect(next.every((movement) => movement.supersetKey === null)).toBe(true);
   });
 
-  it('asks nothing when the workout is empty, already matches or the type has no exercises', () => {
-    expect(workoutTypeSwap([], plan)).toBeNull();
-    expect(workoutTypeSwap([row('bench')], null)).toBeNull();
+  it('changes nothing when the workout already matches', () => {
     expect(workoutTypeSwap([row('bench', 2), row('pushdown'), row('curl')], plan)).toBeNull();
+    expect(workoutTypeSwap([row('bench', 2)], null)).toBeNull();
+    expect(workoutTypeSwap([], null)).toBeNull();
+  });
+});
+
+describe('the question after a type change', () => {
+  const library = {
+    bench: 'push',
+    dips: 'push',
+    row: 'pull',
+    curl: 'pull',
+    squat: 'lower',
+    'leg-curl': 'lower',
+    crunch: 'full_body',
+    bike: 'cardio',
+  } as const;
+  const logged = (id: keyof typeof library) => ({
+    exercise: {
+      ...exercise(id),
+      category: library[id],
+      kind: library[id] === 'cardio' ? 'cardio' : 'strength',
+    },
+    order_index: 0,
+    sets: [
+      library[id] === 'cardio'
+        ? { completed: true, set_type: 'normal', duration_seconds: 600 }
+        : { completed: true, set_type: 'normal', reps: 8, weight_kg: 60 },
+    ],
+  });
+  const session = (
+    date: string,
+    type: Pick<TrackedWorkout, 'category'> & { workout_type_id?: string },
+    items: (keyof typeof library)[],
+  ) =>
+    ({
+      id: date,
+      name: '',
+      workout_type_id: null,
+      workout_date: date,
+      created_at: `${date}T10:00:00Z`,
+      movements: items.map((id, index) => ({ ...logged(id), order_index: index })),
+      ...type,
+    }) as unknown as TrackedWorkout;
+  // Trained as Upper and Lower only: Push, Pull, Full body and Cardio have no session of their own.
+  const workouts = [
+    session('2026-12-20', { category: 'upper' }, ['bench', 'row', 'curl']),
+    session('2026-12-18', { category: 'lower' }, ['squat', 'leg-curl', 'bike']),
+    session('2026-12-10', { category: 'upper' }, ['dips', 'row', 'crunch']),
+  ];
+  const custom = (id: string, name: string) =>
+    ({ id, name, is_custom: true, archived: false }) as WorkoutType;
+  const stretching = custom('stretching', 'Stretching');
+  const types = [...DEFAULT_WORKOUT_TYPES, arms, stretching];
+  const change = (
+    type: WorkoutType,
+    movements: WorkoutDraftMovement[],
+    options: Partial<Parameters<typeof workoutTypeChange>[0]> = {},
+  ) =>
+    workoutTypeChange({
+      type,
+      movements,
+      routine: null,
+      workouts,
+      savedExercises: { arms: [planned('curl'), planned('pushdown')] },
+      today: '2026-12-23',
+      weightUnit: 'kg',
+      ...options,
+    });
+  const typeNamed = (id: string) => types.find((type) => type.id === id)!;
+
+  it('asks for every type, whatever type the workout holds', () => {
+    for (const from of types)
+      for (const to of types) {
+        if (from === to) continue;
+        // The workout as switching to `from` would leave it, or one plain exercise.
+        const had = change(from, [row('plank')]).offer!;
+        const movements = applyWorkoutTypeSwap(
+          [row('plank')],
+          had.swap,
+          had.swap.added.map((item) => row(item.exercise.id)),
+        );
+        const held = movements.length ? movements : [row('plank')];
+        const { offer, message } = change(to, held);
+        expect(offer, `${from.name} to ${to.name}`).not.toBeNull();
+        expect(message).toBeNull();
+        expect(offer!.title).toContain(to.name);
+        expect(offer!.lines.length).toBeGreaterThan(0);
+      }
+  });
+
+  it('brings in logged exercises that fit a type never trained by name', () => {
+    const added = (id: string) => ids(change(typeNamed(id), [row('plank')]).offer!.swap.added);
+    expect(added('push')).toEqual(['bench', 'dips']);
+    expect(added('pull')).toEqual(['row', 'curl']);
+    expect(added('cardio')).toEqual(['bike']);
+    // Full body takes turns between areas, newest first.
+    expect(added('full_body')).toEqual(['squat', 'bench', 'row', 'crunch', 'leg-curl', 'dips']);
+    const offer = change(typeNamed('push'), [row('plank')]).offer!;
+    expect(offer.title).toBe('Switch to your Push exercises?');
+    expect(offer.note).toBe('Based on Push exercises you’ve logged before.');
+    // A type's own last session needs no explaining.
+    expect(change(typeNamed('upper'), [row('plank')]).offer!.note).toBeNull();
+    // A workout dated in the past looks no further ahead.
+    expect(
+      ids(change(typeNamed('push'), [row('plank')], { today: '2026-12-15' }).offer!.swap.added),
+    ).toEqual(['dips']);
+  });
+
+  it('offers a fresh start when there is nothing to bring in', () => {
+    const { offer } = change(stretching, [row('bench', 1), row('squat')]);
+    expect(offer).toMatchObject({
+      title: 'Clear exercises for Stretching?',
+      confirmLabel: 'Clear exercises',
+      lines: [
+        { label: 'Keeps (already logged)', text: 'bench' },
+        { label: 'Removes', text: 'squat' },
+      ],
+    });
+    expect(offer!.note).toContain('no Stretching exercises to bring in yet');
+    expect(ids(applyWorkoutTypeSwap([row('bench', 1), row('squat')], offer!.swap, []))).toEqual([
+      'bench',
+    ]);
+    // A new account has nothing logged for the built-in types either.
+    expect(change(typeNamed('push'), [row('squat')], { workouts: [] }).offer!.title).toBe(
+      'Clear exercises for Push?',
+    );
+  });
+
+  it('offers to fill a workout still empty', () => {
+    expect(change(arms, []).offer).toMatchObject({
+      title: 'Add your Arms exercises?',
+      confirmLabel: 'Add exercises',
+      keepLabel: 'Start empty',
+      lines: [{ label: 'Adds', text: 'curl, pushdown' }],
+    });
+    expect(change(stretching, [])).toEqual({ offer: null, message: null });
+  });
+
+  it('says so when there is nothing to change', () => {
+    expect(change(arms, [row('curl'), row('pushdown')])).toEqual({
+      offer: null,
+      message: 'This workout already has your Arms exercises',
+    });
+    expect(change(stretching, [row('bench', 1)])).toEqual({
+      offer: null,
+      message: 'No Stretching exercises to add. Your logged exercises stay.',
+    });
   });
 });

@@ -217,12 +217,7 @@ import { ExerciseEditDialog } from './ExerciseEditDialog';
 import { ExerciseReorderSheet } from './ExerciseReorderSheet';
 import { ExerciseSwapSheet } from './ExerciseSwapSheet';
 import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
-import {
-  applyWorkoutTypeSwap,
-  workoutTypeSwap,
-  workoutTypeTemplate,
-  type WorkoutTypeSwap,
-} from './workoutTypeSwap';
+import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
 import { loadSplitRoutine } from './splitRoutineRequest';
 import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
@@ -603,7 +598,7 @@ import {
   useTrainTogether,
   type TrainTogetherController,
 } from './useTrainTogether';
-import { TrainTogetherDeck, TrainTogetherEntryButton } from './TrainTogetherDeck';
+import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
 import { TrainTogetherSheet } from './TrainTogetherSheet';
@@ -3489,7 +3484,8 @@ function AppContent() {
               editActive={splitDestination.edit}
               onEditedActive={(message) => {
                 if (message) showToast(message);
-                navigateBack();
+                // A save that finishes after moving on leaves the screen now open alone.
+                if (currentTabRef.current === 'split') navigateBack();
               }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
@@ -4172,6 +4168,8 @@ function WorkoutLogger({
     setCustomTypeId(type.is_custom ? type.id : null);
     setCategory(type.is_custom ? 'other' : (type.id as WorkoutCategory));
     setWorkoutTypeExplicit(true);
+    // A question still waiting on the split's plan belongs to the type this one replaces.
+    typeSwapRequest.current += 1;
     // An empty workout takes on the exercises saved to its new type; logged work is never replaced.
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
@@ -4180,33 +4178,41 @@ function WorkoutLogger({
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
-    else if (!initialWorkout && !readOnly && movements.length && type.id !== selectedType.id)
-      void offerTypeSwap(type);
+    else if (!initialWorkout && !readOnly && type.id !== selectedType.id) void offerTypeSwap(type);
   }
+  // The split's plan is fetched as the workout opens, so a change of type asks straight away.
+  const splitWithPlan =
+    !initialWorkout && !readOnly && trainingSplit?.enabled && trainingSplit.routine_id
+      ? trainingSplit
+      : null;
+  useEffect(() => {
+    if (splitWithPlan) void loadSplitRoutine(splitWithPlan).catch(() => undefined);
+  }, [splitWithPlan]);
   /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
   async function offerTypeSwap(type: WorkoutType) {
-    const request = ++typeSwapRequest.current;
-    // The split's plan is worth a short wait; without it the type's own exercises are offered.
-    const routine =
-      trainingSplit?.enabled && trainingSplit.routine_id
-        ? await Promise.race([
-            loadSplitRoutine(trainingSplit).catch(() => null),
-            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_000)),
-          ])
-        : null;
+    const request = typeSwapRequest.current;
+    // Without the plan after a short wait, the type's other exercises are offered.
+    const routine = splitWithPlan
+      ? await Promise.race([
+          loadSplitRoutine(splitWithPlan).catch(() => null),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_000)),
+        ])
+      : null;
     if (request !== typeSwapRequest.current) return;
-    const swap = workoutTypeSwap(
-      latestMovements.current,
-      workoutTypeTemplate({
-        type,
-        routine,
-        workouts: historicalWorkouts,
-        savedExercises: workoutTypes.savedExercises,
-        today: workoutDate,
-        weightUnit,
-      }),
-    );
-    setTypeSwap(swap && { typeName: type.name, swap });
+    const { offer, message } = workoutTypeChange({
+      type,
+      movements: latestMovements.current,
+      routine,
+      workouts: historicalWorkouts,
+      savedExercises: workoutTypes.savedExercises,
+      today: workoutDate,
+      weightUnit,
+    });
+    setTypeSwap(offer);
+    if (message) showTypeNotice(message);
+  }
+  function showTypeNotice(message: string) {
+    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
@@ -4214,7 +4220,7 @@ function WorkoutLogger({
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
-      exerciseName: `your ${typeSwap.typeName} exercises`,
+      message: typeSwap.doneMessage,
     }));
     setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
     setTypeSwap(null);
@@ -4273,9 +4279,7 @@ function WorkoutLogger({
     latestMovements.current = movements;
   }, [movements]);
   const typeSwapRequest = useRef(0);
-  const [typeSwap, setTypeSwap] = useState<{ typeName: string; swap: WorkoutTypeSwap } | null>(
-    null,
-  );
+  const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
     return templateDraftMovements(items, {
@@ -4299,8 +4303,9 @@ function WorkoutLogger({
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
   const [swapUndo, setSwapUndo] = useState<{
     id: number;
-    movements: DraftMovement[];
-    exerciseName: string;
+    /** The exercises Undo puts back, or null when nothing was swapped. */
+    movements: DraftMovement[] | null;
+    message: string;
   } | null>(null);
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
@@ -4843,7 +4848,7 @@ function WorkoutLogger({
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
-      exerciseName: replacement.name,
+      message: `Swapped to ${replacement.name}`,
     }));
     setMovements(next);
   }
@@ -4856,7 +4861,7 @@ function WorkoutLogger({
   }
 
   function undoSwap() {
-    if (!swapUndo) return;
+    if (!swapUndo?.movements) return;
     setMovements(swapUndo.movements);
     setSwapUndo(null);
   }
@@ -5642,17 +5647,10 @@ function WorkoutLogger({
           saving={saving}
           onFinish={openFinishConfirmation}
           trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
-          trainEntry={
-            trainTogether && trainTogether.partners.length === 0 && onOpenTrainSheet ? (
-              <TrainTogetherEntryButton
-                waitingSeconds={trainTogether.inviteSeconds}
-                onClick={onOpenTrainSheet}
-              />
-            ) : undefined
-          }
           onTrainTogether={
             trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
           }
+          inviteSeconds={trainTogether?.inviteSeconds}
           onLeaveTrainTogether={
             trainTogether && trainTogether.partners.length > 0
               ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))
@@ -6078,9 +6076,9 @@ function WorkoutLogger({
       {visibleInForeground && swapUndo && (
         <Toast
           id={swapUndo.id}
-          message={`Swapped to ${swapUndo.exerciseName}`}
+          message={swapUndo.message}
           duration="quick"
-          action={{ label: 'Undo', run: undoSwap }}
+          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
           dismissLabel="Dismiss swap notification"
           onDismiss={() => setSwapUndo(null)}
         />
@@ -6237,8 +6235,7 @@ function WorkoutLogger({
 
       {visibleInForeground && typeSwap && (
         <WorkoutTypeSwapDialog
-          typeName={typeSwap.typeName}
-          swap={typeSwap.swap}
+          offer={typeSwap}
           onSwap={swapTypeExercises}
           onKeep={() => setTypeSwap(null)}
         />

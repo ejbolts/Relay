@@ -1,29 +1,25 @@
 import { StyleSheet, Text, View } from 'react-native';
-import {
-  workoutTypeSwapLines,
-  type WorkoutTypeSwap,
-} from '../../../../frontend/src/workoutTypeSwap';
+import type { WorkoutTypeOffer } from '../../../../frontend/src/workoutTypeSwap';
 import { Button } from '../../ui/components';
 import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
 
 /** Asks whether a live workout should also take on its new type's exercises, as the web does. */
 export function TypeSwapSheet({
-  typeName,
-  swap,
+  offer,
   onSwap,
   onKeep,
 }: {
-  typeName: string;
-  swap: WorkoutTypeSwap;
+  offer: WorkoutTypeOffer;
   onSwap: () => void;
   onKeep: () => void;
 }) {
   const { colors, type } = useTheme();
   return (
-    <Sheet visible onClose={onKeep} title={`Switch to your ${typeName} exercises?`} fit>
+    <Sheet visible onClose={onKeep} title={offer.title} fit>
       <View style={styles.lines}>
-        {workoutTypeSwapLines(swap).map((line) => (
+        {offer.note && <Text style={[type.footnote, { color: colors.muted }]}>{offer.note}</Text>}
+        {offer.lines.map((line) => (
           <View key={line.label} style={styles.line}>
             <Text style={[type.footnote, { color: colors.muted }]}>{line.label}</Text>
             <Text style={[type.callout, { color: colors.text }]}>{line.text}</Text>
@@ -31,8 +27,8 @@ export function TypeSwapSheet({
         ))}
       </View>
       <View style={styles.actions}>
-        <Button label="Switch exercises" onPress={onSwap} block />
-        <Button label="Keep current" variant="secondary" onPress={onKeep} block />
+        <Button label={offer.confirmLabel} onPress={onSwap} block />
+        <Button label={offer.keepLabel} variant="secondary" onPress={onKeep} block />
       </View>
     </Sheet>
   );

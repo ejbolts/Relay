@@ -40,9 +40,8 @@ import { setUpdateEffects } from '../../../../frontend/src/workoutSetUpdate';
 import { templateDraftMovements } from '../../../../frontend/src/workoutStartMovements';
 import {
   applyWorkoutTypeSwap,
-  workoutTypeSwap,
-  workoutTypeTemplate,
-  type WorkoutTypeSwap,
+  workoutTypeChange,
+  type WorkoutTypeOffer,
 } from '../../../../frontend/src/workoutTypeSwap';
 import { warmupOnlyMovements, warmupSetLabel } from '../../../../frontend/src/workingSetCheck';
 import {
@@ -118,12 +117,17 @@ import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
-// Train together (stream M): the deck, entry, pace strip, sheet and logging for a partner.
-import { partners as trainPartners } from '../../../../frontend/src/trainTogether';
+// Train together (stream M): the deck, pace strip, sheet and logging for a partner.
+import {
+  inviteSecondsLeft,
+  partners as trainPartners,
+  TRAIN_INVITE_SECONDS,
+  trainEntryLabel,
+} from '../../../../frontend/src/trainTogether';
 import { PartnerLogger } from '../train/PartnerLogger';
-import { TrainDeck, TrainEntry } from '../train/TrainDeck';
+import { TrainDeck } from '../train/TrainDeck';
 import { TrainSheet } from '../train/TrainSheet';
-import { trainActions, useTrainState } from '../train/trainStore';
+import { getTrainState, trainActions, useTrainState } from '../train/trainStore';
 
 /**
  * The logger: a page sheet over the app. Dragging it down (or Minimise) only minimises the
@@ -372,8 +376,7 @@ function LiveLogger({
   const routines = useRoutines().data;
   const savedExercises = useSavedExercises().data;
   const [typeSwap, setTypeSwap] = useState<{
-    typeName: string;
-    swap: WorkoutTypeSwap;
+    offer: WorkoutTypeOffer;
     sessionId: string;
   } | null>(null);
   const weeklySets = dashboard?.weekly_sets;
@@ -768,8 +771,10 @@ function LiveLogger({
         .map((item) => ({
           label: item.id === current.id ? `${item.name} ✓` : item.name,
           onPress: () => {
+            // An empty workout takes on the exercises saved to its new type, with nothing to ask.
+            const fills = !getState()?.movements.length && !!savedExercises?.[item.id]?.length;
             logger.chooseType(item);
-            if (item.id !== current.id) offerTypeSwap(item);
+            if (item.id !== current.id && !fills) offerTypeSwap(item);
           },
         })),
     );
@@ -780,40 +785,34 @@ function LiveLogger({
     const latest = getState();
     if (!latest) return;
     const split = dashboard?.training_split;
-    const swap = workoutTypeSwap(
-      latest.movements,
-      workoutTypeTemplate({
-        type: chosen,
-        routine: split?.enabled ? routines?.find((item) => item.id === split.routine_id) : null,
-        workouts: logger.history,
-        savedExercises: savedExercises ?? {},
-        today: latest.workoutDate,
-        weightUnit: logger.weightUnit,
-      }),
-    );
-    if (swap)
-      setTypeSwap({
-        typeName: chosen.name,
-        swap,
-        sessionId: latest.clientSessionId,
-      });
+    const { offer, message } = workoutTypeChange({
+      type: chosen,
+      movements: latest.movements,
+      routine: split?.enabled ? routines?.find((item) => item.id === split.routine_id) : null,
+      workouts: logger.history,
+      savedExercises: savedExercises ?? {},
+      today: latest.workoutDate,
+      weightUnit: logger.weightUnit,
+    });
+    setTypeSwap(offer && { offer, sessionId: latest.clientSessionId });
+    if (message) showToast(message);
   }
 
   function swapTypeExercises() {
     const before = getState();
     setTypeSwap(null);
     if (!typeSwap || !before || before.clientSessionId !== typeSwap.sessionId) return;
-    const { swap: chosen, typeName } = typeSwap;
-    const drafts = templateDraftMovements(chosen.added, {
+    const { swap, doneMessage } = typeSwap.offer;
+    const drafts = templateDraftMovements(swap.added, {
       ...context,
       date: before.workoutDate,
     });
     change((latest) => ({
       ...latest,
-      movements: applyWorkoutTypeSwap(latest.movements, chosen, drafts),
+      movements: applyWorkoutTypeSwap(latest.movements, swap, drafts),
     }));
     showToast(
-      `Swapped to your ${typeName} exercises`,
+      doneMessage,
       {
         label: 'Undo',
         run: () => change((latest) => ({ ...latest, movements: before.movements })),
@@ -830,6 +829,11 @@ function LiveLogger({
 
   function openMenu() {
     const inTrainSession = trainInSession;
+    // A live code's time left, never more than its five minutes if this phone's clock is behind.
+    const { invite } = getTrainState();
+    const inviteSeconds = invite
+      ? Math.min(TRAIN_INVITE_SECONDS, inviteSecondsLeft(invite.expires_at, Date.now()))
+      : 0;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
@@ -845,7 +849,10 @@ function LiveLogger({
       // Train together: Leave session while in one, otherwise its sheet.
       inTrainSession
         ? { label: 'Leave session', onPress: () => trainActions().leave() }
-        : { label: 'Train together', onPress: () => trainActions().openSheet('code') },
+        : {
+            label: trainEntryLabel(inviteSeconds),
+            onPress: () => trainActions().openSheet('code'),
+          },
       { label: 'Discard workout', destructive: true, onPress: confirmDiscard },
     ]);
   }
@@ -992,7 +999,6 @@ function LiveLogger({
               </Text>
             </View>
           </View>
-          {!trainInSession && <TrainEntry />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -1201,8 +1207,7 @@ function LiveLogger({
       />
       {typeSwap && (
         <TypeSwapSheet
-          typeName={typeSwap.typeName}
-          swap={typeSwap.swap}
+          offer={typeSwap.offer}
           onSwap={swapTypeExercises}
           onKeep={() => setTypeSwap(null)}
         />

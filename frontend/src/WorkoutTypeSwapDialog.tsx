@@ -1,36 +1,35 @@
 import { PopupDialog } from './PopupDialog';
-import { workoutTypeSwapLines, type WorkoutTypeSwap } from './workoutTypeSwap';
+import type { WorkoutTypeOffer } from './workoutTypeSwap';
 
 /** Asks whether a live workout should also take on its new type's exercises. */
 export function WorkoutTypeSwapDialog({
-  typeName,
-  swap,
+  offer,
   onSwap,
   onKeep,
 }: {
-  typeName: string;
-  swap: WorkoutTypeSwap;
+  offer: WorkoutTypeOffer;
   onSwap: () => void;
   onKeep: () => void;
 }) {
   return (
     <PopupDialog
-      title={`Switch to your ${typeName} exercises?`}
+      title={offer.title}
       size="compact"
       onClose={onKeep}
       actions={
         <>
           <button type="button" onClick={onKeep}>
-            Keep current
+            {offer.keepLabel}
           </button>
           <button type="button" className="popup-primary-action" autoFocus onClick={onSwap}>
-            Switch exercises
+            {offer.confirmLabel}
           </button>
         </>
       }
     >
+      {offer.note && <p className="workout-type-swap-note">{offer.note}</p>}
       <dl className="workout-type-swap">
-        {workoutTypeSwapLines(swap).map((line) => (
+        {offer.lines.map((line) => (
           <div key={line.label}>
             <dt>{line.label}</dt>
             <dd>{line.text}</dd>

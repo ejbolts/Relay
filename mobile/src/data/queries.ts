@@ -20,7 +20,7 @@ import { upNextSession } from '../../../frontend/src/upNextSession';
 import { localDate } from '../../../frontend/src/utils';
 import type { WeightUnit } from '../../../frontend/src/weightUnits';
 import { heatmapWithoutWorkouts, type ExerciseByName } from '../../../frontend/src/workoutDeletion';
-import { DEFAULT_WORKOUT_TYPES } from '../../../frontend/src/workoutTypes';
+import { DEFAULT_WORKOUT_TYPES, orderWorkoutTypes } from '../../../frontend/src/workoutTypes';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
 import { latestServerRevision, reportServerRevision } from './serverRevision';
@@ -200,6 +200,7 @@ export function useWorkoutTypes() {
     queryKey: queryKeys.workoutTypes,
     queryFn: ({ signal }) => apiGet<WorkoutType[]>('/api/workout-types', signal),
     placeholderData: DEFAULT_WORKOUT_TYPES,
+    select: orderWorkoutTypes,
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }

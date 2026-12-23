@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { HISTORY_PAGE_SIZE } from './appShared';
 import { BodyFigure } from './BodyFigure';
-import { loadBodyFigure, saveBodyFigure } from './bodyFigurePreference';
+import {
+  loadBodyFigure,
+  loadDeclinedSex,
+  saveBodyFigure,
+  saveDeclinedSex,
+} from './bodyFigurePreference';
 import type { BodyFigureKind } from './bodyFigureShapes';
 import { BODY_SIZE_FIELDS, type BodySizeField, type BodySizeLog } from './bodySizes';
 import {
@@ -70,8 +75,12 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
   // The sex set on the profile decides the outline; the choice is only offered until it is set.
   const profileSex = user?.sex ?? null;
   const figure = profileSex ?? chosenFigure;
-  // Picking an outline before the profile has a sex offers to save it as the account's sex.
-  const [offeredSex, setOfferedSex] = useState<Sex | null>(null);
+  // Saving a measurement before the profile has a sex offers to save the outline it was drawn on
+  // as the account's sex. Looking at either outline asks nothing, and nor does one turned down.
+  const [measured, setMeasured] = useState(false);
+  const [declinedSex, setDeclinedSex] = useState(() => loadDeclinedSex(userId));
+  const offeredSex: Sex | null =
+    measured && user && !profileSex && figure !== declinedSex ? figure : null;
   const [savingSex, setSavingSex] = useState(false);
   const [sexError, setSexError] = useState<string | null>(null);
   // The measurement being typed straight onto the figure, and why it was not accepted.
@@ -160,11 +169,14 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
     setShownDate(day);
     setInlineField(null);
     setInlineError(null);
-    queueSave(next).catch((reason) => {
-      setInlineError(reason instanceof Error ? reason.message : 'Could not save measurement.');
-      // Reload, so the figure shows what is actually stored.
-      setRetry((count) => count + 1);
-    });
+    queueSave(next).then(
+      () => setMeasured(true),
+      (reason) => {
+        setInlineError(reason instanceof Error ? reason.message : 'Could not save measurement.');
+        // Reload, so the figure shows what is actually stored.
+        setRetry((count) => count + 1);
+      },
+    );
     return true;
   }
 
@@ -183,11 +195,19 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
       setLogs((items) => withBodySizeLog(items, saved));
       setShownDate(saved.measurement_date);
       setEditing(false);
+      setMeasured(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save measurements.');
     } finally {
       setSaving(false);
     }
+  }
+
+  function keepSexUnset() {
+    setMeasured(false);
+    setSexError(null);
+    setDeclinedSex(figure);
+    saveDeclinedSex(userId, figure);
   }
 
   async function saveSex() {
@@ -196,7 +216,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
     setSexError(null);
     try {
       session.updateUser(await api.updateProfile({ sex: offeredSex }));
-      setOfferedSex(null);
+      setMeasured(false);
     } catch (reason) {
       setSexError(reason instanceof Error ? reason.message : 'Could not save your sex.');
     } finally {
@@ -355,10 +375,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
                   onClick={() => {
                     setFigure(kind);
                     saveBodyFigure(userId, kind);
-                    if (user) {
-                      setSexError(null);
-                      setOfferedSex(kind);
-                    }
+                    setMeasured(false);
                   }}
                 >
                   {label}
@@ -569,10 +586,10 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
           className="profile-sex-confirm"
           size="compact"
           busy={savingSex}
-          onClose={() => setOfferedSex(null)}
+          onClose={keepSexUnset}
           actions={
             <>
-              <button type="button" disabled={savingSex} onClick={() => setOfferedSex(null)}>
+              <button type="button" disabled={savingSex} onClick={keepSexUnset}>
                 Not now
               </button>
               <button

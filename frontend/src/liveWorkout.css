@@ -445,6 +445,14 @@ html[data-reduce-motion] .live-workout-sheet-backdrop {
   padding: 1rem;
 }
 
+.workout-type-swap-note {
+  margin: 0;
+  padding: 1rem 1rem 0;
+  color: var(--p-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
 .workout-type-swap dt {
   color: var(--p-muted);
   font-size: 0.75rem;

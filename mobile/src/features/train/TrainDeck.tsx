@@ -11,15 +11,11 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
-  inviteCountdownLabel,
-  inviteSecondsLeft,
   memberName,
   memberShortName,
   partners,
   partnerSummary,
-  TRAIN_INVITE_SECONDS,
   TRAIN_MAX_MEMBERS,
-  trainEntryLabel,
   type TrainMember,
 } from '../../../../frontend/src/trainTogether';
 import {
@@ -126,54 +122,6 @@ function GroupRow({
         <Ticker member={member} unit={unit} tone={tone} prefix={name} />
       </View>
       {member.workout && <Text style={[styles.logForText, { color: tone.text }]}>Log ›</Text>}
-    </Pressable>
-  );
-}
-
-/**
- * The entry in the logger's header before anyone has joined: the people icon, with your code's
- * countdown ("4:32") under it while the code is live. Either opens the sheet on your code. It
- * keeps the options button's 44 pt square, so a live code never moves the title beside it.
- */
-export function TrainEntry() {
-  const invite = useTrainState((state) => state.invite);
-  // Only a live code ticks: nobody else's logger re-renders each second for this.
-  return invite ? <WaitingEntry expiresAt={invite.expires_at} /> : <EntryPill seconds={0} />;
-}
-
-function WaitingEntry({ expiresAt }: { expiresAt: string }) {
-  const now = useNow(1000);
-  // A phone clock a little behind the server's never shows more than five minutes.
-  return <EntryPill seconds={Math.min(TRAIN_INVITE_SECONDS, inviteSecondsLeft(expiresAt, now))} />;
-}
-
-/** Grey like the options button beside it, and the accent while a code counts down. */
-function EntryPill({ seconds }: { seconds: number }) {
-  const { colors, type } = useTheme();
-  const waiting = seconds > 0;
-  const tint = waiting ? colors.accentText : colors.secondary;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={trainEntryLabel(seconds)}
-      onPress={() => {
-        haptics.tap();
-        trainActions().openSheet('code');
-      }}
-      style={({ pressed }) => [
-        styles.entry,
-        waiting
-          ? { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}42` }
-          : { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
-        pressed && styles.pressed,
-      ]}
-    >
-      <Icon name={trainIcons.together} size={waiting ? 17 : 20} color={tint} />
-      {waiting && (
-        <Text allowFontScaling={false} style={[type.number, styles.entryText, { color: tint }]}>
-          {inviteCountdownLabel(seconds)}
-        </Text>
-      )}
     </Pressable>
   );
 }
@@ -522,17 +470,7 @@ export function PartnerPace({ exerciseId, unit }: { exerciseId: string; unit: We
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   // The header's 44 pt square, with the same corners as the options button beside it.
-  entry: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 1,
-  },
   // A fixed size, so the square holds at large text sizes; the button's name reads the time out.
-  entryText: { fontSize: 11, lineHeight: 13, fontWeight: '700' },
   deck: { borderBottomWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
   single: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 9, rowGap: 8 },
   identity: {
