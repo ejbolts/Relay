@@ -288,7 +288,15 @@ export function EmojiReactionSheet({
                     active && { backgroundColor: colors.accentSoft },
                   ]}
                 >
-                  <Text style={[styles.tabEmoji, !active && styles.tabIdle]}>{item.icon}</Text>
+                  <Text
+                    style={[
+                      styles.tabEmoji,
+                      scheme === 'dark' && styles.tabEdge,
+                      !active && styles.tabIdle,
+                    ]}
+                  >
+                    {item.icon}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -367,5 +375,7 @@ const styles = StyleSheet.create({
   },
   tabEmoji: { fontSize: 20 },
   tabIdle: { opacity: 0.5 },
+  // A light edge, so the black cat stands out from the dark sheet, as on the web.
+  tabEdge: { textShadowColor: 'rgba(255, 255, 255, 0.75)', textShadowRadius: 2 },
   empty: { paddingVertical: 24 },
 });

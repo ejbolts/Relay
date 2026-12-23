@@ -133,6 +133,11 @@
   filter: none;
 }
 
+/* A light edge, so the black cat stands out from the dark sheet. */
+:root:not([data-colour-mode='light']) .emoji-reaction-tabs button {
+  text-shadow: 0 0 2px rgb(255 255 255 / 90%);
+}
+
 /* Both rows of emojis run to the sheet's edges, where a cut-off emoji shows there are more. */
 .emoji-reaction-scroll,
 .emoji-reaction-quick .emoji-reaction-grid {

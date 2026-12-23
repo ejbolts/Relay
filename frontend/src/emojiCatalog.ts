@@ -552,7 +552,7 @@ export const EMOJI_GROUPS: ReadonlyArray<EmojiGroup> = [
   },
   {
     name: 'Animals and nature',
-    icon: '🐻',
+    icon: '🐈‍⬛',
     emojis: [
       ['🐵', 'monkey face'],
       ['🐒', 'monkey'],
