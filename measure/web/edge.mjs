@@ -16,6 +16,8 @@ export const LINKS = {
   poor: { rtt: 400, kbps: 400 },
   "4g": { rtt: 170, kbps: 9000 },
   none: { rtt: 0, kbps: 0 },
+  /** Shaped, but too fast to notice: for a link that is slowed down part-way. */
+  fast: { rtt: 0, kbps: 1_000_000 },
 };
 
 const COMPRESSIBLE = /json|javascript|css|html|svg|text|manifest/;
@@ -39,10 +41,11 @@ export function random(seed) {
   };
 }
 
+/** `link` is read as bytes pass, so changing its numbers changes the speed from then on. */
 function shaper(link, targetPort) {
-  const bytesPerMs = link.kbps / 8;
+  const bytesPerMs = () => link.kbps / 8;
   // Enough in flight to fill the link, and little more, so urgent answers are not stuck behind it.
-  const window = Math.max(32 * 1024, bytesPerMs * link.rtt * 1.5);
+  const window = () => Math.max(32 * 1024, bytesPerMs() * link.rtt * 1.5);
   const free = { up: 0, down: 0 };
   /** One queue and one timer per direction, so bytes always arrive in the order they were sent. */
   function pipe(from, to, direction, holdUntil) {
@@ -59,7 +62,7 @@ function shaper(link, targetPort) {
         queued -= part.length;
         if (!to.destroyed) to.write(part);
       }
-      if (queued < window / 2 && from.isPaused()) from.resume();
+      if (queued < window() / 2 && from.isPaused()) from.resume();
       if (queue.length)
         timer = setTimeout(deliver, Math.max(0, queue[0].due - now));
       else if (ended) to.end();
@@ -69,12 +72,12 @@ function shaper(link, targetPort) {
         const part = chunk.subarray(at, at + SLICE);
         free[direction] =
           Math.max(free[direction], performance.now()) +
-          part.length / bytesPerMs;
+          part.length / bytesPerMs();
         last = Math.max(last, free[direction] + link.rtt / 2);
         queue.push({ part, due: last });
         queued += part.length;
       }
-      if (queued > window) from.pause();
+      if (queued > window()) from.pause();
       if (!timer) deliver();
     });
     from.on("end", () => {
@@ -97,7 +100,7 @@ function shaper(link, targetPort) {
   });
   /** Bytes on their way to the phone that the link has not carried yet. */
   listener.backlog = () =>
-    Math.max(0, free.down - performance.now()) * bytesPerMs;
+    Math.max(0, free.down - performance.now()) * bytesPerMs();
   return listener;
 }
 
