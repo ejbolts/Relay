@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import event, update
 from test_auth import named
 from test_profile_badges import listing, logged_cardio
 from test_profile_borders import BENCH, DEADLIFT, SQUAT, borders, set_sex, wear, workout
@@ -14,7 +14,7 @@ from test_sharing import befriend, share
 
 from app import profile_borders
 from app.database import SessionLocal
-from app.models import TrainingWorkout
+from app.models import TrainingWorkout, WorkoutSet
 from app.profile_borders import BORDERS_BY_KEY
 
 START = date(2026, 1, 5)
@@ -236,6 +236,32 @@ def test_record_borders_read_the_records_as_deleting_would_rebuild_them(client):
     lifts(client, START + timedelta(days=14), 65, 85, 105)
     assert impact(client, records) == []
     assert impact(client, baseline) == ["hat-trick"]
+
+
+def test_a_sample_workout_does_not_stand_in_for_a_deleted_record_day(client):
+    lifts(client, START, 60, 80, 100)
+    records = lifts(client, START + timedelta(days=7), 70, 90, 110)
+    sample = lifts(client, START + timedelta(days=14), 65, 85, 105)
+    assert impact(client, records) == []
+
+    saved_at(sample, datetime.combine(START, datetime.min.time()), is_sample=True)
+    assert impact(client, records) == ["hat-trick"]
+
+
+def test_the_check_loads_no_workout_but_the_deleted_one(client):
+    lifts(client, START, 60, 80, 100)
+    records = lifts(client, START + timedelta(days=7), 70, 90, 110)
+    loaded: list[WorkoutSet] = []
+
+    def count(item: WorkoutSet, _context) -> None:
+        loaded.append(item)
+
+    event.listen(WorkoutSet, "load", count)
+    try:
+        assert impact(client, records) == ["hat-trick"]
+    finally:
+        event.remove(WorkoutSet, "load", count)
+    assert len(loaded) == 3
 
 
 def test_sample_and_future_workouts_cost_nothing(client):
