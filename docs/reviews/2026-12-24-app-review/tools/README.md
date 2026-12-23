@@ -29,6 +29,17 @@ Every password is `sample-data-only-1`. The sign-up invite code is `RELAY-SAMPLE
 - `new-worktree.sh <branch> <folder>` makes a worktree for one change from the latest `develop`.
 - `measure/` in the repository root holds the timing tools; see its own README.
 
+## The environment this review ran in
+
+- A cloud machine with 4 cores and 16 GB, Python 3.12, Node 22, ffmpeg, and Chromium with a matching Playwright. Not a
+  copy of the real server, so its times only compare before with after.
+- **"Before" is an untouched build** of `develop` at `6b2d36a1` in a folder of its own, served by
+  `serve.sh <port> <folder>`. "After" is the change's own worktree. Both use the same snapshot, on their own ports.
+- **The sample data depends on the day it is made.** The same seed on another day gives other dates and streaks, so take
+  "before" again after making a new snapshot. This review's was made on 23 December 2026.
+- While the review is unfinished, `scripts/restore.sh` on the branch `feature/app-review-working-notes` rebuilds all of it
+  on a new machine: packages, sample data, the "before" build and a worktree per open change.
+
 ## Checking for bad wrapping
 
 `wrap-check.mjs` opens the app's screens, sheets, popups and menus as the sample accounts, resizes them
