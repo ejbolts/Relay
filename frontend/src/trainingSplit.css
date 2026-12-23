@@ -90,18 +90,13 @@
   background: var(--p-accent-soft);
   border-color: var(--p-accent);
 }
-.split-template > span:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
-  min-height: 20px;
-}
 .split-template strong {
+  display: block;
   font-size: 0.78rem;
   font-weight: 650;
 }
 .split-template .pulse-icon {
+  margin-left: auto;
   width: 16px;
   height: 16px;
   color: var(--p-accent-text);
@@ -109,11 +104,13 @@
 }
 .split-template-pattern {
   display: flex;
+  align-items: center;
   gap: 4px;
-  margin-top: 0.6rem;
+  margin-top: 0.4rem;
 }
 .split-template-pattern i {
   display: block;
+  min-width: 0;
   width: 25px;
   height: 5px;
   border-radius: 4px;
@@ -308,7 +305,7 @@
   background: var(--p-surface);
   border: 1px solid var(--p-line);
   border-radius: 10px;
-  padding: 0.65rem 0.15rem;
+  padding: 0.65rem 0;
   /* A mixed day's extra line must not push the other tiles' contents down. */
   align-content: start;
 }

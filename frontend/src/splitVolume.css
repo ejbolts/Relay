@@ -172,6 +172,19 @@
   color: var(--p-muted);
   font-size: 13px;
 }
+/* The smallest phones trade the space around a row for its muscle's whole name. */
+@media (max-width: 350px) {
+  .split-volume {
+    padding-inline: 6px;
+  }
+  .split-volume ul {
+    column-gap: 6px;
+  }
+  .routine-editor .split-volume-row {
+    column-gap: 4px;
+    padding-inline: 2px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .split-volume-fill {
     transition: none;
@@ -283,8 +296,8 @@
 .split-muscle-sheet .split-muscle-stepper button {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 44px;
+  height: 44px;
   border: 0;
   padding: 0;
   background: transparent;
@@ -311,4 +324,25 @@
   margin: 0;
   color: var(--p-muted);
   font-size: 0.875rem;
+}
+/* Too narrow for a name beside the stepper: the name and its share take the first row. */
+@media (max-width: 380px) {
+  .split-muscle-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+  }
+  .split-muscle-exercise {
+    display: contents;
+  }
+  .split-muscle-share {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+  .split-muscle-exercise small {
+    grid-area: 2 / 1;
+  }
+  .split-muscle-stepper {
+    grid-area: 2 / 2;
+  }
 }

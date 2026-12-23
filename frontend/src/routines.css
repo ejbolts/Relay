@@ -846,8 +846,8 @@
   padding: 10px 4px 2px 12px;
 }
 .routine-exercise-head > .exercise-icon {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: min(2.75rem, 56px);
+  height: min(2.75rem, 56px);
   border-color: var(--p-line);
   background: var(--p-surface-2);
 }
@@ -889,11 +889,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  margin-top: -4px;
 }
 .routine-exercise-detail small {
   flex: 1 1 6.5rem;
   min-width: 0;
+  text-wrap: balance;
   color: var(--p-muted);
   font-size: 12px;
 }
@@ -906,7 +906,7 @@
   position: relative;
   flex: none;
   display: flex;
-  margin-left: -12px;
+  margin: -4px 0 0 -12px;
 }
 .routine-exercise-lead {
   color: var(--p-accent-text);
@@ -942,6 +942,7 @@
 .routine-editor .routine-exercise-menu > summary {
   width: 44px;
   height: 44px;
+  font-size: min(1.75rem, 36px);
   color: var(--p-accent-text);
 }
 .routine-exercise-plan {

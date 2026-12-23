@@ -536,10 +536,7 @@ export function RoutinePanel({
                 title={hasTemplate(preset) ? 'Already in My splits' : undefined}
                 onClick={() => template(preset.id)}
               >
-                <span>
-                  <strong>{splitTemplateName(preset)}</strong>
-                  <Icon name={hasTemplate(preset) ? 'check' : 'plus'} />
-                </span>
+                <strong>{splitTemplateName(preset)}</strong>
                 <span className="split-template-pattern" aria-hidden="true">
                   {preset.types.map((id, index) => (
                     <i
@@ -552,6 +549,7 @@ export function RoutinePanel({
                       }
                     />
                   ))}
+                  <Icon name={hasTemplate(preset) ? 'check' : 'plus'} />
                 </span>
               </button>
             ))}
