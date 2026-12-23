@@ -1,23 +1,25 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import { api } from './api';
 import { CreateExerciseDialog } from './lazyScreens';
 import { exerciseNameFromSearch } from './exerciseCreation';
 import { ExerciseEquipmentFilter } from './ExerciseEquipmentFilter';
 import { EXERCISE_BODY_PARTS, matchesExerciseFilters } from './exerciseFilters';
-import { ExerciseIcon } from './ExerciseIcon';
-import { formatLastDone } from './exerciseLastDone';
 import {
-  lastUsedMachineId,
   machinesByExercise,
   resolveMachineChoices,
-  toggledMachineChoice,
   type ExerciseMachineChoices,
 } from './exerciseMachineChoices';
-import { ExerciseMachineStrip } from './ExerciseMachineStrip';
-import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
+import { ExercisePickerRow } from './ExercisePickerRow';
 import { rankExerciseSearchMatches } from './exerciseSearch';
-import { FuzzyHighlightedText } from './FuzzyHighlightedText';
-import { Icon } from './Icon';
 import { motionReduced } from './motion';
 import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
@@ -28,6 +30,12 @@ import { supersetGroupName } from './workoutSupersets';
 import './exercisePicker.css';
 
 const titleCase = exerciseNameFromSearch;
+
+/** Rows drawn as the sheet opens: more than any screen shows, a small part of the whole list. */
+const FIRST_ROWS = 16;
+/** Lets the sheet reach the screen before the other rows are drawn. */
+const OTHER_ROWS_DELAY_MS = 250;
+const NO_MACHINES: MachinePhotoUsage[] = [];
 
 export function ExercisePicker({
   exercises,
@@ -84,216 +92,143 @@ export function ExercisePicker({
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const initialViewportHeightRef = useRef(window.visualViewport?.height ?? window.innerHeight);
-  const query = search.trim();
-  const available = exercises.filter(
-    (exercise) =>
-      !exercise.hidden &&
-      !excludedIds.includes(exercise.id) &&
-      matchesExerciseFilters(exercise, bodyPart, equipment, customOnly),
-  );
-  const recent = recentExerciseIds
-    .slice(0, 10)
-    .map((id) => available.find((exercise) => exercise.id === id))
-    .filter((exercise): exercise is Exercise => Boolean(exercise));
-  const sections: Array<{ title: string; exercises: Exercise[] }> = [];
-
-  if (query) {
-    sections.push({
-      title: 'Search results',
-      exercises: rankExerciseSearchMatches(available, query, recentExerciseIds),
-    });
-  } else {
-    const scoped = available;
-    const favorites = scoped.filter((exercise) => exercise.is_favorite);
-    const favoriteIds = new Set(favorites.map((exercise) => exercise.id));
-    const recentlyUsed = recent.filter(
-      (exercise) => scoped.some((item) => item.id === exercise.id) && !favoriteIds.has(exercise.id),
+  const typed = search.trim();
+  // The results follow the letters, so a letter shows at once on a slow phone.
+  const query = useDeferredValue(typed);
+  const sections = useMemo(() => {
+    const available = exercises.filter(
+      (exercise) =>
+        !exercise.hidden &&
+        !excludedIds.includes(exercise.id) &&
+        matchesExerciseFilters(exercise, bodyPart, equipment, customOnly),
     );
-    const featuredIds = new Set([
-      ...favorites.map((exercise) => exercise.id),
-      ...recentlyUsed.map((exercise) => exercise.id),
-    ]);
-    if (favorites.length) sections.push({ title: 'Favorites', exercises: favorites });
-    if (recentlyUsed.length) sections.push({ title: 'Recently used', exercises: recentlyUsed });
-    sections.push({
-      title: bodyPart === 'all' ? 'All exercises' : `${CATEGORY_LABELS[bodyPart]} exercises`,
-      exercises: scoped.filter((exercise) => !featuredIds.has(exercise.id)),
-    });
-  }
+    if (query) {
+      return [
+        {
+          title: 'Search results',
+          exercises: rankExerciseSearchMatches(available, query, recentExerciseIds),
+        },
+      ];
+    }
+    const favorites = available.filter((exercise) => exercise.is_favorite);
+    const recentlyUsed = recentExerciseIds
+      .slice(0, 10)
+      .map((id) => available.find((exercise) => exercise.id === id))
+      .filter((exercise): exercise is Exercise => Boolean(exercise && !exercise.is_favorite));
+    const featuredIds = new Set([...favorites, ...recentlyUsed].map((exercise) => exercise.id));
+    return [
+      { title: 'Favorites', exercises: favorites },
+      { title: 'Recently used', exercises: recentlyUsed },
+      {
+        title: bodyPart === 'all' ? 'All exercises' : `${CATEGORY_LABELS[bodyPart]} exercises`,
+        exercises: available.filter((exercise) => !featuredIds.has(exercise.id)),
+      },
+    ];
+  }, [exercises, excludedIds, recentExerciseIds, query, bodyPart, equipment, customOnly]);
   const visibleExerciseCount = sections.reduce(
     (count, section) => count + section.exercises.length,
     0,
   );
+  // Drawing the whole list is most of the wait, so the sheet opens with the rows in reach. The
+  // others follow by themselves, or at once when the list is touched, scrolled or searched.
+  const [allRows, setAllRows] = useState(false);
+  const drawAllRows = allRows ? undefined : () => setAllRows(true);
+  let rowsLeft = allRows || query ? Infinity : FIRST_ROWS;
+  const drawnSections = sections.map((section) => {
+    const drawn = section.exercises.slice(0, rowsLeft);
+    rowsLeft -= drawn.length;
+    return { ...section, exercises: drawn };
+  });
   const resolvedMachineChoices = resolveMachineChoices(selectedIds, savedMachines, machineChoices);
 
-  function addToSelection(exerciseId: string) {
-    setSelectedIds((current) => (singleSelect ? [exerciseId] : [...current, exerciseId]));
-  }
-
-  function toggleExercise(exercise: Exercise) {
-    const wasSelected = selectedIds.includes(exercise.id);
-    setSelectedIds((current) =>
-      current.includes(exercise.id)
-        ? current.filter((id) => id !== exercise.id)
-        : singleSelect
-          ? [exercise.id]
-          : [...current, exercise.id],
-    );
-    if (wasSelected) {
-      setMachineChoices((current) => {
-        const next = { ...current };
-        delete next[exercise.id];
-        return next;
-      });
-      if (openMachinesId === exercise.id) setOpenMachinesId(null);
-    } else {
-      if (singleSelect) setMachineChoices({});
-      if (savedMachines.get(exercise.id)?.length) setOpenMachinesId(exercise.id);
-    }
-    searchRef.current?.blur();
-  }
+  // Every row gets the same handlers each time, so only the rows that changed are drawn again.
+  const toggleExercise = useCallback(
+    (exerciseId: string, wasSelected: boolean, hasMachines: boolean) => {
+      setSelectedIds((current) =>
+        current.includes(exerciseId)
+          ? current.filter((id) => id !== exerciseId)
+          : singleSelect
+            ? [exerciseId]
+            : [...current, exerciseId],
+      );
+      if (wasSelected) {
+        setMachineChoices((current) => {
+          const next = { ...current };
+          delete next[exerciseId];
+          return next;
+        });
+        setOpenMachinesId((current) => (current === exerciseId ? null : current));
+      } else {
+        if (singleSelect) setMachineChoices({});
+        if (hasMachines) setOpenMachinesId(exerciseId);
+      }
+      searchRef.current?.blur();
+    },
+    [singleSelect],
+  );
 
   /** Records a machine for an exercise, picking the exercise too when it was not selected. */
-  function recordMachineChoice(exercise: Exercise, machineId: string | null) {
-    const selected = selectedIds.includes(exercise.id);
-    setMachineChoices((current) =>
-      singleSelect && !selected
-        ? { [exercise.id]: machineId }
-        : { ...current, [exercise.id]: machineId },
-    );
-    if (!selected) addToSelection(exercise.id);
-  }
+  const recordMachineChoice = useCallback(
+    (exerciseId: string, machineId: string | null, selected: boolean) => {
+      setMachineChoices((current) =>
+        singleSelect && !selected
+          ? { [exerciseId]: machineId }
+          : { ...current, [exerciseId]: machineId },
+      );
+      if (selected) return;
+      setSelectedIds((current) =>
+        singleSelect
+          ? [exerciseId]
+          : current.includes(exerciseId)
+            ? current
+            : [...current, exerciseId],
+      );
+    },
+    [singleSelect],
+  );
 
-  /** Tapping the chosen machine again returns to the baseline exercise. */
-  function chooseMachine(exercise: Exercise, machineId: string) {
-    const selected = selectedIds.includes(exercise.id);
-    recordMachineChoice(
-      exercise,
-      selected
-        ? toggledMachineChoice(resolvedMachineChoices[exercise.id] ?? null, machineId)
-        : machineId,
-    );
-  }
+  const addMachine = useCallback(
+    async (exercise: Exercise, file: File, caption: string, selected: boolean) => {
+      const upload = await optimisePhoto(file);
+      const photo = await api.uploadMachinePhoto(exercise.id, upload, caption);
+      setSavedMachines((current) => {
+        const next = new Map(current);
+        next.set(exercise.id, [
+          ...(current.get(exercise.id) ?? []),
+          { ...photo, exercise_name: exercise.name, workout_count: 0, last_used_date: null },
+        ]);
+        return next;
+      });
+      recordMachineChoice(exercise.id, photo.id, selected);
+    },
+    [recordMachineChoice],
+  );
 
-  async function addMachine(exercise: Exercise, file: File, caption: string) {
-    const upload = await optimisePhoto(file);
-    const photo = await api.uploadMachinePhoto(exercise.id, upload, caption);
-    setSavedMachines((current) => {
-      const next = new Map(current);
-      next.set(exercise.id, [
-        ...(current.get(exercise.id) ?? []),
-        { ...photo, exercise_name: exercise.name, workout_count: 0, last_used_date: null },
-      ]);
-      return next;
-    });
-    recordMachineChoice(exercise, photo.id);
-  }
-
-  async function toggleFavorite(exercise: Exercise) {
-    if (favoriteSavingIds.includes(exercise.id)) return;
+  const onFavoriteChangeRef = useRef(onFavoriteChange);
+  onFavoriteChangeRef.current = onFavoriteChange;
+  const toggleFavorite = useCallback(async (exercise: Exercise) => {
     setFavoriteSavingIds((current) => [...current, exercise.id]);
     setPickerError(null);
     try {
-      await onFavoriteChange(exercise.id, !exercise.is_favorite);
+      await onFavoriteChangeRef.current(exercise.id, !exercise.is_favorite);
     } catch (error) {
       setPickerError(error instanceof Error ? error.message : 'Could not update this favorite.');
     } finally {
       setFavoriteSavingIds((current) => current.filter((id) => id !== exercise.id));
     }
-  }
+  }, []);
 
-  function renderExercise(exercise: Exercise) {
-    const selected = selectedIds.includes(exercise.id);
-    const machines = savedMachines.get(exercise.id) ?? [];
-    const hasMachines = machines.length > 0;
-    const machinesOpen = hasMachines && openMachinesId === exercise.id;
-    const chosenMachineId = selected ? (resolvedMachineChoices[exercise.id] ?? null) : null;
-    const chosenMachine = machines.find((machine) => machine.id === chosenMachineId);
-    const machinePanelId = `exercise-machines-${exercise.id}`;
-    const lastDone = lastDoneDates?.get(exercise.id);
-    return (
-      <div
-        className={`exercise-option ${selected ? 'selected' : ''} ${hasMachines ? 'has-machines' : ''} ${machinesOpen ? 'machines-open' : ''}`}
-        key={exercise.id}
-        data-exercise-id={exercise.id}
-      >
-        <button
-          type="button"
-          className="exercise-option-select"
-          aria-pressed={selected}
-          onClick={() => toggleExercise(exercise)}
-        >
-          <ExerciseIcon exercise={exercise} />
-          <span className="exercise-option-copy">
-            <strong>
-              <FuzzyHighlightedText value={exercise.name} query={query} />
-            </strong>
-            {exercise.is_custom && <small className="custom-exercise-label">Custom</small>}
-            <small className="exercise-option-tags">
-              <em>{exercise.muscle_group}</em>
-              {exercise.equipment && <em>{exercise.equipment}</em>}
-              {lastDone && (
-                <em className="exercise-option-last-done">
-                  <Icon name="calendar" />
-                  <span className="sr-only">Last done </span>
-                  {formatLastDone(lastDone, today)}
-                </em>
-              )}
-            </small>
-            {selected && hasMachines && (
-              <small className="exercise-option-machine">
-                {chosenMachine?.caption ?? 'Baseline exercise'}
-              </small>
-            )}
-          </span>
-          {selected && <b className="exercise-option-selected">✓</b>}
-        </button>
-        <ExerciseMuscleHelp exercise={exercise} />
-        {hasMachines && (
-          <button
-            type="button"
-            className="exercise-machine-toggle"
-            aria-label={`${machinesOpen ? 'Hide' : 'Show'} machines for ${exercise.name}`}
-            aria-expanded={machinesOpen}
-            aria-controls={machinePanelId}
-            onClick={() => setOpenMachinesId(machinesOpen ? null : exercise.id)}
-          >
-            <Icon name="chevron-down" />
-          </button>
-        )}
-        <button
-          type="button"
-          className={`exercise-favorite-button ${exercise.is_favorite ? 'active' : ''}`}
-          aria-label={`${exercise.is_favorite ? 'Remove' : 'Add'} ${exercise.name} ${exercise.is_favorite ? 'from' : 'to'} favorites`}
-          aria-pressed={exercise.is_favorite}
-          disabled={favoriteSavingIds.includes(exercise.id)}
-          onClick={() => void toggleFavorite(exercise)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M6 3h12v18l-6-4-6 4V3Z" />
-          </svg>
-        </button>
-        {hasMachines && (
-          <div className="exercise-machine-accordion" id={machinePanelId} inert={!machinesOpen}>
-            <div className="exercise-machine-clip">
-              <ExerciseMachineStrip
-                exercise={exercise}
-                machines={machines}
-                chosenId={chosenMachineId}
-                lastUsedId={lastUsedMachineId(machines)}
-                onToggle={(machineId) => chooseMachine(exercise, machineId)}
-                onAddMachine={(file, caption) => addMachine(exercise, file, caption)}
-              />
-            </div>
-          </div>
-        )}
-      </div>
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => startTransition(() => setAllRows(true)),
+      OTHER_ROWS_DELAY_MS,
     );
-  }
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
-  }, [search, bodyPart, equipment, customOnly]);
+  }, [query, bodyPart, equipment, customOnly]);
 
   useEffect(() => {
     let active = true;
@@ -420,13 +355,43 @@ export function ExercisePicker({
             +
           </button>
         </div>
-        <div className="exercise-list" ref={listRef}>
-          {sections.map(
+        <div
+          className="exercise-list"
+          ref={listRef}
+          onTouchStart={drawAllRows}
+          onWheel={drawAllRows}
+          onScroll={drawAllRows}
+          onKeyDown={drawAllRows}
+        >
+          {drawnSections.map(
             (section) =>
               section.exercises.length > 0 && (
                 <section className="exercise-list-section" key={section.title}>
                   <h3>{section.title}</h3>
-                  {section.exercises.map(renderExercise)}
+                  {section.exercises.map((exercise) => {
+                    const selected = selectedIds.includes(exercise.id);
+                    return (
+                      <ExercisePickerRow
+                        key={exercise.id}
+                        exercise={exercise}
+                        query={query}
+                        today={today}
+                        lastDone={lastDoneDates?.get(exercise.id)}
+                        selected={selected}
+                        machines={savedMachines.get(exercise.id) ?? NO_MACHINES}
+                        machinesOpen={openMachinesId === exercise.id}
+                        chosenMachineId={
+                          selected ? (resolvedMachineChoices[exercise.id] ?? null) : null
+                        }
+                        savingFavorite={favoriteSavingIds.includes(exercise.id)}
+                        onToggle={toggleExercise}
+                        onToggleFavorite={toggleFavorite}
+                        onShowMachines={setOpenMachinesId}
+                        onChooseMachine={recordMachineChoice}
+                        onAddMachine={addMachine}
+                      />
+                    );
+                  })}
                 </section>
               ),
           )}
@@ -491,7 +456,7 @@ export function ExercisePicker({
         <CreateExerciseDialog
           exercises={exercises}
           categoryLabels={CATEGORY_LABELS}
-          initialName={createFromSearch ? titleCase(query) : query}
+          initialName={createFromSearch ? titleCase(typed) : typed}
           initialCategory={
             bodyPart !== 'all' ? bodyPart : createFromSearch ? (workoutCategory ?? '') : ''
           }

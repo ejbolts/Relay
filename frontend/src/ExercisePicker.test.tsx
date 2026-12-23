@@ -16,6 +16,14 @@ vi.mock('./api', async (importOriginal) => {
   };
 });
 vi.mock('./photoOptimise', () => ({ optimisePhoto: vi.fn(async (file: File) => file) }));
+// Counts which rows are drawn: every row shows its icon.
+const drawnRow = vi.hoisted(() => vi.fn<(id: string) => void>());
+vi.mock('./ExerciseIcon', () => ({
+  ExerciseIcon: ({ exercise }: { exercise: { id: string } }) => {
+    drawnRow(exercise.id);
+    return null;
+  },
+}));
 
 const cable: Exercise = {
   id: 'cable',
@@ -387,4 +395,157 @@ it('is a tall sheet sized to the visible area, and Escape in a pop-up over it le
   expect(onClose).not.toHaveBeenCalled();
   await cancel(picker);
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+describe('a long list', () => {
+  const many: Exercise[] = Array.from({ length: 40 }, (_, index) => ({
+    ...cable,
+    id: `lift-${index}`,
+    name: `Lift ${String(index).padStart(2, '0')} ${index % 2 ? 'Row' : 'Press'}`,
+    is_favorite: index === 30,
+  }));
+  const wanted = ['Lift 30 Press', 'Lift 35 Row', 'Lift 02 Press'].concat(
+    many.map((item) => item.name).filter((name) => !/30|35|02/.test(name)),
+  );
+  const list = () => document.querySelector<HTMLElement>('.exercise-list')!;
+  const headings = () => [...list().querySelectorAll('h3')].map((heading) => heading.textContent);
+  const button = (id: string, name: string) =>
+    list().querySelector<HTMLButtonElement>(`[data-exercise-id="${id}"] ${name}`)!;
+  const select = (id: string) => act(async () => button(id, '.exercise-option-select').click());
+  const favorite = vi.fn<(id: string, isFavorite: boolean) => Promise<void>>();
+
+  const picker = (props: Partial<Parameters<typeof ExercisePicker>[0]> = {}) => (
+    <ExercisePicker
+      key="long"
+      exercises={many}
+      excludedIds={[]}
+      recentExerciseIds={['lift-35', 'lift-30', 'lift-2']}
+      onChoose={onChoose}
+      onClose={vi.fn()}
+      onFavoriteChange={favorite}
+      onCreateExercise={vi.fn()}
+      {...props}
+    />
+  );
+  const show = (props?: Partial<Parameters<typeof ExercisePicker>[0]>) =>
+    act(async () => root.render(picker(props)));
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    favorite.mockReset().mockResolvedValue(undefined);
+    await show();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens with the first rows and draws the others a moment later, in the same order', async () => {
+    expect(names()).toEqual(wanted.slice(0, 16));
+    expect(headings()).toEqual(['Favorites', 'Recently used', 'All exercises']);
+    await wait(240);
+    expect(names()).toHaveLength(16);
+    await wait(20);
+    expect(names()).toEqual(wanted);
+    expect(headings()).toEqual(['Favorites', 'Recently used', 'All exercises']);
+  });
+
+  it.each([
+    ['touched', Object.assign(new Event('touchstart', { bubbles: true }), { touches: [] })],
+    ['scrolled', new Event('scroll')],
+    ['scrolled with a wheel', new Event('wheel', { bubbles: true })],
+    ['used with the keyboard', new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })],
+  ])('draws every row at once when the list is %s', async (_, event) => {
+    await act(async () => {
+      list().dispatchEvent(event);
+    });
+    expect(names()).toEqual(wanted);
+  });
+
+  it('shows every match for a search typed in the first moment, then the whole list again', async () => {
+    await setValue('.exercise-search', 'press');
+    expect(names()).toHaveLength(20);
+    expect(names().every((name) => name!.includes('Press'))).toBe(true);
+    expect(headings()).toEqual(['Search results']);
+    await wait(260);
+    await setValue('.exercise-search', '');
+    expect(names()).toEqual(wanted);
+  });
+
+  it('starts again from the top when the results change, and not for a space after them', async () => {
+    const scrollTo = vi.mocked(list().scrollTo);
+    scrollTo.mockClear();
+    await setValue('.exercise-search', 'row');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+    await setValue('.exercise-search', 'row ');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('chooses and unchooses an exercise, drawing only its row again', async () => {
+    await wait(260);
+    drawnRow.mockClear();
+    await select('lift-5');
+    expect(button('lift-5', '.exercise-option-select').getAttribute('aria-pressed')).toBe('true');
+    expect(button('lift-5', '.exercise-option-selected')).not.toBeNull();
+    await select('lift-7');
+    expect(new Set(drawnRow.mock.calls.flat())).toEqual(new Set(['lift-5', 'lift-7']));
+
+    await select('lift-5');
+    expect(button('lift-5', '.exercise-option-select').getAttribute('aria-pressed')).toBe('false');
+    expect(button('lift-5', '.exercise-option-selected')).toBeNull();
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('.add-selected-button')!.click(),
+    );
+    expect(onChoose).toHaveBeenCalledWith([many[7]], {});
+  });
+
+  it('keeps one choice when switching an exercise', async () => {
+    await show({ singleSelect: true });
+    await select('lift-5');
+    await select('lift-7');
+    expect(button('lift-5', '.exercise-option-select').getAttribute('aria-pressed')).toBe('false');
+    expect(button('lift-7', '.exercise-option-select').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('saves a favorite once, moves it to Favorites, and reports a failure', async () => {
+    const star = () => button('lift-5', '.exercise-favorite-button');
+    await wait(260);
+    let saved = () => {};
+    favorite.mockReturnValue(new Promise((resolve) => (saved = () => resolve())));
+    await act(async () => star().click());
+    expect(star().disabled).toBe(true);
+    await act(async () => star().click());
+    expect(favorite.mock.calls).toEqual([['lift-5', true]]);
+    // The screen behind saves with its newest handler and hands back the changed exercise.
+    const latest = vi.fn().mockRejectedValue(new Error('You are offline.'));
+    const changed = many.map((item) =>
+      item.id === 'lift-5' ? { ...item, is_favorite: true } : item,
+    );
+    drawnRow.mockClear();
+    await show({ exercises: changed, onFavoriteChange: latest });
+    await act(async () => saved());
+    expect(new Set(drawnRow.mock.calls.flat())).toEqual(new Set(['lift-5']));
+    expect(names().slice(0, 2)).toEqual(['Lift 05 Row', 'Lift 30 Press']);
+    expect(star().disabled).toBe(false);
+    expect(star().getAttribute('aria-label')).toBe('Remove Lift 05 Row from favorites');
+
+    await act(async () => star().click());
+    expect(latest).toHaveBeenCalledWith('lift-5', false);
+    expect(list().querySelector('.inline-error')?.textContent).toBe('You are offline.');
+    expect(star().disabled).toBe(false);
+  });
+
+  it('offers to create the exercise a search did not find, under the name typed', async () => {
+    await setValue('.exercise-search', 'zercher squat');
+    expect(names()).toEqual([]);
+    const create = document.querySelector<HTMLButtonElement>('.exercise-picker-create')!;
+    expect(create.textContent).toBe('Create “Zercher Squat”');
+    await act(async () => create.click());
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLInputElement>('.create-exercise-dialog input')?.value).toBe(
+        'Zercher Squat',
+      ),
+    );
+  });
 });
