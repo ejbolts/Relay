@@ -351,6 +351,8 @@ class LoginThrottle:
         self._clock = clock
         self._failures: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
+        # Held across a whole `allow`, so requests sent together cannot slip past its limit.
+        self._counting = threading.Lock()
 
     def _recent(self, key: str, now: float) -> deque[float] | None:
         failures = self._failures.get(key)
@@ -383,6 +385,17 @@ class LoginThrottle:
                     self._failures.pop(next(iter(self._failures)))
             for key in keys:
                 self._failures.setdefault(key, deque()).append(now)
+
+    def allow(self, key: str, limit: int) -> bool:
+        """Counts one use of ``key``, or refuses it once ``limit`` were counted in the window.
+
+        For lookups that are limited however they turn out, rather than only when they fail.
+        """
+        with self._counting:
+            if self.is_blocked(key, max_failures=limit):
+                return False
+            self.record_failure(key)
+            return True
 
     def reset(self, *keys: str) -> None:
         with self._lock:
