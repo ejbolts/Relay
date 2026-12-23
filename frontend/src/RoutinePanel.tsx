@@ -1234,37 +1234,38 @@ function RoutineEditor({
                               </button>
                             )}
                           </span>
-                          <span className="routine-day-spacer" />
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Move day ${di + 1} earlier`}
-                            disabled={di === 0}
-                            onClick={() => move(di, -1)}
-                          >
-                            <Icon name="up" />
-                          </button>
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Move day ${di + 1} later`}
-                            disabled={di === value.days.length - 1}
-                            onClick={() => move(di, 1)}
-                          >
-                            <Icon name="down" />
-                          </button>
-                          <button
-                            type="button"
-                            className="routine-icon-button"
-                            aria-label={`Remove day ${di + 1}`}
-                            disabled={value.days.length === 1}
-                            onClick={() => {
-                              setValue({ ...value, days: value.days.filter((_, i) => i !== di) });
-                              setOpenDay(null);
-                            }}
-                          >
-                            <Icon name="close" />
-                          </button>
+                          <span className="routine-day-moves">
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Move day ${di + 1} earlier`}
+                              disabled={di === 0}
+                              onClick={() => move(di, -1)}
+                            >
+                              <Icon name="up" />
+                            </button>
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Move day ${di + 1} later`}
+                              disabled={di === value.days.length - 1}
+                              onClick={() => move(di, 1)}
+                            >
+                              <Icon name="down" />
+                            </button>
+                            <button
+                              type="button"
+                              className="routine-icon-button"
+                              aria-label={`Remove day ${di + 1}`}
+                              disabled={value.days.length === 1}
+                              onClick={() => {
+                                setValue({ ...value, days: value.days.filter((_, i) => i !== di) });
+                                setOpenDay(null);
+                              }}
+                            >
+                              <Icon name="close" />
+                            </button>
+                          </span>
                         </div>
                         <RoutineMovementList
                           movements={item.movements}

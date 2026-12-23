@@ -257,6 +257,13 @@
   font-weight: 550;
 }
 
+/* Alone on its row where phones show two columns, the last field takes the whole row. */
+@media (max-width: 620px) {
+  .settings-hub .training-preferences-grid label:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 .settings-hub .training-preferences-grid :is(input, select),
 .settings-hub .body-trend-default-fields select {
   min-height: 2.75rem;

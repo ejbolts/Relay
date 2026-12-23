@@ -26,7 +26,7 @@
   height: 16px;
 }
 .routine-editor .routine-exercise-search-box input {
-  min-height: 42px;
+  min-height: 44px;
   border: 0;
   border-radius: 0;
   padding: 8px 0;
@@ -40,8 +40,8 @@
   display: none;
 }
 .routine-editor .routine-exercise-search-close {
-  width: 42px;
-  min-height: 42px;
+  width: 44px;
+  min-height: 44px;
   display: grid;
   place-items: center;
   border: 0;

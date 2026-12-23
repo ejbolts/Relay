@@ -380,14 +380,20 @@
   text-align: left;
 }
 .training-split-setting strong {
+  flex: none;
   font-size: 1rem;
 }
 .training-split-setting > span {
+  min-width: 0;
   margin-left: auto;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   color: var(--p-ink-2);
   font-size: 0.75rem;
 }
 .training-split-setting > .pulse-icon {
+  flex: none;
   width: 17px;
   height: 17px;
   color: var(--p-muted);

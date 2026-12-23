@@ -7244,13 +7244,9 @@ body,
 }
 
 .settings-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
-}
-
-.data-transfer-import-only {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .data-export-dialog {
@@ -7322,14 +7318,12 @@ body,
   line-height: 1.5;
 }
 
-/* Two buttons share a phone-width row; trimmed so "Download backup" stays on one line. */
+/* Two buttons share a row while their labels fit on one line; otherwise each fills its own. */
 .settings-actions > .pulse-button {
+  flex: 1 1 40%;
   padding-inline: 0.5rem;
   font-size: 0.875rem;
-}
-
-.settings-actions .inline-confirmation {
-  grid-column: 1 / -1;
+  white-space: nowrap;
 }
 
 .history-calendar-panel .panel-heading {
