@@ -263,7 +263,7 @@ export function SignupSignInFields({
             onChange={(event) => onUsername(event.target.value)}
           />
         </div>
-        {/* An error names it in full already, and screen readers read all of the field. */}
+        {/* Not with an error, which names a taken one in full. Screen readers read all of the field. */}
         {cutOff && !usernameError && (
           <small className="auth-hint signup-full-username" aria-hidden="true">
             @{draft.username}

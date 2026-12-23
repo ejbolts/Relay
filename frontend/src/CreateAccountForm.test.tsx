@@ -375,6 +375,32 @@ describe('the username', () => {
   });
 });
 
+describe('a username too long for its field', () => {
+  it('shows it in full below, unless an error names it already', async () => {
+    const long = 'maximiliana.wolfeschlegelsteinha';
+    // jsdom measures nothing: about 20 letters fit.
+    const room = vi.spyOn(HTMLInputElement.prototype, 'clientWidth', 'get').mockReturnValue(20);
+    const needed = vi.spyOn(HTMLInputElement.prototype, 'scrollWidth', 'get');
+    needed.mockImplementation(function (this: HTMLInputElement) {
+      return Math.max(20, this.value.length);
+    });
+    await toSecondStep();
+    const full = () => container.querySelector('.signup-full-username')?.textContent;
+    expect(full()).toBeUndefined();
+    await type('username', long);
+    await pause();
+    expect(full()).toBe(`@${long}`);
+
+    taken.add(`${long.slice(0, -1)}b`);
+    await type('username', `${long.slice(0, -1)}b`);
+    await pause();
+    expect(full()).toBeUndefined();
+    expect(described('username')).toBe(`@${long.slice(0, -1)}b is taken.`);
+    room.mockRestore();
+    needed.mockRestore();
+  });
+});
+
 describe('a check that finds sign-up refused on the second step', () => {
   it.each([
     ['invalid_invite_code', 403, 'That invite code has stopped working. Go back and enter'],
