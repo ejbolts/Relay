@@ -158,7 +158,7 @@
 .quick-check-in-save-label {
   display: none;
 }
-@container (min-width: 300px) {
+@container (min-width: 18.75rem) {
   .quick-bodyweight.is-paired .quick-check-in-save {
     width: auto;
     max-width: none;
@@ -244,6 +244,26 @@
 }
 .quick-bodyweight.is-paired .quick-bodyweight-form label b {
   font-size: 0.625rem;
+}
+/* Half a card on a phone up to 350px wide. The last weigh-in, just above, has the unit too. */
+@container (max-width: 9.75rem) {
+  .quick-bodyweight.is-paired .quick-bodyweight-form label b {
+    display: none;
+  }
+}
+/* A third of the row: the steppers go under the value. */
+@container (max-width: 8.5rem) {
+  .quick-bodyweight.is-paired .quick-bodyweight-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quick-bodyweight.is-paired .quick-bodyweight-form label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .quick-bodyweight.is-paired > .pulse-card-header,
+  .quick-bodyweight.is-paired .quick-check-in-heading {
+    flex-wrap: wrap;
+  }
 }
 .quick-bodyweight.is-paired .quick-bodyweight-form .stepper {
   min-height: 2.625rem;

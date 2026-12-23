@@ -979,13 +979,13 @@
   font-size: 0.75rem;
 }
 
-@container (max-width: 280px) {
-  .friend-activity-open .shared-profile-avatar.small {
+@container (max-width: 17.5rem) {
+  .friend-activity-open .presence-avatar {
     display: none;
   }
   .friend-activity-copy b {
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .friend-activity-session {
     display: grid;
@@ -1231,29 +1231,33 @@
   container-type: inline-size;
 }
 
+/* The workout's name shares its line with the reactions; the grey line below has the whole width. */
 .friend-card-session {
-  min-width: 0;
-  flex: 1;
-  display: grid;
-  gap: 0.15rem;
+  display: contents;
+}
+
+.friend-card-session .friend-card-title {
   grid-column: 1;
   grid-row: 1;
+  /* A little lower than the icons, nearer to its grey line. */
+  margin-top: 0.25rem;
 }
 
 .friend-card-meta {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.3rem;
   min-width: 0;
+  /* Close under the name, but clear of the buttons' tap areas. */
+  margin-top: -0.625rem;
   color: var(--p-muted);
   font-size: 0.6875rem;
-  white-space: nowrap;
 }
 
 .friend-card-meta > span:last-child {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .friend-card-meta .friend-activity-kind {
@@ -1413,7 +1417,7 @@
   grid-column: 2;
   grid-row: 1;
   justify-content: flex-end;
-  max-width: 55cqi;
+  max-width: 68cqi;
   margin: 0 -0.5rem 0 0;
 }
 
@@ -1442,6 +1446,28 @@
 .friend-activity-session-row :is(.friend-react-picker, .workout-discussion-thread) {
   grid-column: 1 / -1;
   min-width: 0;
+}
+
+/* On a card half the row wide, the buttons get the line under the workout. */
+@container (max-width: 13rem) {
+  .friend-card-session .friend-card-title {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .friend-card-meta {
+    flex-wrap: wrap;
+    margin-top: -0.25rem;
+  }
+  .friend-card-meta > span:last-child {
+    display: contents;
+  }
+  .friend-activity-session-row .workout-discussion-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-start;
+    max-width: none;
+    margin: -0.375rem -0.5rem -0.5rem;
+  }
 }
 /* A profile workout's reaction and comment icons sit under its name, in line with it. */
 .history-card-social {

@@ -382,6 +382,8 @@ button.pulse-card.training-block-home {
   display: grid;
   /* Long names and timelines shrink to the card instead of widening it. */
   grid-template-columns: minmax(0, 1fr);
+  /* Beside a taller card the lines stay together at the top. */
+  align-content: start;
   gap: 4px;
 }
 .training-block-home-top {
@@ -410,6 +412,20 @@ button.pulse-card.training-block-home {
 .training-block-home-week {
   color: var(--p-ink-2);
   font-size: 0.8rem;
+}
+@container (max-width: 18.125rem) {
+  .training-block-home-top {
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+  .training-block-home > strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    text-wrap: balance;
+    white-space: normal;
+  }
 }
 .training-block-home-bar {
   height: 6px;
