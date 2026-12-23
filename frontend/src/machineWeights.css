@@ -583,9 +583,12 @@ dialog.popup-dialog.machine-weights-dialog > header {
   color: var(--p-ink);
 }
 
-/* Named, so comparing machines is found without a tip; filled once weights are normalised. */
+/* The exercise's Machine option, always beside its chart; filled once weights are normalised. */
 .progress-machine-settings {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 0.35rem;
   min-height: 2.2rem;
   margin-left: auto;
   border: 1px solid var(--p-line-strong);
@@ -597,6 +600,11 @@ dialog.popup-dialog.machine-weights-dialog > header {
   font-size: 0.8125rem;
   font-weight: 650;
   white-space: nowrap;
+}
+
+.progress-machine-settings .pulse-icon {
+  width: 1rem;
+  height: 1rem;
 }
 
 .progress-machine-settings.is-on {

@@ -354,7 +354,7 @@ describe("the calendar's Filter by machine", () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Filter by machine' }));
     expect(
       await screen.findByText(
-        'No saved machine photos yet. While logging an exercise, tap Choose machine, then Add machine photo to save one.',
+        'No saved machines yet. While logging an exercise, tap Add machine and take a photo to save one.',
       ),
     ).toBeVisible();
   });

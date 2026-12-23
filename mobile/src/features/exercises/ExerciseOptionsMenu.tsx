@@ -26,12 +26,20 @@ async function setHidden(client: QueryClient, exercise: Exercise, hidden: boolea
   }
 }
 
-/** The exercise's options, as the web's menu: edit and merge a custom exercise, hide any. */
-export function ExerciseOptionsMenu({ exercise }: { exercise: Exercise }) {
+/** The exercise's options, as the web's menu: its machines, edit and merge a custom one, hide any. */
+export function ExerciseOptionsMenu({
+  exercise,
+  onMachines,
+}: {
+  exercise: Exercise;
+  /** Opens the exercise's saved machines. */
+  onMachines?: () => void;
+}) {
   const { colors } = useTheme();
   const router = useRouter();
   const client = useQueryClient();
   const items: MenuItem[] = [
+    ...(onMachines ? [{ label: 'Machine', onPress: onMachines }] : []),
     ...(canEditExercise(exercise)
       ? [
           { label: 'Edit', onPress: () => router.push(exerciseRoutes.edit(exercise.id)) },
