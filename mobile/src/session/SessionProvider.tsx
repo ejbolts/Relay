@@ -19,7 +19,9 @@ import {
   signOut as requestSignOut,
 } from '../data/api';
 import { clearAuthorisedImageCache } from '../data/authorisedImage';
+import { beginOpening } from '../data/openingPhase';
 import { forgetSessionToken } from '../data/session';
+import { onSocketResume, presenceEngineRunning } from '../data/livePresence';
 import { nextSessionEpoch, runBeforeSignOut } from './sessionEpoch';
 import { forgetCachedUser, offlineUser, publicUser, rememberUser } from './cachedUser';
 
@@ -68,9 +70,6 @@ const signedOutError = (error: unknown) =>
 // while Relay restarts) keeps the cached account reachable instead of locking out a workout.
 const unreachable = (error: unknown) =>
   !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
-// On slow gym networks, open the cached account after a brief grace window while /api/auth/me
-// finishes confirming in the background (a 401 still ends the session at once).
-const SLOW_START_OFFLINE_MS = 350;
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
@@ -100,40 +99,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     startupController.current = controller;
     const startedGen = generation.current;
     let settled = false;
-    let openedOffline = false;
+    let openedOffline: string | null = null;
     const isStale = () => controller.signal.aborted || generation.current !== startedGen;
-    const openCachedOffline = async () => {
+    // The account last signed in on this phone (its session still saved) opens at once, and the
+    // server confirms it behind it: a refusal still ends the session, and should the saved
+    // session turn out to be another account's, that account starts afresh.
+    void (async () => {
       const user = await offlineUser();
-      if (isStale() || settled || !user) return false;
-      openedOffline = true;
+      if (isStale() || settled || !user) return;
+      openedOffline = user.id;
       setStatus({ kind: 'signed-in', user, offline: true });
-      return true;
-    };
-    const slowTimer = onlineManager.isOnline()
-      ? setTimeout(() => {
-          void openCachedOffline();
-        }, SLOW_START_OFFLINE_MS)
-      : undefined;
-    if (!onlineManager.isOnline()) {
-      void openCachedOffline();
-    }
+    })();
     currentUser(controller.signal).then(
       (user) => {
         settled = true;
-        clearTimeout(slowTimer);
         if (isStale()) return;
         rememberUser(user);
-        setStatus((current) =>
-          current.kind === 'signed-in' &&
-          !current.offline &&
-          JSON.stringify(current.user) === JSON.stringify(user)
-            ? current
-            : { kind: 'signed-in', user },
-        );
+        if (openedOffline !== null && openedOffline !== user.id) {
+          generation.current += 1;
+          nextSessionEpoch();
+          clearAuthorisedImageCache();
+          client.clear();
+          setStatus({ kind: 'signed-in', user });
+          return;
+        }
+        setStatus((current) => {
+          if (current.kind !== 'signed-in') return { kind: 'signed-in', user };
+          const same = JSON.stringify(current.user) === JSON.stringify(user);
+          if (same && !current.offline) return current;
+          // The same account confirmed: its object stays, so screens keyed on it don't redraw.
+          return { kind: 'signed-in', user: same ? current.user : user };
+        });
       },
       async (error) => {
         settled = true;
-        clearTimeout(slowTimer);
         if (isStale()) return;
         if (signedOutError(error)) {
           if (openedOffline) endSession();
@@ -164,11 +163,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
     );
     return () => {
-      clearTimeout(slowTimer);
       controller.abort();
       if (startupController.current === controller) startupController.current = null;
     };
-  }, [attempt, endSession]);
+  }, [attempt, client, endSession]);
 
   // Confirm the session with the server when the connection returns and when the app comes
   // back to the foreground. Screens stay as they are unless the session has ended.
@@ -208,11 +206,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const app = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       void retryPendingSignOut();
-      void recheck();
+      // While signed in, the presence socket answers for the session as the app returns.
+      if (!presenceEngineRunning()) void recheck();
+    });
+    // A socket that stayed connected has just confirmed this account (the server checks the
+    // session before answering), so only a lost one needs the session confirmed again.
+    const resume = onSocketResume((verdict) => {
+      if (verdict === 'lost') void recheck();
     });
     return () => {
       net();
       app?.remove();
+      resume();
     };
   }, [recheck]);
 
@@ -237,6 +242,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       clearAuthorisedImageCache();
       client.clear();
       rememberUser(user);
+      // A first open after signing in: Home's reads go first, as on an app launch.
+      beginOpening({ signIn: true });
       setStatus({ kind: 'signed-in', user });
     },
     [client],

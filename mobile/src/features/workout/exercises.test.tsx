@@ -26,6 +26,7 @@ import {
   lastPush,
   press,
   pushDay,
+  row,
   sessionId,
   startedAt,
   types,
@@ -178,8 +179,44 @@ const option = (options: MenuOption[], label: string) => {
   return found;
 };
 
+describe('reordering exercises', () => {
+  it('opens the reorder sheet from the exercise menu, in place of Move up and Move down', async () => {
+    const planned = pushDay.exercises[0];
+    jest.mocked(useUpNext).mockReturnValue({
+      template: {
+        ...pushDay,
+        exercises: [planned, { ...planned, exercise: press }, { ...planned, exercise: row }],
+      },
+      label: 'Push',
+      recommendation: { category: 'push' },
+      type: types.find((type) => type.id === 'push'),
+    } as unknown as ReturnType<typeof useUpNext>);
+    await openLogger();
+    const order = () =>
+      readActiveWorkoutDraft(deviceStorage)?.movements.map((item) => item.exerciseId);
+    expect(order()).toEqual(['bench', 'press', 'row']);
+    await fireEvent.press(screen.getByRole('button', { name: 'Actions for Rowing Machine' }));
+    const menu = jest.mocked(showMenu).mock.calls.at(-1)![1] as MenuOption[];
+    expect(menu.map((item) => item.label)).not.toContain('Move up');
+    await act(async () => option(menu, 'Reorder exercises').onPress());
+    expect(screen.getByText('Reorder exercises')).toBeVisible();
+
+    // Screen readers move a row a place at a time; each move reorders the workout at once.
+    const moveUp = (label: string) =>
+      act(async () =>
+        fireEvent(screen.getByLabelText(label), 'accessibilityAction', {
+          nativeEvent: { actionName: 'moveUp' },
+        }),
+      );
+    await moveUp('Rowing Machine, place 3 of 3');
+    await moveUp('Rowing Machine, place 2 of 3');
+    expect(order()).toEqual(['row', 'bench', 'press']);
+    expect(screen.getByLabelText('Rowing Machine, place 1 of 3')).toBeVisible();
+  });
+});
+
 describe('swapping an exercise', () => {
-  it('keeps logged sets on the original and moves planned sets to the replacement', () => {
+  it('replaces the exercise in place, carrying its logged and planned sets', () => {
     const state = startLogger(
       {
         template: pushDay,
@@ -207,13 +244,16 @@ describe('swapping an exercise', () => {
       ],
     };
     const swapped = swapExercise(logged, key, press, context());
-    expect(swapped.movements.map((item) => [item.exercise.id, item.sets.length])).toEqual([
-      ['bench', 1],
-      ['press', 1],
-    ]);
-    expect(swapped.movements[1]).toMatchObject({ swappedFrom: 'Bench Press', isComplete: false });
+    expect(swapped.movements.map((item) => [item.key, item.exercise.id, item.sets.length])).toEqual(
+      [[key, 'press', 2]],
+    );
+    expect(swapped.movements[0]).toMatchObject({ isComplete: false });
+    // Nothing records the exercise it replaced.
+    expect(swapped.movements[0]).not.toHaveProperty('swappedFrom');
+    // The logged set moves as it was done.
+    expect(swapped.movements[0].sets[0]).toEqual(logged.movements[0].sets[0]);
     // The planned set keeps its reps; the load comes from the replacement's own history (none).
-    expect(swapped.movements[1].sets[0]).toMatchObject({
+    expect(swapped.movements[0].sets[1]).toMatchObject({
       completed: false,
       reps: 7,
       weight_kg: null,
@@ -256,7 +296,9 @@ describe('swapping an exercise', () => {
       await screen.findByRole('button', { name: 'Show machines for Rowing Machine' }),
     ).toBeVisible();
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Overhead Press' }));
-    expect(screen.getByText('Swapped from Bench Press')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Actions for Overhead Press' })).toBeVisible();
+    // The card shows only the new exercise, with no note of the one it replaced.
+    expect(screen.queryByText(/Swapped from/)).toBeNull();
     expect(readActiveWorkoutDraft(deviceStorage)?.movements.map((item) => item.exerciseId)).toEqual(
       ['press'],
     );
@@ -284,7 +326,7 @@ describe('swapping an exercise', () => {
     await fireEvent.changeText(search, 'overhed');
     expect(screen.getByText('Search results')).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Overhead Press' }));
-    expect(await screen.findByText('Swapped from Bench Press')).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Actions for Overhead Press' })).toBeVisible();
     expect(readActiveWorkoutDraft(deviceStorage)?.movements.map((item) => item.exerciseId)).toEqual(
       ['press'],
     );
@@ -438,24 +480,17 @@ describe('machines', () => {
 });
 
 describe('rest times between sets', () => {
-  it('adds a rest between two sets, changes it, removes it, and slots a set in', async () => {
+  it("shows last time's rest dim, changes it, removes it, adds one and slots a set in", async () => {
     await openLogger();
-    await act(async () =>
-      fireEvent.press(screen.getByRole('button', { name: 'Add rest after set 1' })),
-    );
-    const [, adding] = jest.mocked(showMenu).mock.calls.at(-1)!;
-    await act(async () => option(adding, '1:30').onPress());
+    // The planned set comes with last time's rest, dim until it is chosen or the set is logged.
+    const suggested = screen.getByRole('button', { name: 'Rest after set 1: 2:00, suggested' });
+    await act(async () => fireEvent.press(suggested));
+    const [, changing] = jest.mocked(showMenu).mock.calls.at(-1)!;
+    await act(async () => option(changing, '1:30').onPress());
     expect(await screen.findByRole('button', { name: 'Rest after set 1: 1:30' })).toBeVisible();
 
     await act(async () =>
       fireEvent.press(screen.getByRole('button', { name: 'Rest after set 1: 1:30' })),
-    );
-    const [, changing] = jest.mocked(showMenu).mock.calls.at(-1)!;
-    await act(async () => option(changing, '2:00').onPress());
-    expect(await screen.findByRole('button', { name: 'Rest after set 1: 2:00' })).toBeVisible();
-
-    await act(async () =>
-      fireEvent.press(screen.getByRole('button', { name: 'Rest after set 1: 2:00' })),
     );
     const [, removing] = jest.mocked(showMenu).mock.calls.at(-1)!;
     await act(async () => option(removing, 'No rest').onPress());
@@ -465,7 +500,13 @@ describe('rest times between sets', () => {
       // A small, easily redone undo mid-workout: the web's quick time.
       { duration: 'quick' },
     );
-    expect(await screen.findByRole('button', { name: 'Add rest after set 1' })).toBeVisible();
+
+    await act(async () =>
+      fireEvent.press(await screen.findByRole('button', { name: 'Add rest after set 1' })),
+    );
+    const [, adding] = jest.mocked(showMenu).mock.calls.at(-1)!;
+    await act(async () => option(adding, '2:00').onPress());
+    expect(await screen.findByRole('button', { name: 'Rest after set 1: 2:00' })).toBeVisible();
 
     await act(async () =>
       fireEvent.press(screen.getByRole('button', { name: 'Add set before set 2' })),

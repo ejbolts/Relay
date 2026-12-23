@@ -1,11 +1,17 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
-from collections.abc import Generator
+from collections import deque
+from collections.abc import AsyncGenerator, Generator
+from dataclasses import dataclass, field
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from starlette.requests import HTTPConnection
 
 from .config import get_settings
 
@@ -17,6 +23,40 @@ logger = logging.getLogger(__name__)
 # sender has already given up, because the app then sends it again.
 BUSY_TIMEOUT_SECONDS = 8
 
+# Connections kept open between requests. A burst opens more and closes them as they come back.
+POOL_SIZE = 5
+
+# Request sessions open at once; later requests wait their turn (see `request_session_turn`).
+# Keep HTTP requests within the reusable pool during an opening burst. Background work can
+# still open extra connections without waiting for a request to give one back.
+REQUEST_SESSION_LIMIT = POOL_SIZE
+
+# The reads that draw the apps' first screen. When several apps open at once on a busy server,
+# these take turns before everything else an opening sends (other tabs, the bell, profile
+# awards, admin lists, settings, photos), so Home appears first. The session check and the
+# revision the web app compares with its saved copy go first of all: the web app asks for its
+# Home reads only once they have answered.
+CHAIN_PATHS = frozenset({"/api/auth/me", "/api/workouts/revision"})
+FIRST_SCREEN_PATHS = CHAIN_PATHS | {
+    "/api/dashboard",
+    "/api/exercises",
+    "/api/personal-records",
+    "/api/home-layout",
+    "/api/sharing/feed",
+    "/api/workouts/snapshot",
+    "/api/active-workout",
+}
+# Turn priorities, highest first.
+CHAIN, FIRST_SCREEN, OTHER = 0, 1, 2
+# Other requests do not start while a first-screen read is waiting or running: on a small CPU
+# every running request slows the rest. In the gaps of an opening (until OPENING_GRACE_SECONDS
+# after the last first-screen read) they hold at most OTHER_TURNS_WHILE_OPENING turns, and
+# between openings they may use every turn.
+OTHER_TURNS_WHILE_OPENING = 1
+OPENING_GRACE_SECONDS = 1.0
+# Another request that has waited this long takes the next free turn regardless.
+OTHER_MAX_WAIT_SECONDS = 5.0
+
 
 class Base(DeclarativeBase):
     pass
@@ -27,6 +67,14 @@ def make_engine():
     new_engine = create_engine(
         f"sqlite:///{settings.database_path.resolve().as_posix()}",
         connect_args={"check_same_thread": False, "timeout": BUSY_TIMEOUT_SECONDS},
+        # No limit on connections, so nothing ever waits for one. With a limit (SQLAlchemy's
+        # default allows 15), a few apps opening in the same second stalled the whole server:
+        # every worker thread waited for a connection, while the requests holding connections
+        # waited for a worker thread to finish their responses, until the 30 s pool timeout
+        # failed them. Requests are bounded instead by `request_session_turn`, which waits
+        # without holding a thread.
+        pool_size=POOL_SIZE,
+        max_overflow=-1,
     )
 
     @event.listens_for(new_engine, "connect")
@@ -54,7 +102,173 @@ engine = make_engine()
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False, expire_on_commit=False)
 
 
-def get_db() -> Generator[Session, None, None]:
+def request_priority(connection: HTTPConnection) -> int:
+    scope = connection.scope
+    if scope.get("method") != "GET":
+        return OTHER
+    path = scope["path"]
+    if path in CHAIN_PATHS:
+        return CHAIN
+    return FIRST_SCREEN if path in FIRST_SCREEN_PATHS else OTHER
+
+
+@dataclass
+class _LoopTurns:
+    first_busy: int = 0  # Chain and first-screen reads holding a turn.
+    other_busy: int = 0
+    # Requests waiting for a turn, by priority, in arrival order: (loop time queued, future).
+    waiting: tuple[deque[tuple[float, asyncio.Future[None]]], ...] = field(
+        default_factory=lambda: (deque(), deque(), deque())
+    )
+    # Loop time the last chain or first-screen read gave its turn back.
+    first_done_at: float = float("-inf")
+    wake: asyncio.TimerHandle | None = None
+
+
+class RequestSessionGate:
+    """Turns for request sessions, taken on the event loop.
+
+    Free turns go to waiting requests by priority (CHAIN, then FIRST_SCREEN, then OTHER). Other
+    requests wait while a first-screen read holds a turn, and share OTHER_TURNS_WHILE_OPENING
+    turns until the opening's grace period ends. One that has waited OTHER_MAX_WAIT_SECONDS goes
+    next. Waiting needs no worker thread.
+
+    The server runs one event loop. Tests start one per client, so each loop gets its own
+    turns; a holder always gives its turn back on the loop it took it on.
+    """
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._turns: dict[asyncio.AbstractEventLoop, _LoopTurns] = {}
+
+    def turns(self) -> _LoopTurns:
+        loop = asyncio.get_running_loop()
+        turns = self._turns.get(loop)
+        if turns is None:
+            for old in [old for old in self._turns if old.is_closed()]:
+                del self._turns[old]
+            turns = self._turns[loop] = _LoopTurns()
+        return turns
+
+    async def acquire(self, priority: int) -> None:
+        loop = asyncio.get_running_loop()
+        turns = self.turns()
+        now = loop.time()
+        if (
+            self._free(turns)
+            and not any(turns.waiting[: priority + 1])
+            and (priority != OTHER or self._other_may_start(turns, now))
+        ):
+            self._start(turns, priority)
+            return
+        queue = turns.waiting[priority]
+        waiter = (now, loop.create_future())
+        queue.append(waiter)
+        self._hand_out(turns, now)
+        try:
+            await waiter[1]
+        except BaseException:
+            if waiter[1].done() and not waiter[1].cancelled():
+                # The turn arrived as the request was cancelled: give it to the next one.
+                self.release(priority)
+            else:
+                waiter[1].cancel()
+                if waiter in queue:
+                    queue.remove(waiter)
+                self._hand_out(turns, loop.time())
+            raise
+
+    def release(self, priority: int) -> None:
+        turns = self.turns()
+        now = asyncio.get_running_loop().time()
+        if priority == OTHER:
+            turns.other_busy -= 1
+        else:
+            turns.first_busy -= 1
+            turns.first_done_at = now
+        self._hand_out(turns, now)
+
+    def _free(self, turns: _LoopTurns) -> bool:
+        return turns.first_busy + turns.other_busy < self.limit
+
+    def _start(self, turns: _LoopTurns, priority: int) -> None:
+        if priority == OTHER:
+            turns.other_busy += 1
+        else:
+            turns.first_busy += 1
+
+    def _other_may_start(self, turns: _LoopTurns, now: float) -> bool:
+        """Whether another request may take a free turn now (before waiting too long)."""
+        if turns.first_busy or turns.waiting[CHAIN] or turns.waiting[FIRST_SCREEN]:
+            return False
+        opening = now < turns.first_done_at + OPENING_GRACE_SECONDS
+        return not opening or turns.other_busy < OTHER_TURNS_WHILE_OPENING
+
+    def _hand_out(self, turns: _LoopTurns, now: float) -> None:
+        waiting = turns.waiting
+        while self._free(turns):
+            others = waiting[OTHER]
+            if others and now >= others[0][0] + OTHER_MAX_WAIT_SECONDS:
+                priority = OTHER  # It has waited long enough to go before first-screen reads.
+            elif waiting[CHAIN]:
+                priority = CHAIN
+            elif waiting[FIRST_SCREEN]:
+                priority = FIRST_SCREEN
+            elif others and self._other_may_start(turns, now):
+                priority = OTHER
+            else:
+                break
+            _, future = waiting[priority].popleft()
+            if not future.done():
+                self._start(turns, priority)
+                future.set_result(None)
+        self._schedule_wake(turns, now)
+
+    def _schedule_wake(self, turns: _LoopTurns, now: float) -> None:
+        """Lets the next waiting request in when the opening ends or its wait runs out.
+
+        Only needed while a turn is free: giving a turn back hands out turns anyway.
+        """
+        if turns.wake is not None:
+            turns.wake.cancel()
+            turns.wake = None
+        others = turns.waiting[OTHER]
+        if not others or not self._free(turns):
+            return
+        due = others[0][0] + OTHER_MAX_WAIT_SECONDS
+        if not turns.first_busy and not turns.waiting[CHAIN] and not turns.waiting[FIRST_SCREEN]:
+            due = min(due, turns.first_done_at + OPENING_GRACE_SECONDS)
+        if due > now:
+            turns.wake = asyncio.get_running_loop().call_at(due, self._wake, turns, due)
+
+    def _wake(self, turns: _LoopTurns, due: float) -> None:
+        turns.wake = None
+        # Timers can fire a little early; decide as of the time they were set for.
+        self._hand_out(turns, max(asyncio.get_running_loop().time(), due))
+
+
+request_session_gate = RequestSessionGate(REQUEST_SESSION_LIMIT)
+
+
+async def request_session_turn(connection: HTTPConnection) -> AsyncGenerator[None, None]:
+    """Waits, without a worker thread, for a turn (see RequestSessionGate) and holds it until
+    the request's session has closed.
+
+    A worker thread that waited here instead could be one the turn holders need to finish.
+    FastAPI resolves this before `get_db`, so it is released after the session closes. A
+    WebSocket would hold its turn while it stays open: sockets open their own short sessions.
+    """
+    priority = request_priority(connection)
+    await request_session_gate.acquire(priority)
+    try:
+        yield
+    finally:
+        request_session_gate.release(priority)
+
+
+def get_db(
+    _turn: Annotated[None, Depends(request_session_turn)],
+) -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
         yield db

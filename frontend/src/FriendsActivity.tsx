@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { captureAccountCacheScope } from './accountCacheScope';
 import { api, ApiError } from './api';
+import { isSavedCopy } from './connectionStatus';
 import { friendSession, loggedTime, relativeDay } from './friendFeedData';
+import {
+  friendsCardShowsSavedShape,
+  rememberedFriendsCardHeight,
+  rememberFriendsCardHeight,
+} from './friendsCardSize';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 import { PresenceAvatar } from './PresenceAvatar';
 import { ShowMoreButton } from './ShowMoreButton';
@@ -8,13 +15,14 @@ import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
 import {
   byLiveActivity,
   isPresenceConnected,
+  onFriendActivity,
   onFriendPresence,
   onPresenceConnectionChange,
   presenceStatus,
   useNow,
   workoutElapsed,
 } from './presence';
-import type { FriendFeedItem, WorkoutReactions } from './types';
+import type { FriendFeed, FriendFeedItem, WorkoutReactions } from './types';
 import { localDate } from './utils';
 
 type ActivityState =
@@ -23,9 +31,18 @@ type ActivityState =
   | { kind: 'error' }
   | { kind: 'ready'; items: FriendFeedItem[]; friends: number; with_sessions: number };
 
+const readyFrom = (feed: FriendFeed): ActivityState => ({ kind: 'ready', ...feed });
+
+/** This device's copy when it is already in memory, so the card opens in its final size. */
+function initialState(): ActivityState {
+  const saved = api.saved?.friendFeedNow?.();
+  return saved ? readyFrom(saved) : { kind: 'loading' };
+}
+
 /**
  * Home's Friends card: each friend's latest session, with one button to react to it. Friends
- * working out now come first, showing the workout in progress instead.
+ * working out now come first, showing the workout in progress instead. This device's copy shows
+ * until the first read answers, and stays when the server cannot be reached.
  */
 export function FriendsActivityCard({
   active,
@@ -48,7 +65,14 @@ export function FriendsActivityCard({
   today?: string;
 }) {
   const titleId = useId();
-  const [state, setState] = useState<ActivityState>({ kind: 'loading' });
+  const [state, setState] = useState<ActivityState>(initialState);
+  // The size this card last had with its saved sessions. It holds that size while the sessions are
+  // drawn just after the first frame, so their first layout (avatars, reaction emoji) is not part of
+  // Home's opening frame and the card still does not grow when they appear.
+  const [reserved] = useState(() => rememberedFriendsCardHeight(captureAccountCacheScope().owner));
+  const [drawn, setDrawn] = useState(reserved === null);
+  const card = useRef<HTMLElement>(null);
+  const savedShape = useRef(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState(false);
@@ -62,14 +86,25 @@ export function FriendsActivityCard({
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    let answered = false;
+    // Not in memory yet: this device's copy fills the card, in its final shape, until the read.
+    void api.saved
+      ?.friendFeed?.()
+      .then((saved) => {
+        if (cancelled || answered || !saved) return;
+        setState((current) => (current.kind === 'loading' ? readyFrom(saved) : current));
+      })
+      .catch(() => undefined);
     async function load(limit = shown.current, more = false) {
       if (document.visibilityState === 'hidden' || (inFlightMore.current && !more)) return;
       const current = ++request;
       try {
         const feed = await api.sharing.feed(limit);
         if (cancelled || current !== request) return;
+        answered = true;
         shown.current = limit;
-        lastLoadedAt.current = Date.now();
+        // A saved copy (offline, or the server too slow) is not a fresh read.
+        if (!isSavedCopy(feed)) lastLoadedAt.current = Date.now();
         setState({ kind: 'ready', ...feed });
         setPicking((id) => (feed.items.some((item) => item.workout.id === id) ? id : null));
         setMoreError(false);
@@ -77,12 +112,13 @@ export function FriendsActivityCard({
         if (cancelled || current !== request) return;
         if (more && !(reason instanceof ApiError && reason.code === 'sharing_required')) {
           setMoreError(true);
+        } else if (reason instanceof ApiError && reason.code === 'sharing_required') {
+          answered = true;
+          setState({ kind: 'locked' });
         } else {
-          setState(
-            reason instanceof ApiError && reason.code === 'sharing_required'
-              ? { kind: 'locked' }
-              : { kind: 'error' },
-          );
+          answered = true;
+          // Sessions already shown (saved or read earlier) stay rather than turning into an error.
+          setState((shownState) => (shownState.kind === 'ready' ? shownState : { kind: 'error' }));
         }
       }
     }
@@ -98,6 +134,8 @@ export function FriendsActivityCard({
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    // A friend saved, changed or reacted to a workout: show it now rather than at the next read.
+    const stopActivity = onFriendActivity(reload);
     window.addEventListener('focus', reload);
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', reload);
@@ -106,11 +144,42 @@ export function FriendsActivityCard({
       refresh.current = async () => undefined;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', reload);
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', reload);
     };
   }, [active]);
+
+  useEffect(() => {
+    if (drawn) return;
+    let timer: number | undefined;
+    const draw = () => {
+      timer = window.setTimeout(() => setDrawn(true), 0);
+    };
+    // A task queued from the next animation frame runs once that frame has been drawn.
+    const frame =
+      typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame(draw)
+        : undefined;
+    if (frame === undefined) draw();
+    return () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [drawn]);
+
+  useEffect(() => {
+    const element = card.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const owner = captureAccountCacheScope().owner;
+    // Kept for the next opening whenever the card shows what a saved copy would.
+    const observer = new ResizeObserver(() => {
+      if (savedShape.current) rememberFriendsCardHeight(owner, element.offsetHeight);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(
     () =>
@@ -133,6 +202,17 @@ export function FriendsActivityCard({
   const items =
     state.kind === 'ready' ? byLiveActivity(state.items, (item) => item.friend.presence) : [];
   const now = useNow(active && items.some((item) => item.friend.presence?.workout));
+  const holding = reserved !== null && (!drawn || state.kind === 'loading');
+  savedShape.current =
+    drawn &&
+    state.kind === 'ready' &&
+    !loadingMore &&
+    !moreError &&
+    friendsCardShowsSavedShape(
+      state.items.length,
+      items.some((item) => presenceStatus(item.friend.presence)?.kind === 'workout'),
+      picking !== null,
+    );
 
   function updateReactions(workoutId: string, reactions: WorkoutReactions) {
     setState((current) =>
@@ -162,7 +242,13 @@ export function FriendsActivityCard({
   }
 
   return (
-    <section className="pulse-card friends-activity" aria-labelledby={titleId}>
+    <section
+      ref={card}
+      className="pulse-card friends-activity"
+      aria-labelledby={titleId}
+      aria-busy={holding || undefined}
+      style={holding ? { minHeight: reserved } : undefined}
+    >
       <header className="pulse-card-header">
         <h2 id={titleId}>{title}</h2>
         <button
@@ -173,7 +259,7 @@ export function FriendsActivityCard({
           {state.kind === 'locked' ? 'Share' : friendsLabel}
         </button>
       </header>
-      {state.kind === 'loading' ? (
+      {!drawn ? null : state.kind === 'loading' ? (
         <p className="pulse-empty-line">Loading your friends’ sessions…</p>
       ) : state.kind === 'locked' ? (
         <p className="pulse-empty-line">
@@ -269,7 +355,8 @@ export function FriendsActivityCard({
           })}
         </ul>
       )}
-      {state.kind === 'ready' &&
+      {drawn &&
+        state.kind === 'ready' &&
         state.items.length > 0 &&
         state.with_sessions > state.items.length && (
           <ShowMoreButton loading={loadingMore} onClick={() => void loadMore()} />

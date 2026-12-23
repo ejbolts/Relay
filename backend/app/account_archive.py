@@ -45,6 +45,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
+from . import photo_variants
 from .account_backups import (
     ACCOUNT_ROWS,
     BACKUP_DATABASE,
@@ -70,6 +71,7 @@ from .database import get_db
 from .errors import api_error
 from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
 from .photo_storage import PhotoValidationError, _write_machine_variants
+from .read_cache import note_external_write
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
 from .training_metrics import rebuild_personal_records, set_setting
 
@@ -548,6 +550,10 @@ def remove_photo_files(settings: Settings, names) -> None:
     for name in names:
         if isinstance(name, str) and SAFE_FILE_NAME.fullmatch(name):
             (settings.machine_photos_dir / name).unlink(missing_ok=True)
+            # A full photo's medium copy goes with it (made at upload or on request).
+            if name.endswith("-full.webp"):
+                medium = photo_variants.medium_filename(name)
+                (settings.machine_photos_dir / medium).unlink(missing_ok=True)
 
 
 def live_rows(table: str) -> str:
@@ -818,6 +824,9 @@ def restore_archive(
     rebuild_personal_records(db, user_id)
     # A new revision tells this account's other devices to reload their training data.
     set_setting(db, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
+    # The restore also cleared friends' comments, reactions and train together links on this
+    # account's old workouts, through its own connection.
+    note_external_write(db, everyone=True)
     db.commit()
     logger.info("Restored an account archive for %s.", user.username)
     return ArchiveRestored(restored=restored, photos_skipped=len(skipped))

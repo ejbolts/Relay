@@ -199,7 +199,3 @@
   width: 1rem;
   height: 1rem;
 }
-.logger-screen .movement-card > header > div > p.movement-swapped-from {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}

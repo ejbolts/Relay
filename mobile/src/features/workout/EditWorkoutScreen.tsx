@@ -64,6 +64,7 @@ import {
 } from './loggerState';
 import { MachineSheet } from './MachineSheet';
 import { MovementCard, type MovementActions } from './MovementCard';
+import { ReorderSheet } from './ReorderSheet';
 import { SwapSheet } from './SwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { useLogger, type LoggerApi } from './WorkoutProvider';
@@ -216,6 +217,8 @@ function Editor({
   const [saving, setSaving] = useState(false);
   const [picker, setPicker] = useState<{ swapping: string | null } | null>(null);
   const [swapping, setSwapping] = useState<string | null>(null);
+  // The exercise whose menu opened the reorder sheet, marked in its list.
+  const [reorderFrom, setReorderFrom] = useState<string | null>(null);
   const [machinesFor, setMachinesFor] = useState<string | null>(null);
   const identity = workoutIdentity(state, types);
   // Changed when anything differs from what was loaded (row keys aside).
@@ -301,16 +304,8 @@ function Editor({
           ? []
           : [{ label: 'Machines', onPress: () => setMachinesFor(movementKey) }]),
       ];
-      if (index > 0)
-        options.push({
-          label: 'Move up',
-          onPress: () => change((latest) => moveMovement(latest, index, -1)),
-        });
-      if (index < current.movements.length - 1)
-        options.push({
-          label: 'Move down',
-          onPress: () => change((latest) => moveMovement(latest, index, 1)),
-        });
+      if (current.movements.length > 1)
+        options.push({ label: 'Reorder exercises', onPress: () => setReorderFrom(movementKey) });
       options.push({
         label: 'Remove exercise',
         destructive: true,
@@ -588,6 +583,15 @@ function Editor({
           onPress={() => setPicker({ swapping: null })}
         />
       </ScrollView>
+      <ReorderSheet
+        visible={!!reorderFrom}
+        movements={state.movements}
+        focusKey={reorderFrom}
+        onMove={(movementKey, targetKey) =>
+          change((latest) => moveMovement(latest, movementKey, targetKey))
+        }
+        onClose={() => setReorderFrom(null)}
+      />
       <SwapSheet
         exercise={swapMovement?.exercise ?? null}
         exercises={exercises}

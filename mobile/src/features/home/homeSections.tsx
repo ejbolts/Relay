@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
   activityCardSettings,
+  homeSectionLists,
   homeSectionRows,
   homeSectionSettings,
   type HomeLayout,
@@ -88,44 +89,102 @@ export const HOME_CARDS: Record<HomeSectionId, ((context: HomeCardContext) => Re
 
 export const appDrawsSection = (id: HomeSectionId) => HOME_CARDS[id] !== null;
 
-/**
- * The visible sections in the saved order, packed into the web's six-column rows: three stat
- * cards or two half cards share a row, and a compact card leaves the rest of its row empty.
- * A stationary 500 ms hold on a card (not the empty part of a row) opens Edit Home.
- */
-export function HomeSections({
-  visible,
-  onHoldToEdit,
-  ...context
-}: Omit<HomeCardContext, 'span'> & {
-  visible: HomeSectionId[];
+type HomeRowCards = ReturnType<typeof homeSectionRows>[number];
+
+type HomeRowContext = Omit<HomeCardContext, 'span'> & {
   /** Called after a stationary 500 ms hold on a Home card when editing is allowed. */
   onHoldToEdit?: () => void;
-}) {
-  const card = (id: HomeSectionId, span: number) => {
-    const content = HOME_CARDS[id]?.({ ...context, span });
-    return content ? (
+};
+
+/**
+ * Home's visible sections in the saved order, packed into the web's six-column rows: three stat
+ * cards or two half cards share a row, and a compact card leaves the rest of its row empty.
+ * A stationary 500 ms hold on a card (not the empty part of a row) opens Edit Home.
+ *
+ * Rows and cards are memoised, and the callbacks handed to them keep one identity: Home redraws
+ * for its own reasons (a tab change, pull to refresh, a sheet opening, the live workout's sets),
+ * and each card reads its own data, so a card draws again only when what it is given changes.
+ */
+export function useHomeRows({
+  layout,
+  liveDate,
+  liveType,
+  onPressDay,
+  onOpenLive,
+  onHoldToEdit,
+}: HomeRowContext) {
+  const rows = useMemo(
+    () => homeSectionRows(homeSectionLists(layout, appDrawsSection).visible, layout.widths),
+    [layout],
+  );
+  const latest = useRef({ onPressDay, onOpenLive, onHoldToEdit });
+  useLayoutEffect(() => {
+    latest.current = { onPressDay, onOpenLive, onHoldToEdit };
+  });
+  const pressDay = useCallback<HomeCardContext['onPressDay']>(
+    (date, entry) => latest.current.onPressDay(date, entry),
+    [],
+  );
+  const openLive = useCallback(() => latest.current.onOpenLive(), []);
+  const hold = useCallback(() => latest.current.onHoldToEdit?.(), []);
+  const holdable = !!onHoldToEdit;
+  const category = liveType?.category;
+  const workoutTypeId = liveType?.workoutTypeId ?? null;
+  const live = useMemo(
+    () => (category ? { category, workoutTypeId } : null),
+    [category, workoutTypeId],
+  );
+  const renderRow = useCallback(
+    (row: HomeRowCards) => (
+      <HomeRow
+        row={row}
+        layout={layout}
+        liveDate={liveDate}
+        liveType={live}
+        onPressDay={pressDay}
+        onOpenLive={openLive}
+        onHoldToEdit={holdable ? hold : undefined}
+      />
+    ),
+    [layout, liveDate, live, pressDay, openLive, holdable, hold],
+  );
+  return { rows, rowKey: homeRowKey, renderRow };
+}
+
+function homeRowKey(row: HomeRowCards) {
+  return row.map((item) => item.id).join();
+}
+
+/** One row of Home's grid: a full-width card, or two or three smaller cards side by side. */
+const HomeRow = memo(function HomeRow({
+  row,
+  onHoldToEdit,
+  ...context
+}: HomeRowContext & { row: HomeRowCards }) {
+  const used = row.reduce((total, item) => total + item.span, 0);
+  const card = (id: HomeSectionId, span: number) =>
+    HOME_CARDS[id] ? (
       <HoldableCard onHold={onHoldToEdit} testID={`home-card-${id}`}>
-        {content}
+        <HomeCard id={id} span={span} {...context} />
       </HoldableCard>
     ) : null;
-  };
-  return homeSectionRows(visible, context.layout.widths).map((row) => {
-    const used = row.reduce((total, item) => total + item.span, 0);
-    if (row.length === 1 && used === 6)
-      return <Fragment key={row[0].id}>{card(row[0].id, 6)}</Fragment>;
-    return (
-      <View
-        key={row.map((item) => item.id).join()}
-        style={{ flexDirection: 'row', gap: row.every((item) => item.span === 2) ? 8 : 12 }}
-      >
-        {row.map((item) => (
-          <View key={item.id} style={{ flex: item.span, minWidth: 0 }}>
-            {card(item.id, item.span)}
-          </View>
-        ))}
-        {used < 6 && <View style={{ flex: 6 - used }} />}
-      </View>
-    );
-  });
-}
+  if (row.length === 1 && used === 6) return card(row[0].id, 6);
+  return (
+    <View style={{ flexDirection: 'row', gap: row.every((item) => item.span === 2) ? 8 : 12 }}>
+      {row.map((item) => (
+        <View key={item.id} style={{ flex: item.span, minWidth: 0 }}>
+          {card(item.id, item.span)}
+        </View>
+      ))}
+      {used < 6 && <View style={{ flex: 6 - used }} />}
+    </View>
+  );
+});
+
+/** A card's content, drawn again only when its own inputs change, not when its hold does. */
+const HomeCard = memo(function HomeCard({
+  id,
+  ...context
+}: HomeCardContext & { id: HomeSectionId }) {
+  return HOME_CARDS[id]?.(context) ?? null;
+});

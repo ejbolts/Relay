@@ -3,7 +3,9 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUpNext } from '../../data/queries';
 import { Icon, type IconName } from '../../ui/Icon';
+import { DraggableSheet } from '../../ui/SheetDrag';
 import { useTheme } from '../../ui/theme';
+import { useReduceMotion } from '../settings/devicePreferences';
 import { RefusedSaveCard } from './RefusedSaveCard';
 import { useWorkout, type StartChoice } from './WorkoutProvider';
 
@@ -24,6 +26,7 @@ export function StartSheet() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, type, radius } = useTheme();
+  const reduced = useReduceMotion();
   const options: Option[] = [{ label: 'Cardio', icon: 'cardio', choice: { kind: 'cardio' } }];
   if (upNext.template)
     options.push({
@@ -78,7 +81,8 @@ export function StartSheet() {
     </View>
   );
   if (Platform.OS === 'ios') return sheet;
-  // Android draws the sheet itself over a dimmed backdrop; tapping the backdrop closes it.
+  // Android draws the sheet itself over a dimmed backdrop; tapping the backdrop or dragging the
+  // sheet down closes it.
   return (
     <View style={styles.backdrop}>
       <Pressable
@@ -87,12 +91,14 @@ export function StartSheet() {
         accessibilityLabel="Close"
         onPress={() => router.back()}
       />
-      <View
+      <DraggableSheet
+        onClose={() => router.back()}
+        instant={reduced}
         style={[styles.card, { backgroundColor: colors.surface, paddingBottom: insets.bottom }]}
       >
         <View style={[styles.grabber, { backgroundColor: colors.lineStrong }]} />
         {sheet}
-      </View>
+      </DraggableSheet>
     </View>
   );
 }

@@ -31,6 +31,8 @@ import {
 import { nextSessionEpoch } from '../../session/sessionEpoch';
 import { resetTipsForTests, tipsFor } from '../guides/tips';
 import { MachineWeightsScreen } from './MachineWeightsScreen';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = {
   push: jest.fn(),
@@ -49,11 +51,13 @@ jest.mock('expo-router', () => ({
       options?.headerRight?.() ?? null,
   },
 }));
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: unknown) => config,
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
@@ -282,6 +286,32 @@ describe('the exercise library', () => {
       pathname: '/training/exercise-merge',
       params: {},
     });
+  });
+
+  test('a tapped or held exercise starts its chart and machines before its screen opens', async () => {
+    await open(<ExercisesSection />);
+    await waitFor(() =>
+      expect(apiGet).toHaveBeenCalledWith('/api/progress?block_id=peak', expect.anything()),
+    );
+    const startedAt = (path: string) => {
+      const index = jest.mocked(apiGet).mock.calls.findIndex(([called]) => called === path);
+      return index < 0 ? undefined : jest.mocked(apiGet).mock.invocationCallOrder[index];
+    };
+    await fireEvent.press(await screen.findByRole('button', { name: /^Chest Press/ }));
+    const pushedAt = mockRouter.push.mock.invocationCallOrder.at(-1)!;
+    expect(startedAt('/api/progress/press?block_id=peak')).toBeLessThan(pushedAt);
+    expect(startedAt('/api/exercises/press/weight-mapping')).toBeLessThan(pushedAt);
+
+    // A press a scroll takes over reads nothing; one held a moment starts the reads.
+    const row = screen.getByRole('button', { name: /^Lateral raises/ });
+    await fireEvent(row, 'pressIn');
+    await fireEvent(row, 'pressOut');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(startedAt('/api/progress/raises?block_id=peak')).toBeUndefined();
+    await fireEvent(row, 'pressIn');
+    await waitFor(() => expect(startedAt('/api/progress/raises?block_id=peak')).toBeDefined());
+    expect(startedAt('/api/exercises/raises/weight-mapping')).toBeDefined();
+    await fireEvent(row, 'pressOut');
   });
 
   test('a new exercise is created from the library, with Open in its confirmation', async () => {

@@ -6,15 +6,18 @@ import {
   hasAdminActivitySubscribers,
   publishAdminActivity,
 } from './adminActivity';
+import { createFriendActivityBatch } from './friendActivity';
 import { notifyNotificationsChanged } from './notificationEvents';
 import {
   decodePresenceEvent,
   PRESENCE_HEARTBEAT_MS,
+  PRESENCE_SESSION_REQUEST,
   PRESENCE_SIGNED_OUT,
   PRESENCE_SOCKET_PATH,
   presenceRetryDelay,
   workoutPresence,
 } from './presenceProtocol';
+import { shouldCatchUpOnOpen } from './socketCatchUp';
 import type { FriendPresence } from './types';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -37,6 +40,8 @@ type PresenceListener = (friendId: string, presence: FriendPresence | null) => v
 const listeners = new Set<PresenceListener>();
 type RevisionListener = (revision: string) => void;
 const revisionListeners = new Set<RevisionListener>();
+type FriendActivityListener = (memberIds: ReadonlySet<string>) => void;
+const friendActivityListeners = new Set<FriendActivityListener>();
 let openConnections = 0;
 const connectionListeners = new Set<() => void>();
 
@@ -64,6 +69,21 @@ export function publishTrainingRevision(revision: string): void {
   for (const listener of revisionListeners) listener(revision);
 }
 
+/**
+ * What this account can see of these members changed (their workouts, photos, reactions,
+ * comments, profile or sharing). Hints are gathered briefly first; see `friendActivity.ts`.
+ */
+export function onFriendActivity(listener: FriendActivityListener): () => void {
+  friendActivityListeners.add(listener);
+  return () => {
+    friendActivityListeners.delete(listener);
+  };
+}
+
+export function publishFriendActivity(memberIds: ReadonlySet<string>): void {
+  for (const listener of friendActivityListeners) listener(memberIds);
+}
+
 /** True while a live presence WebSocket is open, so polling loops can relax their cadence. */
 export function isPresenceConnected(): boolean {
   return openConnections > 0;
@@ -76,11 +96,53 @@ export function onPresenceConnectionChange(listener: () => void): () => void {
   };
 }
 
+const adminRequestListeners = new Set<() => void>();
+
+/**
+ * An administrator's password reset or username request lists changed (`admin_requests`), or the
+ * socket reconnected and may have missed that.
+ */
+export function onAdminRequestsChanged(listener: () => void): () => void {
+  adminRequestListeners.add(listener);
+  return () => {
+    adminRequestListeners.delete(listener);
+  };
+}
+
+export function publishAdminRequestsChanged(): void {
+  for (const listener of adminRequestListeners) listener();
+}
+
 function updatePresenceConnected(wasOpen: boolean, nextOpen: boolean): boolean {
   if (wasOpen === nextOpen) return nextOpen;
   openConnections = Math.max(0, openConnections + (nextOpen ? 1 : -1));
   for (const listener of connectionListeners) listener();
   return nextOpen;
+}
+
+/** What the presence socket says about this window's sign-in (see `watchPresenceSession`). */
+export type PresenceSessionState =
+  { status: 'confirmed'; userId: string } | { status: 'signed_out' } | { status: 'lost' };
+type PresenceSessionListener = (state: PresenceSessionState) => void;
+const sessionListeners = new Set<PresenceSessionListener>();
+let askPresenceSession: (() => void) | null = null;
+
+/**
+ * Hears which account the open presence socket is signed in as, and when that socket closes,
+ * so the session check can ride on it instead of keeping a socket of its own. The socket asks
+ * the server once per connection while anyone listens. Servers that do not answer leave the
+ * session unconfirmed, and the listener keeps its own check.
+ */
+export function watchPresenceSession(listener: PresenceSessionListener): () => void {
+  sessionListeners.add(listener);
+  askPresenceSession?.();
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+function publishPresenceSession(state: PresenceSessionState) {
+  for (const listener of sessionListeners) listener(state);
 }
 
 let fallbackDevice: string | null = null;
@@ -114,6 +176,9 @@ export function usePresenceConnection(userId: string | null): void {
   useEffect(() => {
     if (!userId || typeof WebSocket === 'undefined') return;
     const device = deviceId();
+    let sessionAsked = false;
+    // When the screens last read everything themselves: at start, on return and back online.
+    let freshAt = Date.now();
     let socket: WebSocket | null = null;
     let socketMarkedOpen = false;
     let lastSent = '';
@@ -121,6 +186,10 @@ export function usePresenceConnection(userId: string | null): void {
     let retryTimer: number | undefined;
     let stopped = false;
     let adminSubscribed = false;
+    const friendActivity = createFriendActivityBatch(publishFriendActivity, {
+      set: (run, delayMs) => window.setTimeout(run, delayMs),
+      clear: (handle) => window.clearTimeout(handle),
+    });
 
     function send(force = false) {
       if (socket?.readyState !== WebSocket.OPEN) return;
@@ -142,6 +211,13 @@ export function usePresenceConnection(userId: string | null): void {
       adminSubscribed = enabled;
     }
 
+    function askSession() {
+      if (sessionAsked || !sessionListeners.size || socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(PRESENCE_SESSION_REQUEST);
+      sessionAsked = true;
+    }
+    askPresenceSession = askSession;
+
     function connect() {
       window.clearTimeout(retryTimer);
       if (stopped || socket) return;
@@ -155,7 +231,13 @@ export function usePresenceConnection(userId: string | null): void {
         send(true);
         adminSubscribed = false;
         sendAdminSubscription();
+        sessionAsked = false;
+        askSession();
+        // Pushes sent while the socket was closed are lost, so read again, unless the screens
+        // are reading the same data already (just started, shown again or back online).
+        if (!shouldCatchUpOnOpen(freshAt, Date.now())) return;
         notifyNotificationsChanged();
+        publishAdminRequestsChanged();
         window.dispatchEvent(new Event(SHARED_WORKOUT_CHANGED));
         window.dispatchEvent(new Event(TRAIN_TOGETHER_CHANGED));
       };
@@ -163,6 +245,9 @@ export function usePresenceConnection(userId: string | null): void {
         if (stopped || socket !== current) return;
         const message = decodePresenceEvent(event.data);
         switch (message?.type) {
+          case 'session':
+            publishPresenceSession({ status: 'confirmed', userId: message.user_id });
+            break;
           case 'active_workout':
             window.dispatchEvent(new Event(SHARED_WORKOUT_CHANGED));
             break;
@@ -181,8 +266,14 @@ export function usePresenceConnection(userId: string | null): void {
           case 'notifications':
             notifyNotificationsChanged();
             break;
+          case 'admin_requests':
+            publishAdminRequestsChanged();
+            break;
           case 'presence':
             publishFriendPresence(message.user_id, message.presence);
+            break;
+          case 'friend_activity':
+            friendActivity.add(message.user_id);
             break;
         }
       };
@@ -190,6 +281,10 @@ export function usePresenceConnection(userId: string | null): void {
         if (socket === current) {
           socket = null;
           socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
+          if (!stopped)
+            publishPresenceSession({
+              status: event.code === PRESENCE_SIGNED_OUT ? 'signed_out' : 'lost',
+            });
         }
         if (stopped || event.code === PRESENCE_SIGNED_OUT || document.visibilityState === 'hidden')
           return;
@@ -198,8 +293,15 @@ export function usePresenceConnection(userId: string | null): void {
     }
 
     function onVisibility() {
-      if (document.visibilityState === 'visible') connect();
+      if (document.visibilityState === 'visible') {
+        freshAt = Date.now();
+        connect();
+      }
       send();
+    }
+    function onOnline() {
+      freshAt = Date.now();
+      connect();
     }
     const onWorkoutChange = () => send();
     function onStorage(event: StorageEvent) {
@@ -211,20 +313,23 @@ export function usePresenceConnection(userId: string | null): void {
 
     connect();
     document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('online', connect);
+    window.addEventListener('online', onOnline);
     window.addEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, onWorkoutChange);
     window.addEventListener('storage', onStorage);
     window.addEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
     return () => {
       stopped = true;
+      friendActivity.stop();
       window.clearTimeout(retryTimer);
       window.clearInterval(heartbeat);
       document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('online', connect);
+      window.removeEventListener('online', onOnline);
       window.removeEventListener(ACTIVE_WORKOUT_CHANGE_EVENT, onWorkoutChange);
       window.removeEventListener('storage', onStorage);
       window.removeEventListener(ADMIN_ACTIVITY_SUBSCRIPTION_EVENT, sendAdminSubscription);
       socketMarkedOpen = updatePresenceConnected(socketMarkedOpen, false);
+      if (askPresenceSession === askSession) askPresenceSession = null;
+      if (socket) publishPresenceSession({ status: 'lost' });
       socket?.close(1000);
       socket = null;
     };

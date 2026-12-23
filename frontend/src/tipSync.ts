@@ -23,6 +23,8 @@ export type SyncedTips = Record<string, unknown>;
 export const TIP_SYNC_DEBOUNCE_MS = 5000;
 /** Returning to the app or tab fetches the account's tips at most this often. */
 export const TIP_SYNC_REFRESH_MS = 30_000;
+/** A return after a shorter time away, with nothing to send, doesn't fetch the tips. */
+export const TIP_SYNC_SHORT_AWAY_MS = 60_000;
 /** The largest tip state the server stores, in bytes of JSON. */
 export const TIP_SYNC_MAX_BYTES = 32 * 1024;
 
@@ -443,9 +445,14 @@ export function createTipSync({
     },
     /** Sign-in: fetch and merge now. */
     syncNow: askNow,
-    /** Back in the app or tab: fetch now, unless it was fetched moments ago with nothing new. */
-    refresh() {
-      if (dirty || now() - lastSynced >= TIP_SYNC_REFRESH_MS) askNow();
+    /**
+     * Back in the app or tab: fetch now, unless it was fetched moments ago, or the client was
+     * away only briefly (`awayMs`, when it knows), with nothing new to send.
+     */
+    refresh(awayMs?: number) {
+      if (dirty) askNow();
+      else if (awayMs !== undefined && awayMs < TIP_SYNC_SHORT_AWAY_MS) return;
+      else if (now() - lastSynced >= TIP_SYNC_REFRESH_MS) askNow();
     },
     /** Keeps this device's tips off the server until `until` (a nudge's rollback window). */
     hold(until: number) {

@@ -1,9 +1,12 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { homeStylesPlugin } from './homeStyles';
 import { VitePWA } from 'vite-plugin-pwa';
 import releaseHistory from './release-history.json';
 import releaseMetadata from './release.json';
 import { announcedVersion, parseRelease, parseReleaseHistory } from './src/releaseMetadata';
+import { startupShellPlugin } from './startupShell';
 
 export function releaseNotesPlugin(): Plugin {
   return {
@@ -85,8 +88,10 @@ function resetProductionWorkerDuringDevelopment(): Plugin {
 export default defineConfig({
   plugins: [
     react(),
+    homeStylesPlugin(),
     releaseNotesPlugin(),
     resetProductionWorkerDuringDevelopment(),
+    startupShellPlugin(),
     VitePWA({
       // Registration is managed in appUpdates.ts without interrupting open forms.
       injectRegister: false,
@@ -140,6 +145,10 @@ export default defineConfig({
       },
     }),
   ],
+  test: {
+    // Loads the screens and dialogs that the app downloads on demand before each file's tests.
+    setupFiles: ['./src/testSetup.ts'],
+  },
   server: {
     allowedHosts: [loadEnv('development', '.', 'GYM_DEV_HOST').GYM_DEV_HOST].filter(Boolean),
     proxy: { '/api': { target: 'http://127.0.0.1:8000', ws: true } },

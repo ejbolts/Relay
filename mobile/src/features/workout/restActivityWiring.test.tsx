@@ -21,6 +21,8 @@ import { WorkoutSheet } from './WorkoutSheet';
 
 // The live workout's rest drives the iPhone Live Activity through the native module, mocked here.
 
+// StartSheet's Android sheet drags with Reanimated, whose native runtime doesn't load in Jest.
+jest.mock('../../ui/SheetDrag', () => jest.requireActual('../../testing/sheetDragMock'));
 jest.mock('../../../modules/relay-live-activity', () => ({ relayLiveActivity: jest.fn() }));
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));

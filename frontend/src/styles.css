@@ -747,6 +747,12 @@ button.metric-card:focus-visible {
   contain-intrinsic-size: auto 1px;
 }
 
+/* A calendar opens on its newest months, so those are always laid out. Skipped on the first
+   frame, they would leave the row at a shorter card's height and then push the page down. */
+.calendar-month:nth-last-child(-n + 2) {
+  content-visibility: visible;
+}
+
 .calendar-month h3 {
   margin: 0 0 0.65rem;
   font-size: 0.82rem;
@@ -6343,6 +6349,8 @@ html[data-reduce-motion] .pr-chip.is-all-time::after {
 
 .photo-detail img {
   width: 100%;
+  /* The width/height attributes only reserve the ratio; scale to it, not to their pixels. */
+  height: auto;
   max-height: 32rem;
   object-fit: contain;
   border-radius: 10px;

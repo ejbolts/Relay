@@ -200,6 +200,8 @@ class MachinePhotoImageRead(BaseModel):
     exercise_id: str
     caption: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
@@ -217,6 +219,8 @@ class WorkoutPhotoRead(BaseModel):
 
     id: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
@@ -460,6 +464,21 @@ class WorkoutCacheRevisionRead(BaseModel):
 
 class WorkoutSnapshotRead(WorkoutCacheRevisionRead):
     workouts: list[TrainingWorkoutRead]
+
+
+class CompactMovementRead(WorkoutMovementRead):
+    # Keep the same validation, but serialize the computed exercise fields only once.
+    exercise: ExerciseRead = Field(exclude=True)
+    exercise_id: str
+
+
+class CompactWorkoutRead(TrainingWorkoutRead):
+    movements: list[CompactMovementRead] = Field(default_factory=list)
+
+
+class CompactWorkoutSnapshotRead(WorkoutCacheRevisionRead):
+    workouts: list[CompactWorkoutRead]
+    exercises: dict[str, ExerciseRead]
 
 
 class WorkoutHistorySummaryRead(BaseModel):

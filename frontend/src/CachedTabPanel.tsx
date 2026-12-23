@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useDeferredValue, type ReactNode } from 'react';
 import { PanelShown, usePanelShown } from './panelShown';
 
 export function CachedTabPanel({
@@ -11,6 +11,9 @@ export function CachedTabPanel({
   inert?: boolean;
 }) {
   const parentShown = usePanelShown();
+  // A visible screen always gets fresh props. Clearing the deferred copy while visible
+  // also lets the screen we're leaving process its deactivation in the same commit.
+  const hiddenChildren = useDeferredValue(active ? null : children);
   return (
     <PanelShown.Provider value={parentShown && active}>
       <div
@@ -19,7 +22,7 @@ export function CachedTabPanel({
         inert={inert}
         aria-hidden={inert || undefined}
       >
-        {children}
+        {active ? children : (hiddenChildren ?? children)}
       </div>
     </PanelShown.Provider>
   );

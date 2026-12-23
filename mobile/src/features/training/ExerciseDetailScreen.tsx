@@ -58,7 +58,11 @@ import { exerciseInfoKeys } from './exerciseInfoQueries';
 import { ExerciseMuscleHelpButton, ExerciseMuscleHelpSheet } from './ExerciseMuscleHelp';
 import { trainingIcons } from './icons';
 import { LandscapeChartView } from '../body/LandscapeChart';
-import { useRangePinch, type ChartPinchHandlers } from '../body/rangePinch';
+import {
+  chartWindowHas,
+  chartWindowRange,
+  type ChartWindow,
+} from '../../../../frontend/src/chartViewport';
 import { crossesNewYear } from '../../../../frontend/src/chartYears';
 import { LiftLeaderboardCard } from './LiftLeaderboardCard';
 import { Badge, Divider, MoreButton, Note, Segmented } from './parts';
@@ -123,33 +127,46 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   // Until a range is chosen, the graph opens at the latest fresh start when that is more recent;
   // a chosen training block shows its own dates.
   const pointDates = useMemo(() => points.map((point) => point.workout_date), [points]);
-  const choosePinchRange = useCallback((next: TimeRange) => {
+  const chooseRange = useCallback((next: TimeRange) => {
     setOpeningView(false);
     setRange(next);
   }, []);
-  const { onPinch, onPinchEnd, pinchStart, selectRange } = useRangePinch(
-    pointDates,
-    chartRange,
-    choosePinchRange,
+  // A pinched or panned graph, kept for this exercise, block and machine view.
+  const zoomKey = `${block?.id ?? ''}:${machine}`;
+  const [savedZoom, setSavedZoom] = useState<{ key: string; zoom: ChartWindow } | null>(null);
+  const chartZoom = savedZoom?.key === zoomKey ? savedZoom.zoom : null;
+  const selectRange = useCallback(
+    (next: TimeRange) => {
+      setSavedZoom(null);
+      chooseRange(next);
+    },
+    [chooseRange],
   );
-  const pinch = useMemo<ChartPinchHandlers>(
-    () => ({
-      onPinchStart: () => setPinchingChart(true),
-      onPinch,
-      onPinchEnd: () => {
-        onPinchEnd();
-        setPinchingChart(false);
-      },
-    }),
-    [onPinch, onPinchEnd],
+  const changeChartZoom = useCallback(
+    (next: ChartWindow | null) => {
+      setSavedZoom(next ? { key: zoomKey, zoom: next } : null);
+      // The range chips follow a pinch to the nearest range; a block keeps its own tab.
+      if (next && !block) chooseRange(chartWindowRange(next, pointDates));
+    },
+    [zoomKey, block, chooseRange, pointDates],
   );
   const rangeStart = dateRangeForDates(pointDates, chartRange).start_date;
   const shownFrom =
-    pinchStart ??
-    (openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart);
-  const inRange = progressPointsForChart(points, metric, chartRange, shownFrom);
-  const freshStartLine = freshStartMarker(freshStart, shownFrom, block);
-  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
+    openingView && !block ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+  // The graph holds every session, so a pinch can reach earlier ones; the summary above it covers
+  // the sessions in view.
+  const chartSessions = useMemo(
+    () => progressPointsForChart(points, metric, 'all'),
+    [points, metric],
+  );
+  const inRange = chartZoom
+    ? chartSessions.filter((point) => chartWindowHas(chartZoom, point.workout_date))
+    : progressPointsForChart(points, metric, chartRange, shownFrom);
+  const freshStartLine = freshStartMarker(freshStart, undefined, block);
+  const marker = useMemo(
+    () => (freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null),
+    [freshStartLine],
+  );
   const latest = inRange.at(-1) ?? null;
   const first = inRange[0] ?? null;
   const change = latest && first && latest !== first ? latest[metric] - first[metric] : null;
@@ -161,12 +178,16 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
       ? Math.round(value).toLocaleString('en-GB')
       : Number(value.toFixed(1)).toLocaleString('en-GB');
   const formatMetricKg = (value: number) => formatMetric(weightFromKg(value, unit));
-  const chartPoints: ChartPoint[] = inRange.map((point) => ({
-    date: point.workout_date,
-    value: weightFromKg(point[metric], unit),
-    id: point.workout_id,
-    detail: `${formatWeight(point.raw_best_weight_kg, unit)} × ${point.best_reps}${point.best_rpe === null ? '' : ` @ RPE ${point.best_rpe}`}`,
-  }));
+  const chartPoints = useMemo<ChartPoint[]>(
+    () =>
+      chartSessions.map((point) => ({
+        date: point.workout_date,
+        value: weightFromKg(point[metric], unit),
+        id: point.workout_id,
+        detail: `${formatWeight(point.raw_best_weight_kg, unit)} × ${point.best_reps}${point.best_rpe === null ? '' : ` @ RPE ${point.best_rpe}`}`,
+      })),
+    [chartSessions, metric, unit],
+  );
   const sessions = points.slice().reverse();
   const sessionCountByYear = new Map(
     groupByYear(sessions, (point) => point.workout_date).map((group) => [
@@ -355,7 +376,10 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                 markRecords={metric !== 'volume_kg'}
                 formatValue={formatMetric}
                 marker={marker}
-                pinch={block ? undefined : pinch}
+                viewStart={shownFrom}
+                zoom={chartZoom}
+                onZoomChange={changeChartZoom}
+                onPinchActiveChange={setPinchingChart}
               />
             </Card>
             {/* The web's 2 × 2 grid of bests, divided by hairlines in one card. */}
@@ -513,7 +537,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           title={`${name} ${metricInfo.series}`}
           visible={landscape}
           onClose={() => setLandscape(false)}
-          yearLines={crossesNewYear(chartPoints.map((point) => point.date))}
+          yearLines={crossesNewYear(inRange.map((point) => point.workout_date))}
         >
           {(size, showYearLines) => (
             <ProgressChart
@@ -525,7 +549,9 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
               formatValue={formatMetric}
               yearLines={showYearLines}
               marker={marker}
-              pinch={block ? undefined : pinch}
+              viewStart={shownFrom}
+              zoom={chartZoom}
+              onZoomChange={changeChartZoom}
             />
           )}
         </LandscapeChartView>

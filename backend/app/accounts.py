@@ -6,16 +6,17 @@ import hmac
 import re
 import shutil
 import threading
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import presence
 from .account_limits import load_account_limits
 from .auth import (
     ACCOUNT_LOGIN_MAX_FAILURES,
@@ -97,6 +98,7 @@ from .photo_storage import (
     profile_photo_path,
     store_profile_photo,
 )
+from .photo_variants import small_profile_copy
 from .profile_badges import (
     BadgesRead,
     PinnedBadge,
@@ -121,6 +123,7 @@ from .profile_collection import (
     collection_progress,
     progress_range,
 )
+from .profile_history_cache import read_border_history
 from .profile_sex import Sex, known_sex
 from .profile_unlocks import (
     UnlocksRead,
@@ -129,6 +132,7 @@ from .profile_unlocks import (
     mark_seen,
     new_unlocks,
 )
+from .read_cache import conditional_read
 from .server_settings import load_runtime_settings
 from .session_events import session_events
 from .storage import remove_session_files
@@ -390,6 +394,7 @@ def create_user(
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
     """Delete a user and everything they own, including files on disk."""
     user_id = user.id
+    requested = user.password_reset_requested_at or user.username_reminder_requested_at
     youtube_credentials = None
     youtube_connection = db.get(YouTubeConnection, user_id)
     if youtube_connection:
@@ -474,6 +479,8 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     db.commit()
     notify(trained)
     session_events.changed(user_id)
+    if requested:
+        presence.hub.admin_requests_changed()
     if youtube_credentials:
         revoke_credentials(youtube_credentials)
 
@@ -615,6 +622,7 @@ def login(
     if password_needs_rehash(user.password_hash):
         # Upgrade hashes made with older cost settings; committed with the new session.
         user.password_hash = hash_password(payload.password)
+    requested = user.password_reset_requested_at or user.username_reminder_requested_at
     # They remembered it, so an admin no longer needs to reset it; committed with the session.
     user.password_reset_requested_at = None
     # Likewise, they found their username.
@@ -631,6 +639,8 @@ def login(
             else None
         ),
     )
+    if requested:
+        presence.hub.admin_requests_changed()
     report_workout_revision(response, db, user.id)
     read = user_to_read(db, user, settings).model_dump()
     if payload.session == "token":
@@ -731,22 +741,45 @@ def update_profile(
     return user_to_read(db, user, settings)
 
 
+# The award reads below work everything out from the account's whole history, and record what
+# is newly earned as they go. They answer If-None-Match, and repeat from the read cache, while
+# nothing they read has changed (read_cache): then there is nothing new to record either.
+
+
 @profile_router.get("/borders", response_model=BordersRead)
-def profile_borders(user: CurrentUser, db: DbDependency) -> BordersRead:
-    return borders_for(db, user)
+def profile_borders(
+    request: Request, response: Response, user: CurrentUser, db: DbDependency
+) -> Response:
+    today = date.today()
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: borders_for(db, user, today, read_border_history(db, user, today)),
+    )
 
 
 @profile_router.get("/collection", response_model=ProfileCollectionRead)
-def profile_collection(user: CurrentUser, db: DbDependency) -> ProfileCollectionRead:
-    return collection_for(db, user)
+def profile_collection(
+    request: Request, response: Response, user: CurrentUser, db: DbDependency
+) -> Response:
+    return conditional_read(request, response, db, user, lambda: collection_for(db, user))
 
 
 @profile_router.get("/collection/progress", response_model=CollectionProgressRead)
 def profile_collection_progress(
-    user: CurrentUser, db: DbDependency, start: str | None = None, end: str | None = None
-) -> CollectionProgressRead:
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    db: DbDependency,
+    start: str | None = None,
+    end: str | None = None,
+) -> Response:
     first, last = progress_range(start, end)
-    return collection_progress(db, user, first, last)
+    return conditional_read(
+        request, response, db, user, lambda: collection_progress(db, user, first, last)
+    )
 
 
 @profile_router.put("/border", response_model=UserRead)
@@ -769,8 +802,17 @@ class BadgePins(BaseModel):
 
 
 @profile_router.get("/badges", response_model=BadgesRead)
-def profile_badges(user: CurrentUser, db: DbDependency) -> BadgesRead:
-    return badges_for(db, user)
+def profile_badges(
+    request: Request, response: Response, user: CurrentUser, db: DbDependency
+) -> Response:
+    today = date.today()
+    return conditional_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: badges_for(db, user, today, read_border_history(db, user, today)),
+    )
 
 
 @profile_router.put("/badges/pins", response_model=BadgesRead)
@@ -779,8 +821,11 @@ def pin_profile_badges(payload: BadgePins, user: CurrentUser, db: DbDependency) 
 
 
 @profile_router.get("/unlocks", response_model=UnlocksRead)
-def profile_unlocks(user: CurrentUser, db: DbDependency) -> UnlocksRead:
-    return new_unlocks(db, user)
+def profile_unlocks(
+    request: Request, response: Response, user: CurrentUser, db: DbDependency
+) -> Response:
+    # Marking unlocks seen writes this account's rows, which moves the key.
+    return conditional_read(request, response, db, user, lambda: new_unlocks(db, user))
 
 
 @profile_router.post("/unlocks/seen", status_code=204)
@@ -836,7 +881,12 @@ def delete_profile_photo(user: CurrentUser, db: DbDependency, settings: AppSetti
 
 
 @profile_router.get("/photo")
-def get_profile_photo(user: CurrentUser, settings: AppSettings) -> FileResponse:
+def get_profile_photo(
+    user: CurrentUser,
+    settings: AppSettings,
+    db: DbDependency,
+    variant: str = Query(default="full", pattern="^(small|full)$"),
+) -> FileResponse:
     path = (
         profile_photo_path(settings, user.profile_photo_filename)
         if user.profile_photo_filename
@@ -844,6 +894,10 @@ def get_profile_photo(user: CurrentUser, settings: AppSettings) -> FileResponse:
     )
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "No profile photo has been added.")
+    if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = small_profile_copy(path)
     # Each upload has a new URL, so the browser may keep this one; it is never shared.
     return FileResponse(
         path,
@@ -877,6 +931,7 @@ def change_password(
         )
     user.password_hash = hash_password(payload.new_password)
     user.must_change_password = False
+    requested = user.password_reset_requested_at
     user.password_reset_requested_at = None
     # A password change signs out every other device.
     db.execute(
@@ -886,6 +941,8 @@ def change_password(
     )
     db.commit()
     session_events.changed(user.id)
+    if requested:
+        presence.hub.admin_requests_changed()
 
 
 @profile_router.delete("", status_code=204)

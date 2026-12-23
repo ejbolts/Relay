@@ -1,17 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
+import { isSavedCopy } from './connectionStatus';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onFriendPresence, onPresenceConnectionChange } from './presence';
+import {
+  isPresenceConnected,
+  onFriendActivity,
+  onFriendPresence,
+  onPresenceConnectionChange,
+} from './presence';
+import { readAhead, takeReadAhead } from './readAhead';
 import type { FriendConnections, WorkoutReactions } from './types';
 
 export type FriendConnectionsState = 'loading' | 'ready' | 'locked' | 'error';
 
+const READ_AHEAD_KEY = 'friend-connections';
+
+/** Starts the first read of the friends list before Social's file is in (`readAhead.ts`). */
+export function readFriendConnectionsAhead(): void {
+  readAhead(READ_AHEAD_KEY, () => api.sharing.friends());
+}
+
 /**
  * Friends, requests and blocks for Social, refreshed while `active`: on focus, when the app is
- * shown again or comes back online, and every 30 seconds. Friends' live activity updates as soon
- * as the presence connection reports it. With `preload`, the list is read once in the background
- * before Social is first opened, so it opens without waiting.
+ * shown again or comes back online, when a friend's shared activity or a friendship changes, and
+ * every few minutes in case a change was missed. Friends' live activity updates as soon as the
+ * presence connection reports it. With `preload`, the list is read once in the background before
+ * Social is first opened, so it opens without waiting. The list this device saved shows until the
+ * first read answers, and stays when the server cannot be reached.
  */
 export function useFriendConnections(active: boolean, preload = false) {
   const [connections, setConnections] = useState<FriendConnections | null>(null);
@@ -23,6 +39,15 @@ export function useFriendConnections(active: boolean, preload = false) {
   const lastVersion = useRef(0);
   // The shown list's read, so a pull to refresh can read it again and wait for the answer.
   const loader = useRef<(() => Promise<void>) | null>(null);
+  const savedShown = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the screen is shown.
@@ -30,15 +55,28 @@ export function useFriendConnections(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    if (!savedShown.current && !settled.current) {
+      // This device's copy fills the list, in its final shape, until the server answers.
+      savedShown.current = true;
+      void api.saved
+        ?.friends?.()
+        .then((saved) => {
+          if (!mounted.current || settled.current || !saved) return;
+          setConnections((current) => current ?? saved);
+          setState(saved.locked ? 'locked' : 'ready');
+        })
+        .catch(() => undefined);
+    }
     function load(): Promise<void> {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
-      return api.sharing
-        .friends()
+      const ahead = settled.current ? undefined : takeReadAhead<FriendConnections>(READ_AHEAD_KEY);
+      return (ahead ?? api.sharing.friends())
         .then((next) => {
           if (cancelled || current !== request) return;
           settled.current = true;
-          lastLoadedAt.current = Date.now();
+          // A saved copy (offline, or the server too slow) is not a fresh read.
+          if (!isSavedCopy(next)) lastLoadedAt.current = Date.now();
           setConnections(next);
           setState(next.locked ? 'locked' : 'ready');
           setError(null);
@@ -79,6 +117,7 @@ export function useFriendConnections(active: boolean, preload = false) {
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    const stopActivity = onFriendActivity(() => void load());
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
@@ -87,6 +126,7 @@ export function useFriendConnections(active: boolean, preload = false) {
       if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);

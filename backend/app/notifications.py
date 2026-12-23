@@ -195,6 +195,27 @@ def workout_reminder_data(started_at: str | None) -> dict:
         return {"kind": "workout", "startedAt": None}
 
 
+def _due_reminders(now: datetime):
+    return select(ActiveWorkoutReminder).where(
+        ActiveWorkoutReminder.due_at <= now,
+        ActiveWorkoutReminder.delivered.is_(False),
+        ActiveWorkoutReminder.cancelled.is_(False),
+    )
+
+
+def _inactive_workouts(now: datetime):
+    return (
+        select(ActiveWorkoutSync)
+        .join(User)
+        .where(
+            ActiveWorkoutSync.draft.is_not(None),
+            ActiveWorkoutSync.last_activity_at <= now - INACTIVE_AFTER,
+            ActiveWorkoutSync.reminder_delivered.is_(False),
+            User.disabled_at.is_(None),
+        )
+    )
+
+
 class ActiveWorkoutReminderScheduler:
     def __init__(self, session_factory: Callable[[], Session], settings: Settings) -> None:
         self.session_factory = session_factory
@@ -241,15 +262,7 @@ class ActiveWorkoutReminderScheduler:
     def deliver_due(self) -> None:
         self.deliver_inactive()
         with self._lock, self.session_factory() as db:
-            reminders = list(
-                db.scalars(
-                    select(ActiveWorkoutReminder).where(
-                        ActiveWorkoutReminder.due_at <= datetime.now(UTC),
-                        ActiveWorkoutReminder.delivered.is_(False),
-                        ActiveWorkoutReminder.cancelled.is_(False),
-                    )
-                )
-            )
+            reminders = list(db.scalars(_due_reminders(datetime.now(UTC))))
             for reminder in reminders:
                 shared = db.get(ActiveWorkoutSync, reminder.user_id) if reminder.user_id else None
                 if shared is not None and shared.started_at == reminder.timer_id:
@@ -289,17 +302,7 @@ class ActiveWorkoutReminderScheduler:
     def deliver_inactive(self) -> None:
         """One push per inactivity period, including when all app windows are closed."""
         with self.session_factory() as db:
-            candidates = list(
-                db.scalars(
-                    select(ActiveWorkoutSync)
-                    .join(User)
-                    .where(
-                        ActiveWorkoutSync.last_activity_at <= datetime.now(UTC) - INACTIVE_AFTER,
-                        ActiveWorkoutSync.reminder_delivered.is_(False),
-                        User.disabled_at.is_(None),
-                    )
-                )
-            )
+            candidates = list(db.scalars(_inactive_workouts(datetime.now(UTC))))
             for row in candidates:
                 if row.draft is None:
                     continue
@@ -364,14 +367,35 @@ class ActiveWorkoutReminderScheduler:
                 tag="inactive-workout",
             )
 
-    async def _run(self) -> None:
-        while True:
+    def _pending_work(self) -> tuple[bool, bool]:
+        """One query on quiet ticks. Delivery still rechecks eligibility after any saves."""
+        now = datetime.now(UTC)
+        prepared = select(ActiveWorkoutSync.user_id).where(
+            ActiveWorkoutSync.draft.is_not(None), ActiveWorkoutSync.auto_save.is_not(None)
+        )
+        with self.session_factory() as db:
+            save, remind = db.execute(
+                select(
+                    prepared.exists(),
+                    _inactive_workouts(now).exists() | _due_reminders(now).exists(),
+                )
+            ).one()
+        return save, remind
+
+    async def _poll(self) -> None:
+        save, remind = await asyncio.to_thread(self._pending_work)
+        if save:
             try:
                 await asyncio.to_thread(self.deliver_auto_saves)
             except Exception:
                 logger.exception("Could not auto-save unfinished workouts")
+        if remind:
+            await asyncio.to_thread(self.deliver_due)
+
+    async def _run(self) -> None:
+        while True:
             try:
-                await asyncio.to_thread(self.deliver_due)
+                await self._poll()
             except Exception:
                 logger.exception("Could not deliver active workout reminders")
             await asyncio.sleep(15)

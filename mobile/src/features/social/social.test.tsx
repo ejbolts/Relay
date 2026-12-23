@@ -30,10 +30,22 @@ import { CollectionSheet } from './CollectionSheet';
 import { AwardCelebrations } from './AwardCelebrations';
 import { ProfileScreen } from './ProfileScreen';
 import { commentSpoken, CommentsSheet } from './Comments';
+import { PendingCommentSender, sendWaitingComments } from './pendingComments';
+import { memoryKv } from '../../testing/memoryKvStore';
 import { expectOfflineUntilOnline } from '../../testing/offlineScreen';
 import { SharedWorkoutScreen } from './SharedWorkoutScreen';
 import { SharingSettingsScreen } from './SharingSettingsScreen';
 import { SocialScreen } from './SocialScreen';
+// The profile charts run their gestures and cursor through stand-ins.
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -76,9 +88,10 @@ function switchAccount(id: string) {
   mockSession.listeners.forEach((listener) => listener());
 }
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImage: () => null,
-  loadAuthorisedImage: jest.fn(async () => null),
+  useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
 }));
 const mockUpdateUser = jest.fn();
 jest.mock('../../session/SessionProvider', () => {
@@ -261,6 +274,7 @@ afterEach(() => {
   jest.mocked(linkedScroll.useLinkedScroll).mockRestore?.();
   client.clear();
   pendingActions.clear();
+  memoryKv.clear();
   if (mockSession.status.user?.id !== 'me') switchAccount('me');
 });
 beforeEach(() => {
@@ -397,6 +411,41 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
     pathname: '/social/workout/[id]',
     params: { id: 'w1', member: 'alex', date: today, exercise: 'm-row' },
   });
+});
+
+test('offline with nothing saved, Social says so instead of spinning, then loads', async () => {
+  await expectOfflineUntilOnline(
+    jest.mocked(apiGet),
+    () => show(<SocialScreen />),
+    () => expect(screen.getByText('Upper body')).toBeVisible(),
+  );
+  expect(screen.queryByLabelText('Loading the feed')).toBeNull();
+});
+
+test('a shown feed stays calm while Relay cannot be reached; older pages and refusals say why', async () => {
+  await show(<SocialScreen />);
+  expect(await screen.findByText('Upper body')).toBeVisible();
+  const unreachable = new Error('Could not reach Relay. Check your connection, then try again.');
+  jest.mocked(apiGet).mockRejectedValue(unreachable);
+  // A background refresh that reaches nothing keeps the feed, with no error under it: the offline
+  // notice already says Relay can't be reached.
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(client.getQueryState(['social', 'timeline'])?.status).toBe('error');
+  expect(screen.getByText('Upper body')).toBeVisible();
+  expect(screen.queryByText(unreachable.message)).toBeNull();
+  // A proxy saying Relay is down reads the same.
+  jest.mocked(apiGet).mockRejectedValue(new ApiError(503, 'Relay is down.'));
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(screen.queryByText('Relay is down.')).toBeNull();
+  // Asking for older workouts is the person's own request, so its failure shows.
+  jest.mocked(apiGet).mockRejectedValue(unreachable);
+  await fireEvent.press(screen.getByRole('button', { name: 'Show older workouts' }));
+  expect(await screen.findByText(unreachable.message)).toBeVisible();
+  // Relay's own refusal of a refresh still shows.
+  jest.mocked(apiGet).mockRejectedValue(new ApiError(500, 'Relay could not load the feed.'));
+  await act(() => client.refetchQueries({ queryKey: ['social', 'timeline'] }));
+  expect(await screen.findByText('Relay could not load the feed.')).toBeVisible();
+  expect(screen.getByText('Upper body')).toBeVisible();
 });
 
 test('Friends lists requests and friends, and accepting a request asks the server', async () => {
@@ -1328,24 +1377,42 @@ function workoutWithComments(
   });
 }
 
-test('a reply waiting offline posts to its comment, whatever is chosen meanwhile', async () => {
+test('a reply written offline waits on the phone, shows under its comment, then posts to it', async () => {
   const first = comment('c1', alex, 'Strong pressing!');
   const second = comment('c2', jordan, 'Nice session');
+  const sent: WorkoutComment = {
+    ...comment('c3', { id: 'me', display_name: 'Preview', profile_photo_url: null }, 'Thanks!'),
+    parent_id: 'c1',
+    reply_to: alex,
+  };
   workoutWithComments({ 0: { items: [first, second], next: null } });
-  jest.mocked(apiSend).mockResolvedValue({ ...first, id: 'c3' });
-  await show(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+  jest.mocked(apiSend).mockResolvedValue(sent);
+  await show(
+    <>
+      <PendingCommentSender userId="me" />
+      <SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />
+    </>,
+  );
   expect(await screen.findByText('Strong pressing!')).toBeVisible();
   try {
     await fireEvent.press(screen.getAllByRole('button', { name: 'Reply' })[0]);
     await fireEvent.changeText(screen.getByLabelText('Comment'), 'Thanks!');
     onlineManager.setOnline(false);
     await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
-    // A menu opened before (or while) the send waits can't move the reply to another comment.
+    // It shows at once in its thread, with nothing to do to it yet, and the composer is free.
+    const waiting = within(screen.getByTestId('comment-thread-c1'));
+    expect(waiting.getByText('@Alex Morgan Thanks!')).toBeVisible();
+    expect(waiting.getByText('Waiting to send')).toBeVisible();
+    expect(waiting.getAllByRole('button', { name: 'Reply' })).toHaveLength(1);
+    expect(screen.getByLabelText('Comment')).toHaveDisplayValue('');
+    // Replying to another comment meanwhile doesn't move it.
     await fireEvent(screen.getByLabelText(commentSpoken(second)), 'accessibilityAction', {
       nativeEvent: { actionName: 'Reply' },
     });
-    expect(screen.getByText('Replying to @Alex Morgan')).toBeVisible();
+    expect(screen.getByText('Replying to @Jordan Lee')).toBeVisible();
     expect(apiSend).not.toHaveBeenCalled();
+    // Relay's copy replaces it once sent, without a gap.
+    workoutWithComments({ 0: { items: [first, sent, second], next: null } });
   } finally {
     await act(async () => onlineManager.setOnline(true));
   }
@@ -1356,7 +1423,43 @@ test('a reply waiting offline posts to its comment, whatever is chosen meanwhile
       reaction: null,
     }),
   );
+  await waitFor(() => expect(screen.queryByText('Waiting to send')).toBeNull());
+  expect(screen.getAllByText('@Alex Morgan Thanks!')).toHaveLength(1);
   expect(apiSend).toHaveBeenCalledTimes(1);
+});
+
+test('a comment Relay does not answer waits on the phone and leaves the composer free at once', async () => {
+  const first = comment('c1', alex, 'Strong pressing!');
+  workoutWithComments({ 0: { items: [first], next: null } });
+  await show(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+  expect(await screen.findByText('Strong pressing!')).toBeVisible();
+  // The phone says it's online, but Relay answers nothing: not the send, nor a refetch after it.
+  jest
+    .mocked(apiSend)
+    .mockRejectedValue(new Error('Could not reach Relay. Check your connection, then try again.'));
+  const load = jest.mocked(apiGet).getMockImplementation()!;
+  jest
+    .mocked(apiGet)
+    .mockImplementation((path: string, signal?: AbortSignal) =>
+      path.includes('/comments') ? new Promise(() => {}) : load(path, signal),
+    );
+  await fireEvent.changeText(screen.getByLabelText('Comment'), 'See you Thursday');
+  await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
+  expect(await screen.findByText('Waiting to send')).toBeVisible();
+  expect(screen.getByLabelText('Comment')).toHaveDisplayValue('');
+  expect(screen.getByLabelText('Comment')).toBeEnabled();
+  // Nothing is still being written, so a reply can start straight away.
+  await fireEvent.press(screen.getByRole('button', { name: 'Reply' }));
+  expect(screen.getByText('Replying to @Alex Morgan')).toBeVisible();
+  // Relay answers again and the comment posts, so nothing waits on the phone after this test.
+  jest.mocked(apiGet).mockImplementation(load);
+  jest
+    .mocked(apiSend)
+    .mockResolvedValue(
+      comment('c2', { id: 'me', display_name: 'Preview', profile_photo_url: null }, 'See you'),
+    );
+  await act(() => sendWaitingComments('me'));
+  expect(screen.queryByText('Waiting to send')).toBeNull();
 });
 
 test('a comment notification loads later pages and scrolls to its comment', async () => {
@@ -1570,4 +1673,92 @@ test('celebrations group tiers and acknowledge all the awards shown', async () =
   });
   await fireEvent.press(screen.getByText('Done'));
   expect(screen.queryByText('Regular')).toBeNull();
+});
+
+describe('screens start loading as they are opened', () => {
+  const sam = { id: 'sam', display_name: 'Sam Lee', profile_photo_url: null };
+  const samWorkout = { ...upper, id: 'w-sam', name: 'Legs' } as unknown as TrackedWorkout;
+  const gets = () => jest.mocked(apiGet).mock.calls.map(([path]) => path);
+  const dayRead = (member: string) =>
+    gets().filter(
+      (path) =>
+        path.startsWith(`/api/sharing/profiles/${member}/workouts`) && path.includes('start_date'),
+    );
+  const withFeed = (answer: (path: string) => unknown) => {
+    const shared = jest.mocked(apiGet).getMockImplementation()!;
+    jest.mocked(apiGet).mockImplementation(async (path: string, signal?: AbortSignal) => {
+      if (path.startsWith('/api/sharing/timeline'))
+        return {
+          ...timeline,
+          items: [
+            ...timeline.items,
+            { member: { ...sam, is_you: false }, workout: samWorkout, reactions, record_count: 0 },
+          ],
+        };
+      const answered = answer(path);
+      return answered === undefined ? shared(path, signal) : answered;
+    });
+  };
+
+  test('tapping a workout on the feed starts its reads before navigating, and its screen reads nothing twice', async () => {
+    withFeed((path) => {
+      if (path.startsWith('/api/sharing/profiles/alex/workouts'))
+        return { total: 1, workouts: [upper], personal_records: [], reactions: { w1: reactions } };
+      if (path === '/api/sharing/profiles/alex') return new Promise(() => {});
+      if (path.startsWith('/api/sharing/workouts/w1/comments'))
+        return { total: 0, next_offset: null, items: [] };
+      return undefined;
+    });
+    const view = await show(<SocialScreen />);
+    // The app's stale time (data/queryClient.ts): a screen keeps an answer this young.
+    client.setDefaultOptions({
+      queries: { ...client.getDefaultOptions().queries, staleTime: 30_000 },
+    });
+    await fireEvent.press(
+      await screen.findByRole('button', { name: 'Open Alex Morgan’s Upper body workout' }),
+    );
+    const pushedAt = mockRouter.push.mock.invocationCallOrder.at(-1)!;
+    const startedAt = (matches: (path: string) => boolean) =>
+      jest
+        .mocked(apiGet)
+        .mock.calls.map(([path], index) => ({
+          path,
+          order: jest.mocked(apiGet).mock.invocationCallOrder[index],
+        }))
+        .find(({ path }) => matches(path))?.order;
+    await waitFor(() => expect(dayRead('alex')).toHaveLength(1));
+    expect(startedAt((path) => dayRead('alex').includes(path))).toBeLessThan(pushedAt);
+    expect(startedAt((path) => path.startsWith('/api/sharing/workouts/w1/comments'))).toBeLessThan(
+      pushedAt,
+    );
+
+    await view.rerender(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+    // Who logged it shows from the feed while their profile is still loading.
+    expect(await screen.findByText('Alex Morgan')).toBeVisible();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(dayRead('alex')).toHaveLength(1);
+    expect(
+      gets().filter((path) => path.startsWith('/api/sharing/workouts/w1/comments')),
+    ).toHaveLength(1);
+  });
+
+  test("a press that a scroll takes over reads nothing; a held one starts the member's profile", async () => {
+    withFeed((path) => {
+      if (path === '/api/sharing/profiles/sam') return { ...casey, ...sam, can_view: true };
+      if (path.startsWith('/api/sharing/profiles/sam/workouts'))
+        return { total: 0, workouts: [], personal_records: [], reactions: {} };
+      return undefined;
+    });
+    await show(<SocialScreen />);
+    const name = await screen.findByRole('button', { name: 'Open Sam Lee’s profile' });
+    await fireEvent(name, 'pressIn');
+    await fireEvent(name, 'pressOut');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 120)));
+    expect(gets()).not.toContain('/api/sharing/profiles/sam');
+
+    await fireEvent(name, 'pressIn');
+    await waitFor(() => expect(gets()).toContain('/api/sharing/profiles/sam'));
+    expect(gets().some((path) => path.startsWith('/api/sharing/profiles/sam/workouts'))).toBe(true);
+    await fireEvent(name, 'pressOut');
+  });
 });

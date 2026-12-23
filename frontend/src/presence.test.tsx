@@ -2,17 +2,21 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SHARED_WORKOUT_CHANGED } from './activeWorkoutEvents';
 import { onNotificationsChanged } from './notificationEvents';
 import { onAdminActivity, type AdminActivity } from './adminActivity';
 import {
   activeAgo,
   byLiveActivity,
   liveWorkoutReport,
+  onAdminRequestsChanged,
   onFriendPresence,
   presenceStatus,
   presenceText,
   usePresenceConnection,
+  watchPresenceSession,
   workoutElapsed,
+  type PresenceSessionState,
 } from './presence';
 import type { FriendPresence } from './types';
 import {
@@ -207,6 +211,24 @@ it('reports visibility and workout changes, relays friends’ presence and recon
   stop();
 });
 
+it('tells the admin bell when request lists change, and after a reconnect', async () => {
+  const heard = vi.fn();
+  const stop = onAdminRequestsChanged(heard);
+  await act(async () => root.render(<Connection userId="me" />));
+  const [socket] = FakeSocket.instances;
+  // The first connection opens alongside the screens' own reads.
+  await act(async () => socket.open());
+  expect(heard).not.toHaveBeenCalled();
+  await act(async () => socket.onmessage?.({ data: '{"type":"admin_requests"}' }));
+  expect(heard).toHaveBeenCalledTimes(1);
+  // A socket that comes back later may have missed one.
+  await act(async () => socket.drop());
+  await act(async () => vi.advanceTimersByTime(60_000));
+  await act(async () => FakeSocket.instances[1].open());
+  expect(heard).toHaveBeenCalledTimes(2);
+  stop();
+});
+
 it('connects only while signed in and closes on sign-out', async () => {
   await act(async () => root.render(<Connection userId={null} />));
   expect(FakeSocket.instances).toHaveLength(0);
@@ -220,31 +242,91 @@ it('connects only while signed in and closes on sign-out', async () => {
   expect(FakeSocket.instances).toHaveLength(1);
 });
 
-it('invalidates notifications on connect, recipient events and reconnect, ignoring an old account socket', async () => {
+it('invalidates notifications on recipient events and reconnects, ignoring an old account socket', async () => {
   const changed = vi.fn();
   const stop = onNotificationsChanged(changed);
   try {
     await act(async () => root.render(<Connection userId="first-account" />));
     const first = FakeSocket.instances[0];
+    // The screens read the inbox as the app opens, so the first connection does not repeat it.
     await act(async () => first.open());
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
     first.onmessage?.({ data: JSON.stringify({ type: 'notifications' }) });
-    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTime(10_000));
     await act(async () => first.drop());
     await act(async () => vi.advanceTimersByTime(1_000));
     const retry = FakeSocket.instances[1];
     await act(async () => retry.open());
-    expect(changed).toHaveBeenCalledTimes(3);
+    expect(changed).toHaveBeenCalledTimes(2);
     // A delayed callback from a replaced or signed-out socket must not refresh another account.
     first.onmessage?.({ data: JSON.stringify({ type: 'notifications' }) });
     await act(async () => root.render(<Connection userId="second-account" />));
     retry.onmessage?.({ data: JSON.stringify({ type: 'notifications' }) });
     retry.open();
-    expect(changed).toHaveBeenCalledTimes(3);
+    expect(changed).toHaveBeenCalledTimes(2);
     await act(async () => FakeSocket.instances[2].open());
-    expect(changed).toHaveBeenCalledTimes(4);
+    expect(changed).toHaveBeenCalledTimes(2);
+    FakeSocket.instances[2].onmessage?.({ data: JSON.stringify({ type: 'notifications' }) });
+    expect(changed).toHaveBeenCalledTimes(3);
   } finally {
     stop();
+  }
+});
+
+it('catches up on a reconnect, but not when the window was just shown or came back online', async () => {
+  const changed = vi.fn();
+  const stop = onNotificationsChanged(changed);
+  const workouts = vi.fn();
+  window.addEventListener(SHARED_WORKOUT_CHANGED, workouts);
+  try {
+    await act(async () => root.render(<Connection userId="me" />));
+    await act(async () => FakeSocket.instances[0].open());
+    await act(async () => vi.advanceTimersByTime(60_000));
+    // Back online: every screen reads again itself, so the new socket does not.
+    await act(async () => FakeSocket.instances[0].drop());
+    window.dispatchEvent(new Event('online'));
+    await act(async () => FakeSocket.instances[1].open());
+    expect(changed).not.toHaveBeenCalled();
+    expect(workouts).not.toHaveBeenCalled();
+    // A connection that drops while the window stays open catches up when it returns.
+    await act(async () => vi.advanceTimersByTime(60_000));
+    await act(async () => FakeSocket.instances[1].drop());
+    await act(async () => vi.advanceTimersByTime(1_000));
+    await act(async () => FakeSocket.instances[2].open());
+    expect(changed).toHaveBeenCalledOnce();
+    expect(workouts).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+    window.removeEventListener(SHARED_WORKOUT_CHANGED, workouts);
+  }
+});
+
+it('asks which account the socket belongs to only while the session listens', async () => {
+  const states: PresenceSessionState[] = [];
+  await act(async () => root.render(<Connection userId="me" />));
+  const [socket] = FakeSocket.instances;
+  await act(async () => socket.open());
+  expect(socket.sent.map((message) => message.type)).toEqual(['state']);
+  const stopWatching = watchPresenceSession((state) => states.push(state));
+  try {
+    expect(socket.sent.map((message) => message.type)).toEqual(['state', 'session']);
+    socket.onmessage?.({ data: JSON.stringify({ type: 'session', user_id: 'me' }) });
+    await act(async () => socket.drop());
+    await act(async () => vi.advanceTimersByTime(1_000));
+    await act(async () => FakeSocket.instances[1].open());
+    expect(FakeSocket.instances[1].sent.map((message) => message.type)).toEqual([
+      'state',
+      'session',
+    ]);
+    await act(async () => FakeSocket.instances[1].drop(4401));
+    expect(states).toEqual([
+      { status: 'confirmed', userId: 'me' },
+      { status: 'lost' },
+      { status: 'signed_out' },
+    ]);
+  } finally {
+    stopWatching();
   }
 });
 

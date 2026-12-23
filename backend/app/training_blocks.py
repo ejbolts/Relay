@@ -11,7 +11,7 @@ from datetime import date
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,6 +20,7 @@ from .account_limits import limit_save_rate
 from .auth import CurrentUser, get_current_user
 from .database import get_db
 from .models import TrainingWorkout
+from .read_cache import conditional_read
 from .training_metrics import get_setting, set_setting
 
 KEY = "training_blocks"
@@ -148,8 +149,10 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 
 @router.get("", response_model=TrainingBlocksRead)
-def list_blocks(db: DbSession, user: CurrentUser) -> TrainingBlocksRead:
-    return with_counts(db, user.id, training_blocks(db, user.id))
+def list_blocks(request: Request, response: Response, db: DbSession, user: CurrentUser) -> Response:
+    return conditional_read(
+        request, response, db, user, lambda: with_counts(db, user.id, training_blocks(db, user.id))
+    )
 
 
 @router.post("", response_model=TrainingBlocksRead, status_code=201)

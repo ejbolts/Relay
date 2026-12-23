@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
+import { isSavedCopy } from './connectionStatus';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onPresenceConnectionChange } from './presence';
-import type { TimelineItem } from './types';
+import { isPresenceConnected, onFriendActivity, onPresenceConnectionChange } from './presence';
+import { readAhead, takeReadAhead } from './readAhead';
+import type { Timeline, TimelineItem } from './types';
 
 const PAGE_SIZE = 10;
 /** The most workouts one request returns; a longer feed refreshes only its newest part. */
 const MAX_PAGE_SIZE = 50;
 
 export type TimelineState = 'loading' | 'ready' | 'locked' | 'error';
+
+const READ_AHEAD_KEY = 'timeline';
+
+/** Starts the feed's first read before Social's file is in; `useTimeline` takes it (`readAhead.ts`). */
+export function readTimelineAhead(): void {
+  readAhead(READ_AHEAD_KEY, () => api.sharing.timeline(0, PAGE_SIZE));
+}
 
 function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
   const seen = new Set<string>();
@@ -18,8 +27,11 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
 
 /**
  * Social's feed, a page at a time. While `active` it reloads on focus, when the app is shown
- * again or comes back online, and every minute, so new sessions and reactions appear. With
- * `preload`, the first page is read once in the background before the feed is first shown.
+ * again or comes back online, when a friend's shared activity changes, and every few minutes in
+ * case a change was missed. With `preload`, the first page is read once in the background before
+ * the feed is first shown.
+ * The newest page this device saved shows until the first read answers, and stays when the
+ * server cannot be reached, instead of a skeleton or an error.
  */
 export function useTimeline(active: boolean, preload = false) {
   const [items, setItems] = useState<TimelineItem[] | null>(null);
@@ -35,6 +47,15 @@ export function useTimeline(active: boolean, preload = false) {
   const lastVersion = useRef(0);
   // The shown list's read, so a pull to refresh can read it again and wait for the answer.
   const loader = useRef<(() => Promise<void>) | null>(null);
+  const savedShown = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     // A background read happens once; refreshing waits until the feed is shown.
@@ -42,16 +63,32 @@ export function useTimeline(active: boolean, preload = false) {
     let cancelled = false;
     let request = 0;
     let timer: number | undefined;
+    if (!savedShown.current && !settled.current) {
+      // This device's copy fills the feed, in its final shape, until the server answers.
+      savedShown.current = true;
+      void api.saved
+        ?.timeline?.()
+        .then((saved) => {
+          // Kept across a re-run (the feed opened while preloading), but never after the read.
+          if (!mounted.current || settled.current || !saved) return;
+          setItems((existing) => existing ?? withoutRepeats(saved.items));
+          setHasMore(saved.has_more);
+          setState('ready');
+        })
+        .catch(() => undefined);
+    }
     function load(): Promise<void> {
       if (document.visibilityState === 'hidden') return Promise.resolve();
       const current = ++request;
       const size = Math.min(MAX_PAGE_SIZE, Math.max(PAGE_SIZE, shown.current));
-      return api.sharing
-        .timeline(0, size)
+      const ahead = settled.current ? undefined : takeReadAhead<Timeline>(READ_AHEAD_KEY);
+      return (ahead ?? api.sharing.timeline(0, size))
         .then((page) => {
           if (cancelled || current !== request) return;
           settled.current = true;
-          lastLoadedAt.current = Date.now();
+          // A saved copy (offline, or the server too slow) is not a fresh read: the next visit
+          // still asks the server.
+          if (!isSavedCopy(page)) lastLoadedAt.current = Date.now();
           setItems((existing) => {
             // Workouts beyond the reloaded part stay as they were.
             const kept = existing && existing.length > size ? existing.slice(size) : [];
@@ -97,6 +134,7 @@ export function useTimeline(active: boolean, preload = false) {
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    const stopActivity = onFriendActivity(() => void load());
     window.addEventListener('focus', load);
     window.addEventListener('online', load);
     document.addEventListener('visibilitychange', load);
@@ -105,6 +143,7 @@ export function useTimeline(active: boolean, preload = false) {
       if (loader.current === load) loader.current = null;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopActivity();
       window.removeEventListener('focus', load);
       window.removeEventListener('online', load);
       document.removeEventListener('visibilitychange', load);

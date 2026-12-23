@@ -11,6 +11,7 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useIsFocused } from 'expo-router';
+import { expireConfirmedSharedImages } from '../../data/sharedImages';
 import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import type { FriendPresenceEvent } from '../../../../frontend/src/presenceProtocol';
 import {
@@ -28,6 +29,7 @@ import type {
   SharedWorkoutFilters,
   SharedWorkoutKind,
   SharedWorkoutPage,
+  SharingConnection,
   Timeline,
   TimelineItem,
   TrackedWorkout,
@@ -36,7 +38,10 @@ import type {
   WorkoutReactions,
 } from '../../../../frontend/src/types';
 import { ApiError } from '../../data/api';
+import { useHomeDrawn } from '../../data/openingPhase';
 import { usePresenceSocketOpen } from '../../data/presenceSocketState';
+import { needsSocketCatchUp } from '../../data/socketCatchUp';
+import { unlessSocketKept } from '../../data/livePresence';
 import { sessionEpoch } from '../../session/sessionEpoch';
 import { accessRevoked, socialApi } from './socialApi';
 
@@ -106,10 +111,28 @@ export function updateFriendPresence(client: QueryClient, event: FriendPresenceE
   }
 }
 
-/** Recover any presence changes missed while the socket was closed. */
-export function refreshFriendPresence(client: QueryClient) {
+/**
+ * What this account can see of these members changed: read the friends list, Home's card, the
+ * feed and those members' profiles again. Only queries on screen read at once; the rest read when
+ * they are next shown.
+ */
+export function refreshFriendActivity(client: QueryClient, memberIds: ReadonlySet<string>) {
   void client.invalidateQueries({ queryKey: socialKeys.friends });
   void client.invalidateQueries({ queryKey: ['social', 'feed'] });
+  void client.invalidateQueries({ queryKey: socialKeys.timeline });
+  for (const id of memberIds) void client.invalidateQueries({ queryKey: socialKeys.profile(id) });
+}
+
+/** Recover any presence changes missed while the socket was closed. */
+export function refreshFriendPresence(client: QueryClient) {
+  // Lists being read, or read moments ago as the app opened or came back, are already current.
+  const now = Date.now();
+  const missed = (query: Query) => needsSocketCatchUp(query, now);
+  void client.invalidateQueries({ queryKey: socialKeys.friends, predicate: missed });
+  void client.invalidateQueries({ queryKey: ['social', 'feed'], predicate: missed });
+  // Friends' new workouts are pushed only while the socket is open, so read Social's feed again
+  // too: at once if it is on screen, or else when it is next shown.
+  void client.invalidateQueries({ queryKey: socialKeys.timeline, predicate: missed });
 }
 
 /**
@@ -119,9 +142,12 @@ export function refreshFriendPresence(client: QueryClient) {
 export function useFriendConnections() {
   const focused = useIsFocused();
   const socketOpen = usePresenceSocketOpen();
+  // On opening, read after Home's own data has drawn.
+  const drawn = useHomeDrawn();
   return useQuery({
     queryKey: socialKeys.friends,
     queryFn: ({ signal }) => socialApi.friends(signal),
+    enabled: drawn,
     refetchInterval: focused ? pollIntervalMs('friends', socketOpen) : false,
   });
 }
@@ -146,6 +172,10 @@ export function useTimeline() {
       last.has_more ? pages.reduce((total, page) => total + page.items.length, 0) : undefined,
     select: selectTimelineItems,
     refetchInterval: focused ? pollIntervalMs('timeline', socketOpen) : false,
+    // Friends' new workouts arrive as hints only while the socket is open, so coming back to the
+    // app or back online reads the feed again however recently it was read, as the web does.
+    refetchOnWindowFocus: 'always',
+    refetchOnReconnect: 'always',
   });
 }
 
@@ -158,18 +188,23 @@ function withoutRepeats(items: TimelineItem[]): TimelineItem[] {
 export function useFriendFeed(limit: number) {
   const focused = useIsFocused();
   const socketOpen = usePresenceSocketOpen();
+  // On opening, read after Home's own data has drawn.
+  const drawn = useHomeDrawn();
   return useQuery({
     queryKey: socialKeys.feed(limit),
     queryFn: ({ signal }) => socialApi.feed(limit, signal),
+    enabled: drawn,
     placeholderData: keepPreviousData,
     refetchInterval: focused ? pollIntervalMs('friend_feed', socketOpen) : false,
   });
 }
 
+/** Rarely changed, and this app's own changes update it: a read from the last ten minutes is current. */
 export function useSharingChoices() {
   return useQuery({
     queryKey: socialKeys.choices,
     queryFn: ({ signal }) => socialApi.choices(signal),
+    staleTime: 10 * 60_000,
   });
 }
 
@@ -401,13 +436,18 @@ export function sharedWorkoutList(data: InfiniteData<SharedWorkoutPage> | undefi
   };
 }
 
-export function useComments(workoutId: string) {
-  return useInfiniteQuery({
+/** A workout's comments, for its screen and for loading them as it opens. */
+export function commentsQuery(workoutId: string) {
+  return infiniteQueryOptions({
     queryKey: socialKeys.comments(workoutId),
     queryFn: ({ pageParam, signal }) => socialApi.comments(workoutId, pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (last: CommentPage) => last.next_offset ?? undefined,
   });
+}
+
+export function useComments(workoutId: string) {
+  return useInfiniteQuery(commentsQuery(workoutId));
 }
 
 export function useReactionPeople(workoutId: string) {
@@ -419,8 +459,9 @@ export function useReactionPeople(workoutId: string) {
   });
 }
 
-/** After a friendship changes: everything Social shows depends on it. */
+/** After a friendship changes: everything Social shows depends on it, its photos included. */
 export function refreshSocial(client: QueryClient) {
+  expireConfirmedSharedImages();
   return client.invalidateQueries({ queryKey: socialKeys.all });
 }
 
@@ -522,13 +563,43 @@ export function cachedWorkout(client: QueryClient, workoutId: string): SharedWor
   return null;
 }
 
+/** Who logged a workout, as the feed, Home's card or the friends list already holds them. */
+export function cachedMember(
+  client: QueryClient,
+  memberId: string,
+): Pick<SharingConnection, 'id' | 'display_name' | 'profile_photo_url' | 'profile_border'> | null {
+  const timeline = client.getQueryData<InfiniteData<Timeline>>(socialKeys.timeline);
+  for (const item of timeline?.pages.flatMap((page) => page.items) ?? []) {
+    if (item.member.id === memberId) return item.member;
+  }
+  for (const [, feed] of client.getQueriesData<FriendFeed>({ queryKey: ['social', 'feed'] })) {
+    const item = feed?.items.find((entry) => entry.friend.id === memberId);
+    if (item) return item.friend;
+  }
+  return (
+    client
+      .getQueryData<FriendConnections>(socialKeys.friends)
+      ?.friends.find((friend) => friend.id === memberId) ?? null
+  );
+}
+
 /**
  * A shared workout, read from its owner's history on its day. It opens from a cached copy and is
  * still read again, for its sets, records and latest reactions.
  */
 export function useSharedWorkout(workoutId: string, memberId: string, date: string) {
   const client = useQueryClient();
-  return useQuery({
+  return useQuery(sharedWorkoutDetailQuery(client, workoutId, memberId, date));
+}
+
+/** A shared workout's screen read, for the screen and for starting it as the screen opens. */
+export function sharedWorkoutDetailQuery(
+  client: QueryClient,
+  workoutId: string,
+  memberId: string,
+  date: string,
+) {
+  return queryOptions({
     queryKey: socialKeys.workout(workoutId),
     queryFn: async ({ signal }): Promise<SharedWorkoutData> => {
       const cached = cachedWorkout(client, workoutId);
@@ -564,7 +635,8 @@ export function useSharedWorkout(workoutId: string, memberId: string, date: stri
 
 /**
  * The notifications bell's friend requests, accepted requests, reactions and comments. Read every
- * 30 seconds while Home or Social is in front, as the web does, and when the app comes back.
+ * 30 seconds while Home or Social is in front, as the web does, and when the app comes back,
+ * unless the socket, which pushes the bell's changes, stayed open meanwhile.
  */
 export function useNotifications() {
   const focused = useIsFocused();
@@ -573,6 +645,7 @@ export function useNotifications() {
     queryKey: socialKeys.notifications,
     queryFn: ({ signal }) => socialApi.notifications(signal),
     refetchInterval: focused ? pollIntervalMs('notifications', socketOpen) : false,
+    refetchOnWindowFocus: unlessSocketKept,
   });
 }
 

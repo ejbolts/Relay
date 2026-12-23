@@ -35,6 +35,7 @@ import { Icon } from '../../ui/Icon';
 import { useTheme, type Palette } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
 import { DayRing } from './DayRing';
+import { useDashboardWithFinished, useWorkoutsWithFinished } from './finishedPreviews';
 import { useTypeColors } from './homeData';
 import { prettyDate } from '../../../../frontend/src/appShared';
 
@@ -66,14 +67,16 @@ export function ConsistencyCard({
   const history = useWorkoutHistory();
   const trainingHistory = useTrainingHistory();
   const preferences = useTrainingPreferences();
-  const data = dashboard.data;
+  // Finished workouts still being sent count too, as on the web.
+  const data = useDashboardWithFinished(dashboard.data);
+  const workouts = useWorkoutsWithFinished(history.data);
   const weekStartDay = weekStartDayFrom(data?.weekly_sets?.week_start ?? data?.zone2?.week_start);
   const trainingDays = useMemo(
     () =>
-      trainingDayGrid(history.data ?? [], today, weekStartDay, 12)
+      trainingDayGrid(workouts ?? [], today, weekStartDay, 12)
         .flat()
         .filter((day) => day.workouts > 0).length,
-    [history.data, today, weekStartDay],
+    [workouts, today, weekStartDay],
   );
   const weeks = consistencyWeeks(data?.history?.first_workout_date, today);
   const streak = data?.current_streak ?? 0;

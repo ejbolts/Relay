@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, Dimensions, StyleSheet, type AlertButton } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import type { BodySizeLog } from '../../../../frontend/src/bodySizes';
@@ -17,6 +17,7 @@ import { tipStorageKey } from '../../../../frontend/src/tipsState';
 import { localDate } from '../../../../frontend/src/utils';
 import { formatWeight } from '../../../../frontend/src/weightUnits';
 import { apiGet, apiSend } from '../../data/api';
+import { chartGesture, type ChartGestureCallbacks } from '../../testing/chartGestureMock';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { ToastHost } from '../../ui/Toast';
 import { tipAnchorLayout } from '../guides/LoggerTips';
@@ -26,22 +27,17 @@ import { bodyTrendPreference, chartYearLines } from '../settings/devicePreferenc
 import { bodyCheckInStatus, setBodyCheckInOwner, syncBodyCheckIns } from './bodyCheckInQueue';
 import { BodyScreen, summaryFits } from './BodyScreen';
 import { clearMaintainGoalRequest, requestMaintainGoal } from './maintainGoalRequest';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
-// Pinches can't be made in a test; the chart's pinch reaches its handlers through this stand-in.
-const mockPinches: {
-  onActivate?: () => void;
-  onUpdate?: (event: { scale: number }) => void;
-  onFinalize?: () => void;
-}[] = [];
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: (typeof mockPinches)[number]) => {
-    mockPinches.push(config);
-    return config;
-  },
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -630,32 +626,51 @@ test('the maintenance tip never shows once a goal has used a range', async () =>
   expect(screen.queryByLabelText('Quick tip')).toBeNull();
 });
 
-test('pinching the trend changes its range without snapping back, and it opens full screen in landscape', async () => {
+test('the trend draws on its first frame at the card width, before the plot is laid out', async () => {
+  await renderBody();
+  const drawing = () => {
+    const [svg] = screen.root!.queryAll(
+      (node) => node.props.pointerEvents === 'none' && node.props.height === 200,
+    );
+    return svg;
+  };
+  // The window less the page gutter, the card's border and its padding on each side.
+  const cardWidth = Dimensions.get('window').width - 2 * (14 + 1 + 16);
+  expect(screen.getByLabelText('Goal 80 kg')).toBeOnTheScreen();
+  expect(drawing().props.width).toBe(cardWidth);
+  const plot = screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  // Layout rounds to the screen's pixels: a fraction off keeps the first drawing.
+  await fireEvent(plot, 'layout', {
+    nativeEvent: { layout: { width: cardWidth + 0.3, height: 200 } },
+  });
+  expect(drawing().props.width).toBe(cardWidth);
+  await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  expect(drawing().props.width).toBe(340);
+});
+
+test('pinching the trend zooms through the readings and lights the nearest range, and it opens full screen in landscape', async () => {
   await renderBody();
   const chip = (name: string) => screen.getByRole('button', { name });
   expect(chip('3 months')).toBeSelected();
-  const firstConfig = mockPinches.at(-1)!;
-  // A moderate spread zooms in to 1 month; a moderate squeeze zooms out to 9 months, and the
-  // pinch gesture config stays referentially stable across re-renders so the native recogniser
-  // is never reconfigured mid-pinch.
-  await act(async () => firstConfig.onUpdate!({ scale: 1.18 }));
-  expect(chip('1 month')).toBeSelected();
-  expect(mockPinches.at(-1)).toBe(firstConfig);
-  await act(async () => firstConfig.onUpdate!({ scale: 0.15 }));
-  expect(chip('All time')).toBeSelected();
-  expect(mockPinches.at(-1)).toBe(firstConfig);
-  await act(async () => firstConfig.onFinalize!());
-  expect(chip('All time')).toBeSelected();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
-  // Two-finger touches on the plot do not open the single-finger day readout.
-  const plot = screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
-  await fireEvent(plot, 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
-  expect(
-    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}, {}] } }),
-  ).toBe(false);
-  expect(
-    plot.props.onStartShouldSetResponder({ nativeEvent: { touches: [{}] } }),
-  ).toBe(true);
+  // Spreading two fingers zooms in about them; on release the range chips follow the zoom.
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 300 }));
+  }
+  await act(async () => pinch.onFinalize!({}));
+  expect(chip('1 month')).toBeSelected();
+  // A double tap zooms back out.
+  expect(screen.getByRole('button', { name: /Zoom out to the whole range$/ })).toBeVisible();
+  await act(async () => chartGesture(plot(), 'tap').onActivate!({}));
+  expect(screen.queryByRole('button', { name: /Zoom out to the whole range$/ })).toBeNull();
+
+  // A second finger on the plot doesn't open the day readout.
+  await act(async () => chartGesture(plot(), 'pan').onUpdate!({ x: 300, numberOfPointers: 2 }));
+  expect(screen.queryByRole('button', { name: /^Close .+ details$/ })).toBeNull();
 
   await fireEvent.press(
     screen.getByRole('button', { name: 'View Bodyweight trend full screen in landscape' }),
@@ -668,6 +683,258 @@ test('pinching the trend changes its range without snapping back, and it opens f
   );
 });
 
+// The trend keeps its series drawn a view's width either side of the settled view a moment after
+// it first draws.
+const drawnAhead = () => act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
+// The layers the UI thread moves and stretches.
+const movingLayers = () =>
+  screen.root!.queryAll(
+    (node) =>
+      typeof node.type === 'string' &&
+      (StyleSheet.flatten(node.props.style)?.transform ?? []).some(
+        (step: object) => 'scaleX' in step,
+      ),
+  );
+// How opaque a node is drawn (its nearest view that sets an opacity).
+type DrawnNode = NonNullable<typeof screen.root>;
+const opacityOf = (node: DrawnNode) => {
+  for (let at: DrawnNode | null = node; at; at = at.parent) {
+    const opacity = StyleSheet.flatten(at.props.style)?.opacity;
+    if (typeof opacity === 'number') return opacity;
+  }
+  return 1;
+};
+
+test('a pinch moves the trend as drawn at rest without redrawing anything, and redraws once when the fingers lift', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  // Everything drawn: the series' paths and every label.
+  const drawing = () =>
+    screen
+      .root!.queryAll((node) => node.type === 'RNSVGPath' || node.type === 'RNSVGTSpan')
+      .map((node) => node.props.d ?? node.props.content);
+  const pill = () => screen.queryByRole('button', { name: /Zoom out to the whole range$/ });
+  // The series sit in a moving layer at rest too, unmoved. A moment later a drawing a view wider
+  // on each side is kept beside it, all but invisible until fingers move the view.
+  expect(movingLayers()).toHaveLength(1);
+  await drawnAhead();
+  const layers = movingLayers();
+  expect(layers.map(opacityOf)).toEqual([1, 0.01]);
+  const atRest = drawing();
+  expect(atRest.length).toBeGreaterThan(0);
+
+  const pinch = chartGesture(plot(), 'pinch');
+  // Zooming in stays inside what is drawn: the same layers move, and nothing is drawn again.
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 300, numberOfPointers: 2 }));
+  }
+  expect(drawing()).toEqual(atRest);
+  expect(movingLayers()).toEqual(layers);
+  // ...while the pill names the live window as it goes.
+  expect(pill()).toBeVisible();
+
+  // On release both are drawn for the new view, at once.
+  await act(async () => pinch.onFinalize!({}));
+  expect(drawing()).not.toEqual(atRest);
+  expect(movingLayers().map(opacityOf)).toEqual([1, 0.01]);
+  expect(pill()).toBeVisible();
+  expect(screen.getByRole('button', { name: '1 month' })).toBeSelected();
+});
+
+test('a pinch out within the drawing kept beside the view redraws nothing; past it, a wider one is drawn at once, then at most four times a second', async () => {
+  responses['/api/body-measurements'] = Array.from({ length: 240 }, (_, index) =>
+    checkIn(`d${index}`, index, 80 + (index % 7) * 0.3),
+  );
+  let clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    await renderBody('80 kg');
+    const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+    await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+    await drawnAhead();
+    const paths = () =>
+      screen.root!.queryAll((node) => node.type === 'RNSVGPath').map((node) => node.props.d);
+    // Zoom well in first.
+    let pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    for (const scale of [1.2, 1.5, 1.9, 2.4, 3, 3.8, 4.8, 6]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    await act(async () => pinch.onFinalize!({}));
+
+    pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    const atRest = paths();
+    // Zooming in, or out as far as the drawing beside the view reaches, draws nothing.
+    for (const scale of [1.15, 0.9, 0.7, 0.55, 0.45]) {
+      clock += 40;
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    expect(paths()).toEqual(atRest);
+    // Past it, a layer a view wider on each side of the moving view is drawn straight away...
+    // (Each step is small: the pinch skips a jump in spread, as when a finger lifts.)
+    clock += 40;
+    await act(async () => pinch.onUpdate!({ scale: 0.34, focalX: 200, numberOfPointers: 2 }));
+    const wider = paths();
+    expect(wider).not.toEqual(atRest);
+    // ...which the rest of a pinch out finds already drawn.
+    clock += 40;
+    await act(async () => pinch.onUpdate!({ scale: 0.27, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(wider);
+    // Leaving that too draws again, but not within a quarter of a second of the last drawing.
+    for (const scale of [0.2, 0.15, 0.11]) {
+      clock += 40;
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    expect(paths()).toEqual(wider);
+    clock += 300;
+    await act(async () => pinch.onUpdate!({ scale: 0.105, focalX: 200, numberOfPointers: 2 }));
+    const redrawn = paths();
+    expect(redrawn).not.toEqual(wider);
+    clock += 300;
+    await act(async () => pinch.onUpdate!({ scale: 0.104, focalX: 200, numberOfPointers: 2 }));
+    expect(paths()).toEqual(redrawn);
+    await act(async () => pinch.onFinalize!({}));
+  } finally {
+    now.mockRestore();
+  }
+});
+
+test('the months beside the view are labelled before a pinch out brings them in, shown only while fingers move', async () => {
+  responses['/api/body-measurements'] = Array.from({ length: 240 }, (_, index) =>
+    checkIn(`d${index}`, index, 80 + (index % 7) * 0.3),
+  );
+  await renderBody('80 kg');
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const spans = () => screen.root!.queryAll((node) => node.type === 'RNSVGTSpan');
+  const texts = () => spans().map((node) => node.props.content);
+  const month = (date: Date) => date.toLocaleString('en-GB', { month: 'short' });
+  const before = new Date();
+  before.setMonth(before.getMonth() - 4, 1);
+  const earlier = () => spans().filter((node) => node.props.content === month(before));
+  const own = texts();
+  expect(own).not.toContain(month(before));
+  // Once the drawing beside the view is kept, so are its labels, all but invisible.
+  await drawnAhead();
+  const atRest = texts();
+  expect(atRest).toEqual(expect.arrayContaining(own));
+  expect(earlier().map(opacityOf)).toEqual([0.01]);
+
+  // A pinch out within that drawing labels nothing new: the earlier months are already there.
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  await act(async () => pinch.onUpdate!({ scale: 0.9, focalX: 200, numberOfPointers: 2 }));
+  expect(texts()).toEqual(atRest);
+  // Back where it started, the chart settles on the usual view with the same labels.
+  await act(async () => pinch.onUpdate!({ scale: 1, focalX: 200, numberOfPointers: 2 }));
+  await act(async () => pinch.onFinalize!({}));
+  expect(texts()).toEqual(atRest);
+});
+
+test('the dates pill catches up with the last pinch move once the fingers stop', async () => {
+  const clock = Date.now();
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+  try {
+    await renderBody();
+    const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+    await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+    const pill = () =>
+      screen.getByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ }).props
+        .accessibilityLabel as string;
+    const pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+    await act(async () => pinch.onUpdate!({ scale: 1.2, focalX: 200, numberOfPointers: 2 }));
+    const first = pill();
+    // Moves within a tenth of a second of the last label don't reach the pill straight away...
+    for (const scale of [1.4, 1.6]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+    }
+    expect(pill()).toBe(first);
+    // ...but once they stop, it names where the view is.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(pill()).not.toBe(first);
+    await act(async () => pinch.onFinalize!({}));
+  } finally {
+    now.mockRestore();
+  }
+});
+
+test('two fingers moving sideways pan the zoomed trend without spreading', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const showing = () =>
+    screen.queryByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ })?.props
+      .accessibilityLabel as string | undefined;
+  const twoFingers = () =>
+    (plot().props.gestures as (ChartGestureCallbacks & { minPointers?: number })[]).find(
+      (gesture) => gesture.kind === 'pan' && gesture.minPointers === 2,
+    )!;
+  // Zoom in first, so there is room to pan.
+  const pinch = chartGesture(plot(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 200, numberOfPointers: 2 }));
+  }
+  await act(async () => pinch.onFinalize!({}));
+  const zoomed = showing();
+  expect(zoomed).toBeDefined();
+
+  // Dragging both fingers right brings earlier days into view, the same length of time.
+  const pan = twoFingers();
+  await act(async () => pan.onActivate!({ translationX: 8 } as never));
+  for (const x of [20, 40, 60, 80]) {
+    await act(async () => pan.onUpdate!({ translationX: x, numberOfPointers: 2 } as never));
+  }
+  // A finger lifting (the centre jumps to the other finger) doesn't move it further.
+  await act(async () => pan.onUpdate!({ translationX: 200, numberOfPointers: 2 } as never));
+  await act(async () => pan.onUpdate!({ translationX: 200, numberOfPointers: 1 } as never));
+  await act(async () => pan.onFinalize!({}));
+  const panned = showing();
+  expect(panned).toBeDefined();
+  expect(panned).not.toBe(zoomed);
+  const days = (label: string) => {
+    const [from, to] = label.replace(/^Showing (.+)\. Zoom.*$/, '$1').split(' – ');
+    const year = to.slice(-4);
+    const start = new Date(/\d{4}$/.test(from) ? from : `${from} ${year}`);
+    return [start.getTime(), new Date(to).getTime()];
+  };
+  const [zoomStart, zoomEnd] = days(zoomed!);
+  const [panStart, panEnd] = days(panned!);
+  expect(panStart).toBeLessThan(zoomStart);
+  // About 72 of the plot's 288 points: a quarter of the window.
+  expect(Math.round((zoomStart - panStart) / 86_400_000)).toBeGreaterThan(0);
+  expect(Math.abs(panEnd - panStart - (zoomEnd - zoomStart))).toBeLessThanOrEqual(86_400_000);
+});
+
+test('a finger lifting before the other leaves the zoomed trend where both fingers left it', async () => {
+  await renderBody();
+  const plot = () => screen.getByLabelText('Bodyweight, 7-day average over daily weigh-ins');
+  await fireEvent(plot(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  const zoomTo = async (lift: boolean) => {
+    // Start each pinch from the 3-month view.
+    await fireEvent.press(screen.getByRole('button', { name: '3 months' }));
+    const pinch = chartGesture(plot(), 'pinch');
+    await act(async () => pinch.onActivate!({ scale: 1, focalX: 300 }));
+    for (const scale of [1.2, 1.5, 1.9, 2.4, 3]) {
+      await act(async () => pinch.onUpdate!({ scale, focalX: 300, numberOfPointers: 2 }));
+    }
+    if (lift) {
+      // Android moves the centre to the remaining finger; iOS reports one finger left.
+      await act(async () => pinch.onUpdate!({ scale: 3, focalX: 200, numberOfPointers: 2 }));
+      await act(async () => pinch.onUpdate!({ scale: 3, focalX: 200, numberOfPointers: 1 }));
+    }
+    await act(async () => pinch.onFinalize!({}));
+    return screen.getByRole('button', { name: /^Showing .+\. Zoom out to the whole range$/ }).props
+      .accessibilityLabel as string;
+  };
+  const steady = await zoomTo(false);
+  expect(await zoomTo(true)).toBe(steady);
+});
+
 test('touching the trend reads the day under the finger, in the card and full screen', async () => {
   await renderBody();
   const plot = () => screen.getAllByLabelText('Bodyweight, 7-day average over daily weigh-ins');
@@ -675,7 +942,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   const newest = shortDate(today);
   await fireEvent(plot()[0], 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
   // Unevenly spaced check-ins (10 days, then 2): each edge reads its own day.
-  await fireEvent(plot()[0], 'responderGrant', { nativeEvent: { locationX: 0 } });
+  await act(async () => chartGesture(plot()[0], 'pan').onBegin!({ x: 0, y: 100 }));
   expect(plot()[0]).toHaveAccessibilityValue({
     text: `${oldest}, 85.4 kg 7-day average, weighed 85.4 kg`,
   });
@@ -683,7 +950,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   const drawn = { includeHiddenElements: true };
   expect(screen.getByText(oldest, drawn)).toBeOnTheScreen();
   expect(screen.getByText('weighed 85.4 kg', drawn)).toBeOnTheScreen();
-  await fireEvent(plot()[0], 'responderMove', { nativeEvent: { locationX: 340 } });
+  await act(async () => chartGesture(plot()[0], 'pan').onUpdate!({ x: 340, numberOfPointers: 1 }));
   expect(screen.getByText(newest, drawn)).toBeOnTheScreen();
   expect(plot()[0]).toHaveAccessibilityValue({
     text: `${newest}, 84.4 kg 7-day average, weighed 84.2 kg`,
@@ -705,7 +972,7 @@ test('touching the trend reads the day under the finger, in the card and full sc
   await screen.findByRole('button', { name: 'Exit full-screen Bodyweight trend' });
   const wide = plot().at(-1)!;
   await fireEvent(wide, 'layout', { nativeEvent: { layout: { width: 700, height: 300 } } });
-  await fireEvent(wide, 'responderGrant', { nativeEvent: { locationX: 0 } });
+  await act(async () => chartGesture(wide, 'pan').onBegin!({ x: 0, y: 100 }));
   expect(plot().at(-1)).toHaveAccessibilityValue({
     text: `${oldest}, 85.4 kg 7-day average, weighed 85.4 kg`,
   });

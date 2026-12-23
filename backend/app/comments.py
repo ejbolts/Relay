@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
+from . import friend_activity
 from .auth import CurrentUser, as_utc
 from .errors import api_error
 from .models import (
@@ -353,6 +354,8 @@ def create_comment(workout_id: str, payload: CommentCreate, user: CurrentUser, d
     recipients = {workout.user_id, target.user_id if target else workout.user_id}
     for recipient in recipients:
         notify(db, row, user.id, recipient, "reply" if target else "comment")
+    # Comment counts (and any reaction the comment carried) show on feeds.
+    friend_activity.mark(db, workout.user_id)
     db.commit()
     hub.notifications_changed(*(recipients - {user.id}))
     return read_comment(db, user, row)
@@ -375,6 +378,7 @@ def delete_comment(comment_id: str, user: CurrentUser, db: Db):
     if row.user_id != user.id and db.get(TrainingWorkout, row.workout_id).user_id != user.id:
         raise api_error(403, "comment_owner_required", "You cannot delete that comment.")
     recipients = notice_recipients(db, row.workout_id)
+    friend_activity.mark(db, db.get(TrainingWorkout, row.workout_id).user_id)
     db.delete(row)
     db.commit()
     hub.notifications_changed(*recipients)

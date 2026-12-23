@@ -40,10 +40,12 @@ import {
   reviewedFinishedWorkout,
 } from '../../../../frontend/src/finishedWorkoutSend';
 import { buildFinishSummary, type FinishSummary } from '../../../../frontend/src/finishSummary';
+import { createFriendActivityBatch } from '../../../../frontend/src/friendActivity';
 import { readStoredRestTimer, writeStoredRestTimer } from '../../../../frontend/src/liveRestTimer';
 import { pollIntervalMs } from '../../../../frontend/src/pollCadence';
 import { nextSetAfterRest } from '../../../../frontend/src/restComplete';
 import { typeSessionTemplate } from '../../../../frontend/src/routines';
+import { shouldCatchUpOnOpen } from '../../../../frontend/src/socketCatchUp';
 import { sessionTemplateFor, type SessionTemplate } from '../../../../frontend/src/trainingSummary';
 import type {
   Exercise,
@@ -55,6 +57,7 @@ import type {
   WorkoutInput,
   WorkoutType,
 } from '../../../../frontend/src/types';
+import { noteUnansweredDraftSave } from '../../../../frontend/src/unansweredDraftSaves';
 import { localDate, mergeUniqueById } from '../../../../frontend/src/utils';
 import type { WeightUnit } from '../../../../frontend/src/weightUnits';
 import { loggedSetCount } from '../../../../frontend/src/workoutAutoSave';
@@ -74,6 +77,7 @@ import { ApiError, apiGet, apiSend, currentUser } from '../../data/api';
 import { deviceStorage, newId, readJson, writeJson } from '../../data/deviceStorage';
 import { connectLivePresence } from '../../data/livePresence';
 import { isPresenceSocketOpen, onPresenceSocketState } from '../../data/presenceSocketState';
+import { latestServerRevision, onServerRevision } from '../../data/serverRevision';
 import { createTrainingRevisionSync } from '../../data/trainingRevisionSync';
 import { getTrainState, subscribeTrainState } from '../train/trainStore';
 import {
@@ -91,7 +95,12 @@ import { useOptionalSession } from '../../session/SessionProvider';
 import { isToastAccountCurrent, showToast, toastAccountFor, ToastHost } from '../../ui/Toast';
 import { rememberSavedWorkout } from '../review/justSavedWorkouts';
 import { restTimerPreference } from '../settings/devicePreferences';
-import { refreshFriendPresence, socialKeys, updateFriendPresence } from '../social/socialQueries';
+import {
+  refreshFriendActivity,
+  refreshFriendPresence,
+  socialKeys,
+  updateFriendPresence,
+} from '../social/socialQueries';
 import { FinishedQueueSender, type QueueStatus } from './finishedQueueSender';
 import { sessionBound } from './sessionBound';
 import {
@@ -115,7 +124,12 @@ import {
   type LoggerState,
 } from './loggerState';
 import { useHistoryBaselines, useWorkoutAutoSave } from './loggerQueries';
-import { forgetOfflineQueries, saveOfflineQueries, seedOfflineQueries } from './offlineQueries';
+import {
+  confirmSavedCopies,
+  forgetOfflineQueries,
+  saveOfflineQueries,
+  seedOfflineQueries,
+} from './offlineQueries';
 import { askForRestAlerts, syncRestAlert } from './restAlerts';
 import { syncRestActivity, useRestActivity } from './restActivity';
 import {
@@ -312,6 +326,8 @@ const EMPTY_QUEUE: QueueStatus = {
   conflicts: [],
   outdated: false,
 };
+/** How long opening waits for the session check to report the training revision. */
+const REVISION_FALLBACK_MS = 4000;
 /** Which account the active draft belongs to, so another account never opens it. */
 const DRAFT_OWNER_KEY = 'relay.mobile.active-workout-owner.v1';
 /** The exercises the active draft uses, so it restores offline after the app was closed. */
@@ -475,6 +491,13 @@ const WorkoutEngine = memo(function WorkoutEngine({
   // Offline copies fill the cache before the queries below first read it.
   useState(() => seedOfflineQueries(client, user.id));
   useEffect(() => saveOfflineQueries(client, user.id), [client, user.id]);
+  // The first training revision the server reports (with the session check, or asked for)
+  // says which of those copies are current; only the others are read again.
+  useEffect(() => {
+    const known = latestServerRevision();
+    if (known !== null) confirmSavedCopies(client, known);
+    return onServerRevision((revision) => confirmSavedCopies(client, revision));
+  }, [client]);
 
   const dashboard = useDashboard();
   const historyQuery = useWorkoutHistory();
@@ -529,11 +552,23 @@ const WorkoutEngine = memo(function WorkoutEngine({
   }, [draftExercises, fetchedExercises]);
 
   // A draft naming an exercise the phone had not cached (restored, or from another device)
-  // waits for the exercise list to load from the server after it arrived.
-  const [waiting, setWaiting] = useState<{ draft: ActiveWorkoutDraft; since: number } | null>(
-    initial.kind === 'waiting' ? { draft: initial.draft, since: 1 } : null,
-  );
-  if (waiting && fetchedExercises && exercisesQuery.dataUpdatedAt >= waiting.since) {
+  // waits for the exercise list to load from the server after it arrived. A restored one waits
+  // for a read after opening, since the phone's copy can be current for everything else.
+  const [waiting, setWaiting] = useState<{
+    draft: ActiveWorkoutDraft;
+    since: number | 'opening';
+  } | null>(initial.kind === 'waiting' ? { draft: initial.draft, since: 'opening' } : null);
+  useEffect(() => {
+    if (initial.kind === 'waiting')
+      void client.invalidateQueries({ queryKey: queryKeys.exercises, exact: true });
+  }, [client, initial]);
+  if (
+    waiting &&
+    fetchedExercises &&
+    (waiting.since === 'opening'
+      ? exercisesQuery.isFetchedAfterMount
+      : exercisesQuery.dataUpdatedAt >= waiting.since)
+  ) {
     setWaiting(null);
     const restored = loggerFromDraft(waiting.draft, allExercises);
     if (restored) {
@@ -743,7 +778,13 @@ const WorkoutEngine = memo(function WorkoutEngine({
         message: error instanceof Error ? error.message : 'Relay could not save this workout.',
         conflict:
           error instanceof ApiError && error.status === 409 && error.code === 'workout_conflict',
+        liveChanged:
+          error instanceof ApiError &&
+          error.status === 409 &&
+          error.code === 'active_workout_changed',
       }),
+      readLive: async () =>
+        snapshotOf(await session.read(() => apiGet<unknown>('/api/active-workout'))),
       onSaved: (workout, item, remaining) => {
         // Counted in the weekly review until the refreshed dashboard includes it.
         rememberSavedWorkout(client, user.id, workout.id, item);
@@ -1282,6 +1323,9 @@ const WorkoutEngine = memo(function WorkoutEngine({
     // The shared copy is read and written for this session only, as the finished queue is: a
     // reply after a sign-out or another sign-in never lands in this account's workout.
     const session = sessionBound({ onEnded: () => checkSession(client, user.id) });
+    // When the shared workout was last read: as the engine starts and the app returns. A read
+    // that went unanswered does not count.
+    let syncedAt = 0;
     const sync = new ActiveWorkoutSynchronizer(
       {
         read: async () =>
@@ -1312,24 +1356,38 @@ const WorkoutEngine = memo(function WorkoutEngine({
               (item) => item.pendingSave.userId === user.id && item.clientSessionId === sessionId,
             ),
           ),
-        changed: (status, conflict) => setSyncState({ status, conflict }),
+        changed: (status, conflict) => {
+          if (status === 'offline') syncedAt = 0;
+          setSyncState({ status, conflict });
+        },
         // Only an answer from Relay itself is a refusal; no answer, or a proxy's, is offline.
         connectionFailure: (reason) =>
           !(reason instanceof ApiError) || [502, 503, 504].includes(reason.status),
         newId,
+        unanswered: (put) => noteUnansweredDraftSave(user.id, put, deviceStorage),
       },
       base,
     );
     syncRef.current = sync;
-    void sync.sync();
+    const syncNow = () => {
+      syncedAt = Date.now();
+      void sync.sync();
+    };
+    syncNow();
     const revisionSync = createTrainingRevisionSync(client);
+    const friendActivity = createFriendActivityBatch(
+      (memberIds) => refreshFriendActivity(client, memberIds),
+      { set: (run, delayMs) => setTimeout(run, delayMs), clear: (handle) => clearTimeout(handle) },
+    );
     let openedOnce = false;
     const presence = connectLivePresence({
+      userId: user.id,
       readWorkout: () => readActiveWorkoutDraft(deviceStorage),
       onOpen: () => {
-        void sync.sync();
+        // Missed pushes are read again, unless the app is reading the same just now.
+        if (shouldCatchUpOnOpen(syncedAt, Date.now())) syncNow();
         refreshFriendPresence(client);
-        if (openedOnce) void revisionSync.checkNow();
+        if (openedOnce) revisionSync.checkSoon();
         openedOnce = true;
       },
       onActiveWorkout: () => void sync.sync(),
@@ -1337,10 +1395,28 @@ const WorkoutEngine = memo(function WorkoutEngine({
       // The bell refreshes at once, as the web's does, instead of on its next check.
       onNotifications: () => void client.invalidateQueries({ queryKey: socialKeys.notifications }),
       onTrainingRevision: (revision) => revisionSync.noteRevision(revision),
+      // A friend's shared activity changed: Social and Home read it again shortly.
+      onFriendActivity: (memberId) => friendActivity.add(memberId),
       // The session provider observes 401s in the query cache.
       onSignedOut: () => checkSession(client, user.id),
+      // Back in the app: a socket that stayed connected pushed every change meanwhile, so the
+      // shared workout and the bell are read again only when it closed or stopped answering.
+      onResume: (resume) => {
+        if (resume !== 'lost') return;
+        syncNow();
+        // Joins the bell's return read when it went out; reads it when the kept socket failed.
+        void client.refetchQueries(
+          { queryKey: socialKeys.notifications, type: 'active', stale: true },
+          { cancelRefetch: false },
+        );
+      },
     });
     presenceRef.current = presence;
+    // The session check normally reports the revision at once; when it hasn't (an older server,
+    // or a failed check), ask for it, so the copies shown since opening are confirmed.
+    const revisionFallback = setTimeout(() => {
+      if (latestServerRevision() === null) void revisionSync.checkNow({ force: true });
+    }, REVISION_FALLBACK_MS);
     // Keep pulling periodically in case the socket is down or silently drops an event, relaxing
     // the fallback interval while the presence WebSocket is delivering live pushes.
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1359,23 +1435,21 @@ const WorkoutEngine = memo(function WorkoutEngine({
     };
     const unsubSocket = onPresenceSocketState(scheduleSyncPoll);
     scheduleSyncPoll();
-    const app = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void sync.sync();
-    });
     const net = onlineManager.subscribe((online) => {
-      if (online) void sync.sync();
+      if (online) syncNow();
     });
     return () => {
       pollStopped = true;
       if (pollTimer !== undefined) clearTimeout(pollTimer);
       unsubSocket();
+      friendActivity.stop();
       revisionSync.stop();
       presence.stop();
       presenceRef.current = null;
+      clearTimeout(revisionFallback);
       sync.stop();
       syncRef.current = null;
       clearTimeout(syncTimer.current);
-      app?.remove();
       net();
     };
   }, [client, user.id]);

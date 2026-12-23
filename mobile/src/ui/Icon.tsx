@@ -29,6 +29,7 @@ const ICONS = {
   edit: { sf: 'pencil', md: 'edit' },
   search: { sf: 'magnifyingglass', md: 'search' },
   filter: { sf: 'line.3.horizontal.decrease', md: 'filter-list' },
+  grip: { sf: 'line.3.horizontal', md: 'drag-indicator' },
   trophy: { sf: 'trophy.fill', md: 'emoji-events' },
   settings: { sf: 'gearshape', md: 'settings' },
   bell: { sf: 'bell', md: 'notifications-none' },

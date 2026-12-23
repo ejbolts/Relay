@@ -1,14 +1,17 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, isConnectionFailure } from './api';
+import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
+import { canPrefetch, whenIdle } from './webPrefetch';
 import { authErrorMessage } from './authForm';
 import { reactionChoice, reactionSummary } from './friendFeedData';
 import { Icon } from './Icon';
 import { useHeightAnimation } from './motionHooks';
 import { pendingReactionLabel } from './pendingReactionQueue';
+import { usePanelShown } from './panelShown';
 import { queueReaction, usePendingReaction } from './pendingReactions';
-import type { WorkoutReactionKind, WorkoutReactions, WorkoutComment } from './types';
-import { WorkoutComments } from './WorkoutComments';
-import { WorkoutReactionPeople } from './WorkoutReactionPeople';
+import type { CommentPage, WorkoutReactionKind, WorkoutReactions, WorkoutComment } from './types';
+// Their own files: Home shows this row, but its comments and people open only when asked for.
+import { WorkoutComments, WorkoutReactionPeople } from './lazyScreens';
 import type { WorkoutFocus } from './workoutFocus';
 
 // Loaded when first opened, so the emoji catalogue stays out of the app's first download.
@@ -31,6 +34,7 @@ export function WorkoutReactionControl({
   onOpenMember,
   ownWorkout = false,
   compact = false,
+  warmComments = false,
 }: {
   workoutId: string;
   subject: string;
@@ -45,6 +49,7 @@ export function WorkoutReactionControl({
   ownWorkout?: boolean;
   /** One reaction total instead of a count per emoji, for a narrow space such as a card header. */
   compact?: boolean;
+  warmComments?: boolean;
   onOpenMember?: (person: WorkoutComment['author']) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -63,7 +68,11 @@ export function WorkoutReactionControl({
   closeRef.current = onOpenChange;
   const shown = open ? panel : null;
   const layout = useRef<HTMLElement | null>(null);
+  const panelShown = usePanelShown();
   useLayoutEffect(() => {
+    // A hidden tab's cards have nothing to animate; reading their styles would make the page
+    // work out its layout in the middle of a tab switch.
+    if (!panelShown) return;
     // Home and feed place the buttons and panels in a parent grid with display: contents.
     // Animate the first real layout box so the card and everything below it glide together.
     let element: HTMLElement | null = container.current;
@@ -83,11 +92,53 @@ export function WorkoutReactionControl({
   const commentLabel = `${comments} ${comments === 1 ? 'comment' : 'comments'}`;
   const reactionCount = `${summary.total} ${summary.total === 1 ? 'reaction' : 'reactions'}`;
 
+  // Keep a single read on its button. A new feed response, account or opening invalidates it.
+  const waitingPage = useRef<{
+    id: string;
+    reactions: WorkoutReactions;
+    scope: AccountCacheScope;
+    started: number;
+    result: Promise<CommentPage | null>;
+  } | null>(null);
+  const [firstPage, setFirstPage] = useState<{
+    id: string;
+    result: Promise<CommentPage | null>;
+  } | null>(null);
+  const preparedPage = useCallback(() => {
+    const page = waitingPage.current;
+    return page &&
+      page.id === workoutId &&
+      page.reactions === reactions &&
+      Date.now() - page.started < 10_000 &&
+      page.scope.isCurrent()
+      ? page.result
+      : null;
+  }, [workoutId, reactions]);
+  const prepareComments = useCallback(() => {
+    if (shown === 'comments' || !comments || !canPrefetch() || preparedPage()) return;
+    const scope = captureAccountCacheScope();
+    if (!scope.owner) return;
+    const result = api.sharing
+      .comments(workoutId)
+      .then((page) => (scope.isCurrent() ? page : null))
+      .catch(() => null);
+    waitingPage.current = { id: workoutId, reactions, scope, started: Date.now(), result };
+  }, [shown, comments, preparedPage, workoutId, reactions]);
+  useEffect(() => {
+    if (!warmComments || visited) return;
+    return whenIdle(prepareComments);
+  }, [warmComments, visited, prepareComments]);
+
   function show(next: Panel | null) {
     setPanel(next);
     setFocused(false);
     setError(null);
-    if (next === 'comments') setVisited(true);
+    if (next === 'comments') {
+      const result = preparedPage();
+      setFirstPage(result ? { id: workoutId, result } : null);
+      waitingPage.current = null;
+      setVisited(true);
+    } else setFirstPage(null);
     onOpenChange(next !== null);
   }
 
@@ -263,6 +314,9 @@ export function WorkoutReactionControl({
           aria-label={`${commentLabel} on ${subject}`}
           aria-expanded={shown === 'comments'}
           aria-controls={`discussion-${workoutId}`}
+          onMouseEnter={prepareComments}
+          onPointerDown={prepareComments}
+          onFocus={prepareComments}
           onClick={() => show(shown === 'comments' ? null : 'comments')}
         >
           <Icon name="comment" />
@@ -298,6 +352,7 @@ export function WorkoutReactionControl({
           className="workout-discussion-thread"
         >
           <WorkoutComments
+            firstPage={firstPage?.id === workoutId ? firstPage.result : null}
             onLayoutChange={setContentLayout}
             active={shown === 'comments'}
             workoutId={workoutId}

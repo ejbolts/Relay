@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { publishAdminRequestsChanged } from './presence';
 import { notifyNotificationsChanged } from './notificationEvents';
 import metadata from '../release.json';
 import { ReleaseAnnouncement } from './ReleaseAnnouncement';
@@ -21,6 +22,7 @@ import { clearWorkoutFocus, useWorkoutFocus, type WorkoutFocus } from './workout
 import { onAdminAccountFocusRequested } from './adminAccountFocus';
 import { UserContext, type UserSession } from './userContext';
 import { onSharedProfileRequested } from './sharedProfileRequest';
+import { setOpeningSettled } from './openingSettled';
 
 // A silent patch keeps announcing the release whose notes it ships.
 const announced = announcedVersion(metadata);
@@ -53,6 +55,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   snapshot = { requests: [], accepted: [], reactions: [] };
+  setOpeningSettled(true);
   vi.spyOn(api.sharing, 'notifications').mockImplementation(async () => snapshot);
   vi.spyOn(api.sharing, 'markNotificationsRead').mockImplementation(async (refs) => {
     snapshot = markNotificationSnapshotRead(snapshot, refs);
@@ -107,6 +110,27 @@ it('fetches again when events arrive during a request rather than losing the new
   });
   expect(api.sharing.notifications).toHaveBeenCalledTimes(2);
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
+});
+
+it('joins the read already on its way when what the bell shows arrives just after opening', async () => {
+  let resolve!: (value: SharingNotifications) => void;
+  vi.mocked(api.sharing.notifications).mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  await render();
+  // The weekly review notice arriving restarts the reading effect while its read is out.
+  await act(async () =>
+    publishWeeklyReviewNotice({ weekStart: '2026-11-02', weekEnd: '2026-11-08', unread: true }),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(1);
+  await act(async () => resolve({ requests: [person], accepted: [] }));
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+  // A change pushed by the server always reads again.
+  await act(async () => notifyNotificationsChanged());
+  expect(api.sharing.notifications).toHaveBeenCalledTimes(2);
 });
 
 it('refreshes and reads incoming events while the inbox is open, without a read-event loop', async () => {
@@ -358,6 +382,29 @@ it('keeps the unread badge when reading fails and retries without losing notices
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications');
   expect(document.querySelector('dialog')?.textContent).toContain('Leg day');
 });
+it('counts what this device saw last until the first read answers, then the answer', async () => {
+  const member: UserSession = { ...adminSession, user: { ...adminSession.user!, is_admin: false } };
+  vi.spyOn(api.saved, 'notifications').mockResolvedValue({
+    requests: [person],
+    accepted: [],
+    reactions: [reaction],
+  });
+  let answer!: (value: SharingNotifications) => void;
+  vi.mocked(api.sharing.notifications).mockImplementationOnce(
+    () => new Promise((resolve) => (answer = resolve)),
+  );
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={member}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 2 unread');
+  await act(async () => answer({ requests: [person], accepted: [], reactions: [] }));
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
+});
+
 it('keeps a read request actionable after a failed decline', async () => {
   snapshot = { requests: [person], accepted: [] };
   const decline = vi
@@ -605,6 +652,25 @@ const adminSession: UserSession = {
   accountDeleted: async () => undefined,
 };
 
+it('asks for admin requests only once the opening reads have settled', async () => {
+  setOpeningSettled(false);
+  const resets = vi.spyOn(api.admin, 'passwordResetRequests').mockResolvedValue([]);
+  const usernames = vi.spyOn(api.admin, 'usernameReminderRequests').mockResolvedValue([]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={adminSession}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(api.sharing.notifications).toHaveBeenCalled();
+  expect(resets).not.toHaveBeenCalled();
+  expect(usernames).not.toHaveBeenCalled();
+  await act(async () => setOpeningSettled(true));
+  expect(resets).toHaveBeenCalledOnce();
+  expect(usernames).toHaveBeenCalledOnce();
+});
+
 it('shows admins who asked for a password reset until it is handled, and opens the account', async () => {
   let requests = [
     {
@@ -695,6 +761,30 @@ it('shows admins who asked for their username until it is handled, and opens the
   } finally {
     stop();
   }
+});
+
+it('reads the admin requests again when the socket says they changed', async () => {
+  let requests: Awaited<ReturnType<typeof api.admin.passwordResetRequests>> = [];
+  vi.spyOn(api.admin, 'passwordResetRequests').mockImplementation(async () => requests);
+  vi.spyOn(api.admin, 'usernameReminderRequests').mockResolvedValue([]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={adminSession}>
+        <FollowNotifications active />
+      </UserContext.Provider>,
+    ),
+  );
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications');
+  requests = [
+    {
+      user_id: 'riley',
+      username: 'riley',
+      display_name: 'Riley Sample',
+      requested_at: '2026-10-20T09:00:00Z',
+    },
+  ];
+  await act(async () => publishAdminRequestsChanged());
+  expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
 });
 
 it('never asks the admin API for members', async () => {

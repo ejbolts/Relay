@@ -1,7 +1,11 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
-import { mergeTipStates, TIP_SYNC_DEBOUNCE_MS } from '../../../../frontend/src/tipSync';
+import {
+  mergeTipStates,
+  TIP_SYNC_DEBOUNCE_MS,
+  TIP_SYNC_SHORT_AWAY_MS,
+} from '../../../../frontend/src/tipSync';
 import { tipStorageKey } from '../../../../frontend/src/tipsState';
 import { ApiError, request } from '../../data/api';
 import { forgetSessionTokenIf, sessionToken } from '../../data/session';
@@ -94,6 +98,27 @@ test('coming back to the app fetches the account’s tips', async () => {
   server.u1 = { seen: { back: 'dismissed' } };
   await act(async () => appStateListener?.('active'));
   await flush();
+  expect(tipsFor('u1').get().seen.back).toBe('dismissed');
+});
+
+test('a quick trip away from the app doesn’t fetch the tips; a longer one does', async () => {
+  await render(<TipSyncHost />);
+  await flush();
+  await act(async () => jest.advanceTimersByTimeAsync(5 * 60_000));
+  expect(sent()).toHaveLength(1);
+  await act(async () => appStateListener?.('background'));
+  await act(async () => jest.advanceTimersByTimeAsync(TIP_SYNC_SHORT_AWAY_MS - 1_000));
+  await act(async () => appStateListener?.('active'));
+  await flush();
+  expect(sent()).toHaveLength(1);
+
+  server.u1 = { seen: { back: 'dismissed' } };
+  await act(async () => appStateListener?.('inactive'));
+  await act(async () => appStateListener?.('background'));
+  await act(async () => jest.advanceTimersByTimeAsync(TIP_SYNC_SHORT_AWAY_MS));
+  await act(async () => appStateListener?.('active'));
+  await flush();
+  expect(sent()).toHaveLength(2);
   expect(tipsFor('u1').get().seen.back).toBe('dismissed');
 });
 
