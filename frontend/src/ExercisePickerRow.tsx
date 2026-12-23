@@ -66,7 +66,14 @@ export const ExercisePickerRow = memo(function ExercisePickerRow({
         aria-pressed={selected}
         onClick={() => onToggle(exercise.id, selected, hasMachines)}
       >
-        <ExerciseIcon exercise={exercise} />
+        <span className="exercise-option-icon">
+          <ExerciseIcon exercise={exercise} />
+          {selected && (
+            <b className="exercise-option-selected" aria-hidden="true">
+              ✓
+            </b>
+          )}
+        </span>
         <span className="exercise-option-copy">
           <strong>
             <FuzzyHighlightedText value={exercise.name} query={query} />
@@ -89,7 +96,6 @@ export const ExercisePickerRow = memo(function ExercisePickerRow({
             </small>
           )}
         </span>
-        {selected && <b className="exercise-option-selected">✓</b>}
       </button>
       <ExerciseMuscleHelp exercise={exercise} />
       {hasMachines && (
