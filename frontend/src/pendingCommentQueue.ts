@@ -20,7 +20,7 @@ export interface PendingComment {
   /** The thread's top-level comment, for a reply. */
   parentId: string | null;
   createdAt: number;
-  /** A send got no answer, so the server may already have it. */
+  /** A send was started and no answer has arrived, so the server may already have it. */
   tried?: boolean;
 }
 
@@ -154,7 +154,8 @@ export function alreadyPosted(comment: PendingComment, items: readonly WorkoutCo
   return items.some(
     (item) =>
       item.author.id === comment.userId &&
-      item.body === comment.body &&
+      // The server trims what it stores; a phone keyboard often leaves a space at the end.
+      item.body === comment.body.trim() &&
       (item.parent_id ?? null) === comment.parentId &&
       Date.parse(item.created_at) >= comment.createdAt - CLOCK_SLACK_MS,
   );
@@ -202,12 +203,13 @@ async function drain(deps: SendPendingDependencies): Promise<SendPendingResult> 
         result.sent.push(comment);
         continue;
       }
+      // Before the request: the app can be closed after the server has it, before the answer.
+      markTried(deps.storage, comment.id);
       await deps.send(comment);
       removePendingComment(deps.storage, comment.id);
       result.sent.push(comment);
     } catch (reason) {
       if (deps.connectionFailure(reason)) {
-        markTried(deps.storage, comment.id);
         result.waiting = readPendingComments(deps.storage, deps.userId).length;
         return result;
       }

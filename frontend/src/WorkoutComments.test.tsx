@@ -399,3 +399,45 @@ it('keeps a comment written offline, shows it waiting, and sends it once Relay a
   expect(host.querySelector('.comment-replies')?.textContent).toContain('Written on the train');
   expect(localStorage.getItem('relay.pending-comments.v1')).toBeNull();
 });
+
+it('finds a comment posted before the phone slept through its answer', async () => {
+  const session = {
+    user: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+  } as unknown as UserSession;
+  const sentAt = Date.parse('2026-12-17T10:00:00Z');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sentAt);
+  vi.spyOn(api.sharing, 'comments').mockResolvedValue({
+    items: [
+      rootComment,
+      {
+        ...rootComment,
+        id: 'c3',
+        author: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+        body: 'Sent, then locked',
+        created_at: new Date(sentAt + 1000).toISOString(),
+      },
+    ],
+    total: 2,
+    next_offset: null,
+  });
+  const add = vi.spyOn(api.sharing, 'addComment').mockImplementation(async () => {
+    // Its connection is only found dead when the phone is picked up again.
+    clock.mockReturnValue(sentAt + 60 * 60_000);
+    throw new TypeError('Failed to fetch');
+  });
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={session}>
+        <WorkoutComments workoutId="w1" onCountChange={vi.fn()} />
+      </UserContext.Provider>,
+    ),
+  );
+  await type('Sent, then locked');
+  await click('Send');
+  await act(async () => {
+    await sendWaitingComments('me');
+  });
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('relay.pending-comments.v1')).toBeNull();
+  clock.mockRestore();
+});
