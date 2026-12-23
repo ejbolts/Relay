@@ -4,15 +4,18 @@
 //   dropped: no connection from before Finish until 6 s after it.
 //   lost-answer: the server gets the first save but its answer never arrives.
 // Every run must end with exactly one saved workout and no live copy.
+// `--machine "Back Squat"` first saves a machine on that exercise's last workout, so the app fills
+// it in as the workout starts; the saved workout must keep it.
 import { parseArgs } from "node:util";
 import { LINKS, random, startEdge } from "./edge.mjs";
 import {
+  account,
+  asInput,
   clearPrompts,
   homeReady,
   launch,
   phone,
   settled,
-  signIn,
 } from "./phone.mjs";
 
 const { values: options } = parseArgs({
@@ -24,32 +27,53 @@ const { values: options } = parseArgs({
     link: { type: "string", default: "4g" },
     label: { type: "string", default: "" },
     shot: { type: "string" },
+    machine: { type: "string" },
   },
 });
 const appPort = Number(options.app);
-const cookie = await signIn(appPort);
+const me = await account(appPort);
 const browser = await launch();
+const server = async () => {
+  const [saved, live] = await Promise.all([me.workouts(), me.live()]);
+  return { saved: saved.length, live: Boolean(live) };
+};
 
-async function server() {
-  const get = async (path) =>
-    (
-      await fetch(`http://127.0.0.1:${appPort}${path}`, {
-        headers: { cookie: `${cookie.name}=${cookie.value}` },
-      })
-    ).json();
-  const [snapshot, live] = await Promise.all([
-    get("/api/workouts/snapshot"),
-    get("/api/active-workout"),
-  ]);
-  return { saved: snapshot.workouts.length, live: Boolean(live.draft) };
+/** Gives the exercise a saved machine, used in every set of its last workout. */
+async function saveMachine(name) {
+  const last = (await me.workouts()).find((workout) =>
+    workout.movements.some(({ exercise }) => exercise.name === name),
+  );
+  const input = asInput(last);
+  const movement =
+    input.movements[
+      last.movements.findIndex(({ exercise }) => exercise.name === name)
+    ];
+  const page = await browser.newPage({ viewport: { width: 320, height: 240 } });
+  const form = new FormData();
+  form.append("file", new Blob([await page.screenshot()]), "machine.png");
+  form.append("caption", "Sample rack");
+  await page.close();
+  const photo = await me.call(
+    "POST",
+    `/api/exercises/${movement.exercise_id}/machine-photos`,
+    form,
+  );
+  movement.machine_photo_ids = [photo.id];
+  movement.sets = movement.sets.map((set) => ({
+    ...set,
+    machine_photo_id: photo.id,
+  }));
+  await me.call("PUT", `/api/workouts/${last.id}`, input);
 }
+if (options.machine) await saveMachine(options.machine);
 
 const results = [];
 for (let run = 0; run < Number(options.runs); run += 1) {
   const seed = Number(options.seed) + run;
   const next = random(seed);
+  await me.restore();
   const edge = await startEdge({ appPort, link: LINKS[options.link] });
-  const context = await phone(browser, edge.url, cookie);
+  const context = await phone(browser, edge.url, me.cookie);
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const errors = [];
@@ -129,11 +153,20 @@ for (let run = 0; run < Number(options.runs); run += 1) {
     // Anything still queued would arrive now and show up as a duplicate.
     await page.waitForTimeout(4000);
     Object.assign(result, { saved: (await server()).saved - before.saved });
+    if (options.machine)
+      result.machineLost = !(await me.workouts())[0].movements.some(
+        (item) =>
+          item.exercise.name === options.machine && item.machine_photos.length,
+      );
   } catch (error) {
     result.failed = error.message.split("\n")[0];
   }
   result.ok =
-    result.saved === 1 && !result.live && !result.falseBanner && !errors.length;
+    result.saved === 1 &&
+    !result.live &&
+    !result.falseBanner &&
+    !result.machineLost &&
+    !errors.length;
   if (options.shot && !result.ok)
     await page.screenshot({ path: `${options.shot}-${seed}.png` });
   results.push(result);
@@ -153,6 +186,7 @@ console.log(
     duplicated: results.filter((r) => r.saved > 1).length,
     leftLive: results.filter((r) => r.live).length,
     falseBanner: results.filter((r) => r.falseBanner).length,
+    machineLost: results.filter((r) => r.machineLost).length,
     secondsToSave: results.map((r) => r.seconds),
   }),
 );
