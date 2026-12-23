@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import gc
 from datetime import date, timedelta
 from itertools import product
 
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select, text
 
+from app import main
 from app.database import SessionLocal, engine
 from app.models import (
     CommentNotification,
@@ -589,3 +591,24 @@ def test_summary_rows_total_as_saved_workouts_do(client: TestClient) -> None:
         assert totals(summary)[2]
         window = summary_workouts(db, user_id, today - timedelta(days=6), today - timedelta(days=1))
         assert [workout.name for workout in window] == ["6 days ago"]
+
+
+def test_startup_objects_leave_the_garbage_collectors_searches(monkeypatch) -> None:
+    frozen = gc.get_freeze_count()
+    thresholds = gc.get_threshold()
+    gc.unfreeze()
+    try:
+        main.settle_garbage_collector()
+        settled = gc.get_freeze_count()
+        assert settled > 10_000
+        assert gc.get_threshold()[0] == main.GARBAGE_THRESHOLD
+        assert gc.isenabled()
+        # Another app in the same process does not add to them.
+        kept = [[] for _ in range(1000)]
+        main.settle_garbage_collector()
+        assert gc.get_freeze_count() <= settled
+        del kept
+    finally:
+        gc.set_threshold(*thresholds)
+        if not frozen:
+            gc.unfreeze()

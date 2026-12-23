@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -174,6 +175,23 @@ def owns_subscription(db: Session, user_id: str, endpoint: str) -> bool:
     )
 
 
+# Python looks for reference cycles each time this many more objects are alive (2,000 by default).
+# One dashboard makes far more than that, so most of its searches found an answer half built.
+GARBAGE_THRESHOLD = 50_000
+
+
+def settle_garbage_collector() -> None:
+    """Take what start-up built, about 280,000 objects that live as long as the server, out of the
+    garbage collector's searches. A search through all of them took 0.2 s of CPU, close to a second
+    on a small VM, and held up every request being answered. Once per process.
+    """
+    if gc.get_freeze_count():
+        return
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(GARBAGE_THRESHOLD)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     access_logger = logging.getLogger("uvicorn.access")
@@ -211,6 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cleanup.push_async_callback(workout_reminders.stop)
             workout_reminders.start()
             await processor.start()
+            settle_garbage_collector()
             yield
 
     # The interactive docs describe every endpoint, so a public server keeps them off by default.
