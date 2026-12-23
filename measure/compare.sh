@@ -8,8 +8,10 @@ suites=${SUITES:-"server first-poor first-4g back-poor back-4g tabs flaky lost d
 rounds=${ROUNDS:-2}
 run() { # label root cap command...
   local label=$1 root=$2 cap=$3; shift 3
+  local port=${PORT:-8101} option=--app
+  [[ $1 == "$python" ]] && option=--port
   "$python" "$here/measure/server/lock.py" $lane timeout 300 "$python" "$here/measure/serve.py" \
-    --root "$root" --cap "$cap" --port "${PORT:-8101}" -- "$@" --label "$label" 2>>"$out.log" |
+    --root "$root" --cap "$cap" --port "$port" -- "$@" "$option" "$port" --label "$label" 2>>"$out.log" |
     grep '^{' >>"$out"
 }
 web="$here/measure/web"
