@@ -1,8 +1,9 @@
-import releaseMetadata from '../release.json';
+// By name, so the page's own small script does not carry the release notes (startupScript.ts).
+import { version } from '../release.json';
 
 /** Sent with every API request so the server can see which release is saving. */
 export const CLIENT_VERSION_HEADER = 'X-Relay-Version';
-export const CLIENT_VERSION: string = releaseMetadata.version;
+export const CLIENT_VERSION: string = version;
 /** The server's answer to a save from a release older than it accepts. */
 export const CLIENT_OUTDATED_CODE = 'client_outdated';
 
