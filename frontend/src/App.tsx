@@ -1,4 +1,4 @@
-import { TipsProvider, useTips } from './Tips';
+import { TipsProvider, useTipActions } from './Tips';
 import { SetupGuideHost } from './SetupGuide';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
@@ -323,16 +323,36 @@ export function App() {
 function AppContentProviders({
   exercises,
   updatePartialSets,
-  settingsNavigation,
+  settingsJump,
+  openSetting,
   children,
 }: {
   exercises: Exercise[];
   updatePartialSets: (id: string, enabled: boolean, weekStart: string) => Promise<Exercise>;
-  settingsNavigation: ContextType<typeof SettingsNavigationContext>;
+  settingsJump: SettingsJump | null;
+  openSetting: (destination: SettingsDestination) => void;
   children: ReactNode;
 }) {
+  const actions = useRef({ updatePartialSets, openSetting });
+  actions.current = { updatePartialSets, openSetting };
+  // Kept until their data changes: a new value would render every screen that reads it, the
+  // hidden ones included, in the middle of a tab switch.
+  const exerciseCredits = useMemo<ContextType<typeof ExerciseCreditsContext>>(
+    () => ({
+      exercises,
+      updatePartialSets: (...change) => actions.current.updatePartialSets(...change),
+    }),
+    [exercises],
+  );
+  const settingsNavigation = useMemo<ContextType<typeof SettingsNavigationContext>>(
+    () => ({
+      request: settingsJump,
+      navigate: (destination) => actions.current.openSetting(destination),
+    }),
+    [settingsJump],
+  );
   return (
-    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets }}>
+    <ExerciseCreditsContext.Provider value={exerciseCredits}>
       <SettingsNavigationContext.Provider value={settingsNavigation}>
         {children}
       </SettingsNavigationContext.Provider>
@@ -341,8 +361,7 @@ function AppContentProviders({
 }
 
 function AppContent() {
-  const tips = useTips();
-  const { configure: configureTips } = tips;
+  const { configure: configureTips } = useTipActions();
   const [settingsJump, setSettingsJump] = useState<SettingsJump | null>(null);
   const settingsJumpSerial = useRef(0);
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId | null>(() =>
@@ -1627,8 +1646,8 @@ function AppContent() {
 
   useEffect(() => {
     // The CSV guide belongs to Settings; going back or switching screens closes it.
-    if (tab !== 'settings') setCsvGuideOpen(false);
-  }, [tab]);
+    if (csvGuideOpen && tab !== 'settings') setCsvGuideOpen(false);
+  }, [csvGuideOpen, tab]);
 
   useLayoutEffect(() => {
     // Only the committed tab owns the scroll position, even if a later tap interrupts a render.
@@ -2445,7 +2464,8 @@ function AppContent() {
     <AppContentProviders
       exercises={exercises}
       updatePartialSets={updateExercisePartialSets}
-      settingsNavigation={{ request: settingsJump, navigate: openSetting }}
+      settingsJump={settingsJump}
+      openSetting={openSetting}
     >
       <div
         className={`tracker-app${showTabBar ? ' has-tab-bar' : ''}${tab === 'log' && !editingWorkout ? ' has-compact-logger' : ''}${appUpdates.available ? ' has-app-update' : ''}`}

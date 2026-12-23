@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { createToastRoot } from './toastTestUtils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { PanelShown } from './panelShown';
 import { ProfileIdentity } from './ProfileIdentity';
 import { cropProfilePhoto } from './profilePhotoGeometry';
 import type { User } from './types';
@@ -302,5 +303,22 @@ describe('profile viewing and editing', () => {
     await save();
     expect(document.querySelector('.toast')?.textContent).toContain('Profile saved.');
     expect(api.uploadProfilePhoto).not.toHaveBeenCalled();
+  });
+
+  it('is not measured while its screen is hidden', async () => {
+    const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    const render = (shown: boolean, name: string) =>
+      act(async () =>
+        root.render(
+          <PanelShown.Provider value={shown}>
+            <ProfileIdentity user={{ ...user, display_name: name }} onSaved={() => undefined} />
+          </PanelShown.Provider>,
+        ),
+      );
+    await render(false, 'Hidden');
+    await render(false, 'Hidden again');
+    expect(measure).not.toHaveBeenCalled();
+    await render(true, 'Shown');
+    expect(measure).toHaveBeenCalled();
   });
 });

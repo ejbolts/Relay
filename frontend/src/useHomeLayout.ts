@@ -1,4 +1,4 @@
-import { useTips } from './Tips';
+import { useTipActions } from './Tips';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { takeFirstLayout } from './firstHome';
@@ -6,7 +6,7 @@ import { defaultHomeLayout, homeLayoutDraft, isHomeSectionId } from './homeLayou
 import { useUserSession } from './userContext';
 
 export function useHomeLayout(active = true) {
-  const { learn } = useTips();
+  const { learn } = useTipActions();
   const { user } = useUserSession();
   const [layout, setLayout] = useState(defaultHomeLayout);
   const [loaded, setLoaded] = useState(!user);
