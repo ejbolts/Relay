@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { previousSetRests, restRowShown, restToAdd } from './workoutRestHistory';
+import { previousSetRests, restIsSuggestion, restRowShown, restToAdd } from './workoutRestHistory';
 import { createWorkoutSet } from './workoutSets';
 import type { ExerciseHistoryEntry } from './exerciseHistory';
+import type { WorkoutDraftSet } from './workoutMovements';
 
 const working = { ...createWorkoutSet('strength'), set_type: 'normal' as const, warmup: false };
 const warmup = createWorkoutSet('strength');
@@ -74,17 +75,21 @@ describe('rest to add between sets', () => {
 });
 
 describe('when a rest shows between sets', () => {
-  const set = { completed: false, rest_seconds: 90 };
+  const set: WorkoutDraftSet = { ...createWorkoutSet('strength'), key: 'set', rest_seconds: 90 };
 
-  it("shows a logged set's rest, and a typed set's straight away", () => {
-    expect(restRowShown({ ...set, completed: true, fromPrevious: true }, false, true)).toBe(true);
-    expect(restRowShown({ ...set, restRevealed: true }, false, true)).toBe(true);
+  it("shows a logged set's rest, and the rest of every set still to come", () => {
+    const logged: WorkoutDraftSet = { ...set, completed: true };
+    // A suggestion from last time, also when slotted in with +, shows its rest too.
+    const suggested: WorkoutDraftSet = { ...set, fromPrevious: true, restRevealed: false };
+    expect(restRowShown(logged, false, true)).toBe(true);
     expect(restRowShown(set, false, true)).toBe(true);
+    expect(restRowShown(suggested, false, true)).toBe(true);
   });
 
-  it("hides a suggestion's rest and a set slotted in with + until they are logged", () => {
-    expect(restRowShown({ ...set, fromPrevious: true }, false, true)).toBe(false);
-    expect(restRowShown({ ...set, restRevealed: false }, false, true)).toBe(false);
+  it('dims a rest until its set is logged or the rest is chosen', () => {
+    expect(restIsSuggestion({ completed: false })).toBe(true);
+    expect(restIsSuggestion({ completed: false, restConfirmed: true })).toBe(false);
+    expect(restIsSuggestion({ completed: true })).toBe(false);
   });
 
   it('never shows for cardio, without a rest, or with Show rest times off', () => {

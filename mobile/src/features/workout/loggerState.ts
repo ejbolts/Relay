@@ -36,6 +36,7 @@ import {
 } from '../../../../frontend/src/workoutFinish';
 import {
   machineSelection,
+  moveMovementTo,
   restoreWorkoutDraftMovements,
   savedWorkoutMovements,
   type WorkoutDraftMovement,
@@ -243,7 +244,6 @@ export function loggerToDraft(state: LoggerState, now: number): ActiveWorkoutDra
       machineSettings: movement.machineSettings,
       supersetKey: movement.supersetKey,
       isComplete: movement.isComplete,
-      ...(movement.swappedFrom && { swappedFrom: movement.swappedFrom }),
       ...(movement.repRange && { repRange: movement.repRange }),
       sets: movement.sets,
     })),
@@ -517,10 +517,10 @@ export function addExercises(
 }
 
 /**
- * Swaps an exercise for another, as the web does: logged sets stay with the original, planned
- * sets move to the replacement with loads from its own last session. A machine chosen for the
- * replacement in the picker is pinned, and its own last session on that machine sets the loads;
- * without a choice the logger pins the replacement's last-used machine.
+ * Swaps an exercise for another, as the web does: the replacement takes its place and its sets,
+ * planned sets with loads from its own last session (see `swapMovementExercise`). A machine
+ * chosen for the replacement in the picker is pinned, and its own last session on that machine
+ * sets the loads; without a choice the logger pins the replacement's last-used machine.
  */
 export function swapExercise(
   state: LoggerState,
@@ -768,10 +768,14 @@ export function moveSet(
   }));
 }
 
-export function moveMovement(state: LoggerState, index: number, direction: -1 | 1): LoggerState {
-  const to = index + direction;
-  if (to < 0 || to >= state.movements.length) return state;
-  return { ...state, movements: reorder(state.movements, index, to) };
+/** Moves an exercise into another's place, as the reorder sheet drops it. */
+export function moveMovement(
+  state: LoggerState,
+  movementKey: string,
+  targetKey: string,
+): LoggerState {
+  const movements = moveMovementTo(state.movements, movementKey, targetKey);
+  return movements === state.movements ? state : { ...state, movements };
 }
 
 export function removeMovement(state: LoggerState, movementKey: string): LoggerState {

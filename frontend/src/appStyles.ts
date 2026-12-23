@@ -49,6 +49,7 @@ import './muscleSets.css';
 import './pagination.css';
 import './exerciseMerge.css';
 import './exerciseSwap.css';
+import './exerciseReorder.css';
 import './restTimeSelect.css';
 import './setRestControl.css';
 import './setInsertButton.css';

@@ -13,10 +13,11 @@ import type { Routine } from './types';
 import './weeklyReview.css';
 import './finishedWorkout.css';
 
+/** Each number keeps its unit, so a narrow tile wraps "2 h" above "22 min". */
 function minutesLabel(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return `${minutes}\u00a0min`;
   const rest = minutes % 60;
-  return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ''}`;
+  return `${Math.floor(minutes / 60)}\u00a0h${rest ? ` ${rest}\u00a0min` : ''}`;
 }
 
 function Delta({ value, label }: { value: number; label: string }) {

@@ -35,7 +35,6 @@ export interface StoredDraftMovement {
   machineSettings?: MachineSetting[];
   supersetKey: string | null;
   isComplete?: boolean;
-  swappedFrom?: string;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
   sets: StoredDraftSet[];

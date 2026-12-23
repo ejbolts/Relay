@@ -1,5 +1,6 @@
 import { exerciseEquipment } from './exerciseEquipment';
 import { rankExerciseSearchMatches } from './exerciseSearch';
+import { hasUnassignedMachineSets } from './setMachines';
 import type { Exercise } from './types';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
 
@@ -159,11 +160,18 @@ function carrySet(
   return carried;
 }
 
+/** A logged set moved to the replacement: what was done stays, the old exercise's machine doesn't. */
+function carryLoggedSet(set: WorkoutDraftSet): WorkoutDraftSet {
+  return set.machine_photo_id ? { ...set, machine_photo_id: null } : set;
+}
+
 /**
- * Replace a movement's exercise mid-workout. Logged sets stay with the original exercise; the
- * planned sets move to `replacement` in a new movement right after it. When nothing is logged
- * yet the movement is replaced in place. `suggestedSets` are the replacement's sets from its
- * last session and supply loads (or the whole plan when there is nothing left to carry).
+ * Replace a movement's exercise, in its place. Its sets move to `replacement` in order: logged
+ * sets as they were done, planned sets with their reps, set type, rest and notes and the load of
+ * the matching set in `suggestedSets`, the replacement's last session (warm-ups match warm-ups,
+ * working sets working sets, logged sets included). With no sets to carry, `suggestedSets` is the
+ * plan. Sets can't move between strength and cardio: a swap to the other kind keeps the logged
+ * sets on the original, marked done, with the replacement and its own plan right after it.
  * `machine` is the replacement's machine choice; without one the logger restores its last machine.
  * `newKey` makes new row keys (crypto.randomUUID on the web).
  */
@@ -182,7 +190,6 @@ export function swapMovementExercise(
   if (index < 0) return movements;
   const original = movements[index];
   const logged = original.sets.filter((set) => set.completed);
-  const planned = original.sets.filter((set) => !set.completed);
   const sameKind = original.exercise.kind === replacement.kind;
   // Match warm-ups with warm-ups and working sets with working sets, in order.
   const pools = {
@@ -191,26 +198,34 @@ export function swapMovementExercise(
   };
   const used = { warmup: 0, working: 0 };
   const sets =
-    sameKind && planned.length
-      ? planned.map((set) => {
+    sameKind && original.sets.length
+      ? original.sets.map((set) => {
           const group = isWarmup(set) ? 'warmup' : 'working';
           const pool = pools[group];
           const suggestion = pool[used[group]++] ?? pool.at(-1);
-          return carrySet(set, suggestion, replacement, newKey());
+          return set.completed
+            ? carryLoggedSet(set)
+            : carrySet(set, suggestion, replacement, newKey());
         })
       : suggestedSets;
-  const originName = original.swappedFrom ?? original.exercise.name;
+  // The other kind can't take the logged sets, so they stay behind on the original.
+  const split = !sameKind && logged.length > 0;
   const replacementMovement: WorkoutDraftMovement = {
     ...original,
-    key: logged.length ? newKey() : original.key,
+    key: split ? newKey() : original.key,
     exercise: replacement,
-    notes: logged.length ? '' : original.notes,
+    notes: split ? '' : original.notes,
     ...machine,
-    isComplete: false,
-    swappedFrom: originName === replacement.name ? undefined : originName,
+    // A finished exercise stays finished when every set it carries was logged.
+    isComplete:
+      !split &&
+      original.isComplete &&
+      sets.length > 0 &&
+      sets.every((set) => set.completed) &&
+      !hasUnassignedMachineSets(machine.machinePhotoIds, sets),
     sets,
   };
-  if (!logged.length) {
+  if (!split) {
     return movements.map((movement, i) => (i === index ? replacementMovement : movement));
   }
   const next = [...movements];
