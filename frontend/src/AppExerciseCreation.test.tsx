@@ -55,7 +55,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   vi.spyOn(api, 'workoutRevision').mockResolvedValue({ revision: 'initial' });
   vi.spyOn(api, 'dashboard').mockResolvedValue({
     recommendation: null,

@@ -55,8 +55,8 @@ function Rule({ dashed }: { dashed?: boolean }) {
 
 /**
  * The rest after a set, between it and the next one, as the web's rest divider: tap to change it,
- * swipe it away to remove it. A rest only suggested from last time (`ghost`) is drawn faintly
- * until it is confirmed.
+ * swipe it away to remove it. A rest still suggested (`ghost`: its set isn't logged and the rest
+ * wasn't chosen) is drawn faintly, like a suggested weight.
  */
 export function SetRestRow({
   setNumber,

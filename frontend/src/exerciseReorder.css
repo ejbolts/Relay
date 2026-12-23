@@ -1,0 +1,86 @@
+/* The reorder sheet: one compact row per exercise, dragged by its handle. */
+
+.exercise-reorder-list {
+  min-height: 0;
+  display: grid;
+  gap: 0.375rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 var(--popup-pad) var(--popup-pad);
+  list-style: none;
+}
+
+.exercise-reorder-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-left: 0.875rem;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 0.75rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+}
+
+.exercise-reorder-row.is-focus {
+  border-color: color-mix(in srgb, var(--p-accent) 55%, transparent);
+}
+
+.exercise-reorder-list.is-dragging .exercise-reorder-row:not(.is-dragged) {
+  transition: transform 160ms cubic-bezier(0.22, 0.72, 0.1, 1);
+}
+
+.exercise-reorder-row.is-dragged {
+  z-index: 1;
+  background: var(--p-surface-3);
+  box-shadow: 0 0.5rem 1.25rem rgb(0 0 0 / 35%);
+}
+
+.exercise-reorder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Raised over the base button styles, which load after this sheet. */
+.exercise-reorder-row > .exercise-reorder-handle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--p-muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.exercise-reorder-row.is-dragged > .exercise-reorder-handle {
+  color: var(--p-ink);
+  cursor: grabbing;
+}
+
+.exercise-reorder-row > .exercise-reorder-handle:focus-visible {
+  outline: 2px solid var(--p-accent-text);
+  outline-offset: -2px;
+}
+
+.exercise-reorder-handle .pulse-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+html[data-reduce-motion] .exercise-reorder-list.is-dragging .exercise-reorder-row {
+  transition: none;
+}

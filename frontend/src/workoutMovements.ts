@@ -3,10 +3,16 @@ import type { Exercise, MachineSetting, RepRange, TrackedWorkout, WorkoutSetInpu
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import type { StoredDraftMovement } from './workoutDraft';
 import { hasUnassignedMachineSets } from './setMachines';
+import { reorder } from './utils';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;
   fromPrevious?: boolean;
+  /**
+   * Whether a set still to come shows its rest, for older releases, which hide a suggestion's
+   * rest until it is logged. The logger now shows every rest and doesn't read it; it still writes
+   * it so a draft synced to an older release looks as it did there.
+   */
   restRevealed?: boolean;
   restConfirmed?: boolean;
 };
@@ -20,8 +26,6 @@ export type WorkoutDraftMovement = {
   machineSettings?: MachineSetting[];
   supersetKey: string | null;
   isComplete: boolean;
-  /** The exercise this movement replaced mid-workout, shown on its card. */
-  swappedFrom?: string;
   /** Target reps from the plan this exercise came from. */
   repRange?: RepRange;
   sets: WorkoutDraftSet[];
@@ -49,10 +53,23 @@ export function restoreWorkoutDraftMovements(
       Boolean(movement.isComplete) &&
       movement.sets.every((set) => set.completed) &&
       !hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
-    ...(typeof movement.swappedFrom === 'string' && { swappedFrom: movement.swappedFrom }),
     ...(isRepRange(movement.repRange) && { repRange: movement.repRange }),
     sets: movement.sets,
   }));
+}
+
+/**
+ * The workout's exercises with one moved into another's place, as the reorder sheet drops it:
+ * the exercises between them shift up or down one. An unknown key leaves the order as it is.
+ */
+export function moveMovementTo<T extends { key: string }>(
+  movements: T[],
+  movementKey: string,
+  targetKey: string,
+): T[] {
+  const from = movements.findIndex((movement) => movement.key === movementKey);
+  const to = movements.findIndex((movement) => movement.key === targetKey);
+  return from < 0 || to < 0 ? movements : reorder(movements, from, to);
 }
 
 export function replaceMovementExercise(

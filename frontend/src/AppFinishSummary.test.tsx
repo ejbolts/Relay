@@ -122,7 +122,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench]);
@@ -162,7 +161,9 @@ it('shows the finished workout on Home at once, before it has synced, and keeps 
   expect(window.location.hash).toBe('#dashboard');
   expect(card()?.querySelector('h2')?.textContent).toBe('Push workout');
   expect(
-    [...card()!.querySelectorAll('.weekly-review-stats > div')].map((item) => item.textContent),
+    [...card()!.querySelectorAll('.weekly-review-stats > div')].map((item) =>
+      item.textContent?.replace(/\s+/g, ' '),
+    ),
   ).toEqual(['Time30 min', 'Sets2', 'Volume1,280 kg']);
   // It is a card in the page, not a dialog: nothing is blocked and nothing takes focus.
   expect(document.querySelector('dialog[open]')).toBeNull();

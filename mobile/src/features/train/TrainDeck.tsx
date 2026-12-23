@@ -147,9 +147,11 @@ function WaitingEntry({ expiresAt }: { expiresAt: string }) {
   return <EntryPill seconds={Math.min(TRAIN_INVITE_SECONDS, inviteSecondsLeft(expiresAt, now))} />;
 }
 
+/** Grey like the options button beside it, and the accent while a code counts down. */
 function EntryPill({ seconds }: { seconds: number }) {
   const { colors, type } = useTheme();
   const waiting = seconds > 0;
+  const tint = waiting ? colors.accentText : colors.secondary;
   return (
     <Pressable
       accessibilityRole="button"
@@ -160,16 +162,15 @@ function EntryPill({ seconds }: { seconds: number }) {
       }}
       style={({ pressed }) => [
         styles.entry,
-        { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}42` },
+        waiting
+          ? { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}42` }
+          : { backgroundColor: colors.surface2, borderColor: colors.lineStrong },
         pressed && styles.pressed,
       ]}
     >
-      <Icon name={trainIcons.together} size={waiting ? 17 : 20} color={colors.accentText} />
+      <Icon name={trainIcons.together} size={waiting ? 17 : 20} color={tint} />
       {waiting && (
-        <Text
-          allowFontScaling={false}
-          style={[type.number, styles.entryText, { color: colors.accentText }]}
-        >
+        <Text allowFontScaling={false} style={[type.number, styles.entryText, { color: tint }]}>
           {inviteCountdownLabel(seconds)}
         </Text>
       )}

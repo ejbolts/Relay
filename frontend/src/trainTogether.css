@@ -100,7 +100,10 @@
 
 /* ───────── Entry point in the live workout header ───────── */
 
-/* The same square as the options button beside it, so a live code never moves the title. */
+/*
+ * The same square as the options button beside it, so a live code never moves the title. Grey
+ * like it until a code is live, then the accent while it counts down.
+ */
 .tt-entry-btn {
   display: inline-flex;
   flex-direction: column;
@@ -112,10 +115,10 @@
   height: 2.75rem;
   min-height: 2.75rem;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--p-accent) 26%, transparent);
+  border: 1px solid var(--p-line-strong);
   border-radius: 0.75rem;
-  background: var(--p-accent-soft);
-  color: var(--p-accent-text);
+  background: var(--p-surface-2);
+  color: var(--p-ink-2);
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1;
@@ -125,6 +128,17 @@
 
 .tt-entry-btn:hover,
 .tt-entry-btn:focus-visible {
+  background: var(--p-surface-3);
+}
+
+.tt-entry-btn.is-waiting {
+  border-color: color-mix(in srgb, var(--p-accent) 26%, transparent);
+  background: var(--p-accent-soft);
+  color: var(--p-accent-text);
+}
+
+.tt-entry-btn.is-waiting:hover,
+.tt-entry-btn.is-waiting:focus-visible {
   background: color-mix(in srgb, var(--p-accent) 24%, transparent);
 }
 

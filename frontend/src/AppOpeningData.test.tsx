@@ -70,7 +70,6 @@ beforeEach(() => {
   };
   window.localStorage.clear();
   window.sessionStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   vi.spyOn(api.trainingBlocks, 'get').mockResolvedValue({ blocks: [] });
   vi.spyOn(api, 'workoutRevision').mockResolvedValue({ revision: 'asked' });
   vi.spyOn(api, 'dashboard').mockResolvedValue(dashboard);

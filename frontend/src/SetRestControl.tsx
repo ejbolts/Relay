@@ -1,32 +1,24 @@
 import type { ReactNode } from 'react';
 import { RestTimeSelect } from './RestTimeSelect';
-import { previousSetRests } from './workoutRestHistory';
-import type { ExerciseHistoryEntry } from './exerciseHistory';
-import type { WorkoutSetInput } from './types';
 import './setRestControl.css';
 
 export function SetRestControl({
   seconds,
   setIndex,
-  sets,
-  history,
   suggested,
   onChange,
   leading,
 }: {
   seconds: number;
   setIndex: number;
-  sets: WorkoutSetInput[];
-  history: ExerciseHistoryEntry[];
+  /** Still a suggestion (`restIsSuggestion`): shown dim, like a suggested weight. */
   suggested: boolean;
   onChange: (seconds: number) => void;
   /** An action placed over the start of the divider, such as adding a set here. */
   leading?: ReactNode;
 }) {
-  const previous = previousSetRests(sets, setIndex, history);
-  const ghost = suggested && previous[0]?.seconds === seconds;
   return (
-    <div className={`rest-between${ghost ? ' rest-is-suggested' : ''}`}>
+    <div className={`rest-between${suggested ? ' rest-is-suggested' : ''}`}>
       {leading}
       <i aria-hidden="true" />
       <div className="rest-between-controls">

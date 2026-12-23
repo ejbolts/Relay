@@ -129,12 +129,15 @@ export function useSetDrag(setKeys: string[], onDrop: (setKey: string, targetKey
  */
 export function SetDragGesture({
   enabled,
+  holdMs = SET_DRAG_HOLD_MS,
   onStart,
   onMove,
   onEnd,
   children,
 }: {
   enabled: boolean;
+  /** How long the hold lasts before the row picks up. */
+  holdMs?: number;
   onStart: () => void;
   onMove: (dy: number) => void;
   onEnd: (canceled: boolean) => void;
@@ -148,12 +151,12 @@ export function SetDragGesture({
     () => ({
       enabled,
       runOnJS: true,
-      activateAfterLongPress: SET_DRAG_HOLD_MS,
+      activateAfterLongPress: holdMs,
       onActivate: () => handlers.current.onStart(),
       onUpdate: (event: { translationY: number }) => handlers.current.onMove(event.translationY),
       onDeactivate: (event: { canceled: boolean }) => handlers.current.onEnd(event.canceled),
     }),
-    [enabled],
+    [enabled, holdMs],
   );
   const gesture = usePanGesture(config);
   return (
