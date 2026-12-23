@@ -87,6 +87,14 @@
   html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-sparks {
     animation: profile-border-twinkle 2.4s ease-in-out infinite alternate !important;
   }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights {
+    animation: profile-border-lights 4.8s ease-in-out infinite !important;
+  }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights.is-gold {
+    animation-delay: -2.4s !important;
+  }
 }
 
 @keyframes profile-border-glow {

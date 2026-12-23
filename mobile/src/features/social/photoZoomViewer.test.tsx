@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
-import { reduceMotion } from '../settings/devicePreferences';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { PhotoViewer } from './PhotoViewer';
 
 interface Gesture {
@@ -48,12 +47,12 @@ jest.mock('../../data/authorisedImage', () => ({
 // Jest's screen is 750 × 1334; the viewer's bar takes 52 of it.
 const MIDDLE = { x: 375, y: 641 };
 
-beforeEach(async () => {
+beforeEach(() => {
   mockPages = [];
   // Photos jump to their place, so each step can be read straight away.
-  await act(async () => reduceMotion.set(true));
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
 });
-afterEach(() => act(async () => reduceMotion.set(false)));
+afterEach(() => jest.restoreAllMocks());
 
 /** The viewer on your own workout: Remove takes the photo away, and the rest stay open. */
 function Viewer({ count, onClose }: { count: number; onClose: () => void }) {

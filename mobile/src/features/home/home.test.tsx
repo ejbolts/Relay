@@ -1,6 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Alert, Platform, StyleSheet, TextInput } from 'react-native';
+import { AccessibilityInfo, Alert, Platform, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import {
@@ -31,7 +31,6 @@ import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/s
 import { ApiError, apiGet, apiSend } from '../../data/api';
 import { connection } from '../../data/connectionStatus';
 import { ToastHost } from '../../ui/Toast';
-import { reduceMotion } from '../settings/devicePreferences';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeScreen } from './HomeScreen';
 import { OFFLINE_MESSAGE } from '../../data/offline';
@@ -585,7 +584,7 @@ test('Profile, This week and records show the account data', async () => {
 });
 
 test('This week turns into the calendar and back, and opens on the view last chosen', async () => {
-  reduceMotion.set(true);
+  const setting = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   try {
     await open();
     expect(screen.getByLabelText('This week')).toBeVisible();
@@ -609,7 +608,7 @@ test('This week turns into the calendar and back, and opens on the view last cho
     expect(screen.getByLabelText('This week')).toBeVisible();
     expect(screen.queryByTestId('training-calendar')).toBeNull();
   } finally {
-    reduceMotion.set(false);
+    setting.mockRestore();
   }
 });
 

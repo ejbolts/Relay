@@ -1196,7 +1196,8 @@ describe('logging for a partner, after the web review', () => {
 
   it('follows the owner’s pause rules for the clock', async () => {
     setTrainActions(fakeActions());
-    const paused = draft({ pausedAt: Date.now() - 60_000, pausedMs: 0 });
+    // Half a second to spare: draft() reads the clock again, a moment later.
+    const paused = draft({ pausedAt: Date.now() - 59_500, pausedMs: 0 });
     setTrainState({
       userId: 'me',
       read: withPartners(sam(paused)),
