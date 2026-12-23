@@ -21,7 +21,7 @@ another one to merge first.
   (`POST /api/auth/signup-check`) that needs a valid invite code and never uses it up.
 - **Done when:** A new person can finish both steps at every phone size, with the keyboard open, and every case in the
   owner's list has been tried and captured.
-- **Status:** In review.
+- **Status:** Pull request open: [#677](https://github.com/ejbolts/Relay/pull/677). Three independent reviews.
 
 ## A. Experience
 
@@ -300,7 +300,7 @@ another one to merge first.
 - **Why:** The review marks "-2 workouts, -37 sets" in red and never looks at a block's deload mark.
 - **Plan:** Display rules only.
 - **Done when:** Tests cover a lighter week, a deload week and the week after a deload ends.
-- **Status:** Building.
+- **Status:** In review.
 
 ### C12. Search past sessions
 
