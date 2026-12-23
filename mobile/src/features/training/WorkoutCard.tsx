@@ -237,7 +237,8 @@ function MovementBlock({
 }) {
   const { colors, radius, type } = useTheme();
   const best = topWorkingSet(movement.sets);
-  const openable = !!onOpenExercise && movement.exercise.kind === 'strength';
+  // Lifts open their progress; cardio opens its page in the exercise library.
+  const openable = !!onOpenExercise;
   const settings = (movement.machine_settings ?? []).filter((item) => item.value);
   return (
     <View

@@ -101,6 +101,22 @@ const field = (label: string) =>
     .find((item) => item.textContent?.trim() === label)!
     .querySelector('input')!;
 
+const cycling = { id: 'bike', name: 'Cycling', kind: 'cardio', equipment: 'Bike' } as Exercise;
+const walking = { id: 'walking', name: 'Walking', kind: 'cardio' } as Exercise;
+type ScreenProps = Parameters<typeof CardioScreen>[0];
+const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
+  act(async () =>
+    root.render(
+      <CardioScreen
+        dataRevision={null}
+        exercises={[cycling, walking]}
+        onDataChange={vi.fn().mockResolvedValue(undefined)}
+        onOpenWorkout={vi.fn()}
+        {...props}
+      />,
+    ),
+  );
+
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -115,27 +131,19 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createToastRoot(container);
-  await act(async () =>
-    root.render(
-      <CardioScreen
-        dataRevision={null}
-        exercises={[{ id: 'bike', name: 'Cycling', kind: 'cardio' } as Exercise]}
-        onDataChange={vi.fn()}
-        onOpenWorkout={vi.fn()}
-      />,
-    ),
-  );
+  await show({ view: 'trend' });
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  window.localStorage.removeItem('relay-workout-share-reminder:device');
   container.remove();
   vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-describe('cardio weekly trend screen', () => {
-  it('automatically classifies saved cardio without showing a zone popup', async () => {
+describe('cardio log form', () => {
+  it('automatically classifies saved cardio without showing a zone popup, then closes', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
       cardio_preferences: {
@@ -152,20 +160,11 @@ describe('cardio weekly trend screen', () => {
         },
       ],
     });
-    await act(async () =>
-      root.render(
-        <CardioScreen
-          dataRevision="zones"
-          exercises={[{ id: 'bike', name: 'Cycling', kind: 'cardio' } as Exercise]}
-          onDataChange={vi.fn().mockResolvedValue(undefined)}
-          onOpenWorkout={vi.fn()}
-        />,
-      ),
-    );
+    const onClose = vi.fn();
+    await show({ view: 'log', dataRevision: 'zones', onClose });
     const create = vi
       .spyOn(api, 'createCardio')
       .mockResolvedValue(session({ zone: 'Zone 2', average_heart_rate_bpm: 120 }));
-    await click(named('Log session'));
     expect(
       [...container.querySelectorAll('label')].some(
         (label) => label.textContent?.trim() === 'Zone',
@@ -175,15 +174,17 @@ describe('cardio weekly trend screen', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ zone: null, qualifies_zone2: false }),
     );
+    expect(onClose).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Workout saved');
     expect(document.querySelector('dialog, [aria-modal="true"]')).toBeNull();
     expect(toastButton('Share card')).toBeDefined();
+    await show({ view: 'trend', dataRevision: 'zones' });
     await click(container.querySelector('[aria-label="Edit heart-rate zones and goals"]')!);
     expect(document.querySelector('dialog')!.textContent).toContain('Personal ranges (bpm)');
   });
   it('offers the share card from the saved toast, or just confirms when the reminder is off', async () => {
     vi.spyOn(api, 'createCardio').mockResolvedValue(session({ id: 'new-ride' }));
-    await click(named('Log session'));
+    await show({ view: 'log' });
     await click(named('Add cardio session'));
     await click(toastButton('Share card')!);
     expect(toastElement()).toBeNull();
@@ -191,12 +192,20 @@ describe('cardio weekly trend screen', () => {
     await click(document.querySelector('dialog [aria-label^="Close"]')!);
 
     window.localStorage.setItem('relay-workout-share-reminder:device', 'off');
-    window.dispatchEvent(new StorageEvent('storage'));
-    await click(named('Log session'));
+    await act(async () => window.dispatchEvent(new StorageEvent('storage')));
     await click(named('Add cardio session'));
     expect(toastText()).toBe('Cardio saved');
     expect(toastElement()!.querySelector('.toast-action')).toBeNull();
-    window.localStorage.removeItem('relay-workout-share-reminder:device');
+  });
+  it('hands the share card to its host, which outlives the closed form', async () => {
+    const saved = session({ id: 'new-ride' });
+    vi.spyOn(api, 'createCardio').mockResolvedValue(saved);
+    const onShare = vi.fn();
+    await show({ view: 'log', onShare });
+    await click(named('Add cardio session'));
+    await click(toastButton('Share card')!);
+    expect(onShare).toHaveBeenCalledWith(saved);
+    expect(document.querySelector('dialog')).toBeNull();
   });
   it('celebrates the cardio PRs a logged session sets, one per line', async () => {
     vi.spyOn(api, 'createCardio').mockResolvedValue(
@@ -230,7 +239,7 @@ describe('cardio weekly trend screen', () => {
         exercise_name: 'Cycling',
       },
     ]);
-    await click(named('Log session'));
+    await show({ view: 'log' });
     await click(named('Add cardio session'));
     expect(records).toHaveBeenCalledWith({ workoutId: 'ride-workout' });
     const toast = toastElement()!;
@@ -241,13 +250,122 @@ describe('cardio weekly trend screen', () => {
     ]);
     expect(toastButton('Share card')).toBeDefined();
   });
-  it('confirms an edited session in a toast', async () => {
-    const update = vi.spyOn(api, 'updateCardio').mockResolvedValue(session());
-    await click(named('Edit'));
-    await click(named('Save changes'));
-    expect(update).toHaveBeenCalledOnce();
-    expect(toastText()).toBe('Cardio saved');
+  it('scans a screenshot picked from the + menu once, previewing values without saving', async () => {
+    const scan = vi.spyOn(api, 'scanCardioScreenshot').mockResolvedValue({
+      session_date: '2026-10-22',
+      activity_type: 'Cycling',
+      duration_minutes: 45,
+      calories_kcal: 410,
+      average_heart_rate_bpm: 135,
+      distance_km: 15,
+      average_speed_kph: 20,
+      elevation_gain_m: 180,
+      fields_found: ['duration', 'calories'],
+      warning: null,
+    });
+    const save = vi.spyOn(api, 'createCardio');
+    const onClose = vi.fn();
+    const file = new File(['sample image'], 'sample.png', { type: 'image/png' });
+    await show({ view: 'log', screenshot: file, onClose });
+    await show({ view: 'log', screenshot: file, onClose });
+    expect(scan).toHaveBeenCalledOnce();
+    expect(scan).toHaveBeenCalledWith(file);
+    expect(field('Minutes').value).toBe('45');
+    expect(field('Calories burned (kcal)').value).toBe('410');
+    expect(field('Elevation gain (m)').value).toBe('180');
+    expect(field('Average MET').placeholder).toBe('Auto');
+    expect(save).not.toHaveBeenCalled();
+    // The page's title names the form, so the form leaves out its own heading.
+    expect(container.querySelector('.cardio-form h2')).toBeNull();
+    expect(named('Cancel').className).toContain('pulse-button secondary');
+    await click(named('Cancel'));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(field('Calories burned (kcal)').value).toBe('');
   });
+  it('rescans from the form’s own screenshot picker', async () => {
+    const scan = vi.spyOn(api, 'scanCardioScreenshot').mockResolvedValue({
+      session_date: null,
+      activity_type: null,
+      duration_minutes: 25,
+      calories_kcal: null,
+      average_heart_rate_bpm: null,
+      distance_km: null,
+      average_speed_kph: null,
+      fields_found: ['duration'],
+      warning: null,
+    });
+    await show({ view: 'log' });
+    const upload = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(['sample image'], 'sample.png', { type: 'image/png' });
+    Object.defineProperty(upload, 'files', { value: [file] });
+    await act(async () => upload.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(scan).toHaveBeenCalledWith(file);
+    expect(field('Minutes').value).toBe('25');
+  });
+});
+
+describe('cardio this week, in Sessions', () => {
+  it('shows this week’s minutes and sessions, the Zone 2 goal and its actions', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      cardio_preferences: {
+        heart_rate_zones: [{ zone: 2, min_bpm: 110, max_bpm: 139 }],
+        goals: [{ zone: 2, minutes: 150 }],
+      },
+      goal_weeks: [
+        {
+          zone: 2,
+          goal_minutes: 150,
+          completed_minutes: 45,
+          remaining_minutes: 105,
+          complete: false,
+        },
+      ],
+    });
+    const onLog = vi.fn();
+    const onTrend = vi.fn();
+    await show({ view: 'week', dataRevision: 'strip', onLog, onTrend });
+    const strip = container.querySelector('.cardio-week-strip')!;
+    expect(strip.querySelector('h2')!.textContent).toBe('Cardio this week');
+    // The ride and the walk; last week's ride is left out.
+    expect(strip.querySelector('.cardio-week-strip-value')!.textContent).toBe(
+      '50 min · 2 sessions',
+    );
+    expect(strip.querySelector('.cardio-week-strip-goal')!.textContent).toContain('45 / 150 min');
+    const meter = strip.querySelector('[role="meter"]')!;
+    expect(meter.getAttribute('aria-valuenow')).toBe('45');
+    expect(meter.querySelector('i')!.getAttribute('style')).toContain('width: 30%');
+    await click(named('Log cardio'));
+    expect(onLog).toHaveBeenCalledOnce();
+    await click(named('Cardio trend'));
+    expect(onTrend).toHaveBeenCalledOnce();
+  });
+  it('waits for zones before counting goal minutes', async () => {
+    await show({ view: 'week', dataRevision: 'no-zones' });
+    const goal = container.querySelector('.cardio-week-strip-goal')!;
+    expect(goal.textContent).toContain('– / 150 min');
+    expect(goal.querySelector('[role="meter"]')).toBeNull();
+  });
+  it('stays hidden for an account with no cardio and no zones', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
+    await show({ view: 'week', dataRevision: 'none' });
+    expect(container.querySelector('.cardio-week-strip')).toBeNull();
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      sessions: [],
+      cardio_preferences: {
+        heart_rate_zones: [{ zone: 2, min_bpm: 110, max_bpm: 139 }],
+        goals: [{ zone: 2, minutes: 150 }],
+      },
+    });
+    await show({ view: 'week', dataRevision: 'zones-only' });
+    expect(container.querySelector('.cardio-week-strip-value')!.textContent).toBe(
+      '0 min · 0 sessions',
+    );
+  });
+});
+
+describe('cardio trend', () => {
   it.each(['en-AU', 'en-US'])(
     'switches metrics and selected weeks together, with the current week as the default (%s)',
     async (locale) => {
@@ -329,9 +447,76 @@ describe('cardio weekly trend screen', () => {
     expect(document.querySelector('dialog')).toBeNull();
   });
 
-  it('groups filtered history by week and keeps session editing inside expandable rows', async () => {
-    expect(container.querySelectorAll('.cardio-history-week')).toHaveLength(2);
-    await click(named('With workout'));
+  it('asks for heart-rate zones before counting goal minutes', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      cardio_preferences: { heart_rate_zones: [], goals: [{ zone: 2, minutes: 150 }] },
+    });
+    await show({ view: 'trend', dataRevision: 'no-zones-trend' });
+    expect(named('Set zones').getAttribute('aria-label')).toBe('Set heart-rate zones');
+    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('– / 150 min');
+  });
+
+  it('shows an empty chart without inventing unlogged metrics', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      sessions: [],
+      energy_periods: [],
+    });
+    await show({ view: 'trend', dataRevision: 'empty' });
+    expect(container.querySelector('.cardio-week-value')!.textContent).toBe('0 min');
+    await click(named('Elevation'));
+    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('—');
+    expect(container.querySelectorAll('.cardio-trend-week')).toHaveLength(8);
+  });
+});
+
+describe('a cardio exercise’s page', () => {
+  it('charts minutes per week over the chosen range, with the selected week’s change', async () => {
+    await show({ view: 'machine', machine: cycling, dataRevision: 'machine-chart' });
+    const card = container.querySelector('.cardio-minutes-card')!;
+    expect(card.querySelector('.progress-hero-value')!.textContent).toBe('30min');
+    expect(card.querySelector('.progress-hero-caption')!.textContent).toBe('This week · 1 session');
+    expect(card.querySelector('.progress-delta')!.textContent).toBe('−10 min vs previous week');
+    // Three months of weeks by default, as a lift's chart.
+    expect(card.querySelectorAll('.cardio-trend-week')).toHaveLength(14);
+    await click(named('1M'));
+    expect(card.querySelectorAll('.cardio-trend-week')).toHaveLength(5);
+    const bars = card.querySelectorAll('.cardio-trend-week');
+    await click(bars[bars.length - 2]);
+    expect(card.querySelector('.progress-hero-value')!.textContent).toBe('40min');
+    expect(card.querySelector('.progress-hero-caption')!.textContent).toMatch(/^Week of /);
+  });
+  it('lists records that suit the machine', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      sessions: [
+        session({ id: 'climb', activity_type: 'Stair Climber', average_steps_per_minute: 64 }),
+        session({
+          id: 'climb-2',
+          activity_type: 'Stair Climber',
+          session_date: '2026-10-20',
+          duration_minutes: 45,
+          calories_kcal: 410,
+          average_steps_per_minute: 70,
+        }),
+      ],
+    });
+    const stairs = { id: 'stairs', name: 'Stair Climber', kind: 'cardio' } as Exercise;
+    await show({ view: 'machine', machine: stairs, exercises: [stairs], dataRevision: 'records' });
+    const records = [...container.querySelectorAll('.cardio-records > div')].map((tile) => [
+      tile.querySelector('span')!.textContent,
+      tile.querySelector('b')!.textContent,
+    ]);
+    expect(records).toEqual([
+      ['Longest', '45 min'],
+      ['Most calories', '410 kcal'],
+      ['Best step rate', '70 spm'],
+      ['Sessions', '2'],
+    ]);
+  });
+  it('lists its sessions by week inside expandable rows', async () => {
+    await show({ view: 'machine', machine: walking, dataRevision: 'walking' });
     expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(1);
     expect(container.querySelector('.cardio-history-week h3')!.textContent).toContain('20 min');
     await click(container.querySelector('.cardio-history-row > summary')!);
@@ -342,69 +527,32 @@ describe('cardio weekly trend screen', () => {
     await click(named('Edit metrics'));
     expect(document.querySelector('dialog')!.textContent).toContain('Cardio metrics');
   });
-
+  it('confirms an edited session in a toast', async () => {
+    const update = vi.spyOn(api, 'updateCardio').mockResolvedValue(session());
+    await show({ view: 'machine', machine: cycling, dataRevision: 'edit' });
+    await click(named('Edit'));
+    expect(container.querySelector('.cardio-form h2')!.textContent).toBe('Edit cardio session');
+    await click(named('Save changes'));
+    expect(update).toHaveBeenCalledOnce();
+    expect(toastText()).toBe('Cardio saved');
+  });
   it('separates history days while keeping sessions on the same day together', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
       sessions: [
         session(),
-        session({ id: 'same-day', activity_type: 'Incline walking' }),
+        session({ id: 'same-day' }),
         session({ id: 'previous-day', session_date: '2026-10-23' }),
       ],
     });
-    await act(async () =>
-      root.render(
-        <CardioScreen
-          dataRevision="day-dividers"
-          exercises={[]}
-          onDataChange={vi.fn()}
-          onOpenWorkout={vi.fn()}
-        />,
-      ),
-    );
+    await show({ view: 'machine', machine: cycling, dataRevision: 'day-dividers' });
     const rows = container.querySelectorAll('.cardio-history-row');
     expect(rows).toHaveLength(3);
     expect(rows[0].classList.contains('cardio-history-new-day')).toBe(false);
     expect(rows[1].classList.contains('cardio-history-new-day')).toBe(false);
     expect(rows[2].classList.contains('cardio-history-new-day')).toBe(true);
   });
-
-  it('opens the screenshot picker and previews imported values without saving', async () => {
-    const scan = vi.spyOn(api, 'scanCardioScreenshot').mockResolvedValue({
-      session_date: '2026-10-22',
-      activity_type: 'Cycling',
-      duration_minutes: 45,
-      calories_kcal: 410,
-      average_heart_rate_bpm: 135,
-      distance_km: 15,
-      average_speed_kph: 20,
-      elevation_gain_m: 180,
-      fields_found: ['duration', 'calories'],
-      warning: null,
-    });
-    const save = vi.spyOn(api, 'createCardio');
-    const picker = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
-    await click(named('Import screenshot'));
-    await act(async () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    expect(picker).toHaveBeenCalledOnce();
-    const upload = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const file = new File(['sample image'], 'sample.png', { type: 'image/png' });
-    Object.defineProperty(upload, 'files', { value: [file] });
-    await act(async () => upload.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(scan).toHaveBeenCalledWith(file);
-    expect(field('Minutes').value).toBe('45');
-    expect(field('Calories burned (kcal)').value).toBe('410');
-    expect(field('Elevation gain (m)').value).toBe('180');
-    expect(field('Average MET').placeholder).toBe('Auto');
-    expect(save).not.toHaveBeenCalled();
-    expect(named('Cancel').className).toContain('pulse-button secondary');
-    await click(named('Cancel'));
-    expect(named('Log session')).toBeTruthy();
-    await click(named('Log session'));
-    expect(field('Calories burned (kcal)').value).toBe('');
-  });
-
-  it('pages history by whole weeks and resets pagination on filtering', async () => {
+  it('pages history by whole weeks', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
       sessions: [
@@ -415,32 +563,21 @@ describe('cardio weekly trend screen', () => {
         session({ id: 'week-4', session_date: '2026-09-30' }),
       ],
     });
-    await act(async () =>
-      root.render(
-        <CardioScreen
-          dataRevision="updated"
-          exercises={[]}
-          onDataChange={vi.fn()}
-          onOpenWorkout={vi.fn()}
-        />,
-      ),
-    );
+    await show({ view: 'machine', machine: cycling, dataRevision: 'pages' });
     expect(container.querySelectorAll('.cardio-history-week')).toHaveLength(3);
     expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(9);
     expect(container.querySelector('.cardio-history-week h3')!.textContent).toContain('210 min');
     await click(container.querySelector('[aria-label="Next cardio history page"]')!);
     expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(1);
     expect(container.querySelector('.cardio-history-week h3')!.textContent).toContain('30 min');
-    await click(named('Cardio only'));
+    await click(container.querySelector('[aria-label="Previous cardio history page"]')!);
     expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(9);
   });
-
-  it('edits and deletes sessions logged with a workout from their rows, and asks for zones', async () => {
+  it('edits and deletes sessions logged with a workout from their rows', async () => {
     const onEditWorkout = vi.fn();
     const deleteWorkout = vi.spyOn(api, 'deleteWorkout').mockResolvedValue(undefined);
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
-      cardio_preferences: { heart_rate_zones: [], goals: [{ zone: 2, minutes: 150 }] },
       sessions: [
         session({ id: 'tab', source_workout_id: 'w-tab', workout_context: 'pure_cardio' }),
         session({
@@ -450,21 +587,13 @@ describe('cardio weekly trend screen', () => {
           source_workout_name: 'Lower A',
           workout_context: 'workout_plus_cardio',
         }),
+        // Another exercise in the same workout is not this page's, but it keeps the workout.
+        session({ id: 'rower', activity_type: 'Rowing', source_workout_id: 'w-legs' }),
       ],
     });
-    await act(async () =>
-      root.render(
-        <CardioScreen
-          dataRevision="linked"
-          exercises={[]}
-          onDataChange={vi.fn().mockResolvedValue(undefined)}
-          onOpenWorkout={vi.fn()}
-          onEditWorkout={onEditWorkout}
-        />,
-      ),
-    );
+    await show({ view: 'machine', machine: cycling, dataRevision: 'linked', onEditWorkout });
     const [tab, finisher] = [...container.querySelectorAll('.cardio-history-row')];
-    // Each panel lists the metrics and actions, without repeating the row's title and date.
+    expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(2);
     expect(tab.querySelector('.cardio-session-title-row')).toBeNull();
     expect(finisher.querySelector('summary')!.textContent).toContain('With Lower A');
     const buttons = (row: Element) =>
@@ -484,33 +613,29 @@ describe('cardio weekly trend screen', () => {
       [...tab.querySelectorAll('button')].find((item) => item.textContent === 'Delete session')!,
     );
     expect(deleteWorkout).toHaveBeenCalledWith('w-tab');
-
-    expect(named('Set zones').getAttribute('aria-label')).toBe('Set heart-rate zones');
-    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('– / 150 min');
   });
-
-  it('shows an empty chart and history without inventing unlogged metrics', async () => {
+  it('gives a free-text activity a page of its own', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({
       ...overview,
-      sessions: [],
-      energy_periods: [],
+      sessions: [session({ id: 'coast', activity_type: 'Coastal walk', duration_minutes: 55 })],
     });
-    await act(async () =>
-      root.render(
-        <CardioScreen
-          dataRevision="empty"
-          exercises={[]}
-          onDataChange={vi.fn()}
-          onOpenWorkout={vi.fn()}
-        />,
-      ),
+    const { cardioLibrary } = await import('./cardioLibrary');
+    const row = cardioLibrary(
+      [cycling],
+      [session({ id: 'coast', activity_type: 'Coastal walk' })],
+    ).rows.at(-1)!;
+    await show({ view: 'machine', machine: row, exercises: [cycling], dataRevision: 'free' });
+    expect(container.querySelectorAll('.cardio-history-row')).toHaveLength(1);
+    expect(container.querySelector('.cardio-history-row-minutes')!.textContent).toBe('55 min');
+  });
+  it('shows an empty history for a machine with no sessions', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
+    await show({ view: 'machine', machine: cycling, dataRevision: 'empty-machine' });
+    expect(container.querySelector('.cardio-history-empty')!.textContent).toBe(
+      'No sessions logged yet.',
     );
-    expect(container.querySelector('.cardio-week-value')!.textContent).toBe('0 min');
-    expect(container.querySelector('.cardio-history-empty')!.textContent).toContain(
-      'No cardio sessions',
+    expect(container.querySelector('.progress-delta')!.textContent).toBe(
+      'No change vs previous week',
     );
-    await click(named('Elevation'));
-    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('—');
-    expect(container.querySelectorAll('.cardio-trend-week')).toHaveLength(8);
   });
 });

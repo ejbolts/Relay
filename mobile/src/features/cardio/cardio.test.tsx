@@ -16,9 +16,10 @@ import { memoryKv } from '../../testing/memoryKvStore';
 import { showMenu } from '../../ui/prompts';
 import { ToastHost } from '../../ui/Toast';
 import { setWorkoutShareReminder } from '../guides/shareReminder';
-import { CardioSection } from '../training/CardioSection';
+import { CardioExerciseScreen, CardioTrendScreen } from '../training/CardioSection';
 import { CardioEditScreen, CardioLogScreen } from './CardioLogScreen';
 import { CardioMetricsScreen } from './CardioMetricsScreen';
+import { openCardioImportMenu } from './cardioScreenshotImport';
 import { CardioShareHost } from './CardioShareSheet';
 import { CardioZonesScreen } from './CardioZonesScreen';
 
@@ -339,19 +340,15 @@ it('pastes a clipboard screenshot automatically on arrival when opened with impo
   expect(mockDelete).toHaveBeenCalledTimes(1);
 });
 
-it('opens Paste screenshot from CardioSection only when an image is on the clipboard', async () => {
-  jest.mocked(apiGet).mockImplementation(async () => overview([historySession('a', null)]));
+it('offers Paste screenshot only when an image is on the clipboard', async () => {
   jest.mocked(Clipboard.hasImageAsync).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  await open(<CardioSection />);
-  await fireEvent.press(await screen.findByRole('button', { name: 'Import screenshot' }));
-  await waitFor(() => expect(showMenu).toHaveBeenCalledTimes(1));
+  const choose = jest.fn();
+  await openCardioImportMenu(choose);
   expect(jest.mocked(showMenu).mock.calls[0][1].map((item) => item.label)).toEqual([
     'Choose screenshot',
     'Take photo',
   ]);
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Import screenshot' }));
-  await waitFor(() => expect(showMenu).toHaveBeenCalledTimes(2));
+  await openCardioImportMenu(choose);
   const second = jest.mocked(showMenu).mock.calls[1][1];
   expect(second.map((item) => item.label)).toEqual([
     'Choose screenshot',
@@ -359,10 +356,10 @@ it('opens Paste screenshot from CardioSection only when an image is on the clipb
     'Paste screenshot',
   ]);
   second.find((item) => item.label === 'Paste screenshot')!.onPress();
-  expect(mockRouter.push).toHaveBeenCalledWith({
-    pathname: '/cardio/log',
-    params: { import: 'clipboard' },
-  });
+  expect(choose).toHaveBeenCalledWith('clipboard');
+  // A menu asked for by a screen that has since closed is not shown.
+  await openCardioImportMenu(choose, () => false);
+  expect(showMenu).toHaveBeenCalledTimes(2);
 });
 
 it('offers Share card in the save toast when share reminder is on, and opens the card even after leaving', async () => {
@@ -523,6 +520,7 @@ const historySession = (id: string, workout: string | null, extra = {}) => ({
   session_date: '2026-11-18',
   source_workout_id: workout,
   workout_context: 'pure_cardio',
+  created_at: `2026-11-18T08:00:0${id.charCodeAt(0) % 10}Z`,
   ...extra,
 });
 
@@ -546,18 +544,22 @@ it('edits every field of a session logged on its own without offering Share card
   expect(screen.queryByRole('button', { name: 'Share card' })).toBeNull();
 });
 
-it('deletes standalone sessions and lone cardio workouts, and shares a card', async () => {
+it('deletes standalone sessions and lone cardio workouts from the exercise page, and shares a card', async () => {
+  // Each session was logged with the treadmill, whatever its activity is called.
+  const on = { exercise_id: exercise.id };
   jest
     .mocked(apiGet)
-    .mockImplementation(async () =>
-      overview([
-        historySession('a', null),
-        historySession('b', 'w1'),
-        historySession('c', 'w2', { workout_context: 'workout_plus_cardio' }),
-      ]),
+    .mockImplementation(async (path: string) =>
+      path === '/api/exercises'
+        ? [exercise]
+        : overview([
+            historySession('a', null, on),
+            historySession('b', 'w1', on),
+            historySession('c', 'w2', { ...on, workout_context: 'workout_plus_cardio' }),
+          ]),
     );
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  await open(<CardioSection />);
+  await open(<CardioExerciseScreen exerciseId={exercise.id} />);
   const row = async (name: string) => {
     await fireEvent.press(await screen.findByRole('button', { name: new RegExp(`^${name},`) }));
   };
@@ -593,12 +595,12 @@ it('deletes standalone sessions and lone cardio workouts, and shares a card', as
   expect(screen.getByText('Sharing Row c')).toBeVisible();
 });
 
-test('offline with nothing saved, cardio says so instead of loading, then loads', async () => {
+test('offline with nothing saved, the cardio trend says so instead of loading, then loads', async () => {
   jest.mocked(apiGet).mockImplementation(async () => overview([historySession('a', null)]));
   await expectOfflineUntilOnline(
     jest.mocked(apiGet),
-    () => open(<CardioSection />),
-    () => expect(screen.getByRole('button', { name: 'Import screenshot' })).toBeTruthy(),
+    () => open(<CardioTrendScreen />),
+    () => expect(screen.getByText('Weekly zone goals')).toBeTruthy(),
   );
-  expect(screen.queryByText('Loading cardio…')).toBeNull();
+  expect(screen.queryByLabelText('Loading cardio')).toBeNull();
 });

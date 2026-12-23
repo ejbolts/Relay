@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -1003,6 +1004,10 @@ class CardioSessionRead(CardioSessionFields):
 
     id: str
     source_workout_id: str | None
+    # The library exercise the session was logged with; null for free-text and older sessions.
+    exercise_id: str | None = Field(
+        default=None, validation_alias=AliasChoices("source_exercise_id", "exercise_id")
+    )
     workout_context: Literal["pure_cardio", "workout_plus_cardio"] = "pure_cardio"
     performed_after_strength: bool = False
     source_workout_name: str | None = None

@@ -578,6 +578,7 @@ function AppContent() {
   const [historyExerciseId, setHistoryExerciseId] = useState<string | null>(null);
   const [historyMovementId, setHistoryMovementId] = useState<string | null>(null);
   const [historyOpenCount, setHistoryOpenCount] = useState(0);
+  const [cardioTrendRequest, setCardioTrendRequest] = useState(0);
   const sectionFromTab = historySectionForTab(tab);
   const [lastHistorySection, setLastHistorySection] = useState<HistorySection>(
     sectionFromTab ?? 'history',
@@ -2113,6 +2114,8 @@ function AppContent() {
 
   function openSetting(destination: SettingsDestination) {
     setSettingsJump({ destination, serial: ++settingsJumpSerial.current });
+    // Heart-rate zones are edited on the cardio trend page, opened from Sessions.
+    if (destination.page === 'cardio') setCardioTrendRequest((request) => request + 1);
     setTab(destination.page);
   }
 
@@ -2389,13 +2392,12 @@ function AppContent() {
     });
   }
 
+  /** Opens Training at a section; a cardio exercise's id opens its page in Exercises, as a lift's. */
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {
     setHistoryOpenId(null);
-    const cardio =
-      section === 'progress' && exercises.some((e) => e.id === exerciseId && e.kind === 'cardio');
     setHistoryExerciseId(exerciseId);
     setHistoryMovementId(null);
-    setTab(cardio ? 'cardio' : section);
+    setTab(section);
   }
 
   function openSavedWorkout(
@@ -2583,7 +2585,7 @@ function AppContent() {
             measurements={measurements}
             today={localDate()}
             onOpenProgress={(exerciseId) => openHistorySection('progress', exerciseId ?? null)}
-            onOpenCardio={() => openHistorySection('cardio')}
+            onOpenCardio={() => openHistorySection('history')}
             onOpenBody={() => setTab('body')}
           />
         )}
@@ -2864,7 +2866,7 @@ function AppContent() {
                   onOpenProgress={(exerciseId) =>
                     openHistorySection('progress', exerciseId ?? null)
                   }
-                  onOpenCardio={() => openHistorySection('cardio')}
+                  onOpenCardio={() => openHistorySection('history')}
                   onOpenBody={() => setTab('body')}
                   onOpenSettings={openAllSettings}
                   onOpenVideos={videosAllowed ? () => setTab('videos') : undefined}
@@ -3186,6 +3188,7 @@ function AppContent() {
                 onStartWorkout={startOnDay}
                 onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
                 onEditSplit={editActiveSplit}
+                cardioTrendRequest={cardioTrendRequest}
               />
             </CachedTabPanel>
           )}

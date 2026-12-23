@@ -7,6 +7,7 @@ export const EXERCISE_LIBRARY_SORTS = ['Recent first', 'A–Z', 'Most improved']
 
 /** The muscles an exercise counts sets for, or its muscle group when it has no set credits. */
 export function exerciseMuscles(exercise: Exercise): string[] {
+  if (exercise.kind === 'cardio') return ['Cardio'];
   return (
     exercise.muscle_set_credits
       ?.filter((credit) => credit.sets > 0)
@@ -18,10 +19,11 @@ export function exerciseMuscles(exercise: Exercise): string[] {
 export function exerciseLibraryMuscles(exercises: Exercise[]): string[] {
   return [
     ...new Set(
-      exercises.flatMap(
-        (exercise) =>
-          exercise.default_muscle_set_credits?.map((credit) => credit.muscle_name) ??
-          exerciseMuscles(exercise),
+      exercises.flatMap((exercise) =>
+        exercise.kind === 'cardio'
+          ? ['Cardio']
+          : (exercise.default_muscle_set_credits?.map((credit) => credit.muscle_name) ??
+            exerciseMuscles(exercise)),
       ),
     ),
   ].sort();

@@ -115,6 +115,11 @@ export const CardioScreen = lazyComponent(
   () => import('./CardioScreen').then((module) => module.CardioScreen),
   screen,
 );
+/** Cardio's week at the top of Sessions: part of that screen, so it has no outline of its own. */
+export const CardioWeekStrip = lazyComponent(
+  () => import('./CardioScreen').then((module) => module.CardioScreen),
+  { ...panel, soon: true },
+);
 export const LiftLeaderboardCard = lazyComponent(
   () => import('./LiftComparison').then((module) => module.LiftLeaderboardCard),
   panel,

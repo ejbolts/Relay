@@ -186,6 +186,8 @@ function Navigation() {
             <Stack.Screen name="cardio/log" />
             <Stack.Screen name="cardio/metrics/[id]" />
             <Stack.Screen name="cardio/zones" />
+            {/* The cardio trend and zone goals, from Sessions' "Cardio this week". */}
+            <Stack.Screen name="cardio/trend" />
             {/* Mobile batch 4, records stream (B2): editing a standalone cardio session. */}
             <Stack.Screen name="cardio/edit/[id]" />
             {/* B3 (weekly review and notices): last week's review and What's new, opened by

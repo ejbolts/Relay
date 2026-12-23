@@ -5,6 +5,9 @@ import { Icon } from './Icon';
 import { ExerciseEquipmentFilter } from './ExerciseEquipmentFilter';
 import { ExerciseCustomFilter } from './ExerciseCustomFilter';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
+import { ExerciseAddMenu, type ExerciseAddAction } from './ExerciseAddMenu';
+import { isCardioSummary } from './cardioLibrary';
+import { exerciseInitials } from './exerciseInitials';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -42,8 +45,13 @@ function savePageSize(size: number) {
     // The choice still applies until the list is closed.
   }
 }
+/** Lifts chart their estimated 1RM; cardio rows chart minutes. */
 function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined }) {
-  const values = summary?.trend.map((p) => p.estimated_1rm) ?? [];
+  const cardio = isCardioSummary(summary);
+  const values = cardio
+    ? summary.minutes_trend
+    : (summary?.trend.map((p) => p.estimated_1rm) ?? []);
+  const change = (cardio ? summary.minutes_change : summary?.change_kg) ?? 0;
   if (values.length < 2) return <span className="exercise-list-spark" aria-hidden="true" />;
   const minimum = Math.min(...values),
     span = Math.max(...values) - minimum || 1;
@@ -54,7 +62,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
     .join(' ');
   return (
     <svg
-      className={`exercise-list-spark ${(summary?.change_kg ?? 0) > 0 ? 'up' : (summary?.change_kg ?? 0) < 0 ? 'down' : ''}`}
+      className={`exercise-list-spark ${change > 0 ? 'up' : change < 0 ? 'down' : ''}`}
       viewBox="0 0 60 28"
       aria-hidden="true"
     >
@@ -76,6 +84,7 @@ export function ExerciseLibraryList({
   onOpen,
   onIntent,
   onCreate,
+  addActions,
   onMerge,
 }: {
   exercises: Exercise[];
@@ -83,6 +92,8 @@ export function ExerciseLibraryList({
   onOpen: (id: string) => void;
   onIntent?: (id: string) => void;
   onCreate?: () => void;
+  /** Turns the + button into a menu of these, instead of creating an exercise. */
+  addActions?: ExerciseAddAction[];
   onMerge?: () => void;
 }) {
   const weightUnit = useWeightUnit();
@@ -158,15 +169,13 @@ export function ExerciseLibraryList({
     () =>
       pageItems.map((exercise) => {
         const summary = byId.get(exercise.id),
-          change = summary?.change_kg;
+          cardio = exercise.kind === 'cardio',
+          minutes = isCardioSummary(summary) ? summary : null,
+          change = minutes ? minutes.minutes_change : summary?.change_kg;
         return (
           <li key={exercise.id}>
-            <span className="exercise-list-icon" aria-hidden="true">
-              {exercise.name
-                .split(/\s+/)
-                .map((word) => word[0])
-                .slice(0, 2)
-                .join('')}
+            <span className={`exercise-list-icon${cardio ? ' cardio' : ''}`} aria-hidden="true">
+              {exerciseInitials(exercise.name)}
             </span>
             <div className="exercise-list-copy">
               <div className="exercise-list-name">
@@ -184,7 +193,7 @@ export function ExerciseLibraryList({
               </div>
               <small>
                 {[
-                  exercise.muscle_group,
+                  cardio ? 'Cardio' : exercise.muscle_group,
                   exercise.equipment,
                   summary
                     ? new Date(`${summary.last_date}T12:00:00`).toLocaleDateString(undefined, {
@@ -199,7 +208,7 @@ export function ExerciseLibraryList({
                   .join(' · ')}
               </small>
             </div>
-            <ExerciseMuscleHelp exercise={exercise} />
+            {cardio ? <span aria-hidden="true" /> : <ExerciseMuscleHelp exercise={exercise} />}
             <Sparkline summary={summary} />
             <span className="exercise-list-value">
               {summary?.latest_estimated_1rm != null && (
@@ -208,7 +217,11 @@ export function ExerciseLibraryList({
                 </small>
               )}
               <b title={summary?.normalised ? 'In your reference machine’s weights' : undefined}>
-                {summary?.latest_estimated_1rm == null ? (
+                {minutes ? (
+                  <>
+                    {minutes.last_minutes} <small>min</small>
+                  </>
+                ) : summary?.latest_estimated_1rm == null ? (
                   '—'
                 ) : (
                   <>
@@ -221,7 +234,9 @@ export function ExerciseLibraryList({
               {change != null && (
                 <small className={change > 0 ? 'up' : change < 0 ? 'down' : ''}>
                   {change > 0 ? '+' : change < 0 ? '−' : ''}
-                  {Number(weightFromKg(Math.abs(change), weightUnit).toFixed(1))} {weightUnit}
+                  {minutes
+                    ? `${Math.abs(change)} min`
+                    : `${Number(weightFromKg(Math.abs(change), weightUnit).toFixed(1))} ${weightUnit}`}
                 </small>
               )}
             </span>
@@ -274,17 +289,21 @@ export function ExerciseLibraryList({
         >
           <Icon name="filter" />
         </button>
-        {onCreate && (
-          <button
-            type="button"
-            className="exercise-library-add"
-            aria-label="Add exercise"
-            title="Add exercise"
-            aria-haspopup="dialog"
-            onClick={onCreate}
-          >
-            <Icon name="plus" />
-          </button>
+        {addActions ? (
+          <ExerciseAddMenu actions={addActions} />
+        ) : (
+          onCreate && (
+            <button
+              type="button"
+              className="exercise-library-add"
+              aria-label="Add exercise"
+              title="Add exercise"
+              aria-haspopup="dialog"
+              onClick={onCreate}
+            >
+              <Icon name="plus" />
+            </button>
+          )
         )}
       </div>
       <div className="exercise-library-filter-row">
@@ -452,9 +471,7 @@ export function ExerciseLibraryList({
       )}
       {!list.length && (
         <p className="exercise-list-status" role="status">
-          {exercises.length
-            ? 'No exercises match your search and filters.'
-            : 'No strength exercises yet.'}
+          {exercises.length ? 'No exercises match your search and filters.' : 'No exercises yet.'}
         </p>
       )}
       <ul className="exercise-list-rows" ref={listRef}>

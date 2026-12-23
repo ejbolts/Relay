@@ -1,6 +1,8 @@
 import { MachineWeightTip } from './FeatureDiscoveryTips';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { captureAccountCacheScope } from './accountCacheScope';
+import { isCardioActivityRow, libraryRowSummaries, type CardioLibrary } from './cardioLibrary';
+import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { api } from './api';
 import { canPrefetch } from './webPrefetch';
 import { MachineWeightsDialog } from './lazyScreens';
@@ -79,7 +81,8 @@ export interface ExerciseDetailHeader {
   onMerge?: (trigger: HTMLButtonElement) => void;
   onEdit?: (trigger: HTMLButtonElement) => void;
   onToggleHidden?: () => void;
-  onMachines: () => void;
+  /** Lifts only: cardio has no saved machines. */
+  onMachines?: () => void;
 }
 
 export function ProgressScreen({
@@ -101,6 +104,9 @@ export function ProgressScreen({
   onRecordsChange,
   onShowMachineHistory,
   onOpenMember,
+  cardio = null,
+  cardioAddActions,
+  renderCardio,
 }: {
   exerciseLibrary: ExerciseLibraryState;
   dataRevision?: string | null;
@@ -123,6 +129,11 @@ export function ProgressScreen({
   onExercisesMerged?: () => Promise<void>;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
   onRecordsChange?: () => Promise<void>;
+  /** Cardio rows for the library; each opens the page `renderCardio` draws. */
+  cardio?: CardioLibrary | null;
+  /** The library's + menu, offering cardio as well as a new exercise. */
+  cardioAddActions?: ExerciseAddAction[];
+  renderCardio?: (machine: Exercise) => ReactNode;
   /** Lists the sessions done on a saved machine. */
   onShowMachineHistory?: (machine: MachineFilter) => void;
 }) {
@@ -144,8 +155,20 @@ export function ProgressScreen({
     return preferred ?? strengthExercises[0]?.id ?? '';
   });
   const [metric, setMetric] = useState<ProgressMetric>('estimated_1rm');
-  const [fullProgress, setFullProgress] = useState(!browseFirst || Boolean(initialExerciseId));
+  // A cardio exercise opens its own page from the library, in place of a lift's progress.
+  const isCardioRow = (id: string | null | undefined): id is string =>
+    Boolean(
+      id && (isCardioActivityRow(id) || exercises.some((e) => e.id === id && e.kind === 'cardio')),
+    );
+  const [cardioId, setCardioId] = useState<string | null>(() =>
+    browseFirst && isCardioRow(initialExerciseId) ? initialExerciseId : null,
+  );
+  const [fullProgress, setFullProgress] = useState(
+    !browseFirst || (Boolean(initialExerciseId) && !isCardioRow(initialExerciseId)),
+  );
+  // Lift progress loads only while a lift's page is open.
   const libraryMode = browseFirst && !fullProgress;
+  const openedId = useRef<string | null>(null);
   const [displayRange, setDisplayRange] = useState<BodyTrendRange>('3m');
   const [openingView, setOpeningView] = useState(true);
   const freshStart = useLatestFreshStart();
@@ -230,29 +253,50 @@ export function ProgressScreen({
 
   const backToExercises = useCallback(() => {
     setFullProgress(false);
+    setCardioId(null);
+    const returnTo = openedId.current ?? exerciseId;
     requestAnimationFrame(() => {
       window.scrollTo({ top: libraryScroll.current, behavior: 'instant' });
       const button = [
         ...(libraryRoot.current?.querySelectorAll<HTMLButtonElement>('[data-exercise-id]') ?? []),
-      ].find((item) => item.dataset.exerciseId === exerciseId);
+      ].find((item) => item.dataset.exerciseId === returnTo);
       button?.focus({ preventScroll: true });
     });
   }, [exerciseId]);
+  const cardioRow = cardioId ? (cardio?.rows.find((row) => row.id === cardioId) ?? null) : null;
+  const cardioSessionCount = cardioId ? (cardio?.sessions.get(cardioId)?.length ?? 0) : null;
+  // Logged activities that are not library exercises cannot be hidden or merged.
+  const cardioExercise = cardioRow && !isCardioActivityRow(cardioRow.id) ? cardioRow : null;
+  const openCardioMerge = useCallback(
+    () => setMergeRequest({ sourceId: cardioExercise?.id }),
+    [cardioExercise?.id],
+  );
+  const toggleCardioHidden = useCallback(() => {
+    if (cardioExercise) void setSelectedHidden(cardioExercise, !cardioExercise.hidden, true);
+  }, [cardioExercise, setSelectedHidden]);
   const progressSessionCount = progress?.points.length ?? null;
   useEffect(() => {
     onDetailChange?.(
-      browseFirst && fullProgress && selectedExercise
+      browseFirst && cardioRow
         ? {
-            exercise: selectedExercise,
-            sessionCount: progressSessionCount,
-            blockName: block?.name ?? null,
+            exercise: cardioRow,
+            sessionCount: cardioSessionCount,
             onBack: backToExercises,
-            onMerge: canMergeSelected ? openSelectedMerge : undefined,
-            onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
-            onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
-            onMachines: openMachines,
+            onMerge: cardioExercise?.is_custom && onExercisesMerged ? openCardioMerge : undefined,
+            onToggleHidden: cardioExercise && onExercisesMerged ? toggleCardioHidden : undefined,
           }
-        : null,
+        : browseFirst && fullProgress && selectedExercise
+          ? {
+              exercise: selectedExercise,
+              sessionCount: progressSessionCount,
+              blockName: block?.name ?? null,
+              onBack: backToExercises,
+              onMerge: canMergeSelected ? openSelectedMerge : undefined,
+              onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
+              onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
+              onMachines: openMachines,
+            }
+          : null,
     );
   }, [
     onDetailChange,
@@ -267,9 +311,31 @@ export function ProgressScreen({
     openSelectedMerge,
     openSelectedEdit,
     toggleSelectedHidden,
+    cardioRow,
+    cardioSessionCount,
+    cardioExercise,
+    onExercisesMerged,
+    openCardioMerge,
+    toggleCardioHidden,
     openMachines,
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
+  const libraryExercises = useMemo(
+    () => (cardio ? [...strengthExercises, ...cardio.rows] : strengthExercises),
+    [cardio, strengthExercises],
+  );
+  const librarySummaries = useMemo(
+    () =>
+      cardio?.summaries.length
+        ? [
+            ...libraryRowSummaries(
+              exerciseLibrary.summaries ?? undefined,
+              cardio.summaries,
+            ).values(),
+          ]
+        : exerciseLibrary.summaries,
+    [cardio, exerciseLibrary.summaries],
+  );
 
   const progressKey = useCallback(
     (id: string) =>
@@ -526,12 +592,16 @@ export function ProgressScreen({
         </button>
       )}
       {browseFirst && (
-        <div ref={libraryRoot} hidden={!libraryMode}>
+        <div ref={libraryRoot} hidden={!libraryMode || cardioId !== null}>
           <ExerciseLibraryList
-            exercises={strengthExercises}
-            library={exerciseLibrary}
-            onIntent={libraryMode ? warmProgress : undefined}
+            exercises={libraryExercises}
+            library={{ ...exerciseLibrary, summaries: librarySummaries }}
+            onIntent={
+              // Cardio's page is drawn from sessions already loaded.
+              libraryMode ? (id) => (isCardioRow(id) ? undefined : warmProgress(id)) : undefined
+            }
             onCreate={onCreateExercise}
+            addActions={cardioAddActions}
             onMerge={
               onExercisesMerged && exercises.some((item) => item.is_custom)
                 ? () => setMergeRequest({})
@@ -539,8 +609,12 @@ export function ProgressScreen({
             }
             onOpen={(id) => {
               libraryScroll.current = window.scrollY;
-              setExerciseId(id);
-              setFullProgress(true);
+              openedId.current = id;
+              if (isCardioRow(id)) setCardioId(id);
+              else {
+                setExerciseId(id);
+                setFullProgress(true);
+              }
               requestAnimationFrame(() => {
                 if (onDetailChange) window.scrollTo({ top: 0, behavior: 'instant' });
                 else libraryRoot.current?.parentElement?.scrollIntoView?.({ block: 'start' });
@@ -589,6 +663,7 @@ export function ProgressScreen({
           }}
         />
       )}
+      {cardioId !== null && (cardioRow ? renderCardio?.(cardioRow) : <LoadingState />)}
       <section
         className="exercise-progress-detail"
         aria-label="Full exercise progress"

@@ -13,7 +13,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Home: cards, saved layouts and layout editing | ✅     |                                                                                                                     |
 | Training: Sessions                            | 🟡     | Finished workouts still being sent: Home counts them on both, but only the web lists them in History before the server confirms them |
 | Training: Exercises                           | ✅     |                                                                                                                     |
-| Training: Cardio                              | ✅     |                                                                                                                     |
+| Training: Cardio in Sessions and Exercises    | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |
 | Workout logging                               | 🟡     | Plate calculator (below)                                                                                            |
 | Social: Feed                                  | ✅     |                                                                                                                     |
@@ -52,7 +52,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Training: Sessions:** a machine's "All workouts on this machine" opens as its own screen; Back closes it, and each workout opens its session.
 - **Edit Home:** a card is dragged after a 300 ms hold (the web drags from its grip at once), and on the check-in card the whole weight stepper ignores the hold that opens Edit Home (the web exempts only the field).
 - **Videos:** a picked clip's preview is full width and opens on tap, one at a time; the web shows a small inline player for each clip.
-- **Training: Exercises:** the list shows more as you scroll instead of the web's per-page setting.
+- **Training: Exercises:** the list shows more as you scroll instead of the web's per-page setting. The + button opens the phone's action sheet, and Import cardio screenshot opens a second one to choose, take or paste the screenshot. A cardio session's row on its exercise page also offers Open workout.
 - **Cardio screenshots:** Paste screenshot appears beside Choose screenshot and Take photo only when the clipboard holds an image; the web's paste always works.
 - **Body:** the check-in sync card shows at the top of Home, Training, Social and Body, not on pushed screens such as Settings, Videos or a profile, and says "saved on this phone" where the web says "saved locally". After a send the server did not answer, both apps space their timed sends out to 15, 30 and then 60 seconds and stop waiting once a read of the history shows the server holds the check-in (`frontend/src/syncBackoff.ts`, `frontend/src/checkInSync.ts`). The web also asks for the history before sending again; the app sends again without asking, because the server treats a repeated save as no change and the save is the smaller request on a phone connection.
 - **Videos uploads:** an upload keeps going when you leave Videos; Stop and discard is its own button (the web has Cancel session).

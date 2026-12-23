@@ -333,3 +333,107 @@ it('marks estimates converted to a reference machine', async () => {
   expect(values[0].getAttribute('title')).toBe('In your reference machine’s weights');
   expect(values[1].hasAttribute('title')).toBe(false);
 });
+
+it('lists cardio by its minutes under a Cardio chip', async () => {
+  const bike: Exercise = {
+    ...bench,
+    id: 'bike',
+    name: 'Stationary Bike',
+    kind: 'cardio',
+    category: 'cardio',
+    muscle_group: 'Cardio',
+    equipment: 'Bike',
+    muscle_set_credits: [],
+  };
+  const library = {
+    ...emptyLibrary,
+    summaries: [
+      {
+        exercise_id: 'bike',
+        session_count: 3,
+        last_date: '2026-11-12',
+        latest_estimated_1rm: null,
+        change_kg: null,
+        change_percent: null,
+        trend: [],
+        last_minutes: 30,
+        minutes_change: -10,
+        minutes_trend: [25, 40, 30],
+      },
+    ],
+  };
+  await act(async () =>
+    root.render(<ExerciseLibraryList exercises={[bench, bike]} library={library} onOpen={open} />),
+  );
+  const chips = [
+    ...host.querySelectorAll<HTMLButtonElement>('[aria-label="Muscle group"] button'),
+  ].map((item) => item.textContent);
+  expect(chips).toEqual(['All', 'Cardio', 'Pectorals', 'Triceps']);
+  const row = host.querySelector('[data-exercise-id="bike"]')!.closest('li')!;
+  const date = new Date('2026-11-12T12:00:00').toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+  });
+  expect(row.querySelector('small')!.textContent).toBe(`Cardio · Bike · ${date}`);
+  expect(row.querySelector('.exercise-list-value b')!.textContent).toBe('30 min');
+  expect(row.querySelector('.exercise-list-value small.down')!.textContent).toBe('−10 min');
+  expect(row.querySelector('svg.exercise-list-spark.down')).not.toBeNull();
+  // Cardio counts no muscle sets, so it has no set-credit help.
+  expect(row.querySelector('[aria-label^="Muscle set credits"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Muscle set credits for Bench Press"]')).not.toBeNull();
+  await click(
+    [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Muscle group"] button')].find(
+      (item) => item.textContent === 'Cardio',
+    )!,
+  );
+  expect(
+    [...host.querySelectorAll('[data-exercise-id]')].map((item) =>
+      item.getAttribute('data-exercise-id'),
+    ),
+  ).toEqual(['bike']);
+});
+
+it('turns + into a menu of add actions', async () => {
+  const log = vi.fn();
+  const create = vi.fn();
+  await act(async () =>
+    root.render(
+      <ExerciseLibraryList
+        exercises={[bench]}
+        library={emptyLibrary}
+        onOpen={open}
+        onCreate={create}
+        addActions={[
+          { label: 'Log cardio session', icon: 'pulse', run: log },
+          { label: 'Import cardio screenshot', icon: 'camera', run: vi.fn() },
+          { label: 'New exercise', icon: 'plus', run: create },
+        ]}
+      />,
+    ),
+  );
+  expect(host.querySelector('[aria-label="Add exercise"]')).toBeNull();
+  const add = button('Add');
+  expect(add.getAttribute('aria-haspopup')).toBe('menu');
+  await click(add);
+  const items = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+  expect(items.map((item) => item.textContent)).toEqual([
+    'Log cardio session',
+    'Import cardio screenshot',
+    'New exercise',
+  ]);
+  expect(document.activeElement).toBe(items[0]);
+  await act(async () =>
+    items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })),
+  );
+  expect(document.activeElement).toBe(items[2]);
+  await act(async () =>
+    items[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+  expect(document.activeElement).toBe(add);
+  await click(add);
+  await click(host.querySelector('[role="menuitem"]')!);
+  expect(log).toHaveBeenCalledOnce();
+  expect(create).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="menu"]')).toBeNull();
+});

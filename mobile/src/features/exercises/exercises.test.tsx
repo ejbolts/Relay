@@ -266,6 +266,14 @@ beforeEach(() => {
     '/api/progress/raises?block_id=peak': { ...pressProgress, exercise: raises },
     '/api/exercises/press/weight-mapping': mapping,
     '/api/exercises/raises/weight-mapping': { ...mapping, machines: [] },
+    // The library's cardio rows come from the cardio overview.
+    '/api/cardio': {
+      sessions: [],
+      current_week: { week_start: '2026-11-16', week_end: '2026-11-22' },
+      goal_weeks: [],
+      energy_periods: [],
+      cardio_preferences: null,
+    },
   };
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
     if (!(path in responses)) throw new Error(`Unexpected request ${path}`);
@@ -332,7 +340,11 @@ describe('the exercise library', () => {
     const created = exercise('face', 'Face Pull', { category: 'pull', muscle_group: 'Rear delts' });
     jest.mocked(apiSend).mockResolvedValueOnce(created);
     await open(<ExercisesSection />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Add exercise' }));
+    // + opens a menu of cardio logging, import and New exercise.
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add' }));
+    await act(async () =>
+      option(jest.mocked(showMenu).mock.calls.at(-1)![1], 'New exercise').onPress(),
+    );
     await fireEvent.changeText(screen.getByLabelText('Exercise name'), 'Face Pull');
     await fireEvent.press(screen.getByRole('radio', { name: 'Pull' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Target muscle 1: Choose muscle' }));
