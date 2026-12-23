@@ -1,0 +1,8 @@
+# Handover (paused 23 Dec, ~22:10 UTC, usage limit)
+Agents that can be resumed with SendMessage in the same session: A1 a5104b5e0e2663c17, A2 a81b57a9f7657173f, A4 a8b5d8b458e03a219,
+A8 a30a74fcbd9b7d847, A9+A18 a53293f9c64551476, B1 a19658259be38279f, B3 a93b66d51ca35e566, B4 a41acd7faff260527,
+B7 builder aa5c68946391bc082 / reviewer af968b932e3a2caa6, B8 builder af3bb97c660a700f5 / reviewer a10089f668ed48d36,
+C1 builder a700c7c9946a3a7cc / reviewer ab00bddf3949f1fa0, C2+C6 a1425f70d556b95a9, C3 builder a641f102df562328f / reviewer ae6460e7301ea1ee4, preview a3ad1c61d0aea9c7c.
+Resume at most 4 to 6 at a time; run the timing comparisons (A1, A2, B3, B4) FIRST while the machine is quiet.
+Next free ports 8295+. After each PR: pr.py <change> <branch> <title>, subscribe, CHANGES.md status.
+Then start: A3, B2, B5, B6, A6, A7, A10, A12, C9, C12, A16, A17; after them A5, A11, A13, A14, A15, B9, B10, C4 to C8, C10, C13.
