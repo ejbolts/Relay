@@ -568,7 +568,10 @@ stacked PRs, from the changed files in the exact tested merge commit:
 - CI, deployment, shared configuration and unknown paths run every suite.
 - Changes confined to `docs/`, the README, contributor/agent instructions or license
   files need no application suite on feature PRs.
-- PRs into `main`, `main` pushes and manual dispatch always run every suite.
+- PRs into `main`, pushes to `develop` and manual dispatch always run every suite. The
+  `develop` run tests the result of each merge, because a PR can pass against an older
+  `develop`; a newer merge cancels the run before it. Pushes to `main` run none: the release
+  PR has already tested the same tree.
 
 The job names **Frontend checks**, **Backend checks** and **Mobile checks** remain
 present. An unaffected job reports success without checking out code, installing
@@ -596,7 +599,7 @@ the repository root:
 ```powershell
 ruff format --check backend .github/scripts
 ruff check backend .github/scripts
-python -m pytest --durations=10
+python -m pytest -n auto --durations=10
 Set-Location frontend; npm run format:check; npm run lint; npm run build; npm test
 ```
 
@@ -608,7 +611,9 @@ changing dependencies or package scripts, update and commit `package-lock.json` 
 Backend tests ignore the checkout's `.env` and inherited `GYM_` deployment settings.
 Each run uses its own short `gym-tests-` directory in the operating system's temporary
 directory for SQLite, temporary files, uploads and credentials, outside Git. An explicit
-pytest `--basetemp` is still respected. The schema is created once per run; rows are cleared between tests in
+pytest `--basetemp` is still respected. CI runs the suite in parallel with pytest-xdist
+(`-n auto`), and each worker process gets its own directory and database, so tests must not
+depend on another test's data or order. The schema is created once per process; rows are cleared between tests in
 foreign-key order, with real commits and connections retained for scheduler and
 concurrent-request tests.
 
