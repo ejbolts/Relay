@@ -111,9 +111,20 @@ def request(path: str, method: str = "GET") -> HTTPConnection:
 def test_reads_are_ranked_by_how_soon_home_needs_them():
     assert request_priority(request("/api/auth/me")) == CHAIN
     assert request_priority(request("/api/workouts/revision")) == CHAIN
-    for path in ("/api/dashboard", "/api/workouts/snapshot", "/api/sharing/feed"):
+    for path in (
+        "/api/dashboard",
+        "/api/workouts/snapshot",
+        "/api/sharing/feed",
+        # The web app's Home appears once these have answered as well.
+        "/api/home-layout",
+        "/api/training-blocks",
+        "/api/training-preferences",
+        "/api/workout-types",
+        "/api/workout-type-exercises",
+    ):
         assert request_priority(request(path)) == FIRST_SCREEN
     assert request_priority(request("/api/active-workout", "PUT")) == OTHER
+    assert request_priority(request("/api/training-preferences", "PUT")) == OTHER
     assert request_priority(request("/api/profile/unlocks")) == OTHER
     assert request_priority(request("/api/sharing/notifications")) == OTHER
     socket = HTTPConnection({"type": "websocket", "path": "/api/auth/me", "headers": []})
@@ -159,6 +170,48 @@ def test_the_session_and_revision_checks_go_before_other_home_reads():
         gate.release(CHAIN)
         await asyncio.sleep(0)
         assert home.done()
+
+    asyncio.run(scenario())
+
+
+def test_first_screen_reads_run_two_at_a_time():
+    async def scenario():
+        gate = RequestSessionGate(5)
+        reads = [await start(gate, FIRST_SCREEN) for _ in range(4)]
+        assert [read.done() for read in reads] == [True, True, False, False]
+        # The session and revision checks still take a free turn at once.
+        revision = await start(gate, CHAIN)
+        assert revision.done()
+        gate.release(CHAIN)
+        await asyncio.sleep(0)
+        assert not reads[2].done()
+        gate.release(FIRST_SCREEN)
+        await asyncio.sleep(0)
+        assert [read.done() for read in reads] == [True, True, True, False]
+        gate.release(FIRST_SCREEN)
+        await asyncio.sleep(0)
+        assert reads[3].done()
+        assert busy(gate) == (2, 0)
+
+    asyncio.run(scenario())
+
+
+def test_a_request_that_waited_too_long_passes_queued_first_screen_reads(monkeypatch):
+    monkeypatch.setattr(database, "OTHER_MAX_WAIT_SECONDS", 0.05)
+
+    async def scenario():
+        gate = RequestSessionGate(5)
+        reads = [await start(gate, FIRST_SCREEN) for _ in range(3)]
+        save = await start(gate, OTHER)
+        assert not save.done()
+        # No read has finished; the save takes one of the turns they leave free.
+        await asyncio.wait_for(save, 1)
+        assert not reads[2].done()
+        assert busy(gate) == (2, 1)
+        for priority in (OTHER, FIRST_SCREEN, FIRST_SCREEN):
+            gate.release(priority)
+        await reads[2]
+        assert busy(gate) == (1, 0)
 
     asyncio.run(scenario())
 

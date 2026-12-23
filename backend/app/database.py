@@ -45,9 +45,18 @@ FIRST_SCREEN_PATHS = CHAIN_PATHS | {
     "/api/sharing/feed",
     "/api/workouts/snapshot",
     "/api/active-workout",
+    # Small, but the web app's Home waits for them too.
+    "/api/training-blocks",
+    "/api/training-preferences",
+    "/api/workout-types",
+    "/api/workout-type-exercises",
 }
 # Turn priorities, highest first.
 CHAIN, FIRST_SCREEN, OTHER = 0, 1, 2
+# First-screen reads running at once. They are nearly all CPU work, so more only slow each other
+# and every app waits for the slowest. Two, so one that waits (for a save's database lock, or to
+# work out a very long history) does not hold up the rest. Chain reads may use every turn.
+FIRST_SCREEN_TURNS = 2
 # Other requests do not start while a first-screen read is waiting or running: on a small CPU
 # every running request slows the rest. In the gaps of an opening (until OPENING_GRACE_SECONDS
 # after the last first-screen read) they hold at most OTHER_TURNS_WHILE_OPENING turns, and
@@ -128,7 +137,8 @@ class _LoopTurns:
 class RequestSessionGate:
     """Turns for request sessions, taken on the event loop.
 
-    Free turns go to waiting requests by priority (CHAIN, then FIRST_SCREEN, then OTHER). Other
+    Free turns go to waiting requests by priority (CHAIN, then FIRST_SCREEN, then OTHER).
+    First-screen reads start while fewer than FIRST_SCREEN_TURNS turns are held by them. Other
     requests wait while a first-screen read holds a turn, and share OTHER_TURNS_WHILE_OPENING
     turns until the opening's grace period ends. One that has waited OTHER_MAX_WAIT_SECONDS goes
     next. Waiting needs no worker thread.
@@ -157,6 +167,7 @@ class RequestSessionGate:
         if (
             self._free(turns)
             and not any(turns.waiting[: priority + 1])
+            and (priority != FIRST_SCREEN or turns.first_busy < FIRST_SCREEN_TURNS)
             and (priority != OTHER or self._other_may_start(turns, now))
         ):
             self._start(turns, priority)
@@ -213,6 +224,8 @@ class RequestSessionGate:
             elif waiting[CHAIN]:
                 priority = CHAIN
             elif waiting[FIRST_SCREEN]:
+                if turns.first_busy >= FIRST_SCREEN_TURNS:
+                    break
                 priority = FIRST_SCREEN
             elif others and self._other_may_start(turns, now):
                 priority = OTHER
