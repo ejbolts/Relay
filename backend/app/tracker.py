@@ -1674,7 +1674,7 @@ def merge_saved_machine_photos(
     )
     # Records compare normalised machines in the reference machine's weights.
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     return machine_photo_usage(db, user.id, [photo])[0]
@@ -1756,11 +1756,12 @@ def delete_machine_photo(
             )
         )
     files = [(image.full_filename, image.thumbnail_filename) for image in images]
-    # Records compare normalised machines in the reference machine's weights.
-    normalised = bool(reference) and photo.exercise_id in normalising_factors(db, user.id)
+    # Records compare normalised machines in the reference machine's weights. Deleting the
+    # reference machine ends that for the others, even when no workout uses it itself.
+    normalised = photo.exercise_id in normalising_factors(db, user.id)
     db.delete(photo)
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {photo.exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     for full_filename, thumbnail_filename in files:
@@ -2329,7 +2330,7 @@ def create_cardio_session(
         )
         db.add(session)
         classify_session(session, cardio_preferences(db, user.id))
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise.id})
         bump_workout_cache_revision(db, user.id)
         db.commit()
         db.refresh(session)
@@ -2390,8 +2391,8 @@ def update_cardio_calories(
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
     session.calories_kcal = payload.calories_kcal
-    if sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"}):
-        rebuild_personal_records(db, user.id)
+    # No record reads calories, so there are none to rebuild.
+    sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     db.refresh(session)
@@ -2401,7 +2402,8 @@ def update_cardio_calories(
 
 def sync_cardio_session_metrics_to_workout_sets(
     db: Session, session: CardioSession, fields: set[str]
-) -> bool:
+) -> str | None:
+    """Returns the exercise whose saved sets changed, or None when none did."""
     workout_set_fields = {
         "calories_kcal",
         "average_heart_rate_bpm",
@@ -2411,19 +2413,19 @@ def sync_cardio_session_metrics_to_workout_sets(
         "incline_percent",
     }
     if not workout_set_fields.intersection(fields):
-        return False
+        return None
     if not session.source_workout_id:
-        return False
+        return None
     workout = load_workout(db, session.user_id, session.source_workout_id)
     movement = next(
         (item for item in workout.movements if item.order_index == session.source_movement_index),
         None,
     )
     if not movement:
-        return False
+        return None
     completed_sets = [item for item in movement.sets if item.completed]
     if not completed_sets:
-        return False
+        return None
     if "calories_kcal" in fields:
         total_duration = sum(item.duration_seconds or 0 for item in completed_sets)
         distributed_calories = 0
@@ -2470,7 +2472,7 @@ def sync_cardio_session_metrics_to_workout_sets(
             workout_set.incline_percent = session.incline_percent
     # The workout's sets changed, so an editor still holding the old ones must not overwrite them.
     advance_workout_revision(db, workout)
-    return True
+    return movement.exercise_id
 
 
 @router.patch("/cardio/{session_id}/metrics", response_model=CardioSessionRead)
@@ -2483,8 +2485,11 @@ def update_cardio_metrics(
     for key in payload.model_fields_set:
         setattr(session, key, getattr(payload, key))
     classify_session(session, cardio_preferences(db, user.id))
-    if sync_cardio_session_metrics_to_workout_sets(db, session, payload.model_fields_set):
-        rebuild_personal_records(db, user.id)
+    changed_exercise_id = sync_cardio_session_metrics_to_workout_sets(
+        db, session, payload.model_fields_set
+    )
+    if changed_exercise_id:
+        rebuild_personal_records(db, user.id, {changed_exercise_id})
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -2723,7 +2728,17 @@ def personal_records(
             target_fresh_set = set(target_fresh)
             by_block = defaultdict(list)
             by_fresh_start = defaultdict(list)
-            for workout in replay_workouts(db, user.id, first, upper_date):
+            # An exercise's records follow from its own sets, so replay only those asked for.
+            replayed: set[str] | None = {exercise_id} if exercise_id else None
+            if workout_id and not exercise_id:
+                replayed = set(
+                    db.scalars(
+                        select(WorkoutMovement.exercise_id).where(
+                            WorkoutMovement.workout_id == workout_id
+                        )
+                    )
+                )
+            for workout in replay_workouts(db, user.id, first, upper_date, exercise_ids=replayed):
                 block = block_on(config, workout.workout_date) if target_block_ids else None
                 if block and block.id in target_block_ids:
                     by_block[block.id].append(workout)
