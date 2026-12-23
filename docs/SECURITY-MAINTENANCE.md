@@ -31,9 +31,21 @@ independent, reachable application exploits.
   existing columns. Spreadsheet software can change CSV values when re-saving files; Relay's
   CSV is a transfer format, not a full backup or active-content document format.
 
+## December 2026 remediation
+
+- Vite moved to 6.4.6 for a critical remote code execution advisory in development servers that
+  are reachable over a network, which includes one opened with `GYM_DEV_HOST`. Reinstall with
+  `npm ci` before running a development server again. The built app that FastAPI serves does not
+  run Vite.
+- An npm override gives jsdom 26 the fixed parse5 8.1.1, for a high-severity denial of service.
+  jsdom only runs the frontend tests. jsdom 27 to 29 cannot match attribute selectors containing
+  an emoji or `&`, which breaks tests, and jsdom 30 needs a newer Node.js than the documented
+  22.13 minimum. Remove the override when moving to jsdom 30 or later.
+
 ## Remaining npm advisories
 
-After moving Vitest to 4.1.12, there are no high or critical npm findings in the checked tree.
+After the December 2026 updates, there are no high or critical npm findings in the frontend tree.
+The workflow does not audit `mobile/`.
 Moderate and low findings remain in ESLint/TypeScript-ESLint and Workbox build dependencies
 (minimatch/glob, deepmerge, ejs/jake and serialize-javascript). They are not shipped as an exposed
 test/build server by the production FastAPI application. Do not expose Vite or Vitest to untrusted
