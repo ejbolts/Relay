@@ -25,7 +25,7 @@ from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import Row, delete, func, select
+from sqlalchemy import Row, and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -49,6 +49,7 @@ from .models import (
     WorkoutCategory,
     WorkoutMovement,
     WorkoutSet,
+    WorkoutType,
 )
 from .relative_strength import (
     BodyweightHistory,
@@ -344,6 +345,22 @@ def is_working_set(item: WorkoutSet) -> bool:
     )
 
 
+def working_set_rows():
+    """``is_working_set`` as a condition on ``WorkoutSet`` rows."""
+    return and_(
+        WorkoutSet.completed.is_(True),
+        WorkoutSet.warmup.is_(False),
+        WorkoutSet.set_type != SetType.WARMUP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps > 0),
+    )
+
+
+def working_sets(movement: WorkoutMovement | SummaryMovement) -> Sequence[WorkoutSet | Row]:
+    if isinstance(movement, SummaryMovement):
+        return movement.working_sets
+    return [item for item in movement.sets if is_working_set(item)]
+
+
 def is_pr_eligible(item: WorkoutSet) -> bool:
     # A drop set follows a heavier set to fatigue: lighter by design, never a record.
     if not item.completed or is_warmup(item) or item.set_type == SetType.DROP:
@@ -399,17 +416,16 @@ def muscle_credits(
     return [(MUSCLE_GROUP_ALIASES.get(muscle_name, muscle_name), 1.0)]
 
 
-def muscle_volume(workouts: list[TrainingWorkout], start: date, end: date) -> dict[str, float]:
+def muscle_volume(workouts: Sequence[AnyWorkout], start: date, end: date) -> dict[str, float]:
     totals: dict[str, float] = defaultdict(float)
     for workout in workouts:
         if not start <= workout.workout_date <= end:
             continue
         for movement in workout.movements:
             credits = muscle_credits(movement.exercise, on_date=workout.workout_date)
-            for item in movement.sets:
-                if is_working_set(item):
-                    for muscle, contribution in credits:
-                        totals[muscle] += contribution
+            for _ in working_sets(movement):
+                for muscle, contribution in credits:
+                    totals[muscle] += contribution
     return dict(totals)
 
 
@@ -466,6 +482,116 @@ def workout_query(user_id: str):
             selectinload(TrainingWorkout.movements).selectinload(WorkoutMovement.sets),
         )
     )
+
+
+@dataclass(slots=True, eq=False)
+class SummaryMovement:
+    id: str
+    exercise_id: str
+    exercise: Exercise
+    # Rows with reps, weight_kg, rpe and bodyweight_kg. Read them through ``working_sets``.
+    working_sets: list[Row] = field(default_factory=list)
+
+
+@dataclass(slots=True, eq=False)
+class SummaryWorkout:
+    id: str
+    name: str
+    workout_date: date
+    category: WorkoutCategory
+    workout_type_id: str | None
+    workout_type: WorkoutType | None
+    duration_minutes: int | None
+    movements: list[SummaryMovement] = field(default_factory=list)
+
+
+AnyWorkout = TrainingWorkout | SummaryWorkout
+
+
+def summary_workouts(
+    db: Session, user_id: str, start: date | None = None, end: date | None = None
+) -> list[SummaryWorkout]:
+    """The user's workouts, newest first, with only what the dashboard's totals and calendar read.
+
+    Sets are plain rows, and only the working ones: building an ORM object for every set was most
+    of the time a dashboard took. The few exercises and workout types stay ORM objects.
+    """
+    scope = [TrainingWorkout.user_id == user_id]
+    if start is not None:
+        scope.append(TrainingWorkout.workout_date >= start)
+    if end is not None:
+        scope.append(TrainingWorkout.workout_date <= end)
+    connection = db.connection()
+    workout_rows = connection.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.name,
+            TrainingWorkout.workout_date,
+            TrainingWorkout.category,
+            TrainingWorkout.workout_type_id,
+            TrainingWorkout.duration_minutes,
+        )
+        .where(*scope)
+        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
+    ).all()
+    movement_rows = connection.execute(
+        select(WorkoutMovement.id, WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope)
+        .order_by(WorkoutMovement.order_index)
+    ).all()
+
+    def by_id(model, ids: set[str | None], *options) -> dict[str, object]:
+        ids.discard(None)
+        if not ids:
+            return {}
+        return {
+            item.id: item
+            for item in db.scalars(select(model).where(model.id.in_(ids)).options(*options))
+        }
+
+    types = by_id(WorkoutType, {row.workout_type_id for row in workout_rows})
+    exercises = by_id(
+        Exercise,
+        {row.exercise_id for row in movement_rows},
+        selectinload(Exercise.muscle_contributions),
+    )
+    workouts = {
+        row.id: SummaryWorkout(
+            row.id,
+            row.name,
+            row.workout_date,
+            row.category,
+            row.workout_type_id,
+            types.get(row.workout_type_id),
+            row.duration_minutes,
+        )
+        for row in workout_rows
+    }
+    movements: dict[str, SummaryMovement] = {}
+    for movement_id, workout_id, exercise_id in movement_rows:
+        # A save may land between these reads: what the first one missed is left out.
+        if (workout := workouts.get(workout_id)) is None or exercise_id not in exercises:
+            continue
+        movement = SummaryMovement(movement_id, exercise_id, exercises[exercise_id])
+        movements[movement_id] = movement
+        workout.movements.append(movement)
+    for row in connection.execute(
+        select(
+            WorkoutSet.movement_id,
+            WorkoutSet.reps,
+            WorkoutSet.weight_kg,
+            WorkoutSet.rpe,
+            WorkoutSet.bodyweight_kg,
+        )
+        .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope, working_set_rows())
+        .order_by(WorkoutSet.order_index)
+    ):
+        if (movement := movements.get(row.movement_id)) is not None:
+            movement.working_sets.append(row)
+    return list(workouts.values())
 
 
 class ReplayExercise(NamedTuple):

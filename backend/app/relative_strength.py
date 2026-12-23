@@ -12,15 +12,14 @@ from .models import BodyMeasurement
 
 class BodyweightHistory:
     def __init__(self, db: Session, user_id: str):
-        rows = list(
-            db.scalars(
-                select(BodyMeasurement)
-                .where(BodyMeasurement.user_id == user_id)
-                .order_by(BodyMeasurement.measurement_date)
-            )
-        )
-        self.dates = [row.measurement_date for row in rows]
-        self.weights = [row.weight_kg for row in rows]
+        # Two columns rather than objects: this can be years of daily weigh-ins.
+        rows = db.execute(
+            select(BodyMeasurement.measurement_date, BodyMeasurement.weight_kg)
+            .where(BodyMeasurement.user_id == user_id)
+            .order_by(BodyMeasurement.measurement_date)
+        ).all()
+        self.dates = [day for day, _ in rows]
+        self.weights = [weight for _, weight in rows]
 
     def on(self, day: date, recorded: float | None = None) -> float | None:
         if recorded is not None:

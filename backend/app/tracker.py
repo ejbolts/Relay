@@ -4,14 +4,14 @@ import json
 import uuid
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import Row, case, delete, func, select, update
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -195,7 +195,10 @@ from .tracker_schemas import (
 )
 from .training_blocks import TrainingBlock, block_on, fresh_start_on, training_blocks
 from .training_metrics import (
+    AnyWorkout,
     ReplayWorkout,
+    SummaryMovement,
+    SummaryWorkout,
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
@@ -211,7 +214,9 @@ from .training_metrics import (
     seed_muscle_mappings,
     set_setting,
     start_of_week,
+    summary_workouts,
     top_set_candidates,
+    working_sets,
     workout_query,
 )
 from .training_split import (
@@ -456,18 +461,49 @@ def exercise_coverage_groups(exercise: Exercise, on_date: date | None = None) ->
 WEEKLY_SETS_HISTORY_WEEKS = 8
 
 
+class CreditedMovement(NamedTuple):
+    """An exercise in a workout with its working sets and what each is worth to each muscle."""
+
+    workout: AnyWorkout
+    movement: WorkoutMovement | SummaryMovement
+    credits: list[tuple[str, float]]
+    work_sets: Sequence[WorkoutSet | Row]
+
+
+def credited_movements(workouts: Sequence[AnyWorkout]) -> list[CreditedMovement]:
+    """The movements ``weekly_sets`` counts: those with working sets and muscle credits."""
+    # An exercise's credits only depend on the day when its partial sets were switched on or off.
+    credits_on: dict[tuple[Exercise, date | None], list[tuple[str, float]]] = {}
+    credited = []
+    for workout in workouts:
+        for movement in workout.movements:
+            work_sets = working_sets(movement)
+            if not work_sets:
+                continue
+            exercise = movement.exercise
+            key = (exercise, workout.workout_date if exercise.partial_set_weeks else None)
+            credits = credits_on.get(key)
+            if credits is None:
+                credits = credits_on[key] = exercise_muscle_credits(exercise, workout.workout_date)
+            if credits:
+                credited.append(CreditedMovement(workout, movement, credits, work_sets))
+    return credited
+
+
 def weekly_sets(
-    workouts: list[TrainingWorkout],
+    workouts: Sequence[AnyWorkout],
     today: date,
     week_start_day: str = "monday",
     weeks_ago: int = 0,
     *,
     contributions: bool = True,
+    credited: list[CreditedMovement] | None = None,
 ) -> WeeklySetsRead:
     """Working sets per muscle for this week, or a whole week ``weeks_ago`` weeks back.
 
     Muscles trained in the four weeks up to the week's last counted day are listed, including
-    those with no sets that week."""
+    those with no sets that week. ``credited``, when the caller asks for several weeks, is
+    ``credited_movements(workouts)``, worked out once."""
     week_start = start_of_week(today, week_start_day) - timedelta(weeks=weeks_ago)
     week_end = week_start + timedelta(days=6)
     last_day = today if weeks_ago == 0 else week_end
@@ -482,51 +518,46 @@ def weekly_sets(
     unrated_sets = 0
     low_rpe_sets = 0
 
-    for workout in workouts:
+    if credited is None:
+        credited = credited_movements(workouts)
+    for workout, movement, credits, work_sets in credited:
         if not active_start <= workout.workout_date <= last_day:
             continue
-        in_current_week = week_start <= workout.workout_date <= last_day
-        for movement in workout.movements:
-            credits = exercise_muscle_credits(movement.exercise, workout.workout_date)
-            if not credits:
-                continue
-            work_sets = [item for item in movement.sets if is_working_set(item)]
-            if work_sets:
-                active_groups.update(group for group, _ in credits)
-            if not in_current_week:
-                continue
-            if work_sets and contributions:
-                for group, contribution in credits:
-                    if contribution <= 0:
-                        continue
-                    contributions_by_group[group].append(
-                        WeeklyMuscleContributionRead(
-                            workout_id=workout.id,
-                            workout_name=workout.name,
-                            workout_date=workout.workout_date,
-                            movement_id=movement.id,
-                            exercise_id=movement.exercise.id,
-                            exercise_name=movement.exercise.name,
-                            working_sets=len(work_sets),
-                            credit_per_set=contribution,
-                            set_credits=len(work_sets) * contribution,
-                        )
+        active_groups.update(group for group, _ in credits)
+        if workout.workout_date < week_start:
+            continue
+        if contributions:
+            for group, contribution in credits:
+                if contribution <= 0:
+                    continue
+                contributions_by_group[group].append(
+                    WeeklyMuscleContributionRead(
+                        workout_id=workout.id,
+                        workout_name=workout.name,
+                        workout_date=workout.workout_date,
+                        movement_id=movement.id,
+                        exercise_id=movement.exercise.id,
+                        exercise_name=movement.exercise.name,
+                        working_sets=len(work_sets),
+                        credit_per_set=contribution,
+                        set_credits=len(work_sets) * contribution,
                     )
-            for item in work_sets:
-                raw_sets += 1
-                is_effective = item.rpe is None or item.rpe >= 7
-                if item.rpe is None:
-                    unrated_sets += 1
-                else:
-                    rated_sets += 1
-                    if item.rpe < 7:
-                        low_rpe_sets += 1
-                for group, contribution in credits:
-                    raw_by_group[group] += contribution
-                    if is_effective:
-                        effective_by_group[group] += contribution
-                    if item.rpe is not None:
-                        rpes_by_group[group].append(item.rpe)
+                )
+        for item in work_sets:
+            raw_sets += 1
+            is_effective = item.rpe is None or item.rpe >= 7
+            if item.rpe is None:
+                unrated_sets += 1
+            else:
+                rated_sets += 1
+                if item.rpe < 7:
+                    low_rpe_sets += 1
+            for group, contribution in credits:
+                raw_by_group[group] += contribution
+                if is_effective:
+                    effective_by_group[group] += contribution
+                if item.rpe is not None:
+                    rpes_by_group[group].append(item.rpe)
 
     muscle_groups: list[WeeklyMuscleSetsRead] = []
     for group in sorted(active_groups):
@@ -566,7 +597,7 @@ def workout_recommendation(
         if not recent_start <= workout.workout_date <= today:
             continue
         for movement in workout.movements:
-            if not any(is_working_set(item) for item in movement.sets):
+            if not working_sets(movement):
                 continue
             for group in exercise_coverage_groups(movement.exercise, workout.workout_date):
                 group_dates[group].add(workout.workout_date)
@@ -2837,6 +2868,17 @@ def workouts_between(
     return list(db.scalars(query))
 
 
+def workouts_by_id(db: Session, ids: list[str]) -> list[TrainingWorkout]:
+    """These workouts in full, in the order given."""
+    found = {
+        workout.id: workout
+        for workout in db.scalars(
+            select(TrainingWorkout).where(TrainingWorkout.id.in_(ids)).options(*workout_options())
+        )
+    }
+    return [found[workout_id] for workout_id in ids if workout_id in found]
+
+
 def with_trained_with(db: Session, user: User, workouts):
     """Who each workout was trained with (train together), for one page in one query."""
     from . import train_together  # train_together builds on this module
@@ -2935,7 +2977,9 @@ def read_calendar_days(
 
 
 def calendar_days(db: Session, user: User, start: date, end: date | None) -> list[HeatmapDay]:
-    workouts = workouts_between(db, user.id, start, end)
+    if end is not None and start > end:
+        raise HTTPException(status_code=422, detail="Start date must not be after end date.")
+    workouts = summary_workouts(db, user.id, start, end)
     return build_heatmap(
         workouts, body_measurements_by_date(db, user.id), workout_type_catalog(db, user.id)
     )
@@ -3716,13 +3760,11 @@ def delete_sample_data(db: DbSession, user: CurrentUser, settings: SettingsDepen
     delete_workout_photo_files(settings, photo_files)
 
 
-def completed_working_sets(workout: TrainingWorkout) -> list[WorkoutSet]:
-    return [
-        item for movement in workout.movements for item in movement.sets if is_working_set(item)
-    ]
+def completed_working_sets(workout: AnyWorkout) -> list[WorkoutSet | Row]:
+    return [item for movement in workout.movements for item in working_sets(movement)]
 
 
-def display_categories(items: list[TrainingWorkout]) -> list[WorkoutCategory]:
+def display_categories(items: Sequence[AnyWorkout]) -> list[WorkoutCategory]:
     """Collapse a day to one strength colour plus cardio when both occurred."""
     has_cardio = False
     strength_categories: list[WorkoutCategory] = []
@@ -3747,19 +3789,18 @@ def display_categories(items: list[TrainingWorkout]) -> list[WorkoutCategory]:
     return [*unique_strength, *([WorkoutCategory.CARDIO] if has_cardio else [])]
 
 
-def body_measurements_by_date(db: Session, user_id: str) -> list[BodyMeasurement]:
-    return list(
-        db.scalars(
-            select(BodyMeasurement)
-            .where(BodyMeasurement.user_id == user_id)
-            .order_by(BodyMeasurement.measurement_date)
-        )
-    )
+def body_measurements_by_date(db: Session, user_id: str) -> Sequence[Row]:
+    """Every weigh-in's ``measurement_date`` and ``weight_kg``, oldest first."""
+    return db.execute(
+        select(BodyMeasurement.measurement_date, BodyMeasurement.weight_kg)
+        .where(BodyMeasurement.user_id == user_id)
+        .order_by(BodyMeasurement.measurement_date)
+    ).all()
 
 
 def build_heatmap(
-    workouts: list[TrainingWorkout],
-    measurements: list[BodyMeasurement],
+    workouts: Sequence[AnyWorkout],
+    measurements: Sequence[Row],
     catalog: list[WorkoutTypeRead] | None = None,
 ) -> list[HeatmapDay]:
     """Calendar days for ``workouts``; ``measurements`` must be sorted by date."""
@@ -3782,7 +3823,7 @@ def build_heatmap(
         if not item.is_custom
     }
 
-    def display_types(items: list[TrainingWorkout]) -> list[WorkoutTypeRead]:
+    def display_types(items: Sequence[AnyWorkout]) -> list[WorkoutTypeRead]:
         distinct: dict[str, WorkoutTypeRead] = {}
         for item in items:
             if item.workout_type is not None:
@@ -3802,7 +3843,7 @@ def build_heatmap(
         index = bisect_right(measurement_dates, workout_date)
         return measurements[index - 1].weight_kg if index else None
 
-    day_groups: dict[date, list[TrainingWorkout]] = defaultdict(list)
+    day_groups: dict[date, list[AnyWorkout]] = defaultdict(list)
     for workout in workouts:
         day_groups[workout.workout_date].append(workout)
     return [
@@ -3827,22 +3868,19 @@ def build_heatmap(
                     exercises=[
                         CalendarExerciseRead(
                             exercise_name=movement.exercise.name,
-                            set_count=len(
-                                [set_item for set_item in movement.sets if is_working_set(set_item)]
-                            ),
+                            set_count=len(sets),
                             bodyweight_kg=bodyweight_on(item.workout_date)
                             or next(
                                 (
                                     set_item.bodyweight_kg
-                                    for set_item in movement.sets
-                                    if is_working_set(set_item)
-                                    and set_item.bodyweight_kg is not None
+                                    for set_item in sets
+                                    if set_item.bodyweight_kg is not None
                                 ),
                                 None,
                             ),
                         )
                         for movement in item.movements
-                        if any(is_working_set(set_item) for set_item in movement.sets)
+                        if (sets := working_sets(movement))
                     ],
                 )
                 for item in items
@@ -3912,7 +3950,7 @@ def dashboard(
     window_start = (
         min(calendar_start, weekly_lookback, today - timedelta(days=27)) if calendar_start else None
     )
-    workouts = workouts_between(db, user.id, window_start)
+    workouts = summary_workouts(db, user.id, window_start)
     this_week = [workout for workout in workouts if week_start <= workout.workout_date <= today]
     measurements = body_measurements_by_date(db, user.id)
     # The calendar and the split's day both name workout types: read them once.
@@ -3933,7 +3971,7 @@ def dashboard(
         catalog,
     )
 
-    weekly_groups: dict[date, list[TrainingWorkout]] = defaultdict(list)
+    weekly_groups: dict[date, list[SummaryWorkout]] = defaultdict(list)
     for workout in this_week:
         weekly_groups[workout.workout_date].append(workout)
     weekly_days: list[WeeklyDayBreakdown] = []
@@ -3941,7 +3979,7 @@ def dashboard(
         exercise_groups: dict[str, dict[str, object]] = {}
         for workout in items:
             for movement in workout.movements:
-                sets = [item for item in movement.sets if is_working_set(item)]
+                sets = working_sets(movement)
                 if not sets:
                     continue
                 aggregate = exercise_groups.setdefault(
@@ -4052,6 +4090,7 @@ def dashboard(
             )
         )
     current_split = saved_training_split(db, user.id)
+    credited = credited_movements(workouts)
     return DashboardRead(
         cardio_goals=cardio_weeks[0].goals,
         cardio_weeks=cardio_weeks,
@@ -4069,10 +4108,15 @@ def dashboard(
             or workout_recommendation(workouts, today, earlier_rotation)
         ),
         training_split=split_read(db, user.id, current_split, today),
-        weekly_sets=weekly_sets(workouts, today, preferences.week_start),
+        weekly_sets=weekly_sets(workouts, today, preferences.week_start, credited=credited),
         weekly_sets_history=[
             weekly_sets(
-                workouts, today, preferences.week_start, weeks_ago, contributions=not compact
+                workouts,
+                today,
+                preferences.week_start,
+                weeks_ago,
+                contributions=not compact,
+                credited=credited,
             )
             for weeks_ago in range(1, WEEKLY_SETS_HISTORY_WEEKS + 1)
         ],
@@ -4086,7 +4130,7 @@ def dashboard(
             preferences.zone2_goal_minutes,
             personal_cardio,
         ),
-        recent_workouts=workouts[:5],
+        recent_workouts=workouts_by_id(db, [workout.id for workout in workouts[:5]]),
         history=workout_history_summary(db, user.id),
     )
 
