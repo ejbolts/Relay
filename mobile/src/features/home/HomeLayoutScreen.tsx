@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
   type ScrollViewInstance,
 } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -38,15 +39,15 @@ import { HomeSheet } from './HomeSheet';
  * Arranges Home, as the web's layout editing does: drag cards to reorder or into a row's empty
  * space, move them with accessible buttons, hide them or add hidden ones back, make a card compact
  * or full width, and change a card's options. Save sends the layout in the web's format, so both
- * apps show the same Home.
+ * apps show the same Home. `showAdd` opens it at the hidden cards, for Home's Add cards.
  */
-export function HomeLayoutScreen() {
+export function HomeLayoutScreen({ showAdd = false }: { showAdd?: boolean }) {
   const home = useHomeLayout();
   const { colors } = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       {home.confirmed ? (
-        <Editor saved={home.layout} />
+        <Editor saved={home.layout} showAdd={showAdd} />
       ) : home.isError ? (
         <ErrorState message={errorMessage(home.error)} onRetry={() => void home.refetch()} />
       ) : home.fetchStatus === 'paused' ? (
@@ -59,7 +60,7 @@ export function HomeLayoutScreen() {
   );
 }
 
-function Editor({ saved }: { saved: HomeLayout }) {
+function Editor({ saved, showAdd }: { saved: HomeLayout; showAdd: boolean }) {
   const { colors, type, radius, space } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -74,6 +75,7 @@ function Editor({ saved }: { saved: HomeLayout }) {
   const [done, setDone] = useState(false);
   const [baseline] = useState(() => JSON.stringify(homeLayoutDraft(saved)));
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const addShown = useRef(!showAdd);
   const scrollMetricsRef = useRef<DragScrollMetrics>({
     y: 0,
     height: 0,
@@ -200,7 +202,17 @@ function Editor({ saved }: { saved: HomeLayout }) {
           />
         </View>
         {hidden.length > 0 && (
-          <Group title="Add sections">
+          <Group
+            title="Add sections"
+            onLayout={(event) => {
+              if (addShown.current) return;
+              addShown.current = true;
+              scrollRef.current?.scrollTo({
+                y: event.nativeEvent.layout.y - 12,
+                animated: false,
+              });
+            }}
+          >
             {hidden.map((id, index) => (
               <Row key={id} first={index === 0}>
                 <RoundButton
@@ -293,10 +305,18 @@ function Editor({ saved }: { saved: HomeLayout }) {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({
+  title,
+  onLayout,
+  children,
+}: {
+  title: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  children: ReactNode;
+}) {
   const { colors, type } = useTheme();
   return (
-    <View style={{ gap: 8 }}>
+    <View onLayout={onLayout} style={{ gap: 8 }}>
       <Text
         accessibilityRole="header"
         style={[type.eyebrow, { color: colors.muted, paddingHorizontal: 4 }]}

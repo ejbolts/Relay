@@ -1783,7 +1783,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
    between them. With every type on the day switched off in the legend, it turns neutral grey. */
 .calendar-panel .calendar-day.trained:not(.in-progress)::before,
 .calendar-panel .calendar-day.scheduled::before,
-.week-strip-day.trained:not(.in-progress)::before {
+.week-strip-day.trained:not(.in-progress)::before,
+.week-strip-day.scheduled::before {
   position: absolute;
   inset: 0;
   box-sizing: border-box;
@@ -1806,8 +1807,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 /* A day the split plans with nothing logged: a faint outline in that workout's colour. Future
-   days are already faded as a whole; today and missed past days fade the outline to match. */
-.calendar-panel .calendar-day.scheduled:not(.future)::before {
+   days on the calendar are already faded as a whole; its today and missed past days, and every
+   day of the week strip, fade the outline to match. */
+.calendar-panel .calendar-day.scheduled:not(.future)::before,
+.week-strip-day.scheduled::before {
   opacity: 0.32;
 }
 
@@ -1844,9 +1847,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 
 /* Sits where the outline would be (2px wide, 1px outside the day) and draws its ripple outward. */
 .calendar-today-ring {
+  --today-ring-radius: 13px;
   position: absolute;
   inset: -3px;
-  border-radius: 13px;
+  border-radius: var(--today-ring-radius);
   pointer-events: none;
 }
 
@@ -1857,7 +1861,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   box-sizing: border-box;
   border: 2px solid transparent;
   border-radius: inherit;
-  background: var(--day-ring);
+  background: var(--day-ring, var(--p-accent));
   background-origin: border-box;
   background-repeat: no-repeat;
   content: '';
@@ -1887,20 +1891,20 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   100% {
     inset: 0;
     border-width: 0;
-    border-radius: 13px;
+    border-radius: var(--today-ring-radius);
     opacity: 0.9;
   }
   70%,
   80% {
     inset: -7px;
     border-width: 7px;
-    border-radius: 20px;
+    border-radius: calc(var(--today-ring-radius) + 7px);
     opacity: 0;
   }
   90% {
     inset: 0;
     border-width: 0;
-    border-radius: 13px;
+    border-radius: var(--today-ring-radius);
     opacity: 0;
   }
 }
@@ -2059,14 +2063,25 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     color-mix(in srgb, var(--live-color, var(--p-accent)) 45%, transparent);
 }
 
-.week-strip-day.today {
-  outline: 2px solid var(--p-ink);
-  outline-offset: 2px;
+/* A planned day's own faint colour takes the place of the plain outline of a day ahead. */
+.week-strip-day.scheduled {
+  box-shadow: none;
+}
+
+/* Today's ring and ripple are the calendar's, 2px clear of these larger tiles. */
+.week-strip-day .calendar-today-ring {
+  --today-ring-radius: 16px;
+  inset: -4px;
 }
 
 .week-strip-day:focus-visible {
   outline: 2px solid var(--p-accent);
   outline-offset: 2px;
+}
+
+/* Outside today's ring, so both show. */
+.week-strip-day.today:focus-visible {
+  outline-offset: 4px;
 }
 
 .category-legend {

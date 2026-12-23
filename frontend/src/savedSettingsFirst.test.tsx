@@ -166,14 +166,14 @@ describe('the Home layout', () => {
   it('shows this device’s copy at once, and cannot be edited until the server answers', async () => {
     const server = held<HomeLayout>();
     vi.spyOn(api, 'getHomeLayout').mockReturnValue(server.promise);
-    vi.spyOn(api.saved, 'homeLayout').mockResolvedValue(layout(['consistency']));
+    vi.spyOn(api.saved, 'homeLayout').mockResolvedValue(layout(['this-week']));
     await show(
       <UserContext.Provider value={session(user)}>
         <Shown />
       </UserContext.Provider>,
     );
     // An older layout must never be saved over a newer one, so editing waits.
-    expect(container.textContent).toBe('consistency loading');
+    expect(container.textContent).toBe('this-week loading');
 
     await act(async () => server.answer(layout(['records'])));
     expect(container.textContent).toBe('records loaded');

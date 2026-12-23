@@ -40,7 +40,7 @@ it('fades a border without moving it when the device asks for less motion', () =
     expect(frames).toContain('opacity');
     expect(frames).not.toMatch(/transform|rotate|scale|translate/);
   }
-  for (const layer of ['aura', 'flare', 'embers', 'sparks']) {
+  for (const layer of ['aura', 'flare', 'embers', 'sparks', 'lights']) {
     expect(reduced).toContain(`.profile-border-${layer}`);
   }
 });

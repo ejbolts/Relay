@@ -39,6 +39,23 @@ export function homeActivityStats({
   };
 }
 
+/**
+ * This week's figures: "2 workouts · 1 cardio · 5-day streak". The counts leave when their own
+ * cards are on Home; cardio and the streak wait until there is something to say, and null leaves
+ * the card with its title only.
+ */
+export function weekSummary(
+  folds: { workouts: boolean; cardio: boolean },
+  figures: { workouts: number | null; cardio: number | null; streak: number },
+): string | null {
+  const parts: string[] = [];
+  if (folds.workouts && figures.workouts !== null)
+    parts.push(`${figures.workouts} ${figures.workouts === 1 ? 'workout' : 'workouts'}`);
+  if (folds.cardio && figures.cardio) parts.push(`${figures.cardio} cardio`);
+  if (figures.streak > 1) parts.push(`${figures.streak}-day streak`);
+  return parts.join(' · ') || null;
+}
+
 /** "8-wk avg 3.4", or "This week" before there is a trend. */
 export function activityAverageLabel(average: number | null, weeks: number): string {
   return average === null ? 'This week' : `${weeks}-wk avg ${average.toFixed(1)}`;
@@ -184,9 +201,13 @@ export function checkInSavedMessage(kind: 'weight' | 'fat' | 'combined'): string
       : 'Body weight saved';
 }
 
-/** Home's check-in reads the older two-button Combined mode as the one-button card. */
-export function homeCheckInMode(mode: BodyCheckInMode): BodyCheckInMode {
-  return mode === 'combined' ? 'combined-single' : mode;
+/**
+ * The mode Home's check-in shows. An unchanged card (`combined`) asks for weight alone until the
+ * account has logged a body fat, then for both; a mode picked in Customise stays as picked.
+ */
+export function homeCheckInMode(mode: BodyCheckInMode, hasBodyFat: boolean): BodyCheckInMode {
+  if (mode !== 'combined') return mode;
+  return hasBodyFat ? 'combined-single' : 'weight';
 }
 
 /**

@@ -149,7 +149,7 @@ const toast = () =>
 const buttonNamed = (name: string) =>
   [...document.querySelectorAll('button')].find((button) => button.textContent === name);
 
-it('opens a Social workout expanded and focuses its summary, including older same-day pages', async () => {
+it('opens a Social workout expanded and outlined in the whole history, with no filter set', async () => {
   friendStatus = 'friends';
   Element.prototype.scrollIntoView = vi.fn();
   const workout: TrackedWorkout = {
@@ -211,14 +211,20 @@ it('opens a Social workout expanded and focuses its summary, including older sam
     inviterId,
     0,
     10,
-    expect.objectContaining({ start_date: workout.workout_date, end_date: workout.workout_date }),
+    expect.objectContaining({ start_date: '', end_date: '' }),
   );
-  expect(api.sharing.workouts).toHaveBeenCalledWith(inviterId, 1, 10, expect.anything());
+  // It is past the first page, so older workouts are read, in longer pages, until it loads.
+  expect(api.sharing.workouts).toHaveBeenCalledWith(inviterId, 1, 50, expect.anything());
+  expect(host.querySelector('button[aria-label="Filter workouts"]')).not.toBeNull();
   const summary = document.activeElement as HTMLButtonElement;
   expect(summary.className).toContain('history-card-summary');
   expect(summary.textContent).toContain('Upper body');
   expect(summary.getAttribute('aria-expanded')).toBe('true');
   expect(summary.closest('article')?.querySelector('.history-detail')).not.toBeNull();
+  expect(summary.closest('article')?.classList).toContain('is-linked');
+  // The rest of their history is there too, neither opened nor outlined.
+  expect(host.querySelectorAll('.shared-workout-pages .history-card')).toHaveLength(2);
+  expect(host.querySelectorAll('.is-linked, .history-card.open')).toHaveLength(1);
   expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
     behavior: 'instant',
     block: 'start',

@@ -15,7 +15,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Training: Exercises                           | ✅     |                                                                                                                     |
 | Training: Cardio                              | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |
-| Workout logging                               | ✅     |                                                                                                                     |
+| Workout logging                               | 🟡     | Plate calculator (below)                                                                                            |
 | Social: Feed                                  | ✅     |                                                                                                                     |
 | Social: Friends and notifications             | ✅     |                                                                                                                     |
 | Social: Profiles                              | ✅     |                                                                                                                     |
@@ -46,6 +46,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Saved equipment:** tap a tile on the web or a row in the app to select a machine. The web tile's corner button opens its photo. In the app, tap the thumbnail.
 - **Workout logging:** a set is picked up by holding its row (the web drags a dotted handle), and in Reorder exercises an exercise is picked up by holding its row for a moment (the web drags its handle at once). The logger doesn't show the reorder or cardio tips, whose text describes web-only controls. Moving a set still counts as learning to reorder. With partial and assisted reps switched on, the app shows the two counts under every strength set, where the web shows them in the set once it is opened and as a line under it when folded.
 - **Social:** a friend's feed card opens their workout's own screen, whose owner row opens their profile at that workout. On the web, the feed card opens the profile directly. An exercise on a feed card opens the same place scrolled to that exercise, outlined; on the web, one of your own exercises opens in History.
+- **Full-screen photos:** workout photos and profile pictures zoom with a pinch or a double tap in both (`frontend/src/photoZoom.ts`). The app uses one viewer for every photo, so saved machine photos zoom there too; the web's machine photo dialog does not zoom. The web also zooms with Ctrl and the wheel, and the + − 0 keys.
 - **Social: Profiles:** a calendar day, a head-to-head lift or a friend's machine photo (All workouts on this machine) filters the history and brings it into view with the filter sheet closed, showing the count on the filter button; the web opens its inline filters too. Your own profile also shows your Account UUID with Copy; the web shows yours in Settings. On both, someone else's UUID is copied from the menu on their friend button.
 - **Split library:** after Save split on a friend's profile, the toast offers Edit; the web opens the editor at once.
 - **Training: Sessions:** a machine's "All workouts on this machine" opens as its own screen; Back closes it, and each workout opens its session.
@@ -58,12 +59,18 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Guides:** a setup guide coaches each step in a docked card with a fold grabber, rings the control it's about and scrolls it into view.
 - **Phone alerts:** Settings › Notifications registers this phone for remote push. Rest alerts and "Still working out?" for a workout on this phone stay local notifications, and alerts shown by the phone use neutral text without names. Send test alert is app-only.
 - **Popups:** a toast stays on screen for the same time in both apps (`toastDuration` in `frontend/src/popupTiming.ts`): an Undo for a deleted set 2.5 seconds, a confirmation 3, a warning, a record or an Undo that is hard to redo 5, and an error 7. The app's toast has one look; the web styles warnings, errors and records differently.
-- **Today on the calendar:** today's ring takes the day's workout colours, as on the web, but stays still. The web's ripple repeats without end. Tried in the app, it kept Home from ever going idle: the emulator test driver could no longer read the screen, and the phone would keep redrawing for as long as Home is open.
+- **Today on the calendar and in This week:** today's ring takes the day's workout colours, as on the web, but stays still. The web's ripple repeats without end. Tried in the app, it kept Home from ever going idle: the emulator test driver could no longer read the screen, and the phone would keep redrawing for as long as Home is open.
+- **Training: Filter by machine:** both narrow the saved machines with a sideways row of exercises. On the web the search box and exercises stay in place while the list scrolls; in the app they scroll with the sheet.
+- **Christmas border lights:** on the web, the red and gold lights take turns to come on where a border moves (large photos). In the app they are all lit and stay still, like every border there, for the same idle and redraw reasons as today's calendar ring.
 - **All-time PR halo ring:** all-time PR badges keep their gold colour with the same bright turquoise outer halo ring as the web, but stay still rather than repeating the outward pulse, for the same idle and redraw reasons as today's calendar ring.
 - **Finished workout:** the app sums it up in the workout sheet (Workout complete), with whether it has synced; the web opens one pop-up over Home. The web's also offers View workout, Resume workout, Compare machines and Set rep range, which the app's summary doesn't have yet.
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
 - **Opening:** the web page draws the Relay logo with a blue light running around its edge until the first screen is ready. The app has its own launch screen.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
+
+## Known gaps
+
+- **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
 
 ## Known platform gaps
 

@@ -1,3 +1,5 @@
+// First: opening a photo uses the real gesture handler, whose own stand-ins replace its native part.
+import 'react-native-gesture-handler/jestSetup';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';

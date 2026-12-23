@@ -11,6 +11,7 @@ import { Icon, type IconName } from './Icon';
 import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
+import { inviteCountdownLabel, trainEntryLabel } from './trainTogether';
 import './liveWorkout.css';
 
 /** A workout type offered in the menu, with the colour its days are drawn in. */
@@ -46,8 +47,8 @@ export function LiveWorkoutHeader({
   onFinish,
   saving = false,
   trainTogetherActive = false,
-  trainEntry,
   onTrainTogether,
+  inviteSeconds = 0,
   onLeaveTrainTogether,
   deck,
 }: {
@@ -80,10 +81,10 @@ export function LiveWorkoutHeader({
   saving?: boolean;
   /** Removes the bottom border while the Train together link hairline and Live Deck sit below. */
   trainTogetherActive?: boolean;
-  /** Train together's button, before the options, until someone joins and the deck takes over. */
-  trainEntry?: ReactNode;
   /** Opens the Train together sheet from the options menu before a session starts. */
   onTrainTogether?: () => void;
+  /** Time left on an invite code nobody has joined with yet, shown on its menu item. */
+  inviteSeconds?: number;
   /** Leaves the active Train together session from the options menu, without confirmation. */
   onLeaveTrainTogether?: () => void;
   /** Linked-session strip anchored directly beneath the header toolbar. */
@@ -156,8 +157,10 @@ export function LiveWorkoutHeader({
     icon: IconName;
     run: () => void;
     danger?: boolean;
-    /** The current value, shown at the end of an item that opens a list to change it. */
+    /** The item's current value, shown at its end. */
     value?: string;
+    /** The spoken name when "label: value" doesn't read well. */
+    spoken?: string;
     opensList?: boolean;
     disabled?: boolean;
   }> = [
@@ -194,7 +197,15 @@ export function LiveWorkoutHeader({
           },
         ]
       : onTrainTogether
-        ? [{ label: 'Train together', icon: 'people' as const, run: onTrainTogether }]
+        ? [
+            {
+              label: 'Train together',
+              icon: 'people' as const,
+              run: onTrainTogether,
+              value: inviteSeconds > 0 ? inviteCountdownLabel(inviteSeconds) : undefined,
+              spoken: trainEntryLabel(inviteSeconds),
+            },
+          ]
         : []),
     { label: discardLabel, icon: 'trash', run: onDiscard, danger: true },
   ];
@@ -244,7 +255,6 @@ export function LiveWorkoutHeader({
             </span>
           </div>
         </div>
-        {trainEntry}
         <button
           ref={menuButtonRef}
           type="button"
@@ -349,7 +359,10 @@ export function LiveWorkoutHeader({
                 key={action.label}
                 type="button"
                 role="menuitem"
-                aria-label={action.value ? `${action.label}: ${action.value}` : action.label}
+                aria-label={
+                  action.spoken ??
+                  (action.value ? `${action.label}: ${action.value}` : action.label)
+                }
                 className={
                   action.danger ? 'danger' : action.opensList ? 'live-workout-menu-type' : undefined
                 }
@@ -364,10 +377,10 @@ export function LiveWorkoutHeader({
               >
                 <Icon name={action.icon} />
                 {action.label}
-                {action.opensList && (
+                {(action.value || action.opensList) && (
                   <span className="live-workout-menu-value">
                     {action.value && <span>{action.value}</span>}
-                    <Icon name="chevron-right" />
+                    {action.opensList && <Icon name="chevron-right" />}
                   </span>
                 )}
               </button>

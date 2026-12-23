@@ -51,9 +51,11 @@ export function Chip({
     >
       {leading}
       <Text
+        numberOfLines={1}
         style={[
           type.footnote,
           {
+            flexShrink: 1,
             color: selected ? colors.text : colors.muted,
             fontWeight: '600',
           },

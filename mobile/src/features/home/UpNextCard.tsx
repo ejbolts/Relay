@@ -11,6 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
 import { showToast } from '../../ui/Toast';
+import { splitRoutes } from '../settings/split/friendSplits';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { mixColor } from './color';
 import { useMoveSplit, useTypeColors } from './homeData';
@@ -44,7 +45,7 @@ export function UpNextCard() {
     <Pressable
       accessibilityRole="button"
       hitSlop={8}
-      onPress={() => router.push('/split')}
+      onPress={() => router.push(splitRoutes.editActive(dashboard.data?.training_split))}
       style={({ pressed }) => [styles.link, pressed && styles.dim]}
     >
       <Text style={[type.footnote, styles.linkText, { color: colors.accentText }]}>

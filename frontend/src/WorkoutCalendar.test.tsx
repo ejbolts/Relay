@@ -571,3 +571,83 @@ it('leads Home with this week, naming each day’s workout types', async () => {
   expect(resume).toHaveBeenCalledOnce();
   expect(select).not.toHaveBeenCalled();
 });
+
+it('colours the week strip like the calendar: today’s ring, and days planned or missed', async () => {
+  const splitDays = new Map([
+    ['2026-10-25', ['pull']],
+    ['2026-10-26', ['upper']],
+    ['2026-10-27', ['lower', 'cardio']],
+    ['2026-10-29', ['push']],
+  ]);
+  const render = (
+    entries: HeatmapDay[],
+    live: { color: string } | null = null,
+    plans: typeof splitDays | undefined = splitDays,
+  ) =>
+    act(async () =>
+      root.render(
+        <>
+          <WeekStrip
+            entries={entries}
+            categoryColors={colors}
+            weekStartDay={0}
+            activeWorkoutDate={live ? '2026-10-26' : null}
+            activeWorkoutColor={live?.color}
+            onDayClick={vi.fn()}
+            splitDays={plans}
+          />
+          <WorkoutCalendar
+            entries={entries}
+            categoryColors={colors}
+            activeWorkoutDate={live ? '2026-10-26' : null}
+            activeWorkoutColor={live?.color}
+            onDayClick={vi.fn()}
+            splitDays={plans}
+          />
+        </>,
+      ),
+    );
+  const strip = (date: string) =>
+    host.querySelector<HTMLElement>(`.week-strip [data-date="${date}"]`)!;
+  const month = (date: string) =>
+    host.querySelector<HTMLElement>(`.calendar-days [data-date="${date}"]`)!;
+  const look = (day: HTMLElement) => ({
+    ring: day.style.getPropertyValue('--day-ring'),
+    live: day.style.getPropertyValue('--live-color'),
+    scheduled: day.classList.contains('scheduled'),
+  });
+  const todayRing = (day = strip('2026-10-26')) =>
+    day.querySelector<HTMLElement>('.calendar-today-ring')?.style.getPropertyValue('--day-ring');
+  const sameAsCalendar = () => {
+    for (let day = 25; day <= 31; day++)
+      expect(look(strip(`2026-10-${day}`))).toEqual(look(month(`2026-10-${day}`)));
+  };
+
+  // Before anything starts, today pulses in the colour the split plans for it.
+  await render([]);
+  sameAsCalendar();
+  expect(todayRing()).toBe(colors.upper);
+  expect(todayRing()).toBe(todayRing(month('2026-10-26')));
+  expect(host.querySelectorAll('.week-strip .calendar-today-ring')).toHaveLength(1);
+  // Yesterday's missed day and the days ahead are outlined faintly, a mixed one in arcs.
+  expect(look(strip('2026-10-25'))).toMatchObject({ ring: colors.pull, scheduled: true });
+  expect(look(strip('2026-10-27')).ring).toBe(dayRing([colors.lower, colors.cardio]));
+  expect(look(strip('2026-10-28'))).toEqual({ ring: '', live: '', scheduled: false });
+  expect(strip('2026-10-25').getAttribute('aria-label')).toMatch(/, Pull missed$/);
+  expect(strip('2026-10-29').getAttribute('aria-label')).toMatch(/^Plan for .*, Push planned$/);
+
+  // Once logged, today takes the logged type instead of the plan.
+  await render([{ ...entry, workout_date: '2026-10-26', categories: ['lower'] }]);
+  sameAsCalendar();
+  expect(todayRing()).toBe(colors.lower);
+
+  // While one is live, the type being logged.
+  await render([], { color: '#ec4899' });
+  sameAsCalendar();
+  expect(look(strip('2026-10-26'))).toEqual({ ring: '', live: '#ec4899', scheduled: false });
+  expect(todayRing()).toBe('#ec4899');
+
+  // With no split and nothing logged it still pulses, in the accent (the style's fallback).
+  await render([], null, new Map());
+  expect(todayRing()).toBe('');
+});

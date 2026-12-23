@@ -15,7 +15,7 @@ export interface WorkoutTarget {
   movementId?: string;
 }
 
-/** A workout a profile opens at: its history shows that day, with the workout open. */
+/** A workout a profile opens at: its history shows it open and in view, unfiltered. */
 export interface LinkedWorkout {
   id: string;
   workout_date: string;

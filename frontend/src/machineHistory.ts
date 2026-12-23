@@ -41,14 +41,51 @@ export function machineLastUsedLabel(lastUsed: string | null, today: string): st
     : 'Not in a saved workout yet';
 }
 
-/** Match saved machines by their name or exercise, ignoring case and extra spaces. */
-export function filterMachines(machines: MachinePhotoUsage[], query: string): MachinePhotoUsage[] {
+/** One exercise with saved machines, for narrowing the machine list to it. */
+export interface MachineExercise {
+  id: string;
+  name: string;
+  /** How many saved machines it has. A machine merged from several photos counts once. */
+  count: number;
+}
+
+/** The exercises the saved machines belong to: most machines first, ties in the list's order. */
+export function machineExercises(machines: MachinePhotoUsage[]): MachineExercise[] {
+  const exercises = new Map<string, MachineExercise>();
+  for (const { exercise_id: id, exercise_name: name } of machines) {
+    const exercise = exercises.get(id);
+    if (exercise) exercise.count += 1;
+    else exercises.set(id, { id, name, count: 1 });
+  }
+  return [...exercises.values()].sort((a, b) => b.count - a.count);
+}
+
+/** Spoken name of an exercise's chip, such as “Lat Pulldown, 3 machines”. */
+export function machineExerciseLabel(name: string, count: number): string {
+  return `${name}, ${count} ${count === 1 ? 'machine' : 'machines'}`;
+}
+
+/**
+ * Match saved machines by their name or exercise, ignoring case and extra spaces, within one
+ * exercise when its id is given.
+ */
+export function filterMachines(
+  machines: MachinePhotoUsage[],
+  query: string,
+  exerciseId: string | null = null,
+): MachinePhotoUsage[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return machines;
+  if (!terms.length && exerciseId === null) return machines;
   return machines.filter((machine) => {
+    if (exerciseId !== null && machine.exercise_id !== exerciseId) return false;
     const text = `${machine.caption} ${machine.exercise_name}`.toLowerCase();
     return terms.every((term) => text.includes(term));
   });
+}
+
+/** Shown when nothing matches, naming the chosen exercise as well as the search. */
+export function noMachinesMessage(query: string, exerciseName?: string): string {
+  return `No ${exerciseName ? `${exerciseName} ` : ''}machines match “${query.trim()}”.`;
 }
 
 /** Compact form for narrow photo cards, such as “Used 1 year ago”. */

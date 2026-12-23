@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COLLAPSED_MUSCLES,
   muscleSetsView,
   muscleWeekName,
   setChangeLabel,
@@ -69,13 +70,14 @@ describe('muscle set rows', () => {
     expect(earlier.rows.every((row) => row.previous === null && row.change === null)).toBe(true);
   });
 
-  it('collapses to the first eight trained muscles and handles no data', () => {
+  it('collapses to the first five trained muscles and handles no data', () => {
     const many = week(
       '2026-11-16',
       Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`M${index}`, 10 - index])),
     );
     const view = muscleSetsView({ weeklySets: many, weeksAgo: 0, goal: 10, expanded: false });
-    expect(view.rows).toHaveLength(8);
+    expect(view.rows).toHaveLength(COLLAPSED_MUSCLES);
+    expect(COLLAPSED_MUSCLES).toBe(5);
     expect(view.canExpand).toBe(true);
 
     const empty = muscleSetsView({ weeklySets: null, weeksAgo: 0, goal: 10, expanded: false });

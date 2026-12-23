@@ -156,6 +156,26 @@ describe('ProfileAvatar', () => {
     expect(draw('easter-2027')).not.toContain('profile-border-art');
   });
 
+  it('strings Christmas with red and gold lights that stay on where borders keep still', () => {
+    const draw = (animated: boolean) =>
+      renderToStaticMarkup(
+        <ProfileAvatar
+          className="profile-avatar"
+          user={{ ...account, profile_photo_url: null, profile_border: 'christmas-2026' }}
+          animated={animated}
+        />,
+      );
+    for (const markup of [draw(true), draw(false)]) {
+      // An unlit bulb under each of the ten lights, and one lit set per colour to take turns.
+      expect(markup.match(/fill="#7f1d1d"/g)).toHaveLength(5);
+      expect(markup.match(/fill="#78350f"/g)).toHaveLength(5);
+      expect(markup.match(/profile-border-lights is-(red|gold)/g)).toHaveLength(2);
+    }
+    // Small avatars are not animated, so nothing in the stylesheet switches their lights off.
+    expect(draw(true)).toContain('profile-border-art is-animated');
+    expect(draw(false)).not.toContain('is-animated');
+  });
+
   it('gives mythic borders a halo, a flare and an orbit that legendary ones lack', () => {
     const draw = (key: string) =>
       renderToStaticMarkup(

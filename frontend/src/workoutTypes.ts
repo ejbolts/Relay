@@ -10,6 +10,14 @@ export const DEFAULT_WORKOUT_TYPES: WorkoutType[] = [
   { id: 'other', name: 'Other', color: '#94a3b8', is_custom: false, archived: false },
 ];
 
+/** The order every list shows types in: Other always closes it, after the account's own types. */
+export function orderWorkoutTypes(types: WorkoutType[]): WorkoutType[] {
+  return [
+    ...types.filter((type) => type.id !== 'other'),
+    ...types.filter((type) => type.id === 'other'),
+  ];
+}
+
 export function builtinTypeColors(types: WorkoutType[]): WorkoutTypeColors {
   return Object.fromEntries(
     DEFAULT_WORKOUT_TYPES.map((type) => [

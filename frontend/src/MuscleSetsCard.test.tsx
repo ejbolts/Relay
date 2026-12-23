@@ -142,7 +142,7 @@ it('keeps totals honest for old cached dashboards and caps a completed goal with
   expect(document.querySelector('dialog')).toBeNull();
 });
 
-it('shows eight trained muscles initially and expands to the remaining trained and untrained muscles', async () => {
+it('shows five trained muscles initially and expands to the remaining trained and untrained muscles', async () => {
   const data = {
     ...weeklySets,
     muscle_groups: Array.from({ length: 12 }, (_, index) => ({
@@ -153,7 +153,7 @@ it('shows eight trained muscles initially and expands to the remaining trained a
     })),
   };
   await act(async () => root.render(<MuscleSetsCard weeklySets={data} goal={10} />));
-  expect(host.querySelectorAll('.muscle-bars > li')).toHaveLength(8);
+  expect(host.querySelectorAll('.muscle-bars > li')).toHaveLength(5);
   const expand = host.querySelector<HTMLButtonElement>('.muscle-sets-expand')!;
   expect(expand.textContent).toContain('Show more');
   await act(async () => expand.click());
@@ -171,7 +171,7 @@ it('shows eight trained muscles initially and expands to the remaining trained a
     document.querySelector<HTMLButtonElement>('[aria-label="Close Muscle 10"]')!.click(),
   );
   await act(async () => expand.click());
-  expect(host.querySelectorAll('.muscle-bars > li')).toHaveLength(8);
+  expect(host.querySelectorAll('.muscle-bars > li')).toHaveLength(5);
 });
 
 it('can reveal untrained muscles before the first workout of the week', async () => {

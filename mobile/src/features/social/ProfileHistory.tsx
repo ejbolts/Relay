@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   LINKED_WORKOUT_MISSING,
-  linkedSharedWorkoutId,
+  LINKED_WORKOUT_PAGE_SIZE,
   linkedWorkoutNeedsMore,
   sameSharedFilters,
   SHARED_FILTER_DATES_ERROR,
   sharedFilterDatesInvalid,
   NO_SHARED_WORKOUT_FILTERS,
   sharedFiltersWithMachine,
-  sharedFiltersForTarget,
   sharedWorkoutFilterCount,
 } from '../../../../frontend/src/sharedHistoryFilters';
 import {
@@ -53,23 +52,29 @@ const NO_OPTIONS = { exercises: [], machines: [] };
 export function useProfileHistoryState(targetWorkout?: LinkedWorkout, targetMachine?: string) {
   const [tab, setTab] = useState<SharedHistoryTab>('all');
   const [filters, setFilters] = useState<SharedWorkoutFilters>(() =>
-    targetWorkout
-      ? sharedFiltersForTarget(targetWorkout)
-      : targetMachine
-        ? sharedFiltersWithMachine(NO_SHARED_WORKOUT_FILTERS, targetMachine)
-        : NO_SHARED_WORKOUT_FILTERS,
+    targetMachine && !targetWorkout
+      ? sharedFiltersWithMachine(NO_SHARED_WORKOUT_FILTERS, targetMachine)
+      : NO_SHARED_WORKOUT_FILTERS,
   );
   const [openId, setOpenId] = useState<string | null>(targetWorkout?.id ?? null);
+  // A linked workout opens in the whole history; a tab or filter lets it go, as on the web.
+  const [linkedId, setLinkedId] = useState(targetWorkout?.id);
+  function changeFilters(next: SharedWorkoutFilters) {
+    setFilters(next);
+    setOpenId(null);
+    setLinkedId(undefined);
+  }
   return {
     tab,
-    setTab,
+    setTab(next: SharedHistoryTab) {
+      setTab(next);
+      setLinkedId(undefined);
+    },
     filters,
     openId,
     setOpenId,
-    changeFilters(next: SharedWorkoutFilters) {
-      setFilters(next);
-      setOpenId(null);
-    },
+    linkedId,
+    changeFilters,
     /**
      * Every workout matching a calendar day, lift or machine, on the All tab: any of them can be
      * cardio or lifting. Asking again for what is already shown keeps the open workout, as the web
@@ -78,8 +83,7 @@ export function useProfileHistoryState(targetWorkout?: LinkedWorkout, targetMach
     showMatching(next: SharedWorkoutFilters) {
       if (tab === 'all' && sameSharedFilters(filters, next)) return false;
       setTab('all');
-      setFilters(next);
-      setOpenId(null);
+      changeFilters(next);
       return true;
     },
     /**
@@ -89,8 +93,7 @@ export function useProfileHistoryState(targetWorkout?: LinkedWorkout, targetMach
     showMachine(machinePhotoId: string) {
       const next = sharedFiltersWithMachine(filters, machinePhotoId);
       if (sameSharedFilters(filters, next)) return false;
-      setFilters(next);
-      setOpenId(null);
+      changeFilters(next);
       return true;
     },
   };
@@ -103,13 +106,12 @@ export type ProfileHistoryState = ReturnType<typeof useProfileHistoryState>;
  * Each workout has its reactions and comments under its summary, as in the feed. Its filters
  * (workout type, exercise, machine and dates) open in a sheet from the button beside the title.
  *
- * Opened at a linked workout, it shows that workout's day with the workout open, reading older
- * pages until it loads, and scrolls the profile to it, as the web's session links do.
+ * Opened at a linked workout, it lists every workout with that one open, reading older pages
+ * until it loads, and scrolls the profile to it, as the web's session links do.
  */
 export function ProfileHistory({
   profile,
   state,
-  targetWorkout,
   linkedRef,
   onLinkedLayout,
   onSettled,
@@ -120,7 +122,6 @@ export function ProfileHistory({
   state: ProfileHistoryState;
   /** The workouts for the current tab and filters have finished loading. */
   onSettled?: () => void;
-  targetWorkout?: LinkedWorkout;
   /** The linked workout's row, which the profile keeps in view until the reader scrolls. */
   linkedRef: LinkedRow['targetRef'];
   onLinkedLayout: () => void;
@@ -130,16 +131,16 @@ export function ProfileHistory({
   const { colors, type } = useTheme();
   const nav = useSocialNavigation();
   const unit = useWeightUnit();
-  const { tab, setTab, filters, openId, setOpenId, changeFilters } = state;
+  const { tab, setTab, filters, openId, setOpenId, linkedId, changeFilters } = state;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const cardioTab = !!profile.cardio_sessions;
   const kind = cardioTab ? SHARED_HISTORY_KIND[tab] : undefined;
   const invalidDates = sharedFilterDatesInvalid(filters);
-  const linkedId = linkedSharedWorkoutId(targetWorkout, filters);
   const query = useSharedWorkouts(profile.id, {
     kind,
     filters,
     enabled: profile.can_view && !invalidDates,
+    olderPageSize: linkedId ? LINKED_WORKOUT_PAGE_SIZE : undefined,
   });
   const { workouts, records, reactions } = sharedWorkoutList(query.data);
   const total = query.data?.pages.at(-1)?.total ?? 0;
@@ -148,7 +149,7 @@ export function ProfileHistory({
   const thisYear = new Date().getFullYear().toString();
   const filtered = sharedWorkoutFilterCount(filters) > 0;
 
-  // A link can refer to an older workout, beyond the first page that day: read on until it loads.
+  // A link can refer to a workout further back than the first page: read on until it loads.
   const needsMore = linkedWorkoutNeedsMore(workouts, linkedId, total) && query.hasNextPage;
   const { fetchNextPage, isFetching } = query;
   const pageError = query.isFetchNextPageError;

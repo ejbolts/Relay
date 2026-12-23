@@ -1,16 +1,27 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { Routine } from '../../../../../frontend/src/types';
+import { activeSplitId } from '../../../../../frontend/src/splitEditing';
+import type { Routine, TrainingSplit } from '../../../../../frontend/src/types';
 import { ApiError, request, serverOrigin } from '../../../data/api';
 import { forgetSessionTokenIf, sessionToken } from '../../../data/session';
 import { queryKeys } from '../../../data/queries';
 import { isToastAccountCurrent, toastAccount } from '../../../ui/Toast';
 import { refreshSplits, settingsKeys } from '../settingsData';
 
-/** Where Save split's copy opens: the split library at that split, or its editor. */
+/** Where splits open: the library (at a split Save split just copied, say), or the editor. */
 export const splitRoutes = {
   library: (openId?: string) =>
     openId ? ({ pathname: '/split', params: { open: openId } } as const) : ('/split' as const),
   edit: (id: string) => ({ pathname: '/split/edit', params: { id } }) as const,
+  /**
+   * Edit split buttons go straight to the active split's editor, or to the library without one.
+   * `direct` marks an editor with no library under it.
+   */
+  editActive: (split: TrainingSplit | null | undefined) => {
+    const id = activeSplitId(split);
+    return id
+      ? ({ pathname: '/split/edit', params: { id, direct: '1' } } as const)
+      : ('/split' as const);
+  },
 };
 
 /** The outcome of Save split: the independent copy, or nothing when the account changed meanwhile. */

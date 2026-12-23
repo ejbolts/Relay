@@ -441,8 +441,10 @@ export function WorkoutCalendar({
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 /**
- * This week's seven days as large tiles, each naming the workout types trained that day. Every
- * tile keeps room for two names, so the weekday letters and dates line up across the row.
+ * This week's seven days as large tiles, each naming the workout types trained that day. Days are
+ * coloured as on the calendar: the split's planned or missed ones faintly, and today's ring and
+ * ripple in its workout's colours. Every tile keeps room for two names, so the weekday letters and
+ * dates line up across the row.
  */
 export function WeekStrip({
   entries,
@@ -454,6 +456,7 @@ export function WeekStrip({
   selectedDate = null,
   onActiveWorkoutClick,
   onDayClick,
+  splitDays,
   types: suppliedTypes,
 }: {
   entries: DashboardData['heatmap'];
@@ -462,11 +465,13 @@ export function WeekStrip({
   /** 0 (Sunday) to 6, matching the week the rest of Home counts. */
   weekStartDay: number;
   activeWorkoutDate?: string | null;
-  /** The colour of the workout type being logged, for the live day's tint and dot. */
+  /** The colour of the workout type being logged, for the live day's tint, dot, ring and ripple. */
   activeWorkoutColor?: string | null;
   selectedDate?: string | null;
   onActiveWorkoutClick?: () => void;
   onDayClick: (workoutDate: string, entry: DashboardData['heatmap'][number] | undefined) => void;
+  /** The workout types a split plans on a date: days ahead, and past days it was missed. */
+  splitDays?: ReadonlyMap<string, readonly string[]>;
   types?: WorkoutType[];
 }) {
   const { types: ownTypes } = useWorkoutTypes();
@@ -483,25 +488,32 @@ export function WeekStrip({
         const date = parseLocalDate(key);
         const entry = map.get(key);
         const inProgress = key === activeWorkoutDate;
-        const { dayTypes, ring } = calendarDayLook({
+        const { dayTypes, ring, scheduledRing, scheduledNote } = calendarDayLook({
           date: key,
           today: todayKey,
           entry,
+          inProgress,
           types,
           categoryColors,
           hiddenCategories,
+          splitDays,
         });
+        const dayRingStyle = inProgress ? '' : dayRing(ring.length ? ring : scheduledRing);
+        // Without a workout logged, planned or live, today's ring falls back to the accent.
+        const todayRing = dayRing(
+          todayOutlineColors({ ring, scheduledRing }, inProgress ? activeWorkoutColor : null),
+        );
         return (
           <button
             type="button"
-            className={`week-strip-day ${entry ? 'trained' : ''} ${inProgress ? 'in-progress' : ''} ${key === todayKey ? 'today' : ''} ${key < todayKey ? 'past' : ''} ${key === selectedDate ? 'selected' : ''} ${key > todayKey ? 'future' : ''}`}
+            className={`week-strip-day ${entry ? 'trained' : ''} ${scheduledRing.length ? 'scheduled' : ''} ${inProgress ? 'in-progress' : ''} ${key === todayKey ? 'today' : ''} ${key < todayKey ? 'past' : ''} ${key === selectedDate ? 'selected' : ''} ${key > todayKey ? 'future' : ''}`}
             key={key}
             data-date={key}
             style={
               inProgress && activeWorkoutColor
                 ? ({ '--live-color': activeWorkoutColor } as CSSProperties)
-                : ring.length && !inProgress
-                  ? ({ '--day-ring': dayRing(ring) } as CSSProperties)
+                : dayRingStyle
+                  ? ({ '--day-ring': dayRingStyle } as CSSProperties)
                   : undefined
             }
             onClick={() => {
@@ -514,9 +526,16 @@ export function WeekStrip({
                 ? `Resume workout in progress for ${prettyDate(key)}`
                 : entry
                   ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
-                  : `${key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}`
+                  : `${key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
             }
           >
+            {key === todayKey && (
+              <span
+                className="calendar-today-ring"
+                aria-hidden="true"
+                style={todayRing ? ({ '--day-ring': todayRing } as CSSProperties) : undefined}
+              />
+            )}
             <span className="week-strip-weekday" aria-hidden="true">
               {WEEKDAY_LETTERS[date.getDay()]}
             </span>

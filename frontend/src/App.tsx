@@ -216,6 +216,9 @@ import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { ExerciseEditDialog } from './ExerciseEditDialog';
 import { ExerciseReorderSheet } from './ExerciseReorderSheet';
 import { ExerciseSwapSheet } from './ExerciseSwapSheet';
+import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
+import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
+import { loadSplitRoutine } from './splitRoutineRequest';
 import { swapMovementExercise } from './exerciseSwap';
 import { useExerciseLibrary, type ExerciseLibraryState } from './useExerciseLibrary';
 import { ExerciseSessionSheet } from './ExerciseSessionSheet';
@@ -589,7 +592,7 @@ import {
   useTrainTogether,
   type TrainTogetherController,
 } from './useTrainTogether';
-import { TrainTogetherDeck, TrainTogetherEntryButton } from './TrainTogetherDeck';
+import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { TrainTogetherPartnerView } from './TrainTogetherPartnerView';
 import { TrainTogetherSheet } from './TrainTogetherSheet';
@@ -951,6 +954,7 @@ function AppContent() {
   const [workoutTemplate, setWorkoutTemplate] = useState<SessionTemplate | null>(null);
   const [splitDestination, setSplitDestination] = useState<{
     routineId?: string;
+    edit?: boolean;
   }>({});
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
@@ -2434,6 +2438,12 @@ function AppContent() {
     setTab('split');
   }
 
+  /** Edit split buttons go straight to the active split's editor, or to the library without one. */
+  function editActiveSplit() {
+    setSplitDestination({ edit: true });
+    setTab('split');
+  }
+
   /** Saves the split's new day and reloads Home; a refused move throws. */
   async function moveSplit(
     step: number,
@@ -3148,7 +3158,7 @@ function AppContent() {
                   }
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
-                  onEditSplit={openSplitSchedule}
+                  onEditSplit={editActiveSplit}
                   onSkipSplitDay={splitSkip ? () => void skipSplitDay() : undefined}
                   skippingSplitDay={splitMoving}
                   onOpenHistory={() => openHistorySection('history')}
@@ -3197,7 +3207,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                   thisWeek={
@@ -3217,7 +3227,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                 />
@@ -3296,6 +3306,7 @@ function AppContent() {
                                 exercises={exercises}
                                 restoredDraftMovements={restoredDraftMovements}
                                 recommendation={dashboard?.recommendation ?? null}
+                                trainingSplit={dashboard?.training_split ?? null}
                                 template={workoutTemplate}
                                 startCategory={workoutStartCategory}
                                 startType={workoutStartType}
@@ -3324,7 +3335,7 @@ function AppContent() {
                                   openHistorySection('progress', exerciseId)
                                 }
                                 onEditSplit={
-                                  editingWorkout || viewedWorkout ? undefined : openSplitSchedule
+                                  editingWorkout || viewedWorkout ? undefined : editActiveSplit
                                 }
                                 onExerciseFavorite={updateExerciseFavorite}
                                 onCreateExercise={createExercise}
@@ -3475,13 +3486,19 @@ function AppContent() {
                 onResumeWorkout={() => setTab('log')}
                 onStartWorkout={startOnDay}
                 onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                onEditSplit={openSplitSchedule}
+                onEditSplit={editActiveSplit}
               />
             </CachedTabPanel>
           )}
           {!loading && tab === 'split' && (
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
+              editActive={splitDestination.edit}
+              onEditedActive={(message) => {
+                if (message) showToast(message);
+                // A save that finishes after moving on leaves the screen now open alone.
+                if (currentTabRef.current === 'split') navigateBack();
+              }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
               }}
@@ -3873,6 +3890,7 @@ function InteractiveWorkoutCalendar({
           selectedDate={selectedDay?.workout_date ?? pendingWorkoutDate ?? plannedDate}
           onActiveWorkoutClick={onResumeWorkout}
           onDayClick={openDay}
+          splitDays={splitDays}
         />
       ) : (
         <>
@@ -4005,6 +4023,7 @@ function WorkoutLogger({
   restoredDraftMovements,
   categoryColors,
   recommendation,
+  trainingSplit = null,
   template,
   startCategory = null,
   startType = null,
@@ -4046,6 +4065,8 @@ function WorkoutLogger({
   restoredDraftMovements: DraftMovement[];
   categoryColors: WorkoutTypeColors;
   recommendation: WorkoutRecommendation | null;
+  /** The active split, whose day for a newly chosen type names its exercises. */
+  trainingSplit?: TrainingSplit | null;
   template: SessionTemplate | null;
   /** A type chosen before starting, such as Cardio from the Start menu. */
   startCategory?: WorkoutCategory | null;
@@ -4158,6 +4179,8 @@ function WorkoutLogger({
     setCustomTypeId(type.is_custom ? type.id : null);
     setCategory(type.is_custom ? 'other' : (type.id as WorkoutCategory));
     setWorkoutTypeExplicit(true);
+    // A question still waiting on the split's plan belongs to the type this one replaces.
+    typeSwapRequest.current += 1;
     // An empty workout takes on the exercises saved to its new type; logged work is never replaced.
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
@@ -4166,6 +4189,52 @@ function WorkoutLogger({
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
+    else if (!initialWorkout && !readOnly && type.id !== selectedType.id) void offerTypeSwap(type);
+  }
+  // The split's plan is fetched as the workout opens, so a change of type asks straight away.
+  const splitWithPlan =
+    !initialWorkout && !readOnly && trainingSplit?.enabled && trainingSplit.routine_id
+      ? trainingSplit
+      : null;
+  useEffect(() => {
+    if (splitWithPlan) void loadSplitRoutine(splitWithPlan).catch(() => undefined);
+  }, [splitWithPlan]);
+  /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
+  async function offerTypeSwap(type: WorkoutType) {
+    const request = typeSwapRequest.current;
+    // Without the plan after a short wait, the type's other exercises are offered.
+    const routine = splitWithPlan
+      ? await Promise.race([
+          loadSplitRoutine(splitWithPlan).catch(() => null),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_000)),
+        ])
+      : null;
+    if (request !== typeSwapRequest.current) return;
+    const { offer, message } = workoutTypeChange({
+      type,
+      movements: latestMovements.current,
+      routine,
+      workouts: historicalWorkouts,
+      savedExercises: workoutTypes.savedExercises,
+      today: workoutDate,
+      weightUnit,
+    });
+    setTypeSwap(offer);
+    if (message) showTypeNotice(message);
+  }
+  function showTypeNotice(message: string) {
+    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
+  }
+  function swapTypeExercises() {
+    if (!typeSwap) return;
+    const drafts = templateMovements(typeSwap.swap.added);
+    setSwapUndo((current) => ({
+      id: (current?.id ?? 0) + 1,
+      movements,
+      message: typeSwap.doneMessage,
+    }));
+    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
+    setTypeSwap(null);
   }
   useEffect(() => {
     if (
@@ -4216,6 +4285,12 @@ function WorkoutLogger({
         ? restoredDraftMovements
         : templateMovements(template?.exercises ?? []),
   );
+  const latestMovements = useRef(movements);
+  useEffect(() => {
+    latestMovements.current = movements;
+  }, [movements]);
+  const typeSwapRequest = useRef(0);
+  const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
     return templateDraftMovements(items, {
@@ -4239,8 +4314,9 @@ function WorkoutLogger({
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
   const [swapUndo, setSwapUndo] = useState<{
     id: number;
-    movements: DraftMovement[];
-    exerciseName: string;
+    /** The exercises Undo puts back, or null when nothing was swapped. */
+    movements: DraftMovement[] | null;
+    message: string;
   } | null>(null);
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
@@ -4783,7 +4859,7 @@ function WorkoutLogger({
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
-      exerciseName: replacement.name,
+      message: `Swapped to ${replacement.name}`,
     }));
     setMovements(next);
   }
@@ -4796,7 +4872,7 @@ function WorkoutLogger({
   }
 
   function undoSwap() {
-    if (!swapUndo) return;
+    if (!swapUndo?.movements) return;
     setMovements(swapUndo.movements);
     setSwapUndo(null);
   }
@@ -5510,6 +5586,41 @@ function WorkoutLogger({
     );
   }
 
+  // A live workout shows its type beside Workout details, so changing it takes no digging.
+  const typeSelect = (
+    <label className={initialWorkout ? undefined : 'workout-type-chip'}>
+      {initialWorkout ? (
+        'Workout type'
+      ) : (
+        <>
+          <span className="sr-only">Workout type</span>
+          <i
+            className="category-dot"
+            style={{ background: workoutTypeColor(selectedType, categoryColors) }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+      <select
+        value={customTypeId ?? category}
+        onChange={(event) => chooseWorkoutType(event.target.value)}
+        disabled={readOnly || workoutTypes.loading}
+      >
+        {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
+          <option value={customTypeId ?? category} disabled>
+            Choose a workout type
+          </option>
+        )}
+        {typeOptions.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.name}
+            {type.archived ? ' (removed)' : ''}
+          </option>
+        ))}
+      </select>
+      {!initialWorkout && <Icon name="chevron-down" />}
+    </label>
+  );
   return (
     <section
       className={`logger-screen content-page${!initialWorkout ? ' is-live-workout' : ''} ${dockSpacing}`}
@@ -5547,17 +5658,10 @@ function WorkoutLogger({
           saving={saving}
           onFinish={openFinishConfirmation}
           trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
-          trainEntry={
-            trainTogether && trainTogether.partners.length === 0 && onOpenTrainSheet ? (
-              <TrainTogetherEntryButton
-                waitingSeconds={trainTogether.inviteSeconds}
-                onClick={onOpenTrainSheet}
-              />
-            ) : undefined
-          }
           onTrainTogether={
             trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
           }
+          inviteSeconds={trainTogether?.inviteSeconds}
           onLeaveTrainTogether={
             trainTogether && trainTogether.partners.length > 0
               ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))
@@ -5696,6 +5800,7 @@ function WorkoutLogger({
           >
             Workout details <Icon name="chevron-down" />
           </button>
+          {!initialWorkout && typeSelect}
         </header>
         <section
           id={detailsBodyId}
@@ -5713,26 +5818,7 @@ function WorkoutLogger({
                   onChange={(event) => setWorkoutDate(event.target.value)}
                 />
               </label>
-              <label>
-                Workout type
-                <select
-                  value={customTypeId ?? category}
-                  onChange={(event) => chooseWorkoutType(event.target.value)}
-                  disabled={readOnly || workoutTypes.loading}
-                >
-                  {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
-                    <option value={customTypeId ?? category} disabled>
-                      Choose a workout type
-                    </option>
-                  )}
-                  {typeOptions.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                      {type.archived ? ' (removed)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {initialWorkout && typeSelect}
               {initialWorkout && !readOnly && (
                 <fieldset
                   className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
@@ -6001,9 +6087,9 @@ function WorkoutLogger({
       {visibleInForeground && swapUndo && (
         <Toast
           id={swapUndo.id}
-          message={`Swapped to ${swapUndo.exerciseName}`}
+          message={swapUndo.message}
           duration="quick"
-          action={{ label: 'Undo', run: undoSwap }}
+          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
           dismissLabel="Dismiss swap notification"
           onDismiss={() => setSwapUndo(null)}
         />
@@ -6158,6 +6244,13 @@ function WorkoutLogger({
         </PopupDialog>
       )}
 
+      {visibleInForeground && typeSwap && (
+        <WorkoutTypeSwapDialog
+          offer={typeSwap}
+          onSwap={swapTypeExercises}
+          onKeep={() => setTypeSwap(null)}
+        />
+      )}
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
@@ -10526,6 +10619,7 @@ export function SharedWorkoutHistory({
                 <HistoryWorkoutCard
                   key={workout.id}
                   shared
+                  linked={workout.id === focusWorkoutId}
                   workout={workout}
                   open={openId === workout.id}
                   summaryRef={workout.id === focusWorkoutId ? summaryRef : null}
@@ -10550,7 +10644,6 @@ export function SharedWorkoutHistory({
                   discussion={
                     reactions && onReactionsChange && owner ? (
                       <WorkoutReactionControl
-                        compact
                         ownWorkout={owner.is_you}
                         workoutId={workout.id}
                         subject={`${owner.is_you ? 'Your' : `${owner.display_name}’s`} ${workoutDisplayName(workout)}`}
@@ -10588,6 +10681,7 @@ function HistoryWorkoutCard({
   bodyweight = null,
   detailsOnly = false,
   shared = false,
+  linked = false,
   workout,
   open,
   summaryRef,
@@ -10615,6 +10709,8 @@ function HistoryWorkoutCard({
   detailsOnly?: boolean;
   /** A profile's read-only session: totals, records and each exercise's sets laid out to read. */
   shared?: boolean;
+  /** The workout a profile was opened at, outlined briefly. */
+  linked?: boolean;
   workout: TrackedWorkout;
   open: boolean;
   summaryRef: RefObject<HTMLButtonElement | null> | null;
@@ -10805,7 +10901,7 @@ function HistoryWorkoutCard({
     : null;
 
   return (
-    <article className={`history-card ${open ? 'open' : ''}`}>
+    <article className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}>
       {!detailsOnly && (
         <button
           ref={summaryRef}

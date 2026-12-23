@@ -64,6 +64,10 @@ export function HomeLayoutSections({
   const [customising, setCustomising] = useState<HomeSectionId | null>(null);
   // The section just added from Add sections, brought into view and highlighted once.
   const [added, setAdded] = useState<HomeSectionId | null>(null);
+  // Add cards, at the end of Home, starts an edit with Add sections open and in view.
+  const [addingCards, setAddingCards] = useState(false);
+  const addSections = useRef<HTMLDetailsElement>(null);
+  const editing = Boolean(edit);
   const dragRef = useRef<CardDrag | null>(null);
   const titleFor = (id: HomeSectionId) => HOME_SECTIONS.find((section) => section.id === id)!.title;
 
@@ -146,6 +150,13 @@ export function HomeLayoutSections({
     };
   }, [added]);
 
+  useEffect(() => {
+    if (!addingCards || !editing) return;
+    addSections.current?.scrollIntoView?.({ block: 'center' });
+    addSections.current?.querySelector('summary')?.focus({ preventScroll: true });
+    return () => setAddingCards(false);
+  }, [addingCards, editing]);
+
   const onDraggingChange = edit?.onDraggingChange;
   useEffect(() => {
     onDraggingChange?.(dragging !== null);
@@ -155,7 +166,7 @@ export function HomeLayoutSections({
   return (
     <>
       {edit && hidden.length > 0 && (
-        <details className="home-layout-add">
+        <details className="home-layout-add" ref={addSections} open={addingCards || undefined}>
           <summary>
             <Icon name="plus" />
             Add sections <span>{hidden.length}</span>
@@ -353,6 +364,19 @@ export function HomeLayoutSections({
           </p>
         )}
       </div>
+      {!edit && onStartEditing && visible.length > 0 && hidden.length > 0 && (
+        <button
+          type="button"
+          className="pulse-button link small home-add-cards"
+          onClick={() => {
+            setAddingCards(true);
+            onStartEditing();
+          }}
+        >
+          <Icon name="plus" />
+          Add cards
+        </button>
+      )}
       {edit && addingTo && (
         <PopupDialog
           title="Add a section here"

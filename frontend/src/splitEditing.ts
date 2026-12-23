@@ -407,11 +407,53 @@ export function withSplitProgress(
     : shown;
 }
 
+/** The split being followed, by its place in the library; null while none is. */
+export function activeSplitId(
+  split: Pick<TrainingSplit, 'enabled' | 'routine_id'> | null | undefined,
+): string | null {
+  return split?.enabled ? (split.routine_id ?? 'current-split') : null;
+}
+
+export type SplitSchedule = Pick<TrainingSplit, 'start_date' | 'enabled' | 'progression'>;
+
+/**
+ * Whether the editor opens with Use this split on. With no split in use, a new one is saved and
+ * started together, as is any split the setup guide is working on. Otherwise a new or saved split
+ * never replaces the one in use unless it is switched on.
+ */
+export function splitOpensInUse(
+  routine: Pick<Routine, 'id'>,
+  schedule: Pick<TrainingSplit, 'enabled'> | undefined,
+  activeId: string | null | undefined,
+  guided = false,
+): boolean {
+  return !!schedule?.enabled || (!activeId && (!routine.id || guided));
+}
+
+/** The start date the editor opens on: the split's own while it is in use, otherwise today. */
+export const splitEditorStart = (schedule: TrainingSplit | undefined, today: string) =>
+  schedule?.enabled ? schedule.start_date : today;
+
+/** What saving sends beside the split; nothing for a library split that isn't being used. */
+export function splitSaveSchedule(
+  inUse: boolean,
+  startDate: string,
+  schedule: TrainingSplit | undefined,
+): SplitSchedule | undefined {
+  if (!inUse && !schedule) return undefined;
+  return {
+    start_date: startDate,
+    enabled: inUse,
+    progression: schedule?.progression ?? 'workouts',
+  };
+}
+
+/** The toast after a save, saying so when the save also started using the split. */
+export const splitSavedMessage = (name: string, started: boolean) =>
+  started ? `Split saved. Now using ${name}.` : 'Split saved.';
+
 /** The split that a saved routine with a schedule becomes, as the web shows it straight away. */
-export function scheduledSplit(
-  saved: Routine,
-  schedule: Pick<TrainingSplit, 'start_date' | 'enabled' | 'progression'>,
-): TrainingSplit {
+export function scheduledSplit(saved: Routine, schedule: SplitSchedule): TrainingSplit {
   return {
     name: saved.name,
     routine_id: saved.id,

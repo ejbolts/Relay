@@ -1,8 +1,12 @@
 import { EMOJI_GROUPS, type EmojiGroup } from './emojiCatalog';
+import { REACTIONS } from './friendFeedData';
 
-// The reaction picker's rules, shared by the web and the app: which emojis a search finds, and
-// whether text typed into the search is itself an emoji to react with. The server applies the
-// same single-emoji rule (backend/app/reactions.py).
+// The reaction picker's rules, shared by the web and the app: how it is laid out, the emojis it
+// offers first, which ones a search finds, and whether text typed into the search is itself an
+// emoji to react with. The server applies the same single-emoji rule (backend/app/reactions.py).
+
+/** Rows of emojis shown at once; the rest scroll sideways, as on a phone's own keyboard. */
+export const EMOJI_ROWS = 5;
 
 const MAX_LENGTH = 16;
 const VS15 = 0xfe0e;
@@ -106,4 +110,55 @@ export function searchEmojis(
     }
   }
   return found;
+}
+
+/**
+ * Rows for `count` search results where `across` fit side by side: a few read left to right in
+ * one row, and more fill up to the picker's five before they scroll sideways.
+ */
+export function emojiResultRows(count: number, across: number): number {
+  return Math.min(EMOJI_ROWS, Math.max(1, Math.ceil(count / Math.max(1, across))));
+}
+
+/** Emojis kept per account on each device, newest first. */
+const RECENT_LIMIT = 16;
+
+/** The row is filled up to this many with the app's own reactions, so it is never near empty. */
+const RECENT_FILL = 8;
+
+export const recentEmojisKey = (userId: string) =>
+  `gym-logger-recent-emojis:${encodeURIComponent(userId)}`;
+
+const plain = (emoji: string) => emoji.replace(/\uFE0F/g, '');
+
+/** Stored recent emojis, without anything that isn't one emoji or repeats another. */
+export function parseRecentEmojis(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const recent: string[] = [];
+  for (const emoji of value) {
+    if (typeof emoji !== 'string' || !isSingleEmoji(emoji)) continue;
+    if (!recent.some((kept) => plain(kept) === plain(emoji))) recent.push(emoji);
+  }
+  return recent.slice(0, RECENT_LIMIT);
+}
+
+/** The recent emojis once `emoji` has been chosen: it moves, or is added, to the front. */
+export function withRecentEmoji(recent: readonly string[], emoji: string): string[] {
+  return parseRecentEmojis([emoji, ...recent]);
+}
+
+/**
+ * The row above the categories: the emojis used most recently, then the app's own reactions
+ * until the row is full. An account that hasn't reacted yet gets those reactions alone.
+ */
+export function quickEmojis(recent: readonly string[]): { title: string; emojis: EmojiEntry[] } {
+  const all = [...recent];
+  for (const { emoji } of REACTIONS)
+    if (all.length < RECENT_FILL && !all.some((kept) => plain(kept) === plain(emoji)))
+      all.push(emoji);
+  const names = new Map(EMOJI_GROUPS.flatMap((group) => group.emojis));
+  return {
+    title: recent.length ? 'Recently used' : 'Quick reactions',
+    emojis: all.map((emoji) => [emoji, names.get(emoji) ?? emoji] as const),
+  };
 }
