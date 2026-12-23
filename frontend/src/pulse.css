@@ -835,6 +835,7 @@ button.pulse-card:hover {
 .outline-ripple {
   --ripple-start: 0.76, 0.84;
   --ripple-strength: 0.9;
+  /* Whole pixels, or the band sits off centre. */
   --ripple-reach: 7px;
   position: absolute;
   inset: calc(-1 * (var(--ripple-reach) + var(--outline-offset, 0px)));
@@ -886,9 +887,9 @@ button.pulse-card:hover {
 }
 
 .app-tab-start .live-dot::before {
-  --ripple-start: 0.357;
+  --ripple-start: 0.3636;
   --ripple-strength: 0.55;
-  inset: -0.45rem;
+  inset: -0.4375rem;
   background: var(--p-accent);
   opacity: 0;
   animation: ripple 1.6s ease-out infinite;
@@ -5049,7 +5050,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   --outline-radius: 999px;
   --ripple-color: var(--p-accent);
   --ripple-strength: 0.6;
-  --ripple-reach: 0.6rem;
+  --ripple-reach: 0.625rem;
 }
 
 :is(.rest-done-bell, .app-tab-start.ringing) .outline-ripple::before {
@@ -5058,8 +5059,8 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 /* While it pulses, the button has no shadow of its own. */
 @media (prefers-reduced-motion: no-preference) {
-  .rest-notch.rest-done-bell,
-  .app-tab-start.ringing .app-tab-start-bubble {
+  html:not([data-reduce-motion]) .rest-notch.rest-done-bell,
+  html:not([data-reduce-motion]) .app-tab-start.ringing .app-tab-start-bubble {
     box-shadow: none;
   }
 }
