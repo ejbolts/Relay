@@ -939,9 +939,9 @@ button.pulse-card:hover {
 }
 .consistency-stats {
   display: flex;
-  /* In a row on every phone; only much larger text moves one below the others. */
+  /* One row even on a 320px phone with "1040 weeks"; only much larger text takes two. */
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
+  gap: 0.5rem min(1.25rem, 4vw);
   margin-bottom: 0.875rem;
 }
 
