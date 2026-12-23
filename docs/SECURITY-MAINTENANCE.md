@@ -45,6 +45,13 @@ application exploits.
   an emoji or `&`, which breaks tests, and jsdom 30 needs a newer Node.js than the documented
   22.13 minimum. Remove the override when moving to jsdom 30 or later.
 
+## Ignored Python advisories
+
+- CVE-2026-137940 (Pillow 13.0.0): dividing by -1 in `ImageMath` can crash the process on a crafted
+  32-bit image. No fixed release exists as of 23 December 2026. Relay and its other installed
+  packages don't use `ImageMath`, and uploads accept only JPEG, PNG, WebP and HEIF. Once a fixed
+  Pillow is out, raise the minimum in `pyproject.toml` and remove `--ignore-vuln` from the workflow.
+
 ## Remaining npm advisories
 
 After the December 2026 updates, there are no high or critical npm findings in the frontend tree.
