@@ -29,7 +29,7 @@ from .account_limits import (
     load_account_limits,
     refuse,
 )
-from .active_workouts import check_repeated_finish, finish_shared_draft
+from .active_workouts import already_saved, check_repeated_finish, finish_shared_draft
 from .auth import CurrentUser, as_utc, get_current_user
 from .body_measurement_csv import export_body_measurements, import_body_measurements
 from .body_sizes import PREFIX as BODY_SIZES_PREFIX
@@ -745,6 +745,14 @@ def load_workout(db: Session, user_id: str, workout_id: str) -> TrainingWorkout:
 WORKOUT_CHANGED_ELSEWHERE = "This workout was changed on another device after you opened it here."
 
 
+class WorkoutConflict(HTTPException):
+    """The workout is no longer at the revision a save was based on; nothing was changed."""
+
+    def __init__(self) -> None:
+        refusal = api_error(409, "workout_conflict", WORKOUT_CHANGED_ELSEWHERE)
+        super().__init__(refusal.status_code, refusal.detail)
+
+
 def advance_workout_revision(
     db: Session, workout: TrainingWorkout, base_revision: int | None = None
 ) -> None:
@@ -763,7 +771,7 @@ def advance_workout_revision(
     if base_revision is not None:
         statement = statement.where(TrainingWorkout.revision == base_revision)
     if db.execute(statement).rowcount != 1:
-        raise api_error(409, "workout_conflict", WORKOUT_CHANGED_ELSEWHERE)
+        raise WorkoutConflict
     db.expire(workout, ["revision"])
 
 
@@ -3609,7 +3617,20 @@ def update_workout(
             check_repeated_finish(workout, payload)
             report_workout_revision(response, db, user.id)
             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
-    replace_workout(db, user, settings, workout, payload, client_version)
+    try:
+        replace_workout(db, user, settings, workout, payload, client_version)
+    except WorkoutConflict:
+        db.rollback()
+        db.expire_all()
+        workout = load_workout(db, user.id, workout_id)
+        active = db.get(ActiveWorkoutSync, user.id)
+        session = str(payload.active_workout_session_id)
+        still_live = active and active.draft is not None and active.session_id == session
+        if still_live or not already_saved(workout, payload):
+            raise
+        # Refused only because this same save got here first and its answer was lost.
+        report_workout_revision(response, db, user.id)
+        return with_trained_with(db, user, workout)
     saved = load_workout(db, user.id, workout.id)
     report_workout_revision(response, db, user.id)
     return with_trained_with(db, user, saved)

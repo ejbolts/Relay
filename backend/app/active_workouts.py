@@ -453,6 +453,17 @@ def check_repeated_finish(workout: TrainingWorkout, payload: TrainingWorkoutCrea
     """A lost response can retry; a divergent offline completion must stay on its device."""
     if payload.active_workout_revision is None:
         return
+    if not already_saved(workout, payload):
+        raise api_error(
+            409,
+            "active_workout_changed",
+            "This workout was already saved on another device. "
+            "Your different version is kept on this device for review.",
+        )
+
+
+def already_saved(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> bool:
+    """Whether the saved workout holds exactly what ``payload`` would save."""
 
     def comparable(value: dict) -> dict:
         value = {
@@ -508,10 +519,6 @@ def check_repeated_finish(workout: TrainingWorkout, payload: TrainingWorkoutCrea
             else payload.workout_type_id,
         }
     )
-    if comparable(stored.model_dump(mode="json")) != comparable(expected.model_dump(mode="json")):
-        raise api_error(
-            409,
-            "active_workout_changed",
-            "This workout was already saved on another device. "
-            "Your different version is kept on this device for review.",
-        )
+    return comparable(stored.model_dump(mode="json")) == comparable(
+        expected.model_dump(mode="json")
+    )
