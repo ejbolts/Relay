@@ -1,0 +1,34 @@
+# Performance measurements
+
+The tools behind the performance rounds. They use made-up accounts only: never point them at a
+real database or a running installation. Timings from different machines don't compare, so always
+measure the old and the new build in the same session.
+
+Needs Linux with cgroup v1 `cpu` and `memory` controllers, root, `openssl`, Node with Playwright's
+Chromium, and the project's `.venv` (`pip install -e ".[dev]"`).
+
+```sh
+.venv/bin/python measure/server/seed.py /tmp/relay-heavy   # 9 accounts, ~1,340 workouts
+node --test measure/web/edge.test.mjs                      # is the simulated link right?
+(cd frontend && npm ci && npm run build)                   # in each checkout being compared
+measure/compare.sh /tmp/out.jsonl before=<checkout> after=<checkout>
+```
+
+| Suite                      | Tool                        | What it reports                                                                          |
+| -------------------------- | --------------------------- | ---------------------------------------------------------------------------------------- |
+| `server`                   | `server/bench.py`           | 1, 3 and 5 apps opening at once: time until Home's reads have answered; workout save     |
+| `first-poor`, `first-4g`   | `web/open.mjs`              | First visit, signed in, nothing cached: time until Home shows real data                  |
+| `back-poor`, `back-4g`     | `web/open.mjs --visit back` | The same with the app opened before                                                      |
+| `tabs`                     | `web/smooth.mjs`            | Frame rate, worst frame and long tasks moving between tabs, CPU slowed 4×                |
+| `flaky`, `lost`, `dropped` | `web/flaky.mjs`             | Finishing a workout on a bad link: exactly one save, no live copy left, no false warning |
+
+`SUITES="tabs server" ROUNDS=3 measure/compare.sh …` picks suites and repeats. Builds alternate and
+everything runs under one timing lock (`server/lock.py`). Don't build or test anything else on the
+machine meanwhile.
+
+- **Server caps** (`server/capped.py`): `prodcal` is a quarter of one CPU with 1 GB, like a small
+  VM; `prodlike` is half of one CPU with 512 MB.
+- **Links** (`web/edge.mjs`): `poor` is 400 kbps with a 400 ms round trip, `4g` 9 Mbps with 170 ms.
+  Connection set-up is included, so a first visit reads about 1 s slower here than in the tables of
+  the round 1 and 2 pull requests.
+- **Not covered:** the native app, which needs an emulator or a phone.
