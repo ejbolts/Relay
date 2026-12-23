@@ -157,16 +157,16 @@ def test_changing_an_exercises_equipment_rebuilds_its_records(client):
 
 def test_renaming_a_cardio_exercise_renames_its_logged_sessions(client):
     erg = custom_exercise(
-        client, name="Ski erg", category="cardio", kind="cardio", muscle_group="Cardio"
+        client, name="VersaClimber", category="cardio", kind="cardio", muscle_group="Cardio"
     )
     log(client, erg["id"], [{"duration_seconds": 1200}], category="cardio")
     assert [item["activity_type"] for item in client.get("/api/cardio").json()["sessions"]] == [
-        "Ski erg"
+        "VersaClimber"
     ]
 
-    response = client.patch(f"/api/exercises/{erg['id']}", json={"name": "Ski machine"})
+    response = client.patch(f"/api/exercises/{erg['id']}", json={"name": "Vertical climber"})
     assert response.status_code == 200, response.text
 
     assert [item["activity_type"] for item in client.get("/api/cardio").json()["sessions"]] == [
-        "Ski machine"
+        "Vertical climber"
     ]

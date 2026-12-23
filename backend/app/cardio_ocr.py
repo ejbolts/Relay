@@ -300,10 +300,11 @@ def _activity_type(lines: list[OcrLine]) -> str | None:
     text = "\n".join(_normalized(line.text) for line in lines)
     activity_patterns = (
         (r"indoor walk|treadmill walk|incline (?:treadmill )?walk", "Incline Treadmill Walking"),
+        (r"indoor run|treadmill run", "Running (Indoor)"),
         (r"indoor cycl|stationary bike|indoor bike", "Cycling (Indoor)"),
         (r"stair (?:climber|stepper)|stairmaster", "Stair Climber"),
         (r"rowing|indoor row", "Rowing"),
-        (r"outdoor run|running|treadmill run", "Running"),
+        (r"outdoor run|running", "Running"),
         (r"outdoor cycl|cycling", "Cycling"),
         (r"outdoor walk|walking", "Walking"),
     )

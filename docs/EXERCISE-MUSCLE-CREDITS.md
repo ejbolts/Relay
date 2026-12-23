@@ -107,8 +107,9 @@ assistance credits should not be read as equivalent to direct hamstring training
 
 ## Cardio and custom exercises
 
-Running, Incline Treadmill Walking, Cycling, Cycling (Indoor), Rowing, Stair Climber and
-Walking receive **zero strength-set credits**. They remain cardio activities even though
+Running, Running (Indoor), Incline Treadmill Walking, Cycling, Cycling (Indoor), Rowing,
+Stair Climber, Walking, Hiking, Elliptical, Swimming, Ski Erg, Air Bike, Jump Rope and Battle
+Ropes receive **zero strength-set credits**. They remain cardio activities even though
 muscles are active during them. Both weekly-set and muscle-volume calculations enforce
 this distinction, including a cardio exercise with a saved muscle-contribution row.
 
@@ -158,7 +159,7 @@ classification is the app's judgment, not an exercise-specific result claimed by
 
 ## Equipment variants
 
-The expanded catalogue uses the existing movement estimates for equivalent equipment variants; each variant retains its own exercise ID and progress. These remain bookkeeping estimates. Chest-supported dumbbell rows and band rows use the supported/cable row mapping, without spinal-erector credit. Straight-arm pulldowns and dumbbell pullovers give one direct lat credit without curl/biceps credit. Cable kickbacks and hip abduction give one direct glute credit. The EZ bar preacher curl uses the preacher-curl mapping (Biceps 1; Forearms 0.5). All 93 built-in strength exercises have explicit mappings.
+The expanded catalogue uses the existing movement estimates for equivalent equipment variants; each variant retains its own exercise ID and progress. These remain bookkeeping estimates. Chest-supported dumbbell rows and band rows use the supported/cable row mapping, without spinal-erector credit. Straight-arm pulldowns and dumbbell pullovers give one direct lat credit without curl/biceps credit. Cable kickbacks and hip abduction give one direct glute credit. The EZ bar preacher curl uses the preacher-curl mapping (Biceps 1; Forearms 0.5). All 153 built-in strength exercises have explicit mappings.
 
 ## Neck exercises
 
@@ -190,3 +191,78 @@ unilateral exercise. Plate variants are performed lying on a bench with a plate 
 against the head, and accept the common names **Neck Curl**, **Side Neck Curl** and
 **Reverse Neck Curl** on import. Imported custom names containing "neck" are classified
 by their movement words (lateral/side, extension/reverse, flexion/curl).
+
+## Movements added in December 2026
+
+Added 23 December 2026: 60 movements people could previously log only as custom exercises.
+They follow the conventions above, and these remain bookkeeping estimates.
+
+| Exercise | Equipment | Direct credit: 1.0 | Assisting credit: 0.5 |
+| --- | --- | --- | --- |
+| Decline Barbell Bench Press | Barbell | Pectorals | Triceps; Front delts |
+| Close-Grip Bench Press | Barbell | Triceps | Pectorals; Front delts |
+| Arnold Press | Dumbbell | Front delts | Side delts; Triceps |
+| Push Press | Barbell | Front delts | Side delts; Triceps |
+| Landmine Press | Barbell | Front delts | Pectorals; Triceps |
+| Handstand Push-up | Bodyweight | Front delts | Side delts; Triceps |
+| Dumbbell Front Raise | Dumbbell | Front delts | — |
+| Barbell Upright Row | Barbell | Side delts; Upper traps | Front delts; Biceps |
+| Bench Dip | Bodyweight | Triceps | Pectorals; Front delts |
+| Dumbbell Triceps Kickback | Dumbbell | Triceps | — |
+| Sumo Deadlift | Barbell | Glutes; Hamstrings; Spinal erectors | Quadriceps; Adductors; Mid / Upper Back; Forearms |
+| Rack Pull | Barbell | Glutes; Spinal erectors | Hamstrings; Upper traps; Mid / Upper Back; Forearms |
+| T-Bar Row | Machine | Mid / Upper Back; Lats | Biceps; Rear deltoids; Forearms; Spinal erectors |
+| Inverted Row | Bodyweight | Mid / Upper Back; Lats | Biceps; Rear deltoids; Forearms |
+| Muscle-up | Bodyweight | Lats | Pectorals; Triceps; Biceps; Forearms |
+| Barbell Shrug | Barbell | Upper traps | Forearms |
+| Dumbbell Shrug | Dumbbell | Upper traps | Forearms |
+| Band Pull-Apart | Resistance band | Rear deltoids | Mid / Upper Back |
+| Concentration Curl | Dumbbell | Biceps | Forearms |
+| Barbell Reverse Curl | Barbell | Forearms | Biceps |
+| Dumbbell Wrist Curl | Dumbbell | Forearms | — |
+| Dumbbell Reverse Wrist Curl | Dumbbell | Forearms | — |
+| Farmer's Carry | Dumbbell | Forearms | Upper traps; Core |
+| Dead Hang | Bodyweight | Forearms | — |
+| Step-up | Bodyweight | Quadriceps; Glutes | Adductors |
+| Dumbbell Step-up | Dumbbell | Quadriceps; Glutes | Adductors |
+| Dumbbell Walking Lunge | Dumbbell | Quadriceps; Glutes | Adductors |
+| Dumbbell Lateral Lunge | Dumbbell | Quadriceps; Glutes | Adductors |
+| Pistol Squat | Bodyweight | Quadriceps; Glutes | Adductors |
+| Wall Sit | Bodyweight | Quadriceps | — |
+| Box Jump | Bodyweight | Quadriceps; Glutes | Calves |
+| Sled Push | Sled | Quadriceps; Glutes | Calves |
+| Good Morning | Barbell | Spinal erectors; Hamstrings | Glutes |
+| Single-Leg Dumbbell Romanian Deadlift | Dumbbell | Hamstrings; Glutes | Spinal erectors |
+| Nordic Hamstring Curl | Bodyweight | Hamstrings | Calves |
+| Cable Pull-Through | Cable | Hamstrings; Glutes | Spinal erectors |
+| Glute Bridge | Bodyweight | Glutes | Hamstrings; Adductors |
+| Hip Adduction Machine | Machine | Adductors | — |
+| Superman | Bodyweight | Spinal erectors | Glutes |
+| Pallof Press | Cable | Core | — |
+| Cable Woodchop | Cable | Core | — |
+| Side Plank | Bodyweight | Core | — |
+| Russian Twist | Bodyweight | Core | — |
+| Ab Wheel Rollout | Bodyweight | Core | — |
+| Sit-up | Bodyweight | Core | Hip flexors |
+| Bicycle Crunch | Bodyweight | Core | — |
+| Lying Leg Raise | Bodyweight | Core; Hip flexors | — |
+| Hanging Knee Raise | Bodyweight | Core; Hip flexors | — |
+| Dumbbell Side Bend | Dumbbell | Core | — |
+| Dead Bug | Bodyweight | Core | — |
+| Bird Dog | Bodyweight | Core | — |
+| Mountain Climber | Bodyweight | Core | Hip flexors |
+| Kettlebell Swing | Kettlebell | Hamstrings; Glutes | Spinal erectors |
+| Power Clean | Barbell | Glutes; Hamstrings | Quadriceps; Upper traps; Spinal erectors |
+| Snatch | Barbell | Glutes; Hamstrings | Quadriceps; Upper traps; Spinal erectors; Front delts |
+| Clean and Jerk | Barbell | Glutes; Hamstrings | Quadriceps; Upper traps; Spinal erectors; Front delts; Triceps |
+| Barbell Thruster | Barbell | Quadriceps; Front delts | Glutes; Adductors; Side delts; Triceps |
+| Turkish Get-up | Kettlebell | Core | Front delts; Glutes |
+| Burpee | Bodyweight | Quadriceps | Pectorals; Triceps; Core |
+| Medicine Ball Slam | Medicine ball | Core | Lats |
+
+Movements the catalogue leaves out: rotator-cuff work (external and internal rotation) and
+tibialis raises, because the app has no muscle group to credit them to.
+
+A hold (Side Plank, Wall Sit, Dead Hang) is logged like Plank, and a carry or sled push by
+its weight with reps for the trips. Bodyweight entries count body weight in their strength
+records, as Pull-up and Push-up do.

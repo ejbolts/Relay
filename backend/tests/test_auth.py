@@ -650,7 +650,7 @@ def test_first_user_claims_legacy_rows_without_duplicating_the_catalog(anonymous
             is_custom=False,
         )
         custom = Exercise(
-            name="Landmine Press",
+            name="Viking Press",
             category=WorkoutCategory.PUSH,
             muscle_group="Shoulders",
             is_custom=True,
@@ -709,7 +709,7 @@ def test_first_user_claims_legacy_rows_without_duplicating_the_catalog(anonymous
         )
         assert db.get(UserSetting, (owner["id"], "week_start")).value == "sunday"
     exercises = {item["name"]: item for item in anonymous_client.get("/api/exercises").json()}
-    assert "Landmine Press" in exercises and "Back Squat" in exercises
+    assert "Viking Press" in exercises and "Back Squat" in exercises
     assert [item["name"] for item in anonymous_client.get("/api/workouts").json()] == ["Old push"]
     preferences = anonymous_client.get("/api/training-preferences").json()
     assert preferences["week_start"] == "sunday"
@@ -721,7 +721,7 @@ def test_first_user_claims_legacy_rows_without_duplicating_the_catalog(anonymous
     assert newcomer.get("/api/workouts").json() == []
     assert newcomer.get("/api/body-measurements").json() == []
     assert newcomer.get("/api/training-preferences").json()["week_start"] == "monday"
-    assert "Landmine Press" not in {item["name"] for item in newcomer.get("/api/exercises").json()}
+    assert "Viking Press" not in {item["name"] for item in newcomer.get("/api/exercises").json()}
     assert newcomer.get("/api/exercises").json()
 
 

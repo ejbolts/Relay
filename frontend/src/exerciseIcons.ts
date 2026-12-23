@@ -67,6 +67,48 @@ import stairClimberIcon from './assets/exercise-icons/stair-climber.webp';
 import straightArmCablePulldownIcon from './assets/exercise-icons/straight-arm-cable-pulldown.webp';
 import tricepsPushdownIcon from './assets/exercise-icons/triceps-pushdown.webp';
 import tricepsExtensionMachineIcon from './assets/exercise-icons/triceps-extension-machine.webp';
+import abWheelIcon from './assets/exercise-icons/ab-wheel.webp';
+import bandPullApartIcon from './assets/exercise-icons/band-pull-apart.webp';
+import barbellShrugIcon from './assets/exercise-icons/barbell-shrug.webp';
+import battleRopesIcon from './assets/exercise-icons/battle-ropes.webp';
+import birdDogIcon from './assets/exercise-icons/bird-dog.webp';
+import boxJumpIcon from './assets/exercise-icons/box-jump.webp';
+import cablePullThroughIcon from './assets/exercise-icons/cable-pull-through.webp';
+import cableWoodchopIcon from './assets/exercise-icons/cable-woodchop.webp';
+import deadBugIcon from './assets/exercise-icons/dead-bug.webp';
+import dumbbellKickbackIcon from './assets/exercise-icons/dumbbell-kickback.webp';
+import dumbbellLungeIcon from './assets/exercise-icons/dumbbell-lunge.webp';
+import dumbbellShrugIcon from './assets/exercise-icons/dumbbell-shrug.webp';
+import dumbbellSideBendIcon from './assets/exercise-icons/dumbbell-side-bend.webp';
+import ellipticalIcon from './assets/exercise-icons/elliptical.webp';
+import farmersCarryIcon from './assets/exercise-icons/farmers-carry.webp';
+import frontRaiseIcon from './assets/exercise-icons/front-raise.webp';
+import gluteBridgeIcon from './assets/exercise-icons/glute-bridge.webp';
+import handstandPushUpIcon from './assets/exercise-icons/handstand-push-up.webp';
+import hikingIcon from './assets/exercise-icons/hiking.webp';
+import invertedRowIcon from './assets/exercise-icons/inverted-row.webp';
+import jumpRopeIcon from './assets/exercise-icons/jump-rope.webp';
+import kettlebellSwingIcon from './assets/exercise-icons/kettlebell-swing.webp';
+import lateralLungeIcon from './assets/exercise-icons/lateral-lunge.webp';
+import lyingLegRaiseIcon from './assets/exercise-icons/lying-leg-raise.webp';
+import medicineBallSlamIcon from './assets/exercise-icons/medicine-ball-slam.webp';
+import mountainClimberIcon from './assets/exercise-icons/mountain-climber.webp';
+import nordicCurlIcon from './assets/exercise-icons/nordic-curl.webp';
+import olympicLiftIcon from './assets/exercise-icons/olympic-lift.webp';
+import pallofPressIcon from './assets/exercise-icons/pallof-press.webp';
+import pistolSquatIcon from './assets/exercise-icons/pistol-squat.webp';
+import russianTwistIcon from './assets/exercise-icons/russian-twist.webp';
+import sidePlankIcon from './assets/exercise-icons/side-plank.webp';
+import sitUpIcon from './assets/exercise-icons/sit-up.webp';
+import skiErgIcon from './assets/exercise-icons/ski-erg.webp';
+import sledPushIcon from './assets/exercise-icons/sled-push.webp';
+import stepUpIcon from './assets/exercise-icons/step-up.webp';
+import supermanIcon from './assets/exercise-icons/superman.webp';
+import swimmingIcon from './assets/exercise-icons/swimming.webp';
+import treadmillRunningIcon from './assets/exercise-icons/treadmill-running.webp';
+import turkishGetUpIcon from './assets/exercise-icons/turkish-get-up.webp';
+import uprightRowIcon from './assets/exercise-icons/upright-row.webp';
+import wallSitIcon from './assets/exercise-icons/wall-sit.webp';
 import type { Exercise } from './types';
 
 export type ExerciseIconKey =
@@ -137,7 +179,49 @@ export type ExerciseIconKey =
   | 'stair-climber'
   | 'straight-arm-cable-pulldown'
   | 'triceps-pushdown'
-  | 'triceps-extension-machine';
+  | 'triceps-extension-machine'
+  | 'ab-wheel'
+  | 'band-pull-apart'
+  | 'barbell-shrug'
+  | 'battle-ropes'
+  | 'bird-dog'
+  | 'box-jump'
+  | 'cable-pull-through'
+  | 'cable-woodchop'
+  | 'dead-bug'
+  | 'dumbbell-kickback'
+  | 'dumbbell-lunge'
+  | 'dumbbell-shrug'
+  | 'dumbbell-side-bend'
+  | 'elliptical'
+  | 'farmers-carry'
+  | 'front-raise'
+  | 'glute-bridge'
+  | 'handstand-push-up'
+  | 'hiking'
+  | 'inverted-row'
+  | 'jump-rope'
+  | 'kettlebell-swing'
+  | 'lateral-lunge'
+  | 'lying-leg-raise'
+  | 'medicine-ball-slam'
+  | 'mountain-climber'
+  | 'nordic-curl'
+  | 'olympic-lift'
+  | 'pallof-press'
+  | 'pistol-squat'
+  | 'russian-twist'
+  | 'side-plank'
+  | 'sit-up'
+  | 'ski-erg'
+  | 'sled-push'
+  | 'step-up'
+  | 'superman'
+  | 'swimming'
+  | 'treadmill-running'
+  | 'turkish-get-up'
+  | 'upright-row'
+  | 'wall-sit';
 
 type ExerciseIconExercise = Pick<
   Exercise,
@@ -214,6 +298,48 @@ const iconUrls: Record<ExerciseIconKey, typeof abCrunchMachineIcon> = {
   'straight-arm-cable-pulldown': straightArmCablePulldownIcon,
   'triceps-pushdown': tricepsPushdownIcon,
   'triceps-extension-machine': tricepsExtensionMachineIcon,
+  'ab-wheel': abWheelIcon,
+  'band-pull-apart': bandPullApartIcon,
+  'barbell-shrug': barbellShrugIcon,
+  'battle-ropes': battleRopesIcon,
+  'bird-dog': birdDogIcon,
+  'box-jump': boxJumpIcon,
+  'cable-pull-through': cablePullThroughIcon,
+  'cable-woodchop': cableWoodchopIcon,
+  'dead-bug': deadBugIcon,
+  'dumbbell-kickback': dumbbellKickbackIcon,
+  'dumbbell-lunge': dumbbellLungeIcon,
+  'dumbbell-shrug': dumbbellShrugIcon,
+  'dumbbell-side-bend': dumbbellSideBendIcon,
+  elliptical: ellipticalIcon,
+  'farmers-carry': farmersCarryIcon,
+  'front-raise': frontRaiseIcon,
+  'glute-bridge': gluteBridgeIcon,
+  'handstand-push-up': handstandPushUpIcon,
+  hiking: hikingIcon,
+  'inverted-row': invertedRowIcon,
+  'jump-rope': jumpRopeIcon,
+  'kettlebell-swing': kettlebellSwingIcon,
+  'lateral-lunge': lateralLungeIcon,
+  'lying-leg-raise': lyingLegRaiseIcon,
+  'medicine-ball-slam': medicineBallSlamIcon,
+  'mountain-climber': mountainClimberIcon,
+  'nordic-curl': nordicCurlIcon,
+  'olympic-lift': olympicLiftIcon,
+  'pallof-press': pallofPressIcon,
+  'pistol-squat': pistolSquatIcon,
+  'russian-twist': russianTwistIcon,
+  'side-plank': sidePlankIcon,
+  'sit-up': sitUpIcon,
+  'ski-erg': skiErgIcon,
+  'sled-push': sledPushIcon,
+  'step-up': stepUpIcon,
+  superman: supermanIcon,
+  swimming: swimmingIcon,
+  'treadmill-running': treadmillRunningIcon,
+  'turkish-get-up': turkishGetUpIcon,
+  'upright-row': uprightRowIcon,
+  'wall-sit': wallSitIcon,
 };
 
 const exactIcons: Record<string, ExerciseIconKey> = {
@@ -321,6 +447,75 @@ function neckIconKey(name: string, muscle: string): NeckIconKey | null {
   return 'neck-curl';
 }
 
+/**
+ * Movements with a picture of their own, whatever they are done with. The general rules below read
+ * only part of these names: a Pallof press is not a bench press, nor an inverted row a seated one.
+ */
+const movementIcons: [RegExp, ExerciseIconKey][] = [
+  [/\bpallof\b/, 'pallof-press'],
+  [/\bwood[- ]?chop/, 'cable-woodchop'],
+  [/\bstep[- ]?ups?\b/, 'step-up'],
+  [/\b(lateral|side) lunges?\b|\bcossack\b/, 'lateral-lunge'],
+  [/\blunges?\b/, 'dumbbell-lunge'],
+  [/\bpistol\b/, 'pistol-squat'],
+  [/\bwall[- ]?sits?\b/, 'wall-sit'],
+  [/\bbox jumps?\b/, 'box-jump'],
+  [/\bsled (push|drag)|\bprowler\b/, 'sled-push'],
+  [/\b(farmer['’]?s?|suitcase) (carry|carries|walks?)\b/, 'farmers-carry'],
+  [/\b(kettlebell|kb|dumbbell) swings?\b/, 'kettlebell-swing'],
+  [/\bfront raises?\b/, 'front-raise'],
+  [/\bupright rows?\b/, 'upright-row'],
+  [/\binverted rows?\b/, 'inverted-row'],
+  [/\bt[- ]?bar rows?\b/, 'barbell-row'],
+  [/\bside planks?\b/, 'side-plank'],
+  [/\brussian twists?\b/, 'russian-twist'],
+  [/\bab[- ]wheel\b|\brollouts?\b/, 'ab-wheel'],
+  [/\bmountain climbers?\b/, 'mountain-climber'],
+  [/\bsit[- ]?ups?\b|\bbicycle crunch/, 'sit-up'],
+  [/\bbird[- ]?dogs?\b/, 'bird-dog'],
+  [/\bdead[- ]?bugs?\b/, 'dead-bug'],
+  [/\blying (leg|knee) raises?\b/, 'lying-leg-raise'],
+  [/\bside bends?\b/, 'dumbbell-side-bend'],
+  [/\bball slams?\b/, 'medicine-ball-slam'],
+  [/\bturkish get[- ]?ups?\b/, 'turkish-get-up'],
+  [/\bhandstand\b/, 'handstand-push-up'],
+  [/\bnordic\b/, 'nordic-curl'],
+  [/\bsuperm[ae]n\b/, 'superman'],
+  [/\bpull[- ]?aparts?\b/, 'band-pull-apart'],
+  [/\bpull[- ]?throughs?\b/, 'cable-pull-through'],
+  // Not a "snatch-grip" row or deadlift.
+  [/\b(snatch|cleans?|jerks?)\b(?![- ]grip)|\bthrusters?\b/, 'olympic-lift'],
+  [/\bburpees?\b/, 'push-up'],
+  [/\brack pulls?\b/, 'deadlift'],
+  [/\bgood ?mornings?\b/, 'romanian-deadlift'],
+  [/\bhip adduction\b/, 'hip-abduction-machine'],
+  [/\bmuscle[- ]?ups?\b|\bdead ?hangs?\b/, 'pull-up'],
+  [/\barnold press\b/, 'dumbbell-shoulder-press'],
+];
+
+const cardioIcons: [RegExp, ExerciseIconKey][] = [
+  [/\b(indoor|treadmill)\b.*\brun|\brun.*\b(indoors?|treadmill)\b/, 'treadmill-running'],
+  [/\bhik(e|es|ing)\b|\bruck(s|ing)?\b/, 'hiking'],
+  [/\belliptical\b|\bcross[- ]trainer\b/, 'elliptical'],
+  [/\bswim/, 'swimming'],
+  [/\bski[- ]?erg\b/, 'ski-erg'],
+  [/\b(jump|jumping|skipping) ropes?\b|\brope jumps?\b|\bskipping\b/, 'jump-rope'],
+  [/\bbattle ropes?\b/, 'battle-ropes'],
+];
+
+/** The own picture of a movement whose version depends on the equipment. */
+function equipmentMovementIconKey(name: string, gear: string): ExerciseIconKey | null {
+  if (/\bshrugs?\b/.test(name))
+    return gear.includes('barbell') ? 'barbell-shrug' : 'dumbbell-shrug';
+  if (name.includes('tricep') && name.includes('kickback') && !gear.includes('cable')) {
+    return 'dumbbell-kickback';
+  }
+  if (name.includes('glute bridge') && !includesAny(gear, ['barbell', 'machine', 'smith'])) {
+    return 'glute-bridge';
+  }
+  return null;
+}
+
 export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey {
   const name = normalized(exercise.name);
   const equipment = normalized(exercise.equipment);
@@ -333,6 +528,10 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
     const neck = neckIconKey(name, normalized(exercise.muscle_group));
     // A band version for band work; machines and plates share the plate picture.
     if (neck) return /\b(bands?|banded)\b/.test(gear) ? bandNeckIcons[neck] : neck;
+    const movement =
+      movementIcons.find(([pattern]) => pattern.test(name))?.[1] ??
+      equipmentMovementIconKey(name, gear);
+    if (movement) return movement;
     if (gear.includes('smith')) {
       if (name.includes('squat')) return 'smith-squat';
       if (name.includes('press')) {
@@ -424,6 +623,8 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   if (exact) return exact;
 
   if (exercise.kind === 'cardio') {
+    const activity = cardioIcons.find(([pattern]) => pattern.test(name))?.[1];
+    if (activity) return activity;
     if (includesAny(name, ['cycle', 'cycling', 'bike', 'spin'])) return 'cycling';
     if (name.includes('row')) return 'rowing';
     if (isStairClimber(name)) return 'stair-climber';
@@ -451,7 +652,7 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   if (name.includes('back extension')) return 'back-extension';
   if (includesAny(name, ['hanging leg raise', 'hanging knee raise'])) return 'hanging-leg-raise';
   if (name.includes('crunch')) return equipment.includes('machine') ? 'ab-crunch-machine' : 'core';
-  if (includesAny(name, ['plank', 'sit-up', 'situp', 'core'])) return 'core';
+  if (includesAny(name, ['plank', 'core'])) return 'core';
   if (name.includes('pec deck')) return name.includes('reverse') ? 'reverse-pec-deck' : 'pec-deck';
   if (includesAny(name, ['reverse fly', 'rear delt fly'])) return 'face-pull';
   if (name.includes('fly')) return equipment.includes('machine') ? 'pec-deck' : 'chest-fly';
