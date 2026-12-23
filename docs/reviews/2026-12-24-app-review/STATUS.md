@@ -3,6 +3,8 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, just after midnight UTC:** resumed on the same machine. First the speed checks that were too noisy before (A1,
+  A2, B3, B4) and the fixes that reviewers asked for (B7, B8, C1, C3); then the half-built changes; then new ones.
 - **23 Dec, night: paused at a usage limit, nothing is running.** Everything is committed and pushed.
 
   | State | Changes |
