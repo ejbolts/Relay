@@ -97,6 +97,12 @@
   }
 }
 
+/* Behind the open workout nobody sees a border move, so it waits. A Home being edited is inert too,
+   but still in view. */
+[inert]:not(.home-section-content) .profile-border-art.is-animated [class^='profile-border-'] {
+  animation-play-state: paused !important;
+}
+
 @keyframes profile-border-glow {
   from {
     opacity: 0.4;
