@@ -36,7 +36,7 @@ another one to merge first.
   exercise and keeps everything logged since. A question comes first only when sets were ticked.
 - **Done when:** The saved workout survives removal from pairs and groups of three, a repeated send after a lost answer,
   and an edit of an old workout, online and offline.
-- **Status:** Building.
+- **Status:** Built, not reviewed (`feature/safe-exercise-removal`). Whether ticking a set got slower is still to be measured.
 
 ### A2. Lighter sets keep their own weight
 
@@ -48,7 +48,7 @@ another one to merge first.
   same. Shared rule, so both apps gain.
 - **Done when:** 14 kinds of session (straight, back-off, ramp, drop set, pounds, one bad day) start as expected, and
   "+2.5 kg on the first of three equal sets" still moves all three.
-- **Status:** Building.
+- **Status:** Built, not reviewed (`feature/keep-back-off-weights`). Whether ticking a set got slower is still to be measured.
 
 ### A3. A set row you can hit, and a heavier weight in one tap
 
@@ -71,7 +71,7 @@ another one to merge first.
 - **Plan:** A small list of open layers next to the one for popups. An open set editor is not a layer: sets without a last
   time are open from the start, and Back would close them one by one.
 - **Done when:** Each menu closes with Back and with Escape, and a workout still minimises when none is open.
-- **Status:** Building.
+- **Status:** Paused while building. Two failing tests to explain (`feature/back-closes-menus`).
 
 ### A5. Back goes one place back
 
@@ -115,7 +115,7 @@ another one to merge first.
 - **Plan:** More room first, then rearranging, then shorter words.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
   width.
-- **Status:** Building.
+- **Status:** Paused while building. The wrapping check, sizes and pictures are left (`feature/home-text-in-one-piece`).
 
 ### A9. Unsaved changes are never dropped without a word
 
@@ -124,7 +124,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Building.
+- **Status:** Paused while building. Some browser checks are left (`feature/keep-unsaved-split`).
 
 ### A10. Cardio saves without signal
 
@@ -209,7 +209,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Building, on top of A9.
+- **Status:** Paused while building. Final tests and pictures are left (`feature/split-editor-in-one-piece`, on top of A9).
 
 ## B. Performance
 
@@ -227,7 +227,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Building.
+- **Status:** Paused while building. Two small commits, the failure sweep and timings are left (`feature/no-false-empty`).
 
 ### B2. Quicker answers in a live workout
 
@@ -250,7 +250,7 @@ training, "regular" the one with a year. They show the difference between two ve
   finished list is the same.
 - **Done when:** Opening 971 to about 440 ms and a letter 360 to about 125 ms on the same machine, with the same rows,
   headings and focus.
-- **Status:** Building.
+- **Status:** Paused while building. The gain in opening is not proven yet (`feature/instant-exercise-picker`).
 
 ### B4. Rings and dots that stop working when nobody looks
 
@@ -262,7 +262,7 @@ training, "regular" the one with a year. They show the difference between two ve
   on covered screens. The bell after a rest gets the same treatment.
 - **Done when:** Frames look the same side by side at 320, 390 and 690 px, reduced motion stays still, and the time is
   measured again. No claim about heat or battery: nobody measured it.
-- **Status:** Building.
+- **Status:** Paused while building. Final measurements, sizes and pictures are left (`feature/lighter-live-rings`).
 
 ### B5. An import no longer freezes everybody
 
@@ -296,7 +296,8 @@ training, "regular" the one with a year. They show the difference between two ve
   imports, weigh-ins and archiving still rebuild everything.
 - **Done when:** A test with random histories gives exactly the same records both ways (11,800 comparisons, no
   difference), and a cardio save costs about 20 instead of 500 ms.
-- **Status:** In review. Reading one exercise's records is quicker too, but neither app asks for that yet.
+- **Status:** In review. One fix needed so far: correcting cardio while another device merges that exercise
+  (`feature/narrow-record-rebuilds`).
 
 ### B8. A long history is read once for all awards
 
@@ -307,7 +308,8 @@ training, "regular" the one with a year. They show the difference between two ve
   needs.
 - **Done when:** The same people hold the same rewards with the same dates, including somebody exactly on a target;
   collection about 350 to 56 ms.
-- **Status:** In review.
+- **Status:** In review. One fix needed so far: a delete warning can fail if a save lands at the same moment
+  (`feature/faster-awards`).
 
 ### B9. Small photos for small faces, and a lighter first visit
 
@@ -343,7 +345,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "keep it alive".
 - **Done when:** A holiday, an illness, a late entry and a Sunday week start all give the expected number, and the card's
   heading no longer wraps at 320 to 440 px.
-- **Status:** In review.
+- **Status:** Reviewed; the fixes are written and must be tested (`feature/weekly-streak`).
 
 ### C2. Rewards that allow rest, illness and travel
 
@@ -356,7 +358,8 @@ training, "regular" the one with a year. They show the difference between two ve
   true: Seven Strong and Monday Club.
 - **Done when:** For every changed border a test shows an old holder with a stored date, an old holder without one, and a
   new holder. Nothing is lost or re-dated.
-- **Status:** Building, on top of B8.
+- **Status:** Paused while building. The server rules are written; screens, texts and checks are left (`feature/rewards-allow-rest`, on top
+  of B8).
 
 ### C3. No reward is lost when you close the popup
 
@@ -368,7 +371,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "4 more rewards in your Collection". The background becomes a ready-blurred picture that fades and moves.
 - **Done when:** Closing, reloading and finishing at every step keep the rest; the popup runs at about 60 frames a second
   on the same machine.
-- **Status:** In review.
+- **Status:** Reviewed; some of the fixes are left (`feature/keep-unlocked-rewards`).
 
 ### C4. A finish popup that says what you achieved
 
@@ -400,7 +403,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** The existing art system with five new emblems, on measures that are already worked out.
 - **Done when:** The simulation shows the wait shrink, the art holds up at 40 px in light and dark, and six level buttons
   fit on one line at 320 px.
-- **Status:** Building, on top of C2.
+- **Status:** Planned. After C2.
 
 ### C7. A first workout that counts
 
