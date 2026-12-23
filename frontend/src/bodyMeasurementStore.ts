@@ -173,11 +173,14 @@ export async function deleteLocalBodyMeasurement(id: string) {
   });
 }
 
-export async function refreshBodyMeasurements(transport: BodyMeasurementTransport) {
+export async function refreshBodyMeasurements(
+  transport: BodyMeasurementTransport,
+  signal?: AbortSignal,
+) {
   const scope = captureAccountCacheScope();
   const owner = check(scope);
   const started = revision;
-  const rows = await transport.list();
+  const rows = await transport.list(signal);
   return locked(async () => {
     check(scope);
     // A response started before a local save or sync must not replace its acknowledged result.
@@ -200,7 +203,10 @@ export async function refreshBodyMeasurements(transport: BodyMeasurementTranspor
   });
 }
 
-export async function listLocalBodyMeasurements(transport: BodyMeasurementTransport) {
+export async function listLocalBodyMeasurements(
+  transport: BodyMeasurementTransport,
+  signal?: AbortSignal,
+) {
   const scope = captureAccountCacheScope();
   const owner = check(scope);
   const local = await locked(async () => {
@@ -211,10 +217,11 @@ export async function listLocalBodyMeasurements(transport: BodyMeasurementTransp
       : null;
   });
   if (local) {
-    if (navigator.onLine !== false) void refreshBodyMeasurements(transport).catch(() => undefined);
+    if (navigator.onLine !== false)
+      void refreshBodyMeasurements(transport, signal).catch(() => undefined);
     return local;
   }
-  return refreshBodyMeasurements(transport);
+  return refreshBodyMeasurements(transport, signal);
 }
 
 if (typeof window !== 'undefined') {

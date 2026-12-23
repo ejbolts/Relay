@@ -16,6 +16,8 @@ interface FirstHome {
   readsDone: Promise<unknown>;
   painted: Promise<void>;
   release: () => void;
+  /** Ends the preview: nothing shows it once the usual reads have taken over. */
+  endPreview: () => void;
 }
 
 let opening: FirstHome | undefined;
@@ -37,7 +39,7 @@ export const OPENING_READS = [
 export function startFirstHome(
   userId: string,
   api: {
-    previewDashboard: (start: string) => Promise<DashboardData>;
+    previewDashboard: (start: string, signal: AbortSignal) => Promise<DashboardData>;
     getHomeLayout: () => Promise<HomeLayout>;
     /** A plain GET through the usual request, which keeps its account and session checks. */
     openingRead: (path: string) => Promise<unknown>;
@@ -47,7 +49,9 @@ export function startFirstHome(
   if (scope.owner !== userId || opening) return;
   const date = localDate();
   const start = initialHistoryStart();
-  const dashboard = api.previewDashboard(start);
+  const preview = new AbortController();
+  const endPreview = () => preview.abort(new Error('Home no longer needs its preview.'));
+  const dashboard = api.previewDashboard(start, preview.signal);
   const layout = api.getHomeLayout();
   // Started before `opening` is set, so these requests cannot take their own answers.
   const reads = new Map(OPENING_READS.map((path) => [path, api.openingRead(path)]));
@@ -56,7 +60,18 @@ export function startFirstHome(
   const painted = new Promise<void>((resolve) => {
     release = resolve;
   });
-  const visit = { scope, date, start, dashboard, layout, reads, readsDone, painted, release };
+  const visit = {
+    scope,
+    date,
+    start,
+    dashboard,
+    layout,
+    reads,
+    readsDone,
+    painted,
+    release,
+    endPreview,
+  };
   opening = visit;
   // A failure is handled by the usual reads. Don't hold up recovery or leave a rejected
   // promise unhandled if the app file fails, the page is hidden or the account changes.
@@ -79,6 +94,7 @@ export function finishFirstHome(visit = opening) {
   if (!visit || opening !== visit) return;
   opening = undefined;
   visit.release();
+  visit.endPreview();
 }
 
 export function firstHomePainted(afterPaint: () => Promise<void>) {

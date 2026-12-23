@@ -393,6 +393,7 @@ async function readSaved<T>(
   savedKey: string,
   owner: string,
   scope: AccountCacheScope,
+  signal?: AbortSignal,
   conditional = true,
 ): Promise<T> {
   const held = conditional ? recallAnswer<T>(savedKey, owner) : null;
@@ -400,7 +401,7 @@ async function readSaved<T>(
   const tag = held?.tag ?? saved?.tag ?? null;
   const ifNoneMatch = ifNoneMatchFor(tag, path);
   let etag: string | null = null;
-  const answer = await request<T | typeof NOT_MODIFIED>(path, undefined, {
+  const answer = await request<T | typeof NOT_MODIFIED>(path, signal && { signal }, {
     ifNoneMatch,
     onHeaders: (headers) => {
       etag = headers.get('ETag');
@@ -417,7 +418,7 @@ async function readSaved<T>(
         .then((copy) => (sameReadTag(copy?.tag, sent) ? copy?.value : undefined)));
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
     // The copy it named can no longer be read (the store was cleared meanwhile): read in full.
-    if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, false);
+    if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, signal, false);
     rememberAnswer(savedKey, owner, sent, value);
     return value;
   }
@@ -436,6 +437,16 @@ async function hasCurrentLabel(path: string, savedKey: string): Promise<boolean>
   if (!owner) return false;
   const tag = recallAnswer(savedKey, owner)?.tag ?? (await peekOffline(savedKey, owner))?.tag;
   return ifNoneMatchFor(tag, path) !== null;
+}
+
+/** Ends after `ms`, or with `signal`. (AbortSignal.any is newer than some supported browsers.) */
+function timeoutOr(ms: number, signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  const first = new AbortController();
+  for (const source of [timeout, signal])
+    source.addEventListener('abort', () => first.abort(source.reason), { once: true });
+  return first.signal;
 }
 
 /** How long a read waits for the server before showing this device's saved copy instead. */
@@ -491,18 +502,20 @@ async function preferServer<T>(
 /**
  * An account read that keeps working offline from an encrypted copy saved on this device.
  * `fromSaved` shapes a saved copy before it is shown, for parts a copy cannot vouch for.
+ * `signal` ends the request once nobody waits for its answer.
  */
 function accountRead<T>(
   path: string,
   savedKey = `response:${path}`,
   fromSaved?: (copy: T) => T,
+  signal?: AbortSignal,
 ): Promise<T> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
-  if (!owner) return request<T>(path);
+  if (!owner) return request<T>(path, signal && { signal });
   return preferServer(
     () =>
-      readSaved<T>(path, savedKey, owner, scope).then((value) => {
+      readSaved<T>(path, savedKey, owner, scope, signal).then((value) => {
         if (!scope.isCurrent())
           throw new ApiError('The signed-in account changed.', 'account_changed');
         return value;
@@ -567,6 +580,7 @@ async function listCachedWorkouts(
   since: string,
   /** A revision already confirmed for this read, such as the one a save just reported. */
   knownRevision?: string,
+  signal?: AbortSignal,
 ): Promise<TrackedWorkout[]> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -577,13 +591,14 @@ async function listCachedWorkouts(
     async () => {
       const current = knownRevision
         ? { revision: knownRevision }
-        : await request<WorkoutCacheRevision>('/api/workouts/revision');
+        : await request<WorkoutCacheRevision>('/api/workouts/revision', signal && { signal });
       const reusable = cachedWorkoutsForRevision(await cached, current.revision, since);
       checkAccount();
       if (reusable) return reusable;
 
       const snapshot = await request<WorkoutSnapshot>(
         `/api/workouts/snapshot?${new URLSearchParams({ start: since })}`,
+        signal && { signal },
       );
       checkAccount();
       await writeWorkoutCache({ ...snapshot, since }, scope);
@@ -747,18 +762,22 @@ const READ_WHEN_ASKED: OpeningReads = { take: (_read, _revision, _window, load) 
  * (a server that sends no ETags) nothing starts early and the reads wait for the revision as
  * before, so they are never downloaded twice.
  */
-function startOpeningReads(windowStart: string): OpeningReads {
+function startOpeningReads(windowStart: string, signal?: AbortSignal): OpeningReads {
   const owner = captureAccountCacheScope().owner;
   if (!owner) return READ_WHEN_ASKED;
   try {
-    return startLabelledReads(windowStart, owner);
+    return startLabelledReads(windowStart, owner, signal);
   } catch {
     // Starting early is only ever a head start; the refresh reads everything as usual.
     return READ_WHEN_ASKED;
   }
 }
 
-function startLabelledReads(windowStart: string, owner: string): OpeningReads {
+function startLabelledReads(
+  windowStart: string,
+  owner: string,
+  signal?: AbortSignal,
+): OpeningReads {
   // The revision this device saw before any of these reads was sent: its copies' revision. It is
   // read before they are sent, so no newer stamp (another tab's) can stand in for it.
   const seenBefore = readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner).then(
@@ -772,17 +791,17 @@ function startLabelledReads(windowStart: string, owner: string): OpeningReads {
     dashboard: {
       path: dashboardPath(windowStart),
       savedKey: DASHBOARD_CACHE_KEY,
-      load: () => api.dashboard(windowStart),
+      load: () => api.dashboard(windowStart, signal),
     },
     exercises: {
       path: EXERCISES_PATH,
       savedKey: `response:${EXERCISES_PATH}`,
-      load: () => api.listExercises(),
+      load: () => api.listExercises(signal),
     },
     records: {
       path: PERSONAL_RECORDS_PATH,
       savedKey: `response:${PERSONAL_RECORDS_PATH}`,
-      load: () => api.listPersonalRecords(),
+      load: () => api.listPersonalRecords(undefined, signal),
     },
   };
   const started = new Map<OpeningRead, Promise<{ answer: Promise<unknown> } | null>>();
@@ -1288,7 +1307,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   listSessions: () => request<WorkoutSession[]>('/api/sessions'),
-  listExercises: () => accountRead<Exercise[]>(EXERCISES_PATH),
+  listExercises: (signal?: AbortSignal) =>
+    accountRead<Exercise[]>(EXERCISES_PATH, undefined, undefined, signal),
   /**
    * This device's copies of the settings Home is built from. Each is shown until the read of the
    * same name answers; nothing is saved from them.
@@ -1429,15 +1449,21 @@ export const api = {
     ),
   // Transient totals only. Never store a response without previous weeks' exercise details
   // under the full dashboard's offline key, even on servers that ignore the new parameter.
-  previewDashboard: (start: string) =>
+  previewDashboard: (start: string, signal?: AbortSignal) =>
     request<DashboardData>(
       `/api/dashboard?${new URLSearchParams({ on_date: localDate(), calendar_start: start, compact: '1' })}`,
+      signal && { signal },
     ),
   /** A read Home's first paint needs, asked for while the app file downloads (see firstHome). */
   openingRead: (path: string) => request<unknown>(path),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
-  dashboard: (calendarStart?: string) =>
-    accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
+  dashboard: (calendarStart?: string, signal?: AbortSignal) =>
+    accountRead<DashboardData>(
+      dashboardPath(calendarStart),
+      DASHBOARD_CACHE_KEY,
+      undefined,
+      signal,
+    ),
   getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {
@@ -1510,10 +1536,10 @@ export const api = {
       },
     ),
   trainingTime: () => accountRead<TrainingTime>('/api/training-time'),
-  workoutRevision: () =>
+  workoutRevision: (signal?: AbortSignal) =>
     request<WorkoutCacheRevision>('/api/workouts/revision', {
       cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
+      signal: timeoutOr(15000, signal),
     }),
   listWorkouts: listCachedWorkouts,
   listOlderHistory,
@@ -1529,7 +1555,8 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteBodySizes: (date: string) => request<void>(`/api/body-sizes/${date}`, { method: 'DELETE' }),
-  listBodyMeasurements: () => listLocalBodyMeasurements(bodyMeasurementTransport),
+  listBodyMeasurements: (signal?: AbortSignal) =>
+    listLocalBodyMeasurements(bodyMeasurementTransport, signal),
   localBodyMeasurements,
   refreshBodyMeasurements: () => refreshBodyMeasurements(bodyMeasurementTransport),
   syncBodyMeasurements: (retry = false, immediate = false) =>
@@ -1594,7 +1621,10 @@ export const api = {
     summary: (id: string) =>
       request<TrainingBlockSummary>(`/api/training-blocks/${encodeURIComponent(id)}/summary`),
   },
-  listPersonalRecords: (params?: { exerciseId?: string; workoutId?: string }) => {
+  listPersonalRecords: (
+    params?: { exerciseId?: string; workoutId?: string },
+    signal?: AbortSignal,
+  ) => {
     const query = new URLSearchParams();
     if (params?.exerciseId) query.set('exercise_id', params.exerciseId);
     if (params?.workoutId) query.set('workout_id', params.workoutId);
@@ -1605,7 +1635,7 @@ export const api = {
     // A just-saved workout's records only matter online; saving a copy per workout would pile up.
     return params?.workoutId
       ? request<PersonalRecord[]>(path)
-      : accountRead<PersonalRecord[]>(path);
+      : accountRead<PersonalRecord[]>(path, undefined, undefined, signal);
   },
   muscleVolume: (start?: string, end?: string) => {
     const query = new URLSearchParams();

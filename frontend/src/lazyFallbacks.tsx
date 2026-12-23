@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { LoadProblem } from './LoadProblem';
 import { useToast } from './Toast';
 
 const reload = () => window.location.reload();
@@ -31,14 +32,10 @@ export function ScreenSkeleton() {
  */
 export function LoadFailed() {
   return (
-    <section className="pulse-card">
-      <p className="inline-error" role="alert">
-        This could not load. Check your connection and try again.
-      </p>
-      <button type="button" className="pulse-button secondary small" onClick={reload}>
-        Try again
-      </button>
-    </section>
+    <LoadProblem
+      message="This could not load. Check your connection and try again."
+      onRetry={reload}
+    />
   );
 }
 

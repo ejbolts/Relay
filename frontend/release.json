@@ -19,6 +19,7 @@
     "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
     "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
     "**Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.",
+    "**Loading problems:** When your training can't be loaded or takes a while, Home, Training and Body say so and offer Try again, instead of looking like an empty account.",
     "**Borders:** Epic and higher borders glow and sparkle more clearly.",
     "**Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.",
     "**Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.",

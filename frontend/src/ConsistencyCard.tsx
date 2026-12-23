@@ -7,11 +7,13 @@ import { PendingValue } from './PendingValue';
 export function ConsistencyStats({
   streak,
   trainingDays,
+  failed = false,
   weeks = CONSISTENCY_WEEKS,
 }: {
   streak: number;
-  /** Null while the workouts it counts are still on their way. */
+  /** Null while the workouts it counts are still on their way, or if they `failed` to load. */
   trainingDays: number | null;
+  failed?: boolean;
   /** Weeks the average covers: fewer than twelve while training started recently. */
   weeks?: number;
 }) {
@@ -25,11 +27,17 @@ export function ConsistencyStats({
       </div>
       <div>
         <span>Training days</span>
-        <b>{trainingDays ?? <PendingValue />}</b>
+        <b>{trainingDays ?? <PendingValue failed={failed} />}</b>
       </div>
       <div>
         <span>Avg / week</span>
-        <b>{trainingDays === null ? <PendingValue /> : averagePerWeek(trainingDays, weeks)}</b>
+        <b>
+          {trainingDays === null ? (
+            <PendingValue failed={failed} />
+          ) : (
+            averagePerWeek(trainingDays, weeks)
+          )}
+        </b>
       </div>
     </div>
   );

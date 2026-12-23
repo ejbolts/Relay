@@ -573,6 +573,16 @@ button.pulse-card:hover {
   font-size: 0.75rem;
 }
 
+/* What could not be loaded, or is still loading, with Try again. */
+.load-problem {
+  margin-bottom: 0.75rem;
+}
+
+.load-problem > p {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+}
+
 /* ───────── Today ───────── */
 
 .next-session-tag {
@@ -3453,6 +3463,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   border-radius: 13px;
   padding: 0.1875rem;
   background: var(--p-surface);
+}
+
+.body-screen .body-log-tabs[hidden] {
+  display: none;
 }
 
 .body-screen .body-log-tabs button {

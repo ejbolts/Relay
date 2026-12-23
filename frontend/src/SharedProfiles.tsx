@@ -6,6 +6,7 @@ import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
 import { Icon } from './Icon';
+import { LoadProblem } from './LoadProblem';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SharedBorderAvatar } from './SharedBorderAvatar';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
@@ -141,19 +142,6 @@ export function SharingLocked({
       <p>{SHARING_LOCKED.body}</p>
       <button type="button" className="profile-primary" onClick={onChooseSharing}>
         {SHARING_LOCKED.action}
-      </button>
-    </section>
-  );
-}
-
-export function LoadProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <section className="settings-panel panel">
-      <p className="inline-error" role="alert">
-        {message}
-      </p>
-      <button type="button" className="profile-secondary" onClick={onRetry}>
-        Try again
       </button>
     </section>
   );
