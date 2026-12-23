@@ -103,8 +103,8 @@
 }
 .week-card-actions {
   display: flex;
-  /* Beside the title while the longest word fits there; below it at very large text sizes. */
-  flex: 1 1 min-content;
+  /* Beside the title while both lines fit there whole; below it at very large text sizes. */
+  flex: 1 1 auto;
   align-items: center;
   justify-content: flex-end;
   gap: 0.5rem;

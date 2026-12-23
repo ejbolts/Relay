@@ -754,6 +754,7 @@ export function TodayScreen({
           <>
             <ConsistencyStats
               streak={data?.week_streak}
+              own
               trainingDays={workoutsPending ? null : trainingDays}
               weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
             />

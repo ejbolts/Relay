@@ -1164,8 +1164,6 @@ class WeekStreakRead(BaseModel):
     weeks: int = 0
     # Trained weeks in the longest streak so far.
     best: int = 0
-    # Whole weeks missed since the last trained one, not counting the current week.
-    weeks_off: int = 0
     # Whether the current week is trained, so one more session can't add to ``weeks``.
     this_week: bool = False
 

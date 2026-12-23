@@ -5,7 +5,6 @@ import { weekStreakLabel, weekStreakStat, weekStreakWithWorkout } from './weekSt
 const streak = (overrides: Partial<WeekStreak> = {}): WeekStreak => ({
   weeks: 9,
   best: 12,
-  weeks_off: 0,
   this_week: true,
   ...overrides,
 });
@@ -15,21 +14,30 @@ describe("the weekly streak's words", () => {
     expect(weekStreakLabel(streak())).toBe('9-week streak');
     expect(weekStreakLabel(streak({ weeks: 2 }))).toBe('2-week streak');
     expect(weekStreakLabel(streak({ weeks: 1 }))).toBeNull();
-    expect(weekStreakStat(streak())).toEqual({ label: 'Streak', weeks: 9 });
+    expect(weekStreakStat(streak({ best: 9 }))).toEqual({ label: 'Streak', weeks: 9, best: null });
+  });
+
+  it('keeps a longer earlier streak in sight above the calendar', () => {
+    expect(weekStreakStat(streak({ weeks: 4, best: 32 }))).toEqual({
+      label: 'Streak',
+      weeks: 4,
+      best: 32,
+    });
   });
 
   it('says the same during weeks off', () => {
-    const paused = streak({ weeks_off: 2, this_week: false });
+    const paused = streak({ this_week: false });
     expect(weekStreakLabel(paused)).toBe('9-week streak');
-    expect(weekStreakStat(paused)).toEqual({ label: 'Streak', weeks: 9 });
+    expect(weekStreakStat(paused)).toEqual({ label: 'Streak', weeks: 9, best: 12 });
   });
 
   it('falls back to the best streak above the calendar, never to a zero', () => {
-    const ended = streak({ weeks: 0, weeks_off: 3, this_week: false });
+    const ended = streak({ weeks: 0, this_week: false });
     expect(weekStreakLabel(ended)).toBeNull();
-    expect(weekStreakStat(ended)).toEqual({ label: 'Best streak', weeks: 12 });
+    const best = { label: 'Best streak', weeks: 12, best: null };
+    expect(weekStreakStat(ended)).toEqual(best);
     // Back for one week: not a streak of its own yet.
-    expect(weekStreakStat(streak({ weeks: 1 }))).toEqual({ label: 'Best streak', weeks: 12 });
+    expect(weekStreakStat(streak({ weeks: 1 }))).toEqual(best);
   });
 
   it('says nothing for a new person, or for a server that counts no weeks', () => {
@@ -46,11 +54,11 @@ describe('a workout the server has not counted yet', () => {
   // A week that starts on Sunday 18 October 2026.
   const weekStart = '2026-10-18';
   const day = (workout_date: string) => ({ workout_date, workout_count: 1 }) as HeatmapDay;
-  const resting = streak({ weeks_off: 1, this_week: false });
+  const resting = streak({ this_week: false });
 
   it('adds this week once', () => {
     const next = weekStreakWithWorkout(resting, '2026-10-24', weekStart, [day('2026-10-17')]);
-    expect(next).toEqual({ weeks: 10, best: 12, weeks_off: 0, this_week: true });
+    expect(next).toEqual({ weeks: 10, best: 12, this_week: true });
     expect(weekStreakWithWorkout(next, '2026-10-24', weekStart, [])).toBe(next);
     // Already counted from cardio, which the calendar's days don't list.
     const trained = streak();

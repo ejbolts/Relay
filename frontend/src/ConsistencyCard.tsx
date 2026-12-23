@@ -1,17 +1,21 @@
 import { useId, type ReactNode } from 'react';
 import { averagePerWeek, CONSISTENCY_WEEKS } from './consistencyWeeks';
+import { HelpPopup } from './HelpPopup';
 import { Icon } from './Icon';
 import { PendingValue } from './PendingValue';
 import type { WeekStreak } from './types';
-import { weekStreakStat } from './weekStreak';
+import { WEEK_STREAK_RULE, weekStreakStat } from './weekStreak';
 
 /** The weekly streak (once there is one), training days and average, above a training calendar. */
 export function ConsistencyStats({
   streak,
+  own,
   trainingDays,
   weeks = CONSISTENCY_WEEKS,
 }: {
   streak: WeekStreak | null | undefined;
+  /** Your own streak says what counts, behind a "?". */
+  own: boolean;
   /** Null while the workouts it counts are still on their way. */
   trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
@@ -22,10 +26,18 @@ export function ConsistencyStats({
     <div className="consistency-stats">
       {shown && (
         <div>
-          <span>{shown.label}</span>
+          <span>
+            {shown.label}
+            {own && (
+              <HelpPopup title="Weekly streak">
+                <p>{WEEK_STREAK_RULE}</p>
+              </HelpPopup>
+            )}
+          </span>
           <b>
             {shown.weeks} <small>weeks</small>
           </b>
+          {shown.best !== null && <small>Best {shown.best}</small>}
         </div>
       )}
       <div>
@@ -43,12 +55,14 @@ export function ConsistencyStats({
 /** A profile's training calendar, under its totals. Home's is the calendar side of WeekCard. */
 export function ConsistencyCard({
   streak,
+  own,
   trainingDays,
   weeks,
   children,
   onOpenSplits,
 }: {
   streak: WeekStreak | null | undefined;
+  own: boolean;
   trainingDays: number | null;
   weeks?: number;
   children: ReactNode;
@@ -68,7 +82,7 @@ export function ConsistencyCard({
           )}
         </div>
       </header>
-      <ConsistencyStats streak={streak} trainingDays={trainingDays} weeks={weeks} />
+      <ConsistencyStats streak={streak} own={own} trainingDays={trainingDays} weeks={weeks} />
       {children}
     </section>
   );

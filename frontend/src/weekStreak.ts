@@ -13,16 +13,22 @@ export function weekStreakLabel(streak: WeekStreak | null | undefined): string |
   return streak && streak.weeks >= SHORTEST_STREAK ? `${streak.weeks}-week streak` : null;
 }
 
+/** What makes a streak, for someone whose own has changed. */
+export const WEEK_STREAK_RULE =
+  'A streak counts the weeks with a workout or cardio, and allows two weeks off in any eight.';
+
 /**
- * The streak above a training calendar: the open one, or the best so far while none is. Null for
- * someone who has had none, and for a server or saved dashboard that doesn't count weeks.
+ * The streak above a training calendar: the open one, with a longer earlier one as `best`, or the
+ * best so far while none is open. Null for someone who has had none, and for a server or saved
+ * dashboard that doesn't count weeks.
  */
 export function weekStreakStat(
   streak: WeekStreak | null | undefined,
-): { label: string; weeks: number } | null {
+): { label: string; weeks: number; best: number | null } | null {
   if (!streak) return null;
-  if (streak.weeks >= SHORTEST_STREAK) return { label: 'Streak', weeks: streak.weeks };
-  return streak.best >= SHORTEST_STREAK ? { label: 'Best streak', weeks: streak.best } : null;
+  const { weeks, best } = streak;
+  if (weeks >= SHORTEST_STREAK) return { label: 'Streak', weeks, best: best > weeks ? best : null };
+  return best >= SHORTEST_STREAK ? { label: 'Best streak', weeks: best, best: null } : null;
 }
 
 /**
@@ -50,5 +56,5 @@ export function weekStreakWithWorkout(
   const carriesOn = week === 0 || (week === 1 && streak.this_week);
   if (alreadyCounted || !carriesOn) return streak;
   const weeks = streak.weeks + 1;
-  return { weeks, best: Math.max(streak.best, weeks), weeks_off: 0, this_week: true };
+  return { weeks, best: Math.max(streak.best, weeks), this_week: true };
 }

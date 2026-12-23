@@ -73,30 +73,28 @@ def test_two_weeks_pause_a_streak_and_a_third_ends_it():
 
     def after(weeks: int, day: int = 0):
         found = streak(days, last + timedelta(weeks=weeks, days=day))
-        return found.weeks, found.best, found.weeks_off, found.this_week
+        return found.weeks, found.best, found.this_week
 
-    assert after(0, 6) == (9, 9, 0, True)
+    assert after(0, 6) == (9, 9, True)
     # The week in hand is not a week off until it is over.
-    assert after(1, 6) == (9, 9, 0, False)
-    assert after(2) == (9, 9, 1, False)
-    assert after(3, 6) == (9, 9, 2, False)
-    assert after(4) == (0, 9, 3, False)
+    assert after(1, 6) == (9, 9, False)
+    assert after(2) == (9, 9, False)
+    assert after(3, 6) == (9, 9, False)
+    assert after(4) == (0, 9, False)
     # A session found and logged late, in any of the weeks off, mends it.
     days.append(last + timedelta(weeks=2, days=3))
-    assert after(4) == (10, 10, 1, False)
+    assert after(4) == (10, 10, False)
 
 
 def test_new_and_returning_people():
     assert streak([]).model_dump() == {
         "weeks": 0,
         "best": 0,
-        "weeks_off": 0,
         "this_week": False,
     }
     assert streak([YEAR_END]).model_dump() == {
         "weeks": 1,
         "best": 1,
-        "weeks_off": 0,
         "this_week": True,
     }
     back = [day for day in year() if day < MONDAY + timedelta(weeks=9)] + [YEAR_END]
@@ -108,7 +106,6 @@ def test_weeks_follow_the_accounts_first_day():
     sunday = MONDAY - timedelta(days=1)
     days = [sunday, MONDAY, sunday + timedelta(weeks=4), MONDAY + timedelta(weeks=4)]
     today = MONDAY + timedelta(weeks=4)
-    assert streak(days, today, "sunday").weeks_off == 0
     # From Sunday: weeks 0 and 4, three empty ones apart. From Monday: weeks -1, 0, 3 and 4.
     assert read(days, today, "sunday") == (1, 1)
     assert read(days, today, "monday") == (4, 4)
@@ -124,7 +121,7 @@ def test_a_streak_runs_across_new_year(week_start):
 def test_people_ahead_of_the_servers_date_are_counted():
     sunday = MONDAY + timedelta(days=6)
     ahead = streak([MONDAY, sunday + timedelta(days=1)], sunday)
-    assert (ahead.weeks, ahead.weeks_off, ahead.this_week) == (2, 0, True)
+    assert (ahead.weeks, ahead.this_week) == (2, True)
     # Later days are a wrong date, not training.
     assert read([MONDAY, sunday + timedelta(days=2)], sunday) == (1, 1)
 
@@ -190,11 +187,11 @@ def start_weeks_on(client, day: str) -> None:
 
 def test_home_streak_follows_every_change_to_the_log(client):
     wednesday = MONDAY + timedelta(days=2)
-    assert home(client, wednesday) == {"weeks": 0, "best": 0, "weeks_off": 0, "this_week": False}
+    assert home(client, wednesday) == {"weeks": 0, "best": 0, "this_week": False}
     log(client, wednesday - timedelta(weeks=2))
     only = log(client, wednesday - timedelta(weeks=1))
     log(client, wednesday)
-    assert home(client, wednesday) == {"weeks": 3, "best": 3, "weeks_off": 0, "this_week": True}
+    assert home(client, wednesday) == {"weeks": 3, "best": 3, "this_week": True}
 
     # Moving a week's only workout into another week, and deleting it, both show at once.
     moved = {**only, "workout_date": (wednesday - timedelta(weeks=3)).isoformat()}
@@ -250,6 +247,21 @@ def test_changing_the_first_day_of_the_week_regroups_the_streak(client, other_cl
     assert profile(other_client, client).json()["consistency"]["week_streak"]["best"] == 2
 
 
+@pytest.mark.parametrize("week_start", ["monday", "sunday", "saturday"])
+def test_the_earliest_date_a_workout_can_have_is_counted(client, other_client, week_start):
+    # Such dates come from a mistyped year or an import. The week around this one starts before
+    # year 1, which no date can hold.
+    share(client)
+    share(other_client)
+    start_weeks_on(client, week_start)
+    log(client, date.min)
+    log(client, date.today())
+    expected = {"weeks": 1, "best": 1, "this_week": True}
+    assert home(client) == expected
+    for viewer in (client, other_client):
+        assert profile(viewer, client).json()["consistency"]["week_streak"] == expected
+
+
 def test_friends_see_the_streak_home_shows_and_nobody_else_does(client, other_client):
     share(client)
     share(other_client, "followers", **NOTHING_EXTRA)
@@ -260,7 +272,7 @@ def test_friends_see_the_streak_home_shows_and_nobody_else_does(client, other_cl
     for weeks in (2, 3):
         day = (today - timedelta(weeks=weeks)).isoformat()
         assert other_client.post("/api/cardio", json={**run, "session_date": day}).is_success
-    expected = {"weeks": 4, "best": 4, "weeks_off": 0, "this_week": True}
+    expected = {"weeks": 4, "best": 4, "this_week": True}
     assert home(other_client) == expected
     # Neither sample workouts nor their cardio count on a profile.
     with SessionLocal() as db:

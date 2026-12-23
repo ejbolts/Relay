@@ -2,7 +2,7 @@
 
 from bisect import bisect_left
 from collections.abc import Iterable, Sequence
-from datetime import date, timedelta
+from datetime import date
 
 from .tracker_schemas import WeekStreakRead
 from .training_metrics import start_of_week
@@ -21,30 +21,19 @@ def week_streak(days: Iterable[date], today: date, week_start: str) -> WeekStrea
     ``today``.
     """
     this_week = start_of_week(today, week_start)
-    # Trained weeks as numbers: 0 is the current week, -1 the one before it.
-    weeks = sorted(
-        {
-            (start_of_week(day, week_start) - this_week).days // 7
-            for day in days
-            if day <= today + timedelta(days=1)
-        }
-    )
+    # Trained weeks as numbers: 0 is the current week, -1 the one before it. Counted in days, as the
+    # week around the earliest date there is starts before it.
+    weeks = sorted({(day - this_week).days // 7 for day in days if (day - today).days <= 1})
     if not weeks:
         return WeekStreakRead()
-    latest = weeks[-1]
-    if latest >= 0:
+    if weeks[-1] >= 0:
         lengths = run_lengths(weeks)
         current = lengths[-1]
     else:
         # Nothing yet this week: the open streak is the one that training now would carry on.
         *lengths, extended = run_lengths([*weeks, 0])
         current = extended - 1
-    return WeekStreakRead(
-        weeks=current,
-        best=max(lengths),
-        weeks_off=max(0, -latest - 1),
-        this_week=0 in weeks,
-    )
+    return WeekStreakRead(weeks=current, best=max(lengths), this_week=0 in weeks)
 
 
 def run_lengths(weeks: Sequence[int]) -> list[int]:

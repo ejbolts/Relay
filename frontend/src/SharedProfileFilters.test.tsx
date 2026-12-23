@@ -32,7 +32,7 @@ const profile: SharedProfile = {
   cardio_sessions: null,
   consistency: {
     current_streak: 2,
-    week_streak: { weeks: 9, best: 14, weeks_off: 0, this_week: true },
+    week_streak: { weeks: 9, best: 14, this_week: true },
     training_days: 23,
     workout_types: DEFAULT_WORKOUT_TYPES.map((type) =>
       type.id === 'push' ? { ...type, color: '#abcdef' } : type,

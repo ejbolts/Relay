@@ -528,14 +528,12 @@ export interface CardioWeek {
   goals: CardioGoalWeek[];
 }
 
-/** Weeks trained in a row; a few weeks off pause a streak rather than end it. */
+/** Weeks trained in a row; a streak allows two weeks off in any eight. */
 export interface WeekStreak {
   /** Trained weeks in the streak still open; 0 when none is. */
   weeks: number;
   /** Trained weeks in the longest streak so far. */
   best: number;
-  /** Whole weeks missed since the last trained one, not counting the current week. */
-  weeks_off: number;
   /** The current week is already trained, so another workout in it doesn't add to `weeks`. */
   this_week: boolean;
 }
