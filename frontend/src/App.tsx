@@ -249,13 +249,7 @@ import {
   useFlipAnimation,
   useSlidingIndicator,
 } from './motionHooks';
-import {
-  applyReduceMotion,
-  motionReduced,
-  reduceMotionPreference,
-  saveReduceMotionPreference,
-  systemPrefersReducedMotion,
-} from './motion';
+import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
   SET_KINDS,
@@ -893,7 +887,6 @@ function AppContent() {
   const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(reduceMotionPreference);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
   const workoutTypes = useWorkoutTypes();
@@ -2529,12 +2522,6 @@ function AppContent() {
   };
   useEffect(() => onTipTarget((action) => openTipTargetRef.current(action)), []);
 
-  function updateReduceMotion(reduced: boolean) {
-    saveReduceMotionPreference(reduced);
-    applyReduceMotion(reduced);
-    setReduceMotion(reduced);
-  }
-
   function updateBodyTrendPreference(preference: BodyTrendPreference) {
     saveBodyTrendPreference(preference);
     setBodyTrendPreference(preference);
@@ -3509,8 +3496,6 @@ function AppContent() {
                 onRestTimerEnabledChange={updateRestTimerPreference}
                 showRestTimes={showRestTimes}
                 onShowRestTimesChange={updateRestTimesPreference}
-                reduceMotion={reduceMotion}
-                onReduceMotionChange={updateReduceMotion}
                 bodyTrendPreference={bodyTrendPreference}
                 onBodyTrendPreferenceChange={updateBodyTrendPreference}
                 onImportWorkouts={importWorkoutCsv}
@@ -9328,8 +9313,6 @@ function SettingsScreen({
   onRestTimerEnabledChange,
   showRestTimes,
   onShowRestTimesChange,
-  reduceMotion,
-  onReduceMotionChange,
   bodyTrendPreference,
   onBodyTrendPreferenceChange,
   onImportWorkouts,
@@ -9373,8 +9356,6 @@ function SettingsScreen({
   onRestTimerEnabledChange: (enabled: boolean) => void;
   showRestTimes: boolean;
   onShowRestTimesChange: (enabled: boolean) => void;
-  reduceMotion: boolean;
-  onReduceMotionChange: (reduced: boolean) => void;
   bodyTrendPreference: BodyTrendPreference;
   onBodyTrendPreferenceChange: (preference: BodyTrendPreference) => void;
   onImportWorkouts: (file: File, options?: WorkoutImportOptions) => Promise<void>;
@@ -9590,39 +9571,10 @@ function SettingsScreen({
           {
             id: 'appearance',
             icon: 'sun',
-            description: 'Light or dark, accent colours and reduced motion.',
+            description: 'Light or dark and accent colours.',
             content: (
               <>
                 <ColourThemePanel />
-                <section className="settings-panel panel" aria-labelledby="motion-settings-title">
-                  <header>
-                    <div>
-                      <p className="section-kicker">MOTION</p>
-                      <h2 id="motion-settings-title">Animations</h2>
-                    </div>
-                  </header>
-                  <div className="notification-setting-row">
-                    <div>
-                      <strong>Reduce animations</strong>
-                      {!reduceMotion && systemPrefersReducedMotion() && (
-                        <small>
-                          Your phone already asks for reduced motion, so the app follows it
-                        </small>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Reduce animations"
-                      aria-checked={reduceMotion}
-                      className={reduceMotion ? 'is-on' : ''}
-                      onClick={() => onReduceMotionChange(!reduceMotion)}
-                    >
-                      <span />
-                      {reduceMotion ? 'On' : 'Off'}
-                    </button>
-                  </div>
-                </section>
               </>
             ),
           },

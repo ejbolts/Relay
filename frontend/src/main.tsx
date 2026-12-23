@@ -8,10 +8,10 @@ import { AuthGate } from './AuthGate';
 import { ToastProvider } from './Toast';
 import { registerAppUpdates } from './appUpdates';
 import { captureFriendInvite } from './friendInvite';
+import { StartupSplashEnd } from './startupSplash';
 import { captureTrainInvite, installTrainInviteHashCapture } from './trainTogetherInvite';
 import { captureInstallPrompt } from './installPrompt';
 import { preventIosInputZoom } from './iosInputZoom';
-import { applyReduceMotion, reduceMotionPreference } from './motion';
 import {
   applyColourMode,
   applyColourTheme,
@@ -36,8 +36,7 @@ installTrainInviteHashCapture();
 registerAppUpdates(preloadApp());
 captureInstallPrompt();
 preventIosInputZoom();
-// Apply before the first paint so the opening screen respects the setting.
-applyReduceMotion(reduceMotionPreference());
+// Apply before the first paint so the opening screen respects the settings.
 resetAppearanceOnce();
 applyDarkStyle(darkStylePreference());
 applyLightStyle(lightStylePreference());
@@ -53,5 +52,6 @@ createRoot(document.getElementById('root')!).render(
         <AppLoader />
       </AuthGate>
     </ToastProvider>
+    <StartupSplashEnd />
   </StrictMode>,
 );

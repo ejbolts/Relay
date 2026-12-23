@@ -92,7 +92,6 @@ beforeEach(async () => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   window.history.replaceState(null, '', '#dashboard');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([chestPress]);

@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { useEffect } from 'react';
-import { Text } from 'react-native';
-import { reduceMotion } from '../features/settings/devicePreferences';
+import { AccessibilityInfo, Text } from 'react-native';
 import { Collapsible, COLLAPSE_DURATION } from './Collapsible';
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../testing/memoryKvStore'));
@@ -12,7 +11,7 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
-  reduceMotion.set(false);
+  jest.restoreAllMocks();
 });
 
 const panel = (open: boolean) => (
@@ -73,7 +72,7 @@ it('keeps the same content mounted when the motion ends, so a field keeps its fo
 });
 
 it('opens and closes without motion when animations are reduced', async () => {
-  reduceMotion.set(true);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   const view = await render(panel(false));
   await view.rerender(panel(true));
   expect(screen.getByText('Workout notes')).toBeOnTheScreen();

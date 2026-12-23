@@ -125,13 +125,15 @@ it('forgives typing mistakes, joined words and plurals, but keeps exact words pr
   expect(ids('signout')).toEqual(['signout']);
   expect(ids('darkmode')).toEqual(['appearance']);
   expect(ids('timers')).toEqual(['rest']);
-  expect(ids('Animación')).toEqual(['motion']);
+  expect(ids('Notificación')).toContain('alerts');
   // A real word is matched as typed, so "timer" does not also find "times".
   expect(ids('timer')).toEqual(['rest']);
   // Words match from their start, so "plate" still does not find templates.
   expect(ids('plate')).toEqual([]);
   // Sections in the same group follow those that name the word.
-  expect(ids('appearance').slice(0, 2)).toEqual(['appearance', 'motion']);
+  expect(ids('appearance')[0]).toBe('appearance');
+  // Relay follows the device's reduced-motion setting and has none of its own.
+  expect(ids('reduce motion')).toEqual([]);
 });
 
 it('opens the Admin console from a partial query only for administrators', async () => {

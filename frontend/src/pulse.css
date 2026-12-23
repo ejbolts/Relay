@@ -5747,8 +5747,8 @@ button.pulse-card:active,
   animation: pop-in 160ms var(--ease-out) backwards;
 }
 
-/* Reduce animations: the in-app setting and the phone's accessibility setting both jump every
-   animation and transition straight to its end state. */
+/* Reduced motion: the device's accessibility setting jumps every animation and transition
+   straight to its end state. Only tests set data-reduce-motion. */
 html[data-reduce-motion] *,
 html[data-reduce-motion] *::before,
 html[data-reduce-motion] *::after,
