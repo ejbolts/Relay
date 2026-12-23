@@ -7,9 +7,9 @@ import { useWorkoutShareReminder } from './shareReminder';
 
 /**
  * The web's share reminder, for a workout just saved: with Share workout reminder on, a Share
- * button that opens the workout's share card. The web offers it in the "Workout saved" toast; the
- * app shows the finished workout's summary instead, so it belongs there. Renders nothing while the
- * reminder is off or the workout hasn't reached the server.
+ * button that opens the workout's share card. Like the web's finished-workout pop-up, the app
+ * offers it in the finished workout's summary. Renders nothing while the reminder is off or the
+ * workout hasn't reached the server.
  */
 export function ShareReminderAction({
   workoutId,
