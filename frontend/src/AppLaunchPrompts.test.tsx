@@ -85,7 +85,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   // The Home Screen guide is waiting its turn, as it is for an account new to this device.
   window.localStorage.setItem('gym-logger-home-screen-guide:user-1', 'waiting');
   window.history.replaceState(null, '', '#dashboard');

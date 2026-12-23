@@ -113,7 +113,7 @@ export function hasUnsentChanges(
 /**
  * Removes everything this device stored on behalf of an account: the encrypted offline copy of
  * its data, the unfinished-workout draft, and the active-workout reminder record. Device
- * preferences such as reduced motion and the rest-timer toggle are intentionally kept.
+ * preferences such as the colour mode and the rest-timer toggle are intentionally kept.
  *
  * When a session ends, by expiring or by signing out with changes still unsent,
  * `keepUnsyncedWorkout` keeps finished workouts and queued body check-ins and reactions that

@@ -145,14 +145,6 @@ export const SETTINGS_DESTINATIONS: SettingsDestination[] = [
     selector: '#training-preferences-title',
   },
   {
-    id: 'motion',
-    group: 'appearance',
-    title: 'Animations',
-    page: 'settings',
-    keywords: 'reduce motion accessibility',
-    selector: '#motion-settings-title',
-  },
-  {
     id: 'colours',
     group: 'training',
     title: 'Workout types',

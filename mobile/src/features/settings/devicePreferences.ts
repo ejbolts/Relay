@@ -72,11 +72,6 @@ export const colourMode = choice('gym-logger-colour-mode', COLOUR_MODES, 'auto')
 export const colourTheme = choice('gym-logger-colour-theme', COLOUR_THEMES, 'blue');
 export const darkStyle = choice('gym-logger-dark-style', DARK_STYLES, 'default');
 export const lightStyle = choice('gym-logger-light-style', LIGHT_STYLES, 'default');
-export const reduceMotion = preference(
-  'gym-logger-reduce-motion',
-  (saved) => saved === 'reduced',
-  (reduced) => (reduced ? 'reduced' : 'full'),
-);
 /** Year lines on long charts in landscape, kept on the phone under the web's key. */
 export const chartYearLines = preference(
   CHART_YEAR_LINES_KEY,
@@ -100,8 +95,8 @@ function enabledPreference(key: string) {
 export const restTimerPreference = enabledPreference('gym-logger-rest-timer');
 export const restTimesPreference = enabledPreference('gym-logger-show-rest-times');
 
+/** True while the phone's own Reduce Motion setting is on. Relay has no setting for it. */
 export function useReduceMotion() {
-  const reduced = reduceMotion.use();
   const [system, setSystem] = useState(false);
   useEffect(() => {
     let live = true;
@@ -120,5 +115,5 @@ export function useReduceMotion() {
       subscription?.remove();
     };
   }, []);
-  return reduced || system;
+  return system;
 }

@@ -28,7 +28,6 @@ import {
 import { isStrengthPrEligible } from './workoutPr';
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
-import { applyReduceMotion } from './motion';
 import type {
   DashboardData,
   Exercise,
@@ -433,8 +432,7 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
-  applyReduceMotion(true);
+  document.documentElement.setAttribute('data-reduce-motion', '');
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
@@ -465,7 +463,7 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  applyReduceMotion(false);
+  document.documentElement.removeAttribute('data-reduce-motion');
 });
 
 describe('workout sync status in the logger', () => {
