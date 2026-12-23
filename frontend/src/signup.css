@@ -1,0 +1,235 @@
+/* Creating an account in two steps: CreateAccountForm.tsx and SignupSteps.tsx. */
+
+.signup {
+  display: grid;
+  gap: 0.9rem;
+}
+
+/* The step's number and title over a two-part progress bar. The way back takes a column of its
+   own on the second step. */
+.signup-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  row-gap: 0.6rem;
+}
+
+.signup-header h2 {
+  grid-column: 2;
+  margin: 0;
+  color: var(--p-ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  outline: none;
+}
+
+.signup-header h2 span {
+  display: block;
+}
+
+.signup-header .signup-count {
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.signup-back {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  /* The arrow lines up with the fields below; the target reaches past it. */
+  margin: -0.25rem 0.1rem -0.25rem -0.85rem;
+  border: 0;
+  border-radius: 10px;
+  padding: 0;
+  background: transparent;
+  color: var(--p-accent-text);
+  touch-action: manipulation;
+}
+
+.signup-back .pulse-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.signup-progress {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.signup-progress::before,
+.signup-progress::after {
+  content: '';
+  height: 0.25rem;
+  border-radius: 999px;
+  background: var(--p-accent);
+}
+
+.signup-progress[data-step='1']::after {
+  background: var(--p-line-strong);
+}
+
+/* The new step comes in from the side the person is heading to. */
+.signup-form[data-moved] {
+  --signup-from: 0.9rem;
+  animation: signup-step-in 180ms ease-out;
+}
+
+.signup-form[data-moved='back'] {
+  --signup-from: -0.9rem;
+}
+
+@keyframes signup-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--signup-from));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signup-form[data-moved] {
+    animation: none;
+  }
+}
+
+[data-reduce-motion] .signup-form[data-moved] {
+  animation: none;
+}
+
+/* Scrolling a field into view, as when the keyboard opens, brings its label, hint and the button
+   below along. */
+.signup-form .auth-field input {
+  scroll-margin-block: 2.5rem 6.5rem;
+}
+
+.signup-form .auth-submit[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.signup-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 1px solid var(--p-line);
+  border-radius: 14px;
+  padding: 0.6rem 0.75rem;
+  background: var(--p-surface-2);
+}
+
+.signup-preview-avatar {
+  width: 2.75rem;
+  height: 2.75rem;
+  font-size: 1.125rem;
+}
+
+.signup-preview-avatar .pulse-icon {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.signup-preview-copy {
+  min-width: 0;
+  display: grid;
+  line-height: 1.3;
+}
+
+.signup-preview-copy small {
+  color: var(--p-muted);
+  font-size: 0.6875rem;
+}
+
+.signup-preview-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--p-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.signup-preview-copy strong.is-empty {
+  color: var(--p-muted);
+}
+
+.signup-preview-copy > span {
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.signup-availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.signup-availability .pulse-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 2.6;
+}
+
+.signup-availability.is-free {
+  color: var(--p-good);
+}
+
+.signup-availability.is-taken {
+  color: var(--p-danger);
+}
+
+.signup-username input {
+  padding-right: 3.75rem;
+}
+
+.signup-edit {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 0.5rem;
+  background: transparent;
+  color: var(--p-accent-text);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  transform: translateY(-50%);
+  touch-action: manipulation;
+}
+
+/* Already editing. */
+.signup-username input:focus ~ .signup-edit {
+  visibility: hidden;
+}
+
+.signup-use-username {
+  justify-self: start;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.15rem;
+  border: 1px solid color-mix(in srgb, var(--p-accent) 45%, transparent);
+  border-radius: 12px;
+  padding: 0.35rem 0.85rem;
+  background: var(--p-accent-soft);
+  color: var(--p-accent-text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: left;
+  touch-action: manipulation;
+}

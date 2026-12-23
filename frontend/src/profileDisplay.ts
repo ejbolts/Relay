@@ -4,7 +4,8 @@ export const SEX_LABELS: Record<Sex, string> = { male: 'Male', female: 'Female' 
 
 export function profileInitial(user: Pick<User, 'display_name' | 'username'>): string {
   const source = user.display_name.trim() || user.username.trim();
-  return (source[0] ?? '?').toUpperCase();
+  // By character, so an emoji at the start stays whole.
+  return ([...source][0] ?? '?').toUpperCase();
 }
 
 export function formatMemberSince(

@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from './api';
 import { AuthScreen } from './AuthScreen';
 
 let container: HTMLDivElement;
@@ -33,9 +34,9 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-const byLabel = (label: string) => document.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
 const buttonNamed = (name: string) =>
   [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === name)!;
 const click = (element: HTMLElement) => act(async () => element.click());
@@ -49,28 +50,25 @@ async function type(name: string, value: string) {
 }
 
 describe('account creation help', () => {
-  it('explains the name and username, including which must be unique', async () => {
-    const nameHelp = byLabel('About name');
-    const usernameHelp = byLabel('About username');
-    const nameText = document.getElementById(nameHelp.getAttribute('aria-controls')!)!;
-    const usernameText = document.getElementById(usernameHelp.getAttribute('aria-controls')!)!;
-    expect(nameText.hidden).toBe(true);
-    expect(usernameText.hidden).toBe(true);
+  /** What a field's own description says, as a screen reader reads it. */
+  const description = (name: string) =>
+    container
+      .querySelector(`input[name="${name}"]`)!
+      .getAttribute('aria-describedby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)!.textContent)
+      .join(' ');
 
-    await click(nameHelp);
-    expect(nameHelp.getAttribute('aria-expanded')).toBe('true');
-    expect(nameText.hidden).toBe(false);
-    expect(nameText.textContent).toBe('Your display name for friends to see on your profile.');
-    expect(nameText.querySelector('b')).toBeNull();
+  it('explains the profile name and username in plain sight', async () => {
+    expect(description('name')).toBe('What friends see on your profile.');
 
-    await click(usernameHelp);
-    expect(usernameText.textContent).toBe(
-      'Used to sign in and shown as your handle so friends can find you. Must be unique.',
+    vi.spyOn(api.auth, 'signupCheck').mockResolvedValue({ username_available: true });
+    await type('name', 'Sam Sample');
+    await click(buttonNamed('Continue'));
+    expect(description('username')).toBe(
+      "You'll sign in with this. Friends can use it to find you.",
     );
-    expect(usernameText.querySelector('b')).toBeNull();
-
-    await click(nameHelp);
-    expect(nameText.hidden).toBe(true);
+    expect(description('password')).toBe('At least 10 characters.');
   });
 
   it('previews a sample profile as Sam Sample, then with the names typed', async () => {
@@ -83,10 +81,9 @@ describe('account creation help', () => {
     expect(dialog()).toBeNull();
 
     await type('name', '  Jordan   Reyes ');
-    await type('username', 'Jordan.R');
     await click(buttonNamed('See a sample profile'));
     expect(dialog()?.querySelector('.sample-profile-name')?.textContent).toBe('Jordan Reyes');
-    expect(dialog()?.querySelector('.sample-profile-username')?.textContent).toBe('@jordan.r');
+    expect(dialog()?.querySelector('.sample-profile-username')?.textContent).toBe('@jordan.reyes');
     expect(dialog()?.querySelector('.profile-avatar')?.textContent).toBe('J');
   });
 });

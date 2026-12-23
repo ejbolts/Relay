@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from './api';
 import { AuthScreen } from './AuthScreen';
 import { submitAuthForm } from './authForm';
 import { appGuideWaiting } from './appGuideState';
@@ -29,6 +30,13 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   vi.mocked(submitAuthForm).mockReset();
+  vi.spyOn(api.auth, 'signupCheck').mockImplementation(({ username }) =>
+    Promise.resolve({
+      display_name_available: true,
+      username_available: true,
+      username_suggestion: username ?? null,
+    }),
+  );
   clearFriendInvite();
 });
 
@@ -37,6 +45,7 @@ afterEach(async () => {
   container.remove();
   clearFriendInvite();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 async function fill(name: string, value: string) {
@@ -81,19 +90,12 @@ describe('signup signs straight in', () => {
     await act(async () => createTab.click());
     const input = container.querySelector<HTMLInputElement>('input[name="invite-code"]')!;
     expect(input.value).toBe('sample+code');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        input,
-        'updated-code',
-      );
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await fill('invite-code', 'updated-code');
+    await fill('name', 'New Lifter');
+    await submit();
+    await fill('password', 'sample signup password');
     vi.mocked(submitAuthForm).mockResolvedValue({ ok: true, user });
-    await act(async () => {
-      container
-        .querySelector('form')!
-        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
+    await submit();
     expect(submitAuthForm).toHaveBeenCalledWith(
       'create-account',
       expect.objectContaining({ inviteCode: 'updated-code' }),
@@ -116,6 +118,7 @@ describe('signup signs straight in', () => {
       );
     });
     await fill('name', 'New Lifter');
+    await submit();
     await fill('username', 'newlifter');
     await fill('password', 'sample signup password');
     await submit();
@@ -138,6 +141,7 @@ describe('signup signs straight in', () => {
       );
     });
     await fill('name', 'New Lifter');
+    await submit();
     await fill('username', 'newlifter');
     await fill('password', 'sample signup password');
     await submit();

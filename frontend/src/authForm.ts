@@ -54,6 +54,8 @@ export type AuthSubmitResult =
     }
   | {
       ok: false;
+      /** The server's error code; none when the form itself was not ready to send. */
+      code?: string;
       message: string;
       fieldErrors: AuthFieldErrors;
       /** The server wants an invite code even though the config said it did not. */
@@ -92,6 +94,7 @@ export async function submitAuthForm(
     const code = reason instanceof ApiError ? reason.code : '';
     return {
       ok: false,
+      code,
       message: authErrorMessage(reason),
       fieldErrors: registrationFieldErrors(code),
       needsInviteCode: code === 'invalid_invite_code',

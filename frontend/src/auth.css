@@ -922,22 +922,6 @@ html[data-reduce-motion] .profile-identity.is-editing .profile-photo-edit > .pul
   color: var(--p-accent-text);
 }
 
-.auth-help {
-  position: relative;
-  margin: 0.2rem 0 0.15rem;
-  border: 1px solid var(--p-line-strong);
-  border-radius: 12px;
-  padding: 0.55rem 0.7rem;
-  background: var(--p-surface-3);
-  color: var(--p-ink-2);
-  font-size: 0.78rem;
-  line-height: 1.45;
-}
-
-.auth-help[hidden] {
-  display: none;
-}
-
 .auth-sample-profile {
   display: inline-flex;
   align-items: center;
