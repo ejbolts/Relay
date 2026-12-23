@@ -24,12 +24,14 @@ import {
 import { holdChangesUntilSessionConfirmed, type SessionHold } from './sessionGate';
 import { rememberAccountDeleted, signInNoticeText, takeAccountDeleted } from './signInNotice';
 import { TodaySkeleton } from './TodaySkeleton';
+import { useHoldStartupSplash } from './startupSplash';
 import { installTrainInviteHashCapture } from './trainTogetherInvite';
 import type { AuthConfig, User } from './types';
 import { UserContext, type UserSession } from './userContext';
 import { useSessionConnection } from './useSessionConnection';
 
 export function AuthLoading() {
+  useHoldStartupSplash();
   return (
     <div className="tracker-app">
       <main className="tracker-content">

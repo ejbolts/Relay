@@ -61,6 +61,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Today on the calendar:** today's ring takes the day's workout colours, as on the web, but stays still. The web's ripple repeats without end. Tried in the app, it kept Home from ever going idle: the emulator test driver could no longer read the screen, and the phone would keep redrawing for as long as Home is open.
 - **All-time PR halo ring:** all-time PR badges keep their gold colour with the same bright turquoise outer halo ring as the web, but stay still rather than repeating the outward pulse, for the same idle and redraw reasons as today's calendar ring.
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
+- **Opening:** the web page draws the Relay logo with a light crossing it until the first screen is ready. The app has its own launch screen.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
 
 ## Known platform gaps

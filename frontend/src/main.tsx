@@ -8,6 +8,7 @@ import { AuthGate } from './AuthGate';
 import { ToastProvider } from './Toast';
 import { registerAppUpdates } from './appUpdates';
 import { captureFriendInvite } from './friendInvite';
+import { StartupSplashEnd } from './startupSplash';
 import { captureTrainInvite, installTrainInviteHashCapture } from './trainTogetherInvite';
 import { captureInstallPrompt } from './installPrompt';
 import { preventIosInputZoom } from './iosInputZoom';
@@ -51,5 +52,6 @@ createRoot(document.getElementById('root')!).render(
         <AppLoader />
       </AuthGate>
     </ToastProvider>
+    <StartupSplashEnd />
   </StrictMode>,
 );
