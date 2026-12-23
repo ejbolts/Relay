@@ -51,11 +51,11 @@ day for 100 days.
 
 ### The streak counts weeks, by the same rule
 
-> A week counts when you train at least once. One or two weeks off pause your streak. A third ends it. At most two weeks
-> off count in any eight, so a streak still means that training is a habit.
+> A week counts when you train at least once. Two weeks off in any eight are allowed. With a third, the streak starts
+> again from the weeks that still fit the rule.
 
-Nobody has to tell the app that they are ill or away. A paused streak shows no warning and no countdown; an ended one shows
-your best, never a zero.
+Nobody has to tell the app that they are ill or away. A paused streak shows no warning and no countdown. After a
+break your best streak stays visible beside the new one, and nobody ever sees a zero.
 
 ### Something ahead for long-time members
 

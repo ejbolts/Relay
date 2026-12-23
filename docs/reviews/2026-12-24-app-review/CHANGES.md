@@ -334,8 +334,8 @@ training, "regular" the one with a year. They show the difference between two ve
 
 ### C1. A streak that counts weeks
 
-- **Change:** Home's week card and the profile show a streak in weeks. One session keeps a week; one or two empty weeks
-  pause it, a third ends it.
+- **Change:** Home's week card and the profile show a streak in weeks. One session keeps a week, and two
+  weeks off in any eight are allowed.
 - **Why:** The daily streak ends on every rest day, so somebody training Monday, Wednesday and Friday never gets past
   one. 3 of 15 sample people who train see a streak today; all 15 would.
 - **Plan:** One pure rule on the server, sent as an added field; the old field stays for installed apps. At most two
