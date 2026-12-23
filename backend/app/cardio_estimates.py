@@ -26,13 +26,14 @@ MAX_ESTIMATED_METS = 25.0
 
 _RUN = re.compile(r"\b(run|running|jog|jogging|sprint|sprints)\b")
 _FOOT = re.compile(r"\b(walk|walking|hike|hiking|treadmill|ruck|rucking)\b")
+STAIR_ACTIVITY = re.compile(r"stair|step", re.I)
 _CYCLE = re.compile(r"cycl|bike|biking|spin")
 
 # Typical moderate-effort values, used only when nothing was measured.
 _TYPICAL_METS: tuple[tuple[re.Pattern[str], float], ...] = (
     (_RUN, 9.8),
     (re.compile(r"\b(hike|hiking|ruck|rucking)\b"), 6.0),
-    (re.compile(r"stair|step"), 9.0),
+    (STAIR_ACTIVITY, 9.0),
     (re.compile(r"\b(walk|walking|treadmill)\b"), 3.5),
     (_CYCLE, 7.0),
     (re.compile(r"\brow(ing|er)?\b"), 7.0),
@@ -89,6 +90,9 @@ def estimate_mets(
     named_run = bool(_RUN.search(name))
     if is_on_foot(name):
         speed = _speed_kph(duration_minutes, distance_km, speed_kph)
+        known_grade = incline_percent is not None or (elevation_gain_m is not None and distance_km)
+        if not known_grade and calories_kcal and body_weight_kg and duration_minutes:
+            return _clamp_mets(1 + calories_kcal / (body_weight_kg * duration_minutes / 60))
         if speed is not None and 0.5 <= speed <= 30:
             metres_per_minute = speed * 1000 / 60
             grade = _grade(incline_percent, elevation_gain_m, distance_km)

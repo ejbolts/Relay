@@ -1,3 +1,4 @@
+import { isStairClimber } from './cardioForm';
 import { TipSlot, useTips } from './Tips';
 import { prepareWorkoutAutoSave, sharedWorkoutFinishFields } from './activeWorkoutSync';
 import { useWorkoutAutoSaveMinutes, workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
@@ -241,6 +242,7 @@ function setTypeTitle(item: Pick<DraftSet, 'set_type' | 'warmup' | 'failed'>): s
 function completedSetPerformance(
   item: DraftSet,
   cardio: boolean,
+  stairs: boolean,
   weightUnit: WeightUnit = 'kg',
 ): string {
   if (cardio) {
@@ -248,7 +250,11 @@ function completedSetPerformance(
       item.duration_seconds !== null ? formatSeconds(item.duration_seconds) : null,
       item.distance_km !== null ? `${item.distance_km} km` : null,
       item.incline_percent != null ? `${item.incline_percent}% incline` : null,
-      item.speed_kph != null ? `${item.speed_kph} km/h` : null,
+      stairs && item.steps_per_minute != null
+        ? `${item.steps_per_minute} spm`
+        : !stairs && item.speed_kph != null
+          ? `${item.speed_kph} km/h`
+          : null,
     ].filter((value): value is string => value !== null);
     return values.join(' · ') || 'No result entered';
   }
@@ -2895,8 +2901,9 @@ function MovementCard({
     if (hasRepRange) learnTip('repRange');
   }, [hasRepRange, learnTip]);
   const cardio = movement.exercise.kind === 'cardio';
+  const stairs = isStairClimber(movement.exercise.name);
   const treadmill =
-    cardio && (movement.exercise.equipment?.toLowerCase().includes('treadmill') ?? false);
+    cardio && /treadmill/i.test(movement.exercise.name + ' ' + movement.exercise.equipment);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
   const extraRepsTracked = tracksExtraReps(movement.exercise, useExtraRepsEnabled());
@@ -3314,7 +3321,7 @@ function MovementCard({
               'duration',
               'Edit time and distance',
               'completed-set-cardio',
-              completedSetPerformance(item, true),
+              completedSetPerformance(item, true, stairs),
             )
           ) : (
             <>
@@ -3576,18 +3583,22 @@ function MovementCard({
                 />
               </label>
               <label>
-                km/h
+                {stairs ? 'spm' : 'km/h'}
                 <input
                   inputMode="decimal"
                   type="number"
                   min="0"
-                  max="100"
+                  max={stairs ? 500 : 100}
                   step="0.1"
-                  value={item.speed_kph ?? ''}
+                  value={(stairs ? item.steps_per_minute : item.speed_kph) ?? ''}
                   onChange={(event) =>
-                    onUpdateSet(item.key, { speed_kph: numberOrNull(event.target.value) })
+                    onUpdateSet(item.key, {
+                      [stairs ? 'steps_per_minute' : 'speed_kph']: numberOrNull(event.target.value),
+                    })
                   }
-                  aria-label="Average speed kilometres per hour"
+                  aria-label={
+                    stairs ? 'Average steps per minute' : 'Average speed kilometres per hour'
+                  }
                 />
               </label>
               {treadmill && (
@@ -3928,7 +3939,13 @@ function MovementCard({
                   <strong>{prettyDate(entry.workoutDate)}</strong>
                   <small>{entry.workoutName}</small>
                 </header>
-                {entry.sets.length > 0 && <HistorySetFlow sets={entry.sets} personalRecords={[]} />}
+                {entry.sets.length > 0 && (
+                  <HistorySetFlow
+                    activity={movement.exercise.name}
+                    sets={entry.sets}
+                    personalRecords={[]}
+                  />
+                )}
                 {entry.sets
                   .filter((item) => item.notes)
                   .map((item) => (

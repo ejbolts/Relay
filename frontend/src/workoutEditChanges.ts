@@ -27,6 +27,7 @@ const SAVED_SET_FIELDS = [
   'calories_kcal',
   'average_heart_rate_bpm',
   'incline_percent',
+  'steps_per_minute',
   'speed_kph',
   'bodyweight_kg',
   'percentile',

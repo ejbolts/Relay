@@ -277,6 +277,7 @@ class SharedCardioSession(BaseModel):
     average_heart_rate_bpm: int | None
     distance_km: float | None
     average_speed_kph: float | None
+    average_steps_per_minute: float | None
     incline_percent: float | None
     average_power_watts: int | None
     average_mets: float | None

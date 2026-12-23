@@ -62,12 +62,14 @@ function ScanningLabel() {
 }
 
 export function CardioScreen({
+  initialActivity,
   dataRevision,
   exercises,
   onDataChange,
   onOpenWorkout,
   onEditWorkout = onOpenWorkout,
 }: {
+  initialActivity?: string;
   dataRevision: string | null;
   exercises: Exercise[];
   onDataChange: () => Promise<void>;
@@ -154,10 +156,18 @@ export function CardioScreen({
   }, [cardioCacheKey, dataRevision, load]);
   const allSessions = overview?.sessions;
   const weekStartDay = weekStartDayFrom(overview?.current_week.week_start);
+  const [activity, setActivity] = useState(initialActivity);
   const filteredSessions = useMemo(
-    () => filterCardioHistory(allSessions ?? [], historyFilter),
-    [allSessions, historyFilter],
+    () =>
+      filterCardioHistory(allSessions ?? [], historyFilter).filter(
+        (session) => !activity || session.activity_type === activity,
+      ),
+    [allSessions, historyFilter, activity],
   );
+  const loaded = !!allSessions;
+  useEffect(() => {
+    if (activity && loaded) historyRef.current?.scrollIntoView({ block: 'start' });
+  }, [activity, loaded]);
   const allHistoryGroups = useMemo(
     () => groupCardioHistory(filteredSessions, weekStartDay),
     [filteredSessions, weekStartDay],
@@ -490,6 +500,19 @@ export function CardioScreen({
             ))}
           </div>
         </div>
+        {activity && (
+          <button
+            type="button"
+            className="pulse-button secondary small"
+            aria-label={`Clear ${activity} filter`}
+            onClick={() => {
+              setActivity(undefined);
+              setHistoryPage(1);
+            }}
+          >
+            {activity} &times;
+          </button>
+        )}
         {filteredSessions.length === 0 && (
           <p className="cardio-history-empty">No cardio sessions match this filter.</p>
         )}

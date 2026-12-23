@@ -226,7 +226,7 @@ export function HistoryWorkoutCard({
                 sets={movement.sets}
                 personalRecords={personalRecords}
                 machinePhotos={movement.machine_photos}
-                formatSet={(item) => setResult(item, weightUnit)}
+                formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                 describeRecord={(record) =>
                   `${recordScopeLabel(record)} ${recordTypeLabel(record)}`
                 }
@@ -240,7 +240,7 @@ export function HistoryWorkoutCard({
                   machinePhotos={movement.machine_photos}
                   ratioColumn={ratioColumn}
                   recordColumn={recordColumn}
-                  formatSet={(item) => setResult(item, weightUnit)}
+                  formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                   recordLabel={recordTypeLabel}
                 />
                 {/* A completed set's note sits under its row in the table. */}
@@ -398,11 +398,13 @@ export function HistoryWorkoutCard({
 }
 
 export function HistorySetFlow({
+  activity,
   bodyweight = null,
   sets,
   personalRecords,
   machinePhotos = [],
 }: {
+  activity: string;
   bodyweight?: number | null;
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
@@ -415,7 +417,7 @@ export function HistorySetFlow({
         <Fragment key={item.id}>
           <div className="history-set-pill" data-set-type={setKindOf(item)}>
             <b>Set {item.order_index + 1}</b>
-            <span>{setResult(item, weightUnit)}</span>
+            <span>{setResult(item, weightUnit, activity)}</span>
             {hasExtraReps(item) && <small>{extraRepsText(item)}</small>}
             {(item.bodyweight_kg ?? bodyweight) != null && (
               <small>

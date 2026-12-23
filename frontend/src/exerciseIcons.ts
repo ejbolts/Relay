@@ -1,3 +1,4 @@
+import { isStairClimber } from './cardioForm';
 import abCrunchMachineIcon from './assets/exercise-icons/ab-crunch-machine.webp';
 import backExtensionIcon from './assets/exercise-icons/back-extension.webp';
 import backSquatIcon from './assets/exercise-icons/back-squat.webp';
@@ -425,7 +426,7 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   if (exercise.kind === 'cardio') {
     if (includesAny(name, ['cycle', 'cycling', 'bike', 'spin'])) return 'cycling';
     if (name.includes('row')) return 'rowing';
-    if (includesAny(name, ['stair', 'step'])) return 'stair-climber';
+    if (isStairClimber(name)) return 'stair-climber';
     if (name.includes('walk') || (name.includes('incline') && name.includes('treadmill'))) {
       return 'incline-walk';
     }

@@ -290,7 +290,7 @@ def test_workout_csv_carries_extra_reps_out_and_back_in(client, other_client):
     content = exported.content.decode("utf-8-sig")
     header = content.splitlines()[0].split(",")
     # New columns follow the ones older files and spreadsheets already use.
-    assert header[-2:] == ["Partial reps", "Assisted reps"]
+    assert header[header.index("Elevation gain (m)") + 1 :][:2] == ["Partial reps", "Assisted reps"]
     assert [
         (row["Reps"], row["Partial reps"], row["Assisted reps"]) for row in csv_rows(content)
     ] == [

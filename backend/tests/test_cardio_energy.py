@@ -269,6 +269,7 @@ def test_cardio_metrics_entered_on_workout_sets_sync_to_cardio(client):
                         "duration_seconds": 1800,
                         "distance_km": 5.2,
                         "speed_kph": 10.4,
+                        "steps_per_minute": 62,
                         "calories_kcal": 420,
                         "average_heart_rate_bpm": 144,
                         "completed": True,
@@ -285,6 +286,7 @@ def test_cardio_metrics_entered_on_workout_sets_sync_to_cardio(client):
     assert session["calories_kcal"] == 420
     assert session["average_heart_rate_bpm"] == 144
     assert session["distance_km"] == 5.2
+    assert session["average_steps_per_minute"] == 62
     assert session["average_speed_kph"] == 10.4
 
 
@@ -319,6 +321,25 @@ def test_periods_use_today_not_latest_session_and_respect_week_start():
     assert saturday.calories_kcal == 300
     assert months_before(date(2024, 5, 31), 3) == date(2024, 2, 29)
     assert months_before(date(2025, 5, 31), 3) == date(2025, 2, 28)
+
+
+def test_step_rate_does_not_change_linear_speed():
+    today = date.today()
+    sessions = [
+        CardioSession(
+            session_date=today,
+            activity_type="Stair Climber",
+            duration_minutes=30,
+            average_speed_kph=7,
+            average_steps_per_minute=62,
+        ),
+        CardioSession(
+            session_date=today, activity_type="Running", duration_minutes=30, average_speed_kph=10
+        ),
+    ]
+    week = cardio_energy_periods(sessions, today, "monday")[0]
+    assert week.average_speed_kph == 10
+    assert week.average_steps_per_minute == 62
 
 
 def test_periods_compare_weighted_cardio_performance_with_prior_period():

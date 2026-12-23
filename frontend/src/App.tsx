@@ -2391,9 +2391,11 @@ function AppContent() {
 
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {
     setHistoryOpenId(null);
+    const cardio =
+      section === 'progress' && exercises.some((e) => e.id === exerciseId && e.kind === 'cardio');
     setHistoryExerciseId(exerciseId);
     setHistoryMovementId(null);
-    setTab(section);
+    setTab(cardio ? 'cardio' : section);
   }
 
   function openSavedWorkout(

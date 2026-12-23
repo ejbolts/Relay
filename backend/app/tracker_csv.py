@@ -76,6 +76,11 @@ REP_METRICS = {
     "Partial reps": ("partial_reps", int, 0, 10_000),
     "Assisted reps": ("assisted_reps", int, 0, 10_000),
 }
+# A stair climber's step rate, for the set and for the cardio session. Also after the older
+# columns, so their places don't move.
+STEP_SET_METRICS = {"Step rate (spm)": ("steps_per_minute", float, 0, 500)}
+STEP_SESSION_METRICS = {"Average step rate (spm)": ("average_steps_per_minute", float, 0, 500)}
+STEP_HEADERS = (*STEP_SET_METRICS, *STEP_SESSION_METRICS)
 # Exports always write every column; hand-made files need only these.
 REQUIRED_HEADERS = ("Date Lifted", "Exercise", "Reps")
 WEIGHT_HEADERS = ("Weight (kg)", "Weight (lb)")
@@ -210,6 +215,7 @@ KNOWN_HEADERS = {
         *WORKOUT_TYPE_HEADERS,
         *CARDIO_HEADERS,
         *REP_METRICS,
+        *STEP_HEADERS,
         TEXT_ENCODING_HEADER,
     )
 }
@@ -465,7 +471,10 @@ def parse_rows(
         if kind and kind not in {item.value for item in ExerciseKind}:
             raise CsvImportError(f"Row {row_number}: Exercise kind must be strength or cardio.")
         metrics = []
-        for specs in ({**SET_METRICS, **REP_METRICS}, SESSION_METRICS):
+        for specs in (
+            {**SET_METRICS, **REP_METRICS, **STEP_SET_METRICS},
+            {**SESSION_METRICS, **STEP_SESSION_METRICS},
+        ):
             values = {}
             for header, (attribute, number_type, minimum, maximum) in specs.items():
                 if header not in fieldnames:
@@ -1271,6 +1280,7 @@ def standalone_cardio_workout(
                         calories_kcal=session.calories_kcal,
                         average_heart_rate_bpm=session.average_heart_rate_bpm,
                         speed_kph=session.average_speed_kph,
+                        steps_per_minute=session.average_steps_per_minute,
                         incline_percent=session.incline_percent,
                     )
                 ],
@@ -1310,6 +1320,7 @@ def export_workouts(
             *WORKOUT_TYPE_HEADERS,
             *CARDIO_HEADERS,
             *REP_METRICS,
+            *STEP_HEADERS,
             *((TEXT_ENCODING_HEADER,) if encoded else ()),
         )
     )
@@ -1354,6 +1365,19 @@ def export_workouts(
                             )
                         ),
                         *(format_number(getattr(item, spec[0])) for spec in REP_METRICS.values()),
+                        *(
+                            str(value) if value is not None else ""
+                            for value in (
+                                getattr(item, spec[0]) for spec in STEP_SET_METRICS.values()
+                            )
+                        ),
+                        *(
+                            str(value) if value is not None else ""
+                            for value in (
+                                getattr(session, spec[0], None)
+                                for spec in STEP_SESSION_METRICS.values()
+                            )
+                        ),
                         *((TEXT_ENCODING,) if encoded else ()),
                     )
                 )

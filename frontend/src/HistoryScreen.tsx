@@ -536,6 +536,9 @@ export function HistoryScreen({
       {visitedSections.has('cardio') && (
         <CachedTabPanel active={section === 'cardio'}>
           <CardioScreen
+            initialActivity={
+              exercises.find((e) => e.id === initialExerciseId && e.kind === 'cardio')?.name
+            }
             dataRevision={dataRevision}
             exercises={exercises}
             onDataChange={onDataChange}

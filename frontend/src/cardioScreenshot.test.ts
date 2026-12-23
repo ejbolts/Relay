@@ -18,6 +18,15 @@ function scan(update: Partial<CardioScreenshotScan> = {}): CardioScreenshotScan 
 }
 
 describe('cardio screenshot set mapping', () => {
+  it('keeps a scanned grade in both editors', () => {
+    const result = scan({ incline_percent: 12 });
+    expect(cardioSetUpdateFromScan(result).incline_percent).toBe(12);
+    expect(cardioSessionUpdateFromScan(result, []).update.incline_percent).toBe(12);
+  });
+  it('uses elevation over distance when a set scan has no explicit grade', () => {
+    expect(cardioSetUpdateFromScan(scan({ elevation_gain_m: 540 })).incline_percent).toBe(10);
+  });
+
   it('maps scanned workout metrics into a cardio set', () => {
     expect(cardioSetUpdateFromScan(scan())).toEqual({
       duration_seconds: 1920,
@@ -44,7 +53,7 @@ describe('cardio screenshot set mapping', () => {
 describe('standalone cardio screenshot mapping', () => {
   const exercises = [{ id: 'treadmill', name: 'Treadmill', kind: 'cardio' } as Exercise];
 
-  it('matches activities case-insensitively and clears fields the scan does not fill', () => {
+  it('matches activities case-insensitively and preserves an unrecognized incline', () => {
     expect(
       cardioSessionUpdateFromScan(
         scan({ activity_type: 'treadmill', calories_kcal: null, elevation_gain_m: 125 }),
@@ -61,7 +70,7 @@ describe('standalone cardio screenshot mapping', () => {
         distance_km: 5.4,
         average_speed_kph: 10.1,
         elevation_gain_m: 125,
-        incline_percent: null,
+
         average_power_watts: null,
         average_mets: null,
       },

@@ -42,6 +42,7 @@ def test_workout_names_and_exercises_round_trip_without_formula_cells():
         calories_kcal=None,
         average_heart_rate_bpm=None,
         speed_kph=None,
+        steps_per_minute=None,
         incline_percent=None,
     )
     movement = SimpleNamespace(

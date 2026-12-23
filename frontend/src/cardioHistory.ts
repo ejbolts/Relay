@@ -1,3 +1,4 @@
+import { isStairClimber } from './cardioForm';
 import { fatEnergyEquivalent } from './cardioEnergy';
 import { sessionElevation, sessionMets } from './cardioTrend';
 import type { CardioSession } from './types';
@@ -62,7 +63,13 @@ export function cardioSessionPerformance(session: CardioSession): string {
     [
       session.average_heart_rate_bpm == null ? null : `${session.average_heart_rate_bpm} bpm avg`,
       session.distance_km == null ? null : `${session.distance_km} km`,
-      session.average_speed_kph == null ? null : `${session.average_speed_kph} km/h avg`,
+      isStairClimber(session.activity_type)
+        ? session.average_steps_per_minute == null
+          ? null
+          : `${session.average_steps_per_minute} spm avg`
+        : session.average_speed_kph == null
+          ? null
+          : `${session.average_speed_kph} km/h avg`,
       session.incline_percent == null ? null : `${session.incline_percent}% incline`,
       session.average_power_watts == null ? null : `${session.average_power_watts} W avg`,
       estimatedMetric(sessionElevation(session), session.elevation_gain_m == null, 'm elevation'),

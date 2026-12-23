@@ -263,6 +263,7 @@ class WorkoutSetCreate(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     speed_kph: float | None = Field(default=None, ge=0, le=100)
+    steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     bodyweight_kg: float | None = Field(default=None, ge=0, le=1_000)
     percentile: float | None = Field(default=None, ge=0, le=100)
     warmup: bool = False
@@ -400,6 +401,7 @@ class WorkoutSetRead(BaseModel):
     average_heart_rate_bpm: int | None
     incline_percent: float | None
     speed_kph: float | None
+    steps_per_minute: float | None
     bodyweight_kg: float | None
     percentile: float | None
     warmup: bool
@@ -907,6 +909,7 @@ class CardioSessionFields(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     distance_km: float | None = Field(default=None, ge=0, le=10_000)
     average_speed_kph: float | None = Field(default=None, ge=0, le=100)
+    average_steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
     average_mets: float | None = Field(default=None, gt=0, le=50)
@@ -927,6 +930,7 @@ class CardioSessionCreate(CardioSessionFields):
 
 
 class CardioScreenshotRead(BaseModel):
+    incline_percent: float | None = None
     session_date: date | None
     activity_type: str | None
     duration_minutes: int | None
@@ -952,6 +956,7 @@ class CardioMetricsUpdate(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     distance_km: float | None = Field(default=None, ge=0, le=10_000)
     average_speed_kph: float | None = Field(default=None, ge=0, le=100)
+    average_steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
     average_mets: float | None = Field(default=None, gt=0, le=50)
@@ -973,7 +978,9 @@ class CardioEnergyPeriodRead(BaseModel):
     distance_km: float
     previous_distance_km: float | None
     average_speed_kph: float | None
+    average_steps_per_minute: float | None
     previous_average_speed_kph: float | None
+    previous_average_steps_per_minute: float | None
     average_incline_percent: float | None
     previous_average_incline_percent: float | None
     average_mets: float | None

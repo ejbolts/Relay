@@ -388,6 +388,17 @@ def parse_cardio_ocr(lines: list[OcrLine], today: date | None = None) -> dict[st
         ),
         "average_heart_rate_bpm": _heart_rate(lines),
         "distance_km": _in_range(round(distance, 3) if distance is not None else None, 0, 10_000),
+        "incline_percent": _in_range(
+            _number(
+                _value_below(
+                    lines,
+                    ("average incline", "incline", "grade"),
+                    re.compile(r"\b\d+(?:\.\d+)?\s*%"),
+                )
+            ),
+            0,
+            100,
+        ),
         "average_speed_kph": _in_range(_pace_to_speed(lines), 0, 100),
         "elevation_gain_m": _in_range(
             round(elevation, 1) if elevation is not None else None, 0, 30_000
@@ -401,6 +412,7 @@ def parse_cardio_ocr(lines: list[OcrLine], today: date | None = None) -> dict[st
         "average_heart_rate_bpm": "average heart rate",
         "distance_km": "distance",
         "average_speed_kph": "average speed",
+        "incline_percent": "incline",
         "elevation_gain_m": "elevation gain",
     }
     parsed["fields_found"] = [

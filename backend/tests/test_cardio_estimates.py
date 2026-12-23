@@ -12,6 +12,21 @@ from app.cardio_estimates import estimate_elevation_gain_m, estimate_mets
 from app.cardio_ocr import OcrLine, parse_cardio_ocr
 
 
+@pytest.mark.parametrize(("grade", "expected"), [(None, 8.9), (0, 3.5), (12, 8.8)])
+def test_walk_calories_only_fill_unknown_grade(grade, expected):
+    assert (
+        estimate_mets(
+            activity="Incline Treadmill Walking",
+            duration_minutes=60,
+            speed_kph=5.2,
+            incline_percent=grade,
+            calories_kcal=680,
+            body_weight_kg=86,
+        )
+        == expected
+    )
+
+
 def mets(activity, **values):
     return estimate_mets(activity=activity, duration_minutes=30, **values)
 
@@ -168,6 +183,11 @@ def test_screenshot_scan_reads_elevation_gain(value, expected):
     parsed = parse_cardio_ocr([line("Workout Time 0:30:00", 0), line(value, 60)])
     assert parsed["elevation_gain_m"] == expected
     assert "elevation gain" in parsed["fields_found"]
+
+
+def test_scanned_incline():
+    parsed = parse_cardio_ocr([line("Workout Time 0:30:00", 0), line("Incline 12%", 60)])
+    assert parsed["incline_percent"] == 12
 
 
 def test_upgrade_adds_validated_elevation_gain_and_preserves_sessions():

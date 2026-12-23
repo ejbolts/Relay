@@ -1004,6 +1004,7 @@ def sync_workout_cardio_sessions(
         session.elevation_gain_m = manual_metrics.get("elevation_gain_m")
         distances = [item.distance_km for item in completed_sets if item.distance_km is not None]
         speed_sets = [item for item in completed_sets if item.speed_kph is not None]
+        step_sets = [item for item in completed_sets if item.steps_per_minute is not None]
         incline_sets = [item for item in completed_sets if item.incline_percent is not None]
         session.distance_km = round(sum(distances), 2) if distances else None
         session.average_speed_kph = (
@@ -1016,6 +1017,19 @@ def sync_workout_cardio_sessions(
             else (
                 round(sum(item.speed_kph for item in speed_sets) / len(speed_sets), 1)
                 if speed_sets
+                else None
+            )
+        )
+        session.average_steps_per_minute = (
+            round(
+                sum(item.steps_per_minute * (item.duration_seconds or 0) for item in step_sets)
+                / sum(item.duration_seconds or 0 for item in step_sets),
+                1,
+            )
+            if sum(item.duration_seconds or 0 for item in step_sets) > 0
+            else (
+                round(sum(item.steps_per_minute for item in step_sets) / len(step_sets), 1)
+                if step_sets
                 else None
             )
         )
@@ -2283,6 +2297,7 @@ def create_cardio_session(
                 calories_kcal=payload.calories_kcal,
                 average_heart_rate_bpm=payload.average_heart_rate_bpm,
                 speed_kph=payload.average_speed_kph,
+                steps_per_minute=payload.average_steps_per_minute,
                 incline_percent=payload.incline_percent,
                 completed=True,
             )
@@ -2299,6 +2314,7 @@ def create_cardio_session(
             average_heart_rate_bpm=payload.average_heart_rate_bpm,
             distance_km=payload.distance_km,
             average_speed_kph=payload.average_speed_kph,
+            average_steps_per_minute=payload.average_steps_per_minute,
             incline_percent=payload.incline_percent,
             average_power_watts=payload.average_power_watts,
             average_mets=payload.average_mets,
@@ -2344,6 +2360,7 @@ def update_cardio_session(
         "average_heart_rate_bpm",
         "distance_km",
         "average_speed_kph",
+        "average_steps_per_minute",
         "incline_percent",
         "average_power_watts",
         "average_mets",
@@ -2390,6 +2407,7 @@ def sync_cardio_session_metrics_to_workout_sets(
         "average_heart_rate_bpm",
         "distance_km",
         "average_speed_kph",
+        "average_steps_per_minute",
         "incline_percent",
     }
     if not workout_set_fields.intersection(fields):
@@ -2444,6 +2462,9 @@ def sync_cardio_session_metrics_to_workout_sets(
     if "average_speed_kph" in fields:
         for workout_set in completed_sets:
             workout_set.speed_kph = session.average_speed_kph
+    if "average_steps_per_minute" in fields:
+        for workout_set in completed_sets:
+            workout_set.steps_per_minute = session.average_steps_per_minute
     if "incline_percent" in fields:
         for workout_set in completed_sets:
             workout_set.incline_percent = session.incline_percent

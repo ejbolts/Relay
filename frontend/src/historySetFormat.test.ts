@@ -26,6 +26,12 @@ function set(fields: Partial<TrackedSet>): TrackedSet {
   };
 }
 
+it('keeps legacy speed out of stair summaries', () => {
+  const legacy = set({ duration_seconds: 1800, speed_kph: 5 });
+  expect(setResult(legacy, 'kg', 'Stair Climber')).not.toContain('km/h');
+  expect(setResult({ ...legacy, steps_per_minute: 62 }, 'kg', 'Stair Climber')).toContain('62 spm');
+});
+
 describe('history set results', () => {
   it('reads a lift as weight × reps in the chosen unit', () => {
     expect(setResult(set({ weight_kg: 100, reps: 5 }), 'kg')).toBe('100 kg × 5');
@@ -48,6 +54,12 @@ describe('history set results', () => {
   it('falls back to reps when nothing else was logged', () => {
     expect(setResult(set({}), 'kg')).toBe('– reps');
   });
+});
+
+it('keeps legacy speed out of stair summaries', () => {
+  const legacy = set({ duration_seconds: 1800, speed_kph: 5 });
+  expect(setResult(legacy, 'kg', 'Stair Climber')).not.toContain('km/h');
+  expect(setResult({ ...legacy, steps_per_minute: 62 }, 'kg', 'Stair Climber')).toContain('62 spm');
 });
 
 describe('record names', () => {

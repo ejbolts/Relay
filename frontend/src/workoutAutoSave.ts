@@ -18,6 +18,7 @@ export function workoutSetAfterEdit<T extends DraftSetForAutoSave>(set: T, updat
     'calories_kcal',
     'average_heart_rate_bpm',
     'incline_percent',
+    'steps_per_minute',
     'speed_kph',
   ];
   const enteredPerformance = performanceFields.some((field) => update[field] !== undefined);
@@ -36,6 +37,7 @@ export function isWorkoutSetAutoSavable(kind: ExerciseKind, set: DraftSetForAuto
       set.calories_kcal != null ||
       set.average_heart_rate_bpm != null ||
       set.incline_percent != null ||
+      set.steps_per_minute != null ||
       set.speed_kph != null
     );
   }

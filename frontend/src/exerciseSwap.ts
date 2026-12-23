@@ -154,6 +154,7 @@ function carrySet(
   };
   if (replacement.kind === 'cardio') {
     carried.distance_km = suggestion?.distance_km ?? null;
+    carried.steps_per_minute = suggestion?.steps_per_minute ?? null;
     carried.speed_kph = suggestion?.speed_kph ?? null;
     carried.incline_percent = suggestion?.incline_percent ?? null;
   }

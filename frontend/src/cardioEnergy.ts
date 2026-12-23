@@ -84,12 +84,25 @@ export function cardioEnergyStats(
       unit: distanceCount ? 'km' : undefined,
       count: sessions(distanceCount),
     },
-    {
-      label: 'Average speed',
-      value: summary.average_speed_kph?.toFixed(1) ?? '—',
-      unit: summary.average_speed_kph != null ? 'km/h' : undefined,
-      count: sessions(summary.speed_sessions ?? 0),
-    },
+    ...(summary.average_steps_per_minute == null
+      ? []
+      : [
+          {
+            label: 'Average step rate',
+            value: summary.average_steps_per_minute.toFixed(1),
+            unit: 'spm',
+          },
+        ]),
+    ...(summary.average_speed_kph != null || summary.average_steps_per_minute == null
+      ? [
+          {
+            label: 'Average speed',
+            value: summary.average_speed_kph?.toFixed(1) ?? '\u2014',
+            unit: summary.average_speed_kph != null ? 'km/h' : undefined,
+            count: sessions(summary.speed_sessions ?? 0),
+          },
+        ]
+      : []),
     {
       label: 'Average incline',
       value:

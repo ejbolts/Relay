@@ -83,6 +83,7 @@ export function cardioWorkoutForSharing(session: CardioSession): TrackedWorkout 
             distance_km: session.distance_km ?? null,
             calories_kcal: session.calories_kcal ?? null,
             incline_percent: null,
+            steps_per_minute: null,
             speed_kph: null,
             bodyweight_kg: null,
             percentile: null,
