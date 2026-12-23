@@ -2,7 +2,12 @@ import { cardioRecordLabel } from './cardioRecords';
 import type { PersonalRecord } from './types';
 import { shortDate } from './trainingSummary';
 import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
-import type { WeeklyBodyReview, WeeklyCardioReview, WeeklyZoneReview } from './weeklyReview';
+import type {
+  WeeklyBodyReview,
+  WeeklyCardioReview,
+  WeeklyReview,
+  WeeklyZoneReview,
+} from './weeklyReview';
 
 // How the weekly review words and marks its figures, shared by the web's popup and the app's.
 
@@ -104,8 +109,20 @@ export function reviewRecordDetail(
   };
 }
 
-/** The review's line under the dates of a week planned as a deload (`review.deload`). */
-export const DELOAD_WEEK_TEXT = 'Deload week. Lighter on purpose.';
+/**
+ * The line under the dates of a week planned as a deload, or null in any other week. It says the
+ * week was lighter only when it was: a deload can follow a week off.
+ */
+export function reviewDeloadText({
+  deload,
+  training,
+  previousTraining,
+}: Pick<WeeklyReview, 'deload' | 'training' | 'previousTraining'>): string | null {
+  if (!deload) return null;
+  const lighter =
+    training.sets < previousTraining.sets && training.volumeKg < previousTraining.volumeKg;
+  return lighter ? 'Deload week. Lighter on purpose.' : 'Deload week.';
+}
 
 /** The review's line when a week has nothing in it. */
 export function reviewEmptyText(isCurrentWeek: boolean): string {

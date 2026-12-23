@@ -1,4 +1,9 @@
-import { bodyGoalOn, movedTowardsGoal, type BodyHistoryGoal } from './bodyMeasurementHistory';
+import {
+  bodyGoalOn,
+  movedTowardsGoal,
+  weightGoalReached,
+  type BodyHistoryGoal,
+} from './bodyMeasurementHistory';
 import { muscleSetGoal, type MuscleSetGoals } from './muscleSetGoals';
 import type { MuscleSetsWeek } from './liveMuscleSets';
 import { deloadWeek } from './trainingBlocks';
@@ -64,7 +69,7 @@ export interface WeeklyBodyReview {
   averageKg: number | null;
   previousAverageKg: number | null;
   checkIns: number;
-  /** Whether the change went towards the weight goal in force that week; false without a goal. */
+  /** Whether the change went towards that week's weight goal; false without a goal. */
   towardsGoal: boolean;
 }
 
@@ -73,7 +78,7 @@ export interface WeeklyReview {
   weekEnd: string;
   /** False while the week is still running, so its totals are "so far". */
   complete: boolean;
-  /** Most of the week was planned as a deload, so it was meant to be lighter. */
+  /** Most of the week was planned as a deload. */
   deload: boolean;
   training: WeeklyTrainingTotals;
   previousTraining: WeeklyTrainingTotals;
@@ -186,6 +191,38 @@ function muscleReview(
   };
 }
 
+function bodyReview(
+  input: WeeklyReviewInput,
+  start: string,
+  previousStart: string,
+  end: string,
+): WeeklyBodyReview {
+  const measured = (weekStart: string) =>
+    input.measurements.filter((item) => inWeek(item.measurement_date, weekStart, input.today));
+  const week = measured(start);
+  const averageKg = averageOf(week.map((item) => item.weight_kg));
+  const previousAverageKg = averageOf(measured(previousStart).map((item) => item.weight_kg));
+  const goals = input.bodyGoals ?? [];
+  const first = bodyGoalOn(goals, start);
+  const last = bodyGoalOn(goals, end);
+  // The goal the week ended with judges it. One reached before it was replaced counts as well.
+  const reached = week.some(
+    (item) =>
+      item.measurement_date <= (last?.start_date ?? end) &&
+      weightGoalReached(first, item.weight_kg),
+  );
+  const towards = (goal: BodyHistoryGoal | null) =>
+    averageKg !== null &&
+    previousAverageKg !== null &&
+    movedTowardsGoal(goal, previousAverageKg, averageKg);
+  return {
+    averageKg,
+    previousAverageKg,
+    checkIns: week.length,
+    towardsGoal: towards(last) || (reached && towards(first)),
+  };
+}
+
 /** Whether the week has anything worth reviewing: training, cardio, records or a weigh-in. */
 export function reviewHasActivity(review: WeeklyReview): boolean {
   return Boolean(
@@ -208,13 +245,6 @@ export function weeklyReview(input: WeeklyReviewInput): WeeklyReview {
     input.workouts.filter((workout) => inWeek(workout.workout_date, weekStart, input.today));
   const recordsIn = (weekStart: string) =>
     input.records.filter((record) => inWeek(record.achieved_date, weekStart, input.today));
-  const weights = (weekStart: string) =>
-    input.measurements
-      .filter((item) => inWeek(item.measurement_date, weekStart, input.today))
-      .map((item) => item.weight_kg);
-  const bodyWeights = weights(start);
-  const averageKg = averageOf(bodyWeights);
-  const previousAverageKg = averageOf(weights(previousStart));
   const end = addDays(start, 6);
   return {
     weekStart: start,
@@ -234,15 +264,7 @@ export function weeklyReview(input: WeeklyReviewInput): WeeklyReview {
       input.muscleGoals,
     ),
     cardio: cardioReview(input.cardioWeeks, start, previousStart),
-    body: {
-      averageKg,
-      previousAverageKg,
-      checkIns: bodyWeights.length,
-      towardsGoal:
-        averageKg !== null &&
-        previousAverageKg !== null &&
-        movedTowardsGoal(bodyGoalOn(input.bodyGoals ?? [], end), previousAverageKg, averageKg),
-    },
+    body: bodyReview(input, start, previousStart, end),
   };
 }
 

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
-import type { TrainingBlock } from './types';
+import type { BodyWeightGoal, TrainingBlock } from './types';
 import { WeeklyReviewBrowser } from './WeeklyReviewBrowser';
 import { reviewCardioWeek, reviewRecord, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 
@@ -89,6 +89,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([]);
+  vi.spyOn(api.saved, 'bodyWeightGoals').mockResolvedValue(null);
   // An older server has no collection progress; the review shows without it.
   vi.spyOn(api, 'collectionProgress').mockRejectedValue(
     new ApiError('Not Found', 'not_found', 404),
@@ -156,26 +157,53 @@ it('shows less in grey and more in green, and never in red', async () => {
   expect(host.querySelector('[aria-label="down 2 on the week before"]')).not.toBeNull();
 });
 
+const cut: BodyWeightGoal = {
+  id: 'cut',
+  created_at: '2026-09-01T08:00:00Z',
+  start_date: '2026-09-01',
+  target_date: '2026-12-01',
+  start_weight_kg: 90,
+  target_weight_kg: 78,
+  active: true,
+};
+const weightChange = () => host.querySelector('[aria-label^="down 1.0 kg on the week before"]')!;
+
 it('marks a change of weight as good once it is known to go towards the goal', async () => {
   const reads = vi.spyOn(api, 'listBodyWeightGoals').mockClear();
-  reads.mockResolvedValue([
-    {
-      id: 'cut',
-      created_at: '2026-09-01T08:00:00Z',
-      start_date: '2026-09-01',
-      target_date: '2026-12-01',
-      start_weight_kg: 90,
-      target_weight_kg: 78,
-      active: true,
-    },
-  ]);
+  reads.mockResolvedValue([cut]);
   await render();
-  const change = host.querySelector(
-    '[aria-label="down 1.0 kg on the week before, towards your goal"]',
-  );
-  expect(change?.className).toContain('is-good');
+  expect(weightChange().getAttribute('aria-label')).toMatch(/, towards your goal$/);
+  expect(weightChange().className).toContain('is-good');
   // One read serves both this and the training block's offer.
   expect(reads).toHaveBeenCalledTimes(1);
+});
+
+it('uses the saved goals offline and until the server answers', async () => {
+  vi.spyOn(api.saved, 'bodyWeightGoals').mockResolvedValue([cut]);
+  const reads = vi.spyOn(api, 'listBodyWeightGoals');
+  reads.mockRejectedValue(new TypeError('Failed to fetch'));
+  await render();
+  expect(weightChange().className).toContain('is-good');
+
+  act(() => root.unmount());
+  root = createRoot(host);
+  let answer!: (goals: BodyWeightGoal[]) => void;
+  reads.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  await render();
+  expect(weightChange().className).toContain('is-good');
+  // The goal was removed on another device.
+  await act(async () => answer([]));
+  expect(weightChange().className).toContain('is-neutral');
+});
+
+it('keeps the server’s goals when the saved ones are read after them', async () => {
+  let read!: (goals: BodyWeightGoal[]) => void;
+  vi.spyOn(api.saved, 'bodyWeightGoals').mockReturnValue(
+    new Promise((resolve) => (read = resolve)),
+  );
+  await render();
+  await act(async () => read([cut]));
+  expect(weightChange().className).toContain('is-neutral');
 });
 
 it('says when the week was a planned deload, and not for the weeks after it', async () => {
@@ -189,17 +217,18 @@ it('says when the week was a planned deload, and not for the weeks after it', as
   };
   vi.spyOn(api.trainingBlocks, 'get').mockResolvedValue({ blocks: [deload] });
   const value = props();
+  const heavier = [reviewWorkout('before', '2026-10-20', [reviewSet(100, 5), reviewSet(100, 5)])];
   await act(async () =>
     root.render(
       <TrainingBlocksProvider>
-        <WeeklyReviewBrowser {...value} />
+        <WeeklyReviewBrowser {...value} workouts={[...value.workouts, ...heavier]} />
       </TrainingBlocksProvider>,
     ),
   );
   // The deload still runs this week, past its planned end.
   expect(text()).toContain('This week');
   expect(text()).toContain('Training blockWeek 2Deload week');
-  expect(text()).not.toContain('Lighter on purpose');
+  expect(text()).not.toContain('Deload week.');
   await act(async () => button('Previous week').click());
   expect(host.querySelector('.weekly-review-range')?.nextElementSibling?.textContent).toBe(
     'Deload week. Lighter on purpose.',

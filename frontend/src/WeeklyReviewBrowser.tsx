@@ -45,9 +45,18 @@ export function WeeklyReviewBrowser({
   const [goals, setGoals] = useState(NO_GOALS);
   useEffect(() => {
     let current = true;
+    let answered = false;
+    // This device's copy first, so a change of weight has its colour offline and on a slow link.
+    void api.saved
+      .bodyWeightGoals()
+      .then((copy) => {
+        if (current && copy && !answered) setGoals(copy);
+      })
+      .catch(() => undefined);
     api
       .listBodyWeightGoals()
       .then((loaded) => {
+        answered = true;
         if (current) setGoals(loaded);
       })
       // Without the goals a change of weight stays neutral and a block's other reasons still apply.

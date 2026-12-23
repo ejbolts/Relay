@@ -246,6 +246,53 @@ describe('weeklyReview', () => {
     expect(towardsGoal([gain], 1)).toBe(false);
   });
 
+  it('judges a week in which the goal was set or changed by the goal it ended with', () => {
+    const cut = { start_date: '2026-09-01', start_weight_kg: 90, target_weight_kg: 80 };
+    const from = (start_date: string, target_weight_kg: number) => ({
+      start_date,
+      start_weight_kg: 82,
+      target_weight_kg,
+    });
+    const towardsGoal = (weightKg: number, ...bodyGoals: Array<typeof cut>) =>
+      weeklyReview({
+        ...base,
+        measurements: [
+          { measurement_date: '2026-11-03', weight_kg: weightKg },
+          { measurement_date: '2026-10-29', weight_kg: 82 },
+        ],
+        bodyGoals,
+      }).body.towardsGoal;
+    // The first goal, set on Friday or on the week's last day.
+    expect(towardsGoal(81, from('2026-11-06', 78))).toBe(true);
+    expect(towardsGoal(81, from('2026-11-08', 78))).toBe(true);
+    expect(towardsGoal(81, from('2026-11-09', 78))).toBe(false);
+    // From losing to gaining on Friday, without having reached the first goal.
+    expect(towardsGoal(81, cut, from('2026-11-06', 86))).toBe(false);
+    expect(towardsGoal(83, cut, from('2026-11-06', 86))).toBe(true);
+  });
+
+  it('counts reaching a goal that was replaced later the same week', () => {
+    const cut = { start_date: '2026-09-01', start_weight_kg: 90, target_weight_kg: 80 };
+    const gain = { start_date: '2026-11-06', start_weight_kg: 80, target_weight_kg: 86 };
+    const hold = { ...gain, maintenance_min_kg: 79, maintenance_max_kg: 81, target_weight_kg: 80 };
+    const towardsGoal = (day: string, next: typeof gain, before = 82) =>
+      weeklyReview({
+        ...base,
+        measurements: [
+          { measurement_date: day, weight_kg: 79.8 },
+          { measurement_date: '2026-10-29', weight_kg: before },
+        ],
+        bodyGoals: [cut, next],
+      }).body.towardsGoal;
+    // Reached on Tuesday, or on the Friday the next goal was set.
+    expect(towardsGoal('2026-11-03', gain)).toBe(true);
+    expect(towardsGoal('2026-11-06', gain)).toBe(true);
+    expect(towardsGoal('2026-11-03', hold)).toBe(true);
+    // Already reached the week before, or only after the goal to gain had replaced it.
+    expect(towardsGoal('2026-11-03', gain, 79.9)).toBe(false);
+    expect(towardsGoal('2026-11-07', gain)).toBe(false);
+  });
+
   it('knows a planned deload week, and that a block runs on after its planned end', () => {
     const block = (start: string, extra: Partial<TrainingBlock> = {}): TrainingBlock => ({
       id: start,

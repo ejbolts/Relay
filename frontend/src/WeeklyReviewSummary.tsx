@@ -4,8 +4,8 @@ import { recordDisplayValue, weightFromKg, type WeightUnit } from './weightUnits
 import { reviewHasActivity, type WeeklyReview } from './weeklyReview';
 import {
   cardioReviewEmptyText,
-  DELOAD_WEEK_TEXT,
   reviewBodyDelta,
+  reviewDeloadText,
   reviewDelta,
   reviewEmptyText,
   reviewNumber as trim,
@@ -52,6 +52,7 @@ export function WeeklyReviewSummary({
   onOpenBody: () => void;
 }) {
   const { training, previousTraining, muscles, cardio, body } = review;
+  const deloadText = reviewDeloadText(review);
 
   return (
     <>
@@ -59,7 +60,7 @@ export function WeeklyReviewSummary({
         {dayMonth(review.weekStart)} – {dayMonth(review.weekEnd)}
         {!review.complete && ' · so far'}
       </p>
-      {review.deload && <p className="weekly-review-deload">{DELOAD_WEEK_TEXT}</p>}
+      {deloadText && <p className="weekly-review-deload">{deloadText}</p>}
 
       <dl className="weekly-review-stats">
         <div>
