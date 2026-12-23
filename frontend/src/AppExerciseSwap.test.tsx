@@ -143,6 +143,37 @@ function cardTitles() {
   );
 }
 
+/** A leg press after the chest press, with nothing ticked. */
+function addSecondExercise(supersetKey: string | null = null) {
+  const draft = readActiveWorkoutDraft()!;
+  const [first] = draft.movements;
+  writeActiveWorkoutDraft({
+    ...draft,
+    movements: [
+      { ...first, supersetKey },
+      {
+        ...first,
+        key: 'legs',
+        exerciseId: legPress.id,
+        supersetKey,
+        sets: ['legs-0', 'legs-1'].map((key) => ({
+          ...createWorkoutSet('strength', undefined, false),
+          key,
+          weight_kg: 120,
+          reps: 10,
+        })),
+      },
+    ],
+  });
+}
+
+const tickBox = (exerciseIndex: number, setIndex: number) =>
+  container
+    .querySelectorAll('.movement-card')
+    [exerciseIndex].querySelectorAll<HTMLButtonElement>('.row-complete-button')[setIndex];
+const ticks = () =>
+  readActiveWorkoutDraft()!.movements.map((item) => item.sets.map((set) => set.completed));
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -277,6 +308,21 @@ describe('swapping an exercise mid-workout', () => {
     expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
   });
 
+  it('keeps sets ticked on other exercises when the swap is undone', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    await click(button('Swap exercise'));
+    await click(document.querySelector<HTMLButtonElement>('.exercise-swap-option')!);
+    expect(cardTitles()).toEqual([dumbbellBench.name, legPress.name]);
+    await click(tickBox(1, 0));
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(ticks()).toEqual([
+      [true, false, false],
+      [true, false],
+    ]);
+  });
+
   it('searches the whole library from the sheet', async () => {
     await act(async () => root.render(<App />));
     await click(button('Swap exercise'));
@@ -317,6 +363,65 @@ describe('swapping an exercise mid-workout', () => {
     await click(button('Browse all exercises'));
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
     expect(document.querySelector('.exercise-option[data-exercise-id="leg-press"]')).not.toBeNull();
+  });
+});
+
+describe('removing an exercise mid-workout', () => {
+  const removeButton = (index: number) =>
+    button('Remove exercise', container.querySelectorAll('.movement-card')[index]);
+  const question = () =>
+    [...document.querySelectorAll('dialog')].find((dialog) =>
+      dialog.querySelector('h2')?.textContent?.startsWith('Remove '),
+    );
+  const supersets = () => readActiveWorkoutDraft()!.movements.map((item) => item.supersetKey);
+
+  it('asks first when sets are ticked, and Undo keeps what was ticked since', async () => {
+    addSecondExercise('pair');
+    await act(async () => root.render(<App />));
+    await click(removeButton(0));
+    expect(question()!.querySelector('h2')!.textContent).toBe(`Remove ${chestPress.name}?`);
+    expect(question()!.textContent).toContain('Its logged sets will be removed too.');
+    expect(document.activeElement?.textContent).toBe('Keep');
+    await click(button('Keep', question()));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(toastText()).toBeNull();
+
+    await click(removeButton(0));
+    await click(button('Remove', question()));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([legPress.name]);
+    expect(supersets()).toEqual([null]);
+    expect(toastText()).toBe(`${chestPress.name} removed`);
+
+    await click(tickBox(0, 0));
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(supersets()).toEqual(['pair', 'pair']);
+    expect(ticks()).toEqual([
+      [true, false, false],
+      [true, false],
+    ]);
+    expect(toastText()).toBeNull();
+  });
+
+  it('removes an exercise with nothing ticked at once, and saves the one left of a pair', async () => {
+    vi.spyOn(api, 'createWorkout').mockReturnValue(new Promise<TrackedWorkout>(() => {}));
+    addSecondExercise('pair');
+    await act(async () => root.render(<App />));
+    await click(removeButton(1));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name]);
+    expect(toastText()).toBe(`${legPress.name} removed`);
+    expect(toastButton('Undo')).toBeDefined();
+
+    await click(button('Finish workout'));
+    const dialog = document.querySelector('.workout-finish-dialog');
+    if (dialog) await click(button('Finish workout', dialog));
+    const [payload] = vi.mocked(api.createWorkout).mock.calls.at(-1)!;
+    expect(payload.movements.map((item) => [item.exercise_id, item.superset_key])).toEqual([
+      [chestPress.id, null],
+    ]);
   });
 });
 

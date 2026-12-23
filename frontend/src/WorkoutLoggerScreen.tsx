@@ -84,6 +84,7 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
 import { swapMovementExercise } from './exerciseSwap';
+import { removeMovement, undoMovementChange, type MovementChange } from './movementChanges';
 import { RestTimeSelect } from './RestTimeSelect';
 import { SetRestControl } from './SetRestControl';
 import { SetInsertButton, SetInsertRow } from './SetInsertButton';
@@ -508,20 +509,14 @@ export function WorkoutLogger({
       weightUnit,
     });
     setTypeSwap(offer);
-    if (message) showTypeNotice(message);
-  }
-  function showTypeNotice(message: string) {
-    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
+    if (message) showChangeToast(message);
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
     const drafts = templateMovements(typeSwap.swap.added);
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: typeSwap.doneMessage,
-    }));
-    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
+    const next = applyWorkoutTypeSwap(movements, typeSwap.swap, drafts);
+    showChangeToast(typeSwap.doneMessage, { before: movements, after: next });
+    setMovements(next);
     setTypeSwap(null);
   }
   useEffect(() => {
@@ -598,14 +593,23 @@ export function WorkoutLogger({
   );
   const [switchingMovementKey, setSwitchingMovementKey] = useState<string | null>(null);
   const [swapSheetMovementKey, setSwapSheetMovementKey] = useState<string | null>(null);
+  // The exercise with logged sets that Remove exercise asks about first.
+  const [removingMovementKey, setRemovingMovementKey] = useState<string | null>(null);
+  const removingMovement = movements.find((movement) => movement.key === removingMovementKey);
   // The exercise whose menu opened the reorder sheet, marked in its list.
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
-  const [swapUndo, setSwapUndo] = useState<{
+  /** The toast after exercises were swapped, removed or could not be, and what its Undo reverts. */
+  const [changeToast, setChangeToast] = useState<{
     id: number;
-    /** The exercises Undo puts back, or null when nothing was swapped. */
-    movements: DraftMovement[] | null;
     message: string;
+    change: MovementChange | null;
+    duration: 'quick' | 'important';
   } | null>(null);
+  const showChangeToast = (
+    message: string,
+    change: MovementChange | null = null,
+    duration: 'quick' | 'important' = 'quick',
+  ) => setChangeToast((current) => ({ id: (current?.id ?? 0) + 1, message, change, duration }));
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
     : null;
@@ -1150,11 +1154,7 @@ export function WorkoutLogger({
     );
     if (next === movements) return;
     tips.learn('swap');
-    setSwapUndo((current) => ({
-      id: (current?.id ?? 0) + 1,
-      movements,
-      message: `Swapped to ${replacement.name}`,
-    }));
+    showChangeToast(`Swapped to ${replacement.name}`, { before: movements, after: next });
     setMovements(next);
   }
 
@@ -1165,10 +1165,12 @@ export function WorkoutLogger({
     closeExercisePicker();
   }
 
-  function undoSwap() {
-    if (!swapUndo?.movements) return;
-    setMovements(swapUndo.movements);
-    setSwapUndo(null);
+  function undoChange() {
+    const change = changeToast?.change;
+    if (!change) return;
+    recentRemoval.current = null;
+    setMovements((current) => undoMovementChange(current, change));
+    setChangeToast(null);
   }
 
   function moveSet(movementKey: string, fromIndex: number, toIndex: number) {
@@ -1552,9 +1554,17 @@ export function WorkoutLogger({
     );
   }
 
-  function removeMovement(key: string) {
-    recentRemoval.current = { kind: 'exercise', key, at: Date.now() };
-    setMovements((current) => current.filter((item) => item.key !== key));
+  function removeExercise(movement: DraftMovement) {
+    const next = removeMovement(movements, movement.key);
+    recentRemoval.current = { kind: 'exercise', key: movement.key, at: Date.now() };
+    showChangeToast(
+      `${movement.exercise.name} removed`,
+      { before: movements, after: next },
+      // A whole exercise and its sets are hard to redo.
+      'important',
+    );
+    setMovements(next);
+    setRemovingMovementKey(null);
   }
 
   function openExercisePicker() {
@@ -1840,7 +1850,7 @@ export function WorkoutLogger({
   useEffect(() => {
     if (screenVisible) return;
     setUndoDeletion(null);
-    setSwapUndo(null);
+    setChangeToast(null);
     setLoggerNotice(null);
     setPrToastEntries([]);
   }, [screenVisible]);
@@ -2319,7 +2329,11 @@ export function WorkoutLogger({
               onInsertSet={(position) => addSet(movement, position)}
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
-              onRemove={() => removeMovement(movement.key)}
+              onRemove={() =>
+                movement.sets.some((item) => item.completed)
+                  ? setRemovingMovementKey(movement.key)
+                  : removeExercise(movement)
+              }
               onReorder={() => setReorderFromKey(movement.key)}
               canReorder={movements.length > 1}
               onMoveSet={(fromIndex, toIndex) => moveSet(movement.key, fromIndex, toIndex)}
@@ -2384,14 +2398,14 @@ export function WorkoutLogger({
           onDismiss={() => setLoggerNotice(null)}
         />
       )}
-      {visibleInForeground && swapUndo && (
+      {visibleInForeground && changeToast && (
         <Toast
-          id={swapUndo.id}
-          message={swapUndo.message}
-          duration="quick"
-          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
-          dismissLabel="Dismiss swap notification"
-          onDismiss={() => setSwapUndo(null)}
+          id={changeToast.id}
+          message={changeToast.message}
+          duration={changeToast.duration}
+          action={changeToast.change ? { label: 'Undo', run: undoChange } : undefined}
+          dismissLabel="Dismiss exercise notification"
+          onDismiss={() => setChangeToast(null)}
         />
       )}
       {visibleInForeground && undoDeletion && (
@@ -2664,6 +2678,30 @@ export function WorkoutLogger({
           }}
           onClose={() => setSwapSheetMovementKey(null)}
         />
+      )}
+
+      {visibleInForeground && removingMovement && (
+        <PopupDialog
+          title={`Remove ${removingMovement.exercise.name}?`}
+          size="compact"
+          onClose={() => setRemovingMovementKey(null)}
+          actions={
+            <>
+              <button type="button" autoFocus onClick={() => setRemovingMovementKey(null)}>
+                Keep
+              </button>
+              <button
+                type="button"
+                className="popup-primary-action is-danger"
+                onClick={() => removeExercise(removingMovement)}
+              >
+                Remove
+              </button>
+            </>
+          }
+        >
+          <p>Its logged sets will be removed too.</p>
+        </PopupDialog>
       )}
 
       {inForeground && reorderFromKey && (
