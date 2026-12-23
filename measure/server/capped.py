@@ -58,6 +58,9 @@ def capped_server(root: Path, snapshot: Path, port: int, cap: str = "prodcal"):
         for group in groups:
             (group / "cgroup.procs").write_text(str(os.getpid()))
 
+    # As a deployment does before it starts. Fails, harmlessly, for a build older than the snapshot.
+    upgrade = [python, "-m", "alembic", "upgrade", "head"]
+    subprocess.run(upgrade, cwd=root, env=env, stdout=log, stderr=log)
     command = [python, "-m", "uvicorn", "app.main:app", "--app-dir", "backend"]
     command += ["--host", "127.0.0.1", "--port", str(port), "--no-access-log"]
     command += ["--timeout-keep-alive", "15"]

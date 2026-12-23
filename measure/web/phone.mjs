@@ -25,7 +25,30 @@ export async function signIn(appPort, username = ACCOUNT.username) {
   if (!response.ok) throw new Error(`Sign-in failed: ${response.status}`);
   const [pair] = response.headers.getSetCookie()[0].split(";");
   const at = pair.indexOf("=");
+  await showEveryCard(appPort, pair);
   return { name: pair.slice(0, at), value: pair.slice(at + 1) };
+}
+
+/** Home as accounts from before the shorter default have it: every card but the opt-in ones. The
+ * probes read the profile card, and every build then draws the same amount. */
+async function showEveryCard(appPort, cookie) {
+  const url = `http://127.0.0.1:${appPort}/api/home-layout`;
+  const layout = await (await fetch(url, { headers: { cookie } })).json();
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      ...layout,
+      hidden: [
+        "body-goal",
+        "exercise-spotlight",
+        "muscle-freshness",
+        "cardio-distance",
+        "friends-week",
+      ],
+    }),
+  });
+  if (!response.ok) throw new Error(`Home layout: ${response.status}`);
 }
 
 /** The server as an account's other device sees it, past any simulated link. */

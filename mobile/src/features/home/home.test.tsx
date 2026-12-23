@@ -827,10 +827,10 @@ test('a logged day opens its workouts in a sheet', async () => {
 test('Home draws its first rows with the first frame and the rest once laid out', async () => {
   await renderHome({ layOut: false });
   expect(await screen.findByText('Upper body day')).toBeVisible();
-  expect(screen.getByTestId('home-card-consistency')).toBeVisible();
-  expect(screen.queryByTestId('home-card-friends')).toBeNull();
+  expect(screen.getByTestId('home-card-this-week')).toBeVisible();
+  expect(screen.queryByTestId('home-card-records')).toBeNull();
   await layOutHome();
-  expect(screen.getByTestId('home-card-friends')).toBeVisible();
+  expect(screen.getByTestId('home-card-records')).toBeVisible();
 });
 
 test("Home's cards aren't drawn again when Home redraws for something else", async () => {
@@ -1430,6 +1430,7 @@ test('holding a Home card for 500 ms opens Edit Home once the layout is confirme
 
   await act(async () => resolveLayout(fullLayout()));
   await waitFor(() => expect(holdOn('next-workout').enabled).toBe(true));
+  await layOutHome();
   // Every card holds; there is no hold outside a card.
   expect(holdOn('profile').enabled).toBe(true);
 
