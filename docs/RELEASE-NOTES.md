@@ -44,6 +44,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.
 - **Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
+- **Lighter weeks:** The weekly review shows less training in grey instead of red, says when a week was a planned deload, and turns a weight change green when it moves towards your goal.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
