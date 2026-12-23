@@ -24,6 +24,15 @@
   width: 16px;
   height: 16px;
 }
+/* "Training blocks" keeps to one line beside New. */
+@media (max-width: 359px) {
+  .popup-dialog.training-block-dialog > header:has(.training-block-new) {
+    gap: 0.5rem;
+  }
+  .training-block-new .pulse-icon {
+    display: none;
+  }
+}
 .popup-dialog.training-block-dialog {
   width: min(460px, calc(100vw - 24px));
 }
@@ -184,6 +193,7 @@
 /* The first field starts clear of the title bar. */
 .training-block-form {
   padding: 12px 16px 16px;
+  container-type: inline-size;
 }
 .training-block-form fieldset {
   display: grid;
@@ -228,13 +238,27 @@
   margin: 0;
   text-align: left;
 }
+/* Columns as wide as their words, sharing what is left, so "1 January" keeps to one line. */
 .training-block-starts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, auto);
   gap: 8px;
 }
 .training-block-starts.plan {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* Four in a row would break "8 weeks" on a phone. */
+@container (max-width: 25rem) {
+  .training-block-starts.plan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Very large text: one choice per row. */
+@container (max-width: 14rem) {
+  .training-block-starts,
+  .training-block-starts.plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .training-block-cards .training-block-plan {
   color: var(--p-accent-text);
@@ -250,7 +274,7 @@
   margin: 0;
   border: 1px solid var(--p-line-strong);
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: 8px;
   background: var(--p-surface);
   color: var(--p-ink);
   text-align: left;
@@ -480,10 +504,6 @@ button.pulse-card.training-block-home {
 .training-block-style-preview .strip i:last-child {
   flex: 1;
   background: var(--p-accent-text);
-}
-
-.training-block-starts.plan.three {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .training-block-dialog .badge.deload {
   background: color-mix(in srgb, var(--p-gold) 15%, transparent);
