@@ -1,4 +1,4 @@
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   COLOUR_MODES,
   COLOUR_THEMES,
@@ -10,7 +10,7 @@ import {
   BODY_TREND_DURATION_OPTIONS,
   type BodyTrendStatistic,
 } from '../../../../frontend/src/bodyTrend';
-import { Button, Card, CardHeader } from '../../ui/components';
+import { Card, CardHeader } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon, type IconPair } from '../../ui/Icon';
 import { themedPalette, useTheme } from '../../ui/theme';
@@ -20,10 +20,9 @@ import {
   colourTheme,
   darkStyle,
   lightStyle,
-  reduceMotion,
 } from './devicePreferences';
 import { settingsIcons } from './icons';
-import { ChoiceRow, Section, SettingsPage, SwitchRow } from './SettingsList';
+import { ChoiceRow, Section, SettingsPage } from './SettingsList';
 
 const MODE_ICONS: Record<ColourModeId, IconPair> = {
   dark: settingsIcons.moon,
@@ -41,7 +40,6 @@ export function AppearanceScreen() {
   const accent = colourTheme.use();
   const dark = darkStyle.use();
   const light = lightStyle.use();
-  const reduced = reduceMotion.use();
 
   const cardChoiceStyle = (selected: boolean) => ({
     backgroundColor: selected ? colors.accentSoft : colors.surface2,
@@ -257,26 +255,6 @@ export function AppearanceScreen() {
           ))}
         </View>
       </Card>
-
-      <Section
-        title="Motion"
-        action={
-          <Button
-            label="?"
-            accessibilityLabel="About reduced motion"
-            variant="link"
-            size="small"
-            onPress={() =>
-              Alert.alert(
-                'Reduce animations',
-                'Relay also follows your phone’s Reduce Motion setting.',
-              )
-            }
-          />
-        }
-      >
-        <SwitchRow label="Reduce animations" value={reduced} onChange={reduceMotion.set} />
-      </Section>
     </SettingsPage>
   );
 }

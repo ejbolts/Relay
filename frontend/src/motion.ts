@@ -1,26 +1,3 @@
-const REDUCE_MOTION_KEY = 'gym-logger-reduce-motion';
-
-export function reduceMotionPreference(): boolean {
-  try {
-    return window.localStorage.getItem(REDUCE_MOTION_KEY) === 'reduced';
-  } catch {
-    return false;
-  }
-}
-
-export function saveReduceMotionPreference(reduced: boolean): void {
-  try {
-    window.localStorage.setItem(REDUCE_MOTION_KEY, reduced ? 'reduced' : 'full');
-  } catch {
-    // The in-memory setting still applies when storage is unavailable.
-  }
-}
-
-/** Marks the document so CSS and JS animations can switch off together. */
-export function applyReduceMotion(reduced: boolean): void {
-  document.documentElement.toggleAttribute('data-reduce-motion', reduced);
-}
-
 export function systemPrefersReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -29,7 +6,10 @@ export function systemPrefersReducedMotion(): boolean {
   );
 }
 
-/** True when either the in-app setting or the phone's accessibility setting asks for less motion. */
+/**
+ * True when the device's own setting asks for less motion. Relay has no setting for it: nothing in
+ * the app sets data-reduce-motion any more, and only tests use it to skip animations.
+ */
 export function motionReduced(): boolean {
   if (typeof document === 'undefined') return true;
   return (

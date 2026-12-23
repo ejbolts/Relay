@@ -44,7 +44,6 @@ export function searchTarget(entry: SettingsDestination, userId: string): Search
     case 'alerts':
       return { section: 'notifications' };
     case 'appearance':
-    case 'motion':
       return { route: '/settings/appearance' };
     case 'training':
     case 'extra-reps':

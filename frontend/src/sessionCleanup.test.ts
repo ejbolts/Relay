@@ -59,7 +59,7 @@ function populated() {
   const storage = new MemoryStorage();
   storage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, '{"draft":true}');
   storage.setItem(REMINDER_KEY, '{"endpoint":"e","timer_id":"1"}');
-  storage.setItem('gym-logger-reduce-motion', 'reduced');
+  storage.setItem('gym-logger-colour-mode', 'light');
   storage.setItem('gym-logger-rest-timer', 'disabled');
   return storage;
 }
@@ -83,7 +83,7 @@ describe('clearUserDeviceData', () => {
 
     await clearUserDeviceData({ storage, clearCache: vi.fn().mockResolvedValue(undefined) });
 
-    expect(storage.getItem('gym-logger-reduce-motion')).toBe('reduced');
+    expect(storage.getItem('gym-logger-colour-mode')).toBe('light');
     expect(storage.getItem('gym-logger-rest-timer')).toBe('disabled');
   });
 });

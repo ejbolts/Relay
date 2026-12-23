@@ -156,7 +156,6 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'initial' });
   vi.mocked(api.dashboard).mockResolvedValue({
     recommendation: null,
