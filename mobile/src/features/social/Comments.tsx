@@ -121,9 +121,9 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
 
   const refresh = () => client.invalidateQueries({ queryKey: socialKeys.comments(workoutId) });
   /** Keeps a new comment to send later; false if the phone couldn't store it. */
-  const keep = (next: SendComment, tried: boolean) => {
+  const keep = (next: SendComment, tried: boolean, writtenAt = Date.now()) => {
     const item = pendingComment(
-      { id: newId(), userId: user.id, workoutId: next.workoutId, body: next.body, now: Date.now() },
+      { id: newId(), userId: user.id, workoutId: next.workoutId, body: next.body, now: writtenAt },
       next.reply,
     );
     if (!keepComment(tried ? { ...item, tried } : item)) return false;
@@ -140,12 +140,14 @@ export function useCommentThread(workoutId: string, reactions: WorkoutReactions 
     mutationKey,
     mutationFn: async (next: SendComment) => {
       if (next.editId) return socialApi.editComment(next.editId, next.body);
+      // A send can hang while the phone sleeps: a posted copy is dated from when it was sent.
+      const sentAt = Date.now();
       try {
         return await socialApi.addComment(next.workoutId, next.body, next.reply?.id ?? null);
       } catch (error) {
         // A new comment Relay didn't answer waits on the phone and sends later (it may have
         // arrived: the sender looks for it first). An edit, or Relay's refusal, stays to retry.
-        if (commentUnreachable(error) && keep(next, true)) return null;
+        if (commentUnreachable(error) && keep(next, true, sentAt)) return null;
         throw error;
       }
     },

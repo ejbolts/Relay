@@ -1462,6 +1462,39 @@ test('a comment Relay does not answer waits on the phone and leaves the composer
   expect(screen.queryByText('Waiting to send')).toBeNull();
 });
 
+test('a comment posted before the phone slept through its answer is found, not posted again', async () => {
+  const first = comment('c1', alex, 'Strong pressing!');
+  const sentAt = Date.now();
+  workoutWithComments({ 0: { items: [first], next: null } });
+  await show(<SharedWorkoutScreen workoutId="w1" memberId="alex" date={today} />);
+  expect(await screen.findByText('Strong pressing!')).toBeVisible();
+  const clock = jest.spyOn(Date, 'now');
+  try {
+    jest.mocked(apiSend).mockImplementation(async () => {
+      // Its connection is only found dead when the phone is picked up again.
+      clock.mockReturnValue(sentAt + 60 * 60_000);
+      throw new Error('Could not reach Relay. Check your connection, then try again.');
+    });
+    await fireEvent.changeText(screen.getByLabelText('Comment'), 'Sent, then locked');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
+    expect(await screen.findByText('Waiting to send')).toBeVisible();
+    const posted: WorkoutComment = {
+      ...comment(
+        'c2',
+        { id: 'me', display_name: 'Preview', profile_photo_url: null },
+        'Sent, then locked',
+      ),
+      created_at: new Date(sentAt + 1000).toISOString(),
+    };
+    workoutWithComments({ 0: { items: [first, posted], next: null } });
+    await act(() => sendWaitingComments('me'));
+    expect(apiSend).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Waiting to send')).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 test('a comment notification loads later pages and scrolls to its comment', async () => {
   const roots = Array.from({ length: 20 }, (_, index) => comment(`c${index}`));
   const target = comment('c20', jordan, 'Going for 80 kg');
