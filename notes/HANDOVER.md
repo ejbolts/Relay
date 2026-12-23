@@ -6,3 +6,11 @@ C1 builder a700c7c9946a3a7cc / reviewer ab00bddf3949f1fa0, C2+C6 a1425f70d556b95
 Resume at most 4 to 6 at a time; run the timing comparisons (A1, A2, B3, B4) FIRST while the machine is quiet.
 Next free ports 8295+. After each PR: pr.py <change> <branch> <title>, subscribe, CHANGES.md status.
 Then start: A3, B2, B5, B6, A6, A7, A10, A12, C9, C12, A16, A17; after them A5, A11, A13, A14, A15, B9, B10, C4 to C8, C10, C13.
+
+# Rebuilding the machine
+scripts/restore.sh on this branch rebuilds everything: packages, /home/user/relay-base (untouched base build for "before"),
+one worktree per paused change in /home/user/wt, the preview's folder, these notes in /tmp/relay-review, and the sample data.
+Lost with the old machine: the resumable agents above (start fresh ones with BUILDER.md or REVIEWER.md plus the handover note),
+screenshots and recordings that are not in a pull request (retake), measurements' raw logs (the reports hold the numbers).
+The sample data is made relative to the day it is created. A new set does not match pictures, timings or the wrapping
+baseline of 23 December: take "before" again from relay-base on the same new set.
