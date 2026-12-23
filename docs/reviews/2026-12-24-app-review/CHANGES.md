@@ -187,6 +187,54 @@ another one to merge first.
 Times are medians from the same busy machine, old and new taking turns. "Heavy" is the sample account with seven years of
 training, "regular" the one with a year. They show the difference between two versions, not how fast a real phone is.
 
+### B1. The app never says you are empty before it knows
+
+- **Change:** Home no longer flashes "Log your first session" at somebody with years of training. When something cannot be
+  loaded, Home, Training and Body say so and offer **Try again**, instead of "0 workouts logged".
+- **Why:** On a slow phone the flash came in 9 of 18 reopenings. The app has one "loading" flag, and an empty list means
+  both "none" and "not known yet".
+- **Plan:** Each read is waiting, shown or failed, decided by a shared rule, and each fails on its own. After ten seconds
+  of silence the screen says it is still loading and offers to try again. **Start** always stays within reach. The
+  blinking "Start a block" card gets its own one-line fix.
+- **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
+  sentence on every tab; a new account sees what it sees today.
+- **Status:** Planned. After C3.
+
+### B2. Quicker answers in a live workout
+
+- **Change:** Adding a set and tapping a weight answer sooner on a slow phone.
+- **Why:** Every tap redrew the app four to eight times and restyled thousands of elements; four style rules made the
+  browser look at the whole page again.
+- **Plan:** Redraw only when what is shown changed, parse the saved draft once, stop measuring on every draw, and replace
+  the slow rules with plain ones. No promise about ticking a set: it could not be shown twice (B10).
+- **Done when:** Add set and tap a weight are measured again with old and new taking turns, nothing on Home moves in
+  eight card layouts, and a workout type changed on another phone still shows.
+- **Status:** Planned.
+
+### B3. The exercise picker opens at once
+
+- **Change:** **Add exercise** opens in less than half the time, letters appear as you type, and its filters, button and
+  rows no longer break.
+- **Why:** Opening took about 1 second and each letter 0.36 seconds, the slowest thing in a workout. "Body par",
+  "Equipme" and "Add selected / exercises 2" were cut or broken at 360 and 390 px.
+- **Plan:** Draw the first rows at once and the rest a moment later, or on the first touch, scroll or letter. The
+  finished list is the same.
+- **Done when:** Opening 971 to about 440 ms and a letter 360 to about 125 ms on the same machine, with the same rows,
+  headings and focus.
+- **Status:** Building.
+
+### B4. Rings and dots that stop working when nobody looks
+
+- **Change:** Today's ring and the "working out" dots look the same but cost a fraction of the work, and stop completely
+  while a workout covers them.
+- **Why:** They redrew the page 60 times a second for as long as the app was open, also behind an open workout for the
+  whole session: about 5,200 ms of processor time in 5 seconds, 420 with this change.
+- **Plan:** Move and fade ready-made shapes instead of redrawing borders and shadows, sized from the real tile. Pause them
+  on covered screens. The bell after a rest gets the same treatment.
+- **Done when:** Frames look the same side by side at 320, 390 and 690 px, reduced motion stays still, and the time is
+  measured again. No claim about heat or battery: nobody measured it.
+- **Status:** Building.
+
 ### B5. An import no longer freezes everybody
 
 - **Change:** Other members can keep using Relay while somebody imports a file.
@@ -231,6 +279,27 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Done when:** The same people hold the same rewards with the same dates, including somebody exactly on a target;
   collection about 350 to 56 ms.
 - **Status:** Building.
+
+### B9. Small photos for small faces, and a lighter first visit
+
+- **Change:** Friends' photos drawn at the size of a fingertip load a small copy, and a first visit downloads less.
+- **Why:** Notifications and comparisons loaded a 512 px photo for a 32 px face: 29 KB instead of 2. Two install icons of
+  370 KB sat in the offline set for nothing, and the sign-in logo weighed 81 KB instead of 10.
+- **Plan:** Say how big a face is drawn, in units that grow with the text. Keep the logo and icon that offline sharing and
+  notifications need.
+- **Done when:** Faces are sharp at three times density, animated photos still move, a share card works offline, and the
+  bytes are measured.
+- **Status:** Planned.
+
+### B10. Ticking a set redraws only its exercise
+
+- **Change:** Ticking a set answers sooner in a workout with many exercises.
+- **Why:** It is the most frequent tap in Relay, and each one redrew every exercise card several times: about 0.4 seconds
+  on a slowed phone, most of it script.
+- **Plan:** Remember finished cards and give them handlers that do not change. Built last, on top of the new set row, and
+  only opened if old and new are clearly apart.
+- **Done when:** Ticking is measurably faster with old and new taking turns, and no card shows an old value.
+- **Status:** Planned. After A3.
 
 ## C. Features and engagement
 

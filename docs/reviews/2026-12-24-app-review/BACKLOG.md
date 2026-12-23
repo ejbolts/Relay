@@ -24,12 +24,16 @@
 | Finish and the "···" menu within reach of the thumb | A new layout for the whole workout screen |
 | Building a split from templates, with pictures | A new workflow, close to the exercise work in #676 |
 | Editing watts, METs and climb of a saved cardio session | They can be logged but not edited; needs fields in the editor |
+| A release that downloads only the files that changed (530 KB today) | Vite 6 has no setting for it; needs a custom build step or a major upgrade |
+| Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |
 | One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
 
 ## Decided against
 
 | Idea | Why |
 | --- | --- |
+| Keeping an account's numbers on the server across days and friends' actions | A hidden use of today's date could show old numbers; about a second of server work a day for the longest histories |
+| Showing the phone's own copy even sooner | No gain could be measured on its own |
 | Popups and toasts that fade out | Every close would take about 0.18 s longer, and a quick next tap would be lost |
 | A session that unfolds slowly | It measures the page on every draw, the pattern the performance work removes |
 | Hiding the calendar's empty sixth row | Six rows are deliberate, so that the page does not move when you swipe months |
