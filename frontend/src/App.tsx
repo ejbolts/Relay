@@ -10642,6 +10642,7 @@ export function SharedWorkoutHistory({
                 <HistoryWorkoutCard
                   key={workout.id}
                   shared
+                  linked={workout.id === focusWorkoutId}
                   workout={workout}
                   open={openId === workout.id}
                   summaryRef={workout.id === focusWorkoutId ? summaryRef : null}
@@ -10703,6 +10704,7 @@ export function SharedWorkoutHistory({
 function HistoryWorkoutCard({
   bodyweight = null,
   detailsOnly = false,
+  linked = false,
   shared = false,
   workout,
   open,
@@ -10730,6 +10732,8 @@ function HistoryWorkoutCard({
   bodyweight?: number | null;
   detailsOnly?: boolean;
   /** A profile's read-only session: totals, records and each exercise's sets laid out to read. */
+  /** The workout a profile was opened at, outlined briefly. */
+  linked?: boolean;
   shared?: boolean;
   workout: TrackedWorkout;
   open: boolean;
@@ -10921,7 +10925,7 @@ function HistoryWorkoutCard({
     : null;
 
   return (
-    <article className={`history-card ${open ? 'open' : ''}`}>
+    <article className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}>
       {!detailsOnly && (
         <button
           ref={summaryRef}

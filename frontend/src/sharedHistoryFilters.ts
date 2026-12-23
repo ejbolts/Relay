@@ -37,7 +37,7 @@ export function sharedWorkoutFilterLabel(count: number): string {
   return `Filter workouts, ${count} ${count === 1 ? 'filter' : 'filters'} on`;
 }
 
-/** The filters that show one day's workouts, as a calendar day or a linked workout opens them. */
+/** The filters that show one day's workouts, as a calendar day opens them. */
 export function sharedFiltersOnDay(date: string): SharedWorkoutFilters {
   return { ...NO_SHARED_WORKOUT_FILTERS, start_date: date, end_date: date };
 }
@@ -51,13 +51,6 @@ export function sameSharedFilters(a: SharedWorkoutFilters, b: SharedWorkoutFilte
 /** The one day the filters show, which the calendar marks, or null for a range or no dates. */
 export function sharedFiltersDay(filters: SharedWorkoutFilters): string | null {
   return filters.start_date && filters.start_date === filters.end_date ? filters.start_date : null;
-}
-
-/** The filters a profile opens with: a linked workout's day, or none. */
-export function sharedFiltersForTarget(
-  target?: Pick<TrackedWorkout, 'workout_date'> | null,
-): SharedWorkoutFilters {
-  return target ? sharedFiltersOnDay(target.workout_date) : NO_SHARED_WORKOUT_FILTERS;
 }
 
 /** The filters that show every workout with one exercise, as a head-to-head lift opens them. */
@@ -76,25 +69,6 @@ export function sharedFiltersWithMachine(
   return { ...filters, machine_photo_id: machinePhotoId };
 }
 
-/**
- * The linked workout to open and scroll to, while the filters still show only its day. Choosing
- * any other filter lets the link go.
- */
-export function linkedSharedWorkoutId(
-  target: Pick<TrackedWorkout, 'id' | 'workout_date'> | null | undefined,
-  filters: SharedWorkoutFilters,
-): string | undefined {
-  return target &&
-    filters.start_date === target.workout_date &&
-    filters.end_date === target.workout_date &&
-    !filters.category &&
-    !filters.workout_type_id &&
-    !filters.exercise_id &&
-    !filters.machine_photo_id
-    ? target.id
-    : undefined;
-}
-
 /** A From date after the To date matches nothing, so nothing is read. */
 export function sharedFilterDatesInvalid(filters: SharedWorkoutFilters): boolean {
   return Boolean(filters.start_date && filters.end_date && filters.start_date > filters.end_date);
@@ -102,6 +76,13 @@ export function sharedFilterDatesInvalid(filters: SharedWorkoutFilters): boolean
 
 export const SHARED_FILTER_DATES_ERROR = 'From date must not be after To date.';
 export const LINKED_WORKOUT_MISSING = 'This workout is no longer available.';
+
+/**
+ * A profile opened at a linked workout lists its whole history, unfiltered, with that workout
+ * open and in view, until a tab or filter is chosen. One further back than the first page is read
+ * for in longer pages.
+ */
+export const LINKED_WORKOUT_PAGE_SIZE = 50;
 
 /**
  * Whether a linked workout still needs older pages read: it isn't among those loaded and the

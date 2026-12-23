@@ -305,7 +305,6 @@ function ProfileBody({
             <ProfileHistory
               profile={profile}
               state={history}
-              targetWorkout={targetWorkout}
               linkedRef={linkedRef}
               onLinkedLayout={onLinkedLayout}
               onSettled={handleHistorySettled}

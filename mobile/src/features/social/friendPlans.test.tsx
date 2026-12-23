@@ -544,25 +544,32 @@ describe('opening a profile at a linked workout', () => {
   const day = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => workout(`d${from + index}`, older, 'Pull'));
 
-  test('reads older pages of its day until the workout loads, and opens it', async () => {
+  test('reads older pages until the workout loads, and opens it with no filter set', async () => {
     // The linked workout is on the third page, with a fourth beyond it; answers are immediate.
     workouts = ({ offset }) =>
-      offset === '20'
-        ? page([...day(20, 5), workout('linked', older, 'Legs'), ...day(26, 4)], 40)
-        : page(day(Number(offset), 10), 40);
+      offset === '60'
+        ? page([...day(60, 5), workout('linked', older, 'Legs'), ...day(66, 4)], 80)
+        : page(day(Number(offset), offset === '0' ? 10 : 50), 80);
     await show(
       <ProfileScreen profileId="alex" targetWorkout={{ id: 'linked', workout_date: older }} />,
     );
     const linked = await screen.findByRole('button', { name: /^Legs,/ });
     expect(linked).toHaveProp('accessibilityState', expect.objectContaining({ expanded: true }));
-    // Each page in turn, stopping once it has loaded: the fourth is never read.
-    expect(workoutReads()).toEqual(
-      ['0', '10', '20'].map((offset) =>
-        expect.objectContaining({ offset, start_date: older, end_date: older }),
-      ),
+    // Each page in turn, longer after the first, stopping once it has loaded.
+    expect(workoutReads().map(({ offset, limit }) => [offset, limit])).toEqual([
+      ['0', '10'],
+      ['10', '50'],
+      ['60', '50'],
+    ]);
+    expect(workoutReads().every((read) => !read.start_date && !read.end_date)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Filter workouts' })).toBeVisible();
+    // The rest of the history is listed around it, closed.
+    const others = screen.getAllByRole('button', { name: /^Pull,/ });
+    expect(others).toHaveLength(69);
+    expect(others[0]).toHaveProp(
+      'accessibilityState',
+      expect.objectContaining({ expanded: false }),
     );
-    // Its day range counts as one filter.
-    expect(screen.getByRole('button', { name: 'Filter workouts, 1 filter on' })).toBeVisible();
     expect(screen.queryByText(LINKED_WORKOUT_MISSING)).toBeNull();
     // The fourth page waits for Show older workouts.
     expect(screen.getByRole('button', { name: 'Show older workouts' })).toBeVisible();
@@ -595,14 +602,15 @@ describe('opening a profile at a linked workout', () => {
     expect(screen.queryByRole('button', { name: 'Show older workouts' })).toBeNull();
   });
 
-  test('says when the linked workout is gone, until another filter is chosen', async () => {
+  test('says when the linked workout is gone, until a filter is chosen', async () => {
     workouts = () => page([workout('other', older, 'Pull')]);
     await show(
       <ProfileScreen profileId="alex" targetWorkout={{ id: 'gone', workout_date: older }} />,
     );
     expect(await screen.findByText(LINKED_WORKOUT_MISSING)).toBeVisible();
-    await fireEvent.press(screen.getByRole('button', { name: 'Filter workouts, 1 filter on' }));
-    await fireEvent.press(await screen.findByRole('button', { name: 'Clear From date' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Filter workouts' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Exercise, All exercises' }));
+    await act(async () => jest.mocked(showMenu).mock.calls.at(-1)![1][2].onPress());
     await waitFor(() => expect(screen.queryByText(LINKED_WORKOUT_MISSING)).toBeNull());
   });
 

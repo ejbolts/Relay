@@ -918,7 +918,7 @@ test('a machine photo in a friend’s profile history filters that friend’s hi
     throw new Error(`Unexpected GET ${path}`);
   });
   const watch = watchJumps();
-  // Opened at the workout, so its day is already a filter: the machine is added to it, as on the web.
+  // Opened at the workout, with no filter set: the machine is the only one, as on the web.
   await show(
     <ProfileScreen
       profileId="alex"
@@ -944,19 +944,7 @@ test('a machine photo in a friend’s profile history filters that friend’s hi
     expect.anything(),
   );
   watch.restore();
-  await waitFor(() =>
-    expect(apiGet).toHaveBeenCalledWith(
-      expect.stringMatching(
-        new RegExp(
-          `start_date=${workoutWithMachine.workout_date}.*machine_photo_id=mp-lat|machine_photo_id=mp-lat.*start_date=${workoutWithMachine.workout_date}`,
-        ),
-      ),
-      expect.anything(),
-    ),
-  );
-  expect(
-    await screen.findByRole('button', { name: 'Filter workouts, 2 filters on' }),
-  ).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Filter workouts, 1 filter on' })).toBeVisible();
   // Reopening the same machine photo while already filtered to it hides the redundant filter button.
   await fireEvent.press(await screen.findByText('Pull day'));
   await fireEvent.press(await screen.findByRole('imagebutton', { name: 'View Alex Lat Station' }));
