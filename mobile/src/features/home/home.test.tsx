@@ -620,10 +620,14 @@ test('a Home that showed only the calendar keeps it, as This week, in the same p
   });
   await renderHome();
   expect(await screen.findByRole('button', { name: 'Show calendar' })).toBeVisible();
-  const order = screen
-    .getAllByText(/^(Recent records|This week|Workouts)$/)
-    .map((node) => node.props.children);
-  expect(order).toEqual(['Recent records', 'This week', 'Workouts']);
+  // Home shows the default order until the saved one arrives.
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByText(/^(Recent records|This week|Workouts)$/)
+        .map((node) => node.props.children),
+    ).toEqual(['Recent records', 'This week', 'Workouts']),
+  );
 });
 
 test('today’s outline shows its workout type before and during the workout', async () => {
@@ -672,6 +676,62 @@ test('today’s outline shows its workout type before and during the workout', a
   await show();
   expect(outline().borderColor).toBe(colourOf('lower'));
   expect(StyleSheet.flatten(screen.getByTestId('live-day-tint').props.style).backgroundColor).toBe(
+    colourOf('lower'),
+  );
+});
+
+test('the week’s days take the calendar’s colours: today’s workout, and days planned ahead', async () => {
+  const colourOf = (id: string) =>
+    workoutTypeColor(
+      DEFAULT_WORKOUT_TYPES.find((item) => item.id === id)!,
+      builtinTypeColors(DEFAULT_WORKOUT_TYPES),
+    );
+  type Styled = { props: { style: Parameters<typeof StyleSheet.flatten>[0] } };
+  const outline = () => {
+    const [ring] = screen.getByTestId('week-today-outline').children as unknown as Styled[];
+    return StyleSheet.flatten(ring.props.style) as { borderColor?: string };
+  };
+  // Nothing logged today, and the split plans Upper body.
+  responses['/api/dashboard'] = dashboard({ heatmap: [] });
+  await renderHome();
+  expect(await screen.findByLabelText('This week')).toBeVisible();
+  expect(outline().borderColor).toBe(colourOf('upper'));
+  const tile = screen.getByRole('button', {
+    name: `${prettyDate(today)}, Upper body planned`,
+  });
+  // Its own outline is faint until something is logged.
+  const [planned] = tile.children as unknown as Styled[];
+  expect(StyleSheet.flatten(planned.props.style)).toMatchObject({
+    borderColor: colourOf('upper'),
+    opacity: 0.32,
+  });
+  await screen.unmount();
+
+  // Without a split, today keeps the plain accent ring and no day is planned.
+  responses['/api/dashboard'] = dashboard({ heatmap: [], training_split: null });
+  await renderHome();
+  expect(await screen.findByLabelText('This week')).toBeVisible();
+  expect(outline().borderColor).not.toBe(colourOf('upper'));
+  expect(screen.queryByRole('button', { name: /planned$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: `${prettyDate(today)}, no workouts` })).toBeVisible();
+  await screen.unmount();
+
+  // Once a Lower body workout starts, today takes the colour being logged.
+  responses['/api/dashboard'] = dashboard({ heatmap: [] });
+  jest.mocked(useWorkout).mockReturnValue({
+    ...workout,
+    live: {
+      name: 'Lower B',
+      startedAt: Date.now(),
+      workoutDate: today,
+      category: 'lower',
+      workoutTypeId: null,
+    },
+  } as unknown as ReturnType<typeof useWorkout>);
+  await renderHome();
+  expect(await screen.findByLabelText('This week')).toBeVisible();
+  expect(outline().borderColor).toBe(colourOf('lower'));
+  expect(StyleSheet.flatten(screen.getByTestId('week-live-tint').props.style).backgroundColor).toBe(
     colourOf('lower'),
   );
 });
@@ -992,7 +1052,9 @@ test("today's planned split day opens its plan and starts it", async () => {
   onAndroid();
   responses['/api/dashboard'] = dashboard({ heatmap: [] });
   await open();
-  await fireEvent.press(screen.getByRole('button', { name: `${prettyDate(today)}, no workouts` }));
+  await fireEvent.press(
+    screen.getByRole('button', { name: `${prettyDate(today)}, Upper body planned` }),
+  );
   expect(await screen.findByText('Today')).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Start Upper body' }));
   expect(workout.start).toHaveBeenLastCalledWith({
@@ -1042,7 +1104,9 @@ test('a routine-backed planned day follows the routine after Home refreshes', as
   await open();
   // Home keeps the routine warm, so the day opens with it.
   await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/routines', expect.anything()));
-  await fireEvent.press(screen.getByRole('button', { name: `${prettyDate(today)}, no workouts` }));
+  await fireEvent.press(
+    screen.getByRole('button', { name: `${prettyDate(today)}, Upper body planned` }),
+  );
   expect(await screen.findByText('Incline Press')).toBeVisible();
 
   // The routine changes on another device; Home's pull to refresh fetches it again.

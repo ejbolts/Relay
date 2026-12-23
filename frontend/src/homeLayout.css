@@ -115,6 +115,9 @@
   text-align: right;
 }
 .week-card-switch {
+  /* Above the days' own margin for today's ripple, which reaches up under the button. */
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   flex: none;
@@ -158,9 +161,9 @@
 .week-card-clip {
   min-width: 0;
   min-height: 0;
-  /* Room for today's outline, which sits just outside its day. */
-  margin: -0.5rem;
-  padding: 0.5rem;
+  /* Room for today's ring and its ripple, which spread 11px outside its day. */
+  margin: -0.75rem;
+  padding: 0.75rem;
   overflow: hidden;
 }
 .home-hidden-options {
@@ -469,6 +472,9 @@
   .home-section-content .week-strip-day {
     border-radius: 8px;
     padding-block: 0.375rem;
+  }
+  .home-section-content .week-strip-day .calendar-today-ring {
+    --today-ring-radius: 12px;
   }
   .home-section-content .week-strip-date {
     font-size: 0.75rem;

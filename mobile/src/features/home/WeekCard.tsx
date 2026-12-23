@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { calendarDayLook, weekStripLabels } from '../../../../frontend/src/calendarDayLook';
+import {
+  calendarDayLook,
+  liveWorkoutColor,
+  todayOutlineColors,
+  weekStripLabels,
+} from '../../../../frontend/src/calendarDayLook';
 import { calendarWeekdays } from '../../../../frontend/src/calendarRange';
 import {
   addDays,
@@ -8,6 +13,7 @@ import {
   weekStartDayFrom,
   weekStartFor,
 } from '../../../../frontend/src/trainingSummary';
+import { splitCalendarDays } from '../../../../frontend/src/trainingSplit';
 import type { DashboardData, HeatmapDay } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import {
@@ -112,6 +118,7 @@ export function WeekCard({
             <WeekStrip
               data={data}
               liveDate={liveDate}
+              liveType={liveType}
               onPressDay={onPressDay}
               onOpenLive={onOpenLive}
             />
@@ -132,18 +139,21 @@ export function WeekCard({
 }
 
 /**
- * This week's seven days as large tiles, each naming the workout types trained that day. Every
- * day opens: a logged one its workouts, the others their plan or a new workout (`onPressDay`);
- * the live workout's day reopens the logger.
+ * This week's seven days as large tiles, each naming the workout types trained that day. Days are
+ * coloured as on the calendar: the split's planned or missed ones faintly, and today's ring in its
+ * workout's colours. Every day opens: a logged one its workouts, the others their plan or a new
+ * workout (`onPressDay`); the live workout's day reopens the logger.
  */
 function WeekStrip({
   data,
   liveDate,
+  liveType,
   onPressDay,
   onOpenLive,
 }: {
   data: DashboardData;
   liveDate: string | null;
+  liveType: LiveWorkoutType | null;
   onPressDay: (date: string, entry: HeatmapDay | undefined) => void;
   onOpenLive: () => void;
 }) {
@@ -155,6 +165,11 @@ function WeekStrip({
     () => new Map((data.heatmap ?? []).map((entry) => [entry.workout_date, entry])),
     [data.heatmap],
   );
+  const splitDays = useMemo(
+    () => splitCalendarDays(data.training_split, today, 6),
+    [data.training_split, today],
+  );
+  const liveColor = liveDate ? liveWorkoutColor(liveType, types, categoryColors) : null;
   const weekStart = weekStartFor(today, weekStartDay);
   const letters = calendarWeekdays(weekStartDay);
   return (
@@ -162,26 +177,29 @@ function WeekStrip({
       {Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)).map((key, index) => {
         const entry = entries.get(key);
         const live = key === liveDate;
-        const { dayTypes, ring } = calendarDayLook({
+        const { dayTypes, ring, scheduledRing, scheduledNote } = calendarDayLook({
           date: key,
           today,
           entry,
+          inProgress: live,
           types,
           categoryColors,
+          splitDays,
         });
         const future = key > today;
+        // As on the calendar: the type being logged, the types logged, or the split's plan.
+        const todayColors = todayOutlineColors({ ring, scheduledRing }, live ? liveColor : null);
         const label = live
           ? `Resume workout in progress for ${prettyDate(key)}`
           : entry
             ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
-            : `${prettyDate(key)}, no workouts`;
+            : `${prettyDate(key)}, ${scheduledNote ?? 'no workouts'}`;
         return (
           <View key={key} style={styles.slot}>
             {key === today && (
-              <View
-                pointerEvents="none"
-                style={[styles.todayOutline, { borderColor: colors.text }]}
-              />
+              <View testID="week-today-outline" pointerEvents="none" style={styles.todayOutline}>
+                <DayRing colors={todayColors.length ? todayColors : [colors.accent]} radius={16} />
+              </View>
             )}
             <Pressable
               accessibilityRole="button"
@@ -190,13 +208,27 @@ function WeekStrip({
               onPress={() => (live ? onOpenLive() : onPressDay(key, entry))}
               style={({ pressed }) => [
                 styles.day,
-                future
-                  ? { borderWidth: 1, borderColor: colors.lineStrong }
-                  : { backgroundColor: live ? colors.accentSoft : colors.surface2 },
+                !future && {
+                  backgroundColor: live && !liveColor ? colors.accentSoft : colors.surface2,
+                },
                 pressed && { opacity: 0.7 },
               ]}
             >
-              {!live && <DayRing colors={ring} radius={12} />}
+              {live && liveColor && (
+                <View
+                  testID="week-live-tint"
+                  pointerEvents="none"
+                  style={[styles.liveTint, { backgroundColor: liveColor }]}
+                />
+              )}
+              {live ? null : ring.length ? (
+                <DayRing colors={ring} radius={12} />
+              ) : scheduledRing.length ? (
+                // As faint as the calendar draws a planned or missed day.
+                <DayRing colors={scheduledRing} radius={12} opacity={future ? 0.4 : 0.32} />
+              ) : future ? (
+                <DayRing colors={[colors.lineStrong]} radius={12} width={1} />
+              ) : null}
               <Text style={[styles.weekday, { color: colors.muted }]}>{letters[index]}</Text>
               <Text
                 style={[
@@ -210,7 +242,7 @@ function WeekStrip({
               </Text>
               <View style={styles.types}>
                 {live ? (
-                  <View style={[styles.liveDot, { backgroundColor: colors.accent }]} />
+                  <View style={[styles.liveDot, { backgroundColor: liveColor ?? colors.accent }]} />
                 ) : (
                   weekStripLabels(dayTypes, categoryColors).map((item) => (
                     <Text
@@ -252,8 +284,15 @@ const styles = StyleSheet.create({
     left: -4,
     right: -4,
     bottom: -4,
-    borderRadius: 15,
-    borderWidth: 2,
+  },
+  liveTint: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 12,
+    opacity: 0.14,
   },
   day: {
     borderRadius: 12,
