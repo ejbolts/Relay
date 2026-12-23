@@ -343,7 +343,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "keep it alive".
 - **Done when:** A holiday, an illness, a late entry and a Sunday week start all give the expected number, and the card's
   heading no longer wraps at 320 to 440 px.
-- **Status:** Building.
+- **Status:** In review.
 
 ### C2. Rewards that allow rest, illness and travel
 
@@ -448,7 +448,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The review marks "-2 workouts, -37 sets" in red and never looks at a block's deload mark.
 - **Plan:** Display rules only.
 - **Done when:** Tests cover a lighter week, a deload week and the week after a deload ends.
-- **Status:** In review.
+- **Status:** Pull request open: [#679](https://github.com/ejbolts/Relay/pull/679).
 
 ### C12. Search past sessions
 
