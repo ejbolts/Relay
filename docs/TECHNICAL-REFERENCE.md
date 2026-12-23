@@ -109,7 +109,9 @@ any other emoji is stored as itself, up to 16 code points. The server checks the
 in `backend/app/reactions.py` and the apps share it in `frontend/src/emojiPicker.ts`. The sheet's
 catalogue, `frontend/src/emojiCatalog.ts`, is generated from Unicode's `emoji-test.txt` by
 `frontend/scripts/generate-emoji-catalog.mjs`. Migration `0067_custom_reactions` replaces the
-fixed list check with a length check.
+fixed list check with a length check. The sheet shows five rows that scroll sideways, categories
+below them, and above them the emojis the account used last on that device
+(`gym-logger-recent-emojis:<account>`), topped up with the original reactions while there are few.
 
 Home's Friends card refreshes its latest-workout feed every 30 seconds while visible, on
 focus, when the page becomes visible and on reconnection. Each member contributes one latest

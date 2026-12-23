@@ -2,9 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,67 +11,74 @@ import {
   View,
   type TextInputInstance,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EMOJI_GROUPS } from '../../../../frontend/src/emojiCatalog';
-import { searchEmojis, type EmojiEntry } from '../../../../frontend/src/emojiPicker';
+import {
+  EMOJI_ROWS,
+  emojiResultRows,
+  parseRecentEmojis,
+  quickEmojis,
+  recentEmojisKey,
+  searchEmojis,
+  withRecentEmoji,
+  type EmojiEntry,
+} from '../../../../frontend/src/emojiPicker';
 import { reactionChoice, reactionKey } from '../../../../frontend/src/friendFeedData';
 import type { WorkoutReactionKind } from '../../../../frontend/src/types';
+import { readJson, writeJson } from '../../data/deviceStorage';
+import { useUser } from '../../session/SessionProvider';
 import { Button, errorMessage } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon } from '../../ui/Icon';
-import { useCountAsSheet } from '../../ui/Sheet';
+import { Sheet } from '../../ui/Sheet';
 import { useTheme } from '../../ui/theme';
-import { useReduceMotion } from '../settings/devicePreferences';
 
-const CELL = 48;
-const HEADING = 34;
+const CELL = 46;
+const HEADING = 24;
+const TABS = 47;
+const GAP = 8;
+/** Between one category's last column and the next one's first. */
+const GROUP_GAP = 16;
+/** The sheet's own side padding, which the rows of emojis run past to its edges. */
 const SIDE = 20;
+/** The recent row, a category's name, its five rows and the categories. */
+const PANEL = 2 * HEADING + (EMOJI_ROWS + 1) * CELL + TABS + 2 * GAP;
 
-type Row =
-  | { key: string; kind: 'heading'; title: string; group: number }
-  | { key: string; kind: 'emojis'; emojis: EmojiEntry[]; group: number };
-
-/** Category headings and rows of emojis, so the list can be virtualised with fixed heights. */
-function emojiRows(columns: number, results: EmojiEntry[] | null): Row[] {
-  const chunk = (emojis: readonly EmojiEntry[], group: number, prefix: string): Row[] => {
-    const rows: Row[] = [];
-    for (let start = 0; start < emojis.length; start += columns) {
-      rows.push({
-        key: `${prefix}-${start}`,
-        kind: 'emojis',
-        emojis: emojis.slice(start, start + columns),
-        group,
-      });
-    }
-    return rows;
-  };
-  if (results) return chunk(results, 0, 'search');
-  return EMOJI_GROUPS.flatMap((group, index) => [
-    {
-      key: group.name,
-      kind: 'heading' as const,
-      title: group.name,
-      group: index,
-    },
-    ...chunk(group.emojis, index, group.name),
-  ]);
+/** One top-to-bottom column of the list, which scrolls sideways. */
+interface Column {
+  key: string;
+  emojis: readonly EmojiEntry[];
+  group: number;
+  /** Where the column starts, and how much of its width is the gap before a new category. */
+  offset: number;
+  gap: number;
 }
 
-/** Where each row starts in the list, for jumping to a category and following the scroll. */
-function rowOffsets(rows: Row[]): number[] {
-  const offsets: number[] = [];
-  let top = 0;
-  for (const row of rows) {
-    offsets.push(top);
-    top += row.kind === 'heading' ? HEADING : CELL;
-  }
-  return offsets;
+function emojiColumns(results: EmojiEntry[] | null, across: number): Column[] {
+  const columns: Column[] = [];
+  let offset = 0;
+  const add = (emojis: readonly EmojiEntry[], rows: number, group: number, name: string) => {
+    for (let start = 0; start < emojis.length; start += rows) {
+      const gap = start === 0 && group > 0 ? GROUP_GAP : 0;
+      columns.push({
+        key: `${name}-${start}`,
+        emojis: emojis.slice(start, start + rows),
+        group,
+        offset,
+        gap,
+      });
+      offset += CELL + gap;
+    }
+  };
+  if (results) add(results, emojiResultRows(results.length, across), 0, 'search');
+  else EMOJI_GROUPS.forEach((group, index) => add(group.emojis, EMOJI_ROWS, index, group.name));
+  return columns;
 }
 
 /**
- * Any emoji as a reaction to a workout or comment, as on the web: search by name, jump between
- * categories, or type an emoji from the keyboard into the search. Choosing your current reaction
- * again, or Remove reaction, takes it away.
+ * Any emoji as a reaction to a workout or comment, laid out like the phone's own keyboard, as on
+ * the web: the ones used most recently on top, five rows that scroll sideways, and the categories
+ * to jump between below. Search finds one by name, or takes an emoji typed from the keyboard.
+ * Choosing your current reaction again, or Remove reaction, takes it away.
  */
 export function EmojiReactionSheet({
   title,
@@ -91,73 +97,77 @@ export function EmojiReactionSheet({
   onClose: () => void;
 }) {
   const { colors, radius, scheme, type } = useTheme();
-  const insets = useSafeAreaInsets();
-  const reduced = useReduceMotion();
   const { width } = useWindowDimensions();
-  const ios = Platform.OS === 'ios';
+  const recentKey = recentEmojisKey(useUser().id);
   const input = useRef<TextInputInstance>(null);
-  const list = useRef<FlatList<Row>>(null);
+  const list = useRef<FlatList<Column>>(null);
+  // Read once, so the row doesn't reorder under a finger while a choice is being saved.
+  const [quick] = useState(() => quickEmojis(parseRecentEmojis(readJson<unknown>(recentKey))));
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [group, setGroup] = useState(0);
-  useCountAsSheet(true);
 
-  const columns = Math.max(5, Math.floor((width - SIDE * 2) / CELL));
+  const across = Math.max(5, Math.floor((width - SIDE * 2) / CELL));
   const searching = query.trim().length > 0;
-  const rows = useMemo(
-    () => emojiRows(columns, searching ? searchEmojis(query) : null),
-    [columns, searching, query],
+  const columns = useMemo(
+    () => emojiColumns(searching ? searchEmojis(query) : null, across),
+    [across, searching, query],
   );
-  const offsets = useMemo(() => rowOffsets(rows), [rows]);
   const current = reactionChoice(yours);
 
   const choose = (emoji: string) => {
     haptics.tap();
     const key = reactionKey(emoji);
-    onChoose(key === yours ? null : key);
+    if (key === yours) {
+      onChoose(null);
+      return;
+    }
+    const recent = parseRecentEmojis(readJson<unknown>(recentKey));
+    writeJson(recentKey, withRecentEmoji(recent, emoji));
+    onChoose(key);
   };
 
   const showGroup = (index: number) => {
     haptics.selection();
     setGroup(index);
-    const row = rows.findIndex((item) => item.kind === 'heading' && item.group === index);
-    if (row >= 0)
-      list.current?.scrollToOffset({
-        offset: offsets[row],
-        animated: !reduced,
-      });
+    const column = columns.find((item) => item.group === index);
+    // At once, as on the web: the way there can be hundreds of emojis long.
+    if (column)
+      list.current?.scrollToOffset({ offset: column.offset + column.gap, animated: false });
   };
 
-  const content = (
-    <View style={[styles.body, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <View style={styles.header}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          style={[type.title, { color: colors.text, flex: 1 }]}
-        >
-          {title}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          onPress={onClose}
-          style={styles.closeTouch}
-        >
-          {({ pressed }) => (
-            <View
-              style={[
-                styles.close,
-                { backgroundColor: colors.surface2 },
-                pressed && { opacity: 0.6 },
-              ]}
-            >
-              <Icon name="close" size={15} color={colors.secondary} />
-            </View>
-          )}
-        </Pressable>
-      </View>
+  const emojiButton = ([emoji, name]: EmojiEntry) => {
+    const mine = reactionKey(emoji) === yours;
+    return (
+      <Pressable
+        key={emoji}
+        accessibilityRole="button"
+        accessibilityLabel={name}
+        accessibilityState={{ selected: mine, disabled: busy }}
+        disabled={busy}
+        onPress={() => choose(emoji)}
+        style={({ pressed }) => [
+          styles.cell,
+          { borderRadius: radius.md },
+          mine && { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+          pressed && { backgroundColor: colors.surface2 },
+        ]}
+      >
+        <Text style={styles.emoji}>{emoji}</Text>
+      </Pressable>
+    );
+  };
+  const heading = (title: string) => (
+    <Text
+      accessibilityRole="header"
+      style={[styles.heading, type.footnote, { color: colors.muted }]}
+    >
+      {title}
+    </Text>
+  );
 
+  return (
+    <Sheet visible onClose={onClose} title={title} fit>
       <View
         style={[
           styles.searchBox,
@@ -200,99 +210,91 @@ export function EmojiReactionSheet({
         )}
       </View>
 
-      {!searching && (
-        <View
-          accessibilityLabel="Emoji categories"
-          style={[styles.tabs, { borderBottomColor: colors.line }]}
-        >
-          {EMOJI_GROUPS.map((item, index) => {
-            const active = index === group;
-            return (
-              <Pressable
-                key={item.name}
-                accessibilityRole="tab"
-                accessibilityLabel={item.name}
-                accessibilityState={{ selected: active }}
-                onPress={() => showGroup(index)}
-                style={[
-                  styles.tab,
-                  { borderRadius: radius.sm },
-                  active && { backgroundColor: colors.accentSoft },
-                ]}
-              >
-                <Text style={[styles.tabEmoji, !active && styles.tabIdle]}>{item.icon}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-
-      <FlatList
-        ref={list}
-        data={rows}
-        keyExtractor={(row) => row.key}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        style={styles.list}
-        contentContainerStyle={styles.listContent}
-        initialNumToRender={14}
-        windowSize={7}
-        getItemLayout={(_data, index) => ({
-          length: rows[index].kind === 'heading' ? HEADING : CELL,
-          offset: offsets[index],
-          index,
-        })}
-        onScroll={(event) => {
-          if (searching) return;
-          const top = event.nativeEvent.contentOffset.y + 8;
-          let at = 0;
-          for (let index = 0; index < rows.length && offsets[index] <= top; index += 1) {
-            at = rows[index].group;
-          }
-          if (at !== group) setGroup(at);
-        }}
-        scrollEventThrottle={64}
-        ListEmptyComponent={
-          <Text style={[styles.empty, type.callout, { color: colors.muted }]}>No emoji found</Text>
-        }
-        renderItem={({ item: row }) =>
-          row.kind === 'heading' ? (
-            <Text
-              accessibilityRole="header"
-              style={[styles.heading, type.footnote, { color: colors.muted }]}
+      <View style={styles.panel}>
+        {!searching && (
+          <View>
+            {heading(quick.title)}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.edge}
+              contentContainerStyle={styles.edgeContent}
             >
-              {row.title}
-            </Text>
-          ) : (
-            <View style={styles.emojiRow}>
-              {row.emojis.map(([emoji, name]) => {
-                const mine = reactionKey(emoji) === yours;
-                return (
-                  <Pressable
-                    key={emoji}
-                    accessibilityRole="button"
-                    accessibilityLabel={name}
-                    accessibilityState={{ selected: mine, disabled: busy }}
-                    disabled={busy}
-                    onPress={() => choose(emoji)}
-                    style={({ pressed }) => [
-                      styles.cell,
-                      { borderRadius: radius.md },
-                      mine && {
-                        backgroundColor: colors.accentSoft,
-                        borderColor: colors.accent,
-                      },
-                      pressed && { backgroundColor: colors.surface2 },
-                    ]}
-                  >
-                    <Text style={styles.emoji}>{emoji}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )
-        }
-      />
+              {quick.emojis.map(emojiButton)}
+            </ScrollView>
+          </View>
+        )}
+        <View>
+          {!searching && heading(EMOJI_GROUPS[group].name)}
+          <FlatList
+            ref={list}
+            // A new list for a search, so its results start from the first one.
+            key={searching ? 'search' : 'all'}
+            testID="emoji-list"
+            horizontal
+            data={columns}
+            keyExtractor={(column) => column.key}
+            extraData={[yours, busy]}
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            style={[styles.edge, { height: EMOJI_ROWS * CELL }]}
+            contentContainerStyle={styles.edgeContent}
+            initialNumToRender={across + 2}
+            windowSize={7}
+            getItemLayout={(_data, index) => ({
+              length: CELL + columns[index].gap,
+              offset: SIDE + columns[index].offset,
+              index,
+            })}
+            onScroll={(event) => {
+              if (searching) return;
+              const left = event.nativeEvent.contentOffset.x + 8;
+              let at = 0;
+              for (const column of columns) {
+                if (column.offset > left) break;
+                at = column.group;
+              }
+              if (at !== group) setGroup(at);
+            }}
+            scrollEventThrottle={64}
+            ListEmptyComponent={
+              <Text style={[styles.empty, type.callout, { color: colors.muted }]}>
+                No emoji found
+              </Text>
+            }
+            renderItem={({ item }) => (
+              <View style={{ marginLeft: item.gap }}>{item.emojis.map(emojiButton)}</View>
+            )}
+          />
+        </View>
+        {!searching && (
+          <View
+            accessibilityLabel="Emoji categories"
+            style={[styles.tabs, { borderTopColor: colors.line }]}
+          >
+            {EMOJI_GROUPS.map((item, index) => {
+              const active = index === group;
+              return (
+                <Pressable
+                  key={item.name}
+                  accessibilityRole="tab"
+                  accessibilityLabel={item.name}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => showGroup(index)}
+                  style={[
+                    styles.tab,
+                    { borderRadius: radius.sm },
+                    active && { backgroundColor: colors.accentSoft },
+                  ]}
+                >
+                  <Text style={[styles.tabEmoji, !active && styles.tabIdle]}>{item.icon}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
 
       {!!error && (
         <Text accessibilityRole="alert" style={[type.footnote, { color: colors.danger }]}>
@@ -313,75 +315,11 @@ export function EmojiReactionSheet({
           }}
         />
       )}
-    </View>
-  );
-
-  return (
-    <Modal
-      visible
-      onRequestClose={onClose}
-      allowSwipeDismissal
-      animationType={reduced ? 'none' : ios ? 'slide' : 'fade'}
-      presentationStyle={ios ? 'pageSheet' : 'overFullScreen'}
-      transparent={!ios}
-      statusBarTranslucent={!ios}
-      navigationBarTranslucent={!ios}
-    >
-      {ios ? (
-        <View style={{ flex: 1, backgroundColor: colors.surface }}>{content}</View>
-      ) : (
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={onClose} />
-          <View
-            style={[
-              styles.androidCard,
-              { backgroundColor: colors.surface, marginTop: insets.top + 48 },
-            ]}
-          >
-            <View style={[styles.grabber, { backgroundColor: colors.lineStrong }]} />
-            {content}
-          </View>
-        </View>
-      )}
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  androidCard: {
-    flex: 1,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '88%',
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 8,
-  },
-  body: { flex: 1, paddingHorizontal: SIDE, paddingTop: 16, gap: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  closeTouch: {
-    width: 44,
-    height: 44,
-    margin: -6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  close: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -398,11 +336,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // As tall while searching as with the recent row and categories, so the search stays put.
+  panel: { minHeight: PANEL, gap: GAP },
+  heading: { height: HEADING, fontWeight: '600' },
+  // Rows run to the sheet's edges, where a cut-off emoji shows there are more.
+  edge: { marginHorizontal: -SIDE },
+  edgeContent: { paddingHorizontal: SIDE },
+  cell: {
+    width: CELL,
+    height: CELL,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emoji: { fontSize: 30 },
   tabs: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingBottom: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    height: TABS,
+    paddingTop: 6,
   },
   tab: {
     flex: 1,
@@ -413,18 +367,5 @@ const styles = StyleSheet.create({
   },
   tabEmoji: { fontSize: 20 },
   tabIdle: { opacity: 0.5 },
-  list: { flex: 1, marginHorizontal: -SIDE },
-  listContent: { paddingHorizontal: SIDE, paddingBottom: 12 },
-  heading: { height: HEADING, paddingTop: 12, fontWeight: '600' },
-  emojiRow: { flexDirection: 'row', height: CELL },
-  cell: {
-    width: CELL,
-    height: CELL,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emoji: { fontSize: 30 },
-  empty: { textAlign: 'center', paddingVertical: 24 },
+  empty: { paddingVertical: 24 },
 });
