@@ -279,7 +279,7 @@ export function WorkoutReactionControl({
       {shown === 'reactions' && (
         <Suspense fallback={null}>
           <EmojiReactionSheet
-            title={`React to ${subject}`}
+            subject={subject}
             yours={selected ? yours : null}
             busy={busy}
             error={error}
@@ -298,6 +298,7 @@ export function WorkoutReactionControl({
             firstPage={firstPage?.id === workoutId ? firstPage.result : null}
             onLayoutChange={setContentLayout}
             active={shown === 'comments'}
+            revealWhenOpened={!focused}
             workoutId={workoutId}
             focusComment={focused && focus?.panel === 'comments' ? focus.commentId : undefined}
             onOpenMember={onOpenMember}

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { LAST_USER_KEY } from './deviceAccount';
 import { clearPendingReactions, PENDING_REACTIONS_KEY } from './pendingReactions';
-import type { WorkoutReactions } from './types';
+import type { CommentPage, WorkoutReactions } from './types';
+import type { WorkoutFocus } from './workoutFocus';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 
 let root: Root;
@@ -570,4 +571,81 @@ it('opens the people list from your combined count without opening the picker', 
   expect(document.querySelector('dialog[open]')?.textContent).toContain('Taylor Sample');
   expect(sheet()).toBeNull();
   expect(host.querySelectorAll('.is-yours')).toHaveLength(1);
+});
+
+it('brings the comment field into view when opened by its button, without taking focus', async () => {
+  const scrolled: string[] = [];
+  const scrollIntoView = vi.fn(function (this: HTMLElement) {
+    scrolled.push(this.className);
+  });
+  Object.assign(HTMLElement.prototype, { scrollIntoView });
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+  let answer: (page: CommentPage) => void = () => {};
+  vi.spyOn(api.sharing, 'comments').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const toggle = () => act(async () => button('0 comments on Upper body').click());
+  const answered = async () => {
+    await act(async () => answer({ items: [], total: 0, next_offset: null }));
+    await settle();
+  };
+  try {
+    await act(async () => root.render(<Harness />));
+    await toggle();
+    await settle();
+    // Nothing moves while the comments are on their way.
+    expect(scrolled).toEqual([]);
+    await answered();
+    expect(scrolled).toEqual(['comment-composer']);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    expect(document.activeElement?.tagName).not.toBe('TEXTAREA');
+
+    // Closing them moves nothing.
+    await toggle();
+    await settle();
+    expect(scrolled).toHaveLength(1);
+
+    // Nor does anything move for someone who scrolled on while they loaded.
+    await act(async () => root.render(<Harness key="again" />));
+    await toggle();
+    document.dispatchEvent(new Event('touchmove'));
+    await answered();
+    expect(host.querySelector('.comment-composer')).not.toBeNull();
+    expect(scrolled).toHaveLength(1);
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  }
+});
+
+it('leaves the scrolling to the highlighted comment when a notification opened it', async () => {
+  const scrolled: string[] = [];
+  Object.assign(HTMLElement.prototype, {
+    scrollIntoView(this: HTMLElement) {
+      scrolled.push(this.className);
+    },
+  });
+  vi.spyOn(api.sharing, 'comments').mockResolvedValue({ items: [], total: 0, next_offset: null });
+  try {
+    await act(async () =>
+      root.render(
+        <WorkoutReactionControl
+          workoutId="w1"
+          subject="Upper body"
+          reactions={others}
+          open
+          focus={{ workoutId: 'w1', panel: 'comments', commentId: 'c1', key: 1 } as WorkoutFocus}
+          onOpenChange={vi.fn()}
+          onChange={vi.fn()}
+        />,
+      ),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(host.querySelector('.comment-composer')).not.toBeNull();
+    expect(scrolled).toEqual([]);
+  } finally {
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  }
 });

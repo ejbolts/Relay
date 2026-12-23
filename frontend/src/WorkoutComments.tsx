@@ -4,7 +4,7 @@ import { authErrorMessage } from './authForm';
 import { reactionChoice, reactionEmoji } from './friendFeedData';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
-import { useHeightAnimation } from './motionHooks';
+import { afterHeightGlide, useHeightAnimation } from './motionHooks';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PopupDialog } from './PopupDialog';
 import { ShowMoreButton } from './ShowMoreButton';
@@ -41,6 +41,7 @@ export function WorkoutComments({
   onCountChange,
   active = true,
   focusComment,
+  revealWhenOpened = false,
   onLayoutChange,
 }: {
   workoutId: string;
@@ -50,6 +51,8 @@ export function WorkoutComments({
   onOpenMember?: (person: WorkoutComment['author']) => void;
   onCountChange: (count: number, summary?: WorkoutReactions) => void;
   active?: boolean;
+  /** Brings the last comments and the field into view once open, without taking focus. */
+  revealWhenOpened?: boolean;
   /** Let an enclosing card own the height glide, including asynchronous comment loads. */
   onLayoutChange?: (key: string) => void;
 }) {
@@ -85,6 +88,8 @@ export function WorkoutComments({
   const input = useRef<HTMLTextAreaElement>(null);
   const focused = useRef<HTMLElement>(null);
   const section = useRef<HTMLElement>(null);
+  const composer = useRef<HTMLFormElement>(null);
+  const scrolledAway = useRef(false);
   const layoutKey = JSON.stringify([
     active,
     loading,
@@ -169,6 +174,34 @@ export function WorkoutComments({
     );
     return () => cancelAnimationFrame(frame);
   }, [loading, focusComment]);
+
+  const revealing = revealWhenOpened && active && !focusComment;
+  useEffect(() => {
+    if (!revealing) return;
+    // Someone who scrolls while the comments load has chosen what to look at.
+    scrolledAway.current = false;
+    const note = () => {
+      scrolledAway.current = true;
+    };
+    document.addEventListener('touchmove', note, { passive: true });
+    document.addEventListener('wheel', note, { passive: true });
+    return () => {
+      document.removeEventListener('touchmove', note);
+      document.removeEventListener('wheel', note);
+    };
+  }, [revealing]);
+  useEffect(() => {
+    if (!revealing || loading || !composer.current) return;
+    // The field may have opened below the screen. Only as far as needed, and never focused: that
+    // would open the keyboard.
+    return afterHeightGlide(composer.current, () => {
+      if (scrolledAway.current) return;
+      composer.current?.scrollIntoView?.({
+        block: 'nearest',
+        behavior: motionReduced() ? 'auto' : 'smooth',
+      });
+    });
+  }, [revealing, loading]);
 
   async function refresh() {
     // Retain all loaded roots after mutations.
@@ -330,7 +363,7 @@ export function WorkoutComments({
           {picker === item.id && (
             <Suspense fallback={null}>
               <EmojiReactionSheet
-                title={`React to ${item.author.display_name}'s comment`}
+                subject={`${item.author.display_name}'s comment`}
                 yours={item.reactions.yours}
                 busy={busy}
                 error={error}
@@ -468,6 +501,7 @@ export function WorkoutComments({
         </div>
       )}
       <form
+        ref={composer}
         className="comment-composer"
         onSubmit={(event) => {
           event.preventDefault();

@@ -1680,6 +1680,11 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
+  scroll-margin-bottom: 1rem;
+}
+/* Comes to rest above the tab bar when its comments open. */
+.tracker-app.has-tab-bar .comment-composer {
+  scroll-margin-bottom: calc(var(--p-tab-bar-height) + 1rem);
 }
 .comment-composer textarea {
   flex: 1;
