@@ -23,6 +23,33 @@ another one to merge first.
   owner's list has been tried and captured.
 - **Status:** In review.
 
+## A. Experience
+
+### A1. Removing an exercise never loses training
+
+- **Change:** Taking one exercise out of a superset leaves a workout that still saves, and "Remove exercise" can be
+  undone.
+- **Why:** After removing one of two paired exercises, Finish shows "Workout finished" and then the server refuses the
+  workout, every time you try again. Removing an exercise also deletes its logged sets without a question or an undo.
+- **Plan:** A superset of one stops being a superset, on the phone and, before anything is compared or stored, in the
+  server's checks, which also rescues installed older apps and workouts already waiting. Undo puts back only the removed
+  exercise and keeps everything logged since. A question comes first only when sets were ticked.
+- **Done when:** The saved workout survives removal from pairs and groups of three, a repeated send after a lost answer,
+  and an edit of an old workout, online and offline.
+- **Status:** Building.
+
+### A2. Lighter sets keep their own weight
+
+- **Change:** You did 40, 35, 35 last time: next time shows 40, 35, 35 instead of 40, 40, 40.
+- **Why:** Lighter back-off sets came back at the top weight, and ticking a set wrote its numbers over the next one, so a
+  plan of 10, 6, 6 reps became 10, 10, 6.
+- **Plan:** No percentage. A set takes the target weight only if the same set was at that day's heaviest weight last time,
+  otherwise it keeps its own weight and reps. Ticking passes new numbers on only between sets that were suggested the
+  same. Shared rule, so both apps gain.
+- **Done when:** 14 kinds of session (straight, back-off, ramp, drop set, pounds, one bad day) start as expected, and
+  "+2.5 kg on the first of three equal sets" still moves all three.
+- **Status:** Building.
+
 ## C. Features and engagement
 
 ### C1. A streak that counts weeks
@@ -36,7 +63,7 @@ another one to merge first.
   "keep it alive".
 - **Done when:** A holiday, an illness, a late entry and a Sunday week start all give the expected number, and the card's
   heading no longer wraps at 320 to 440 px.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### C2. Rewards that allow rest, illness and travel
 
@@ -61,7 +88,7 @@ another one to merge first.
   "4 more rewards in your Collection". The background becomes a ready-blurred picture that fades and moves.
 - **Done when:** Closing, reloading and finishing at every step keep the rest; the popup runs at about 60 frames a second
   on the same machine.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### C4. A finish popup that says what you achieved
 
@@ -141,7 +168,7 @@ another one to merge first.
 - **Why:** The review marks "-2 workouts, -37 sets" in red and never looks at a block's deload mark.
 - **Plan:** Display rules only.
 - **Done when:** Tests cover a lighter week, a deload week and the week after a deload ends.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### C12. Search past sessions
 
