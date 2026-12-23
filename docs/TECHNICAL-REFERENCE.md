@@ -591,7 +591,7 @@ ruff check .github/scripts
 The workflow caches dependencies and cancels superseded runs. Before merging, require
 both check jobs to pass for the current PR revision. An explicit not-needed result is
 valid; a pending or failed job is not. Workflow changes do not alter branch protection
-or authorise a merge or deployment. The separate **Dependency security** workflow audits installed Python packages and the npm lockfile on every PR.
+or authorise a merge or deployment. The separate **Dependency security** workflow audits installed Python packages and the frontend's npm lockfile daily on `main`, and on PRs that change those dependencies. It is not a required check; see [Security maintenance](SECURITY-MAINTENANCE.md).
 
 CI runs the full verification below. Run it locally only for the exceptions above, from
 the repository root:

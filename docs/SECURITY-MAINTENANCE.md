@@ -1,9 +1,12 @@
 # Security maintenance
 
-The Dependency security workflow audits installed Python packages and the locked npm tree on
-pull requests and main pushes. It fails on any reported Python vulnerability or a high/critical
-npm advisory. Findings are evaluated for actual use; an advisory count is not a count of
-independent, reachable application exploits.
+The Dependency security workflow audits installed Python packages and the locked npm tree of
+`main` every day and on each push to it, and of a pull request that changes `pyproject.toml`,
+the frontend's `package.json` or `package-lock.json`, or the workflow itself. It fails on any
+reported Python vulnerability or a high/critical npm advisory. To audit another branch, such as
+`develop`, run the workflow by hand from GitHub's Actions tab and choose the branch. Findings
+are evaluated for actual use; an advisory count is not a count of independent, reachable
+application exploits.
 
 ## November 2026 remediation
 
