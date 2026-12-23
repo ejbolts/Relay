@@ -518,7 +518,22 @@
   background: var(--p-page);
   color: var(--p-ink);
   font-size: 1rem;
-  color-scheme: dark;
+}
+
+/* iPhones give a native date field its padding on top of its width, so From ran under To and To
+   past the card; drawn plainly, they fill their column like the choices above them. */
+.shared-workout-filter-fields input[type='date'] {
+  display: block;
+  max-width: 100%;
+  min-inline-size: 0;
+  height: 2.75rem;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+.shared-workout-filter-fields input[type='date']::-webkit-date-and-time-value {
+  margin: 0;
+  text-align: left;
 }
 
 .shared-workout-filter-fields > button {
