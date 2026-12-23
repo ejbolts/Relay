@@ -1,4 +1,4 @@
-import { TipsProvider, useTips } from './Tips';
+import { TipsProvider, useTipActions } from './Tips';
 import { SetupGuideHost } from './SetupGuide';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
@@ -323,16 +323,36 @@ export function App() {
 function AppContentProviders({
   exercises,
   updatePartialSets,
-  settingsNavigation,
+  settingsJump,
+  openSetting,
   children,
 }: {
   exercises: Exercise[];
   updatePartialSets: (id: string, enabled: boolean, weekStart: string) => Promise<Exercise>;
-  settingsNavigation: ContextType<typeof SettingsNavigationContext>;
+  settingsJump: SettingsJump | null;
+  openSetting: (destination: SettingsDestination) => void;
   children: ReactNode;
 }) {
+  const actions = useRef({ updatePartialSets, openSetting });
+  actions.current = { updatePartialSets, openSetting };
+  // Kept until their data changes: a new value would render every screen that reads it, the
+  // hidden ones included, in the middle of a tab switch.
+  const exerciseCredits = useMemo<ContextType<typeof ExerciseCreditsContext>>(
+    () => ({
+      exercises,
+      updatePartialSets: (...change) => actions.current.updatePartialSets(...change),
+    }),
+    [exercises],
+  );
+  const settingsNavigation = useMemo<ContextType<typeof SettingsNavigationContext>>(
+    () => ({
+      request: settingsJump,
+      navigate: (destination) => actions.current.openSetting(destination),
+    }),
+    [settingsJump],
+  );
   return (
-    <ExerciseCreditsContext.Provider value={{ exercises, updatePartialSets }}>
+    <ExerciseCreditsContext.Provider value={exerciseCredits}>
       <SettingsNavigationContext.Provider value={settingsNavigation}>
         {children}
       </SettingsNavigationContext.Provider>
@@ -341,8 +361,7 @@ function AppContentProviders({
 }
 
 function AppContent() {
-  const tips = useTips();
-  const { configure: configureTips } = tips;
+  const { configure: configureTips } = useTipActions();
   const [settingsJump, setSettingsJump] = useState<SettingsJump | null>(null);
   const settingsJumpSerial = useRef(0);
   const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId | null>(() =>
@@ -1636,8 +1655,8 @@ function AppContent() {
 
   useEffect(() => {
     // The CSV guide belongs to Settings; going back or switching screens closes it.
-    if (tab !== 'settings') setCsvGuideOpen(false);
-  }, [tab]);
+    if (csvGuideOpen && tab !== 'settings') setCsvGuideOpen(false);
+  }, [csvGuideOpen, tab]);
 
   useLayoutEffect(() => {
     // Only the committed tab owns the scroll position, even if a later tap interrupts a render.
@@ -2454,7 +2473,8 @@ function AppContent() {
     <AppContentProviders
       exercises={exercises}
       updatePartialSets={updateExercisePartialSets}
-      settingsNavigation={{ request: settingsJump, navigate: openSetting }}
+      settingsJump={settingsJump}
+      openSetting={openSetting}
     >
       <div
         className={`tracker-app${showTabBar ? ' has-tab-bar' : ''}${tab === 'log' && !editingWorkout ? ' has-compact-logger' : ''}${appUpdates.available ? ' has-app-update' : ''}`}
@@ -2709,7 +2729,11 @@ function AppContent() {
             tab !== 'shared-profile' &&
             tab !== 'admin' && <TodaySkeleton />}
           {(tab === 'dashboard' || liveSheetOpen || visitedTabs.has('dashboard')) && (
-            <CachedTabPanel active={tab === 'dashboard' || liveSheetOpen} inert={liveSheetOpen}>
+            <CachedTabPanel
+              active={tab === 'dashboard' || liveSheetOpen}
+              inert={liveSheetOpen}
+              quietWhileHidden
+            >
               {loading && dashboard === null ? (
                 <TodaySkeleton />
               ) : (
@@ -3081,7 +3105,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {!loading && (tab === 'body' || visitedTabs.has('body')) && (
-            <CachedTabPanel active={tab === 'body'}>
+            <CachedTabPanel active={tab === 'body'} quietWhileHidden>
               <BodyCompositionScreen
                 dataRevision={dataRevision}
                 measurements={measurements}
@@ -3096,7 +3120,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {!loading && historyGroupVisited && (
-            <CachedTabPanel active={sectionFromTab !== null}>
+            <CachedTabPanel active={sectionFromTab !== null} quietWhileHidden>
               <HistoryScreen
                 exerciseLibrary={exerciseLibrary}
                 dataRevision={dataRevision}
@@ -3150,7 +3174,7 @@ function AppContent() {
             />
           )}
           {!loading && (tab === 'settings' || visitedTabs.has('settings')) && (
-            <CachedTabPanel active={tab === 'settings'}>
+            <CachedTabPanel active={tab === 'settings'} quietWhileHidden>
               <SettingsScreen
                 exercises={exercises}
                 active={tab === 'settings'}
@@ -3194,7 +3218,7 @@ function AppContent() {
           )}
           {/* Like the exercise library, Social loads in the background alongside Home's data. */}
           {user && (
-            <CachedTabPanel active={tab === 'social'}>
+            <CachedTabPanel active={tab === 'social'} quietWhileHidden>
               <SocialScreen
                 active={tab === 'social'}
                 preload
@@ -3208,7 +3232,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {user && (
-            <CachedTabPanel active={tab === 'profile'}>
+            <CachedTabPanel active={tab === 'profile'} quietWhileHidden>
               <ProfileScreen
                 key={user.id}
                 onOpenSplits={openSplits}
@@ -3229,7 +3253,7 @@ function AppContent() {
           {user &&
             sharedProfile &&
             (tab === 'shared-profile' || visitedTabs.has('shared-profile')) && (
-              <CachedTabPanel active={tab === 'shared-profile'}>
+              <CachedTabPanel active={tab === 'shared-profile'} quietWhileHidden>
                 <SharedProfileScreen
                   key={`${sharedProfile.id}-${sharedProfile.opened}`}
                   onOpenSplits={openSplits}

@@ -3,7 +3,7 @@ import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
-import { TipsProvider, TipSlot, TipsSettings, useTips } from './Tips';
+import { TipsProvider, TipSlot, TipsSettings, useTipActions, useTips } from './Tips';
 import { HomeTips } from './HomeTips';
 import { SetupGuideHost } from './SetupGuide';
 import { activeGuide, exitGuide } from './setupGuides';
@@ -131,6 +131,24 @@ describe('shared tip presentation', () => {
       container.hidden = false;
     },
   );
+  it('does not render a component that only reports to the tips when they change', async () => {
+    const rendered = vi.fn();
+    let actions!: ReturnType<typeof useTipActions>;
+    function Reporter() {
+      actions = useTipActions();
+      rendered();
+      return null;
+    }
+    await render('alice', <Reporter />);
+    rendered.mockClear();
+    await act(async () =>
+      actions.configure({ page: 'body', ready: true, resting: false, workoutCount: 5 }),
+    );
+    await act(async () => actions.learn('plates'));
+    expect(loadTips('alice').seen.plates).toBe('learned');
+    expect(rendered).not.toHaveBeenCalled();
+  });
+
   it('waits while a toast is showing, then shows once it has gone', async () => {
     const draw = (toast: boolean) =>
       act(async () =>

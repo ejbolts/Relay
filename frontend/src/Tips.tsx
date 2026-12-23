@@ -52,11 +52,7 @@ import './tips.css';
 type Environment = TipEnvironment;
 type Candidate = { id: TipId; element: HTMLElement; until: number };
 const noop = () => {};
-interface TipsApi {
-  state: TipState;
-  active: TipId | null;
-  slot: string | null;
-  environment: Environment;
+interface TipActions {
   configure: (environment: Environment) => void;
   register: (key: string, candidate: Candidate) => () => void;
   event: (name: string, tip?: TipId, threshold?: number) => void;
@@ -75,11 +71,13 @@ interface TipsApi {
   enable: (value: boolean) => void;
   library: () => void;
 }
-const TipsContext = createContext<TipsApi>({
-  state: freshTips(),
-  active: null as TipId | null,
-  slot: null,
-  environment: { page: '', ready: false, resting: false, workoutCount: 0 } as Environment,
+interface TipsApi extends TipActions {
+  state: TipState;
+  active: TipId | null;
+  slot: string | null;
+  environment: Environment;
+}
+const TipActionsContext = createContext<TipActions>({
   configure: noop,
   register: () => noop,
   event: noop,
@@ -93,8 +91,23 @@ const TipsContext = createContext<TipsApi>({
   enable: noop,
   library: noop,
 });
+const TipsContext = createContext<Omit<TipsApi, keyof TipActions>>({
+  state: freshTips(),
+  active: null as TipId | null,
+  slot: null,
+  environment: { page: '', ready: false, resting: false, workoutCount: 0 } as Environment,
+});
 // eslint-disable-next-line react-refresh/only-export-components
-export const useTips = () => useContext(TipsContext);
+export const useTips = (): TipsApi => ({
+  ...useContext(TipActionsContext),
+  ...useContext(TipsContext),
+});
+/**
+ * The actions without the state, so a component that only reports to the tips does not render
+ * again when they change, which every tab switch does.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export const useTipActions = () => useContext(TipActionsContext);
 
 function quiet(toastShowing: boolean) {
   return (
@@ -450,8 +463,8 @@ export function TipsProvider({
   const nudge =
     active && TIP_DEFINITIONS[active].surface === 'nudge' ? TIP_DEFINITIONS[active] : null;
   return (
-    <TipsContext.Provider value={{ state, active, slot, environment, ...api }}>
-      {children}
+    <TipsContext.Provider value={{ state, active, slot, environment }}>
+      <TipActionsContext.Provider value={api}>{children}</TipActionsContext.Provider>
       {nudge &&
         createPortal(
           <aside className="relay-tip-nudge" aria-label="Quick tip">
