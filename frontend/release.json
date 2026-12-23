@@ -1,46 +1,29 @@
 {
-  "version": "1.4.2",
-  "notesVersion": "1.4.0",
-  "date": "2026-12-12",
-  "title": "Borders and badges",
-  "summary": "Earn profile borders and badges, train together with friends and react with any emoji.",
+  "version": "1.5.0",
+  "date": "2026-12-23",
+  "title": "Faster, with cardio in Training",
+  "summary": "Relay opens sooner and runs smoother, and your cardio sits beside your lifts.",
   "changes": [
-    "**Collection:** Tap your photo to see every border and badge, how close you are and when you earned each.",
-    "**Celebrations:** New awards get a celebration, grander the rarer they are, with one per family when several tiers unlock at once.",
-    "**Friends' collections:** See a friend's borders and badges, and tap their border to see what it took.",
-    "**Before you delete:** Relay shows which borders and badges deleting a workout would cost.",
-    "**Train together:** Scan a friend's 5-minute code from the workout header to link live workouts and log sets for each other; saved workouts show who you trained with.",
-    "**Reactions:** React with any emoji; long reply threads fold after two.",
-    "**PRs:** A PR is a stronger estimated 1RM for your bodyweight; tap a PR badge to see what it beat, and All time PRs glow turquoise.",
-    "**Fresh starts:** Start training or body history afresh after a break; PRs and graphs pick up from that date.",
-    "**Partial and assisted reps:** Log them beside each set's reps, for the exercises you choose.",
-    "**Year lines:** In landscape, mark where each year starts on long charts and tap one to see how it went.",
-    "**Live workout:** Workout details slides open at full width, the type changes from the ⋯ menu, and you can finish an exercise with its green collapse button and the workout from the bottom of the list.",
-    "**Planned days:** Up next brings last time's reps and warm-ups, and blanks fill from your last session.",
-    "**Planned workouts:** Start any planned day from the week strip or calendar, skip Up next with Undo and mix workout types on one day.",
-    "**Logging:** Notes on any exercise, when you last did each lift, and a forgotten workout ends at your last activity.",
-    "**Rest and sets:** Choose a Default rest or None, pick a rest from + Rest and swipe anywhere on a set to delete it.",
-    "**Splits:** Reorder a day's exercises, and edit your split mid-workout without changing the session in progress.",
-    "**Muscle goals:** Edit a goal from Sets per muscle on Home, and tap a muscle in the split editor to see what trains it.",
-    "**Exercises:** Forgiving search, also when swapping, merge suggestions and editable custom exercises.",
-    "**Machines:** Normalise any machine from its history with a slider, and select saved equipment with blue ticks.",
-    "**Past workouts:** A Save button, Undo after deleting and time corrections that end when you finished.",
-    "**Cardio:** Records for distance, duration and fastest times, zones from your max heart rate and edits from history.",
-    "**Profiles:** Workouts and Cardio tabs, with reactions and comments on each workout.",
-    "**Social feed:** Cards list exercises with icons and expand inline, and tapping an exercise opens the workout at it; search by @username and undo Remove friend.",
-    "**Calendar:** Today pulses in its workout's colour, mixed days show each type and friends' calendars show their split.",
-    "**Notifications:** Weekly review and What's new stay pinned until seen, and new items get a dot.",
-    "**Pop-ups:** One layout with a bigger close button; sheets flick away and toasts show one at a time, with Undo.",
-    "**Buttons and lists:** One look per kind of action, red for what can't be undone, and numbered pages everywhere.",
-    "**Navigation:** Back closes a sheet first, tabs keep their place and tapping the current tab jumps to the top.",
-    "**Settings:** Units, week start and goals save themselves, pounds show one decimal and Automatic appearance follows your phone.",
-    "**Body:** Weigh-ins open on today, tap your goal to change it, and the female figure has a new hairstyle.",
-    "**Sign-in:** Sign out affects only this device, Forgot username? asks your admin, and unsent data waits for your next sign-in.",
-    "**Opening Relay:** Saved data appears straight away, and signing in applies a waiting update.",
-    "**Fixes:** Clearer save errors, steadier cardio scans and check-in saves, phone alerts that show once, dated workout exports and Use split's start date fitting on iPhone.",
-    "**Blocks:** Exercise charts have a Block tab beside the time ranges, open-ended blocks say No set date and Home's block timeline marks today."
-  ],
-  "silentChanges": [
+    "**Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.",
+    "**Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.",
+    "**Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.",
+    "**Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.",
+    "**Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.",
+    "**Home:** New accounts start with a shorter Home, and Add cards brings in more any time.",
+    "**This week:** One card switches between this week's days and your training calendar.",
+    "**Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.",
+    "**Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.",
+    "**Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.",
+    "**Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.",
+    "**Splits:** Edit split opens the split you use, and a new split can be saved and started together.",
+    "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
+    "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
+    "**Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.",
+    "**Borders:** Epic and higher borders glow and sparkle more clearly.",
+    "**Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.",
+    "**Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.",
+    "**Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.",
+    "**Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.",
     "**Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.",
     "**Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.",
     "**Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.",
@@ -51,34 +34,40 @@
     "**Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.",
     "**Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.",
     "**Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says \"No imports yet.\"",
-    "**Charts:** Pinch zoom no longer snaps back when you let go, and exercise charts in the app zoom with a pinch too.",
-    "**Speed:** Relay opens faster and switches tabs without reloading data that hasn't changed; changes from another device still appear within seconds.",
     "**Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.",
     "**Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.",
     "**Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.",
     "**Rest days:** A rest day shows Skip again, even if the Other workout type is archived.",
     "**Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups."
   ],
-  "url": "https://github.com/ejbolts/Relay/blob/main/docs/RELEASE-NOTES.md#140",
+  "url": "https://github.com/ejbolts/Relay/blob/main/docs/RELEASE-NOTES.md#150",
   "image": {
-    "url": "https://raw.githubusercontent.com/ejbolts/Relay/9ccc1c14dbdcafa7016dc22b68797533f77b34c5/docs/screenshots/releases/1.4.0-profile-borders.png",
-    "alt": "The Collection sheet's Borders tab: Bench Club V, a Mythic border with prismatic wings, a halo and a V banner, worn and unlocked 9 Dec 2026, above the Christmas event and consistency borders with their progress. Isolated sample account."
+    "url": "https://raw.githubusercontent.com/ejbolts/Relay/3e407e457cb1413de7c61f2627bee5379aa0c3fe/docs/screenshots/releases/1.5.0-exercises-cardio.png",
+    "alt": "Training's Exercises list: Barbell Bench Press, Barbell Row, Overhead Press and Pull-up with their estimated one-rep maxes, then Cycling with 26 minutes, 14 fewer than the session before. Isolated sample account."
   },
   "highlights": [
     {
-      "title": "Profile borders",
-      "description": "Earn game-style borders for your photo, from Common to Mythic, and wear your favourite.",
+      "title": "Cardio beside your lifts",
+      "description": "Your exercise list now holds cardio too, with minutes in place of a one-rep max.",
       "image": {
-        "url": "https://raw.githubusercontent.com/ejbolts/Relay/9ccc1c14dbdcafa7016dc22b68797533f77b34c5/docs/screenshots/releases/1.4.0-profile-borders.png",
-        "alt": "The Collection sheet's Borders tab: Bench Club V, a Mythic border with prismatic wings, a halo and a V banner, worn and unlocked 9 Dec 2026, above the Christmas event and consistency borders with their progress. Isolated sample account."
+        "url": "https://raw.githubusercontent.com/ejbolts/Relay/3e407e457cb1413de7c61f2627bee5379aa0c3fe/docs/screenshots/releases/1.5.0-exercises-cardio.png",
+        "alt": "Training's Exercises list: Barbell Bench Press, Barbell Row, Overhead Press and Pull-up with their estimated one-rep maxes, then Cycling with 26 minutes, 14 fewer than the session before. Isolated sample account."
       }
     },
     {
-      "title": "Badges",
-      "description": "Collect badges for firsts, milestones and 7-day challenges, and pin four under your name.",
+      "title": "Cardio in Sessions",
+      "description": "See this week's cardio, log a session and open Cardio trend from the top of Training.",
       "image": {
-        "url": "https://raw.githubusercontent.com/ejbolts/Relay/9ccc1c14dbdcafa7016dc22b68797533f77b34c5/docs/screenshots/releases/1.4.0-badges.png",
-        "alt": "The Collection sheet's Badges tab: First Half Marathon, a gold 21K medal with laurels, a star and ribbons, pinned, above the Challenges and Badges grids with tier dots and locked badges. Isolated sample account."
+        "url": "https://raw.githubusercontent.com/ejbolts/Relay/3e407e457cb1413de7c61f2627bee5379aa0c3fe/docs/screenshots/releases/1.5.0-training-sessions.png",
+        "alt": "Training's Sessions: Cardio this week with a Log cardio button, a Zone 2 goal and Cardio trend, above the December training calendar. Isolated sample account."
+      }
+    },
+    {
+      "title": "A simpler Home",
+      "description": "Up next, This week and Sets per muscle lead Home, and the calendar button turns This week into your training calendar.",
+      "image": {
+        "url": "https://raw.githubusercontent.com/ejbolts/Relay/3e407e457cb1413de7c61f2627bee5379aa0c3fe/docs/screenshots/releases/1.5.0-home.png",
+        "alt": "Home: Up next with a lower body day, This week's strip with Tuesday's upper body session, Training block and Sets per muscle. Isolated sample account."
       }
     }
   ]
