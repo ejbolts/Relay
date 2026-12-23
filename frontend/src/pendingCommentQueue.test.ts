@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addPendingComment,
+  alreadyPosted,
   commentsWithPending,
   isPendingCommentId,
   pendingComment,
@@ -98,6 +99,29 @@ describe('comments written while Relay cannot be reached', () => {
     expect(result.waiting).toBe(1);
     expect(readPendingComments(storage, 'me')).toMatchObject([{ body: 'Second', tried: true }]);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it('remembers a send that was under way when the app was closed', async () => {
+    queue('a', 'Great set ');
+    // What the device holds during the request is all a closed app leaves behind.
+    let waiting!: PendingComment;
+    const send = async () => void ([waiting] = readPendingComments(storage, 'me'));
+    await sendPendingComments({
+      storage,
+      userId: 'me',
+      send,
+      read: async () => [],
+      connectionFailure,
+    });
+    expect(waiting).toMatchObject({ body: 'Great set ', tried: true });
+    // The server trimmed what it stored; the thread shows it once.
+    const posted = comment('c9', {
+      author: me,
+      body: 'Great set',
+      created_at: new Date(now + 1000).toISOString(),
+    });
+    expect(alreadyPosted(waiting, [posted])).toBe(true);
+    expect(commentsWithPending([posted], [waiting], me)).toEqual([posted]);
   });
 
   it('never posts a comment twice when an earlier send got there without an answer', async () => {

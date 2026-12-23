@@ -459,6 +459,8 @@ function AppContent() {
   const trainingRevisionRef = useRef<string | null>(null);
   /** The last refresh the server did not fully answer, until one is; see `readsToRequest`. */
   const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
+  /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
+  const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
   const [dataRevision, setDataRevision] = useState<string | null>(null);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
@@ -1450,9 +1452,10 @@ function AppContent() {
       const generation = refreshGenerationRef.current;
       const { revision } = await api.workoutRevision();
       // A local save/refresh may have started while the revision request was in flight.
+      if (generation !== refreshGenerationRef.current || refreshingDataRef.current) return;
+      // The server's answer replaces whatever was pushed meanwhile, which may be older.
+      missedRevisionRef.current = null;
       if (
-        generation !== refreshGenerationRef.current ||
-        refreshingDataRef.current ||
         !needsTrainingRefresh({
           knownRevision: trainingRevisionRef.current,
           serverRevision: revision,
@@ -1465,20 +1468,26 @@ function AppContent() {
       await refreshData({ silent: true, activityLabel: null, knownRevision: revision });
     },
     !loading && !workoutSaving && backgroundActivities.length === 0,
+    () =>
+      unansweredRefreshRef.current !== null ||
+      revisionChanged(trainingRevisionRef.current, missedRevisionRef.current),
   );
 
   // React immediately when another device changes training data over the presence WebSocket.
   const refreshFromPushRef = useRef<(revision: string) => void>(() => undefined);
   refreshFromPushRef.current = (revision: string) => {
+    if (!revisionChanged(trainingRevisionRef.current, revision)) return;
     if (
       loading ||
       refreshingDataRef.current ||
       workoutSaving ||
       backgroundActivities.length ||
-      loadingOlderHistoryRef.current ||
-      !revisionChanged(trainingRevisionRef.current, revision)
-    )
+      loadingOlderHistoryRef.current
+    ) {
+      // Not pushed again: the quiet check picks it up once the app is free.
+      missedRevisionRef.current = revision;
       return;
+    }
     void refreshData({ silent: true, activityLabel: null, knownRevision: revision });
   };
   useEffect(() => onTrainingRevision((revision) => refreshFromPushRef.current(revision)), []);

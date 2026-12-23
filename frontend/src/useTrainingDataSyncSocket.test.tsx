@@ -14,8 +14,14 @@ vi.mock('./presence', () => ({
   },
 }));
 
-function Harness({ check }: { check: (resumed: boolean) => Promise<void> }) {
-  useTrainingDataSync(check, true);
+function Harness({
+  check,
+  outstanding,
+}: {
+  check: (resumed: boolean) => Promise<void>;
+  outstanding?: () => boolean;
+}) {
+  useTrainingDataSync(check, true, outstanding);
   return null;
 }
 
@@ -76,4 +82,19 @@ it('checks once when the socket opens again, not as the app opens, then only as 
   check.mockResolvedValue(undefined);
   await setSocket(true);
   expect(check).toHaveBeenCalledExactlyOnceWith(true);
+});
+
+it('keeps checking every few seconds while something is outstanding, though the socket is open', async () => {
+  let behind = true;
+  const check = vi.fn().mockResolvedValue(undefined);
+  await act(async () => root.render(<Harness check={check} outstanding={() => behind} />));
+  await setSocket(true);
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(check).toHaveBeenCalledExactlyOnceWith(false);
+  await act(async () => vi.advanceTimersByTimeAsync(5_000));
+  expect(check).toHaveBeenCalledTimes(2);
+
+  behind = false;
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(check).toHaveBeenCalledTimes(2);
 });

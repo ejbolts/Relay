@@ -12,12 +12,22 @@ export { TRAINING_SYNC_INTERVAL_MS };
  * false for the regular timed check, which is the one that may pause after unanswered attempts.
  *
  * While the live presence WebSocket is connected and pushing `training_revision` events, the
- * timed fallback relaxes from 5 s to five minutes via `pollCadence.ts`. A socket that opens again
+ * timed fallback relaxes from 5 s to ten minutes via `pollCadence.ts`. A socket that opens again
  * checks at once, since revisions pushed while it was closed are lost.
+ *
+ * `outstanding` says that this device already knows it is behind: a refresh the server did not
+ * fully answer, or a pushed revision that arrived while the app was busy. Nothing will push that
+ * again, so the timed check keeps to 5 s until it is settled, socket or not.
  */
-export function useTrainingDataSync(check: (resumed: boolean) => Promise<void>, enabled: boolean) {
+export function useTrainingDataSync(
+  check: (resumed: boolean) => Promise<void>,
+  enabled: boolean,
+  outstanding: () => boolean = () => false,
+) {
   const latestCheck = useRef(check);
   latestCheck.current = check;
+  const latestOutstanding = useRef(outstanding);
+  latestOutstanding.current = outstanding;
 
   useEffect(() => {
     if (!enabled) return;
@@ -51,6 +61,9 @@ export function useTrainingDataSync(check: (resumed: boolean) => Promise<void>, 
       if (isPresenceConnected() && shouldCatchUpOnOpen(checkedAt, Date.now())) resume();
     };
     schedule();
+    const catchUp = window.setInterval(() => {
+      if (isPresenceConnected() && latestOutstanding.current()) void sync(false);
+    }, TRAINING_SYNC_INTERVAL_MS);
     const stopConnectionWatch = onPresenceConnectionChange(connectionChanged);
     window.addEventListener('focus', resume);
     window.addEventListener('online', resume);
@@ -58,6 +71,7 @@ export function useTrainingDataSync(check: (resumed: boolean) => Promise<void>, 
     return () => {
       stopped = true;
       if (interval !== undefined) window.clearInterval(interval);
+      window.clearInterval(catchUp);
       stopConnectionWatch();
       window.removeEventListener('focus', resume);
       window.removeEventListener('online', resume);

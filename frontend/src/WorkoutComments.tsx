@@ -217,11 +217,11 @@ export function WorkoutComments({
     );
   }
   /** Keeps the comment being written to send later; false if this device couldn't store it. */
-  function keepToSend(tried: boolean) {
+  function keepToSend(tried: boolean, writtenAt = Date.now()) {
     const storage = commentStorage();
     if (!user || !storage) return false;
     const item = pendingComment(
-      { id: crypto.randomUUID(), userId: user.id, workoutId, body, now: Date.now() },
+      { id: crypto.randomUUID(), userId: user.id, workoutId, body, now: writtenAt },
       reply,
     );
     if (!addPendingComment(storage, tried ? { ...item, tried } : item)) return false;
@@ -474,13 +474,15 @@ export function WorkoutComments({
           if (!canSendComment(body)) return;
           // Offline, a new comment or reply waits on this device and sends once Relay answers.
           if (!editing && navigator.onLine === false && keepToSend(false)) return;
+          // A send can hang while the phone sleeps: a posted copy is dated from when it was sent.
+          const sentAt = Date.now();
           void run(async () => {
             if (editing) await api.sharing.editComment(editing.id, body);
             else
               try {
                 await api.sharing.addComment(workoutId, body, reply?.id ?? null, null);
               } catch (reason) {
-                if (isConnectionFailure(reason) && keepToSend(true)) return;
+                if (isConnectionFailure(reason) && keepToSend(true, sentAt)) return;
                 throw reason;
               }
             setBody('');

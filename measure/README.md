@@ -22,6 +22,10 @@ measure/compare.sh /tmp/out.jsonl before=<checkout> after=<checkout>
 | `tabs`                     | `web/smooth.mjs`            | Frame rate, worst frame and long tasks moving between tabs, CPU slowed 4×                |
 | `flaky`, `lost`, `dropped` | `web/flaky.mjs`             | Finishing a workout on a bad link: exactly one save, no live copy left, no false warning |
 
+`web/reliable.mjs` checks correctness rather than speed: offline finishes, lost answers, two devices,
+two accounts, waiting comments and whether every screen shows the new totals. It prints one line per
+scenario; pick some with `--only`.
+
 `SUITES="tabs server" ROUNDS=3 measure/compare.sh …` picks suites and repeats, and builds alternate.
 
 `server/lock.py` keeps the machine in two lanes on separate cores: one timing run at a time, and

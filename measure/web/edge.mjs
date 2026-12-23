@@ -105,7 +105,8 @@ const listen = (server) =>
 export { listen, shaper };
 
 /**
- * `fault(request)` may answer 'reset' or a stall in milliseconds for an API request.
+ * `fault(request)` may answer 'reset', 'lost' (the server gets the request and the
+ * connection drops before its answer), 'unanswered' (the same, but left hanging) or a stall in milliseconds for an API request. `state.offline` resets everything.
  * `requests` collects what passed through: { at, method, path, status, bytes, ms, encoding }.
  */
 export async function startEdge({ appPort, link, fault = () => undefined }) {
@@ -148,9 +149,11 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
     requests.push(entry);
     response.on("error", () => {});
     request.on("error", () => {});
-    const verdict = request.url.startsWith("/api/")
-      ? state.fault(request)
-      : undefined;
+    const verdict = state.offline
+      ? "reset"
+      : request.url.startsWith("/api/")
+        ? state.fault(request)
+        : undefined;
     const reset = () =>
       response.stream ? response.stream.close(2) : request.socket.destroy();
     if (verdict === "reset") {
@@ -158,7 +161,9 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
       request.resume();
       return reset();
     }
-    if (verdict) await new Promise((resolve) => setTimeout(resolve, verdict));
+    const lost = verdict === "lost" || verdict === "unanswered";
+    if (verdict && !lost)
+      await new Promise((resolve) => setTimeout(resolve, verdict));
     const headers = {};
     for (const [name, value] of Object.entries(request.headers))
       if (!name.startsWith(":") && !HOP.has(name)) headers[name] = value;
@@ -174,6 +179,11 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
         agent,
       },
       (answer) => {
+        if (lost) {
+          entry.status = verdict;
+          answer.resume();
+          return verdict === "lost" ? reset() : undefined;
+        }
         const out = {};
         for (const [name, value] of Object.entries(answer.headers))
           if (!HOP.has(name)) out[name] = value;

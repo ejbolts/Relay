@@ -16,17 +16,76 @@ export const launch = () =>
   });
 
 /** The sign-in cookie, got straight from the app so signing in is not part of a measurement. */
-export async function signIn(appPort) {
+export async function signIn(appPort, username = ACCOUNT.username) {
   const response = await fetch(`http://127.0.0.1:${appPort}/api/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(ACCOUNT),
+    body: JSON.stringify({ ...ACCOUNT, username }),
   });
   if (!response.ok) throw new Error(`Sign-in failed: ${response.status}`);
   const [pair] = response.headers.getSetCookie()[0].split(";");
   const at = pair.indexOf("=");
   return { name: pair.slice(0, at), value: pair.slice(at + 1) };
 }
+
+/** The server as an account's other device sees it, past any simulated link. */
+export async function account(appPort, username) {
+  const cookie = await signIn(appPort, username);
+  const call = async (method, path, body) => {
+    const json = body && !(body instanceof FormData);
+    const response = await fetch(`http://127.0.0.1:${appPort}${path}`, {
+      method,
+      headers: {
+        cookie: `${cookie.name}=${cookie.value}`,
+        ...(json && { "content-type": "application/json" }),
+      },
+      body: json ? JSON.stringify(body) : body,
+    });
+    const text = await response.text();
+    if (!response.ok)
+      throw new Error(`${method} ${path}: ${response.status} ${text}`);
+    return text ? JSON.parse(text) : null;
+  };
+  const get = (path) => call("GET", path);
+  const workouts = async () => (await get("/api/workouts/snapshot")).workouts;
+  const shared = () => get("/api/active-workout");
+  const seeded = new Set((await workouts()).map((workout) => workout.id));
+  return {
+    cookie,
+    call,
+    get,
+    workouts,
+    live: async () => (await shared()).draft,
+    /** Back to the workouts it had, with none live, so every run is offered the same workout. */
+    async restore() {
+      const { revision, draft } = await shared();
+      if (draft)
+        await call("PUT", "/api/active-workout", {
+          revision,
+          base: draft,
+          draft: null,
+        });
+      for (const { id } of await workouts())
+        if (!seeded.has(id)) await call("DELETE", `/api/workouts/${id}`);
+    },
+  };
+}
+
+/** What an app sends to replace a saved workout with `changes`. */
+export const asInput = (workout, changes) => ({
+  ...workout,
+  workout_type_id: workout.workout_type?.id ?? null,
+  base_revision: workout.revision,
+  movements: workout.movements.map((movement) => ({
+    exercise_id: movement.exercise.id,
+    notes: movement.notes,
+    machine_photo_ids: movement.machine_photos.map((photo) => photo.id),
+    machine_settings: movement.machine_settings,
+    superset_key: movement.superset_group?.id ?? null,
+    sets: movement.sets,
+  })),
+  ...changes,
+});
 
 export async function phone(browser, url, cookie) {
   const context = await browser.newContext({
@@ -88,7 +147,7 @@ export async function clearPrompts(page) {
   for (let quiet = 0; quiet < 3;) {
     const button = page
       .getByRole("button", {
-        name: /^(Got it|Skip for now|Skip guide|Not now|Skip all|Continue)$/,
+        name: /^(Got it|Skip for now|Skip guide|Not now|Skip all|Continue|Done)$/,
       })
       .first();
     if (await button.isVisible()) {

@@ -430,6 +430,16 @@ it("reads again when a friend's shared activity changes, only while shown", asyn
   );
   await act(async () => publishFriendActivity(new Set(['alex'])));
   expect(feed).toHaveBeenCalledTimes(2);
+  // Missed while hidden, and not sent again: shown once more it reads, however recent the last.
+  await render();
+  expect(feed).toHaveBeenCalledTimes(3);
+  await act(async () =>
+    root.render(
+      <FriendsActivityCard active={false} onOpenFriend={vi.fn()} onOpenFriends={vi.fn()} />,
+    ),
+  );
+  await render();
+  expect(feed).toHaveBeenCalledTimes(3);
 });
 
 it('closes the emoji sheet without reacting', async () => {

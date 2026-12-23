@@ -62,6 +62,22 @@ def test_stale_save_is_refused_and_changes_nothing(client):
     assert client.get("/api/workouts/revision").json() == cache_revision
 
 
+def test_repeating_a_save_whose_answer_was_lost_is_not_a_conflict(client):
+    payload, workout = saved_workout(client)
+    path = f"/api/workouts/{workout['id']}"
+    edit = {**payload, "notes": "Edited on a bad link", "base_revision": 1}
+    first = client.put(path, json=edit)
+    repeated = client.put(path, json=edit)
+    assert repeated.status_code == 200
+    assert repeated.json() == first.json()
+    assert repeated.headers["X-Workout-Revision"] == first.headers["X-Workout-Revision"]
+    # Another device's change since is still a conflict, and so is a different edit.
+    assert client.put(path, json={**edit, "notes": "Not that edit"}).status_code == 409
+    client.put(path, json={**payload, "notes": "Saved on the laptop", "base_revision": 2})
+    assert client.put(path, json=edit).status_code == 409
+    assert client.get(path).json()["notes"] == "Saved on the laptop"
+
+
 def test_keeping_the_stale_version_works_from_the_latest_revision(client):
     payload, workout = saved_workout(client)
     path = f"/api/workouts/{workout['id']}"
@@ -109,6 +125,24 @@ def test_two_saves_from_the_same_revision_cannot_both_win(client, monkeypatch):
     saved = client.get(path).json()
     assert saved["revision"] == 2
     assert saved["notes"] == winner["notes"]
+
+
+def test_the_same_save_arriving_twice_at_once_is_saved_once(client, monkeypatch):
+    payload, workout = saved_workout(client)
+    path = f"/api/workouts/{workout['id']}"
+    both_loaded = Barrier(2)
+    advance = tracker.advance_workout_revision
+
+    def wait_until_both_loaded(*args, **kwargs):
+        both_loaded.wait(timeout=10)
+        advance(*args, **kwargs)
+
+    monkeypatch.setattr(tracker, "advance_workout_revision", wait_until_both_loaded)
+    edit = {**payload, "notes": "Sent again", "base_revision": 1}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(lambda _: client.put(path, json=edit), range(2)))
+    assert [response.status_code for response in responses] == [200, 200]
+    assert client.get(path).json()["revision"] == 2
 
 
 def test_cardio_metric_edits_advance_the_workout_they_rewrite(client):

@@ -81,6 +81,16 @@ export function FriendsActivityCard({
   const lastLoadedAt = useRef(0);
   const refresh = useRef<(limit?: number, more?: boolean) => Promise<void>>(async () => undefined);
 
+  // Something changed while this was not shown: the next showing reads again however recent the
+  // last read is, since the hint does not come twice.
+  useEffect(
+    () =>
+      onFriendActivity(() => {
+        lastLoadedAt.current = 0;
+      }),
+    [],
+  );
+
   useEffect(() => {
     if (!active) return;
     let cancelled = false;

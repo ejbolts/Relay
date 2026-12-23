@@ -49,6 +49,16 @@ export function useFriendConnections(active: boolean, preload = false) {
     };
   }, []);
 
+  // Something changed while this was not shown: the next showing reads again however recent the
+  // last read is, since the hint does not come twice.
+  useEffect(
+    () =>
+      onFriendActivity(() => {
+        lastLoadedAt.current = 0;
+      }),
+    [],
+  );
+
   useEffect(() => {
     // A background read happens once; refreshing waits until the screen is shown.
     if (!active && (!preload || settled.current)) return;
