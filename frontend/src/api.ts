@@ -66,6 +66,8 @@ import type {
   ProfileUpdateInput,
   PushConfig,
   RegisterInput,
+  SignupCheck,
+  SignupCheckInput,
   ServerSettings,
   ServerSettingsUpdate,
   ServerStatus,
@@ -921,6 +923,13 @@ export const api = {
       request<User>(
         '/api/auth/register',
         { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload) },
+        { signalExpiredSession: false },
+      ),
+    /** Asks about the invite code and names before registering. Reserves and creates nothing. */
+    signupCheck: (payload: SignupCheckInput, signal?: AbortSignal) =>
+      request<SignupCheck>(
+        '/api/auth/signup-check',
+        { method: 'POST', headers: jsonHeaders, body: JSON.stringify(payload), signal },
         { signalExpiredSession: false },
       ),
     /** Ends every session the account has, on all devices. */

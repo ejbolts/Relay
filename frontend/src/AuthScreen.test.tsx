@@ -45,21 +45,19 @@ describe('AuthScreen', () => {
     expect(markup).toContain('>sign in</span>');
   });
 
-  it('renders the create-account form with a name, new password, and length hint', () => {
+  it('opens account creation on the profile step, without a username or password field', () => {
     const markup = render(open, 'create-account');
 
+    expect(markup).toMatch(/step 1 of 2.*your profile/);
     expect(markup).toContain('autocomplete="name"');
-    expect(markup).toContain('autocomplete="new-password"');
-    expect(markup).toContain('at least 10 characters.');
-    expect(markup).toContain('minlength="10"');
-    expect(markup).toContain('maxlength="32"');
-    expect(markup).not.toContain('not your last name.');
-    expect(markup).not.toContain('friends see this.');
-    expect(markup).toContain('placeholder="sam.sample"');
-    expect(markup).toContain('your display name for friends to see on your profile.');
-    expect(markup).toContain('must be unique.');
+    expect(markup).toContain('maxlength="80"');
+    expect(markup).toContain('what friends see on your profile.');
+    expect(markup).toContain('how friends will see you');
+    expect(markup).toContain('>continue</span>');
+    // Password managers pair the username and password, so neither shows before its own step.
+    expect(markup).not.toContain('autocomplete="username"');
+    expect(markup).not.toContain('type="password"');
     expect(markup).not.toContain('new profiles are public');
-    expect(markup).toContain('>create account</span>');
   });
 
   it('only asks for an invite code when the server requires one', () => {

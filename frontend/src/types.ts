@@ -1352,6 +1352,21 @@ export interface RegisterInput {
   invite_code: string | null;
 }
 
+/** What to check before registering; leave out a name that is not known yet. */
+export interface SignupCheckInput {
+  invite_code: string | null;
+  display_name?: string;
+  username?: string;
+}
+
+/** Null, or missing, for a name that was not asked about. */
+export interface SignupCheck {
+  display_name_available?: boolean | null;
+  username_available?: boolean | null;
+  /** The username asked about when it is free, or else a free one like it. */
+  username_suggestion?: string | null;
+}
+
 export interface ProfileUpdateInput {
   display_name?: string;
   username?: string;

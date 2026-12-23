@@ -64,6 +64,8 @@ PUBLIC_ROUTES = {
     ("GET", "/api/health"),
     ("GET", "/api/auth/config"),
     ("POST", "/api/auth/register"),
+    # Sign-up asks about the invite code and names before the account exists.
+    ("POST", "/api/auth/signup-check"),
     ("POST", "/api/auth/login"),
     ("POST", "/api/auth/logout"),
     ("POST", "/api/auth/logout-session"),
