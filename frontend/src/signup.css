@@ -108,6 +108,11 @@
   scroll-margin-block: 2.5rem 6.5rem;
 }
 
+/* The preview is between the profile name and Continue. */
+.signup-form .auth-field:has(+ .signup-preview) input {
+  scroll-margin-bottom: 12rem;
+}
+
 .signup-form .auth-submit[aria-disabled='true'] {
   opacity: 0.6;
   cursor: progress;
@@ -191,7 +196,7 @@
   color: var(--p-danger);
 }
 
-.signup-username input {
+.auth-field .signup-username input[type='text'] {
   padding-right: 3.75rem;
 }
 

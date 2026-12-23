@@ -112,7 +112,7 @@ html:not([data-colour-mode='light']):has(.auth-screen) {
 }
 
 .auth-tabs button {
-  min-height: 2.6rem;
+  min-height: 2.75rem;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -259,6 +259,13 @@ html:not([data-colour-mode='light']):has(.auth-screen) {
   margin: 0;
   font-size: 0.8125rem;
   line-height: 1.45;
+}
+
+/* The app's error box is drawn for dark mode. */
+:root[data-colour-mode='light'] .auth-error-region .inline-error {
+  border-color: color-mix(in srgb, var(--p-danger) 35%, transparent);
+  background: color-mix(in srgb, var(--p-danger) 8%, var(--p-surface));
+  color: var(--p-danger);
 }
 
 /* Full-width account buttons. Their look (primary, secondary, danger-soft) is in buttons.css. */
@@ -928,6 +935,9 @@ html[data-reduce-motion] .profile-identity.is-editing .profile-photo-edit > .pul
   justify-content: center;
   justify-self: center;
   gap: 0.4rem;
+  min-height: 2.75rem;
+  /* A full-size target without more space around the text. */
+  margin-block: -0.5rem;
   border: 0;
   padding: 0.35rem 0.5rem;
   background: transparent;

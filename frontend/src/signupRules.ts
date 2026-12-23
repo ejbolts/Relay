@@ -21,6 +21,8 @@ export const SIGNUP_STEPS: Record<SignupStep, { number: number; title: string }>
 
 export const PROFILE_NAME_HINT = 'What friends see on your profile.';
 export const SIGNUP_USERNAME_HINT = "You'll sign in with this. Friends can use it to find you.";
+/** Shown while there is no username to go by. */
+export const USERNAME_RULE = 'Use 3 to 32 letters, numbers, dots, underscores or hyphens.';
 /** The longest name and invite code the server accepts. */
 export const MAX_PROFILE_NAME_LENGTH = 80;
 export const MAX_INVITE_CODE_LENGTH = 200;

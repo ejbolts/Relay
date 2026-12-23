@@ -219,7 +219,7 @@ describe('the username', () => {
     taken.add('sam.sample');
     await toSecondStep();
     expect(field('username').value).toBe('sam.sample2');
-    expect(described('username')).toContain('@sam.sample is taken, so this one is free instead.');
+    expect(described('username')).toContain('@sam.sample is taken. This one is free.');
     expect(announced()).toContain('@sam.sample2 is available.');
     expect(focused()).toBe('password');
     // It was already checked.
@@ -233,7 +233,9 @@ describe('the username', () => {
     expect(focused()).toBe('username');
     expect(button('Edit username')).toBeUndefined();
     await click('Create account');
-    expect(described('username')).toBe('Choose a username.');
+    expect(described('username')).toBe(
+      'Choose a username. Use 3 to 32 letters, numbers, dots, underscores or hyphens.',
+    );
     expect(described('password')).toBe('Use at least 10 characters.');
     expect(focused()).toBe('username');
     expect(register).not.toHaveBeenCalled();

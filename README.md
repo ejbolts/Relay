@@ -124,7 +124,7 @@ the selection applies immediately and stays on that device.
 
 ## Getting started
 
-Sign in or create an account if registration is available. The guided tour introduces the main screens, then offers to import your existing workout history from a CSV file; tap **Start** to log your first workout. In **Settings**, you can replay the guide, find **Add to Home Screen** instructions, adjust training and display preferences, enable phone alerts, and send feedback or feature requests.
+Sign in or create an account if registration is available. Creating one takes two short steps: your invite code (if the server asks for one) and the profile name friends see, then the username you sign in with, suggested from your name, and a password. The guided tour introduces the main screens, then offers to import your existing workout history from a CSV file; tap **Start** to log your first workout. In **Settings**, you can replay the guide, find **Add to Home Screen** instructions, adjust training and display preferences, enable phone alerts, and send feedback or feature requests.
 
 For more detail:
 

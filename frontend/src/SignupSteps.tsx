@@ -10,6 +10,7 @@ import {
   MAX_PROFILE_NAME_LENGTH,
   PROFILE_NAME_HINT,
   SIGNUP_USERNAME_HINT,
+  USERNAME_RULE,
   usernameTakenText,
   type SignupDraft,
 } from './signupRules';
@@ -150,11 +151,12 @@ export function SignupSignInFields({
   const usernameError =
     errors.username ??
     (status.state === 'taken' ? usernameTakenText(draft.username, suggestion) : undefined);
-  const note =
-    status.state === 'unknown'
+  const note = !draft.username
+    ? USERNAME_RULE
+    : status.state === 'unknown'
       ? "Couldn't check if it's free. You can still go on."
       : replacedUsername && !usernameError
-        ? `@${replacedUsername} is taken, so this one is free instead.`
+        ? `@${replacedUsername} is taken. This one is free.`
         : null;
   const noteId = `${ids.username}-note`;
 
@@ -207,7 +209,6 @@ export function SignupSignInFields({
             enterKeyHint="next"
             required
             maxLength={32}
-            placeholder="sam.sample"
             value={draft.username}
             aria-invalid={Boolean(usernameError)}
             aria-describedby={[
