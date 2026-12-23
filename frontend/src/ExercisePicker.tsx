@@ -91,7 +91,8 @@ export function ExercisePicker({
   });
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const initialViewportHeightRef = useRef(window.visualViewport?.height ?? window.innerHeight);
+  // Read once: asking the browser for the height again on each draw makes it lay out the page.
+  const initialViewportHeightRef = useRef(viewport.height);
   const typed = search.trim();
   // The results follow the letters, so a letter shows at once on a slow phone.
   const query = useDeferredValue(typed);
@@ -130,9 +131,15 @@ export function ExercisePicker({
     0,
   );
   // Drawing the whole list is most of the wait, so the sheet opens with the rows in reach. The
-  // others follow by themselves, or at once when the list is touched, scrolled or searched.
+  // others follow by themselves, or at once when the list is touched, scrolled or searched. They
+  // are drawn in a transition, so a row tapped meanwhile is chosen without waiting for them.
   const [allRows, setAllRows] = useState(false);
-  const drawAllRows = allRows ? undefined : () => setAllRows(true);
+  const allRowsAskedRef = useRef(false);
+  const drawAllRows = useCallback(() => {
+    if (allRowsAskedRef.current) return;
+    allRowsAskedRef.current = true;
+    startTransition(() => setAllRows(true));
+  }, []);
   let rowsLeft = allRows || query ? Infinity : FIRST_ROWS;
   const drawnSections = sections.map((section) => {
     const drawn = section.exercises.slice(0, rowsLeft);
@@ -219,12 +226,9 @@ export function ExercisePicker({
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => startTransition(() => setAllRows(true)),
-      OTHER_ROWS_DELAY_MS,
-    );
+    const timer = window.setTimeout(drawAllRows, OTHER_ROWS_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [drawAllRows]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: 0 });
@@ -274,11 +278,14 @@ export function ExercisePicker({
     const updateViewport = () => {
       const height = visualViewport?.height ?? window.innerHeight;
       const top = visualViewport?.offsetTop ?? 0;
-      setViewport({
-        height,
-        top,
-        keyboardVisible: initialViewportHeightRef.current - height > 100,
-      });
+      const keyboardVisible = initialViewportHeightRef.current - height > 100;
+      setViewport((current) =>
+        current.height === height &&
+        current.top === top &&
+        current.keyboardVisible === keyboardVisible
+          ? current
+          : { height, top, keyboardVisible },
+      );
     };
 
     updateViewport();
@@ -312,16 +319,31 @@ export function ExercisePicker({
         style={viewportStyle}
         onClose={onClose}
       >
-        <label className="exercise-search-wrap">
-          <span aria-hidden="true">⌕</span>
-          <input
-            ref={searchRef}
-            className="exercise-search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search…"
-          />
-        </label>
+        <div className="exercise-search-row">
+          <label className="exercise-search-wrap">
+            <span aria-hidden="true">⌕</span>
+            <input
+              ref={searchRef}
+              className="exercise-search"
+              aria-label="Search exercises"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search…"
+            />
+          </label>
+          <button
+            type="button"
+            className="create-exercise-trigger"
+            aria-label="Create new exercise"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setCreateFromSearch(false);
+              setCreateExerciseOpen(true);
+            }}
+          >
+            +
+          </button>
+        </div>
         <div className="exercise-filter-selects">
           <select
             aria-label="Body part"
@@ -342,18 +364,6 @@ export function ExercisePicker({
             customOnly={customOnly}
             onCustomOnlyChange={setCustomOnly}
           />
-          <button
-            type="button"
-            className="create-exercise-trigger"
-            aria-label="Create new exercise"
-            aria-haspopup="dialog"
-            onClick={() => {
-              setCreateFromSearch(false);
-              setCreateExerciseOpen(true);
-            }}
-          >
-            +
-          </button>
         </div>
         <div
           className="exercise-list"
@@ -415,42 +425,39 @@ export function ExercisePicker({
           )}
           {pickerError && <p className="inline-error">{pickerError}</p>}
         </div>
-        <div className={`exercise-picker-actions ${singleSelect ? 'single-action' : ''}`}>
-          {!singleSelect && (
+        {selectedIds.length > 0 && (
+          <div className={`exercise-picker-actions ${singleSelect ? 'single-action' : ''}`}>
+            {!singleSelect && (
+              <button
+                className="create-superset-button"
+                type="button"
+                disabled={selectedIds.length < 2}
+                onClick={() =>
+                  onCreateSuperset?.(
+                    itemsInSelectionOrder(exercises, selectedIds),
+                    resolvedMachineChoices,
+                  )
+                }
+              >
+                Add{' '}
+                {selectedIds.length > 2
+                  ? supersetGroupName(selectedIds.length).toLowerCase()
+                  : 'superset'}
+              </button>
+            )}
             <button
-              className="create-superset-button"
+              className="add-selected-button"
               type="button"
-              disabled={selectedIds.length < 2}
               onClick={() =>
-                onCreateSuperset?.(
-                  itemsInSelectionOrder(exercises, selectedIds),
-                  resolvedMachineChoices,
-                )
+                onChoose(itemsInSelectionOrder(exercises, selectedIds), resolvedMachineChoices)
               }
             >
-              Add{' '}
-              {selectedIds.length > 2
-                ? supersetGroupName(selectedIds.length).toLowerCase()
-                : 'superset'}
+              {singleSelect
+                ? 'Swap exercise'
+                : `Add ${selectedIds.length} ${selectedIds.length === 1 ? 'exercise' : 'exercises'}`}
             </button>
-          )}
-          <button
-            className="add-selected-button"
-            type="button"
-            disabled={!selectedIds.length}
-            onClick={() =>
-              onChoose(itemsInSelectionOrder(exercises, selectedIds), resolvedMachineChoices)
-            }
-          >
-            {singleSelect ? (
-              'Swap exercise'
-            ) : (
-              <>
-                <span>Add selected exercises</span> <b>{selectedIds.length}</b>
-              </>
-            )}
-          </button>
-        </div>
+          </div>
+        )}
       </PopupDialog>
       {createExerciseOpen && (
         <CreateExerciseDialog

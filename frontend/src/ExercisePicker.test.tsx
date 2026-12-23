@@ -142,6 +142,12 @@ it('combines equipment, body part and search instead of bypassing filters', asyn
   expect(document.querySelector('.muted-empty')?.textContent).toContain('No exercises match');
 });
 
+it('names the search field for screen readers', () => {
+  expect(document.querySelector('.exercise-search')?.getAttribute('aria-label')).toBe(
+    'Search exercises',
+  );
+});
+
 it('offers Body part and Equipment menus with no separate category menu', () => {
   const bodyPart = document.querySelector<HTMLSelectElement>('[aria-label="Body part"]')!;
   const equipment = document.querySelector<HTMLSelectElement>('[aria-label="Equipment"]')!;
@@ -498,6 +504,16 @@ describe('a long list', () => {
       document.querySelector<HTMLButtonElement>('.add-selected-button')!.click(),
     );
     expect(onChoose).toHaveBeenCalledWith([many[7]], {});
+  });
+
+  it('says how many exercises the button adds', async () => {
+    const add = () => document.querySelector('.add-selected-button')!.textContent;
+    await select('lift-5');
+    expect(add()).toBe('Add 1 exercise');
+    await select('lift-7');
+    expect(add()).toBe('Add 2 exercises');
+    await show({ singleSelect: true });
+    expect(add()).toBe('Swap exercise');
   });
 
   it('keeps one choice when switching an exercise', async () => {
