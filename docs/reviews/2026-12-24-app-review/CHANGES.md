@@ -290,13 +290,13 @@ training, "regular" the one with a year. They show the difference between two ve
 
 ### B7. Only the exercise that changed is worked out again
 
-- **Change:** Saving cardio and opening an exercise answer much sooner with a long history.
+- **Change:** Saving or correcting cardio answers much sooner with a long history.
 - **Why:** Saving one cardio session rebuilt every record of every exercise: about 0.5 seconds of server work for heavy.
 - **Plan:** An exercise's records depend on its own sets alone, which saving a workout already uses. Unit changes,
   imports, weigh-ins and archiving still rebuild everything.
 - **Done when:** A test with random histories gives exactly the same records both ways (11,800 comparisons, no
-  difference), and cardio costs about 27 instead of 500 ms.
-- **Status:** Building.
+  difference), and a cardio save costs about 20 instead of 500 ms.
+- **Status:** In review. Reading one exercise's records is quicker too, but neither app asks for that yet.
 
 ### B8. A long history is read once for all awards
 
@@ -307,7 +307,7 @@ training, "regular" the one with a year. They show the difference between two ve
   needs.
 - **Done when:** The same people hold the same rewards with the same dates, including somebody exactly on a target;
   collection about 350 to 56 ms.
-- **Status:** Building.
+- **Status:** In review.
 
 ### B9. Small photos for small faces, and a lighter first visit
 
@@ -356,7 +356,7 @@ training, "regular" the one with a year. They show the difference between two ve
   true: Seven Strong and Monday Club.
 - **Done when:** For every changed border a test shows an old holder with a stored date, an old holder without one, and a
   new holder. Nothing is lost or re-dated.
-- **Status:** Planned. After the faster award history (B), which rewrites the same code.
+- **Status:** Building, on top of B8.
 
 ### C3. No reward is lost when you close the popup
 
@@ -400,7 +400,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** The existing art system with five new emblems, on measures that are already worked out.
 - **Done when:** The simulation shows the wait shrink, the art holds up at 40 px in light and dark, and six level buttons
   fit on one line at 320 px.
-- **Status:** Planned. After C2.
+- **Status:** Building, on top of C2.
 
 ### C7. A first workout that counts
 
