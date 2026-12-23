@@ -101,7 +101,7 @@ export async function open({
 export async function dismissPrompts(page, wait = 1500) {
   const until = Date.now() + wait;
   while (Date.now() < until) {
-    const dialog = page.locator('[role="dialog"]:visible').last();
+    const dialog = page.locator(':is([role="dialog"], dialog[open]):visible').last();
     if (await dialog.count()) {
       const close = dialog.locator(
         'button[aria-label^="Close"], button[aria-label^="Dismiss"], button:text-matches("^(Got it|Skip|Not now|Close|Done|Maybe later|Continue|Exit guide)", "i")',

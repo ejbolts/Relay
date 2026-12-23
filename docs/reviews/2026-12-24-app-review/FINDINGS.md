@@ -37,7 +37,30 @@ email; adding one needs an email service, so it is a decision for the owner.
 **Leave alone, already good:** set entry and the rest bar, finger-following sheets, live workouts that survive reloads and
 going offline, undo toasts, Social's loading and empty states, complete reduced-motion support, focus handling in dialogs.
 
-_The wrapping sweep's results are being added._
+### Text and buttons that break on a phone
+
+A script opened 399 screen states as four sample accounts, resized them through phone widths from 320 to 440 px and
+measured every line and box: 1,015 raw findings, 49 real problems. The tool is in [`tools/`](tools/README.md), and
+builders run it on each screen they change. Not covered: the video logger, admin, sign-in dialogs, landscape, and a full
+run with 200% text or in dark mode.
+
+| Most seen | Widths | Fixed in |
+| --- | --- | --- |
+| Exercise list: names on two to four lines, "Dec / 22" | All, 320 to 466 | A7 |
+| Workout header "Romanian / Deadlift", "WEIGHT / (KG)", "Workout / type" | 320 to 412 | A3 |
+| Home: Up next names, the date, friends' activity line, one-letter lines in half-width cards | 320 to 430 | A8 |
+| Calendar legend leaves one type alone on a row, on five screens | 344 to 400 | A8 |
+| Training block dialog "8 / weeks", "No set / date" | 320 to 412 | A8 |
+| Exercise picker filters "Body par", "Equipme" | 320 to 360 | B3 |
+| Profile: "11h / 56min", "Joined December / 2026", own name | 320 to 380 | A16 |
+| A friend's "…" menu opens past the edge of the screen, hiding "Block" | 320 to 466 | A16 |
+| Collection titles with a lone "I" or "III"; tier V alone on a row | Most | A16, C6 |
+| Body "February goal" cut; a goal label drawn over the line | 320 to 390 | A17, A16 |
+| Exercise page: a date on top of the set, "at 83.3 kg BW · Tue 2…" | 320 to 360 | A17 |
+| Split editor pushed off the screen by a long workout type | 320 to 440 | A18 |
+
+**Why it happens:** fixed columns beside a name take the room first; long-word breaking is switched on for names; numbers,
+units and dates are joined by an ordinary space; three or four equal tiles are kept at every width.
 
 ## B. Performance
 

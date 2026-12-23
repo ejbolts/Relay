@@ -106,14 +106,15 @@ another one to merge first.
 - **Done when:** No date or number breaks at 320 to 440 px, and rows are no taller than today.
 - **Status:** Planned.
 
-### A8. Labels, dates and small cards stay in one piece
+### A8. Home, the calendar and training blocks stay in one piece
 
-- **Change:** Buttons, dates, units and labels no longer split across lines on Home, Training blocks, Settings,
-  notifications and shared workouts. Tapping the comment button brings the comments into view.
-- **Why:** "8 / weeks", "83.3 / kg BW", "Merge / exercises", a workout menu that cuts off "Upper b…", and a Home card at
-  half width that wrote "Up next" as six lines of one letter. Comments opened 130 px below the screen.
-- **Plan:** More room first, then rearranging, then shorter words. The sweep's list decides which places.
-- **Done when:** The wrapping check finds none of the listed places at 320 to 440 px, at full and half card width.
+- **Change:** Dates, units, exercise names and buttons no longer split across lines on Home, in the calendar's legend and
+  in the training block dialog. Cards at half width are readable. Tapping the comment button brings the comments into view.
+- **Why:** "Wednesday 23 D…", "8 / weeks", a legend with "Pull" alone on its row on five screens, and a half-width card
+  that wrote "Up next" as six lines of one letter. Comments opened 130 px below the screen.
+- **Plan:** More room first, then rearranging, then shorter words.
+- **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
+  width.
 - **Status:** Planned.
 
 ### A9. Unsaved changes are never dropped without a word
@@ -181,6 +182,33 @@ another one to merge first.
 - **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
 - **Status:** Planned. After A3.
+
+### A16. Profiles and the Collection stay in one piece
+
+- **Change:** Names, times and dates stay whole on your own and friends' profiles and in the Collection, and a friend's
+  "…" menu opens inside the screen.
+- **Why:** "11h / 56min", "Joined December / 2026", border names that leave a lone "III" on the next line, a goal label
+  drawn over the chart's line, and "Block" partly off the screen.
+- **Plan:** As in A8. The number of a border stays with its name.
+- **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
+- **Status:** Planned.
+
+### A17. Exercise pages, cardio and Body stay in one piece
+
+- **Change:** Sets, dates, goals and chart labels stay whole and apart on the exercise page, the cardio screens and Body.
+- **Why:** At 320 px the date was printed on top of the set; "February goal", body weights and dates were cut; "Delete" and
+  "Personal records" fell onto a row of their own.
+- **Plan:** As in A8.
+- **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
+- **Status:** Planned.
+
+### A18. The split editor and Settings stay in one piece
+
+- **Change:** Every button in the split editor can be reached with any workout type, and labels in Settings stay whole.
+- **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
+- **Plan:** As in A8. The editor's columns may shrink.
+- **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
+- **Status:** Planned. After A9.
 
 ## B. Performance
 
