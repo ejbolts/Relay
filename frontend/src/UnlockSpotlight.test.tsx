@@ -349,6 +349,28 @@ describe('UnlockCelebrations', () => {
     expect(dialog()).toBeNull();
   });
 
+  it('waits for an open dialog to close before it plays', async () => {
+    vi.useFakeTimers();
+    const unlocks = vi
+      .spyOn(api, 'profileUnlocks')
+      .mockResolvedValue({ unlocks: [bench(2, 'rare')] });
+    vi.spyOn(api, 'markUnlocksSeen').mockResolvedValue(undefined);
+    await act(async () =>
+      root.render(
+        <Harness revision="r1" ready>
+          <dialog open />
+        </Harness>,
+      ),
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(unlocks).not.toHaveBeenCalled();
+
+    await act(async () => root.render(<Harness revision="r1" ready />));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(unlocks).toHaveBeenCalledTimes(1);
+    expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club II');
+  });
+
   it('marks unlocks seen once they show, and comes back to the same one after hiding', async () => {
     vi.useFakeTimers();
     let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;

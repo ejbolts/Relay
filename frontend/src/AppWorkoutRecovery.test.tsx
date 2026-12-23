@@ -314,19 +314,16 @@ function retry() {
   button!.click();
 }
 
+/** The pop-up over Home that sums up the workout just finished. */
+function finishedPopup() {
+  return document.querySelector<HTMLDialogElement>('.finished-workout-popup');
+}
+
+function toasts() {
+  return [...document.querySelectorAll('.toast')];
+}
+
 /** The finished workout waiting to sync on this device, if any. */
-/** Home's brief "Workout saved" toast, shown after finishing. */
-function savedToast() {
-  return [...document.querySelectorAll('.toast')].find((toast) =>
-    toast.textContent?.startsWith('Workout saved'),
-  );
-}
-
-/** Toasts other than Home's "Workout saved": the app's own notices. */
-function otherToasts() {
-  return [...document.querySelectorAll('.toast')].filter((toast) => toast !== savedToast());
-}
-
 function finishedSave() {
   return readFinishedWorkouts()[0]?.pendingSave;
 }
@@ -2544,7 +2541,7 @@ describe('finishing workouts in the background', () => {
     expect(api.createWorkout).not.toHaveBeenCalled();
   });
 
-  it('finishes without asking when every entered set is ticked, offering Undo on Home', async () => {
+  it('finishes without asking when every entered set is ticked, offering to resume it', async () => {
     const draft = storedDraft();
     // An empty row left unticked is not a set and needs no decision.
     draft.movements[0].sets.push({
@@ -2561,7 +2558,7 @@ describe('finishing workouts in the background', () => {
         client_session_id: payload.client_session_id,
         workout_date: payload.workout_date,
       };
-      // The refresh after saving lists it, as the server would, so Home keeps its card.
+      // The refresh after saving lists it, as the server would, so its pop-up stays open.
       vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
       return saved;
     });
@@ -2572,7 +2569,13 @@ describe('finishing workouts in the background', () => {
     await act(async () => finish.click());
     expect(document.querySelector('.workout-finish-dialog')).toBeNull();
     expect(api.createWorkout).toHaveBeenCalledOnce();
-    expect(savedToast()).toBeDefined();
+    const resume = [...finishedPopup()!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Resume workout',
+    )!;
+    await vi.waitFor(() => expect(resume.disabled).toBe(false));
+    await act(async () => resume.click());
+    expect(window.location.hash).toBe('#log');
+    expect(finishedPopup()).toBeNull();
   });
 
   it('explains how to finish an empty workout without discarding it', async () => {
@@ -2672,7 +2675,7 @@ describe('finishing workouts in the background', () => {
     expect(container.querySelector('.app-tab-start.live')).toBeNull();
     expect(container.querySelector('.pending-workout-save')).toBeNull();
     expect(container.querySelector('.background-activity-bar')).toBeNull();
-    expect(otherToasts()).toEqual([]);
+    expect(toasts()).toEqual([]);
     expectPreserved(draft);
     expect(window.dispatchEvent(new Event(BEFORE_APP_REFRESH_EVENT, { cancelable: true }))).toBe(
       true,
@@ -2798,7 +2801,7 @@ describe('finishing workouts in the background', () => {
     );
     await mount();
     await confirmFinish();
-    const toast = () => otherToasts()[0] ?? null;
+    const toast = () => toasts()[0] ?? null;
     expect(toast()).toBeNull();
     expect(container.querySelector('.background-activity-bar')).toBeNull();
 
@@ -3195,7 +3198,7 @@ describe('durable workout completion', () => {
     expect(container.querySelector('.logger-screen')).toBeNull();
     expect(container.querySelector('.pending-workout-save')).toBeNull();
     expect(container.querySelector('.background-activity-bar')).toBeNull();
-    expect(otherToasts()).toEqual([]);
+    expect(toasts()).toEqual([]);
     expect(finishedSave()?.payload.duration_minutes).toBe(45);
     expect(readActiveWorkoutDraft()).toBeNull();
 
@@ -3223,7 +3226,7 @@ describe('durable workout completion', () => {
       'Second workout',
     ]);
     expect(container.querySelector('.pending-workout-save')).toBeNull();
-    expect(otherToasts()).toEqual([]);
+    expect(toasts()).toEqual([]);
 
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     vi.mocked(api.createWorkout).mockImplementation(async (payload) => ({
@@ -3308,6 +3311,8 @@ describe('durable workout completion', () => {
     await act(async () => window.dispatchEvent(new Event('online')));
     expect(api.createWorkout).toHaveBeenCalledOnce();
     expect(container.textContent).toContain('Choose an available workout type.');
+    // The summary gives way, so the review it needs is in reach.
+    expect(finishedPopup()).toBeNull();
     const review = [...container.querySelectorAll('button')].find(
       (button) => button.textContent === 'Review workout',
     )!;
@@ -3318,6 +3323,59 @@ describe('durable workout completion', () => {
     expect(finishedSave()).toBeUndefined();
     expect(readActiveWorkoutDraft()?.durationOverrideMinutes).toBe(10);
     expectPreserved(draft);
+    // Back on Home, a workout open for review is not summed up as finished.
+    await navigateTo('Home');
+    expect(window.location.hash).toBe('#dashboard');
+    expect(finishedPopup()).toBeNull();
+  });
+
+  it('sums up a resumed workout, with its new records, once it has saved again', async () => {
+    writeActiveWorkoutDraft(
+      storedDraft({ resumingWorkoutId: 'existing', previousDurationMinutes: 35 }),
+    );
+    let save!: (workout: TrackedWorkout) => void;
+    vi.mocked(api.updateWorkout).mockReturnValueOnce(
+      new Promise((resolve) => {
+        save = resolve;
+      }),
+    );
+    vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) =>
+      filter?.workoutId === 'existing'
+        ? [
+            {
+              id: 'pr-1',
+              exercise_id: bench.id,
+              exercise_name: bench.name,
+              workout_id: 'existing',
+              record_type: 'weight',
+              scope: 'all_time',
+              value: 80,
+              weight_kg: 80,
+              bodyweight_kg: null,
+            } as unknown as import('./types').PersonalRecord,
+          ]
+        : [],
+    );
+    await mount();
+    await confirmFinish();
+    const button = (label: string) =>
+      [...finishedPopup()!.querySelectorAll('button')].find(
+        (item) => item.textContent?.trim() === label,
+      )!;
+    expect(button('Share').disabled).toBe(true);
+    expect(button('Resume workout').disabled).toBe(true);
+
+    const saved = { ...remoteWorkout(), id: 'existing' };
+    vi.mocked(api.listWorkouts).mockResolvedValue([saved]);
+    await act(async () => save(saved));
+    await vi.waitFor(() => expect(button('Share').disabled).toBe(false));
+    expect(button('Resume workout').disabled).toBe(false);
+    await vi.waitFor(() =>
+      expect(finishedPopup()!.querySelector('.finished-workout-records')?.textContent).toContain(
+        bench.name,
+      ),
+    );
+    expect(toasts()).toEqual([]);
   });
 
   it('stops listing a finished workout the server refused, leaving it for review', async () => {
@@ -3645,18 +3703,16 @@ describe('cardio set editing defaults', () => {
         client_session_id: payload.client_session_id,
         workout_date: payload.workout_date,
       };
-      // The refresh after saving lists it, as the server would, so Home keeps its card.
+      // The refresh after saving lists it, as the server would, so its pop-up stays open.
       vi.mocked(api.listWorkouts).mockResolvedValue([listed]);
       return listed;
     });
     writeActiveWorkoutDraft(storedDraft());
     await mount();
     await confirmFinish();
-    expect(otherToasts()).toEqual([]);
-    // Only Home's brief "Workout saved" toast; no cardio share or zone popup.
-    expect(document.body.textContent?.split('Workout saved')).toHaveLength(2);
-    expect(savedToast()).toBeDefined();
-    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    expect(document.querySelector('.toast')).toBeNull();
+    // Only the finished pop-up; no cardio share or zone popup.
+    expect([...document.querySelectorAll('[aria-modal="true"]')]).toEqual([finishedPopup()]);
     expect(api.cardioOverview).not.toHaveBeenCalled();
   });
 
@@ -4607,7 +4663,7 @@ describe('live muscle totals while logging', () => {
     );
     await confirmFinish();
     expect(chestTotals()).toEqual(['1']);
-    expect(otherToasts()).toEqual([]);
+    expect(toasts()).toEqual([]);
     expect(container.querySelector('.background-activity-bar')).toBeNull();
     let refresh!: (data: DashboardData) => void;
     vi.mocked(api.dashboard).mockReturnValueOnce(
@@ -4623,8 +4679,9 @@ describe('live muscle totals while logging', () => {
     expect(readFinishedWorkouts()).toEqual([]);
     expect(readActiveWorkoutDraft()).toBeNull();
     expect(chestTotals()).toEqual(['1']);
-    expect(otherToasts()).toEqual([]);
-    expect(document.querySelector('[aria-modal="true"]')).toBeNull();
+    expect(toasts()).toEqual([]);
+    // Only the finished pop-up; nothing else interrupts.
+    expect([...document.querySelectorAll('[aria-modal="true"]')]).toEqual([finishedPopup()]);
     await act(async () =>
       refresh({
         recommendation: null,
@@ -4636,7 +4693,7 @@ describe('live muscle totals while logging', () => {
       } as unknown as DashboardData),
     );
     expect(chestTotals()).toEqual(['1']);
-    expect(otherToasts().some((toast) => toast.querySelector('.toast-action'))).toBe(false);
+    expect(toasts().some((toast) => toast.querySelector('.toast-action'))).toBe(false);
   });
 
   it('updates Home immediately, opens the live source, and reverses unticking', async () => {
