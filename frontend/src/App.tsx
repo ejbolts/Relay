@@ -2720,7 +2720,11 @@ function AppContent() {
             tab !== 'shared-profile' &&
             tab !== 'admin' && <TodaySkeleton />}
           {(tab === 'dashboard' || liveSheetOpen || visitedTabs.has('dashboard')) && (
-            <CachedTabPanel active={tab === 'dashboard' || liveSheetOpen} inert={liveSheetOpen}>
+            <CachedTabPanel
+              active={tab === 'dashboard' || liveSheetOpen}
+              inert={liveSheetOpen}
+              quietWhileHidden
+            >
               {loading && dashboard === null ? (
                 <TodaySkeleton />
               ) : (
@@ -3092,7 +3096,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {!loading && (tab === 'body' || visitedTabs.has('body')) && (
-            <CachedTabPanel active={tab === 'body'}>
+            <CachedTabPanel active={tab === 'body'} quietWhileHidden>
               <BodyCompositionScreen
                 dataRevision={dataRevision}
                 measurements={measurements}
@@ -3107,7 +3111,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {!loading && historyGroupVisited && (
-            <CachedTabPanel active={sectionFromTab !== null}>
+            <CachedTabPanel active={sectionFromTab !== null} quietWhileHidden>
               <HistoryScreen
                 exerciseLibrary={exerciseLibrary}
                 dataRevision={dataRevision}
@@ -3161,7 +3165,7 @@ function AppContent() {
             />
           )}
           {!loading && (tab === 'settings' || visitedTabs.has('settings')) && (
-            <CachedTabPanel active={tab === 'settings'}>
+            <CachedTabPanel active={tab === 'settings'} quietWhileHidden>
               <SettingsScreen
                 exercises={exercises}
                 active={tab === 'settings'}
@@ -3205,7 +3209,7 @@ function AppContent() {
           )}
           {/* Like the exercise library, Social loads in the background alongside Home's data. */}
           {user && (
-            <CachedTabPanel active={tab === 'social'}>
+            <CachedTabPanel active={tab === 'social'} quietWhileHidden>
               <SocialScreen
                 active={tab === 'social'}
                 preload
@@ -3219,7 +3223,7 @@ function AppContent() {
             </CachedTabPanel>
           )}
           {user && (
-            <CachedTabPanel active={tab === 'profile'}>
+            <CachedTabPanel active={tab === 'profile'} quietWhileHidden>
               <ProfileScreen
                 key={user.id}
                 onOpenSplits={openSplits}
@@ -3240,7 +3244,7 @@ function AppContent() {
           {user &&
             sharedProfile &&
             (tab === 'shared-profile' || visitedTabs.has('shared-profile')) && (
-              <CachedTabPanel active={tab === 'shared-profile'}>
+              <CachedTabPanel active={tab === 'shared-profile'} quietWhileHidden>
                 <SharedProfileScreen
                   key={`${sharedProfile.id}-${sharedProfile.opened}`}
                   onOpenSplits={openSplits}

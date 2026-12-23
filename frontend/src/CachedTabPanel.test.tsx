@@ -36,6 +36,42 @@ describe('CachedTabPanel', () => {
     }
   });
 
+  it('leaves a quiet hidden screen alone until its data changes or it is shown', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const rendered = vi.fn();
+    const Screen = ({ text, onOpen }: { text: string; onOpen: () => void }) => {
+      rendered();
+      return <button onClick={onOpen}>{text}</button>;
+    };
+    const render = (active: boolean, text: string, onOpen = () => undefined as void) =>
+      act(async () =>
+        root.render(
+          <CachedTabPanel active={active} quietWhileHidden>
+            <Screen text={text} onOpen={onOpen} />
+          </CachedTabPanel>,
+        ),
+      );
+    try {
+      await render(true, 'Saved');
+      await render(false, 'Saved');
+      rendered.mockClear();
+      await render(false, 'Saved');
+      expect(rendered).not.toHaveBeenCalled();
+      await render(false, 'Refreshed');
+      expect(container.textContent).toBe('Refreshed');
+      const latest = vi.fn();
+      await render(false, 'Refreshed', latest);
+      await render(true, 'Refreshed', latest);
+      container.querySelector('button')!.click();
+      expect(latest).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => root.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps inactive screen content mounted but hidden', () => {
     const markup = renderToStaticMarkup(
       <CachedTabPanel active={false}>
