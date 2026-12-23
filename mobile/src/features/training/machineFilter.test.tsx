@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
+import { ScrollView } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { machineDate, timeSince } from '../../../../frontend/src/machineHistory';
 import type {
@@ -258,12 +259,93 @@ describe("the calendar's Filter by machine", () => {
     await open(<TrainingTabScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Filter by machine' }));
     const search = await screen.findByLabelText('Search machines');
-    expect(screen.getAllByRole('button', { name: /^Cable/ })).toHaveLength(6);
+    expect(screen.getAllByRole('button', { name: /^Cable \d/ })).toHaveLength(6);
     await fireEvent.changeText(search, 'squat');
-    expect(screen.queryAllByRole('button', { name: /^Cable/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /^Cable \d/ })).toHaveLength(0);
     expect(screen.getByRole('button', { name: /^Panatta hack squat/ })).toBeVisible();
     await fireEvent.changeText(search, 'rower');
     expect(screen.getByText('No machines match “rower”.')).toBeVisible();
+  });
+
+  test('narrows the list to one exercise, together with the search', async () => {
+    const saved = (id: string, caption: string, exerciseId: string, name: string) =>
+      usage(photo(id, caption, exerciseId), name, 1, '2026-11-01');
+    responses['/api/machine-photos'] = [
+      saved('a', 'Travel press', 'press', 'Leg Press'),
+      saved('b', 'Cybex tower', 'lat', 'Lat Pulldown'),
+      saved('c', 'Hammer row', 'row', 'Row'),
+      saved('d', 'Hammer tower', 'lat', 'Lat Pulldown'),
+      saved('e', 'Old press', 'press', 'Leg Press'),
+      saved('f', 'Matrix tower', 'lat', 'Lat Pulldown'),
+      saved('g', 'Home press', 'press', 'Leg Press'),
+    ];
+    await open(<TrainingTabScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Filter by machine' }));
+    const list = () => within(screen.getByLabelText('Saved machines')).getAllByRole('button');
+    const row = await screen.findByLabelText('Exercise');
+    const names = () =>
+      within(row)
+        .getAllByRole('button')
+        .map((item) => item.props.accessibilityLabel);
+    const chips = [
+      'All, 7 machines',
+      'Leg Press, 3 machines',
+      'Lat Pulldown, 3 machines',
+      'Row, 1 machine',
+    ];
+    expect(names()).toEqual(chips);
+    const chip = (name: string) => within(row).getByRole('button', { name });
+    expect(chip('All, 7 machines')).toBeSelected();
+
+    await fireEvent.press(chip('Lat Pulldown, 3 machines'));
+    expect(chip('Lat Pulldown, 3 machines')).toBeSelected();
+    expect(chip('All, 7 machines')).not.toBeSelected();
+    expect(list()).toHaveLength(3);
+
+    const search = screen.getByLabelText('Search machines');
+    await fireEvent.changeText(search, 'hammer');
+    expect(list()).toHaveLength(1);
+    expect(screen.getByText('Hammer tower')).toBeVisible();
+    // The chips and their counts don't follow the search.
+    expect(names()).toEqual(chips);
+    await fireEvent.changeText(search, 'travel');
+    expect(screen.getByText('No Lat Pulldown machines match “travel”.')).toBeVisible();
+
+    await fireEvent.press(chip('All, 7 machines'));
+    expect(screen.getByText('Travel press')).toBeVisible();
+    await fireEvent.changeText(search, '');
+    await fireEvent.press(chip('Row, 1 machine'));
+    expect(list()).toHaveLength(1);
+    // Tapping the chosen exercise again lists everything.
+    await fireEvent.press(chip('Row, 1 machine'));
+    expect(list()).toHaveLength(7);
+  });
+
+  test('brings a half-visible exercise fully into view when it is tapped', async () => {
+    await open(<TrainingTabScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Filter by machine' }));
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    const row = await screen.findByLabelText('Exercise');
+    const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, width } } });
+    const bench = within(row).getByRole('button', { name: 'Bench Press, 2 machines' });
+    const squats = within(row).getByRole('button', { name: 'Back Squat, 1 machine' });
+    await fireEvent(row, 'layout', layout(0, 320));
+    await fireEvent(bench.parent!, 'layout', layout(80, 120));
+    await fireEvent(squats.parent!, 'layout', layout(208, 130));
+    await fireEvent.press(bench);
+    expect(scrollTo).not.toHaveBeenCalled();
+    await fireEvent.press(squats);
+    // Its end, with the sheet's padding after it, at the row's right edge.
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ x: 208 + 130 + 20 - 320 }));
+    scrollTo.mockRestore();
+  });
+
+  test('offers no exercises to choose from when every machine is for one', async () => {
+    responses['/api/machine-photos'] = [machines[0], machines[2]];
+    await open(<TrainingTabScreen />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Filter by machine' }));
+    await screen.findByLabelText('Saved machines');
+    expect(screen.queryByLabelText('Exercise')).toBeNull();
   });
 
   test('says how to save a machine when there are none', async () => {
