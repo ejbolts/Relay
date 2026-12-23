@@ -28,8 +28,10 @@ def _groups(name: str, cap: str) -> list[Path]:
         return []
     share, megabytes = CAPS[cap]
     cpu, memory = CPU / name, MEMORY / name
-    cpu.mkdir()
-    memory.mkdir()
+    for group in (cpu, memory):
+        if group.exists():
+            group.rmdir()  # Left by a run that was killed; refused while a server still uses it.
+        group.mkdir()
     (cpu / "cpu.cfs_period_us").write_text(str(PERIOD_US))
     (cpu / "cpu.cfs_quota_us").write_text(str(int(PERIOD_US * share)))
     (memory / "memory.limit_in_bytes").write_text(str(megabytes * 1024 * 1024))
