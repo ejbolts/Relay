@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type FormEvent,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
@@ -26,6 +27,7 @@ import {
   routineFromTemplate,
   routineSaveError,
   scheduledSplit,
+  splitChanged,
   splitEditorStart,
   splitOpensInUse,
   splitSavedMessage,
@@ -54,6 +56,7 @@ import { exerciseMuscles, splitRowContributors, splitVolumeRows } from './splitT
 import { SplitMuscleSheet } from './SplitMuscleSheet';
 import { motionReduced } from './motion';
 import { useTrainingPreferences } from './trainingPreferencesContext';
+import { useDiscardChangesGuard, type LeaveGuard } from './WorkoutEditGuard';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { exitGuide, finishGuide, updateGuide, useActiveGuide } from './setupGuides';
 import {
@@ -204,6 +207,7 @@ export function RoutinePanel({
   initialOpenId,
   editActive = false,
   onEditedActive,
+  leaveGuard,
   onOpenSplits,
   onUsed,
   onChanged,
@@ -225,6 +229,8 @@ export function RoutinePanel({
   editActive?: boolean;
   /** Called with a message to show after a save, or null when nothing was saved. */
   onEditedActive?: (message: string | null) => void;
+  /** Set while the editor is open, for a page that closes it by opening another screen. */
+  leaveGuard?: RefObject<LeaveGuard | null>;
   onOpenSplits?: (routineId?: string) => void;
   onUsed?: (split: TrainingSplit) => void;
   onChanged?: (routineId: string) => void;
@@ -575,6 +581,7 @@ export function RoutinePanel({
           activeName={items.find((item) => item.id === activeId)?.name}
           // A profile's splits don't know which one is in use, so only the splits page offers it.
           canUse={own && embedded}
+          leaveGuard={leaveGuard}
           onShowAll={
             direct === 'open'
               ? () => {
@@ -813,6 +820,7 @@ function RoutineEditor({
   activeId,
   activeName,
   canUse,
+  leaveGuard,
   onShowAll,
   onSave,
   onClose,
@@ -828,6 +836,7 @@ function RoutineEditor({
   activeName?: string;
   /** Whether the editor offers Use this split. */
   canUse: boolean;
+  leaveGuard?: RefObject<LeaveGuard | null>;
   /** Opens the library from an editor that was opened without it. */
   onShowAll?: () => void;
   onSave: (value: Routine, schedule?: SplitSchedule) => void;
@@ -838,10 +847,28 @@ function RoutineEditor({
   const [inUse, setInUse] = useState(
     () => canUse && splitOpensInUse(routine, schedule, activeId, !!guide),
   );
+  const [opened] = useState({ startDate, inUse });
   const replaces = inUse && activeId && activeId !== routine.id ? activeName : undefined;
   const [typeName, setTypeName] = useState('');
   const [addingType, setAddingType] = useState(false);
   const [value, setValue] = useState(() => structuredClone(routine));
+  const changed =
+    splitChanged(routine, value) ||
+    inUse !== opened.inUse ||
+    (inUse && startDate !== opened.startDate);
+  const ownGuard = useRef<LeaveGuard | null>(null);
+  const guard = leaveGuard ?? ownGuard;
+  const discardQuestion = useDiscardChangesGuard({
+    guard,
+    // A save under way keeps the changes, so nothing is asked while it runs.
+    unsaved: changed && !busy,
+    message: 'Your changes to this split will be lost.',
+    onDiscard: onClose,
+  });
+  /** Every way out goes through here: it asks first while there are unsaved changes. */
+  function leave(go: () => void) {
+    if (!guard.current?.(go)) go();
+  }
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
@@ -989,7 +1016,7 @@ function RoutineEditor({
           {busy ? 'Saving…' : 'Save'}
         </button>
       }
-      onClose={onClose}
+      onClose={() => leave(onClose)}
     >
       <form id={formId} onSubmit={submit} className="routine-editor">
         <fieldset disabled={busy}>
@@ -1006,7 +1033,7 @@ function RoutineEditor({
               <button
                 type="button"
                 className="pulse-button link small routine-link split-editor-all"
-                onClick={onShowAll}
+                onClick={() => leave(onShowAll)}
               >
                 All splits
                 <Icon name="chevron-right" />
@@ -1358,13 +1385,14 @@ function RoutineEditor({
           onExit={() => exitGuide('split')}
         />
       )}
+      {discardQuestion}
     </PopupDialog>
   );
 
   function editorBack(): (() => void) | undefined {
     const previous = splitEditorPreviousStage(guide, guideStep);
     if (previous) return () => setGuideStep(previous);
-    return JSON.stringify(value) === JSON.stringify(routine) ? onClose : undefined;
+    return changed ? undefined : onClose;
   }
 
   function editorCoachStep(): CoachStep {

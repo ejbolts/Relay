@@ -3,6 +3,7 @@ import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { CollapsibleSection } from './CollapsibleSection';
 import { HelpPopup } from './HelpPopup';
+import { usePanelShown } from './panelShown';
 import { liveWorkoutReport } from './presence';
 import { PresenceAvatar } from './PresenceAvatar';
 import { VISIBILITY_LABELS } from './sharedProfileDisplay';
@@ -21,6 +22,7 @@ import {
   VISIBILITY_CONFIRM,
   VISIBILITY_OPTIONS,
   VISIBILITY_SAVED,
+  VISIBILITY_UNCHANGED,
   visibilityPending as isVisibilityPending,
   withVisibility,
 } from './sharingChoices';
@@ -83,6 +85,11 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
   // A new visibility stays a draft until its confirm button is pressed; reselecting the saved
   // one cancels it. Share toggles save at once while sharing with no visibility change pending.
   const visibilityPending = isVisibilityPending(saved, draft);
+  // Leaving the page drops a choice that was never confirmed, so it never comes back looking set.
+  const shown = usePanelShown();
+  if (!shown && saved && visibilityPending && !saving) {
+    setDraft(withVisibility(saved, draft, saved.visibility));
+  }
 
   function changeVisibility(visibility: ProfileVisibility) {
     setDraft(withVisibility(saved, draft, visibility));
@@ -159,6 +166,11 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
             ))}
           </fieldset>
           {/* The saved choice is shown by its radio and the badge; the button only confirms a change. */}
+          {visibilityPending && (
+            <p className="sharing-unchanged" role="status">
+              {VISIBILITY_UNCHANGED[saved.visibility]}
+            </p>
+          )}
           {(visibilityPending || saving) && (
             <button
               type="button"

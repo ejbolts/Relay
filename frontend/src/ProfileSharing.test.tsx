@@ -5,6 +5,7 @@ import { createToastRoot, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { PanelShown } from './panelShown';
 import { ProfileSharingPanel } from './ProfileSharing';
 import type { SharingChoices, SharingSettings } from './types';
 import { clearActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
@@ -120,6 +121,43 @@ describe('profile sharing visibility', () => {
     await act(async () => radio('followers').click());
     expect(container.querySelector('.sharing-start')).toBeNull();
     expect(button('Make my profile private')).toBeUndefined();
+    expect(api.sharing.updateChoices).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['followers', 'public', 'Not changed yet. Your profile is still friends only.'],
+    ['public', 'private', 'Not changed yet. Your profile is still public.'],
+    ['private', 'followers', 'Not changed yet. Your profile is still private.'],
+  ] as const)('says a %s profile has not changed while %s waits', async (saved, next, text) => {
+    vi.mocked(api.sharing.choices).mockResolvedValue({ ...friendsOnly, visibility: saved });
+    await render();
+    const unchanged = () => container.querySelector('.sharing-unchanged');
+    expect(unchanged()).toBeNull();
+    await act(async () => radio(next).click());
+    expect(unchanged()?.textContent).toBe(text);
+    // Read out with the button it belongs to, which comes straight after it.
+    expect(unchanged()?.getAttribute('role')).toBe('status');
+    expect(unchanged()?.nextElementSibling?.className).toContain('sharing-start');
+    await act(async () => container.querySelector<HTMLButtonElement>('.sharing-start')!.click());
+    expect(unchanged()).toBeNull();
+  });
+
+  it('goes back to the saved choice when the page is left without confirming', async () => {
+    const show = (shown: boolean) =>
+      act(async () =>
+        root.render(
+          <PanelShown.Provider value={shown}>
+            <ProfileSharingPanel />
+          </PanelShown.Provider>,
+        ),
+      );
+    await show(true);
+    await act(async () => radio('private').click());
+    expect(radio('private').checked).toBe(true);
+    await show(false);
+    await show(true);
+    expect(radio('followers').checked).toBe(true);
+    expect(container.querySelector('.sharing-start')).toBeNull();
     expect(api.sharing.updateChoices).not.toHaveBeenCalled();
   });
 

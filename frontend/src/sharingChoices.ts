@@ -66,6 +66,13 @@ export const VISIBILITY_CONFIRM: Record<ProfileVisibility, string> = {
   public: 'Make my profile public',
 };
 
+/** What still applies while another visibility waits for its confirm button. */
+export const VISIBILITY_UNCHANGED: Record<ProfileVisibility, string> = {
+  private: 'Not changed yet. Your profile is still private.',
+  followers: 'Not changed yet. Your profile is still friends only.',
+  public: 'Not changed yet. Your profile is still public.',
+};
+
 export const LIVE_OPTIONS: Array<{ key: LiveChoice; label: string }> = [
   { key: 'share_online_status', label: 'Online status' },
   { key: 'share_live_workouts', label: 'Live workouts' },

@@ -116,6 +116,13 @@
   line-height: 1.45;
 }
 
+.sharing-unchanged {
+  margin: 0 0 0.6rem;
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
 .profile-sharing .sharing-start {
   margin: 0 0 0.9rem;
 }

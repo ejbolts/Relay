@@ -556,6 +556,8 @@ function AppContent() {
   const [editingWorkout, setEditingWorkout] = useState<TrackedWorkout | null>(null);
   /** Set by the open editor: asks before Back throws away its unsaved changes. */
   const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
+  /** Set by the open split editor, which closes with its page: asks before another screen opens. */
+  const splitEditGuardRef = useRef<LeaveGuard | null>(null);
   const [resumingWorkoutId, setResumingWorkoutId] = useState<string | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
@@ -950,6 +952,8 @@ function AppContent() {
 
   const setTab = useCallback((nextTab: AppTab, options: { replace?: boolean } = {}) => {
     if (nextTab === currentTabRef.current) return;
+    // A workout that was waiting for Home, say, opens once the split's changes are discarded.
+    if (splitEditGuardRef.current?.(() => setTab(nextTab, options))) return;
     scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
     if (isMainTabScreen(currentTabRef.current))
       tabScrollRef.current.set(tabScrollKey(currentTabRef.current), window.scrollY);
@@ -1701,11 +1705,11 @@ function AppContent() {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
+      const shown = currentTabRef.current;
       // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
       const goingBack =
         !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
       if (goingBack && closeTopOverlay()) {
-        const shown = currentTabRef.current;
         window.history.pushState(
           createAppHistoryState(shown, historyIndexRef.current),
           '',
@@ -1716,9 +1720,15 @@ function AppContent() {
       const nextTab = isAppHistoryState(event.state)
         ? event.state.tab
         : appTabFromHash(window.location.hash);
-      // The browser's Back asks too, and stays on the editor until the changes are discarded.
-      if (currentTabRef.current === 'log' && nextTab !== 'log' && workoutEditGuardRef.current?.()) {
-        window.history.pushState(createAppHistoryState('log', historyIndexRef.current), '', '#log');
+      // The browser's Back and Forward ask too, and stay on the editor until its changes are
+      // discarded.
+      const editorGuard = shown === 'log' ? workoutEditGuardRef : splitEditGuardRef;
+      if (nextTab !== shown && editorGuard.current?.()) {
+        window.history.pushState(
+          createAppHistoryState(shown, historyIndexRef.current),
+          '',
+          `#${shown}`,
+        );
         return;
       }
       scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);
@@ -3196,6 +3206,7 @@ function AppContent() {
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
               editActive={splitDestination.edit}
+              leaveGuard={splitEditGuardRef}
               onEditedActive={(message) => {
                 if (message) showToast(message);
                 // A save that finishes after moving on leaves the screen now open alone.
