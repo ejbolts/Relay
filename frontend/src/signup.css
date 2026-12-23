@@ -113,6 +113,12 @@
   scroll-margin-bottom: 12rem;
 }
 
+/* No single word left on a second line. */
+.signup-form .auth-hint,
+.signup-form .auth-field-error {
+  text-wrap: balance;
+}
+
 .signup-form .auth-submit[aria-disabled='true'] {
   opacity: 0.6;
   cursor: progress;
@@ -120,8 +126,9 @@
 
 .signup-preview {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.35rem 0.75rem;
   min-width: 0;
   border: 1px solid var(--p-line);
   border-radius: 14px;
@@ -140,7 +147,9 @@
   height: 1.35rem;
 }
 
+/* Moves below the picture when large text leaves too little room beside it. */
 .signup-preview-copy {
+  flex: 1 1 8rem;
   min-width: 0;
   display: grid;
   line-height: 1.3;
@@ -196,7 +205,8 @@
   color: var(--p-danger);
 }
 
-.auth-field .signup-username input[type='text'] {
+/* Room for Edit, which is only there until the person starts editing. */
+.auth-field .signup-username input[type='text']:not(:focus) {
   padding-right: 3.75rem;
 }
 
@@ -217,7 +227,6 @@
   touch-action: manipulation;
 }
 
-/* Already editing. */
 .signup-username input:focus ~ .signup-edit {
   visibility: hidden;
 }
