@@ -1705,11 +1705,11 @@ function AppContent() {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
-      const shown = currentTabRef.current;
       // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
       const goingBack =
         !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
       if (goingBack && closeTopOverlay()) {
+        const shown = currentTabRef.current;
         window.history.pushState(
           createAppHistoryState(shown, historyIndexRef.current),
           '',
@@ -1722,6 +1722,7 @@ function AppContent() {
         : appTabFromHash(window.location.hash);
       // The browser's Back and Forward ask too, and stay on the editor until its changes are
       // discarded.
+      const shown = currentTabRef.current;
       const editorGuard = shown === 'log' ? workoutEditGuardRef : splitEditGuardRef;
       if (nextTab !== shown && editorGuard.current?.()) {
         window.history.pushState(
