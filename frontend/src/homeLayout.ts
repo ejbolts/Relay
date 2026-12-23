@@ -1,7 +1,8 @@
 // Plain data and rules only: the native app imports this module too. Icon names are checked
 // where the web draws them (HomeLayoutSections).
 
-// In default order. The next workout leads, so starting it needs no scrolling.
+// In default order. The next workout leads, so starting it needs no scrolling. The sections up to
+// Friends make the default Home; the rest start hidden (DEFAULT_HIDDEN_HOME_SECTIONS).
 export const HOME_SECTIONS = [
   {
     id: 'next-workout',
@@ -11,10 +12,10 @@ export const HOME_SECTIONS = [
     size: 'full',
   },
   {
-    id: 'profile',
-    title: 'Profile',
-    description: 'Your photo and all-time totals',
-    icon: 'user',
+    id: 'this-week',
+    title: 'This week',
+    description: 'Each day, with your workouts and streak',
+    icon: 'calendar',
     size: 'full',
   },
   {
@@ -22,6 +23,34 @@ export const HOME_SECTIONS = [
     title: 'Training block',
     description: 'Current block and days left',
     icon: 'level',
+    size: 'full',
+  },
+  {
+    id: 'muscle-sets',
+    title: 'Sets per muscle',
+    description: 'Working sets this week',
+    icon: 'pulse',
+    size: 'full',
+  },
+  {
+    id: 'combined-check-in',
+    title: 'Body weight check-in',
+    description: 'Log your weight and see its trend',
+    icon: 'body',
+    size: 'full',
+  },
+  {
+    id: 'friends',
+    title: 'Recent Friends Activity',
+    description: 'Latest sessions from friends, with reactions',
+    icon: 'user',
+    size: 'full',
+  },
+  {
+    id: 'profile',
+    title: 'Profile',
+    description: 'Your photo and all-time totals',
+    icon: 'user',
     size: 'full',
   },
   {
@@ -46,24 +75,10 @@ export const HOME_SECTIONS = [
     size: 'stat',
   },
   {
-    id: 'this-week',
-    title: 'This week',
-    description: 'Each day of the current week',
-    icon: 'calendar',
-    size: 'full',
-  },
-  {
     id: 'consistency',
     title: 'Consistency',
     description: 'Streak and training calendar',
     icon: 'calendar',
-    size: 'full',
-  },
-  {
-    id: 'muscle-sets',
-    title: 'Sets per muscle',
-    description: 'Working sets this week',
-    icon: 'pulse',
     size: 'full',
   },
   {
@@ -81,24 +96,10 @@ export const HOME_SECTIONS = [
     size: 'half',
   },
   {
-    id: 'combined-check-in',
-    title: 'Body weight check-in',
-    description: 'Log body weight and body fat',
-    icon: 'body',
-    size: 'full',
-  },
-  {
     id: 'records',
     title: 'Recent records',
     description: 'Your latest strength milestones',
     icon: 'trophy',
-    size: 'full',
-  },
-  {
-    id: 'friends',
-    title: 'Recent Friends Activity',
-    description: 'Latest sessions from friends, with reactions',
-    icon: 'user',
     size: 'full',
   },
   {
@@ -156,6 +157,22 @@ export const OPTIONAL_HOME_SECTIONS: readonly HomeSectionId[] = [
 ];
 
 /**
+ * Hidden until an account adds them, so Home opens on a few cards: what to train next, the week so
+ * far, the muscles trained, body weight and friends. A saved layout keeps what it shows.
+ */
+export const DEFAULT_HIDDEN_HOME_SECTIONS: readonly HomeSectionId[] = [
+  'profile',
+  'workouts',
+  'cardio-sessions',
+  'weekly-bodyweight',
+  'consistency',
+  'zone2',
+  'bodyweight-trend',
+  'records',
+  ...OPTIONAL_HOME_SECTIONS,
+];
+
+/**
  * Saved layouts can still name sections this release no longer shows, such as the weekly review
  * that became a popup. Older apps keep reading them, so they are ignored here rather than removed.
  */
@@ -180,6 +197,7 @@ export const TRAINING_BLOCK_CARD_STYLES: { id: TrainingBlockCardStyle; label: st
 export interface TrainingBlockCardSettings {
   style: TrainingBlockCardStyle;
 }
+/** `combined` is an unchanged card: it asks for body fat once one has been logged. */
 export type BodyCheckInMode = 'weight' | 'fat' | 'combined' | 'combined-single';
 export interface BodyCheckInSettings {
   mode: BodyCheckInMode;
@@ -215,7 +233,7 @@ export interface HomeLayout {
 }
 
 export const DEFAULT_HOME_SECTION_SETTINGS: HomeSectionSettings = {
-  check_in: { mode: 'combined-single' },
+  check_in: { mode: 'combined' },
   zone2: { zone: null, style: 'progress' },
   training_block: { style: 'both' },
   workouts: { weeks: 8 },
@@ -251,6 +269,22 @@ export function updateHomeSectionSettings<Id extends keyof HomeSectionSettings>(
       ...layout.settings,
       [id]: { ...homeSectionSettings(layout, id), ...change },
     },
+  };
+}
+
+/**
+ * What the default Home's cards also say for the cards it hides. A figure moves back out as soon
+ * as its own card is on Home, so nothing shows twice.
+ */
+export function homeSectionFolds(layout: Pick<HomeLayout, 'hidden'>) {
+  const hidden = (id: HomeSectionId) => layout.hidden.includes(id);
+  return {
+    /** In This week: the week's workouts and cardio sessions, and the streak. */
+    workouts: hidden('workouts'),
+    cardio: hidden('cardio-sessions'),
+    streak: hidden('consistency'),
+    /** In the check-in: the recent trend and its change. */
+    bodyweightTrend: hidden('weekly-bodyweight') && hidden('bodyweight-trend'),
   };
 }
 
@@ -400,7 +434,7 @@ export function stepHomeSection(
 export function defaultHomeLayout(): HomeLayout {
   return {
     order: HOME_SECTIONS.map((section) => section.id),
-    hidden: [...OPTIONAL_HOME_SECTIONS],
+    hidden: [...DEFAULT_HIDDEN_HOME_SECTIONS],
     widths: {},
     settings: DEFAULT_HOME_SECTION_SETTINGS,
   };

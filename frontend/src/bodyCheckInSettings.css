@@ -270,3 +270,28 @@
   font-size: 0;
   border-radius: 50%;
 }
+/* The recent trend above the steppers, for a Home without the body weight cards. */
+.quick-check-in-trend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--p-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+.quick-check-in-trend .trend-down {
+  color: var(--p-good);
+  font-weight: 600;
+}
+.quick-check-in-trend > .pulse-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}

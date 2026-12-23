@@ -20,6 +20,7 @@ import { HomeLayoutSections } from './HomeLayoutSections';
 import type { useHomeLayout } from './useHomeLayout';
 import {
   activityCardSettings,
+  homeSectionFolds,
   homeSectionSettings,
   updateHomeSectionSettings,
   type HomeSectionId,
@@ -98,6 +99,7 @@ import {
   nudgedBodyweightKg,
   quickCheckInEntry,
   validBodyFat,
+  weekSummary,
 } from './homeStats';
 
 export function PageHeader({
@@ -359,7 +361,6 @@ export function TodayScreen({
   });
   const trainingDays = grid.flat().filter((day) => day.workouts > 0).length;
   const { goals: cardioGoals, daysLeft: cardioDaysLeft } = homeCardioGoals(data, today);
-  const checkInMode = homeSectionSettings(home.editing ? home.draft : home.layout, 'check_in').mode;
   const {
     latest,
     priorBodyweight,
@@ -372,6 +373,12 @@ export function TodayScreen({
     () => homeBodyweightStats(measurements, today, weekStartDay),
     [measurements, today, weekStartDay],
   );
+  const checkInMode = homeCheckInMode(
+    homeSectionSettings(layout, 'check_in').mode,
+    latestBodyFat !== null,
+  );
+  // What the cards on Home also say for the ones it hides.
+  const folds = homeSectionFolds(layout);
   const records = recentRecords(personalRecords, 3);
   const exerciseNames = useMemo(() => exerciseNameMap(workouts, exercises), [workouts, exercises]);
   const spotlightChoices = useMemo(
@@ -663,7 +670,18 @@ export function TodayScreen({
         />
       </button>
     ),
-    'this-week': thisWeek ? <ThisWeekCard>{thisWeek}</ThisWeekCard> : null,
+    'this-week': thisWeek ? (
+      <ThisWeekCard
+        summary={weekSummary(folds, {
+          workouts: workoutsThisWeek,
+          cardio: cardioSessionsThisWeek,
+          streak: data?.current_streak ?? 0,
+        })}
+        onOpen={onOpenHistory}
+      >
+        {thisWeek}
+      </ThisWeekCard>
+    ) : null,
     consistency: (
       <ConsistencyCard
         streak={data?.current_streak ?? 0}
@@ -711,7 +729,17 @@ export function TodayScreen({
     ),
     'combined-check-in': (
       <DashboardQuickBodyweight
-        mode={homeCheckInMode(checkInMode)}
+        mode={checkInMode}
+        trend={
+          folds.bodyweightTrend && recentWeights.length > 1
+            ? {
+                weights: recentWeights,
+                change: monthChange,
+                checkIns: measurements.length,
+                onOpen: onOpenBody,
+              }
+            : undefined
+        }
         latestBodyweight={latest?.weight_kg ?? null}
         todayBodyweight={todayBodyweight}
         todayBodyFat={todayBodyFat}
@@ -892,7 +920,7 @@ export function TodayScreen({
         customisers={{
           'combined-check-in': (
             <BodyCheckInSettingsForm
-              value={homeSectionSettings(home.draft, 'check_in')}
+              value={{ mode: checkInMode }}
               onChange={(change) =>
                 home.change(updateHomeSectionSettings(home.draft, 'check_in', change))
               }
@@ -1011,8 +1039,18 @@ function CheckInStatus({
   );
 }
 
+/** The recent trend on the check-in, for a Home without the body weight cards; opens Body. */
+interface CheckInTrend {
+  /** The last 30 check-ins' weights in kg, oldest first. */
+  weights: number[];
+  change: number | null;
+  checkIns: number;
+  onOpen: () => void;
+}
+
 export function DashboardQuickBodyweight({
   mode: configuredMode = 'combined',
+  trend,
   busy = false,
   undoVersion = 0,
   undoVersionRef,
@@ -1026,6 +1064,7 @@ export function DashboardQuickBodyweight({
   onSaveBodyFat,
 }: {
   mode?: BodyCheckInMode;
+  trend?: CheckInTrend;
   busy?: boolean;
   undoVersion?: number;
   undoVersionRef?: { current: number };
@@ -1162,7 +1201,7 @@ export function DashboardQuickBodyweight({
     >
       <header className="pulse-card-header">
         <h2 id={titleId} title="Body check-in">
-          Check-in
+          {trend ? 'Body weight' : 'Check-in'}
         </h2>
         {headerSave && (
           <button
@@ -1181,6 +1220,19 @@ export function DashboardQuickBodyweight({
           </button>
         )}
       </header>
+      {trend && (
+        <button type="button" className="quick-check-in-trend" onClick={trend.onOpen}>
+          <Sparkline
+            values={trend.weights.map((kg) => weightFromKg(kg, weightUnit))}
+            label={`Bodyweight in ${weightUnitName(weightUnit)}, last 30 check-ins`}
+            height={36}
+          />
+          <span className={trend.change !== null && trend.change < 0 ? 'trend-down' : undefined}>
+            {bodyweightTrendCaption(trend.change, trend.checkIns, weightUnit)}
+          </span>
+          <Icon name="chevron-right" />
+        </button>
+      )}
       {(mode !== 'fat' || !onSaveBodyFat) && (
         <form
           id={weightFormId}
@@ -1202,7 +1254,7 @@ export function DashboardQuickBodyweight({
       {(mode !== 'fat' || !onSaveBodyFat) && (
         <section className="quick-check-in-row" aria-label="Body weight check-in">
           <header className="quick-check-in-heading">
-            {(combined || headerSave) && <h3>Weight</h3>}
+            {(combined || headerSave) && <h3>{trend && !combined ? 'Today' : 'Weight'}</h3>}
             <CheckInStatus
               prior={priorBodyweight === null ? null : weightFromKg(priorBodyweight, weightUnit)}
               today={todayBodyweight === null ? null : weightFromKg(todayBodyweight, weightUnit)}
@@ -1365,12 +1417,32 @@ export function DashboardQuickBodyweight({
 
 export { TodaySkeleton } from './TodaySkeleton';
 
-function ThisWeekCard({ children }: { children: ReactNode }) {
+function ThisWeekCard({
+  summary,
+  onOpen,
+  children,
+}: {
+  /** The week's figures for the cards Home hides, opening Training's calendar. */
+  summary: string | null;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
   const titleId = useId();
   return (
     <section className="pulse-card this-week-card" aria-labelledby={titleId}>
       <header className="pulse-card-header">
         <h2 id={titleId}>This week</h2>
+        {summary && (
+          <button
+            type="button"
+            className="this-week-summary"
+            aria-label={`${summary}. Open your training calendar`}
+            onClick={onOpen}
+          >
+            {summary}
+            <Icon name="chevron-right" />
+          </button>
+        )}
       </header>
       {children}
     </section>

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   saveBodyFatCheckInWith,
   saveBodyweightCheckInWith,
@@ -9,6 +10,7 @@ import type { BodyCheckInSettings } from '../../../../frontend/src/homeLayout';
 import {
   BODY_FAT_RANGE_ERROR,
   bodyCheckInView,
+  bodyweightTrendCaption,
   checkInChange,
   checkInSavedMessage,
   homeBodyweightStats,
@@ -20,7 +22,11 @@ import {
 } from '../../../../frontend/src/homeStats';
 import type { BodyMeasurement } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
-import { weightFromKg, type WeightUnit } from '../../../../frontend/src/weightUnits';
+import {
+  weightFromKg,
+  weightUnitName,
+  type WeightUnit,
+} from '../../../../frontend/src/weightUnits';
 import { useWeightUnit } from '../../data/queries';
 import { Button, Card, CardHeader, errorMessage } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
@@ -31,14 +37,23 @@ import { bodyCheckInApi, refreshBodyMeasurements, useBodyMeasurements } from '..
 import { BodyFatStepper, WeightStepper } from '../body/NumberStepper';
 import { bodyIcons } from '../body/bodyIcons';
 import { HomeHoldExempt } from './homeHold';
+import { Sparkline } from './Sparks';
 import { useWeekStartDay } from './StatCards';
 
 /**
  * Home's Body weight check-in in its saved mode, as on the web: weight only, body fat only, or
- * both (the default) with ±0.1 steppers and one Log (or Update) button. Saving shows an Undo
- * toast that puts back the day's previous check-in (frontend/src/bodyCheckInUndo.ts).
+ * both (the default once a body fat has been logged) with ±0.1 steppers and one Log (or Update)
+ * button. Saving shows an Undo toast that puts back the day's previous check-in
+ * (frontend/src/bodyCheckInUndo.ts). With no body weight card on Home (`showTrend`), it also draws
+ * the recent trend, which opens Body.
  */
-export function CheckInCard({ settings }: { settings: BodyCheckInSettings }) {
+export function CheckInCard({
+  settings,
+  showTrend = false,
+}: {
+  settings: BodyCheckInSettings;
+  showTrend?: boolean;
+}) {
   const today = localDate();
   const weekStartDay = useWeekStartDay();
   const measurements = useBodyMeasurements().data;
@@ -54,7 +69,8 @@ export function CheckInCard({ settings }: { settings: BodyCheckInSettings }) {
       key={`${today}:${weight}:${fat}`}
       stats={stats}
       today={today}
-      mode={homeCheckInMode(settings.mode)}
+      mode={homeCheckInMode(settings.mode, stats.latestBodyFat !== null)}
+      trendCheckIns={showTrend && stats.recentWeights.length > 1 ? (measurements?.length ?? 0) : 0}
     />
   );
 }
@@ -63,13 +79,17 @@ function CheckInForm({
   stats,
   today,
   mode,
+  trendCheckIns,
 }: {
   stats: ReturnType<typeof homeBodyweightStats>;
   today: string;
   mode: BodyCheckInSettings['mode'];
+  /** How many check-ins the trend covers; 0 leaves it off. */
+  trendCheckIns: number;
 }) {
   const { colors, type } = useTheme();
   const client = useQueryClient();
+  const router = useRouter();
   const unit = useWeightUnit();
   const todayEntry: BodyMeasurement | null = stats.today;
   const latestKg = stats.latest?.weight_kg ?? null;
@@ -86,6 +106,7 @@ function CheckInForm({
     todayBodyFat: todayEntry?.body_fat_pct ?? null,
   });
   const { hasToday } = view;
+  const trend = bodyweightTrendCaption(stats.monthChange, trendCheckIns, unit);
 
   async function save() {
     if (busy.current) return;
@@ -141,7 +162,7 @@ function CheckInForm({
   return (
     <Card accessibilityLabel="Body weight check-in">
       <CardHeader
-        title="Check-in"
+        title={trendCheckIns ? 'Body weight' : 'Check-in'}
         action={
           <Button
             label={hasToday ? 'Update' : 'Log'}
@@ -154,11 +175,38 @@ function CheckInForm({
           />
         }
       />
+      {trendCheckIns > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Body weight trend: ${trend}. Open Body`}
+          onPress={() => router.navigate('/body')}
+          style={({ pressed }) => [styles.trend, pressed && { opacity: 0.7 }]}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Sparkline
+              values={stats.recentWeights.map((kg) => weightFromKg(kg, unit))}
+              label={`Bodyweight in ${weightUnitName(unit)}, last 30 check-ins`}
+              height={36}
+            />
+          </View>
+          <Text
+            style={[
+              type.caption,
+              stats.monthChange !== null && stats.monthChange < 0
+                ? { color: colors.good, fontWeight: '600' }
+                : { color: colors.secondary },
+            ]}
+          >
+            {trend}
+          </Text>
+          <Icon name="chevronRight" size={12} color={colors.muted} />
+        </Pressable>
+      )}
       {view.showWeight && (
         <View style={{ gap: 8 }}>
           <View style={styles.heading}>
             <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-              Weight
+              {trendCheckIns && !view.showFat ? 'Today' : 'Weight'}
             </Text>
             <Status
               prior={
@@ -273,6 +321,11 @@ function Status({
 }
 
 const styles = StyleSheet.create({
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  trend: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   status: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

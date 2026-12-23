@@ -90,11 +90,11 @@ describe('Home layout rendering', () => {
     );
     expect(markup).not.toContain('data-home-section="next-workout"');
     expect(markup).not.toContain('aria-label="Hide Next workout"');
-    expect(markup).toContain('aria-label="Hide Consistency"');
+    expect(markup).toContain('aria-label="Hide This week"');
   });
 
   it('offers Customise only for sections with options, and only while editing', () => {
-    const customisers = { zone2: <p>Cardio options</p> };
+    const customisers = { 'combined-check-in': <p>Check-in options</p> };
     const editing = renderToStaticMarkup(
       <HomeLayoutSections
         layout={defaultHomeLayout()}
@@ -104,7 +104,7 @@ describe('Home layout rendering', () => {
       />,
     );
     expect(editing.match(/home-card-customise/g)).toHaveLength(1);
-    expect(editing).toContain('aria-label="Customise Cardio zone goals"');
+    expect(editing).toContain('aria-label="Customise Body weight check-in"');
     expect(
       renderToStaticMarkup(
         <HomeLayoutSections

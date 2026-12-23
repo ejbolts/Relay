@@ -86,6 +86,31 @@ describe('daily bodyweight check-in', () => {
     expect(container.querySelector('.quick-check-in-modes')).toBeNull();
   });
 
+  it('shows the recent trend, which opens Body, on a Home without the body weight cards', async () => {
+    const openBody = vi.fn();
+    const view = (trend?: Parameters<typeof DashboardQuickBodyweight>[0]['trend']) => (
+      <DashboardQuickBodyweight
+        mode="weight"
+        latestBodyweight={84.2}
+        todayBodyweight={null}
+        trend={trend}
+        onSave={save}
+      />
+    );
+    await act(async () => root.render(view()));
+    expect(container.querySelector('h2')?.textContent).toBe('Check-in');
+    expect(container.querySelector('.quick-check-in-trend')).toBeNull();
+    await act(async () =>
+      root.render(view({ weights: [86, 84.2], change: -1.8, checkIns: 2, onOpen: openBody })),
+    );
+    expect(container.querySelector('h2')?.textContent).toBe('Body weight');
+    const trend = container.querySelector<HTMLButtonElement>('.quick-check-in-trend')!;
+    expect(trend.textContent).toContain('−1.8 kg in 30 days');
+    await act(async () => trend.click());
+    expect(openBody).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('logs and undoes fat independently with both rows blocked while saving', async () => {
     let finish!: (value: () => Promise<void>) => void;
     const fatUndo = vi.fn().mockResolvedValue(undefined);

@@ -246,6 +246,12 @@ const checkIn = (id: string, days: number, weight_kg: number, body_fat_pct: numb
 });
 const measurements = [checkIn('b1', 1, 84.6, 18.4), checkIn('b2', 30, 86.1, 19)];
 
+/** A Home that also shows the cards the default hides, as an arranged one can. */
+const fullLayout = (): HomeLayout => ({
+  ...defaultHomeLayout(),
+  hidden: [...OPTIONAL_HOME_SECTIONS],
+});
+
 let responses: Record<string, unknown>;
 const workout = {
   live: null,
@@ -267,7 +273,7 @@ beforeEach(() => {
     '/api/body-measurements': measurements,
     '/api/sharing': { visibility: 'followers', pending_requests: 2 },
     '/api/sharing/feed': { items: [], friends: 0, with_sessions: 0 },
-    '/api/home-layout': defaultHomeLayout(),
+    '/api/home-layout': fullLayout(),
     '/api/training-blocks': { blocks: [] },
     '/api/sharing/notifications': {
       requests: [
@@ -631,8 +637,9 @@ test('Sets per muscle compares weeks, steps back and shows more', async () => {
   await open();
   expect(screen.getByLabelText('Glutes: 18 of 10 sets, up 2 on the week before')).toBeVisible();
   expect(screen.getByText('Goal 10')).toBeVisible();
-  // Eight of nine trained muscles show until Show more.
-  expect(screen.queryByText('Calves')).toBeNull();
+  // Five of nine trained muscles show until Show more.
+  expect(screen.getByText('Triceps')).toBeVisible();
+  expect(screen.queryByText('Adductors')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Show more' }));
   expect(screen.getByText('Calves')).toBeVisible();
 
@@ -730,7 +737,9 @@ test('the check-in asks for a weight before saving', async () => {
   responses['/api/body-measurements'] = [];
   await open();
   const card = screen.getByLabelText('Body weight check-in');
-  await fireEvent.press(within(card).getByRole('button', { name: 'Log check-in' }));
+  // Nobody has logged a body fat here, so the card asks for the weight alone.
+  expect(within(card).queryByText('Body fat')).toBeNull();
+  await fireEvent.press(within(card).getByRole('button', { name: 'Log weight' }));
   expect(within(card).getByText('Enter a bodyweight above 0 and up to 500 kg.')).toBeVisible();
   expect(apiSend).not.toHaveBeenCalled();
 });
@@ -738,7 +747,7 @@ test('the check-in asks for a weight before saving', async () => {
 // Saved layouts, card settings and the optional cards.
 
 function savedLayout(change: Partial<HomeLayout> = {}): HomeLayout {
-  return { ...defaultHomeLayout(), ...change };
+  return { ...fullLayout(), ...change };
 }
 
 /** The sheets' next steps run at once on Android; iOS waits for the sheet to leave. */
@@ -780,6 +789,47 @@ test("a saved layout orders and hides Home's cards and applies their settings", 
   // The List design draws no progress bars.
   expect(screen.getByText('60 / 150 min', { exact: false })).toBeVisible();
   expect(screen.queryByRole('progressbar', { name: 'Zone 2 minutes this week' })).toBeNull();
+});
+
+test('an account that never arranged Home gets a few cards that say what the hidden ones did', async () => {
+  responses['/api/home-layout'] = defaultHomeLayout();
+  responses['/api/workouts/snapshot'] = {
+    revision: '1',
+    workouts: [{ ...upperWorkout, workout_date: today }],
+  };
+  await open();
+  await waitFor(() => expect(screen.queryByText('Recent records')).toBeNull());
+  for (const hidden of ['profile', 'workouts', 'consistency', 'zone2', 'bodyweight-trend'])
+    expect(screen.queryByTestId(`home-card-${hidden}`)).toBeNull();
+  // The week's count and the streak, in This week.
+  await fireEvent.press(
+    screen.getByRole('button', {
+      name: '1 workout · 8-day streak. Open your training calendar',
+    }),
+  );
+  expect(mockRouter.navigate).toHaveBeenLastCalledWith({
+    pathname: '/training',
+    params: { section: 'sessions', request: expect.any(String) },
+  });
+  // The trend, in the check-in.
+  const card = screen.getByLabelText('Body weight check-in');
+  await fireEvent.press(
+    within(card).getByRole('button', {
+      name: 'Body weight trend: −1.5 kg in 30 days. Open Body',
+    }),
+  );
+  expect(mockRouter.navigate).toHaveBeenLastCalledWith('/body');
+  await fireEvent.press(screen.getByRole('button', { name: 'Add cards' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: '/home-layout',
+    params: { add: '1' },
+  });
+});
+
+test('This week and the check-in leave out what another card on Home shows', async () => {
+  await open();
+  expect(screen.queryByRole('button', { name: /Open your training calendar/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Body weight trend/ })).toBeNull();
 });
 
 test('a layout with every card hidden says how to bring them back', async () => {
@@ -1167,7 +1217,7 @@ test('holding a Home card for 500 ms opens Edit Home once the layout is confirme
     cancelsTouchesInView: true,
   });
 
-  await act(async () => resolveLayout(defaultHomeLayout()));
+  await act(async () => resolveLayout(fullLayout()));
   await waitFor(() => expect(holdOn('next-workout').enabled).toBe(true));
   // Every card holds; there is no hold outside a card.
   expect(holdOn('profile').enabled).toBe(true);

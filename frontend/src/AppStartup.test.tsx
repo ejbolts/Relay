@@ -4,7 +4,12 @@ import { App } from './App';
 import { AppTabBar } from './AppTabBar';
 import { TodayScreen, type TodayScreenProps } from './TodayScreen';
 import { useHomeLayout } from './useHomeLayout';
-import { defaultHomeLayout, updateHomeSectionSettings, type HomeLayout } from './homeLayout';
+import {
+  defaultHomeLayout,
+  OPTIONAL_HOME_SECTIONS,
+  updateHomeSectionSettings,
+  type HomeLayout,
+} from './homeLayout';
 import type {
   DashboardData,
   PersonalRecord,
@@ -80,10 +85,16 @@ function TodayPreview({
   );
 }
 
+/** A Home that also shows the cards the default hides, as an arranged one can. */
+const fullLayout = (): HomeLayout => ({
+  ...defaultHomeLayout(),
+  hidden: [...OPTIONAL_HOME_SECTIONS],
+});
+
 function renderToday(
   overrides: Partial<Parameters<typeof TodayScreen>[0]> = {},
   weightUnit: WeightUnit = 'kg',
-  layout?: HomeLayout,
+  layout: HomeLayout = fullLayout(),
   editing = false,
 ) {
   return renderToStaticMarkup(
@@ -380,7 +391,7 @@ describe('App startup', () => {
     'uses the saved %i-week workout window independently of cardio',
     (weeks) => {
       const layout = updateHomeSectionSettings(
-        updateHomeSectionSettings(defaultHomeLayout(), 'workouts', { weeks }),
+        updateHomeSectionSettings(fullLayout(), 'workouts', { weeks }),
         'cardio_sessions',
         { weeks: 12 },
       );
@@ -399,7 +410,7 @@ describe('App startup', () => {
     const normal = renderToday();
     expect(normal).not.toContain('aria-label="Customise Workouts"');
     expect(normal).not.toContain('aria-label="Customise Cardio sessions"');
-    const editing = renderToday({}, 'kg', defaultHomeLayout(), true);
+    const editing = renderToday({}, 'kg', fullLayout(), true);
     expect(editing).toContain('aria-label="Customise Workouts"');
     expect(editing).toContain('aria-label="Customise Cardio sessions"');
     expect(editing).toContain('aria-label="Customise Cardio zone goals"');

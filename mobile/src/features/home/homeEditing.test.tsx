@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
   defaultHomeLayout,
   HOME_SECTIONS,
+  OPTIONAL_HOME_SECTIONS,
   type HomeLayout,
 } from '../../../../frontend/src/homeLayout';
 import type { Exercise, TrainingPreferences, User } from '../../../../frontend/src/types';
@@ -129,6 +130,11 @@ const exercises = [
   { id: 'bench', name: 'Bench Press', muscle_group: 'Chest', category: 'strength' },
   { id: 'row', name: 'Barbell Row', muscle_group: 'Lats', category: 'strength' },
 ] as unknown as Exercise[];
+/** A Home that also shows the cards the default hides, as an arranged one can. */
+const fullLayout = (): HomeLayout => ({
+  ...defaultHomeLayout(),
+  hidden: [...OPTIONAL_HOME_SECTIONS],
+});
 let responses: Record<string, unknown>;
 
 beforeEach(() => {
@@ -136,7 +142,8 @@ beforeEach(() => {
   mockPanGestures.clear();
   jest.replaceProperty(Platform, 'OS', 'android');
   responses = {
-    '/api/home-layout': defaultHomeLayout(),
+    '/api/home-layout': fullLayout(),
+    '/api/body-measurements': [],
     '/api/training-preferences': preferences,
     '/api/exercises': exercises,
     '/api/dashboard': {},
@@ -196,8 +203,8 @@ test('the layout editor moves, hides, adds and resizes cards, then saves the lay
   await fireEvent.press(
     screen.getByRole('button', { name: 'More for Recent records: Compact width' }),
   );
-  // Records joins the two cards that are half width already.
-  expect(screen.getAllByText('Half width')).toHaveLength(3);
+  // Records moved in beside the cardio goals, so the bodyweight trend has a row to itself.
+  expect(screen.getAllByText('Half width')).toHaveLength(2);
   // The training block card is listed with the rest.
   expect(screen.getByText('Training block')).toBeVisible();
 
@@ -206,7 +213,7 @@ test('the layout editor moves, hides, adds and resizes cards, then saves the lay
   const layout = savedLayout();
   expect(jest.mocked(apiSend).mock.calls.at(-1)?.slice(0, 2)).toEqual(['/api/home-layout', 'PUT']);
   expect(layout.order.slice(0, 2)).toEqual(['next-workout', 'body-goal']);
-  expect(layout.order.indexOf('records')).toBeLessThan(layout.order.indexOf('combined-check-in'));
+  expect(layout.order.indexOf('records')).toBeLessThan(layout.order.indexOf('bodyweight-trend'));
   expect(layout.order).toContain('training-block');
   expect(layout.hidden).toContain('profile');
   expect(layout.hidden).not.toContain('body-goal');
@@ -255,6 +262,31 @@ test("a card's options change in its Customise sheet", async () => {
   });
 });
 
+test('the check-in’s options mark the mode Home shows until one is picked', async () => {
+  const openOptions = async () => {
+    await show(<HomeLayoutScreen />);
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: 'More for Body weight check-in: Customise…',
+      }),
+    );
+  };
+  await openOptions();
+  expect(await screen.findByRole('radio', { name: 'Weight only' })).toBeChecked();
+  await screen.unmount();
+  responses['/api/body-measurements'] = [
+    {
+      id: 'b1',
+      measurement_date: '2026-11-01',
+      weight_kg: 80,
+      body_fat_pct: 18,
+      notes: null,
+    },
+  ];
+  await openOptions();
+  await waitFor(() => expect(screen.getByRole('radio', { name: 'Combined' })).toBeChecked());
+});
+
 test('a failed save keeps the changes and says so', async () => {
   jest.mocked(apiSend).mockRejectedValueOnce(new Error('Could not reach Relay.'));
   await show(<HomeLayoutScreen />);
@@ -272,9 +304,10 @@ test('a failed save keeps the changes and says so', async () => {
 test('Reset to default brings back the default layout to save', async () => {
   responses['/api/home-layout'] = { ...defaultHomeLayout(), hidden: ['records', 'friends'] };
   await show(<HomeLayoutScreen />);
-  expect(await screen.findByRole('button', { name: 'Add Recent records' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Add Recent Friends Activity' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Reset to default' }));
-  expect(screen.queryByRole('button', { name: 'Add Recent records' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add Recent Friends Activity' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add Recent records' })).toBeVisible();
   await fireEvent.press(screen.getByRole('button', { name: 'Save Home layout' }));
   await waitFor(() => expect(apiSend).toHaveBeenCalled());
   expect(savedLayout().hidden).toEqual(defaultHomeLayout().hidden);
@@ -368,7 +401,9 @@ test('dragging a card into an empty half-row fills the space and saves the layou
 
 test('dragging onto another card reorders without losing cards, and cancelling keeps the draft', async () => {
   responses['/api/home-layout'] = {
-    ...defaultHomeLayout(),
+    ...fullLayout(),
+    // Friends last, so the drag moves it up past Consistency.
+    order: [...fullLayout().order.filter((id) => id !== 'friends'), 'friends'],
     widths: { consistency: 'compact', friends: 'full' },
   };
   await show(<HomeLayoutScreen />);

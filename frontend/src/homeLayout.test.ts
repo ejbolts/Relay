@@ -8,6 +8,7 @@ import {
   HOME_SECTIONS,
   fillHomeSectionGap,
   homeLayoutDraft,
+  homeSectionFolds,
   homeSectionGaps,
   homeSectionGridRows,
   homeSectionLists,
@@ -15,6 +16,7 @@ import {
   homeSectionSpans,
   stepHomeSection,
   moveHomeSection,
+  OPTIONAL_HOME_SECTIONS,
   showHomeSectionAfter,
   toggleHomeSection,
   toggleHomeSectionWidth,
@@ -73,7 +75,11 @@ describe('Home layout edits', () => {
   });
 
   it('fills a gap from either direction and keeps the source compact after saving', () => {
-    const saved = { ...defaultHomeLayout(), widths: { consistency: 'compact' as const } };
+    const saved = {
+      ...defaultHomeLayout(),
+      hidden: [...OPTIONAL_HOME_SECTIONS],
+      widths: { consistency: 'compact' as const },
+    };
     const moved = fillHomeSectionGap(saved, 'zone2', 'consistency');
     expect(moved.order[moved.order.indexOf('consistency') + 1]).toBe('zone2');
     expect(moved.widths).toEqual({ consistency: 'compact', zone2: 'compact' });
@@ -95,8 +101,31 @@ describe('Home layout edits', () => {
     ]);
     expect(homeSectionSpans(['zone2', 'records', 'bodyweight-trend'])).toEqual([6, 6, 6]);
   });
-  it('leads the default layout with the next workout, then the profile', () => {
-    expect(defaultHomeLayout().order.slice(0, 2)).toEqual(['next-workout', 'profile']);
+  it('opens on a few cards, led by the next workout', () => {
+    const { visible } = homeSectionLists(defaultHomeLayout(), () => true);
+    expect(visible).toEqual([
+      'next-workout',
+      'this-week',
+      'training-block',
+      'muscle-sets',
+      'combined-check-in',
+      'friends',
+    ]);
+  });
+  it('says what a hidden card said until that card is on Home', () => {
+    expect(homeSectionFolds(defaultHomeLayout())).toEqual({
+      workouts: true,
+      cardio: true,
+      streak: true,
+      bodyweightTrend: true,
+    });
+    expect(homeSectionFolds({ hidden: ['cardio-sessions', 'bodyweight-trend'] })).toEqual({
+      workouts: false,
+      cardio: true,
+      streak: false,
+      // The weekly body weight card already shows a trend.
+      bodyweightTrend: false,
+    });
   });
   it('moves in either direction while retaining hidden sections and not mutating the saved layout', () => {
     const saved = { ...defaultHomeLayout(), hidden: ['records' as const] };
@@ -125,10 +154,10 @@ describe('Home layout edits', () => {
 
   it('restores hidden sections at their saved position', () => {
     const saved = defaultHomeLayout();
-    const hidden = toggleHomeSection(saved, 'workouts');
-    expect(hidden.hidden).toEqual([...saved.hidden, 'workouts']);
+    const hidden = toggleHomeSection(saved, 'friends');
+    expect(hidden.hidden).toEqual([...saved.hidden, 'friends']);
     expect(saved.hidden).toEqual(defaultHomeLayout().hidden);
-    expect(toggleHomeSection(hidden, 'workouts')).toEqual(saved);
+    expect(toggleHomeSection(hidden, 'friends')).toEqual(saved);
   });
 
   it('keeps explicitly resized cards at their chosen width and preserves default packing', () => {

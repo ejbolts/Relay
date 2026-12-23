@@ -13,6 +13,7 @@ import {
   nudgedBodyweightKg,
   quickCheckInEntry,
   signedWeightChange,
+  weekSummary,
 } from './homeStats';
 import type { BodyMeasurement, DashboardData } from './types';
 
@@ -152,10 +153,30 @@ describe('Home cardio goals', () => {
   });
 });
 
+describe("This week's summary", () => {
+  const all = { workouts: true, cardio: true, streak: true };
+  it('counts the week for the cards Home hides', () => {
+    expect(weekSummary(all, { workouts: 2, cardio: 1, streak: 5 })).toBe(
+      '2 workouts · 1 cardio · 5-day streak',
+    );
+    expect(weekSummary({ ...all, workouts: false }, { workouts: 2, cardio: 1, streak: 5 })).toBe(
+      '1 cardio · 5-day streak',
+    );
+  });
+  it('leaves out cardio and a streak with nothing to say, and waits for the counts', () => {
+    expect(weekSummary(all, { workouts: 1, cardio: 0, streak: 1 })).toBe('1 workout');
+    expect(weekSummary(all, { workouts: 0, cardio: 0, streak: 0 })).toBe('0 workouts');
+    expect(weekSummary(all, { workouts: null, cardio: null, streak: 0 })).toBeNull();
+  });
+});
+
 describe("the check-in card's modes", () => {
-  it('reads the two-button Combined mode as the one-button card', () => {
-    expect(homeCheckInMode('combined')).toBe('combined-single');
-    expect(homeCheckInMode('fat')).toBe('fat');
+  it('asks for body fat on an unchanged card only once one has been logged', () => {
+    expect(homeCheckInMode('combined', false)).toBe('weight');
+    expect(homeCheckInMode('combined', true)).toBe('combined-single');
+    // A mode picked in Customise stays as picked.
+    expect(homeCheckInMode('combined-single', false)).toBe('combined-single');
+    expect(homeCheckInMode('fat', false)).toBe('fat');
   });
 
   it('asks for both until today has a weight, then Body fat only saves body fat', () => {

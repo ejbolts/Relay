@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { View } from 'react-native';
 import {
   activityCardSettings,
+  homeSectionFolds,
   homeSectionRows,
   homeSectionSettings,
   type HomeLayout,
@@ -56,8 +57,13 @@ export const HOME_CARDS: Record<HomeSectionId, ((context: HomeCardContext) => Re
     <CardioSessionsStat settings={activityCardSettings(layout, 'cardio_sessions')} />
   ),
   'weekly-bodyweight': () => <BodyweightStat />,
-  'this-week': ({ liveDate, onPressDay, onOpenLive }) => (
-    <ThisWeekCard liveDate={liveDate} onPressDay={onPressDay} onOpenLive={onOpenLive} />
+  'this-week': ({ layout, liveDate, onPressDay, onOpenLive }) => (
+    <ThisWeekCard
+      folds={homeSectionFolds(layout)}
+      liveDate={liveDate}
+      onPressDay={onPressDay}
+      onOpenLive={onOpenLive}
+    />
   ),
   consistency: ({ liveDate, liveType, onPressDay, onOpenLive }) => (
     <ConsistencyCard
@@ -71,7 +77,10 @@ export const HOME_CARDS: Record<HomeSectionId, ((context: HomeCardContext) => Re
   zone2: ({ layout }) => <CardioGoalCard settings={homeSectionSettings(layout, 'zone2')} />,
   'bodyweight-trend': () => <BodyweightTrendCard />,
   'combined-check-in': ({ layout }) => (
-    <CheckInCard settings={homeSectionSettings(layout, 'check_in')} />
+    <CheckInCard
+      settings={homeSectionSettings(layout, 'check_in')}
+      showTrend={homeSectionFolds(layout).bodyweightTrend}
+    />
   ),
   records: () => <RecordsCard />,
   friends: () => <FriendsActivityCard />,

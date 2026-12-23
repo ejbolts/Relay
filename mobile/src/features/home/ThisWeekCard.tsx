@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { calendarDayLook, weekStripLabels } from '../../../../frontend/src/calendarDayLook';
@@ -11,29 +12,39 @@ import {
 import type { HeatmapDay } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { useDashboard } from '../../data/queries';
+import type { homeSectionFolds } from '../../../../frontend/src/homeLayout';
+import { homeActivityStats, weekSummary } from '../../../../frontend/src/homeStats';
 import { Card, CardHeader, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { mixColor } from './color';
 import { DayRing } from './DayRing';
 import { useTypeColors } from './homeData';
 import { prettyDate } from '../../../../frontend/src/appShared';
+import { trainingRoute } from '../training/routes';
+import { useActivityWeeks } from './StatCards';
 
 /**
  * This week's seven days as large tiles, each naming the workout types trained that day, as on
  * the web. Every day opens: a logged one its workouts, the others their plan or a new workout
- * (`onPressDay`); the live workout's day reopens the logger.
+ * (`onPressDay`); the live workout's day reopens the logger. The header sums up the week for the
+ * cards Home hides (`folds`) and opens Training's calendar.
  */
 export function ThisWeekCard({
+  folds,
   liveDate,
   onPressDay,
   onOpenLive,
 }: {
+  folds: ReturnType<typeof homeSectionFolds>;
   liveDate: string | null;
   onPressDay: (date: string, entry: HeatmapDay | undefined) => void;
   onOpenLive: () => void;
 }) {
   const { colors, type } = useTheme();
+  const router = useRouter();
   const dashboard = useDashboard();
+  const { weeks, haveWorkouts } = useActivityWeeks();
   const { types, categoryColors } = useTypeColors();
   const today = localDate();
   const data = dashboard.data;
@@ -44,10 +55,40 @@ export function ThisWeekCard({
   );
   const weekStart = weekStartFor(today, weekStartDay);
   const letters = calendarWeekdays(weekStartDay);
+  const activity = homeActivityStats({
+    weeks,
+    haveWorkouts,
+    data,
+    workoutWeeks: 1,
+    cardioWeeks: 1,
+  });
+  const summary = data
+    ? weekSummary(folds, {
+        workouts: activity.workoutsThisWeek,
+        cardio: activity.cardioSessionsThisWeek,
+        streak: data.current_streak ?? 0,
+      })
+    : null;
 
   return (
     <Card>
-      <CardHeader title="This week" />
+      <CardHeader
+        title="This week"
+        action={
+          summary ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${summary}. Open your training calendar`}
+              hitSlop={10}
+              onPress={() => router.navigate(trainingRoute('sessions'))}
+              style={({ pressed }) => [styles.summary, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={[type.caption, { color: colors.muted }]}>{summary}</Text>
+              <Icon name="chevronRight" size={12} color={colors.muted} />
+            </Pressable>
+          ) : undefined
+        }
+      />
       {dashboard.isPending ? (
         <Loading label="Loading this week" />
       ) : !data ? (
@@ -139,6 +180,7 @@ export function ThisWeekCard({
 }
 
 const styles = StyleSheet.create({
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   strip: { flexDirection: 'row', gap: 8 },
   slot: { flex: 1, minWidth: 0 },
   todayOutline: {

@@ -12,23 +12,24 @@ from .client_versions import ClientVersion, fields_unknown_to, preserve_fields
 from .database import get_db
 from .training_metrics import get_setting, set_setting
 
-# The default order for an account that has not arranged Home: the next workout leads.
+# The default order for an account that has not arranged Home: the next workout leads, and the
+# sections up to Friends are the ones it shows (DEFAULT_HIDDEN_SECTIONS hides the rest).
 HomeSection = Literal[
     "next-workout",
-    "profile",
+    "this-week",
     "training-block",
+    "muscle-sets",
+    "combined-check-in",
+    "friends",
+    "profile",
     "workouts",
     "cardio-sessions",
     "weekly-bodyweight",
-    "weekly-review",
-    "this-week",
     "consistency",
-    "muscle-sets",
     "zone2",
     "bodyweight-trend",
-    "combined-check-in",
     "records",
-    "friends",
+    "weekly-review",
     "body-goal",
     "exercise-spotlight",
     "muscle-freshness",
@@ -44,6 +45,20 @@ OPTIONAL_SECTIONS: list[str] = [
     "muscle-freshness",
     "cardio-distance",
     "friends-week",
+]
+# What an account that has never saved a layout starts without. A saved layout keeps showing the
+# sections it showed, so only OPTIONAL_SECTIONS are ever hidden for it.
+DEFAULT_HIDDEN_SECTIONS: list[str] = [
+    "profile",
+    "workouts",
+    "cardio-sessions",
+    "weekly-bodyweight",
+    "consistency",
+    "zone2",
+    "bodyweight-trend",
+    "records",
+    "weekly-review",
+    *OPTIONAL_SECTIONS,
 ]
 # The earlier name, kept for callers that predate the opt-in sections.
 OPTIONAL_CHECK_INS = OPTIONAL_SECTIONS
@@ -180,6 +195,9 @@ class HomeLayout(BaseModel):
         unseen = [section for section in SECTION_IDS if section not in self.order]
         if "order" not in self.model_fields_set:
             unseen = OPTIONAL_SECTIONS
+            if "hidden" not in self.model_fields_set:
+                # Nothing was ever arranged: the default Home.
+                self.hidden = DEFAULT_HIDDEN_SECTIONS.copy()
         self.order.extend(section for section in SECTION_IDS if section not in self.order)
         self.hidden.extend(
             section
