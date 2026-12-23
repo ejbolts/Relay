@@ -5,6 +5,11 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import {
+  compactSnapshotPath,
+  fullSnapshot,
+  type SnapshotAnswer,
+} from '../../../frontend/src/compactSnapshot';
 import { initialHistoryStart } from '../../../frontend/src/historyWindow';
 import type {
   DashboardData,
@@ -22,7 +27,7 @@ import type { WeightUnit } from '../../../frontend/src/weightUnits';
 import { heatmapWithoutWorkouts, type ExerciseByName } from '../../../frontend/src/workoutDeletion';
 import { DEFAULT_WORKOUT_TYPES, orderWorkoutTypes } from '../../../frontend/src/workoutTypes';
 import { sessionEpoch } from '../session/sessionEpoch';
-import { apiGet } from './api';
+import { conditionalGet } from './conditionalReads';
 import { latestServerRevision, reportServerRevision } from './serverRevision';
 
 /**
@@ -157,8 +162,11 @@ export function useDashboard() {
   );
   return useQuery({
     queryKey: queryKeys.dashboard(today),
-    queryFn: ({ signal }) =>
-      apiGet<DashboardData>(`/api/dashboard?on_date=${today}&calendar_start=${start}`, signal),
+    queryFn: (context) =>
+      conditionalGet<DashboardData>(
+        context,
+        `/api/dashboard?on_date=${today}&calendar_start=${start}`,
+      ),
     staleTime: TRAINING_STALE_TIME_MS,
     // With nothing hidden, exactly as before: no select, the cached object itself.
     ...(ids.length ? { select, structuralSharing: shareDashboard } : {}),
@@ -171,11 +179,14 @@ export function useWorkoutHistory() {
   const ids = useDeletedWorkouts();
   return useQuery({
     queryKey: queryKeys.workouts(start),
-    queryFn: async ({ signal }) => {
+    queryFn: async (context) => {
       const epoch = sessionEpoch();
-      const snapshot = await apiGet<WorkoutSnapshot>(
-        `/api/workouts/snapshot?start=${start}`,
-        signal,
+      // Each exercise once (the compact form); older servers answer in full.
+      const snapshot = fullSnapshot<WorkoutSnapshot>(
+        await conditionalGet<SnapshotAnswer>(
+          context,
+          compactSnapshotPath(`/api/workouts/snapshot?start=${start}`),
+        ),
       );
       // Seed the revision only when no revision is known yet, so an older in-flight snapshot
       // landing after a newer save cannot report an earlier UUID and trigger a ping-pong refresh.
@@ -198,7 +209,7 @@ export function useWorkoutHistory() {
 export function useWorkoutTypes() {
   return useQuery({
     queryKey: queryKeys.workoutTypes,
-    queryFn: ({ signal }) => apiGet<WorkoutType[]>('/api/workout-types', signal),
+    queryFn: (context) => conditionalGet<WorkoutType[]>(context, '/api/workout-types'),
     placeholderData: DEFAULT_WORKOUT_TYPES,
     select: orderWorkoutTypes,
     staleTime: TRAINING_STALE_TIME_MS,
@@ -209,7 +220,8 @@ export function useWorkoutTypes() {
 export function useSavedExercises() {
   return useQuery({
     queryKey: queryKeys.savedExercises,
-    queryFn: ({ signal }) => apiGet<WorkoutTypeExercises[]>('/api/workout-type-exercises', signal),
+    queryFn: (context) =>
+      conditionalGet<WorkoutTypeExercises[]>(context, '/api/workout-type-exercises'),
     select: savedExercisesByType,
     staleTime: TRAINING_STALE_TIME_MS,
   });
@@ -218,7 +230,7 @@ export function useSavedExercises() {
 export function useExercises() {
   return useQuery({
     queryKey: queryKeys.exercises,
-    queryFn: ({ signal }) => apiGet<Exercise[]>('/api/exercises', signal),
+    queryFn: (context) => conditionalGet<Exercise[]>(context, '/api/exercises'),
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }
@@ -226,7 +238,7 @@ export function useExercises() {
 export function useTrainingPreferences() {
   return useQuery({
     queryKey: queryKeys.trainingPreferences,
-    queryFn: ({ signal }) => apiGet<TrainingPreferences>('/api/training-preferences', signal),
+    queryFn: (context) => conditionalGet<TrainingPreferences>(context, '/api/training-preferences'),
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }
@@ -238,10 +250,10 @@ export function useWeightUnit(): WeightUnit {
 export function usePersonalRecords() {
   return useQuery({
     queryKey: queryKeys.personalRecords,
-    queryFn: ({ signal }) =>
-      apiGet<PersonalRecord[]>(
+    queryFn: (context) =>
+      conditionalGet<PersonalRecord[]>(
+        context,
         '/api/personal-records?include_blocks=true&include_fresh_start=true',
-        signal,
       ),
     staleTime: TRAINING_STALE_TIME_MS,
   });
@@ -300,6 +312,9 @@ const TRAINING_REVISION_QUERY_KEYS = [
   queryKeys.personalRecords,
   ['machine-photos'],
   ['body'],
+  // Saving, deleting or using a routine, and changing the split, move the revision too.
+  ['routines'],
+  ['training-split'],
 ] as const;
 
 /**

@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import gc
 import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    routing,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, update
@@ -24,8 +35,8 @@ from .active_workouts import (
     WorkoutAutoSave,
     auto_save_minutes,
     change_draft,
+    read_draft,
     set_auto_save_minutes,
-    snapshot,
 )
 from .admin import admin_router
 from .app_links import router as app_links_router
@@ -40,6 +51,7 @@ from .auth import (
 from .client_versions import ClientVersion, ClientVersionGateMiddleware, normalized_version
 from .config import Settings, get_settings
 from .database import Base, SessionLocal, engine, get_db
+from .derived_data import refresh_derived_data
 from .errors import api_error, format_validation_errors
 from .expo_delivery import expo_dispatcher
 from .expo_push import expo_push_router
@@ -48,12 +60,10 @@ from .frontend import FrontendFiles
 from .home_layout import router as home_layout_router
 from .machine_settings import router as machine_settings_router
 from .models import (
-    ActiveWorkoutSync,
     Clip,
     ClipUploadStatus,
     PushSubscription,
     SessionStatus,
-    User,
     WorkoutSession,
 )
 from .notifications import (
@@ -92,10 +102,8 @@ from .storage import (
 )
 from .tip_state import router as tip_state_router
 from .tracker import router as tracker_router
-from .tracker import seed_default_exercises, sync_all_workout_cardio_sessions
 from .train_together import router as train_together_router
 from .training_blocks import router as training_blocks_router
-from .training_metrics import rebuild_personal_records
 from .username_reminder_requests import admin_username_request_router, username_request_router
 from .weight_mapping import router as weight_mapping_router
 from .workout_type_exercises import router as workout_type_exercises_router
@@ -167,6 +175,23 @@ def owns_subscription(db: Session, user_id: str, endpoint: str) -> bool:
     )
 
 
+# Python looks for reference cycles each time this many more objects are alive (2,000 by default).
+# One dashboard makes far more than that, so most of its searches found an answer half built.
+GARBAGE_THRESHOLD = 50_000
+
+
+def settle_garbage_collector() -> None:
+    """Take what start-up built, about 280,000 objects that live as long as the server, out of the
+    garbage collector's searches. A search through all of them took 0.2 s of CPU, close to a second
+    on a small VM, and held up every request being answered. Once per process.
+    """
+    if gc.get_freeze_count():
+        return
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(GARBAGE_THRESHOLD)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     access_logger = logging.getLogger("uvicorn.access")
@@ -178,13 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.ensure_directories()
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
-            user_ids = list(db.scalars(select(User.id)))
-            for user_id in user_ids:
-                seed_default_exercises(db, user_id)
-            sync_all_workout_cardio_sessions(db)
-            for user_id in user_ids:
-                rebuild_personal_records(db, user_id)
-            db.commit()
+            refresh_derived_data(db)
         removed = clean_abandoned_partials(settings)
         if removed:
             logger.info("Removed abandoned partial uploads", extra={"count": removed})
@@ -210,6 +229,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cleanup.push_async_callback(workout_reminders.stop)
             workout_reminders.start()
             await processor.start()
+            settle_garbage_collector()
             yield
 
     # The interactive docs describe every endpoint, so a public server keeps them off by default.
@@ -265,7 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @protected.get("/api/active-workout")
     def active_workout(user: CurrentUser, db: Session = Depends(get_db)) -> dict:
-        return snapshot(db.get(ActiveWorkoutSync, user.id))
+        return read_draft(db, user.id)
 
     @protected.put("/api/active-workout")
     def save_active_workout(
@@ -792,3 +812,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
+
+# FastAPI versions with lazy router inclusion prepare handlers as routes are first
+# matched. Build those contexts once for the server, before it accepts requests, so
+# the first app opening doesn't block the event loop while walking all the routers.
+# Older versions already build the handlers in include_router.
+if hasattr(routing, "iter_route_contexts"):
+    for _ in routing.iter_route_contexts(app.routes):
+        pass

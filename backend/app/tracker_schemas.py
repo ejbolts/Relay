@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -200,6 +201,8 @@ class MachinePhotoImageRead(BaseModel):
     exercise_id: str
     caption: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
@@ -217,6 +220,8 @@ class WorkoutPhotoRead(BaseModel):
 
     id: str
     thumbnail_url: str
+    # Sized for feed cards and inline views; servers before it leave it out.
+    medium_url: str
     full_url: str
     width: int
     height: int
@@ -259,6 +264,7 @@ class WorkoutSetCreate(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     speed_kph: float | None = Field(default=None, ge=0, le=100)
+    steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     bodyweight_kg: float | None = Field(default=None, ge=0, le=1_000)
     percentile: float | None = Field(default=None, ge=0, le=100)
     warmup: bool = False
@@ -396,6 +402,7 @@ class WorkoutSetRead(BaseModel):
     average_heart_rate_bpm: int | None
     incline_percent: float | None
     speed_kph: float | None
+    steps_per_minute: float | None
     bodyweight_kg: float | None
     percentile: float | None
     warmup: bool
@@ -460,6 +467,21 @@ class WorkoutCacheRevisionRead(BaseModel):
 
 class WorkoutSnapshotRead(WorkoutCacheRevisionRead):
     workouts: list[TrainingWorkoutRead]
+
+
+class CompactMovementRead(WorkoutMovementRead):
+    # Keep the same validation, but serialize the computed exercise fields only once.
+    exercise: ExerciseRead = Field(exclude=True)
+    exercise_id: str
+
+
+class CompactWorkoutRead(TrainingWorkoutRead):
+    movements: list[CompactMovementRead] = Field(default_factory=list)
+
+
+class CompactWorkoutSnapshotRead(WorkoutCacheRevisionRead):
+    workouts: list[CompactWorkoutRead]
+    exercises: dict[str, ExerciseRead]
 
 
 class WorkoutHistorySummaryRead(BaseModel):
@@ -888,6 +910,7 @@ class CardioSessionFields(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     distance_km: float | None = Field(default=None, ge=0, le=10_000)
     average_speed_kph: float | None = Field(default=None, ge=0, le=100)
+    average_steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
     average_mets: float | None = Field(default=None, gt=0, le=50)
@@ -908,6 +931,7 @@ class CardioSessionCreate(CardioSessionFields):
 
 
 class CardioScreenshotRead(BaseModel):
+    incline_percent: float | None = None
     session_date: date | None
     activity_type: str | None
     duration_minutes: int | None
@@ -933,6 +957,7 @@ class CardioMetricsUpdate(BaseModel):
     average_heart_rate_bpm: int | None = Field(default=None, ge=20, le=250)
     distance_km: float | None = Field(default=None, ge=0, le=10_000)
     average_speed_kph: float | None = Field(default=None, ge=0, le=100)
+    average_steps_per_minute: float | None = Field(default=None, ge=0, le=500)
     incline_percent: float | None = Field(default=None, ge=0, le=100)
     average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
     average_mets: float | None = Field(default=None, gt=0, le=50)
@@ -954,7 +979,9 @@ class CardioEnergyPeriodRead(BaseModel):
     distance_km: float
     previous_distance_km: float | None
     average_speed_kph: float | None
+    average_steps_per_minute: float | None
     previous_average_speed_kph: float | None
+    previous_average_steps_per_minute: float | None
     average_incline_percent: float | None
     previous_average_incline_percent: float | None
     average_mets: float | None
@@ -977,6 +1004,10 @@ class CardioSessionRead(CardioSessionFields):
 
     id: str
     source_workout_id: str | None
+    # The library exercise the session was logged with; null for free-text and older sessions.
+    exercise_id: str | None = Field(
+        default=None, validation_alias=AliasChoices("source_exercise_id", "exercise_id")
+    )
     workout_context: Literal["pure_cardio", "workout_plus_cardio"] = "pure_cardio"
     performed_after_strength: bool = False
     source_workout_name: str | None = None

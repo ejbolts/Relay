@@ -4,16 +4,13 @@ import { BodySizesCard } from './BodySizesCard';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from './api';
-import {
-  invalidateRevisionCache,
-  peekRevisionCached,
-  readRevisionCached,
-} from './revisionReadCache';
+import { invalidateRevisionCache } from './revisionReadCache';
+import { BODY_GOALS_KEY, readBodyWeightGoals, shownBodyWeightGoals } from './bodyScreenData';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, weightDecimals, weightFromKg } from './weightUnits';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
-import { clipBodyWeightGoalPath, trailingWeekAverageKg } from './bodyTrend';
+import { clipBodyWeightGoalPath, trailingWeekAveragesKg } from './bodyTrend';
 import {
   FRESH_START_MARKER_LABEL,
   freshStartMarker,
@@ -22,7 +19,7 @@ import {
 import { useLatestFreshStart } from './trainingBlocksContext';
 import { checkInEditPayload } from './bodyCheckInForm';
 import { bodyGoalPayload, bodyGoalProgressPercent } from './bodyGoalForm';
-import { useRangePinchZoom } from './rangePinchZoom';
+import { chartWindowHas, chartWindowRange, type ChartWindow } from './chartViewport';
 import type { BodyTrendRange } from './bodyTrend';
 import {
   bodyGoalKind,
@@ -86,7 +83,8 @@ export function BodyCompositionScreen({
   accountActions?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
-  const initialGoals = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
+  // Read ahead at opening (or saved on this device), so the goal shows on Body's first frame.
+  const initialGoals = shownBodyWeightGoals(dataRevision);
   const [goalsReady, setGoalsReady] = useState(initialGoals !== undefined);
   const [entryOpen, setEntryOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
@@ -114,7 +112,7 @@ export function BodyCompositionScreen({
   const goalRemoval = useGoalRemoval<BodyWeightGoal>({
     remove: (id) =>
       api.deleteBodyWeightGoal(id).then(() => {
-        invalidateRevisionCache('body-weight-goals');
+        invalidateRevisionCache(BODY_GOALS_KEY);
       }),
     onRemoved: () => void onDataChange(),
     onRestore: ({ goal, index }) =>
@@ -194,9 +192,10 @@ export function BodyCompositionScreen({
   useEffect(() => {
     let cancelled = false;
     let networkAnswered = false;
-    const cached = peekRevisionCached<BodyWeightGoal[]>('body-weight-goals', dataRevision);
-    if (cached !== undefined) {
-      setGoals(cached.filter((goal) => goal.id !== pendingGoalId()));
+    // A copy from an earlier revision stays on screen while this revision's read checks it.
+    const latest = shownBodyWeightGoals(dataRevision);
+    if (latest !== undefined) {
+      setGoals(latest.filter((goal) => goal.id !== pendingGoalId()));
       setGoalsReady(true);
     } else {
       setGoalsReady(false);
@@ -209,7 +208,7 @@ export function BodyCompositionScreen({
         })
         .catch(() => undefined);
     }
-    void readRevisionCached('body-weight-goals', dataRevision, () => api.listBodyWeightGoals())
+    void readBodyWeightGoals(dataRevision)
       .then((next) => {
         // A goal waiting out its Undo window stays hidden when the list reloads.
         networkAnswered = true;
@@ -319,7 +318,7 @@ export function BodyCompositionScreen({
         const goal = await api.createBodyWeightGoal(payload);
         setGoals((current) => [goal, ...current.map((item) => ({ ...item, active: false }))]);
       }
-      invalidateRevisionCache('body-weight-goals');
+      invalidateRevisionCache(BODY_GOALS_KEY);
       await onDataChange();
       setEditingGoal(null);
       setGoalTarget(null);
@@ -813,71 +812,72 @@ function BodyTrendChart({
     setOpeningView(false);
     setDisplayRange(next);
   }, []);
-  const { pinchZoom, pinching, pinchStart, selectRange } = useRangePinchZoom(
-    measurementDates,
-    displayRange,
-    chooseRange,
+  // A pinched or panned chart, kept for the measure it was zoomed on.
+  const [savedZoom, setSavedZoom] = useState<{ series: string; zoom: ChartWindow } | null>(null);
+  const chartZoom = savedZoom?.series === series ? savedZoom.zoom : null;
+  const selectRange = (next: BodyTrendRange) => {
+    setSavedZoom(null);
+    chooseRange(next);
+  };
+  const changeChartZoom = useCallback(
+    (next: ChartWindow | null) => {
+      setSavedZoom(next ? { series, zoom: next } : null);
+      // The range chips follow a pinch to the nearest range.
+      if (next) chooseRange(chartWindowRange(next, measurementDates));
+    },
+    [series, chooseRange, measurementDates],
   );
   // Until a range is chosen, the chart opens at the latest fresh start when that is more recent.
   const rangeStart = dateRangeForDates(measurementDates, displayRange).start_date;
-  const shownFrom = pinching
-    ? pinchStart
-    : openingView
-      ? freshStartOpeningDate(rangeStart, freshStart)
-      : rangeStart;
-  const ordered = (
-    shownFrom ? measurements.filter((item) => item.measurement_date >= shownFrom) : measurements
-  )
-    .slice()
-    .reverse();
+  const shownFrom = openingView ? freshStartOpeningDate(rangeStart, freshStart) : rangeStart;
+  // Whether a reading is in view: from the range's start, or inside a zoomed chart.
+  const inView = (date: string) =>
+    chartZoom ? chartWindowHas(chartZoom, date) : !shownFrom || date >= shownFrom;
   const hasBodyFat = measurements.some((item) => item.body_fat_pct !== null);
-  const selectedDateRange = { start_date: shownFrom };
-  const freshStartLine = freshStartMarker(freshStart, shownFrom);
-  const marker = freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null;
-  const activeGoal = goals.find((goal) => goal.active) ?? null;
-  // Clip only the start: a future target date extends the chart so the goal line reaches it.
-  const clippedGoal = activeGoal
-    ? clipBodyWeightGoalPath(activeGoal, selectedDateRange.start_date)
-    : null;
-  const averagePoints = useMemo<TrendPoint[]>(
-    () =>
-      ordered.map((item) => {
-        const average = trailingWeekAverageKg(measurements, item.measurement_date);
-        return {
-          date: item.measurement_date,
-          value: weightFromKg(average, weightUnit),
-          detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
-        };
-      }),
-    // ordered is derived from measurements and the range.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, shownFrom, weightUnit],
+  // The chart holds every reading, so a pinch can reach earlier ones; it marks a fresh start
+  // whenever its view reaches it.
+  const freshStartLine = freshStartMarker(freshStart, undefined);
+  const marker = useMemo(
+    () => (freshStartLine ? { date: freshStartLine, label: FRESH_START_MARKER_LABEL } : null),
+    [freshStartLine],
   );
+  const activeGoal = goals.find((goal) => goal.active) ?? null;
+  const fullGoal = activeGoal ? clipBodyWeightGoalPath(activeGoal) : null;
+  const oldestFirst = useMemo(() => measurements.slice().reverse(), [measurements]);
+  const averagePoints = useMemo<TrendPoint[]>(() => {
+    const averages = trailingWeekAveragesKg(
+      measurements,
+      oldestFirst.map((item) => item.measurement_date),
+    );
+    return oldestFirst.map((item, index) => ({
+      date: item.measurement_date,
+      value: weightFromKg(averages[index], weightUnit),
+      detail: `weighed ${formatWeight(item.weight_kg, weightUnit)}`,
+    }));
+  }, [measurements, oldestFirst, weightUnit]);
   const dailyPoints = useMemo<TrendPoint[]>(
     () =>
-      ordered.map((item) => ({
+      oldestFirst.map((item) => ({
         date: item.measurement_date,
         value: weightFromKg(item.weight_kg, weightUnit),
       })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, shownFrom, weightUnit],
+    [oldestFirst, weightUnit],
   );
   const fatPoints = useMemo<TrendPoint[]>(
     () =>
-      ordered
+      oldestFirst
         .filter((item) => item.body_fat_pct !== null)
         .map((item) => ({ date: item.measurement_date, value: item.body_fat_pct! })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [measurements, shownFrom, weightUnit],
+    [oldestFirst],
   );
   const goalPath = useMemo<GoalPath | null>(
     () =>
-      clippedGoal && series === 'weight'
+      fullGoal && series === 'weight'
         ? {
-            startDate: clippedGoal.start_date,
-            startValue: weightFromKg(clippedGoal.start_weight_kg, weightUnit),
-            endDate: clippedGoal.target_date,
-            endValue: weightFromKg(clippedGoal.target_weight_kg, weightUnit),
+            startDate: fullGoal.start_date,
+            startValue: weightFromKg(fullGoal.start_weight_kg, weightUnit),
+            endDate: fullGoal.target_date,
+            endValue: weightFromKg(fullGoal.target_weight_kg, weightUnit),
             ...(maintenanceRange(activeGoal!)
               ? {
                   minValue: weightFromKg(activeGoal!.maintenance_min_kg!, weightUnit),
@@ -889,10 +889,10 @@ function BodyTrendChart({
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      clippedGoal?.start_date,
-      clippedGoal?.target_date,
-      clippedGoal?.start_weight_kg,
-      clippedGoal?.target_weight_kg,
+      fullGoal?.start_date,
+      fullGoal?.target_date,
+      fullGoal?.start_weight_kg,
+      fullGoal?.target_weight_kg,
       activeGoal?.maintenance_min_kg,
       activeGoal?.maintenance_max_kg,
       series,
@@ -901,12 +901,13 @@ function BodyTrendChart({
   );
   const showFat = series === 'fat' && hasBodyFat;
   // Year lines are offered once the chart reaches across a 1 January.
+  const shownFatPoints = fatPoints.filter((point) => inView(point.date));
   const trendCrossesNewYear = crossesNewYear(
     showFat
-      ? fatPoints.map((point) => point.date)
+      ? shownFatPoints.map((point) => point.date)
       : [
-          ...dailyPoints.map((point) => point.date),
-          ...(goalPath ? [goalPath.startDate, goalPath.endDate] : []),
+          ...dailyPoints.filter((point) => inView(point.date)).map((point) => point.date),
+          ...(goalPath ? [goalPath.startDate, goalPath.endDate].filter(inView) : []),
         ],
   );
   const bodyRangeIndicatorRef = useSlidingIndicator<HTMLDivElement>(displayRange);
@@ -977,7 +978,9 @@ function BodyTrendChart({
               unit="%"
               height={200}
               fillHeight={expanded}
-              pinchZoom={pinchZoom}
+              viewStart={shownFrom}
+              zoom={chartZoom}
+              onZoomChange={changeChartZoom}
               yearLines={showYearLines}
               marker={marker}
             />
@@ -992,7 +995,9 @@ function BodyTrendChart({
               goalPath={goalPath}
               height={200}
               fillHeight={expanded}
-              pinchZoom={pinchZoom}
+              viewStart={shownFrom}
+              zoom={chartZoom}
+              onZoomChange={changeChartZoom}
               yearLines={showYearLines}
               marker={marker}
             />
@@ -1003,7 +1008,8 @@ function BodyTrendChart({
         {showFat ? (
           <li>
             <i className="legend-line" aria-hidden="true" />
-            Body fat · {fatPoints.length} {fatPoints.length === 1 ? 'reading' : 'readings'}
+            Body fat · {shownFatPoints.length}{' '}
+            {shownFatPoints.length === 1 ? 'reading' : 'readings'}
           </li>
         ) : (
           <>

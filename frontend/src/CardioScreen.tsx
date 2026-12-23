@@ -27,23 +27,20 @@ import { InlineConfirmButton } from './InlineConfirmButton';
 import { CardioTrendCard } from './CardioTrendCard';
 import { groupCardioHistory } from './cardioTrend';
 import {
-  CARDIO_HISTORY_FILTERS,
   CARDIO_HISTORY_WEEKS_PER_PAGE,
   cardioSessionContextLabel,
   cardioSessionEnergy,
   cardioDeletion,
   cardioSessionPerformance,
   cardioSessionsPerWorkout,
-  filterCardioHistory,
   type CardioDeletion,
-  type CardioHistoryFilter,
 } from './cardioHistory';
 import { CardioMetricsEditor } from './CardioMetricsEditor';
 import { CardioZoneSettings } from './CardioZoneSettings';
 import { DEFAULT_CARDIO_PREFERENCES } from './cardioZones';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
-import { WorkoutShareCard } from './WorkoutShareCard';
+import { WorkoutShareCard } from './lazyScreens';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
 import { useToast } from './Toast';
 import { cardioWorkoutForSharing } from './workoutCard';
@@ -51,6 +48,16 @@ import { weekStartDayFrom } from './trainingSummary';
 import { localDate } from './utils';
 import { numberOrNull, prettyDate } from './appShared';
 import { LoadingState } from './LoadingState';
+import { ExerciseIcon } from './ExerciseIcon';
+import { RANGE_LABELS } from './appShared';
+import { TIME_RANGE_OPTIONS, type TimeRange } from './dateRanges';
+import {
+  cardioLibrary,
+  cardioMinutesPerWeek,
+  cardioRangeWeeks,
+  cardioRecords,
+  cardioWeekStrip,
+} from './cardioLibrary';
 
 function ScanningLabel() {
   return (
@@ -61,19 +68,48 @@ function ScanningLabel() {
   );
 }
 
+/**
+ * Which part of cardio to show. Cardio has no section of its own: `week` is the strip at the top
+ * of Sessions, `log` the form opened from it or the exercise library's + menu, `trend` the
+ * all-cardio trend and zone goals, and `machine` a cardio exercise's page in Exercises.
+ */
+export type CardioView = 'week' | 'log' | 'trend' | 'machine';
+
+const shortDay = (value: string) =>
+  new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
 export function CardioScreen({
+  view,
+  machine,
+  screenshot,
   dataRevision,
   exercises,
   onDataChange,
   onOpenWorkout,
   onEditWorkout = onOpenWorkout,
+  onLog,
+  onTrend,
+  onClose,
+  onShare,
 }: {
+  view: CardioView;
+  /** The exercise library row a machine page shows. */
+  machine?: Exercise;
+  /** A screenshot picked from the + menu, scanned into the log form. */
+  screenshot?: File | null;
   dataRevision: string | null;
   exercises: Exercise[];
   onDataChange: () => Promise<void>;
   onOpenWorkout: (workoutId: string) => void;
   /** Opens the workout a session was logged in, in the workout editor. */
   onEditWorkout?: (workoutId: string) => void;
+  /** The week strip's Log cardio and Cardio trend. */
+  onLog?: () => void;
+  onTrend?: () => void;
+  /** Leaves the log form once it is saved or cancelled. */
+  onClose?: () => void;
+  /** Opens a session's share card where it outlives this view, such as a closed log form. */
+  onShare?: (session: CardioSession) => void;
 }) {
   const tips = useTips();
   const cardioExercises = useMemo(
@@ -90,17 +126,20 @@ export function CardioScreen({
   const [zoneSettingsOpen, setZoneSettingsOpen] = useState(false);
   const [draft, setDraft] = useState<CardioSessionInput>(empty);
   const [metricSession, setMetricSession] = useState<CardioSession | null>(null);
-  const [cardioSharing, setCardioSharing] = useState<CardioSession | null>(null);
+  const [ownSharing, setCardioSharing] = useState<CardioSession | null>(null);
+  const shareSession = onShare ?? setCardioSharing;
+  const cardioSharing = onShare ? null : ownSharing;
   const [shareReminder] = useWorkoutShareReminder();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState<{ message: string; warning: boolean } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [historyFilter, setHistoryFilter] = useState<CardioHistoryFilter>('all');
   const [historyPage, setHistoryPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  const formOpen = view === 'log';
+  const [range, setRange] = useState<TimeRange>('3m');
+  const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
   const cardioFormRef = useRef<HTMLElement>(null);
   const historyRef = useRef<HTMLElement>(null);
   const loadRequestRef = useRef(0);
@@ -154,9 +193,11 @@ export function CardioScreen({
   }, [cardioCacheKey, dataRevision, load]);
   const allSessions = overview?.sessions;
   const weekStartDay = weekStartDayFrom(overview?.current_week.week_start);
+  const machineId = view === 'machine' ? machine?.id : undefined;
   const filteredSessions = useMemo(
-    () => filterCardioHistory(allSessions ?? [], historyFilter),
-    [allSessions, historyFilter],
+    () =>
+      machineId ? (cardioLibrary(exercises, allSessions ?? []).sessions.get(machineId) ?? []) : [],
+    [allSessions, exercises, machineId],
   );
   const allHistoryGroups = useMemo(
     () => groupCardioHistory(filteredSessions, weekStartDay),
@@ -180,6 +221,13 @@ export function CardioScreen({
   useEffect(() => {
     setHistoryPage((page) => Math.min(page, historyPageCount));
   }, [historyPageCount]);
+  const scannedScreenshot = useRef<File | null>(null);
+  useEffect(() => {
+    if (!screenshot || scannedScreenshot.current === screenshot) return;
+    scannedScreenshot.current = screenshot;
+    void importScreenshot(screenshot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each picked file is scanned once
+  }, [screenshot]);
   async function importScreenshot(file: File) {
     if (scanning) return;
     setError(null);
@@ -221,7 +269,7 @@ export function CardioScreen({
           label: 'Share card',
           run: () => {
             toast.dismiss();
-            setCardioSharing(saved);
+            shareSession(saved);
           },
         };
         // A session logged with an exercise is saved as a workout, which can set cardio PRs.
@@ -247,7 +295,7 @@ export function CardioScreen({
       setDraft(empty);
       setScanStatus(null);
       setEditingId(null);
-      setFormOpen(false);
+      if (formOpen) onClose?.();
       invalidateRevisionCache('cardio-overview');
       await onDataChange();
       await load(true);
@@ -269,229 +317,413 @@ export function CardioScreen({
       setError(reason instanceof Error ? reason.message : 'Could not delete cardio.');
     }
   }
-  if (!overview) return <LoadingState />;
+  if (!overview) return view === 'week' ? null : <LoadingState />;
   const week = overview.current_week;
   const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
-  return (
-    <div className="cardio-screen">
-      {cardioSharing && (
-        <WorkoutShareCard
-          workout={cardioWorkoutForSharing(cardioSharing)}
-          records={0}
-          onClose={() => setCardioSharing(null)}
-        />
-      )}
-      {zoneSettingsOpen && (
-        <CardioZoneSettings
-          preferences={overview.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
-          onClose={() => setZoneSettingsOpen(false)}
-          onSaved={async () => {
-            await onDataChange();
-            await load();
-          }}
-        />
-      )}
-      {error && <p className="inline-error">{error}</p>}
-      {metricSession && (
-        <CardioMetricsEditor
-          key={metricSession.id}
-          session={metricSession}
-          onClose={() => setMetricSession(null)}
-          onSave={async (metrics) => {
-            await api.updateCardioMetrics(metricSession.id, metrics);
-            await onDataChange();
-            await load();
-          }}
-        />
-      )}
-      {!formOpen && !editingId ? (
-        <div className="cardio-page-actions">
-          <button
-            type="button"
-            className="pulse-button primary"
-            onClick={() => {
-              setError(null);
-              setFormOpen(true);
-            }}
-          >
+
+  if (view === 'week') {
+    const strip = cardioWeekStrip(overview, today);
+    if (!strip) return null;
+    const goal = strip.zone2;
+    return (
+      <section className="pulse-card cardio-week-strip" aria-labelledby="cardio-week-strip-title">
+        <div className="cardio-week-strip-head">
+          <div>
+            <h2 id="cardio-week-strip-title">Cardio this week</h2>
+            <p className="cardio-week-strip-value">
+              <strong className="num">{strip.minutes}</strong>{' '}
+              <small>
+                min · {strip.sessions} {strip.sessions === 1 ? 'session' : 'sessions'}
+              </small>
+            </p>
+          </div>
+          <button type="button" className="pulse-button primary small" onClick={onLog}>
             <Icon name="plus" />
-            Log session
-          </button>
-          <button
-            type="button"
-            className="pulse-button secondary"
-            aria-label="Import screenshot"
-            onClick={() => {
-              setError(null);
-              setFormOpen(true);
-              requestAnimationFrame(() =>
-                cardioFormRef.current
-                  ?.querySelector<HTMLInputElement>('input[type="file"]')
-                  ?.click(),
-              );
-            }}
-          >
-            <Icon name="camera" />
-            Import screenshot
+            Log cardio
           </button>
         </div>
-      ) : (
-        <section className="panel cardio-form" ref={cardioFormRef}>
-          <h2>{editingId ? 'Edit cardio session' : 'Log cardio session'}</h2>
-          <div className="cardio-screenshot-import">
-            <div className="cardio-screenshot-copy">
-              <strong>Import workout screenshot</strong>
-              <small>
-                OCR fills the form for review. Calories always come from Active Calories; Total
-                Calories are ignored.
-              </small>
-            </div>
-            <label className={scanning ? 'disabled' : ''}>
-              {scanning ? <ScanningLabel /> : 'Choose screenshot'}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                disabled={scanning}
-                aria-label="Upload workout screenshot"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (file) void importScreenshot(file);
-                }}
-              />
-            </label>
-          </div>
-          {scanStatus && (
-            <p
-              className={`cardio-scan-status${scanStatus.warning ? ' warning' : ''}`}
-              role="status"
-            >
-              {scanStatus.message}
-            </p>
-          )}
-          <div className="cardio-fields">
-            <label>
-              Date
-              <input
-                type="date"
-                value={draft.session_date}
-                onChange={(event) => setDraft({ ...draft, session_date: event.target.value })}
-              />
-            </label>
-            <label>
-              Activity
-              <select
-                value={draft.exercise_id ?? ''}
-                disabled={cardioExercises.length === 0}
-                onChange={(event) => {
-                  const exercise = cardioExercises.find((item) => item.id === event.target.value);
-                  setDraft({
-                    ...draft,
-                    exercise_id: exercise?.id ?? null,
-                    activity_type: exercise?.name ?? '',
-                  });
-                }}
+        {goal && (
+          <div className="cardio-week-strip-goal">
+            <span>Zone 2</span>
+            <b className="num">
+              {zonesSet ? goal.completed_minutes : '–'} / {goal.goal_minutes} min
+            </b>
+            {zonesSet && (
+              <span
+                className={`cardio-week-strip-meter${goal.complete ? ' complete' : ''}`}
+                role="meter"
+                aria-label="Zone 2 minutes this week"
+                aria-valuemin={0}
+                aria-valuemax={goal.goal_minutes}
+                aria-valuenow={Math.min(goal.completed_minutes, goal.goal_minutes)}
               >
-                {cardioExercises.length === 0 && <option value="">No cardio exercises</option>}
-                {cardioExercises.map((exercise) => (
-                  <option key={exercise.id} value={exercise.id}>
-                    {exercise.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Minutes
+                <i
+                  style={{
+                    width: `${Math.min(100, (goal.completed_minutes / Math.max(goal.goal_minutes, 1)) * 100)}%`,
+                  }}
+                />
+              </span>
+            )}
+          </div>
+        )}
+        <button type="button" className="cardio-week-strip-trend" onClick={onTrend}>
+          Cardio trend
+          <Icon name="chevron-right" />
+        </button>
+      </section>
+    );
+  }
+
+  const sharing = cardioSharing && (
+    <WorkoutShareCard
+      workout={cardioWorkoutForSharing(cardioSharing)}
+      records={0}
+      onClose={() => setCardioSharing(null)}
+    />
+  );
+  const zoneSettings = zoneSettingsOpen && (
+    <CardioZoneSettings
+      preferences={overview.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
+      onClose={() => setZoneSettingsOpen(false)}
+      onSaved={async () => {
+        await onDataChange();
+        await load();
+      }}
+    />
+  );
+  const metricsEditor = metricSession && (
+    <CardioMetricsEditor
+      key={metricSession.id}
+      session={metricSession}
+      onClose={() => setMetricSession(null)}
+      onSave={async (metrics) => {
+        await api.updateCardioMetrics(metricSession.id, metrics);
+        await onDataChange();
+        await load();
+      }}
+    />
+  );
+  const form = (formOpen || editingId) && (
+    <section className="panel cardio-form" ref={cardioFormRef}>
+      {/* The log page's title names the form; an edit on a machine's page needs its own. */}
+      {editingId && <h2>Edit cardio session</h2>}
+      <div className="cardio-screenshot-import">
+        <div className="cardio-screenshot-copy">
+          <strong>Import workout screenshot</strong>
+          <small>
+            OCR fills the form for review. Calories always come from Active Calories; Total Calories
+            are ignored.
+          </small>
+        </div>
+        <label className={scanning ? 'disabled' : ''}>
+          {scanning ? <ScanningLabel /> : 'Choose screenshot'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+            disabled={scanning}
+            aria-label="Upload workout screenshot"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void importScreenshot(file);
+            }}
+          />
+        </label>
+      </div>
+      {scanStatus && (
+        <p className={`cardio-scan-status${scanStatus.warning ? ' warning' : ''}`} role="status">
+          {scanStatus.message}
+        </p>
+      )}
+      <div className="cardio-fields">
+        <label>
+          Date
+          <input
+            type="date"
+            value={draft.session_date}
+            onChange={(event) => setDraft({ ...draft, session_date: event.target.value })}
+          />
+        </label>
+        <label>
+          Activity
+          <select
+            value={draft.exercise_id ?? ''}
+            disabled={cardioExercises.length === 0}
+            onChange={(event) => {
+              const exercise = cardioExercises.find((item) => item.id === event.target.value);
+              setDraft({
+                ...draft,
+                exercise_id: exercise?.id ?? null,
+                activity_type: exercise?.name ?? '',
+              });
+            }}
+          >
+            {cardioExercises.length === 0 && <option value="">No cardio exercises</option>}
+            {cardioExercises.map((exercise) => (
+              <option key={exercise.id} value={exercise.id}>
+                {exercise.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Minutes
+          <input
+            type="number"
+            min="1"
+            inputMode="numeric"
+            value={draft.duration_minutes}
+            onChange={(event) =>
+              setDraft({ ...draft, duration_minutes: Number(event.target.value) })
+            }
+          />
+        </label>
+        {cardioMetricFields(draft.activity_type).map(
+          ({ key, label, min, max, step, placeholder }) => (
+            <label key={key}>
+              {key === 'calories_kcal' ? 'Calories burned (kcal)' : label}
               <input
                 type="number"
-                min="1"
-                inputMode="numeric"
-                value={draft.duration_minutes}
+                min={min}
+                max={max}
+                step={step}
+                inputMode={step === 1 ? 'numeric' : 'decimal'}
+                value={draft[key] ?? ''}
                 onChange={(event) =>
-                  setDraft({ ...draft, duration_minutes: Number(event.target.value) })
+                  setDraft({ ...draft, [key]: numberOrNull(event.target.value) })
+                }
+                placeholder={
+                  key === 'calories_kcal'
+                    ? 'e.g. 350'
+                    : key === 'average_heart_rate_bpm'
+                      ? 'e.g. 142'
+                      : (placeholder ?? 'Optional')
                 }
               />
             </label>
-            {cardioMetricFields(draft.activity_type).map(
-              ({ key, label, min, max, step, placeholder }) => (
-                <label key={key}>
-                  {key === 'calories_kcal' ? 'Calories burned (kcal)' : label}
-                  <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    step={step}
-                    inputMode={step === 1 ? 'numeric' : 'decimal'}
-                    value={draft[key] ?? ''}
-                    onChange={(event) =>
-                      setDraft({ ...draft, [key]: numberOrNull(event.target.value) })
-                    }
-                    placeholder={
-                      key === 'calories_kcal'
-                        ? 'e.g. 350'
-                        : key === 'average_heart_rate_bpm'
-                          ? 'e.g. 142'
-                          : (placeholder ?? 'Optional')
-                    }
-                  />
-                </label>
-              ),
+          ),
+        )}
+      </div>
+      <p className="cardio-calorie-hint">
+        Performance metrics are optional. For calories, prefer your watch or machine’s active
+        calorie estimate.
+      </p>
+      <textarea
+        value={draft.notes ?? ''}
+        onChange={(event) => setDraft({ ...draft, notes: event.target.value || null })}
+        placeholder="Notes"
+      />
+      <button className="primary-action" disabled={saving} onClick={() => void save()}>
+        {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add cardio session'}
+      </button>
+      <button
+        type="button"
+        className="pulse-button secondary cardio-form-cancel"
+        disabled={saving}
+        onClick={() => {
+          const leaving = formOpen && !editingId;
+          setEditingId(null);
+          setDraft(empty);
+          setError(null);
+          setScanStatus(null);
+          if (leaving) onClose?.();
+        }}
+      >
+        {editingId ? 'Cancel edit' : 'Cancel'}
+      </button>
+    </section>
+  );
+
+  if (view === 'log') {
+    return (
+      <div className="cardio-screen">
+        {sharing}
+        {error && <p className="inline-error">{error}</p>}
+        {form}
+      </div>
+    );
+  }
+
+  if (view === 'trend') {
+    return (
+      <div className="cardio-screen">
+        {zoneSettings}
+        {error && <p className="inline-error">{error}</p>}
+        <CardioTrendCard overview={overview} today={today} />
+        <section className="pulse-card cardio-goals-summary" aria-labelledby="cardio-goals-title">
+          <header>
+            <h2 id="cardio-goals-title">Weekly zone goals</h2>
+            <button
+              type="button"
+              className="pulse-button link small cardio-goals-edit"
+              aria-label={zonesSet ? 'Edit heart-rate zones and goals' : 'Set heart-rate zones'}
+              onClick={() => setZoneSettingsOpen(true)}
+            >
+              {zonesSet ? 'Edit' : 'Set zones'}
+            </button>
+          </header>
+          <ul className="cardio-goal-list">
+            {(overview.goal_weeks ?? [{ zone: 2, ...week }]).map((goal) => {
+              const range = overview.cardio_preferences?.heart_rate_zones.find(
+                (item) => item.zone === goal.zone,
+              );
+              return (
+                <li key={goal.zone} className={goal.complete ? 'complete' : undefined}>
+                  <span>
+                    <strong>Zone {goal.zone}</strong>
+                    {range && (
+                      <small>
+                        {range.min_bpm}–{range.max_bpm} bpm
+                      </small>
+                    )}
+                  </span>
+                  {zonesSet ? (
+                    <span>
+                      <b>
+                        {goal.completed_minutes} / {goal.goal_minutes} min
+                      </b>
+                      <small>
+                        {goal.complete ? 'Goal reached' : `${goal.remaining_minutes} min to go`}
+                      </small>
+                    </span>
+                  ) : (
+                    // Sessions get a zone from heart-rate ranges, so progress waits for them.
+                    <span>
+                      <b>– / {goal.goal_minutes} min</b>
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
+    );
+  }
+
+  // A cardio exercise's page: minutes per week, records and its sessions.
+  const months = TIME_RANGE_OPTIONS.find((option) => option.value === range)!.months;
+  const weeks = cardioMinutesPerWeek(
+    filteredSessions,
+    weekStartDay,
+    today,
+    cardioRangeWeeks(months),
+  );
+  const selectedIndex = Math.max(
+    0,
+    weeks.findIndex((item) => item.start === selectedWeek),
+  );
+  const shownIndex =
+    selectedWeek && weeks[selectedIndex]?.start === selectedWeek ? selectedIndex : weeks.length - 1;
+  const shown = weeks[shownIndex];
+  const before = weeks[shownIndex - 1];
+  const difference = before ? shown.minutes - before.minutes : null;
+  const most = Math.max(1, ...weeks.map((item) => item.minutes));
+  // Long ranges label a few weeks so the dates stay readable.
+  const labelEvery = Math.max(1, Math.ceil(weeks.length / 6));
+  const records = cardioRecords(machine?.name ?? '', filteredSessions);
+  return (
+    <div className="cardio-screen cardio-machine-page">
+      {sharing}
+      {metricsEditor}
+      {error && <p className="inline-error">{error}</p>}
+      {form}
+      <section
+        className="pulse-card exercise-progress-chart cardio-minutes-card"
+        aria-label="Minutes per week"
+      >
+        <div className="progress-hero">
+          <div className="progress-hero-summary" aria-live="polite" aria-atomic="true">
+            <strong className="progress-hero-value">
+              {shown.minutes}
+              <small>min</small>
+            </strong>
+            <p className="progress-hero-caption">
+              {shown.start === week.week_start ? 'This week' : `Week of ${shortDay(shown.start)}`} ·{' '}
+              {shown.sessions} {shown.sessions === 1 ? 'session' : 'sessions'}
+            </p>
+            {difference !== null && (
+              <p
+                className={`progress-delta ${difference > 0 ? 'up' : difference < 0 ? 'down' : ''}`}
+              >
+                {difference !== 0 && <Icon name={difference > 0 ? 'up' : 'down'} />}
+                {difference === 0
+                  ? 'No change'
+                  : `${difference > 0 ? '+' : '−'}${Math.abs(difference)} min`}{' '}
+                vs previous week
+              </p>
             )}
           </div>
-          <p className="cardio-calorie-hint">
-            Performance metrics are optional. For calories, prefer your watch or machine’s active
-            calorie estimate.
-          </p>
-          <textarea
-            value={draft.notes ?? ''}
-            onChange={(event) => setDraft({ ...draft, notes: event.target.value || null })}
-            placeholder="Notes"
-          />
-          <button className="primary-action" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add cardio session'}
-          </button>
-          <button
-            type="button"
-            className="pulse-button secondary cardio-form-cancel"
-            disabled={saving}
-            onClick={() => {
-              setEditingId(null);
-              setFormOpen(false);
-              setDraft(empty);
-              setError(null);
-              setScanStatus(null);
-            }}
-          >
-            {editingId ? 'Cancel edit' : 'Cancel'}
-          </button>
-        </section>
-      )}
-      <CardioTrendCard overview={overview} today={today} />
+          {machine && <ExerciseIcon exercise={machine} />}
+        </div>
+        <div className="range-chips" role="tablist" aria-label="Minutes per week range">
+          {TIME_RANGE_OPTIONS.map((option) => (
+            <button
+              type="button"
+              role="tab"
+              key={option.value}
+              aria-selected={range === option.value}
+              aria-label={option.label}
+              className={range === option.value ? 'active' : ''}
+              onClick={() => {
+                setRange(option.value);
+                setSelectedWeek(null);
+              }}
+            >
+              {RANGE_LABELS[option.value]}
+            </button>
+          ))}
+        </div>
+        <div
+          className={`cardio-trend-chart cardio-minutes-chart${weeks.length > 16 ? ' dense' : ''}`}
+          role="group"
+          aria-label="Minutes per week"
+        >
+          {weeks.map((item, index) => (
+            <button
+              type="button"
+              key={item.start}
+              className="cardio-trend-week"
+              aria-label={`Week of ${shortDay(item.start)}: ${item.minutes} min`}
+              aria-pressed={index === shownIndex}
+              onClick={() => setSelectedWeek(item.start)}
+            >
+              <span className="cardio-trend-bar-track">
+                <i
+                  className={item.minutes ? '' : 'unlogged'}
+                  style={{ height: `${Math.max(3, (item.minutes / most) * 100)}%` }}
+                />
+              </span>
+              <span className="cardio-trend-week-label">
+                {(weeks.length - 1 - index) % labelEvery === 0 ? shortDay(item.start) : ''}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="stat-grid cardio-records" aria-label="Records">
+        {records.map((record) => (
+          <div key={record.key}>
+            <span>{record.label}</span>
+            <b className="num">
+              {record.value === null
+                ? '–'
+                : `${record.value.toLocaleString(undefined, { maximumFractionDigits: 1 })}${record.unit ? ` ${record.unit}` : ''}`}
+            </b>
+            <small>
+              {record.date
+                ? `${record.key === 'sessions' ? 'Since ' : ''}${shortDay(record.date)}`
+                : 'Not logged'}
+            </small>
+          </div>
+        ))}
+      </section>
       <section className="pulse-card cardio-history" ref={historyRef}>
         <div className="cardio-history-header">
           <h2>History</h2>
-          <div
-            className="segmented-control cardio-history-filters"
-            role="group"
-            aria-label="Filter cardio history"
-          >
-            {CARDIO_HISTORY_FILTERS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={historyFilter === value}
-                onClick={() => {
-                  setHistoryFilter(value);
-                  setHistoryPage(1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
         {filteredSessions.length === 0 && (
-          <p className="cardio-history-empty">No cardio sessions match this filter.</p>
+          <p className="cardio-history-empty">No sessions logged yet.</p>
         )}
         {historyGroups.map((group) => (
           <section className="cardio-history-week" key={group.start}>
@@ -515,10 +747,8 @@ export function CardioScreen({
                       <Icon name="pulse" />
                     </span>
                     <span className="cardio-history-row-title">
-                      <strong>{session.activity_type}</strong>
-                      <small>
-                        {prettyDate(session.session_date)} · {cardioSessionContextLabel(session)}
-                      </small>
+                      <strong>{prettyDate(session.session_date)}</strong>
+                      <small>{cardioSessionContextLabel(session)}</small>
                     </span>
                     <span className="cardio-history-row-minutes">
                       {session.duration_minutes} min
@@ -537,7 +767,7 @@ export function CardioScreen({
                     <button
                       type="button"
                       className="pulse-button secondary small"
-                      onClick={() => setCardioSharing(session)}
+                      onClick={() => shareSession(session)}
                     >
                       Share card
                     </button>
@@ -592,53 +822,6 @@ export function CardioScreen({
           label="cardio history"
           scrollTarget={historyRef}
         />
-      </section>
-      <section className="pulse-card cardio-goals-summary" aria-labelledby="cardio-goals-title">
-        <header>
-          <h2 id="cardio-goals-title">Weekly zone goals</h2>
-          <button
-            type="button"
-            className="pulse-button link small cardio-goals-edit"
-            aria-label={zonesSet ? 'Edit heart-rate zones and goals' : 'Set heart-rate zones'}
-            onClick={() => setZoneSettingsOpen(true)}
-          >
-            {zonesSet ? 'Edit' : 'Set zones'}
-          </button>
-        </header>
-        <ul className="cardio-goal-list">
-          {(overview.goal_weeks ?? [{ zone: 2, ...week }]).map((goal) => {
-            const range = overview.cardio_preferences?.heart_rate_zones.find(
-              (item) => item.zone === goal.zone,
-            );
-            return (
-              <li key={goal.zone} className={goal.complete ? 'complete' : undefined}>
-                <span>
-                  <strong>Zone {goal.zone}</strong>
-                  {range && (
-                    <small>
-                      {range.min_bpm}–{range.max_bpm} bpm
-                    </small>
-                  )}
-                </span>
-                {zonesSet ? (
-                  <span>
-                    <b>
-                      {goal.completed_minutes} / {goal.goal_minutes} min
-                    </b>
-                    <small>
-                      {goal.complete ? 'Goal reached' : `${goal.remaining_minutes} min to go`}
-                    </small>
-                  </span>
-                ) : (
-                  // Sessions get a zone from heart-rate ranges, so progress waits for them.
-                  <span>
-                    <b>– / {goal.goal_minutes} min</b>
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
       </section>
     </div>
   );

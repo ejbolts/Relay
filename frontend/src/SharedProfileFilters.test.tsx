@@ -392,6 +392,38 @@ describe('own profile', () => {
     expect(container.textContent).not.toContain('Loading workouts');
   });
 
+  it('keeps what it loaded when hidden again, and reads it again only when shown', async () => {
+    const owner = { user, onSaved: vi.fn() };
+    vi.mocked(api.sharing.profile).mockResolvedValue({ ...profile, id: user.id, is_you: true });
+    await renderProfile(user.id, owner, false);
+    await renderProfile(user.id, owner, true);
+    vi.mocked(api.sharing.profile).mockClear();
+    vi.mocked(api.sharing.workouts).mockClear();
+    vi.mocked(api.sharing.workoutFilters).mockClear();
+    // Leaving the profile asks the server nothing.
+    await renderProfile(user.id, owner, false);
+    expect(api.sharing.profile).not.toHaveBeenCalled();
+    expect(api.sharing.workouts).not.toHaveBeenCalled();
+    expect(api.sharing.workoutFilters).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('First workout');
+    // New training while hidden is still read, and showing it again refreshes it.
+    await renderProfile(user.id, owner, false, 'revision-2');
+    expect(api.sharing.profile).toHaveBeenCalledTimes(1);
+    await renderProfile(user.id, owner, true, 'revision-2');
+    expect(api.sharing.profile).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads it again when hidden before showing it had loaded', async () => {
+    const owner = { user, onSaved: vi.fn() };
+    vi.mocked(api.sharing.profile).mockResolvedValue({ ...profile, id: user.id, is_you: true });
+    await renderProfile(user.id, owner, false);
+    vi.mocked(api.sharing.profile).mockImplementationOnce(() => new Promise(() => {}));
+    await renderProfile(user.id, owner, true);
+    vi.mocked(api.sharing.profile).mockClear();
+    await renderProfile(user.id, owner, false);
+    expect(api.sharing.profile).toHaveBeenCalledExactlyOnceWith(user.id);
+  });
+
   it('does not preload another member while their panel is hidden', async () => {
     vi.mocked(api.sharing.profile).mockClear();
     await renderProfile('another-member', undefined, false);

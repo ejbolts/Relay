@@ -30,6 +30,7 @@ import { workoutTypeColor } from '../../../../frontend/src/dayColors';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { ApiError, apiGet, apiSend } from '../../data/api';
 import { connection } from '../../data/connectionStatus';
+import { beginOpening, homeDrawn, openingSettled } from '../../data/openingPhase';
 import { ToastHost } from '../../ui/Toast';
 import { useWorkout } from '../workout/WorkoutProvider';
 import { HomeScreen } from './HomeScreen';
@@ -50,6 +51,19 @@ jest.mock('../workout/WorkoutProvider', () => ({
   useOptionalWorkout: () => null,
   useLogger: () => null,
 }));
+// Counts Recent records' draws, to check that Home's cards aren't drawn again for nothing.
+const mockRecordsDraws = jest.fn();
+jest.mock('./RecordsCard', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const actual = jest.requireActual<typeof import('./RecordsCard')>('./RecordsCard');
+  return {
+    ...actual,
+    RecordsCard: () => {
+      mockRecordsDraws();
+      return createElement(actual.RecordsCard);
+    },
+  };
+});
 const mockRouter = { navigate: jest.fn(), push: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter, useIsFocused: () => true }));
 interface MockLongPressConfig {
@@ -317,7 +331,7 @@ beforeEach(() => {
 let client: QueryClient;
 afterEach(() => client.clear());
 
-async function renderHome() {
+async function renderHome({ layOut = true } = {}) {
   // No garbage-collection timers (queries or Skip's mutation), so Jest can exit when the tests
   // finish.
   client = new QueryClient({
@@ -340,12 +354,75 @@ async function renderHome() {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+  if (layOut) await layOutHome();
+}
+
+/**
+ * Jest lays nothing out, so Home's list draws only its first rows: give it a phone-sized window
+ * and its cells a height, so it draws the rest as it would on a phone.
+ */
+async function layOutHome() {
+  const list = screen.getByTestId('home-page');
+  await fireEvent(list, 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } },
+  });
+  await fireEvent(list, 'contentSizeChange', 390, 4000);
+  // The list draws the rest in its next batch, 50 ms on.
+  await act(async () => {
+    if (Object.prototype.hasOwnProperty.call(setTimeout, 'clock')) jest.advanceTimersByTime(100);
+    else await new Promise((resolve) => setTimeout(resolve, 100));
+  });
 }
 
 async function open() {
   await renderHome();
   await screen.findByText('Upper body day');
 }
+
+test('while it loads, Up next keeps its shape, and opening moves on once Home has drawn', async () => {
+  beginOpening();
+  const answer = jest.mocked(apiGet).getMockImplementation()!;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  jest.mocked(apiGet).mockImplementation(async (path, signal) => {
+    if (path.startsWith('/api/dashboard')) await held;
+    return answer(path, signal);
+  });
+  await renderHome();
+  const placeholder = screen.getByLabelText('Loading Up next');
+  expect(within(placeholder).getByText('Up next')).toBeVisible();
+  expect(homeDrawn()).toBe(false);
+  await act(async () => release());
+  expect(await screen.findByText('Upper body day')).toBeVisible();
+  expect(screen.queryByLabelText('Loading Up next')).toBeNull();
+  expect(homeDrawn()).toBe(true);
+  await waitFor(() => expect(openingSettled()).toBe(true));
+});
+
+test('the loading Up next keeps room for the day the dashboard says is next', async () => {
+  const answer = jest.mocked(apiGet).getMockImplementation()!;
+  let releaseDashboard!: () => void;
+  let releaseHistory!: () => void;
+  const dashboardHeld = new Promise<void>((resolve) => (releaseDashboard = resolve));
+  const historyHeld = new Promise<void>((resolve) => (releaseHistory = resolve));
+  jest.mocked(apiGet).mockImplementation(async (path, signal) => {
+    if (path.startsWith('/api/dashboard')) await dashboardHeld;
+    if (path.startsWith('/api/workouts/snapshot')) await historyHeld;
+    return answer(path, signal);
+  });
+  responses['/api/dashboard'] = dashboard({
+    recommendation: { ...dashboard().recommendation, is_rest_day: true },
+  });
+  await renderHome();
+  // Before the dashboard: two rows of exercises.
+  expect(screen.getAllByTestId('up-next-placeholder-row')).toHaveLength(2);
+  // The dashboard says rest day while the history still loads: a rest day has no exercises.
+  await act(async () => releaseDashboard());
+  await waitFor(() => expect(screen.queryAllByTestId('up-next-placeholder-row')).toHaveLength(0));
+  expect(screen.getByLabelText('Loading Up next')).toBeVisible();
+  await act(async () => releaseHistory());
+  expect(await screen.findByText('Rest day')).toBeVisible();
+});
 
 test('Up next shows the split day and its exercises, and starts it', async () => {
   await open();
@@ -745,6 +822,27 @@ test('a logged day opens its workouts in a sheet', async () => {
   expect(screen.getByText('Lower body · 1h 11min · at 83 kg BW')).toBeVisible();
   await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
   await waitFor(() => expect(screen.queryByText('TRAINING DAY')).toBeNull());
+});
+
+test('Home draws its first rows with the first frame and the rest once laid out', async () => {
+  await renderHome({ layOut: false });
+  expect(await screen.findByText('Upper body day')).toBeVisible();
+  expect(screen.getByTestId('home-card-this-week')).toBeVisible();
+  expect(screen.queryByTestId('home-card-records')).toBeNull();
+  await layOutHome();
+  expect(screen.getByTestId('home-card-records')).toBeVisible();
+});
+
+test("Home's cards aren't drawn again when Home redraws for something else", async () => {
+  await open();
+  expect(await screen.findByText('Recent records')).toBeVisible();
+  const draws = mockRecordsDraws.mock.calls.length;
+  // Opening and closing a day's sheet redraws Home, but not its cards.
+  await fireEvent.press(screen.getAllByRole('button', { name: /^View 1 workout for/ })[0]);
+  expect(await screen.findByText('TRAINING DAY')).toBeVisible();
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
+  await waitFor(() => expect(screen.queryByText('TRAINING DAY')).toBeNull());
+  expect(mockRecordsDraws).toHaveBeenCalledTimes(draws);
 });
 
 test('Sets per muscle compares weeks, steps back and shows more', async () => {
@@ -1332,6 +1430,7 @@ test('holding a Home card for 500 ms opens Edit Home once the layout is confirme
 
   await act(async () => resolveLayout(fullLayout()));
   await waitFor(() => expect(holdOn('next-workout').enabled).toBe(true));
+  await layOutHome();
   // Every card holds; there is no hold outside a card.
   expect(holdOn('profile').enabled).toBe(true);
 
@@ -1364,24 +1463,35 @@ test('a hold that starts while a text field is focused fails before it can activ
   }
 });
 
-test('a layout that failed to load keeps retrying and clears once Relay answers again', async () => {
-  // The phone stays online while Relay is out of reach, so no reconnect fires.
+const layoutReads = () =>
+  jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/home-layout').length;
+
+test('a layout Relay could not answer shows no error and keeps being asked for', async () => {
+  // The phone stays online while Relay is out of reach, so no reconnect fires. The offline notice
+  // says Relay can't be reached; meanwhile Home shows its default layout, without an error.
   responses['/api/home-layout'] = new Error('Could not reach Relay.');
   jest.useFakeTimers();
   try {
     await renderHome();
-    expect(await screen.findByText('Could not load your saved layout.')).toBeVisible();
+    await waitFor(() => expect(layoutReads()).toBe(1));
+    expect(await screen.findByText('Upper body day')).toBeVisible();
+    expect(screen.queryByText('Could not load your saved layout.')).toBeNull();
+    // A proxy answering for Relay while it restarts is the same.
+    responses['/api/home-layout'] = new ApiError(502, 'Bad gateway');
+    await act(async () => jest.advanceTimersByTime(10_000));
+    await waitFor(() => expect(layoutReads()).toBe(2));
+    expect(screen.queryByText('Could not load your saved layout.')).toBeNull();
     responses['/api/home-layout'] = defaultHomeLayout();
     await act(async () => jest.advanceTimersByTime(10_000));
-    await waitFor(() => expect(screen.queryByText('Could not load your saved layout.')).toBeNull());
+    await waitFor(() => expect(layoutReads()).toBe(3));
+    await act(async () => jest.advanceTimersByTime(30_000));
+    expect(layoutReads()).toBe(3);
   } finally {
     jest.useRealTimers();
   }
 });
 
 test('a layout the server refuses is not asked for again, but a server error is', async () => {
-  const layoutReads = () =>
-    jest.mocked(apiGet).mock.calls.filter(([path]) => path === '/api/home-layout').length;
   // An older server without layouts: asking again won't change the answer.
   responses['/api/home-layout'] = new ApiError(404, 'Not found');
   jest.useFakeTimers();
@@ -1406,7 +1516,7 @@ test('a layout the server refuses is not asked for again, but a server error is'
 });
 
 test('a layout that failed to load is asked for again when the phone reconnects', async () => {
-  responses['/api/home-layout'] = new Error('Could not reach Relay.');
+  responses['/api/home-layout'] = new ApiError(500, 'Server error');
   await renderHome();
   expect(await screen.findByText('Could not load your saved layout.')).toBeVisible();
   responses['/api/home-layout'] = defaultHomeLayout();

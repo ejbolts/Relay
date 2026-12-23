@@ -41,7 +41,12 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('../../data/authorisedImage', () => ({
-  loadAuthorisedImage: (url: string) => Promise.resolve(`data:${url}`),
+  useAuthorisedImageSource: (url: string) => ({
+    source: { uri: `data:${url}` },
+    unavailable: false,
+    shared: false,
+  }),
+  useAuthorisedImage: () => null,
 }));
 
 // Jest's screen is 750 × 1334; the viewer's bar takes 52 of it.
@@ -86,7 +91,9 @@ async function open(count = 2) {
 
 /** Where the photo is, with the larger size it is laid out at taken back out. */
 function placed(label = 'Photo 1') {
-  const transform = StyleSheet.flatten(screen.getByLabelText(label).props.style).transform as [
+  // The layer around the photo moves; the photo itself fills it.
+  const layer = screen.getByLabelText(label).parent!;
+  const transform = StyleSheet.flatten(layer.props.style).transform as [
     { translateX: number },
     { translateY: number },
     { scale: number },

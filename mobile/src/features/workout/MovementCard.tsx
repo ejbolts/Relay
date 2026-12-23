@@ -1,14 +1,6 @@
+import { isStairClimber } from '../../../../frontend/src/cardioForm';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import {
-  Alert,
-  Animated,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type TextInput,
-} from 'react-native';
+import { Alert, Animated, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import {
   historyOnMachine,
@@ -63,11 +55,11 @@ import {
 } from '../../../../frontend/src/workoutRestHistory';
 import { hasRecordedPerformance } from '../../../../frontend/src/workoutSets';
 import { supersetGroupName } from '../../../../frontend/src/workoutSupersets';
-import { useAuthorisedImage } from '../../data/authorisedImage';
 import { useTrainingPreferences } from '../../data/queries';
 import { cardSurface } from '../../ui/components';
 import { haptics } from '../../ui/haptics';
 import { Icon, type IconPair } from '../../ui/Icon';
+import { ServerImage } from '../../ui/ServerImage';
 import { MenuButton, type MenuItem } from '../../ui/MenuButton';
 import { promptText } from '../../ui/prompts';
 import { useTheme } from '../../ui/theme';
@@ -598,14 +590,10 @@ export const MovementCard = memo(function MovementCard({
 /** The pinned machine's photo at the start of the machine strip, as on the web. */
 function MachineThumb({ url }: { url: string | null }) {
   const { colors, radius } = useTheme();
-  const image = useAuthorisedImage(url);
   return (
     <View style={[styles.thumb, { backgroundColor: colors.surface3, borderRadius: radius.sm }]}>
-      {image ? (
-        <Image source={{ uri: image }} style={styles.thumbImage} />
-      ) : (
-        <Icon name={{ sf: 'wrench.adjustable', md: 'build' }} size={16} color={colors.secondary} />
-      )}
+      <Icon name={{ sf: 'wrench.adjustable', md: 'build' }} size={16} color={colors.secondary} />
+      <ServerImage url={url} style={StyleSheet.absoluteFill} />
     </View>
   );
 }
@@ -999,7 +987,10 @@ function SetRow({
                 item={item}
                 number={number}
                 open={extrasOpen}
-                treadmill={/treadmill/i.test(movement.exercise.equipment ?? movement.exercise.name)}
+                stairs={isStairClimber(movement.exercise.name)}
+                treadmill={/treadmill/i.test(
+                  movement.exercise.name + ' ' + movement.exercise.equipment,
+                )}
                 onToggle={() => setExtrasOpen((value) => !value)}
                 update={update}
               />
@@ -1163,6 +1154,7 @@ function CardioExtras({
   item,
   number,
   open,
+  stairs,
   treadmill,
   onToggle,
   update,
@@ -1170,6 +1162,7 @@ function CardioExtras({
   item: WorkoutDraftSet;
   number: number;
   open: boolean;
+  stairs: boolean;
   treadmill: boolean;
   onToggle: () => void;
   update: (values: Partial<WorkoutDraftSet>) => void;
@@ -1178,6 +1171,7 @@ function CardioExtras({
   const filled = [
     item.calories_kcal,
     item.average_heart_rate_bpm,
+    item.steps_per_minute,
     item.speed_kph,
     item.incline_percent,
   ].some((value) => value != null);
@@ -1203,11 +1197,11 @@ function CardioExtras({
       set: (average_heart_rate_bpm) => ({ average_heart_rate_bpm }),
     },
     {
-      label: 'Average speed kilometres per hour',
-      short: 'km/h',
-      value: item.speed_kph ?? null,
+      label: stairs ? 'Average steps per minute' : 'Average speed kilometres per hour',
+      short: stairs ? 'spm' : 'km/h',
+      value: (stairs ? item.steps_per_minute : item.speed_kph) ?? null,
       whole: false,
-      set: (speed_kph) => ({ speed_kph }),
+      set: (speed_kph) => (stairs ? { steps_per_minute: speed_kph } : { speed_kph }),
     },
     ...(treadmill || item.incline_percent != null
       ? [
@@ -1401,7 +1395,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thumbImage: { width: 36, height: 36 },
   record: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -7,6 +7,7 @@ import {
   sameTips,
   TIP_SYNC_DEBOUNCE_MS,
   TIP_SYNC_REFRESH_MS,
+  TIP_SYNC_SHORT_AWAY_MS,
   INITIAL_TIP_GENERATION,
   TIP_SYNC_REFUSED,
   TipSyncBusy,
@@ -201,6 +202,29 @@ describe('createTipSync', () => {
     sync.refresh();
     await vi.advanceTimersByTimeAsync(0);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips the fetch after a short time away unless this device has tips to send', async () => {
+    const sync = make();
+    sync.syncNow();
+    await vi.advanceTimersByTimeAsync(TIP_SYNC_REFRESH_MS * 4);
+    sync.refresh(TIP_SYNC_SHORT_AWAY_MS - 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    sync.refresh(TIP_SYNC_SHORT_AWAY_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(2);
+
+    // A change that failed to save goes on the next return, however short.
+    send.mockRejectedValueOnce(new Error('offline'));
+    local = { ...local, seen: { swap: 'dismissed' } };
+    sync.changed();
+    await vi.advanceTimersByTimeAsync(TIP_SYNC_DEBOUNCE_MS);
+    expect(send).toHaveBeenCalledTimes(3);
+    sync.refresh(1_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(4);
+    expect(server.seen).toEqual({ swap: 'dismissed' });
   });
 
   it('stops for the session when the server has no tip store', async () => {

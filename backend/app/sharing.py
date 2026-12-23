@@ -20,6 +20,7 @@ sample data are never shared.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
@@ -31,6 +32,7 @@ from sqlalchemy import and_, case, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from . import friend_activity
 from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import AppSettings, CurrentUser, as_utc, get_current_user
@@ -68,6 +70,7 @@ from .models import (
     utc_now,
 )
 from .photo_storage import profile_photo_path
+from .photo_variants import medium_copy, small_profile_copy
 from .presence import FriendPresence, hub, presence_by_member
 from .profile_badges import (
     BADGES,
@@ -85,8 +88,10 @@ from .profile_borders import (
     worn_border,
     worn_border_name,
 )
+from .profile_history_cache import read_border_history
 from .profile_sex import Sex, known_sex
 from .reactions import ordered_counts, reaction_key
+from .read_cache import conditional_read, generations
 from .relative_strength import BodyweightHistory
 from .tracker import training_preferences, workout_options, zone2_week
 from .tracker_schemas import (
@@ -272,6 +277,7 @@ class SharedCardioSession(BaseModel):
     average_heart_rate_bpm: int | None
     distance_km: float | None
     average_speed_kph: float | None
+    average_steps_per_minute: float | None
     incline_percent: float | None
     average_power_watts: int | None
     average_mets: float | None
@@ -742,6 +748,7 @@ def shared_machine_photo(photo: MachinePhotoRead, user_id: str) -> MachinePhotoR
     for image in [photo, *photo.images]:
         base = f"/api/sharing/profiles/{user_id}/machine-photos/{image.id}"
         image.thumbnail_url = f"{base}?variant=thumbnail"
+        image.medium_url = f"{base}?variant=medium"
         image.full_url = f"{base}?variant=full"
     return photo
 
@@ -773,6 +780,7 @@ def shared_workout(workout: TrainingWorkout, sharing: ProfileSharing) -> Trainin
     for photo in shared.photos:
         base = f"/api/sharing/profiles/{sharing.user_id}/workout-photos/{photo.id}"
         photo.thumbnail_url = f"{base}?variant=thumbnail"
+        photo.medium_url = f"{base}?variant=medium"
         photo.full_url = f"{base}?variant=full"
     for movement in shared.movements:
         movement.exercise.is_favorite = False
@@ -922,6 +930,8 @@ def update_sharing(payload: SharingChoices, user: CurrentUser, db: Db) -> Sharin
         setattr(sharing, key, value)
     # Friend requests keep waiting: anyone can see a public profile, but friends are chosen.
     partner_relationship_changed(db, user.id)
+    # Friends' feeds show or drop this member's workouts straight away.
+    friend_activity.mark(db, user.id, audience=friend_activity.SHARING)
     db.commit()
     db.refresh(sharing)
     # Friends' open windows show or hide live activity straight away.
@@ -1165,8 +1175,21 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     )
 
 
+def shared_read(
+    request: Request, response: Response, db: Session, user: User, compute: Callable
+) -> Response:
+    """The viewer, path (including target), filters and all members' activity name a page."""
+    return conditional_read(request, response, db, user, compute, variation=generations.activity())
+
+
 @sharing_router.get("/profiles/{user_id}", response_model=SharedProfileRead)
-def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfileRead:
+def get_shared_profile(
+    request: Request, response: Response, user_id: str, user: CurrentUser, db: Db
+) -> Response:
+    return shared_read(request, response, db, user, lambda: shared_profile_data(user_id, user, db))
+
+
+def shared_profile_data(user_id: str, user: User, db: Session) -> SharedProfileRead:
     member, sharing = visible_member(db, user, user_id)
     summary = profile_summary(
         user,
@@ -1215,9 +1238,19 @@ def get_shared_profile(user_id: str, user: CurrentUser, db: Db) -> SharedProfile
 
 
 @sharing_router.get("/profiles/{user_id}/collection", response_model=SharedCollectionRead)
-def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedCollectionRead:
+def get_shared_collection(
+    request: Request, response: Response, user_id: str, user: CurrentUser, db: Db
+) -> Response:
+    return shared_read(
+        request, response, db, user, lambda: shared_collection_data(user_id, user, db)
+    )
+
+
+def shared_collection_data(user_id: str, user: User, db: Session) -> SharedCollectionRead:
     member, _ = viewable_member(db, user, user_id)
-    earned = sync_badges(db, member).earned
+    today = date.today()
+    history = read_border_history(db, member, today)
+    earned = sync_badges(db, member, today, history).earned
     sex = known_sex(member.sex)
     unit = preferred_weight_unit(db, user.id)
     return SharedCollectionRead(
@@ -1231,7 +1264,7 @@ def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedColl
                 if (catalogued := find_border(border.key))
                 else None,
             )
-            for border in borders_for(db, member).borders
+            for border in borders_for(db, member, today, history).borders
             # A coming event is still to earn; only past events the member earned are listed.
             if border.unlocked or border.status != "upcoming"
         ],
@@ -1252,11 +1285,25 @@ def get_shared_collection(user_id: str, user: CurrentUser, db: Db) -> SharedColl
 
 @sharing_router.get("/profiles/{user_id}/cardio", response_model=SharedCardioPage)
 def list_shared_cardio(
+    request: Request,
+    response: Response,
     user_id: str,
     user: CurrentUser,
     db: Db,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=PROFILE_CARDIO_PAGE_SIZE)] = PROFILE_CARDIO_PAGE_SIZE,
+) -> Response:
+    return shared_read(
+        request, response, db, user, lambda: shared_cardio_data(user_id, user, db, offset, limit)
+    )
+
+
+def shared_cardio_data(
+    user_id: str,
+    user: User,
+    db: Session,
+    offset: int,
+    limit: int,
 ) -> SharedCardioPage:
     member, sharing = viewable_member(db, user, user_id)
     return shared_cardio(db, member.id, sharing, offset, limit)
@@ -1264,6 +1311,8 @@ def list_shared_cardio(
 
 @sharing_router.get("/profiles/{user_id}/workouts", response_model=SharedWorkoutPage)
 def list_shared_workouts(
+    request: Request,
+    response: Response,
     user_id: str,
     user: CurrentUser,
     db: Db,
@@ -1277,6 +1326,43 @@ def list_shared_workouts(
     end_date: date | None = None,
     # The profile's Workouts and Cardio tabs; a cardio-only workout is listed under Cardio.
     kind: Literal["strength", "cardio"] | None = None,
+) -> Response:
+    return shared_read(
+        request,
+        response,
+        db,
+        user,
+        lambda: shared_workouts_data(
+            user_id,
+            user,
+            db,
+            offset,
+            limit,
+            category,
+            workout_type_id,
+            exercise_id,
+            machine_photo_id,
+            start_date,
+            end_date,
+            kind,
+        ),
+    )
+
+
+def shared_workouts_data(
+    user_id: str,
+    user: User,
+    db: Session,
+    offset: int,
+    limit: int,
+    category: WorkoutCategory | None,
+    workout_type_id: str | None,
+    exercise_id: str | None,
+    machine_photo_id: str | None,
+    start_date: date | None,
+    end_date: date | None,
+    # The profile's Workouts and Cardio tabs; a cardio-only workout is listed under Cardio.
+    kind: Literal["strength", "cardio"] | None,
 ) -> SharedWorkoutPage:
     member, sharing = viewable_member(db, user, user_id)
     if start_date and end_date and start_date > end_date:
@@ -1322,8 +1408,16 @@ def list_shared_workouts(
         db.scalars(
             select(PersonalRecord)
             .where(PersonalRecord.workout_id.in_([workout.id for workout in workouts]))
+            .join(PersonalRecord.workout_set)
+            .join(WorkoutSet.movement)
             .options(
                 selectinload(PersonalRecord.exercise), selectinload(PersonalRecord.workout_set)
+            )
+            .order_by(
+                PersonalRecord.workout_id,
+                WorkoutMovement.order_index,
+                WorkoutSet.order_index,
+                PersonalRecord.created_at,
             )
         )
         if workouts
@@ -1353,7 +1447,15 @@ def list_shared_workouts(
 
 
 @sharing_router.get("/profiles/{user_id}/workout-filters", response_model=SharedWorkoutFiltersRead)
-def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWorkoutFiltersRead:
+def shared_workout_filters(
+    request: Request, response: Response, user_id: str, user: CurrentUser, db: Db
+) -> Response:
+    return shared_read(
+        request, response, db, user, lambda: shared_workout_filters_data(user_id, user, db)
+    )
+
+
+def shared_workout_filters_data(user_id: str, user: User, db: Session) -> SharedWorkoutFiltersRead:
     member, sharing = viewable_member(db, user, user_id)
     owned = [TrainingWorkout.user_id == member.id, TrainingWorkout.is_sample.is_(False)]
     exercises = db.execute(
@@ -1377,6 +1479,7 @@ def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWor
             .where(*owned, MachinePhoto.user_id == member.id)
             .distinct()
             .order_by(MachinePhoto.caption)
+            .options(selectinload(MachinePhoto.merged_photos))
         )
         for photo in photos:
             item = MachinePhotoRead.model_validate(photo)
@@ -1396,7 +1499,12 @@ def shared_workout_filters(user_id: str, user: CurrentUser, db: Db) -> SharedWor
 
 @sharing_router.get("/profiles/{user_id}/photo")
 def get_shared_profile_photo(
-    user_id: str, request: Request, user: CurrentUser, db: Db, settings: AppSettings
+    user_id: str,
+    request: Request,
+    user: CurrentUser,
+    db: Db,
+    settings: AppSettings,
+    variant: Annotated[str, Query(pattern="^(small|full)$")] = "full",
 ) -> Response:
     # The profile photo is always shared, including on friends-only profiles of non-friends.
     member, _sharing = visible_member(db, user, user_id)
@@ -1404,9 +1512,13 @@ def get_shared_profile_photo(
     path = profile_photo_path(settings, filename) if filename else None
     if path is None or not path.is_file():
         raise api_error(404, "profile_photo_not_found", "This profile has no photo.")
+    if variant == "small":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = small_profile_copy(path)
     # Revalidated on every use, so it disappears as soon as the owner stops sharing. Each upload
     # gets a new filename, so an unchanged photo can answer 304 without resending the bytes.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type="image/webp", headers=headers)
@@ -1420,7 +1532,7 @@ def get_shared_machine_photo(
     user: CurrentUser,
     db: Db,
     settings: AppSettings,
-    variant: Annotated[str, Query(pattern="^(thumbnail|full)$")] = "full",
+    variant: Annotated[str, Query(pattern="^(thumbnail|medium|full)$")] = "full",
 ) -> Response:
     member, sharing = viewable_member(db, user, user_id)
     in_shared_workout = exists(
@@ -1450,9 +1562,13 @@ def get_shared_machine_photo(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error(404, "machine_photo_not_found", "That machine photo is not shared.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
     # invalidate any previously cached ETag.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=photo.media_type, headers=headers)
@@ -1466,7 +1582,7 @@ def get_shared_workout_photo(
     user: CurrentUser,
     db: Db,
     settings: AppSettings,
-    variant: Annotated[str, Query(pattern="^(thumbnail|full)$")] = "full",
+    variant: Annotated[str, Query(pattern="^(thumbnail|medium|full)$")] = "full",
 ) -> Response:
     member, _sharing = viewable_member(db, user, user_id)
     photo = db.scalar(
@@ -1486,11 +1602,15 @@ def get_shared_workout_photo(
     path = (root / filename).resolve()
     if root not in path.parents or not path.is_file():
         raise api_error(404, "workout_photo_not_found", "That workout photo is not shared.")
+    if variant == "medium":
+        # A missing copy takes a moment to make and needs no database: free the connection first.
+        db.close()
+        path = medium_copy(path)
     # Checked again on every use, so it disappears as soon as the owner stops sharing. A stored
     # photo never changes, so a browser that already holds it is told so instead of sent it again.
     # Include the variant filename so archive restores (which keep photo.id with new bytes/names)
     # invalidate any previously cached ETag.
-    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{filename}"'}
+    headers = {"Cache-Control": "private, no-cache", "ETag": f'"{photo.id}-{path.name}"'}
     if headers["ETag"] in request.headers.get("if-none-match", ""):
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=photo.media_type, headers=headers)
@@ -1520,6 +1640,8 @@ def add_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
                 status=PENDING,
             )
         )
+        # Both members' request lists changed.
+        friend_activity.mark(db, user.id, member.id, audience=friend_activity.OWN)
         try:
             db.commit()
             hub.notifications_changed(member.id)
@@ -1529,6 +1651,8 @@ def add_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
         friendship = find_friendship(db, user.id, member.id)
     elif friendship.status == PENDING and friendship.requested_by_id != user.id:
         accept_request(friendship)
+        # Each now sees the other's workouts.
+        friend_activity.mark(db, user.id, member.id, audience=friend_activity.OWN)
         db.commit()
         hub.notifications_changed(user.id, member.id)
     return FriendRequestRead(status=friend_status(friendship, user.id))
@@ -1545,6 +1669,8 @@ def accept_friend(user_id: str, user: CurrentUser, db: Db) -> FriendRequestRead:
         raise api_error(404, "friend_request_not_found", "That friend request was withdrawn.")
     if friendship.status == PENDING:
         accept_request(friendship)
+        # Each now sees the other's workouts.
+        friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
         db.commit()
         hub.notifications_changed(user.id, user_id)
     return FriendRequestRead(status="friends")
@@ -1555,6 +1681,7 @@ def remove_friend(user_id: str, user: CurrentUser, db: Db) -> None:
     """Remove a friend, cancel your request or decline theirs. Always allowed."""
     db.execute(delete(Friendship).where(*friendship_key(user.id, user_id)))
     trained = partner_relationship_changed(db, user.id, user_id)
+    friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
     db.commit()
     hub.notifications_changed(user.id, user_id)
     hub.train_together_changed(*trained)
@@ -1663,11 +1790,53 @@ def latest_workouts(db: Session, user_ids) -> list[tuple[TrainingWorkout, User, 
     ]
 
 
+PresenceSnapshot = dict[str, FriendPresence | None]
+
+
+def read_with_presence(
+    request: Request, response: Response, db: Session, user: User, compute: Callable
+) -> Response:
+    # Last-active timestamps, online windows and live workouts (including expiry) change
+    # independently of the training data. Take the generation BEFORE querying friends,
+    # and use the very same snapshot for the key, feed ordering and returned fields.
+    activity = generations.activity()
+    members = db.execute(
+        select(User, ProfileSharing)
+        .join(ProfileSharing, ProfileSharing.user_id == User.id)
+        .where(User.id.in_(shared_friend_ids(db, user.id)))
+        .order_by(User.id)
+    ).all()
+    presence = presence_by_member(db, members)
+    return conditional_read(
+        request, response, db, user, lambda: compute(presence), variation=(activity, presence)
+    )
+
+
 @sharing_router.get("/feed", response_model=FriendFeedRead)
 def friend_feed(
-    user: CurrentUser, db: Db, limit: int = Query(default=FEED_SIZE, ge=1)
-) -> FriendFeedRead:
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    db: Db,
+    limit: int = Query(default=FEED_SIZE, ge=1),
+) -> Response:
     """Home's Friends card: each friend's latest session, most recent first."""
+    return read_with_presence(
+        request,
+        response,
+        db,
+        user,
+        lambda presence: friend_feed_data(user, db, limit, presence=presence),
+    )
+
+
+def friend_feed_data(
+    user: User,
+    db: Session,
+    limit: int,
+    *,
+    presence: PresenceSnapshot,
+) -> FriendFeedRead:
     require_sharing(db, user)
     friend_ids = shared_friend_ids(db, user.id)
     friends = db.scalar(select(func.count()).select_from(friend_ids.subquery())) or 0
@@ -1688,10 +1857,9 @@ def friend_feed(
             )
         ).all()
     )
-    presence = presence_by_member(db, [(member, sharing) for _, member, sharing in candidates])
 
     def live_since(row: tuple[str, User, ProfileSharing]) -> float:
-        current = presence[row[1].id]
+        current = presence.get(row[1].id)
         return -current.workout.started_at.timestamp() if current and current.workout else 0
 
     # Friends working out now come first, most recently started first; the rest stay newest first.
@@ -1725,7 +1893,7 @@ def friend_feed(
                     display_name=member.display_name,
                     profile_photo_url=photo_url(member),
                     profile_border=worn_border(member),
-                    presence=presence[member.id],
+                    presence=presence.get(member.id),
                 ),
                 workout=shared_workout(workout, sharing),
                 reactions=reactions[workout.id],
@@ -1737,12 +1905,25 @@ def friend_feed(
 
 @sharing_router.get("/timeline", response_model=TimelineRead)
 def workout_timeline(
+    request: Request,
+    response: Response,
     user: CurrentUser,
     db: Db,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=MAX_WORKOUT_PAGE)] = 10,
-) -> TimelineRead:
+) -> Response:
     """Social's feed: every shared workout by you and your friends, newest first."""
+    return shared_read(
+        request, response, db, user, lambda: workout_timeline_data(user, db, offset, limit)
+    )
+
+
+def workout_timeline_data(
+    user: User,
+    db: Session,
+    offset: int,
+    limit: int,
+) -> TimelineRead:
     require_sharing(db, user)
     newest_first = (
         TrainingWorkout.workout_date.desc(),
@@ -1897,6 +2078,7 @@ def react_to_workout(
         reaction.reaction = payload.reaction
         reaction.created_at = utc_now()
         reaction.notification_seen = False
+    friend_activity.mark(db, workout.user_id)
     try:
         db.commit()
         hub.notifications_changed(workout.user_id)
@@ -1914,6 +2096,7 @@ def remove_workout_reaction(workout_id: str, user: CurrentUser, db: Db) -> Worko
             WorkoutReaction.workout_id == workout.id, WorkoutReaction.user_id == user.id
         )
     )
+    friend_activity.mark(db, workout.user_id)
     db.commit()
     hub.notifications_changed(workout.user_id)
     return reaction_summaries(db, user.id, [workout.id])[workout.id]
@@ -1985,8 +2168,14 @@ def blocked_connections(db: Session, user: User) -> list[ConnectionRead]:
 
 
 @sharing_router.get("/friends", response_model=FriendsRead)
-def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
+def list_friends(request: Request, response: Response, user: CurrentUser, db: Db) -> Response:
     """Social's Friends and Find tabs: friends by latest activity, requests and blocks."""
+    return read_with_presence(
+        request, response, db, user, lambda presence: friends_data(user, db, presence=presence)
+    )
+
+
+def friends_data(user: User, db: Session, *, presence: PresenceSnapshot) -> FriendsRead:
     if sharing_choices(db, user.id).visibility == PRIVATE:
         return FriendsRead(locked=True, blocked=blocked_connections(db, user))
     friendships = friendships_of(db, user.id)
@@ -1999,11 +2188,6 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
     with_trained_with(db, user, [workout for workout, _ in latest.values()])
     stats = workout_stats(db, ids)
     dates = training_dates(db, ids)
-    sharings = {
-        sharing.user_id: sharing
-        for sharing in db.scalars(select(ProfileSharing).where(ProfileSharing.user_id.in_(ids)))
-    }
-    presence = presence_by_member(db, [(member, sharings[member.id]) for member in members])
     friends = []
     for member in members:
         newest = latest.get(member.id)
@@ -2020,7 +2204,7 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
                 ),
                 recent_workout_count=stats[member.id].recent_workouts,
                 training_dates=dates[member.id],
-                presence=presence[member.id],
+                presence=presence.get(member.id),
             )
         )
     # Most recent activity first; friends without a session come last, by name.
@@ -2047,7 +2231,13 @@ def list_friends(user: CurrentUser, db: Db) -> FriendsRead:
 
 
 @sharing_router.get("/notifications", response_model=NotificationsRead)
-def friend_notifications(user: CurrentUser, db: Db) -> NotificationsRead:
+def friend_notifications(
+    request: Request, response: Response, user: CurrentUser, db: Db
+) -> Response:
+    return shared_read(request, response, db, user, lambda: friend_notifications_data(user, db))
+
+
+def friend_notifications_data(user: User, db: Session) -> NotificationsRead:
     from .comments import comment_notices
 
     blocked = blocked_member_ids(db, user.id)
@@ -2254,6 +2444,8 @@ def block_member(user_id: str, user: CurrentUser, db: Db) -> None:
         )
     )
     trained = partner_relationship_changed(db, user.id, user_id)
+    # Their friendship and reactions on each other's workouts are gone.
+    friend_activity.mark(db, user.id, user_id)
     db.commit()
     hub.notifications_changed(user.id, user_id)
     hub.train_together_changed(*trained)
@@ -2267,5 +2459,6 @@ def unblock_member(user_id: str, user: CurrentUser, db: Db) -> None:
         )
     )
     partner_relationship_changed(db, user.id)
+    friend_activity.mark(db, user.id, user_id, audience=friend_activity.OWN)
     db.commit()
     hub.notifications_changed(user.id, user_id)

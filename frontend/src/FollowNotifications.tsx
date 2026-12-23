@@ -28,10 +28,15 @@ import {
 } from './notificationReadState';
 import { ProfileAvatar } from './ProfileAvatar';
 import { onNotificationsChanged } from './notificationEvents';
+import { useOpeningSettled } from './openingSettled';
 import { pollIntervalMs, shouldRefreshOnActivate } from './pollCadence';
-import { isPresenceConnected, onPresenceConnectionChange } from './presence';
+import {
+  isPresenceConnected,
+  onAdminRequestsChanged,
+  onPresenceConnectionChange,
+} from './presence';
 import { ReleaseAnnouncementContext } from './releaseAnnouncementContext';
-import { ReleaseAnnouncement } from './ReleaseAnnouncement';
+import { ReleaseAnnouncement } from './lazyScreens';
 import { requestSharedProfile } from './sharedProfileRequest';
 import { formatReleaseDate } from './releaseMetadata';
 import { dayMonth } from './trainingSummary';
@@ -177,6 +182,22 @@ function patchSharedInboxIfOwner(
   for (const listener of inboxSubscribers) listener();
 }
 
+// The inbox read on its way, if any. The reading effect restarts whenever what it shows changes
+// (the release notice, weekly review or page arrive just after opening), and a restarted read
+// joins this one instead of sending the same request again. Reads for a change always send anew.
+let inboxRead: { owner: string | null; read: Promise<SharingNotifications> } | null = null;
+
+function readInbox(owner: string | null, join: boolean): Promise<SharingNotifications> {
+  if (join && inboxRead?.owner === owner) return inboxRead.read;
+  const entry = { owner, read: api.sharing.notifications() };
+  inboxRead = entry;
+  const done = () => {
+    if (inboxRead === entry) inboxRead = null;
+  };
+  entry.read.then(done, done);
+  return entry.read;
+}
+
 /** Opening the compact inbox reads displayed notices; requests remain actionable. */
 export function FollowNotifications({ active }: { active: boolean }) {
   const announcement = useContext(ReleaseAnnouncementContext);
@@ -188,6 +209,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
   const isAdmin = sessionUser?.is_admin === true;
+  const openingSettled = useOpeningSettled();
   const initialShared = readSharedInbox(userId);
   const [items, setItems] = useState<SharingNotifications | null>(() => initialShared.items);
   const [open, setOpen] = useState(false);
@@ -230,6 +252,25 @@ export function FollowNotifications({ active }: { active: boolean }) {
   }, [userId]);
 
   useEffect(() => {
+    // Until the first read answers, the bell counts what this device saw last, so it doesn't
+    // appear late on opening and still shows offline. The read still goes out and replaces it.
+    if (!userId || readSharedInbox(userId).items) return;
+    let cancelled = false;
+    void api.saved.notifications().then(
+      (saved) => {
+        if (cancelled || !saved) return;
+        patchSharedInboxIfOwner(userId, (current) =>
+          current.items ? current : { ...current, items: saved },
+        );
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
     // Runs after the notes dialog has closed, so its own focus restoration cannot override this.
     if (releaseOpen || !restoreBellFocus.current) return;
     restoreBellFocus.current = false;
@@ -243,7 +284,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
     let refreshAgain = false;
     let timer: number | undefined;
     const visible = () => document.visibilityState !== 'hidden';
-    async function refresh() {
+    async function refresh(join = false) {
       if (cancelled || !visible()) return;
       if (refreshing) {
         refreshAgain = true;
@@ -253,7 +294,8 @@ export function FollowNotifications({ active }: { active: boolean }) {
       try {
         do {
           refreshAgain = false;
-          const next = await api.sharing.notifications();
+          const next = await readInbox(userId, join);
+          join = false;
           if (cancelled) return;
           updateSharedInbox(userId, (current) => ({
             ...current,
@@ -294,7 +336,7 @@ export function FollowNotifications({ active }: { active: boolean }) {
       currentShared.items === null ||
       shouldRefreshOnActivate(currentShared.lastFetchedAt, Date.now())
     ) {
-      void refresh();
+      void refresh(true);
     }
     const schedule = () => {
       if (timer !== undefined) window.clearInterval(timer);
@@ -324,8 +366,8 @@ export function FollowNotifications({ active }: { active: boolean }) {
 
   useEffect(() => {
     // Administrators also see people waiting for a temporary password or their username, until
-    // it is handled.
-    if (!active || !isAdmin) return;
+    // it is handled. Home doesn't need them to open, so they wait for its opening reads.
+    if (!active || !isAdmin || !openingSettled) return;
     let cancelled = false;
     let timer: number | undefined;
     function refresh() {
@@ -362,10 +404,12 @@ export function FollowNotifications({ active }: { active: boolean }) {
     const schedule = () => {
       if (timer !== undefined) window.clearInterval(timer);
       if (cancelled) return;
-      timer = window.setInterval(refresh, pollIntervalMs('notifications', isPresenceConnected()));
+      timer = window.setInterval(refresh, pollIntervalMs('admin_requests', isPresenceConnected()));
     };
     schedule();
     const stopConnection = onPresenceConnectionChange(schedule);
+    // Servers say when either list changes, so the timer is only a safety net.
+    const stopRequests = onAdminRequestsChanged(refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -373,11 +417,12 @@ export function FollowNotifications({ active }: { active: boolean }) {
       cancelled = true;
       if (timer !== undefined) window.clearInterval(timer);
       stopConnection();
+      stopRequests();
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [active, isAdmin, open, userId]);
+  }, [active, isAdmin, open, userId, openingSettled]);
   const waitingResets = isAdmin ? resetRequests : [];
   const waitingUsernames = isAdmin ? usernameRequests : [];
 
@@ -742,7 +787,6 @@ export function FollowNotifications({ active }: { active: boolean }) {
       {releaseOpen && announcement && (
         <ReleaseAnnouncement
           release={announcement.release}
-          history={announcement.history}
           onClose={() => {
             restoreBellFocus.current = true;
             setReleaseOpen(false);

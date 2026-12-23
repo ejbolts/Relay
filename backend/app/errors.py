@@ -8,7 +8,9 @@ from fastapi import HTTPException
 _VALIDATION_FIELD_LABELS: dict[str, tuple[str, str]] = {
     "average_heart_rate_bpm": ("average heart rate", " bpm"),
     "speed_kph": ("speed", " km/h"),
+    "steps_per_minute": ("step rate", " spm"),
     "average_speed_kph": ("average speed", " km/h"),
+    "average_steps_per_minute": ("average step rate", " spm"),
     "incline_percent": ("incline", "%"),
     "duration_seconds": ("duration", " seconds"),
     "duration_minutes": ("duration", " minutes"),

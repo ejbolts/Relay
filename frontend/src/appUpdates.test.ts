@@ -38,7 +38,14 @@ async function setup({ online = true, readyState = 'complete', firstInstall = fa
     update,
   });
   const register = vi.fn().mockResolvedValue(registration);
-  const serviceWorker = Object.assign(new EventTarget(), { register, controller: active });
+  const getRegistration = vi.fn(async () =>
+    active || register.mock.calls.length ? registration : undefined,
+  );
+  const serviceWorker = Object.assign(new EventTarget(), {
+    register,
+    getRegistration,
+    controller: active,
+  });
   const navigator = { serviceWorker, onLine: online };
   const document = Object.assign(new EventTarget(), {
     readyState,
@@ -486,14 +493,37 @@ describe('app updates', () => {
       expect(context.window.location.reload).toHaveBeenCalledTimes(1);
     });
 
-    it('opens this release when there is no update or it is a first install', async () => {
-      for (const firstInstall of [false, true]) {
-        vi.resetModules();
-        const context = await setup({ firstInstall });
-        await expect(context.app.applyUpdateOnSignIn()).resolves.toBe(false);
-        expect(context.update).toHaveBeenCalledTimes(1);
-        expect(context.window.location.reload).not.toHaveBeenCalled();
-      }
+    it('opens this release when there is no update', async () => {
+      const context = await setup();
+      await expect(context.app.applyUpdateOnSignIn()).resolves.toBe(false);
+      expect(context.update).toHaveBeenCalledTimes(1);
+      expect(context.window.location.reload).not.toHaveBeenCalled();
+    });
+
+    it('never waits for a first install, which is no update', async () => {
+      const context = await setup({ firstInstall: true });
+      // Signing in before the page has its own files leaves the worker for later.
+      await expect(context.app.applyUpdateOnSignIn()).resolves.toBe(false);
+      expect(context.register).not.toHaveBeenCalled();
+
+      context.app.registerAppUpdates();
+      context.registration.installing = new Worker();
+      await flushPromises();
+      expect(context.register).toHaveBeenCalledTimes(1);
+      context.update.mockClear();
+      // Still saving every file. No time passes here, so waiting for it would never end.
+      await expect(context.app.applyUpdateOnSignIn()).resolves.toBe(false);
+      expect(context.update).not.toHaveBeenCalled();
+      expect(context.window.location.reload).not.toHaveBeenCalled();
+    });
+
+    it('still finds an update after a forced reload, which leaves the worker without control', async () => {
+      const context = await setup();
+      context.serviceWorker.controller = null;
+      const worker = waitingWorker(context.registration);
+      const signingIn = context.app.applyUpdateOnSignIn();
+      await takeControl(context, worker);
+      await expect(signingIn).resolves.toBe(true);
     });
 
     it('opens this release without waiting long when offline or the download is slow', async () => {

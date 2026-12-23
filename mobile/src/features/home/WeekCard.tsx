@@ -33,6 +33,7 @@ import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { mixColor } from './color';
 import { DayRing } from './DayRing';
+import { useDashboardWithFinished } from './finishedPreviews';
 import { useTypeColors } from './homeData';
 import { homeIcons } from './homeIcons';
 import { prettyDate } from '../../../../frontend/src/appShared';
@@ -62,7 +63,8 @@ export function WeekCard({
   const dashboard = useDashboard();
   const { weeks, haveWorkouts } = useActivityWeeks();
   const [view, setView] = useState(() => parseWeekCardView(readJson<unknown>(WEEK_CARD_VIEW_KEY)));
-  const data = dashboard.data;
+  // Finished workouts still being sent count too, as on the web.
+  const data = useDashboardWithFinished(dashboard.data);
   const activity = homeActivityStats({
     weeks,
     haveWorkouts,

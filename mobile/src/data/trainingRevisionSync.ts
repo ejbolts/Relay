@@ -5,15 +5,32 @@ import { needsTrainingRefresh, revisionChanged } from '../../../frontend/src/tra
 import { localDate } from '../../../frontend/src/utils';
 import { sessionEpoch } from '../session/sessionEpoch';
 import { apiGet } from './api';
+import { onSocketResume, presenceEngineRunning } from './livePresence';
 import { isPresenceSocketOpen, onPresenceSocketState } from './presenceSocketState';
 import { refreshTrainingRevision } from './queries';
-import { latestServerRevision, onServerRevision, reportServerRevision } from './serverRevision';
+import {
+  latestServerRevision,
+  onServerRevision,
+  reportServerRevision,
+  revisionHeardAt,
+} from './serverRevision';
+
+/**
+ * How long a resume or reconnect waits before asking for the revision: the session check that
+ * runs then reports it with its answer, and makes asking unnecessary.
+ */
+export const RESUMED_CHECK_DELAY_MS = 2500;
 
 export interface TrainingRevisionSync {
   /** Records a revision received over WebSocket or another push source, refreshing if it moved. */
   noteRevision: (revision: string) => void;
   /** Checks `GET /api/workouts/revision` and date rollover (coalesced unless `force` is set). */
   checkNow: (options?: { force?: boolean }) => Promise<void>;
+  /**
+   * Checks the date now, and the revision shortly unless the server reports it meanwhile (as the
+   * session check on resume and reconnect does).
+   */
+  checkSoon: () => void;
   stop: () => void;
 }
 
@@ -23,7 +40,7 @@ export interface TrainingRevisionSync {
  * - Reacts instantaneously to WebSocket `training_revision` events and `X-Workout-Revision`
  *   response headers.
  * - Checks `GET /api/workouts/revision` on foreground return, reconnect and a socket-aware
- *   fallback cadence (60 s while the presence socket is open, 5 s while disconnected).
+ *   fallback cadence (5 min while the presence socket is open, 20 s while disconnected).
  * - Invalidates cached queries only when the revision actually changes or the calendar date rolls.
  */
 export function createTrainingRevisionSync(client: QueryClient): TrainingRevisionSync {
@@ -35,6 +52,7 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
   let stopped = false;
   let wasActive = AppState.currentState == null || AppState.currentState === 'active';
   let timer: ReturnType<typeof setInterval> | undefined;
+  let soon: ReturnType<typeof setTimeout> | undefined;
 
   const isCurrent = () => !stopped && sessionEpoch() === epoch;
 
@@ -110,6 +128,18 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
     }
   }
 
+  function checkSoon() {
+    if (!isCurrent()) return;
+    checkDateRollover();
+    if (soon !== undefined) return;
+    const since = Date.now();
+    soon = setTimeout(() => {
+      soon = undefined;
+      if (revisionHeardAt() >= since || lastCheckedAt >= since) return;
+      void checkNow();
+    }, RESUMED_CHECK_DELAY_MS);
+  }
+
   function rescheduleTimer() {
     if (timer !== undefined) clearInterval(timer);
     if (!isCurrent()) return;
@@ -127,12 +157,16 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
   const unsubSocket = onPresenceSocketState(rescheduleTimer);
   const app = AppState.addEventListener('change', (state) => {
     const active = state === 'active';
-    const resumed = active && !wasActive;
+    // While signed in, the presence socket says whether it pushed every revision meanwhile.
+    const resumed = active && !wasActive && !presenceEngineRunning();
     wasActive = active;
-    if (resumed) void checkNow();
+    if (resumed) checkSoon();
+  });
+  const resume = onSocketResume((verdict) => {
+    if (verdict === 'lost') void checkNow();
   });
   const net = onlineManager.subscribe((online) => {
-    if (online) void checkNow();
+    if (online) checkSoon();
   });
 
   rescheduleTimer();
@@ -140,12 +174,15 @@ export function createTrainingRevisionSync(client: QueryClient): TrainingRevisio
   return {
     noteRevision,
     checkNow,
+    checkSoon,
     stop() {
       stopped = true;
       if (timer !== undefined) clearInterval(timer);
+      clearTimeout(soon);
       unsubRevision();
       unsubSocket();
       app?.remove();
+      resume();
       net();
     },
   };

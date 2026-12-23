@@ -8,6 +8,8 @@ import './liveSession.css';
 import { Toast } from './Toast';
 import type { UndoBodyweightCheckIn } from './bodyweightCheckIn';
 import { ConsistencyStats } from './ConsistencyCard';
+import type { HomePendingReads } from './homePendingReads';
+import { PendingValue } from './PendingValue';
 import { consistencyWeeks } from './consistencyWeeks';
 import { recordKindLabel } from './recordLabels';
 import { Icon } from './Icon';
@@ -160,6 +162,41 @@ export function PageHeader({
   );
 }
 
+/**
+ * Recent records while the records are still on their way: three rows the size of real ones.
+ * A record set while the account had a body weight shows it on a second line ("at 80.4 kg BW"),
+ * so the rows take two lines for anyone who logs body weight and the list does not grow when the
+ * records land.
+ */
+function RecordListPlaceholder({ withBodyweight }: { withBodyweight: boolean }) {
+  return (
+    <ul className="record-list is-pending">
+      {[0, 1, 2].map((row) => (
+        <li key={row}>
+          <span className="record-placeholder">
+            <span className="record-icon" aria-hidden="true">
+              <Icon name="trophy" />
+            </span>
+            <span className="record-copy">
+              <b>
+                <PendingValue wide />
+              </b>
+              <small>
+                <PendingValue wide />
+                {withBodyweight && (
+                  <span className="record-bodyweight">
+                    <PendingValue />
+                  </span>
+                )}
+              </small>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SettingsButton({ onClick }: { onClick: () => void }) {
   return (
     <button className="icon-button-pulse" type="button" onClick={onClick} aria-label="Settings">
@@ -175,6 +212,8 @@ export interface TodayScreenProps {
   workouts: TrackedWorkout[];
   measurements: BodyMeasurement[];
   personalRecords: PersonalRecord[];
+  /** Reads still on their way at opening; figures worked out from them show a placeholder. */
+  pending?: HomePendingReads;
   categoryColors: WorkoutTypeColors;
   workoutStartedAt: number | null;
   /** The running workout's name, shown where Up next sits while it is minimised. */
@@ -241,6 +280,7 @@ export function TodayScreen({
   workouts,
   measurements,
   personalRecords,
+  pending,
   categoryColors,
   workoutStartedAt,
   liveWorkoutName = null,
@@ -390,6 +430,9 @@ export function TodayScreen({
     [thisWeekSets, earlierWeekSets, today],
   );
   const strengthRecordCount = useMemo(() => prSetCount(personalRecords), [personalRecords]);
+  const workoutsPending = pending?.workouts ?? false;
+  const recordsPending = pending?.records ?? false;
+  const checkInsPending = pending?.checkIns ?? false;
   const memberSince = profile ? formatMemberSince(profile.created_at, 'short') : null;
 
   const checkIns = useDailyCheckIns(onSaveBodyweight, onSaveBodyFat);
@@ -449,7 +492,9 @@ export function TodayScreen({
                 </span>
                 PRs
               </dt>
-              <dd className="num">{formatTotal(data ? strengthRecordCount : null)}</dd>
+              <dd className="num">
+                {recordsPending ? <PendingValue /> : formatTotal(data ? strengthRecordCount : null)}
+              </dd>
             </div>
           </dl>
         </div>
@@ -636,9 +681,17 @@ export function TodayScreen({
       <button type="button" className="pulse-kpi" onClick={onOpenHistory}>
         <span>Workouts</span>
         <strong>{workoutsThisWeek ?? '–'}</strong>
-        <em>{activityAverageLabel(averageWorkouts, workoutWeeks)}</em>
+        <em>
+          {workoutsPending ? (
+            <>
+              {workoutWeeks}-wk avg <PendingValue />
+            </>
+          ) : (
+            activityAverageLabel(averageWorkouts, workoutWeeks)
+          )}
+        </em>
         <SparkBars
-          values={workoutHistory}
+          values={workoutsPending ? [] : workoutHistory}
           label={`Workouts per week, last ${workoutWeeks} weeks`}
         />
       </button>
@@ -646,10 +699,18 @@ export function TodayScreen({
     'cardio-sessions': (
       <button type="button" className="pulse-kpi" onClick={onOpenCardio} data-guide-target="cardio">
         <span>Cardio sessions</span>
-        <strong>{cardioSessionsThisWeek ?? '–'}</strong>
-        <em>{activityAverageLabel(averageCardioSessions, cardioWeeks)}</em>
+        <strong>{workoutsPending ? <PendingValue /> : (cardioSessionsThisWeek ?? '–')}</strong>
+        <em>
+          {workoutsPending ? (
+            <>
+              {cardioWeeks}-wk avg <PendingValue />
+            </>
+          ) : (
+            activityAverageLabel(averageCardioSessions, cardioWeeks)
+          )}
+        </em>
         <SparkBars
-          values={cardioHistory}
+          values={workoutsPending ? [] : cardioHistory}
           label={`Cardio sessions per week, last ${cardioWeeks} weeks`}
         />
       </button>
@@ -658,9 +719,21 @@ export function TodayScreen({
       <button type="button" className="pulse-kpi" onClick={onOpenBody}>
         <span>Body weight</span>
         <strong>
-          {latest ? `${weightFromKg(latest.weight_kg, weightUnit).toFixed(1)} ${weightUnit}` : '–'}
+          {checkInsPending ? (
+            <PendingValue wide />
+          ) : latest ? (
+            `${weightFromKg(latest.weight_kg, weightUnit).toFixed(1)} ${weightUnit}`
+          ) : (
+            '–'
+          )}
         </strong>
-        <em>{bodyweightStatCaption(monthChange, measurements.length, weightUnit)}</em>
+        <em>
+          {checkInsPending ? (
+            <PendingValue wide />
+          ) : (
+            bodyweightStatCaption(monthChange, measurements.length, weightUnit)
+          )}
+        </em>
         <Sparkline
           values={weeklyWeights}
           label="Average body weight per week, last 12 weeks"
@@ -671,8 +744,8 @@ export function TodayScreen({
     'this-week': thisWeek ? (
       <WeekCard
         summary={weekSummary(folds, {
-          workouts: workoutsThisWeek,
-          cardio: cardioSessionsThisWeek,
+          workouts: workoutsPending ? null : workoutsThisWeek,
+          cardio: workoutsPending ? null : cardioSessionsThisWeek,
           streak: data?.current_streak ?? 0,
         })}
         week={thisWeek}
@@ -680,7 +753,7 @@ export function TodayScreen({
           <>
             <ConsistencyStats
               streak={data?.current_streak ?? 0}
-              trainingDays={trainingDays}
+              trainingDays={workoutsPending ? null : trainingDays}
               weeks={consistencyWeeks(data?.history?.first_workout_date, today)}
             />
             {calendar}
@@ -710,7 +783,13 @@ export function TodayScreen({
       <button type="button" className="pulse-card pulse-mini" onClick={onOpenBody}>
         <span>Bodyweight</span>
         <strong>
-          {latest ? weightFromKg(latest.weight_kg, weightUnit).toFixed(1) : '–'}
+          {checkInsPending ? (
+            <PendingValue />
+          ) : latest ? (
+            weightFromKg(latest.weight_kg, weightUnit).toFixed(1)
+          ) : (
+            '–'
+          )}
           <small> {weightUnit}</small>
         </strong>
         <Sparkline
@@ -720,7 +799,11 @@ export function TodayScreen({
           yAxis
         />
         <p className={monthChange !== null && monthChange < 0 ? 'trend-down' : ''}>
-          {bodyweightTrendCaption(monthChange, measurements.length, weightUnit)}
+          {checkInsPending ? (
+            <PendingValue wide />
+          ) : (
+            bodyweightTrendCaption(monthChange, measurements.length, weightUnit)
+          )}
         </p>
       </button>
     ),
@@ -758,7 +841,9 @@ export function TodayScreen({
             Progress
           </button>
         </header>
-        {records.length ? (
+        {recordsPending ? (
+          <RecordListPlaceholder withBodyweight={checkInsPending || measurements.length > 0} />
+        ) : records.length ? (
           <ul className="record-list">
             {records.map((record) => (
               <li key={record.id}>

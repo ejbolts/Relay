@@ -34,10 +34,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import cache
 from math import ceil, floor
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -805,11 +805,23 @@ def border_stats(db: Session, user: User, today: date | None = None) -> Stats:
     return load_border_history(db, user, today).stats_on(today)
 
 
+class AwardCardio(NamedTuple):
+    """The values used by awards, independent of the session that loaded them."""
+
+    session_date: date
+    created_at: datetime
+    source_workout_id: str | None
+    activity_type: str
+    duration_minutes: int
+    distance_km: float | None
+    effective_elevation_gain_m: float | None
+
+
 @dataclass
 class BorderHistory:
     week_of: Callable[[date], date]
     workouts: list[tuple[date, time | None, int | None, datetime]]
-    cardio: list[CardioSession]
+    cardio: list[AwardCardio]
     weigh_in_days: list[date]
     # (day, lift, weight, reps, Gravity Defier movement) for each set of a counted workout:
     # what counts as lifting (tonnes, lifting days).
@@ -1053,7 +1065,11 @@ def load_border_history(
         db, user.id, today
     )
     efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
-    completed_movements = select(WorkoutSet.movement_id).where(WorkoutSet.completed.is_(True))
+    # Checked per movement through the (movement, order) index; an IN list would scan every
+    # account's sets.
+    has_completed_set = exists().where(
+        WorkoutSet.movement_id == WorkoutMovement.id, WorkoutSet.completed.is_(True)
+    )
     movement_rows = db.execute(
         select(
             TrainingWorkout.id,
@@ -1067,7 +1083,7 @@ def load_border_history(
             TrainingWorkout.user_id == user.id,
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date <= today,
-            WorkoutMovement.id.in_(completed_movements),
+            has_completed_set,
         )
         .order_by(TrainingWorkout.id, WorkoutMovement.order_index)
     ).all()
@@ -1078,7 +1094,18 @@ def load_border_history(
     return BorderHistory(
         week_of,
         workouts,
-        cardio,
+        [
+            AwardCardio(
+                session.session_date,
+                session.created_at,
+                session.source_workout_id,
+                session.activity_type,
+                session.duration_minutes,
+                session.distance_km,
+                session.effective_elevation_gain_m,
+            )
+            for session in cardio
+        ],
         weigh_in_days,
         prepared_sets,
         [

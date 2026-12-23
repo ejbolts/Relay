@@ -166,6 +166,39 @@ it('shows a smiley-plus beside everyone’s reactions before reacting, with no d
   expect(react).not.toHaveBeenCalled();
 });
 
+it('shares a comment read on intent once, then reloads on reopening', async () => {
+  const read = vi
+    .spyOn(api.sharing, 'comments')
+    .mockResolvedValue({ items: [], total: 1, next_offset: null });
+  await act(async () => root.render(<Harness initial={{ ...others, comment_count: 1 }} />));
+  const trigger = button('1 comment on Upper body');
+  await act(async () => trigger.focus());
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => trigger.click());
+  expect(read).toHaveBeenCalledTimes(1);
+  await act(async () => trigger.click());
+  await act(async () => trigger.click());
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it('discards a speculative comment read when the account changes or it fails', async () => {
+  const read = vi
+    .spyOn(api.sharing, 'comments')
+    .mockResolvedValue({ items: [], total: 1, next_offset: null });
+  await act(async () => root.render(<Harness initial={{ ...others, comment_count: 1 }} />));
+  const trigger = button('1 comment on Upper body');
+  await act(async () => trigger.focus());
+  localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: 'B', display_name: 'Sample B' }));
+  await act(async () => trigger.click());
+  expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => trigger.click());
+  read.mockRejectedValueOnce(new Error('Unavailable'));
+  await act(async () => trigger.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+  await act(async () => trigger.click());
+  expect(read).toHaveBeenCalledTimes(4);
+  expect(host.textContent).not.toContain('Unavailable');
+});
+
 it('retargets an opening card from its current height when comments finish loading', async () => {
   let loaded!: (value: { items: []; total: number; next_offset: null }) => void;
   vi.spyOn(api.sharing, 'comments').mockReturnValue(new Promise((resolve) => (loaded = resolve)));

@@ -6,6 +6,8 @@ import {
   filterMeasurementsByRange,
   nearestChartPointIndex,
   summarizeBodyWeightTrend,
+  trailingWeekAverageKg,
+  trailingWeekAveragesKg,
 } from './bodyTrend';
 
 describe('body-composition chart ranges and scrubbing', () => {
@@ -110,5 +112,58 @@ describe('bodyweight trend summary', () => {
     expect(bodyTrendCutoffDate('2026-08-31', '6m')).toBe('2026-02-28');
     expect(bodyTrendCutoffDate('2024-08-31', '6m')).toBe('2024-02-29');
     expect(bodyTrendCutoffDate('2026-09-02', '1y')).toBe('2025-09-02');
+  });
+});
+
+it('works out every point’s trailing week average as one point at a time does', () => {
+  const checkIns = [
+    { measurement_date: '2026-03-01', weight_kg: 80.1 },
+    { measurement_date: '2026-03-03', weight_kg: 79.7 },
+    { measurement_date: '2026-03-03', weight_kg: 79.9 },
+    { measurement_date: '2026-03-08', weight_kg: 79.3 },
+    { measurement_date: '2026-03-20', weight_kg: 78.8 },
+  ];
+  const dates = [
+    '2026-02-27',
+    '2026-03-01',
+    '2026-03-03',
+    '2026-03-08',
+    '2026-03-09',
+    '2026-03-20',
+  ];
+  expect(trailingWeekAveragesKg(checkIns, dates)).toEqual(
+    dates.map((date) => trailingWeekAverageKg(checkIns, date)),
+  );
+});
+
+describe('trailingWeekAveragesKg', () => {
+  it('matches trailingWeekAverageKg for every date, including repeated dates and gaps', () => {
+    const measurements: Array<{ id: string; measurement_date: string; weight_kg: number }> = [];
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const day = new Date(2025, 9, 20, 12);
+    for (let index = 0; index < 160; index += 1) {
+      day.setDate(day.getDate() + (random() < 0.2 ? 3 : 1));
+      const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      measurements.push({ id: `m${index}`, measurement_date: date, weight_kg: 80 + random() * 5 });
+      if (random() < 0.1) {
+        measurements.push({ id: `d${index}`, measurement_date: date, weight_kg: 81.15 });
+      }
+    }
+    // The app keeps check-ins newest first.
+    measurements.reverse();
+    // Every check-in date, plus days between them and after the last.
+    const dates = [
+      ...measurements.map((item) => item.measurement_date),
+      '2026-03-01',
+      '2027-01-01',
+    ];
+    const averages = trailingWeekAveragesKg(measurements, dates);
+    dates.forEach((date, index) => {
+      expect(averages[index]).toBe(trailingWeekAverageKg(measurements, date));
+    });
   });
 });

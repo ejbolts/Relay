@@ -953,6 +953,10 @@ class MachinePhoto(Base):
         return f"/api/machine-photos/{self.id}/image?variant=thumbnail"
 
     @property
+    def medium_url(self) -> str:
+        return f"/api/machine-photos/{self.id}/image?variant=medium"
+
+    @property
     def full_url(self) -> str:
         return f"/api/machine-photos/{self.id}/image?variant=full"
 
@@ -1076,6 +1080,10 @@ class WorkoutPhoto(Base):
         return f"/api/workout-photos/{self.id}/image?variant=thumbnail"
 
     @property
+    def medium_url(self) -> str:
+        return f"/api/workout-photos/{self.id}/image?variant=medium"
+
+    @property
     def full_url(self) -> str:
         return f"/api/workout-photos/{self.id}/image?variant=full"
 
@@ -1147,6 +1155,7 @@ class WorkoutSet(Base):
     average_heart_rate_bpm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     incline_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
     speed_kph: Mapped[float | None] = mapped_column(Float, nullable=True)
+    steps_per_minute: Mapped[float | None] = mapped_column(Float, nullable=True)
     bodyweight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     percentile: Mapped[float | None] = mapped_column(Float, nullable=True)
     warmup: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -1290,6 +1299,7 @@ class CardioSession(Base):
     average_heart_rate_bpm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
     average_speed_kph: Mapped[float | None] = mapped_column(Float, nullable=True)
+    average_steps_per_minute: Mapped[float | None] = mapped_column(Float, nullable=True)
     incline_percent: Mapped[float | None] = mapped_column(Float, nullable=True)
     average_power_watts: Mapped[int | None] = mapped_column(Integer, nullable=True)
     average_mets: Mapped[float | None] = mapped_column(Float, nullable=True)

@@ -18,13 +18,14 @@ Rules:
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Iterator
-from datetime import date, timedelta
+from collections import Counter, defaultdict
+from collections.abc import Collection, Iterator, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from uuid import uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import Row, and_, delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from .cardio_records import (
@@ -35,6 +36,7 @@ from .cardio_records import (
     time_over,
 )
 from .models import (
+    BodyMeasurement,
     Exercise,
     ExerciseKind,
     ExerciseMuscleContribution,
@@ -47,6 +49,7 @@ from .models import (
     WorkoutCategory,
     WorkoutMovement,
     WorkoutSet,
+    WorkoutType,
 )
 from .relative_strength import (
     BodyweightHistory,
@@ -54,6 +57,7 @@ from .relative_strength import (
     estimated_max,
     strength_for_size,
 )
+from .user_settings import stored_setting
 from .weight_factors import normalising_factors
 
 KG_TO_LB = 2.2046226218
@@ -303,8 +307,8 @@ HIDDEN_MUSCLE_GROUPS = {"External rotators", "Brachialis"}
 
 
 def get_setting(db: Session, user_id: str, key: str, default: str) -> str:
-    setting = db.get(UserSetting, (user_id, key))
-    return setting.value if setting else default
+    value = stored_setting(db, user_id, key)
+    return default if value is None else value
 
 
 def set_setting(db: Session, user_id: str, key: str, value: str) -> None:
@@ -339,6 +343,22 @@ def is_working_set(item: WorkoutSet) -> bool:
     return bool(
         item.completed and not is_warmup(item) and (not item.failed or (item.reps or 0) > 0)
     )
+
+
+def working_set_rows():
+    """``is_working_set`` as a condition on ``WorkoutSet`` rows."""
+    return and_(
+        WorkoutSet.completed.is_(True),
+        WorkoutSet.warmup.is_(False),
+        WorkoutSet.set_type != SetType.WARMUP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps > 0),
+    )
+
+
+def working_sets(movement: WorkoutMovement | SummaryMovement) -> Sequence[WorkoutSet | Row]:
+    if isinstance(movement, SummaryMovement):
+        return movement.working_sets
+    return [item for item in movement.sets if is_working_set(item)]
 
 
 def is_pr_eligible(item: WorkoutSet) -> bool:
@@ -396,17 +416,16 @@ def muscle_credits(
     return [(MUSCLE_GROUP_ALIASES.get(muscle_name, muscle_name), 1.0)]
 
 
-def muscle_volume(workouts: list[TrainingWorkout], start: date, end: date) -> dict[str, float]:
+def muscle_volume(workouts: Sequence[AnyWorkout], start: date, end: date) -> dict[str, float]:
     totals: dict[str, float] = defaultdict(float)
     for workout in workouts:
         if not start <= workout.workout_date <= end:
             continue
         for movement in workout.movements:
             credits = muscle_credits(movement.exercise, on_date=workout.workout_date)
-            for item in movement.sets:
-                if is_working_set(item):
-                    for muscle, contribution in credits:
-                        totals[muscle] += contribution
+            for _ in working_sets(movement):
+                for muscle, contribution in credits:
+                    totals[muscle] += contribution
     return dict(totals)
 
 
@@ -465,42 +484,280 @@ def workout_query(user_id: str):
     )
 
 
-def rebuild_personal_records(db: Session, user_id: str) -> None:
-    """Rebuild one user's derived milestone rows after any of their workout mutations."""
-    db.execute(delete(PersonalRecord).where(PersonalRecord.user_id == user_id))
-    unit = preferred_weight_unit(db, user_id)
-    workouts = list(
-        db.scalars(
-            workout_query(user_id).order_by(
-                TrainingWorkout.workout_date, TrainingWorkout.created_at
-            )
+@dataclass(slots=True, eq=False)
+class SummaryMovement:
+    id: str
+    exercise_id: str
+    exercise: Exercise
+    # Rows with reps, weight_kg, rpe and bodyweight_kg. Read them through ``working_sets``.
+    working_sets: list[Row] = field(default_factory=list)
+
+
+@dataclass(slots=True, eq=False)
+class SummaryWorkout:
+    id: str
+    name: str
+    workout_date: date
+    category: WorkoutCategory
+    workout_type_id: str | None
+    workout_type: WorkoutType | None
+    duration_minutes: int | None
+    movements: list[SummaryMovement] = field(default_factory=list)
+
+
+AnyWorkout = TrainingWorkout | SummaryWorkout
+
+
+def summary_workouts(
+    db: Session, user_id: str, start: date | None = None, end: date | None = None
+) -> list[SummaryWorkout]:
+    """The user's workouts, newest first, with only what the dashboard's totals and calendar read.
+
+    Sets are plain rows, and only the working ones: building an ORM object for every set was most
+    of the time a dashboard took. The few exercises and workout types stay ORM objects.
+    """
+    scope = [TrainingWorkout.user_id == user_id]
+    if start is not None:
+        scope.append(TrainingWorkout.workout_date >= start)
+    if end is not None:
+        scope.append(TrainingWorkout.workout_date <= end)
+    connection = db.connection()
+    workout_rows = connection.execute(
+        select(
+            TrainingWorkout.id,
+            TrainingWorkout.name,
+            TrainingWorkout.workout_date,
+            TrainingWorkout.category,
+            TrainingWorkout.workout_type_id,
+            TrainingWorkout.duration_minutes,
         )
+        .where(*scope)
+        .order_by(TrainingWorkout.workout_date.desc(), TrainingWorkout.created_at.desc())
+    ).all()
+    movement_rows = connection.execute(
+        select(WorkoutMovement.id, WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope)
+        .order_by(WorkoutMovement.order_index)
+    ).all()
+
+    def by_id(model, ids: set[str | None], *options) -> dict[str, object]:
+        ids.discard(None)
+        if not ids:
+            return {}
+        return {
+            item.id: item
+            for item in db.scalars(select(model).where(model.id.in_(ids)).options(*options))
+        }
+
+    types = by_id(WorkoutType, {row.workout_type_id for row in workout_rows})
+    exercises = by_id(
+        Exercise,
+        {row.exercise_id for row in movement_rows},
+        selectinload(Exercise.muscle_contributions),
     )
+    workouts = {
+        row.id: SummaryWorkout(
+            row.id,
+            row.name,
+            row.workout_date,
+            row.category,
+            row.workout_type_id,
+            types.get(row.workout_type_id),
+            row.duration_minutes,
+        )
+        for row in workout_rows
+    }
+    movements: dict[str, SummaryMovement] = {}
+    for movement_id, workout_id, exercise_id in movement_rows:
+        # A save may land between these reads: what the first one missed is left out.
+        if (workout := workouts.get(workout_id)) is None or exercise_id not in exercises:
+            continue
+        movement = SummaryMovement(movement_id, exercise_id, exercises[exercise_id])
+        movements[movement_id] = movement
+        workout.movements.append(movement)
+    for row in connection.execute(
+        select(
+            WorkoutSet.movement_id,
+            WorkoutSet.reps,
+            WorkoutSet.weight_kg,
+            WorkoutSet.rpe,
+            WorkoutSet.bodyweight_kg,
+        )
+        .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope, working_set_rows())
+        .order_by(WorkoutSet.order_index)
+    ):
+        if (movement := movements.get(row.movement_id)) is not None:
+            movement.working_sets.append(row)
+    return list(workouts.values())
+
+
+class ReplayExercise(NamedTuple):
+    kind: ExerciseKind
+    name: str
+    equipment: str | None
+
+
+@dataclass(slots=True, eq=False)
+class ReplayMovement:
+    exercise_id: str
+    order_index: int
+    exercise: ReplayExercise
+    # Rows of REPLAY_SET_COLUMNS, read by attribute like a WorkoutSet.
+    sets: list[Row] = field(default_factory=list)
+
+
+@dataclass(slots=True, eq=False)
+class ReplayWorkout:
+    id: str
+    workout_date: date
+    created_at: datetime
+    movements: list[ReplayMovement] = field(default_factory=list)
+
+
+# What personal_record_events and record_reading read from a set.
+REPLAY_SET_COLUMNS = (
+    WorkoutSet.movement_id,
+    WorkoutSet.id,
+    WorkoutSet.order_index,
+    WorkoutSet.completed,
+    WorkoutSet.warmup,
+    WorkoutSet.set_type,
+    WorkoutSet.failed,
+    WorkoutSet.target_reps,
+    WorkoutSet.reps,
+    WorkoutSet.weight_kg,
+    WorkoutSet.bodyweight_kg,
+    WorkoutSet.duration_seconds,
+    WorkoutSet.distance_km,
+    WorkoutSet.machine_photo_id,
+)
+
+
+def replay_workouts(
+    db: Session,
+    user_id: str,
+    start: date,
+    end: date | None = None,
+    exercise_ids: Collection[str] | None = None,
+) -> list[ReplayWorkout]:
+    """The user's workouts from ``start`` (to ``end``, inclusive), with only what
+    ``personal_record_events`` reads, in the order ``workout_query`` lists them. With
+    ``exercise_ids``, only those exercises and the workouts they are in.
+
+    Read as plain rows: building ORM objects for every movement and set was most of the time
+    replaying a block's or fresh start's records took. Sees what is flushed, not objects changed
+    in this session since, so code that saves and replays in one go keeps ``workout_query``.
+    """
+    scope = [TrainingWorkout.user_id == user_id, TrainingWorkout.workout_date >= start]
+    if end is not None:
+        scope.append(TrainingWorkout.workout_date <= end)
+    wanted = [] if exercise_ids is None else [WorkoutMovement.exercise_id.in_(exercise_ids)]
+    holding = (
+        [TrainingWorkout.id.in_(select(WorkoutMovement.workout_id).where(*wanted))]
+        if wanted
+        else []
+    )
+    connection = db.connection()
+    workouts = {
+        row.id: ReplayWorkout(row.id, row.workout_date, row.created_at)
+        for row in connection.execute(
+            select(
+                TrainingWorkout.id, TrainingWorkout.workout_date, TrainingWorkout.created_at
+            ).where(*scope, *holding)
+        )
+    }
+    exercises: dict[str, ReplayExercise] = {}
+    movements: dict[str, ReplayMovement] = {}
+    for row in connection.execute(
+        select(
+            WorkoutMovement.id,
+            WorkoutMovement.workout_id,
+            WorkoutMovement.exercise_id,
+            WorkoutMovement.order_index,
+            Exercise.kind,
+            Exercise.name,
+            Exercise.equipment,
+        )
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .join(Exercise, Exercise.id == WorkoutMovement.exercise_id)
+        .where(*scope, *wanted)
+        .order_by(WorkoutMovement.order_index)
+    ):
+        exercise = exercises.get(row.exercise_id)
+        if exercise is None:
+            exercise = ReplayExercise(row.kind, row.name, row.equipment)
+            exercises[row.exercise_id] = exercise
+        movement = ReplayMovement(row.exercise_id, row.order_index, exercise)
+        movements[row.id] = movement
+        workouts[row.workout_id].movements.append(movement)
+    for row in connection.execute(
+        select(*REPLAY_SET_COLUMNS)
+        .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(*scope, *wanted)
+        .order_by(WorkoutSet.order_index)
+    ):
+        if (movement := movements.get(row.movement_id)) is not None:
+            movement.sets.append(row)
+    return list(workouts.values())
+
+
+def rebuild_personal_records(
+    db: Session, user_id: str, exercise_ids: Collection[str] | None = None
+) -> None:
+    """Rebuild one user's derived milestone rows after any of their workout mutations.
+
+    A change to workouts alone passes ``exercise_ids``: every exercise in them, before and after.
+    An exercise's records follow from its own sets in order, so no other exercise's can change.
+
+    The history is replayed as rows (``replay_workouts``) and the records written in one
+    statement: building an ORM object for every set and every record was most of the time a
+    workout save took. The session is flushed first, so the rows include its own changes.
+    """
+    db.flush()
+    stale = delete(PersonalRecord).where(PersonalRecord.user_id == user_id)
+    if exercise_ids is not None:
+        if not exercise_ids:
+            return
+        stale = stale.where(PersonalRecord.exercise_id.in_(exercise_ids))
+    db.execute(stale)
+    unit = preferred_weight_unit(db, user_id)
     bodyweights = BodyweightHistory(db, user_id)
     factors = normalising_factors(db, user_id)
-    for event in personal_record_events(workouts, bodyweights, factors):
-        reading = record_reading(
-            event, unit, bodyweights.on(event.workout.workout_date, event.item.bodyweight_kg)
+    records = []
+    for event in personal_record_events(
+        replay_workouts(db, user_id, date.min, exercise_ids=exercise_ids), bodyweights, factors
+    ):
+        achieved = event.workout.workout_date
+        reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
+        records.append(
+            {
+                "user_id": user_id,
+                "exercise_id": event.movement.exercise_id,
+                "workout_id": event.workout.id,
+                "set_id": event.item.id,
+                "achieved_date": achieved,
+                "record_type": event.record_type,
+                "value": reading.value,
+                "unit": reading.unit,
+                "normalized_weight": reading.normalized_weight,
+                "formula": reading.formula,
+            }
         )
-        db.add(
-            _pr(
-                event.workout,
-                event.movement,
-                event.item,
-                event.record_type,
-                reading.value,
-                reading.unit,
-                reading.normalized_weight,
-                reading.formula,
-            )
-        )
-    db.flush()
+    if records:
+        # The table's own insert, in event order: ids and created_at come from its defaults as
+        # before, and the read cache sees which account the rows belong to.
+        db.execute(PersonalRecord.__table__.insert(), records)
 
 
 class RecordEvent(NamedTuple):
-    workout: TrainingWorkout
-    movement: WorkoutMovement
-    item: WorkoutSet
+    workout: TrainingWorkout | ReplayWorkout
+    movement: WorkoutMovement | ReplayMovement
+    # A WorkoutSet, or a row of REPLAY_SET_COLUMNS.
+    item: WorkoutSet | Row
     record_type: PersonalRecordType
     # The set distance (km) a pace record covers; None for every other record.
     pace_km: float | None = None
@@ -553,7 +810,7 @@ def machine_factor(
 
 
 def personal_record_events(
-    workouts: list[TrainingWorkout],
+    workouts: Sequence[TrainingWorkout] | Sequence[ReplayWorkout],
     bodyweights: BodyweightHistory | None = None,
     factors: dict[str, dict[str, float]] | None = None,
 ) -> Iterator[RecordEvent]:
@@ -643,6 +900,131 @@ def _pr(
         normalized_weight=weight,
         formula=formula,
     )
+
+
+def bodyweight_reach(db: Session, user_id: str, day: date) -> tuple[date | None, date | None]:
+    """The user's weigh-ins either side of ``day`` (None when there is none).
+
+    Training dated strictly between them is all a weigh-in on ``day`` can change: dated
+    lookups (``BodyweightHistory.on``) reach from ``day`` to the next weigh-in, and cardio
+    estimates dated before the first weigh-in use the first one.
+    """
+    dates = BodyMeasurement.measurement_date
+    mine = BodyMeasurement.user_id == user_id
+    return (
+        db.scalar(select(func.max(dates)).where(mine, dates < day)),
+        db.scalar(select(func.min(dates)).where(mine, dates > day)),
+    )
+
+
+def refresh_records_after_weigh_in(db: Session, user_id: str, day: date) -> bool:
+    """Bring the stored records in line with a weigh-in on ``day`` saved, changed or deleted
+    (and flushed), as ``rebuild_personal_records`` would; returns whether any changed.
+
+    Only training between the weigh-ins either side can read a different bodyweight, and only
+    records after the previous weigh-in can follow from it, so the rest is left alone.
+    """
+    after, before = bodyweight_reach(db, user_id, day)
+    reached = [TrainingWorkout.user_id == user_id]
+    if after is not None:
+        reached.append(TrainingWorkout.workout_date > after)
+    if before is not None:
+        reached.append(TrainingWorkout.workout_date < before)
+    if db.scalar(select(TrainingWorkout.id).where(*reached).limit(1)) is None:
+        return False
+    return refresh_personal_records(db, user_id, after)
+
+
+def refresh_personal_records(db: Session, user_id: str, after: date | None = None) -> bool:
+    """Make the stored records achieved after ``after`` (all, when None) what
+    ``rebuild_personal_records`` would store, deleting and adding only rows that differ, and
+    return whether any did.
+
+    Replays the history as rows (``replay_workouts``), so it is for changes that leave the
+    workouts as they are, such as weigh-ins; unchanged records keep their rows.
+    """
+    unit = preferred_weight_unit(db, user_id)
+    bodyweights = BodyweightHistory(db, user_id)
+    factors = normalising_factors(db, user_id)
+    wanted: Counter[tuple] = Counter()
+    for event in personal_record_events(
+        replay_workouts(db, user_id, date.min), bodyweights, factors
+    ):
+        achieved = event.workout.workout_date
+        if after is not None and achieved <= after:
+            continue
+        reading = record_reading(event, unit, bodyweights.on(achieved, event.item.bodyweight_kg))
+        wanted[
+            (
+                event.movement.exercise_id,
+                event.workout.id,
+                event.item.id,
+                achieved,
+                event.record_type,
+                reading.value,
+                reading.unit,
+                reading.normalized_weight,
+                reading.formula,
+            )
+        ] += 1
+    stored = [PersonalRecord.user_id == user_id]
+    if after is not None:
+        stored.append(PersonalRecord.achieved_date > after)
+    stale = []
+    for row in db.execute(
+        select(
+            PersonalRecord.id,
+            PersonalRecord.exercise_id,
+            PersonalRecord.workout_id,
+            PersonalRecord.set_id,
+            PersonalRecord.achieved_date,
+            PersonalRecord.record_type,
+            PersonalRecord.value,
+            PersonalRecord.unit,
+            PersonalRecord.normalized_weight,
+            PersonalRecord.formula,
+        ).where(*stored)
+    ):
+        key = tuple(row[1:])
+        if wanted[key] > 0:
+            wanted[key] -= 1
+        else:
+            stale.append(row.id)
+    if stale:
+        db.execute(
+            delete(PersonalRecord).where(
+                PersonalRecord.user_id == user_id, PersonalRecord.id.in_(stale)
+            )
+        )
+    added = [
+        PersonalRecord(
+            user_id=user_id,
+            exercise_id=exercise_id,
+            workout_id=workout_id,
+            set_id=set_id,
+            achieved_date=achieved,
+            record_type=record_type,
+            value=value,
+            unit=record_unit,
+            normalized_weight=weight,
+            formula=formula,
+        )
+        for (
+            exercise_id,
+            workout_id,
+            set_id,
+            achieved,
+            record_type,
+            value,
+            record_unit,
+            weight,
+            formula,
+        ), count in wanted.items()
+        for _ in range(count)
+    ]
+    db.add_all(added)
+    db.flush()
+    return bool(stale or added)
 
 
 def start_of_week(day: date, preference: str = "monday") -> date:

@@ -31,7 +31,8 @@ ExecStartPre=/opt/gym-logger/.venv/bin/alembic upgrade head
 # Exactly one worker: the upload processor and the YouTube/push pollers run in-process.
 # --proxy-headers and --forwarded-allow-ips trust X-Forwarded-Proto from Caddy (127.0.0.1) so
 # secure cookies and generated URLs use https. Do not widen --forwarded-allow-ips.
-ExecStart=/opt/gym-logger/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1
+# Reuse the loopback connection across short pauses between groups of requests.
+ExecStart=/opt/gym-logger/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-keep-alive 15
 
 Restart=on-failure
 RestartSec=5

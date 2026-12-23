@@ -1,9 +1,11 @@
 import {
+  addFinishedWorkout,
   readFinishedWorkouts,
   type FinishedWorkout,
 } from '../../../../frontend/src/finishedWorkoutQueue';
 import { moveDraftToFinishedQueue } from '../../../../frontend/src/finishedWorkoutSend';
 import type { TrackedWorkout, WorkoutInput } from '../../../../frontend/src/types';
+import { noteUnansweredDraftSave } from '../../../../frontend/src/unansweredDraftSaves';
 import { writeActiveWorkoutDraft, type DraftStorage } from '../../../../frontend/src/workoutDraft';
 import { FinishedQueueSender, type SenderDependencies } from './finishedQueueSender';
 import { checkFinish, finishInput, loggerToDraft, startLogger, updateSet } from './loggerState';
@@ -234,4 +236,91 @@ test('a save the phone could not drop from storage is reported as sent, not wait
   expect(readFinishedWorkouts(storage)).toHaveLength(1);
   // Screens counting the queue leave it out, as the sender does.
   expect(instance.status()).toMatchObject({ waiting: 0, sent: [sessionA] });
+});
+
+/** The server's 409 when a finish names a revision the live workout has moved past. */
+class LiveWorkoutChanged extends ApiError {
+  constructor() {
+    super(409, 'This workout changed on another device. Resume it and review the latest sets.');
+  }
+}
+
+/**
+ * A workout finished offline against revision 3, after a live-workout save from this phone
+ * reached the server (now at revision 4) but lost its answer.
+ */
+function finishAfterLostLiveSave(storage: DraftStorage, live: { revision: number }) {
+  finishWorkout(storage, sessionA, startedAt);
+  const [item] = readFinishedWorkouts(storage);
+  const queued: FinishedWorkout = {
+    ...item,
+    pendingSave: {
+      ...item.pendingSave,
+      payload: {
+        ...item.pendingSave.payload,
+        active_workout_revision: 3,
+        active_workout_session_id: sessionA,
+      },
+    },
+  };
+  addFinishedWorkout(queued, storage);
+  const { pendingSave: _finish, ...lostSave } = queued;
+  noteUnansweredDraftSave('u1', { revision: 3, draft: lostSave }, storage);
+  const server = new FakeServer();
+  const send = (next: FinishedWorkout) =>
+    next.pendingSave.payload.active_workout_revision === live.revision
+      ? server.save(next.pendingSave.payload)
+      : Promise.reject(new LiveWorkoutChanged());
+  return { server, send, lostSave };
+}
+
+test("a finish refused only because this phone's own live save lost its answer is sent again", async () => {
+  const storage = new MemoryStorage();
+  const live = { revision: 4 };
+  const { server, send, lostSave } = finishAfterLostLiveSave(storage, live);
+  const readLive = jest.fn(async () => ({ revision: 4, draft: lostSave }));
+  const { instance, saved } = sender(storage, server, {
+    send,
+    readLive,
+    describe: (error) => ({
+      status: error instanceof ApiError ? error.status : undefined,
+      outdated: false,
+      message: error instanceof Error ? error.message : '',
+      liveChanged: error instanceof LiveWorkoutChanged,
+    }),
+  });
+  instance.wake();
+  await flush();
+  expect(saved).toEqual(['workout-1']);
+  expect(readFinishedWorkouts(storage)).toHaveLength(0);
+  expect(instance.status()).toMatchObject({ refusals: {}, waiting: 0 });
+  expect(readLive).toHaveBeenCalledTimes(1);
+});
+
+test('a finish refused because another device changed the workout still waits for review', async () => {
+  const storage = new MemoryStorage();
+  const live = { revision: 5 };
+  const { server, send, lostSave } = finishAfterLostLiveSave(storage, live);
+  const readLive = jest.fn(async () => ({
+    revision: 5,
+    draft: { ...lostSave, notes: 'Changed on the web' },
+  }));
+  const { instance, saved } = sender(storage, server, {
+    send,
+    readLive,
+    describe: (error) => ({
+      status: error instanceof ApiError ? error.status : undefined,
+      outdated: false,
+      message: error instanceof Error ? error.message : '',
+      liveChanged: error instanceof LiveWorkoutChanged,
+    }),
+  });
+  instance.wake();
+  await flush();
+  instance.wake();
+  await flush();
+  expect(saved).toEqual([]);
+  expect(Object.values(instance.status().refusals)).toEqual([new LiveWorkoutChanged().message]);
+  expect(readFinishedWorkouts(storage)).toHaveLength(1);
+  expect(readLive).toHaveBeenCalledTimes(1);
 });

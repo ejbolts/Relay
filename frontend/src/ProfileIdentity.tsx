@@ -22,10 +22,11 @@ import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
 import { motionReduced } from './motion';
+import { usePanelShown } from './panelShown';
 import { formatMemberSince, SEX_LABELS } from './profileDisplay';
 import { SexMark } from './SexMark';
 import type { Sex, User } from './types';
-import { SettingsNavigationContext } from './settingsNavigation';
+import { SettingsNavigationContext } from './settingsNavigationContext';
 
 /** Identity is read-only until Edit profile; photo and text drafts share Save and Cancel. */
 export function ProfileIdentity({
@@ -109,6 +110,7 @@ export function ProfileIdentity({
   const renderedHeight = useRef<number | null>(null);
   const shownEditing = useRef(editing);
   const resizing = useRef<Animation | null>(null);
+  const panelShown = usePanelShown();
   useLayoutEffect(() => {
     const card = section.current;
     if (shownEditing.current === editing) return;
@@ -136,7 +138,10 @@ export function ProfileIdentity({
   useLayoutEffect(() => {
     // Measuring during a resize would record an in-between height.
     if (resizing.current?.playState === 'running') return;
-    renderedHeight.current = section.current?.getBoundingClientRect().height ?? null;
+    // A hidden screen measures as zero; asking would lay out the page in the middle of a tab switch.
+    renderedHeight.current = panelShown
+      ? (section.current?.getBoundingClientRect().height ?? null)
+      : 0;
   });
 
   const photoUrl = editing

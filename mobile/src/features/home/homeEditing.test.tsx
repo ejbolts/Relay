@@ -189,6 +189,18 @@ test('offline with nothing saved, Edit Home says so instead of spinning, then lo
   );
 });
 
+test('Edit Home says when Relay could not be reached instead of spinning', async () => {
+  const answer = jest.mocked(apiGet).getMockImplementation()!;
+  jest.mocked(apiGet).mockImplementation(async (path: string, signal?: AbortSignal) => {
+    if (path === '/api/home-layout') throw new Error('Could not reach Relay.');
+    return answer(path, signal);
+  });
+  await show(<HomeLayoutScreen />);
+  expect(await screen.findByText('Could not reach Relay.')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Save Home layout' })).toBeNull();
+});
+
 const savedLayout = () => jest.mocked(apiSend).mock.calls.at(-1)?.[2] as HomeLayout;
 
 test('the layout editor moves, hides, adds and resizes cards, then saves the layout', async () => {

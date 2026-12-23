@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WeekStrip, WorkoutCalendar } from './WorkoutCalendar';
+import { PanelShown } from './panelShown';
 import { builtinTypeColors, DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import { TrainingPreferencesContext } from './trainingPreferencesContext';
 import type { HeatmapDay, TrainingPreferences } from './types';
@@ -570,6 +571,31 @@ it('leads Home with this week, naming each day’s workout types', async () => {
   await act(async () => cell('2026-10-26').click());
   expect(resume).toHaveBeenCalledOnce();
   expect(select).not.toHaveBeenCalled();
+});
+
+it('draws the newest months first, then older ones, and only while it is on screen', async () => {
+  // Two years of history: 26 months up to October 2026.
+  const oldest = { ...entry, workout_date: '2024-09-03' };
+  const calendar = (shown: boolean) => (
+    <PanelShown.Provider value={shown}>
+      <WorkoutCalendar entries={[oldest, entry]} categoryColors={colors} onDayClick={vi.fn()} />
+    </PanelShown.Provider>
+  );
+  const months = () =>
+    [...host.querySelectorAll('[data-month]')].map((month) =>
+      month.getAttribute('data-month-start'),
+    );
+
+  // A hidden screen's calendar keeps only the months a swipe or two from today.
+  await act(async () => root.render(calendar(false)));
+  expect(months()).toEqual(['2026-08', '2026-09', '2026-10']);
+
+  // On screen, the older months follow until the whole history is there, oldest first.
+  await act(async () => root.render(calendar(true)));
+  expect(months()).toHaveLength(26);
+  expect(months()[0]).toBe('2024-09');
+  expect(months().at(-1)).toBe('2026-10');
+  expect(host.querySelector('[data-date="2024-09-03"]')?.classList.contains('trained')).toBe(true);
 });
 
 it('colours the week strip like the calendar: today’s ring, and days planned or missed', async () => {

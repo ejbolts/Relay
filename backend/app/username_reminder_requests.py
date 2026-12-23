@@ -37,6 +37,7 @@ from .password_reset_requests import (
     open_since,
     too_many_requests,
 )
+from .presence import hub
 
 DbDependency = Annotated[Session, Depends(get_db)]
 Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
@@ -104,6 +105,7 @@ def request_username_reminder(
     if not alerts:
         return
     db.commit()
+    background.add_task(hub.admin_requests_changed)
     for user_id, username, display_name in alerts:
         background.add_task(
             notify_admins,
@@ -144,3 +146,4 @@ def dismiss_username_reminder_request(user_id: str, db: DbDependency) -> None:
     if user.username_reminder_requested_at is not None:
         user.username_reminder_requested_at = None
         db.commit()
+        hub.admin_requests_changed()

@@ -15,6 +15,7 @@ import { FreshStartsScreen } from './FreshStartsScreen';
 import { EditProfileScreen } from './EditProfileScreen';
 import { PasswordRequiredScreen } from './PasswordRequiredScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { useTrainingSplit } from './settingsData';
 import { sectionScrollOffset } from './SettingsSearch';
 import { WorkoutTypesScreen } from './WorkoutTypesScreen';
 import { WhatsNewScreen } from './WhatsNewScreen';
@@ -156,6 +157,11 @@ async function show(element: ReactElement, prepare?: (client: QueryClient) => vo
     },
   });
   prepare?.(client);
+  await showAgain(element);
+}
+
+/** Renders with the current client, as when a screen opens again. */
+async function showAgain(element: ReactElement) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -207,6 +213,39 @@ describe('Settings', () => {
     );
     expect(screen.getByText('New features')).toBeVisible();
     expect(check()).toBeEnabled();
+  });
+
+  it('opens again within ten minutes on what it read, while the split editor reads afresh', async () => {
+    const reads = (path: string) =>
+      jest.mocked(apiGet).mock.calls.filter(([called]) => called.split('?')[0] === path).length;
+    const own = ['/api/training-split', '/api/workout-auto-save', '/api/youtube/connection'];
+    jest.replaceProperty(mockUser, 'is_admin', true);
+    responses['/api/youtube/connection'] = { status: 'disconnected' };
+    responses['/api/admin/feedback/summary'] = { open: 2 };
+    await show(<SettingsScreen />);
+    await screen.findByText('2 feedback');
+    for (const path of own) expect(reads(path)).toBe(1);
+    await screen.unmount();
+
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60_000);
+    try {
+      await showAgain(<SettingsScreen />);
+      // The admin count reads again after a minute.
+      await waitFor(() => expect(reads('/api/admin/feedback/summary')).toBe(2));
+      for (const path of own) expect(reads(path)).toBe(1);
+      await screen.unmount();
+
+      // The editors save a whole split, so they read it again first.
+      function SplitEditor() {
+        useTrainingSplit();
+        return null;
+      }
+      await showAgain(<SplitEditor />);
+      await waitFor(() => expect(reads('/api/training-split')).toBe(2));
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('applies the saved accent, mode and style through the visual selectors', async () => {

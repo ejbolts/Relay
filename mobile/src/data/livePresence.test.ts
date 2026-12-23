@@ -4,7 +4,13 @@ import {
   connectLivePresence,
   isPresenceSocketOpen,
   onAdminActivity,
+  onSocketResume,
   onTrainTogether,
+  PRESENCE_LINGER_MS,
+  PRESENCE_RESUME_PROBE_MS,
+  presenceEngineRunning,
+  socketKeptOpen,
+  unlessSocketKept,
 } from './livePresence';
 import { sessionToken } from './session';
 
@@ -53,6 +59,7 @@ const listeners = () => ({
   onFriendPresence: jest.fn(),
   onNotifications: jest.fn(),
   onTrainingRevision: jest.fn(),
+  onFriendActivity: jest.fn(),
   onSignedOut: jest.fn(),
 });
 let changeAppState: (state: AppStateStatus) => void;
@@ -109,9 +116,14 @@ test('uses bearer auth, sends foreground state and relays server updates', async
   expect(callbacks.onNotifications).toHaveBeenCalledTimes(1);
   socket.onmessage?.({ data: '{"type":"training_revision","revision":"rev-9"}' });
   expect(callbacks.onTrainingRevision).toHaveBeenCalledWith('rev-9');
+  socket.onmessage?.({ data: '{"type":"friend_activity","user_id":"friend-id"}' });
+  expect(callbacks.onFriendActivity).toHaveBeenCalledWith('friend-id');
+  expect(callbacks.onFriendPresence).toHaveBeenCalledTimes(1);
   expect(isPresenceSocketOpen()).toBe(true);
 
+  // A minute after leaving the app the socket closes, and coming back opens a new one.
   changeAppState('background');
+  await jest.advanceTimersByTimeAsync(PRESENCE_LINGER_MS);
   expect(isPresenceSocketOpen()).toBe(false);
   expect(socket.close).toHaveBeenCalledWith(1000);
   socket.onmessage?.({ data: '{"type":"active_workout"}' });
@@ -120,6 +132,84 @@ test('uses bearer auth, sends foreground state and relays server updates', async
   changeAppState('active');
   await Promise.resolve();
   expect(Socket.instances).toHaveLength(2);
+});
+
+test('keeps the socket, hidden, after leaving the app; a quick return it answers misses nothing', async () => {
+  const heard = jest.fn();
+  const stopHearing = onSocketResume(heard);
+  const callbacks = { ...listeners(), userId: 'me', onResume: jest.fn() };
+  live = connectLivePresence(callbacks);
+  expect(presenceEngineRunning()).toBe(true);
+  await Promise.resolve();
+  const [socket] = Socket.instances;
+  socket.open();
+  const sent = () => socket.send.mock.calls.map(([data]) => JSON.parse(data));
+  expect(socketKeptOpen()).toBe(false);
+
+  changeAppState('background');
+  expect(socket.close).not.toHaveBeenCalled();
+  expect(isPresenceSocketOpen()).toBe(true);
+  // Data the socket pushes needn't be read on the return, whichever hears it first.
+  expect(socketKeptOpen()).toBe(true);
+  expect(unlessSocketKept()).toBe(false);
+  expect(sent().at(-1)).toMatchObject({ type: 'state', visible: false });
+  // Pushes still arrive while the app is away.
+  socket.onmessage?.({ data: '{"type":"active_workout"}' });
+  expect(callbacks.onActiveWorkout).toHaveBeenCalledTimes(1);
+
+  changeAppState('active');
+  expect(sent().at(-2)).toMatchObject({ type: 'state', visible: true });
+  expect(sent().at(-1)).toEqual({ type: 'session' });
+  expect(callbacks.onResume).not.toHaveBeenCalled();
+  expect(socketKeptOpen()).toBe(true);
+  socket.onmessage?.({ data: '{"type":"session","user_id":"me"}' });
+  expect(callbacks.onResume).toHaveBeenCalledWith('kept');
+  expect(socketKeptOpen()).toBe(false);
+  expect(heard).toHaveBeenCalledWith('kept');
+  await jest.advanceTimersByTimeAsync(PRESENCE_RESUME_PROBE_MS);
+  expect(socket.close).not.toHaveBeenCalled();
+  expect(Socket.instances).toHaveLength(1);
+  expect(callbacks.onOpen).toHaveBeenCalledTimes(1);
+
+  // An answer for another account is no confirmation.
+  changeAppState('background');
+  changeAppState('active');
+  socket.onmessage?.({ data: '{"type":"session","user_id":"someone-else"}' });
+  expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
+  stopHearing();
+  changeAppState('background');
+  live.stop();
+  expect(presenceEngineRunning()).toBe(false);
+  expect(socketKeptOpen()).toBe(false);
+});
+
+test('a return the kept socket does not answer, or one after the minute, reads again on a new socket', async () => {
+  const callbacks = { ...listeners(), onResume: jest.fn() };
+  live = connectLivePresence(callbacks);
+  await Promise.resolve();
+  const [first] = Socket.instances;
+  first.open();
+  changeAppState('background');
+  changeAppState('active');
+  expect(socketKeptOpen()).toBe(true);
+  await jest.advanceTimersByTimeAsync(PRESENCE_RESUME_PROBE_MS);
+  expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
+  expect(socketKeptOpen()).toBe(false);
+  expect(first.close).toHaveBeenCalledWith(1000);
+  expect(Socket.instances).toHaveLength(2);
+
+  const second = Socket.instances[1];
+  second.open();
+  changeAppState('background');
+  await jest.advanceTimersByTimeAsync(PRESENCE_LINGER_MS);
+  expect(second.close).toHaveBeenCalledWith(1000);
+  expect(socketKeptOpen()).toBe(false);
+  changeAppState('active');
+  expect(unlessSocketKept()).toBe(true);
+  expect(callbacks.onResume).toHaveBeenCalledTimes(2);
+  expect(callbacks.onResume).toHaveBeenLastCalledWith('lost');
+  await Promise.resolve();
+  expect(Socket.instances).toHaveLength(3);
 });
 
 test('retries a dropped socket and stops on session revocation', async () => {
@@ -184,8 +274,10 @@ test('tells train-together listeners about its message and every reconnect, unti
   socket.open();
   // Opening the socket is a reason to read the session again: messages sent while down are lost.
   expect(heard).toHaveBeenCalledTimes(1);
+  expect(heard).toHaveBeenLastCalledWith('reconnect');
   socket.onmessage?.({ data: '{"type":"train_together"}' });
   expect(heard).toHaveBeenCalledTimes(2);
+  expect(heard).toHaveBeenLastCalledWith('message');
   socket.onmessage?.({ data: '{"type":"active_workout"}' });
   expect(heard).toHaveBeenCalledTimes(2);
   stopListening();

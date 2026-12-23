@@ -7,6 +7,11 @@ import {
 } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import {
+  compactSnapshotPath,
+  fullSnapshot,
+  type SnapshotAnswer,
+} from '../../../../frontend/src/compactSnapshot';
+import {
   appendOlderWorkouts,
   hasOlderHistory,
   initialHistoryStart,
@@ -52,7 +57,9 @@ async function olderPage(start: string, signal: AbortSignal): Promise<OlderPage>
   const window = olderHistoryWindow(start);
   const query = `start=${window.start}&end=${window.end}`;
   const [snapshot, heatmap] = await Promise.all([
-    apiGet<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`, signal),
+    apiGet<SnapshotAnswer>(compactSnapshotPath(`/api/workouts/snapshot?${query}`), signal).then(
+      (answer) => fullSnapshot<WorkoutSnapshot>(answer),
+    ),
     apiGet<HeatmapDay[]>(`/api/calendar?${query}`, signal),
   ]);
   return { start: window.start, workouts: snapshot.workouts, heatmap };

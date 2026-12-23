@@ -18,6 +18,8 @@ function AdminRow() {
   const summary = useQuery({
     queryKey: ['admin', 'feedback-summary'],
     queryFn: ({ signal }) => apiGet<{ open: number }>('/api/admin/feedback/summary', signal),
+    // Opening Settings again within a minute keeps the count it read; the console reads its own.
+    staleTime: 60_000,
   });
   const open = summary.data?.open ?? 0;
   return (

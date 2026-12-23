@@ -45,14 +45,21 @@ function inTurn<T>(change: () => Promise<T>): Promise<T> {
  */
 let version = 0;
 let inFlightToken: { origin: string; at: number; promise: Promise<string | null> } | null = null;
+/**
+ * The session read at `at`. Only this module changes the saved session, and every change moves
+ * `version`, so while it hasn't moved the keychain needn't be read again (every request asks).
+ */
+let readToken: { origin: string; at: number; token: string | null } | null = null;
 async function changeSession<T>(change: () => Promise<T>): Promise<T> {
   version += 1;
   inFlightToken = null;
+  readToken = null;
   try {
     return await change();
   } finally {
     version += 1;
     inFlightToken = null;
+    readToken = null;
   }
 }
 
@@ -72,12 +79,15 @@ export class SessionChanged extends Error {
 export function sessionToken(origin: string): Promise<string | null> {
   const at = version;
   if (at % 2 === 1) return Promise.reject(new SessionChanged());
+  if (readToken && readToken.origin === origin && readToken.at === at)
+    return Promise.resolve(readToken.token);
   if (inFlightToken && inFlightToken.origin === origin && inFlightToken.at === at) {
     return inFlightToken.promise;
   }
   const promise = read(SESSION, origin)
     .then((token) => {
       if (version !== at) throw new SessionChanged();
+      readToken = { origin, at, token };
       return token;
     })
     .finally(() => {
@@ -106,6 +116,8 @@ export type ForgetResult = 'forgotten' | 'other' | 'none';
 export const forgetSessionTokenIf = (origin: string, token: string) =>
   inTurn(async (): Promise<ForgetResult> => {
     const saved = await read(SESSION, origin);
+    // What is saved isn't what was read before: read it afresh from now on.
+    if (readToken && readToken.token !== saved) readToken = null;
     if (saved === null) return 'none';
     if (saved !== token) return 'other';
     await changeSession(() => SecureStore.deleteItemAsync(SESSION));
@@ -119,7 +131,22 @@ type Slot = { slot: number; item: Saved | null } | { slot: number; unreadable: t
 
 // Once a full scan has confirmed all 32 slots and the legacy key are readable and empty,
 // foreground resumes and reconnects can skip 33 Keychain reads until the next local sign-out.
+// The phone also notes it, so the next launch skips them too; a sign-out removes the note
+// before it is journaled (and keeps the token when it can't).
 let journalKnownEmpty = false;
+
+interface JournalNote {
+  /** True when the phone has noted the journal as empty. */
+  read: () => boolean;
+  /** Notes it as empty, or removes the note; false when that couldn't be saved. */
+  write: (empty: boolean) => boolean;
+}
+let journalNote: JournalNote | null = null;
+/** Where the phone keeps that note between launches (set by the app at start). */
+export function keepJournalNote(note: JournalNote) {
+  journalNote = note;
+}
+const journalNotedEmpty = () => journalNote?.read() === true;
 
 async function readJournalSlot(slot: number): Promise<Slot> {
   let raw: string | null;
@@ -200,13 +227,15 @@ async function withLegacy(slots: Slot[]): Promise<{ slots: Slot[]; legacyClear: 
 export const startSignOut = (origin: string) =>
   inTurn(async () => {
     journalKnownEmpty = false;
+    const noteCleared = !journalNotedEmpty() || journalNote?.write(false) !== false;
     const token = await read(SESSION, origin);
     if (!token) {
       await changeSession(() => SecureStore.deleteItemAsync(SESSION));
       return { token: null, journaled: true };
     }
     const { slots } = await withLegacy(await readJournal());
-    const journaled = await journal({ origin, token }, slots);
+    // While the phone still notes the journal as empty, a later launch wouldn't look in it.
+    const journaled = noteCleared && (await journal({ origin, token }, slots));
     if (journaled) await changeSession(() => SecureStore.deleteItemAsync(SESSION));
     return { token, journaled };
   });
@@ -214,10 +243,14 @@ export const startSignOut = (origin: string) =>
 /** The sessions on `origin` signed out here that the server has not ended yet, oldest first. */
 export const pendingSignOuts = (origin: string) =>
   inTurn(async () => {
-    if (journalKnownEmpty) return [];
+    if (journalKnownEmpty || journalNotedEmpty()) {
+      journalKnownEmpty = true;
+      return [];
+    }
     const { slots, legacyClear } = await withLegacy(await readJournal());
     const allEmpty = legacyClear && slots.every((entry) => 'item' in entry && entry.item === null);
     journalKnownEmpty = allEmpty;
+    if (allEmpty) journalNote?.write(true);
     return slots.flatMap((entry) =>
       'item' in entry && entry.item?.origin === origin
         ? [{ id: String(entry.slot), token: entry.item.token }]

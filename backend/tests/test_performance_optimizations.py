@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import gc
 from datetime import date, timedelta
+from itertools import product
 
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select, text
 
+from app import main
 from app.database import SessionLocal, engine
 from app.models import (
     CommentNotification,
@@ -14,7 +17,9 @@ from app.models import (
     ExerciseKind,
     Friendship,
     ProfileSharing,
+    SetType,
     TrainingWorkout,
+    User,
     WorkoutCategory,
     WorkoutComment,
     WorkoutMovement,
@@ -24,8 +29,16 @@ from app.sharing import ACCEPTED, PUBLIC, member_pair
 from app.tracker import (
     build_heatmap,
     sync_all_workout_cardio_sessions,
+    weekly_sets,
     workout_cache_revision,
     workout_options,
+    workouts_between,
+)
+from app.training_metrics import (
+    is_working_set,
+    muscle_volume,
+    summary_workouts,
+    working_set_rows,
 )
 from app.workout_types import workout_type_catalog
 
@@ -331,14 +344,20 @@ def test_preferences_and_body_measurement_skip_unrelated_pr_rebuilds(
     import app.tracker as tracker_module
 
     rebuilds = 0
-    real_rebuild = tracker_module.rebuild_personal_records
 
-    def spy_rebuild(*args, **kwargs):
-        nonlocal rebuilds
-        rebuilds += 1
-        return real_rebuild(*args, **kwargs)
+    def spy(name):
+        real = getattr(tracker_module, name)
 
-    monkeypatch.setattr(tracker_module, "rebuild_personal_records", spy_rebuild)
+        def counted(*args, **kwargs):
+            nonlocal rebuilds
+            rebuilds += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(tracker_module, name, counted)
+
+    # Weigh-ins bring records up to date with refresh_records_after_weigh_in.
+    spy("rebuild_personal_records")
+    spy("refresh_records_after_weigh_in")
 
     # Initial weigh-in DOES rebuild PRs (new bodyweight history point).
     today = str(date.today())
@@ -416,7 +435,8 @@ def test_training_revision_pushes_over_presence_websocket_after_commit(client: T
         )
         assert res.status_code == 201
         expected_revision = res.headers["X-Workout-Revision"]
-        messages = [ws.receive_json(), ws.receive_json()]
+        # Also active_workout and the account's own friend_activity hint, in any order.
+        messages = [ws.receive_json() for _ in range(3)]
         assert {"type": "training_revision", "revision": expected_revision} in messages
 
 
@@ -485,3 +505,110 @@ def test_rollback_discards_pending_revision_and_exercise_creation_bumps_revision
         assert any(uid == user_id and rev == after for uid, rev in sent)
     finally:
         presence_hub.training_revision_changed = original  # type: ignore[method-assign]
+
+
+def test_working_set_rows_match_is_working_set(client: TestClient) -> None:
+    """The dashboard asks the database for working sets; the rest of the app asks the object."""
+    exercise_id = client.get("/api/exercises").json()[0]["id"]
+    kinds = list(product((True, False), (True, False), SetType, (True, False), (None, 0, 1)))
+    with SessionLocal() as db:
+        user_id = db.scalar(select(User.id))
+        movement = WorkoutMovement(exercise_id=exercise_id, order_index=0)
+        movement.sets = [
+            WorkoutSet(
+                order_index=index,
+                completed=completed,
+                warmup=warmup,
+                set_type=set_type,
+                failed=failed,
+                reps=reps,
+            )
+            for index, (completed, warmup, set_type, failed, reps) in enumerate(kinds)
+        ]
+        db.add(
+            TrainingWorkout(
+                user_id=user_id,
+                name="Every kind of set",
+                workout_date=date(2026, 1, 1),
+                category="push",
+                movements=[movement],
+            )
+        )
+        db.commit()
+        by_row = set(db.scalars(select(WorkoutSet.order_index).where(working_set_rows())))
+        by_object = {
+            item.order_index for item in db.scalars(select(WorkoutSet)) if is_working_set(item)
+        }
+    assert 0 < len(by_row) < len(kinds)
+    assert by_row == by_object
+
+
+def test_summary_rows_total_as_saved_workouts_do(client: TestClient) -> None:
+    """Dashboard totals and the calendar read plain rows (``summary_workouts``); they must come
+    out as they do from the saved workout objects."""
+    exercises = {item["name"]: item["id"] for item in client.get("/api/exercises").json()}
+    bench, row, running = (
+        exercises[name] for name in ("Barbell Bench Press", "Barbell Row", "Running")
+    )
+    working = {"weight_kg": 60, "reps": 8, "rpe": 9}
+    warmup = {"weight_kg": 20, "reps": 10, "set_type": "warmup"}
+    missed = {"weight_kg": 90, "reps": 0, "failed": True}
+    today = date(2026, 3, 18)
+    for days_ago, movements in (
+        (0, [(bench, [warmup, working, missed]), (row, [working, working])]),
+        (0, [(running, [{"duration_seconds": 1800, "distance_km": 5}])]),
+        (6, [(row, [working]), (bench, [{**working, "set_type": "drop"}])]),
+        (20, [(bench, [warmup, working])]),
+    ):
+        response = client.post(
+            "/api/workouts",
+            json={
+                "name": f"{days_ago} days ago",
+                "category": "push",
+                "workout_date": (today - timedelta(days=days_ago)).isoformat(),
+                "movements": [
+                    {"exercise_id": exercise_id, "sets": sets} for exercise_id, sets in movements
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+
+    with SessionLocal() as db:
+        user_id = db.scalar(select(TrainingWorkout.user_id))
+        saved = workouts_between(db, user_id)
+        summary = summary_workouts(db, user_id)
+        assert [workout.id for workout in summary] == [workout.id for workout in saved]
+        catalog = workout_type_catalog(db, user_id)
+
+        def totals(workouts):
+            return (
+                build_heatmap(workouts, [], catalog),
+                [weekly_sets(workouts, today, weeks_ago=weeks) for weeks in range(4)],
+                muscle_volume(workouts, today - timedelta(days=27), today),
+            )
+
+        assert totals(summary) == totals(saved)
+        assert totals(summary)[2]
+        window = summary_workouts(db, user_id, today - timedelta(days=6), today - timedelta(days=1))
+        assert [workout.name for workout in window] == ["6 days ago"]
+
+
+def test_startup_objects_leave_the_garbage_collectors_searches(monkeypatch) -> None:
+    frozen = gc.get_freeze_count()
+    thresholds = gc.get_threshold()
+    gc.unfreeze()
+    try:
+        main.settle_garbage_collector()
+        settled = gc.get_freeze_count()
+        assert settled > 10_000
+        assert gc.get_threshold()[0] == main.GARBAGE_THRESHOLD
+        assert gc.isenabled()
+        # Another app in the same process does not add to them.
+        kept = [[] for _ in range(1000)]
+        main.settle_garbage_collector()
+        assert gc.get_freeze_count() <= settled
+        del kept
+    finally:
+        gc.set_threshold(*thresholds)
+        if not frozen:
+            gc.unfreeze()

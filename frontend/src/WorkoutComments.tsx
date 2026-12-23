@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api, isConnectionFailure } from './api';
 import { authErrorMessage } from './authForm';
 import { reactionChoice, reactionEmoji } from './friendFeedData';
 import { Icon } from './Icon';
@@ -8,7 +8,16 @@ import { useHeightAnimation } from './motionHooks';
 import { ProfileAvatar } from './ProfileAvatar';
 import { PopupDialog } from './PopupDialog';
 import { ShowMoreButton } from './ShowMoreButton';
-import type { WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
+import type { CommentPage, WorkoutComment, WorkoutReactionKind, WorkoutReactions } from './types';
+import {
+  addPendingComment,
+  commentsWithPending,
+  isPendingCommentId,
+  pendingComment,
+  readPendingComments,
+} from './pendingCommentQueue';
+import { announcePendingComments, commentStorage, onPendingComments } from './pendingComments';
+import { useUserSession } from './userContext';
 import {
   canSendComment,
   clampComment,
@@ -27,6 +36,7 @@ const EmojiReactionSheet = lazy(() => import('./EmojiReactionSheet'));
 
 export function WorkoutComments({
   workoutId,
+  firstPage,
   onOpenMember,
   onCountChange,
   active = true,
@@ -34,6 +44,7 @@ export function WorkoutComments({
   onLayoutChange,
 }: {
   workoutId: string;
+  firstPage?: Promise<CommentPage | null> | null;
   /** A comment to find, scroll to and highlight, such as one opened from a notification. */
   focusComment?: string;
   onOpenMember?: (person: WorkoutComment['author']) => void;
@@ -43,6 +54,20 @@ export function WorkoutComments({
   onLayoutChange?: (key: string) => void;
 }) {
   const [items, setItems] = useState<WorkoutComment[]>([]);
+  const { user } = useUserSession();
+  // Comments written here while Relay couldn't be reached, sent when it can be.
+  const readPending = () => {
+    const storage = commentStorage();
+    return user && storage ? readPendingComments(storage, user.id, workoutId) : [];
+  };
+  const [pending, setPending] = useState(readPending);
+  const author = user && {
+    id: user.id,
+    display_name: user.display_name,
+    profile_photo_url: user.profile_photo_url ?? null,
+    profile_border: user.profile_border ?? null,
+  };
+  const shownItems = author ? commentsWithPending(items, pending, author) : items;
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -63,7 +88,7 @@ export function WorkoutComments({
   const layoutKey = JSON.stringify([
     active,
     loading,
-    items.map((item) => [item.id, item.body, item.reactions.counts]),
+    shownItems.map((item) => [item.id, item.body, item.reactions.counts]),
     picker,
     openThreads,
     reply?.id,
@@ -75,12 +100,35 @@ export function WorkoutComments({
   useLayoutEffect(() => onLayoutChange?.(layoutKey), [layoutKey, onLayoutChange]);
   const countRef = useRef(onCountChange);
   countRef.current = onCountChange;
+  const latest = useRef({ readPending, refresh: async () => undefined as void });
+
+  // Waiting comments: added here or in another thread, sent, or refused.
+  useEffect(
+    () =>
+      onPendingComments((result) => {
+        const reread = () => setPending(latest.current.readPending());
+        // A comment sent from here swaps for the thread's own copy once the thread is read again,
+        // so the waiting one stays until then rather than disappearing for a moment.
+        if (result?.sent.some((comment) => comment.workoutId === workoutId))
+          void latest.current
+            .refresh()
+            .catch(() => undefined)
+            .finally(reread);
+        else reread();
+        if (!result) return;
+        const refused = result.refused.find(({ comment }) => comment.workoutId === workoutId);
+        if (refused) setError(`Your comment wasn't sent: ${authErrorMessage(refused.reason)}`);
+      }),
+    [workoutId],
+  );
 
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
     (async () => {
-      let page = await api.sharing.comments(workoutId);
+      let page =
+        (firstPage && !focusComment ? await firstPage : null) ??
+        (await api.sharing.comments(workoutId));
       const rows = [...page.items];
       // Load further pages only until the comment being opened appears.
       while (
@@ -108,7 +156,7 @@ export function WorkoutComments({
     return () => {
       cancelled = true;
     };
-  }, [workoutId, active, focusComment]);
+  }, [workoutId, active, focusComment, firstPage]);
 
   useEffect(() => {
     if (loading || !focusComment) return;
@@ -135,6 +183,7 @@ export function WorkoutComments({
     setItems(rows);
     setNext(offset);
   }
+  latest.current = { readPending, refresh };
   function react(item: WorkoutComment, reaction: WorkoutReactionKind | null, close = false) {
     void run(async () => {
       const updated = await api.sharing.reactToComment(item.id, reaction);
@@ -167,7 +216,24 @@ export function WorkoutComments({
       </button>
     );
   }
+  /** Keeps the comment being written to send later; false if this device couldn't store it. */
+  function keepToSend(tried: boolean, writtenAt = Date.now()) {
+    const storage = commentStorage();
+    if (!user || !storage) return false;
+    const item = pendingComment(
+      { id: crypto.randomUUID(), userId: user.id, workoutId, body, now: writtenAt },
+      reply,
+    );
+    if (!addPendingComment(storage, tried ? { ...item, tried } : item)) return false;
+    if (reply) openThread(threadRoot(reply));
+    setBody('');
+    setReply(null);
+    setError(null);
+    announcePendingComments();
+    return true;
+  }
   function renderComment(item: WorkoutComment) {
+    if (isPendingCommentId(item.id)) return renderWaiting(item);
     return (
       <article
         key={item.id}
@@ -277,6 +343,31 @@ export function WorkoutComments({
       </article>
     );
   }
+  /** A comment waiting on this device: shown as written, without actions until it is sent. */
+  function renderWaiting(item: WorkoutComment) {
+    return (
+      <article key={item.id} className="workout-comment is-waiting">
+        <ProfileAvatar
+          className="shared-profile-avatar small"
+          user={{ ...item.author, username: '' }}
+        />
+        <div className="comment-content">
+          <div className="comment-bubble">
+            {member(item.author)}
+            <p>
+              {item.reply_to && <>{member(item.reply_to, true)} </>}
+              {item.body}
+            </p>
+          </div>
+          <div className="comment-actions">
+            <span className="comment-waiting">
+              <Icon name="cloud-off" /> Waiting to send
+            </span>
+          </div>
+        </div>
+      </article>
+    );
+  }
   return (
     <section ref={section} className="workout-comments" aria-label="Workout comments">
       {deleting && (
@@ -319,7 +410,7 @@ export function WorkoutComments({
       {loading ? (
         <p role="status">Loading comments…</p>
       ) : (
-        commentThreads(items).map(({ root, replies }) => {
+        commentThreads(shownItems).map(({ root, replies }) => {
           const { shown, hidden } = visibleReplies(
             replies,
             openThreads.includes(root.id),
@@ -381,9 +472,19 @@ export function WorkoutComments({
         onSubmit={(event) => {
           event.preventDefault();
           if (!canSendComment(body)) return;
+          // Offline, a new comment or reply waits on this device and sends once Relay answers.
+          if (!editing && navigator.onLine === false && keepToSend(false)) return;
+          // A send can hang while the phone sleeps: a posted copy is dated from when it was sent.
+          const sentAt = Date.now();
           void run(async () => {
             if (editing) await api.sharing.editComment(editing.id, body);
-            else await api.sharing.addComment(workoutId, body, reply?.id ?? null, null);
+            else
+              try {
+                await api.sharing.addComment(workoutId, body, reply?.id ?? null, null);
+              } catch (reason) {
+                if (isConnectionFailure(reason) && keepToSend(true, sentAt)) return;
+                throw reason;
+              }
             setBody('');
             setReply(null);
             setEditing(null);

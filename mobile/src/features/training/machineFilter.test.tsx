@@ -111,11 +111,11 @@ const pullOnCybex: TrackedWorkout = {
 let responses: Record<string, unknown>;
 function baseResponses(): Record<string, unknown> {
   return {
-    '/api/workouts/snapshot?start=2026-08-01': {
+    '/api/workouts/snapshot?start=2026-08-01&compact=1': {
       revision: '1',
       workouts: [upperOnCybex, conditioning, lower, pull],
     },
-    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31': {
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1': {
       revision: '1',
       workouts: [oldPush],
     },

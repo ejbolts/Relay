@@ -20,14 +20,15 @@ def revision(client) -> str:
 
 
 def count_rebuilds(monkeypatch) -> list[str]:
+    """The accounts whose records a weigh-in brought up to date (a full rebuild before)."""
     rebuilds: list[str] = []
-    real = tracker.rebuild_personal_records
+    real = tracker.refresh_records_after_weigh_in
 
-    def counted(db, user_id):
+    def counted(db, user_id, day):
         rebuilds.append(user_id)
-        real(db, user_id)
+        return real(db, user_id, day)
 
-    monkeypatch.setattr(tracker, "rebuild_personal_records", counted)
+    monkeypatch.setattr(tracker, "refresh_records_after_weigh_in", counted)
     return rebuilds
 
 

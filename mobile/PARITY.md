@@ -11,9 +11,9 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Sign-in, account creation and session         | ✅     |                                                                                                                     |
 | Navigation (tab bar, Start menu)              | ✅     |                                                                                                                     |
 | Home: cards, saved layouts and layout editing | ✅     |                                                                                                                     |
-| Training: Sessions                            | ✅     |                                                                                                                     |
+| Training: Sessions                            | 🟡     | Finished workouts still being sent: Home counts them on both, but only the web lists them in History before the server confirms them |
 | Training: Exercises                           | ✅     |                                                                                                                     |
-| Training: Cardio                              | ✅     |                                                                                                                     |
+| Training: Cardio in Sessions and Exercises    | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |
 | Workout logging                               | 🟡     | Plate calculator (below)                                                                                            |
 | Social: Feed                                  | ✅     |                                                                                                                     |
@@ -52,7 +52,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Training: Sessions:** a machine's "All workouts on this machine" opens as its own screen; Back closes it, and each workout opens its session.
 - **Edit Home:** a card is dragged after a 300 ms hold (the web drags from its grip at once), and on the check-in card the whole weight stepper ignores the hold that opens Edit Home (the web exempts only the field).
 - **Videos:** a picked clip's preview is full width and opens on tap, one at a time; the web shows a small inline player for each clip.
-- **Training: Exercises:** the list shows more as you scroll instead of the web's per-page setting.
+- **Training: Exercises:** the list shows more as you scroll instead of the web's per-page setting. The + button opens the phone's action sheet, and Import cardio screenshot opens a second one to choose, take or paste the screenshot. A cardio session's row on its exercise page also offers Open workout.
 - **Cardio screenshots:** Paste screenshot appears beside Choose screenshot and Take photo only when the clipboard holds an image; the web's paste always works.
 - **Body:** the check-in sync card shows at the top of Home, Training, Social and Body, not on pushed screens such as Settings, Videos or a profile, and says "saved on this phone" where the web says "saved locally". After a send the server did not answer, both apps space their timed sends out to 15, 30 and then 60 seconds and stop waiting once a read of the history shows the server holds the check-in (`frontend/src/syncBackoff.ts`, `frontend/src/checkInSync.ts`). The web also asks for the history before sending again; the app sends again without asking, because the server treats a repeated save as no change and the save is the smaller request on a phone connection.
 - **Videos uploads:** an upload keeps going when you leave Videos; Stop and discard is its own button (the web has Cancel session).
@@ -67,6 +67,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
 - **Opening:** the web page draws the Relay logo with a blue light running around its edge until the first screen is ready. The app has its own launch screen.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
+- **Chart zoom:** both apps zoom and pan the exercise progress chart (Block included), the Body trend and a shared profile's body weight with two fingers, show the dates in view in a pill that zooms back out, and zoom out on a double tap. The web also zooms with a trackpad pinch, a sideways scroll and the plus and minus keys. The machine weights preview stays still in both.
 
 ## Known gaps
 
@@ -86,3 +87,4 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Uploads after the OS stops Relay:** an upload stops if the OS suspends or kills the app. The app keeps the batch on the phone (its session and picked clips) and reopens it at the next launch, showing which clips the server has, with Retry failed uploads and Stop and discard; a session already processing is followed. It needs the phone to still hold the picked files. A session started on another device, or before a reinstall, stays on the server where neither app lists it, and the web has no equivalent: a closed tab loses its files.
 - **Remote push duplicates and drops:** every alert carries a collapse identifier, so a copy sent twice (a retry Expo had already taken, a phone clock far off, a reminder report that never reached the server, several server processes) should replace the first on the phone instead of showing beside it, though the phone can still sound twice. Confirm the replacing in a development build, on both platforms. A request Expo can't take is retried for about two minutes; alerts waiting on the server are held in memory, so a restart in that time drops them.
 - **Expo Go:** Android can't receive remote push, and tapping a background rest alert on Android opens Expo Go's own home screen.
+- **Body goal label:** on the web, the Body trend's goal label moves to the other side of the goal line when the trend runs through it (`goalLabelPlacement` with the plotted points). The app does this on a shared profile's body weight only; its Body trend keeps the label by the line's end.

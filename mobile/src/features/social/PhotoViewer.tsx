@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -13,13 +13,14 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHOTO_UNAVAILABLE } from '../../../../frontend/src/workoutPhotoRules';
-import { loadAuthorisedImage } from '../../data/authorisedImage';
 import { Icon } from '../../ui/Icon';
 import { ZoomablePhoto } from './ZoomablePhoto';
 
 export interface ViewerPhoto {
   id: string;
   url: string;
+  /** A smaller copy already shown on the screen behind, drawn until the photo arrives. */
+  placeholderUrl?: string;
   /** Spoken description, such as "Photo 2 of Alex’s Push day". */
   label: string;
 }
@@ -138,33 +139,29 @@ function ViewerImage({
   height: number;
   onHold: (held: boolean) => void;
 }) {
-  const [loaded, setLoaded] = useState<{ url: string; uri: string | null } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void loadAuthorisedImage(photo.url).then((uri) => {
-      if (!cancelled) setLoaded({ url: photo.url, uri });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [photo.url]);
-  const result = loaded?.url === photo.url ? loaded : null;
+  const [result, setResult] = useState<{ url: string; loaded: boolean } | null>(null);
+  const shown = result?.url === photo.url ? result : null;
   return (
     <View style={[styles.slide, { width, height }]}>
-      {!result ? (
-        <ActivityIndicator color="#fff" accessibilityLabel="Loading photo" />
-      ) : result.uri ? (
-        <ZoomablePhoto
-          uri={result.uri}
-          label={photo.label}
-          width={width}
-          height={height}
-          onHold={onHold}
-        />
-      ) : (
+      {shown && !shown.loaded ? (
         <Text accessibilityRole="alert" style={styles.problem}>
           {PHOTO_UNAVAILABLE}
         </Text>
+      ) : (
+        <>
+          {/* Behind the photo: seen only until it (or the copy standing in for it) appears. */}
+          {!shown && <ActivityIndicator color="#fff" accessibilityLabel="Loading photo" />}
+          <ZoomablePhoto
+            url={photo.url}
+            placeholderUrl={photo.placeholderUrl}
+            label={photo.label}
+            width={width}
+            height={height}
+            onHold={onHold}
+            onLoad={() => setResult({ url: photo.url, loaded: true })}
+            onError={() => setResult({ url: photo.url, loaded: false })}
+          />
+        </>
       )}
     </View>
   );

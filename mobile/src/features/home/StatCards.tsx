@@ -16,6 +16,7 @@ import { cardSurface } from '../../ui/components';
 import { useTheme } from '../../ui/theme';
 import { trainingRoute } from '../training/routes';
 import { useBodyMeasurements } from '../body/bodyQueries';
+import { useDashboardWithFinished, useWorkoutsWithFinished } from './finishedPreviews';
 import { SparkBars, Sparkline } from './Sparks';
 
 /** The weekday the account's weeks start on, as the dashboard reports it. */
@@ -27,7 +28,8 @@ export function useWeekStartDay() {
 /** The last 12 weeks' workout and cardio counts, oldest first, as the stat cards chart them. */
 export function useActivityWeeks() {
   const today = localDate();
-  const history = useWorkoutHistory().data;
+  // Finished workouts still being sent count too, as on the web.
+  const history = useWorkoutsWithFinished(useWorkoutHistory().data);
   const weekStartDay = useWeekStartDay();
   const weeks = useMemo(
     () => weeklyTrainingTotals(history ?? [], today, weekStartDay, 12),
@@ -37,9 +39,9 @@ export function useActivityWeeks() {
 }
 
 function useActivity(settings: { workoutWeeks: number; cardioWeeks: number }) {
-  const dashboard = useDashboard();
+  const data = useDashboardWithFinished(useDashboard().data);
   const { weeks, haveWorkouts } = useActivityWeeks();
-  return homeActivityStats({ weeks, haveWorkouts, data: dashboard.data, ...settings });
+  return homeActivityStats({ weeks, haveWorkouts, data, ...settings });
 }
 
 /** Workouts this week, with the weekly bars and average over the card's saved weeks. */

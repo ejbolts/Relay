@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { ExerciseEditChanges } from '../../../../frontend/src/exerciseEdit';
 import type {
   Exercise,
@@ -46,26 +46,37 @@ export function useScopedExerciseProgress(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: exerciseKeys.progress(id, block),
-    queryFn: ({ signal }) =>
-      apiGet<ExerciseProgress>(scoped(`/api/progress/${encodeURIComponent(id)}`, block), signal),
+    ...scopedExerciseProgressQuery(id, block),
     enabled,
-    staleTime: TRAINING_STALE_TIME_MS,
     // Switching between the block and a time range keeps the chart and its tabs until the new
     // scope arrives, as the web does, instead of a full loading screen.
     placeholderData: keepPreviousData,
   });
 }
 
+/** An exercise's progress for a block (or all time), for its screen and for starting it early. */
+export function scopedExerciseProgressQuery(id: string, block: TrainingBlock | null) {
+  return queryOptions({
+    queryKey: exerciseKeys.progress(id, block),
+    queryFn: ({ signal }) =>
+      apiGet<ExerciseProgress>(scoped(`/api/progress/${encodeURIComponent(id)}`, block), signal),
+    staleTime: TRAINING_STALE_TIME_MS,
+  });
+}
+
 /** The exercise's saved machines and how their weights compare. */
-export function useWeightMapping(id: string, enabled = true) {
-  return useQuery({
+export function weightMappingQuery(id: string, enabled = true) {
+  return queryOptions({
     queryKey: exerciseKeys.mapping(id),
     enabled,
     queryFn: ({ signal }) =>
       apiGet<WeightMapping>(`/api/exercises/${encodeURIComponent(id)}/weight-mapping`, signal),
     staleTime: TRAINING_STALE_TIME_MS,
   });
+}
+
+export function useWeightMapping(id: string, enabled = true) {
+  return useQuery(weightMappingQuery(id, enabled));
 }
 
 /** After an exercise changes, read the catalogue and everything derived from history again. */

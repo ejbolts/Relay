@@ -1,8 +1,9 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Pressable, Text } from 'react-native';
+import { AppState, Pressable, Text, type AppStateStatus } from 'react-native';
 import { ApiError, currentUser, retryPendingSignOut, signIn, signOut } from '../data/api';
 import { readJson } from '../data/deviceStorage';
+import { markHomeDrawn, openingSettled } from '../data/openingPhase';
 import { sessionToken } from '../data/session';
 import { memoryKv } from '../testing/memoryKvStore';
 import { rememberUser } from './cachedUser';
@@ -11,6 +12,15 @@ import { SessionProvider, useSession } from './SessionProvider';
 
 jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../testing/memoryKvStore'));
 jest.mock('../data/session', () => ({ sessionToken: jest.fn() }));
+// The signed-in engine's presence socket, which answers for the session as the app returns.
+const mockSocket = { running: false, resume: new Set<(verdict: 'kept' | 'lost') => void>() };
+jest.mock('../data/livePresence', () => ({
+  presenceEngineRunning: () => mockSocket.running,
+  onSocketResume: (listener: (verdict: 'kept' | 'lost') => void) => {
+    mockSocket.resume.add(listener);
+    return () => void mockSocket.resume.delete(listener);
+  },
+}));
 jest.mock('../data/api', () => ({
   ...jest.requireActual<typeof import('../data/api')>('../data/api'),
   apiOrigin: 'https://relay.test',
@@ -105,12 +115,44 @@ test('without a cached account or saved session, an offline launch shows the err
   expect(await screen.findByText('error')).toBeVisible();
 });
 
-test('a signed-out answer never opens offline, and forgets the cached account', async () => {
+test('a signed-out answer ends the session and forgets the cached account', async () => {
   rememberUser(user);
   jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
   await open();
   expect(await screen.findByText('signed-out')).toBeVisible();
   expect(readJson(CACHE)).toBeNull();
+});
+
+test('signing in starts an opening: what waits for Home waits until it has drawn', async () => {
+  jest.mocked(currentUser).mockRejectedValue(new ApiError(401, 'Sign in to continue.'));
+  jest.mocked(signIn).mockResolvedValueOnce(user);
+  function SignInControl() {
+    const { signIn: doSignIn } = useSession();
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign in"
+        onPress={() => void doSignIn('preview', 'password')}
+      />
+    );
+  }
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await render(
+    <QueryClientProvider client={client}>
+      <SessionProvider>
+        <Probe />
+        <SignInControl />
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('signed-out')).toBeVisible();
+  expect(openingSettled()).toBe(true);
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+  expect(await screen.findByText('Signed in as preview')).toBeVisible();
+  expect(openingSettled()).toBe(false);
+  markHomeDrawn();
+  await waitFor(() => expect(openingSettled()).toBe(true));
 });
 
 test('a sign-out still waiting for the server is retried on reconnect while signed out', async () => {
@@ -122,6 +164,37 @@ test('a sign-out still waiting for the server is retried on reconnect while sign
   await reconnect();
   expect(retryPendingSignOut).toHaveBeenCalledTimes(1);
   expect(currentUser).toHaveBeenCalledTimes(1);
+});
+
+test('coming back to the app confirms the session, unless the kept socket already has', async () => {
+  const appStates: ((state: AppStateStatus) => void)[] = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    appStates.push(listener);
+    return { remove: jest.fn() };
+  });
+  const returnToApp = () => act(async () => appStates.forEach((listener) => listener('active')));
+  const resume = (verdict: 'kept' | 'lost') =>
+    act(async () => mockSocket.resume.forEach((listener) => listener(verdict)));
+  jest.mocked(currentUser).mockResolvedValue(user);
+  try {
+    await open();
+    await screen.findByText('Signed in as preview');
+    expect(currentUser).toHaveBeenCalledTimes(1);
+
+    // No socket running: the server is asked as before.
+    await returnToApp();
+    await waitFor(() => expect(currentUser).toHaveBeenCalledTimes(2));
+
+    mockSocket.running = true;
+    await returnToApp();
+    await resume('kept');
+    expect(currentUser).toHaveBeenCalledTimes(2);
+    await resume('lost');
+    await waitFor(() => expect(currentUser).toHaveBeenCalledTimes(3));
+  } finally {
+    mockSocket.running = false;
+    jest.restoreAllMocks();
+  }
 });
 
 test('signing in remembers the account for offline launches', async () => {
@@ -248,7 +321,7 @@ test('proxy 502/503/504 responses open the cached account offline instead of loc
   expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
 });
 
-test('opens the cached account after a slow-network grace delay, and still signs out on a late 401', async () => {
+test('opens the cached account at once while the server confirms it, and still signs out on a late 401', async () => {
   jest.useFakeTimers();
   try {
     rememberUser(user);
@@ -257,10 +330,7 @@ test('opens the cached account after a slow-network grace delay, and still signs
       .mocked(currentUser)
       .mockImplementationOnce(() => new Promise((_resolve, reject) => (rejectMe = reject)));
     await open();
-    expect(screen.getByText('loading')).toBeVisible();
-
-    await act(async () => jest.advanceTimersByTimeAsync(400));
-    expect(screen.getByText('Signed in as preview (offline)')).toBeVisible();
+    expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
 
     await act(async () => rejectMe(new ApiError(401, 'Sign in to continue.')));
     expect(screen.getByText('signed-out')).toBeVisible();
@@ -268,6 +338,23 @@ test('opens the cached account after a slow-network grace delay, and still signs
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('when the saved session turns out to be another account, it starts afresh', async () => {
+  rememberUser(user);
+  const other = { id: 'u2', username: 'other' } as Awaited<ReturnType<typeof currentUser>>;
+  let answer!: (value: typeof other) => void;
+  jest
+    .mocked(currentUser)
+    .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+  await open();
+  expect(await screen.findByText('Signed in as preview (offline)')).toBeVisible();
+  client.setQueryData(['exercises'], ['preview’s']);
+
+  await act(async () => answer(other));
+  expect(screen.getByText('Signed in as other')).toBeVisible();
+  expect(client.getQueryData(['exercises'])).toBeUndefined();
+  expect(readJson<{ user: { id: string } }>(CACHE)?.user.id).toBe('u2');
 });
 
 test('a delayed startup response cannot restore the previous account after sign-out and switch', async () => {

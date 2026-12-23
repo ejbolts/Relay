@@ -68,6 +68,8 @@ jest.mock('../../data/livePresence', () => ({
     mockActivity = listener;
     return () => (mockActivity = null);
   }),
+  onSocketResume: () => () => undefined,
+  presenceEngineRunning: () => false,
 }));
 jest.mock('../../ui/prompts', () => ({ showMenu: jest.fn(), promptText: jest.fn() }));
 jest.mock('../../ui/Toast', () => ({ showToast: jest.fn() }));

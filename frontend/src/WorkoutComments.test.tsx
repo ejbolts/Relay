@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { WorkoutComments } from './WorkoutComments';
+import { sendWaitingComments } from './pendingComments';
+import { UserContext, type UserSession } from './userContext';
 import {
   unreadNotificationReferences,
   markNotificationSnapshotRead,
@@ -342,4 +344,100 @@ it('opens a folded thread when you reply to it', async () => {
   await act(async () => rootReply.click());
   expect(host.querySelector('.comment-more-replies')).toBeNull();
   expect(host.querySelectorAll('.comment-replies .workout-comment')).toHaveLength(3);
+});
+
+it('keeps a comment written offline, shows it waiting, and sends it once Relay answers', async () => {
+  const session = {
+    user: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+  } as unknown as UserSession;
+  let thread = [rootComment];
+  vi.spyOn(api.sharing, 'comments').mockImplementation(async () => ({
+    items: thread,
+    total: thread.length,
+    next_offset: null,
+  }));
+  const add = vi
+    .spyOn(api.sharing, 'addComment')
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={session}>
+        <WorkoutComments workoutId="w1" onCountChange={vi.fn()} />
+      </UserContext.Provider>,
+    ),
+  );
+  await click('Reply');
+  await type('Written on the train');
+  await click('Send');
+  // No answer: the reply waits in its thread, the composer is free, and nothing is shown twice.
+  const waiting = host.querySelector('.workout-comment.is-waiting');
+  expect(waiting?.textContent).toContain('@Alex Sample Written on the train');
+  expect(waiting?.textContent).toContain('Waiting to send');
+  expect(host.querySelector('textarea')?.value).toBe('');
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+
+  // Back online: the earlier send never arrived, so it is sent once, and the thread reads again.
+  const posted = {
+    ...rootComment,
+    id: 'c3',
+    author: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+    body: 'Written on the train',
+    parent_id: 'c1',
+    reply_to: alex,
+    created_at: new Date().toISOString(),
+  };
+  add.mockImplementation(async () => {
+    thread = [rootComment, posted];
+    return posted;
+  });
+  await act(async () => {
+    await sendWaitingComments('me');
+  });
+  expect(add).toHaveBeenLastCalledWith('w1', 'Written on the train', 'c1', null);
+  expect(add).toHaveBeenCalledTimes(2);
+  await vi.waitFor(() => expect(host.querySelector('.workout-comment.is-waiting')).toBeNull());
+  expect(host.querySelector('.comment-replies')?.textContent).toContain('Written on the train');
+  expect(localStorage.getItem('relay.pending-comments.v1')).toBeNull();
+});
+
+it('finds a comment posted before the phone slept through its answer', async () => {
+  const session = {
+    user: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+  } as unknown as UserSession;
+  const sentAt = Date.parse('2026-12-17T10:00:00Z');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(sentAt);
+  vi.spyOn(api.sharing, 'comments').mockResolvedValue({
+    items: [
+      rootComment,
+      {
+        ...rootComment,
+        id: 'c3',
+        author: { id: 'me', display_name: 'Me Sample', profile_photo_url: null },
+        body: 'Sent, then locked',
+        created_at: new Date(sentAt + 1000).toISOString(),
+      },
+    ],
+    total: 2,
+    next_offset: null,
+  });
+  const add = vi.spyOn(api.sharing, 'addComment').mockImplementation(async () => {
+    // Its connection is only found dead when the phone is picked up again.
+    clock.mockReturnValue(sentAt + 60 * 60_000);
+    throw new TypeError('Failed to fetch');
+  });
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={session}>
+        <WorkoutComments workoutId="w1" onCountChange={vi.fn()} />
+      </UserContext.Provider>,
+    ),
+  );
+  await type('Sent, then locked');
+  await click('Send');
+  await act(async () => {
+    await sendWaitingComments('me');
+  });
+  expect(add).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('relay.pending-comments.v1')).toBeNull();
+  clock.mockRestore();
 });

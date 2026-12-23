@@ -403,6 +403,43 @@ test('a request the screen cancels is not reported as a dropped connection', asy
   await cancelled;
 });
 
+test('a conditional read sends the ETag it holds and keeps its data while the server says unchanged', async () => {
+  const api = signedIn();
+  const answer = (status: number, body: unknown, etag: string | null) =>
+    ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+      headers: { get: (name: string) => (name.toLowerCase() === 'etag' ? etag : null) },
+    }) as unknown as Response;
+
+  fetchMock.mockResolvedValueOnce(answer(200, [{ id: 'bench' }], 'W/"one"'));
+  await expect(api.apiGetConditional('/api/exercises', null)).resolves.toEqual({
+    notModified: false,
+    data: [{ id: 'bench' }],
+    etag: 'W/"one"',
+  });
+  expect(headers(0)['If-None-Match']).toBeUndefined();
+
+  fetchMock.mockResolvedValueOnce(answer(304, undefined, 'W/"one"'));
+  await expect(api.apiGetConditional('/api/exercises', 'W/"one"')).resolves.toEqual({
+    notModified: true,
+  });
+  expect(headers(1)['If-None-Match']).toBe('W/"one"');
+
+  // A server without ETags answers in full, as a plain read.
+  fetchMock.mockResolvedValueOnce(answer(200, [{ id: 'squat' }], null));
+  await expect(api.apiGetConditional('/api/exercises', 'W/"one"')).resolves.toEqual({
+    notModified: false,
+    data: [{ id: 'squat' }],
+    etag: null,
+  });
+
+  // An unasked 304 is still an error.
+  fetchMock.mockResolvedValueOnce(answer(304, undefined, null));
+  await expect(api.apiGet('/api/exercises')).rejects.toThrow();
+});
+
 test.each([
   'http://relay.test',
   'https://user:secret@relay.test',

@@ -9,7 +9,9 @@ import {
   finishedSaveFailure,
   finishedSaveRetryDelayMs,
 } from '../../../../frontend/src/finishedWorkoutSend';
+import type { SharedWorkoutSnapshot } from '../../../../frontend/src/activeWorkoutSynchronizer';
 import type { TrackedWorkout } from '../../../../frontend/src/types';
+import { finishAfterOwnLostSave } from '../../../../frontend/src/unansweredDraftSaves';
 import type { DraftStorage } from '../../../../frontend/src/workoutDraft';
 
 export interface QueueStatus {
@@ -41,7 +43,11 @@ export interface SenderDependencies {
     message: string;
     /** The saved workout changed on another device since it was loaded. */
     conflict?: boolean;
+    /** The workout in progress changed since this phone last agreed it with the server. */
+    liveChanged?: boolean;
   };
+  /** Reads the workout in progress as the server holds it. */
+  readLive?: () => Promise<SharedWorkoutSnapshot>;
   onSaved: (workout: TrackedWorkout, item: FinishedWorkout, remaining: number) => void;
   onChange: (status: QueueStatus) => void;
   setTimer?: (run: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -62,6 +68,8 @@ export class FinishedQueueSender {
   private timer: ReturnType<typeof setTimeout> | undefined;
   // Acknowledged in this run; never resent even if storage could not drop them.
   private sent = new Set<string>();
+  // Refused as changed elsewhere and already checked for this phone's own lost save.
+  private checked = new Set<string>();
   private refusals: Record<string, string> = {};
   private conflicts = new Set<string>();
   private outdated = false;
@@ -164,6 +172,19 @@ export class FinishedQueueSender {
             this.outdated = true;
             this.report();
             return;
+          }
+          if (action === 'refused' && failure.liveChanged && this.deps.readLive) {
+            if (!this.checked.has(key)) {
+              // Only this phone's own save, whose answer was lost, changed it: send again.
+              this.checked.add(key);
+              const again = await finishAfterOwnLostSave(
+                next,
+                this.deps.readLive,
+                this.deps.storage,
+              );
+              if (this.stopped) return;
+              if (again) continue;
+            }
           }
           if (action === 'refused') {
             this.refusals = { ...this.refusals, [key]: failure.message };

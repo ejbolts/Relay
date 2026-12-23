@@ -6,6 +6,7 @@ type Upload = typeof import('./uploadFile');
 type Image = typeof import('./authorisedImage');
 
 jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.0', extra: {} } }));
+jest.mock('expo-image', () => ({ Image: {} }));
 
 const mockKeychain = new Map<string, string>();
 // When set, the next read answers only once this gate opens, with what is saved by then.
@@ -92,20 +93,15 @@ test('an upload asked for under one account is never sent as the next', async ()
 });
 
 test('a signed-in image asked for under one account is never loaded as the next', async () => {
-  const loaded = switchAccountsDuringNextRead(() =>
-    image.loadAuthorisedImage('/api/profile-photos/p1'),
-  );
-  await expect(loaded).resolves.toBeNull();
-  expect(Xhr.opened).toEqual([]);
+  const headers = switchAccountsDuringNextRead(() => image.authorisedImageHeaders());
+  await expect(headers).resolves.toBeNull();
 });
 
 test('with no change, the upload and the image go out with the session saved when asked', async () => {
   const file = { uri: 'file:///set.mp4', name: 'set.mp4', type: 'video/mp4' };
   void upload.uploadFile('/api/sessions/s1/clips', 'POST', file);
-  void image.loadAuthorisedImage('/api/profile-photos/p2');
+  const headers = image.authorisedImageHeaders();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(Xhr.opened.map((xhr) => xhr.headers.Authorization)).toEqual([
-    'Bearer first-token',
-    'Bearer first-token',
-  ]);
+  expect(Xhr.opened.map((xhr) => xhr.headers.Authorization)).toEqual(['Bearer first-token']);
+  await expect(headers).resolves.toMatchObject({ Authorization: 'Bearer first-token' });
 });

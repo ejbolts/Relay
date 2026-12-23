@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from 'react';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -96,11 +97,14 @@ async function mount() {
   await act(async () => root.render(<App />));
 }
 
-async function tap(label: string) {
-  const button = [...container.querySelectorAll<HTMLButtonElement>('nav button')].find(
+function tabButton(label: string) {
+  return [...container.querySelectorAll<HTMLButtonElement>('nav button')].find(
     (item) => item.textContent?.trim() === label,
   )!;
-  await act(async () => button.click());
+}
+
+async function tap(label: string) {
+  await act(async () => tabButton(label).click());
 }
 
 const machineFilter = () =>
@@ -162,6 +166,28 @@ describe('the tab bar', () => {
     scrollY = 1500;
     await tap('Training');
     expect(window.scrollTo).toHaveBeenLastCalledWith(0, 430);
+  });
+
+  it('commits the selected tab with the click, including on a return visit', async () => {
+    await mount();
+    for (const label of ['Training', 'Home', 'Training']) {
+      await act(async () => {
+        // Check the click update before act drains any lower-priority transitions.
+        flushSync(() => tabButton(label).click());
+        expect(tabButton(label).getAttribute('aria-current')).toBe('page');
+        expect(window.location.hash).toBe(label === 'Home' ? '#dashboard' : '#training');
+      });
+    }
+  });
+
+  it('keeps the last tab selected when two taps arrive before a paint', async () => {
+    await mount();
+    await act(async () => {
+      tabButton('Training').click();
+      tabButton('Home').click();
+    });
+    expect(window.location.hash).toBe('#dashboard');
+    expect(container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Home');
   });
 
   it('returns to the top when the current tab is tapped again', async () => {

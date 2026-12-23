@@ -11,7 +11,7 @@ import type {
 import { withExplicitDayTypes } from '../../../../frontend/src/trainingSplit';
 import { localDate } from '../../../../frontend/src/utils';
 import { apiGet, apiSend } from '../../data/api';
-import { queryKeys } from '../../data/queries';
+import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
 import { uploadFile } from '../../data/uploadFile';
 
 /** Settings' own reads, beside the shared account queries in data/queries.ts. */
@@ -22,6 +22,12 @@ export const settingsKeys = {
   routines: ['routines'] as const,
   trainingSplit: ['training-split'] as const,
 };
+
+/**
+ * How long Settings' rows show what they last read before reading it again when Settings opens.
+ * Settings updates these values itself when they change here; another device changes them rarely.
+ */
+export const SETTINGS_STALE_TIME_MS = 10 * 60_000;
 
 /** Everything that shows the account's training: Home, Up next, history and records. */
 function refreshDerived(client: QueryClient) {
@@ -54,6 +60,7 @@ export function useAutoSave() {
   return useQuery({
     queryKey: settingsKeys.autoSave,
     queryFn: ({ signal }) => apiGet<AutoSave>('/api/workout-auto-save', signal),
+    staleTime: SETTINGS_STALE_TIME_MS,
   });
 }
 
@@ -152,14 +159,21 @@ export function useRoutines() {
   return useQuery({
     queryKey: settingsKeys.routines,
     queryFn: ({ signal }) => apiGet<Routine[]>('/api/routines', signal),
+    // Saving, deleting or using a routine moves the training revision, which reads them again.
+    staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
-export function useTrainingSplit() {
+/**
+ * Settings' row passes `SETTINGS_STALE_TIME_MS`; the split editors keep the default, so they
+ * open on what the server has before saving a whole split over it.
+ */
+export function useTrainingSplit(options: { staleTime?: number } = {}) {
   return useQuery({
     queryKey: settingsKeys.trainingSplit,
     queryFn: ({ signal }) =>
       apiGet<TrainingSplit | null>(`/api/training-split?on_date=${localDate()}`, signal),
+    ...options,
   });
 }
 

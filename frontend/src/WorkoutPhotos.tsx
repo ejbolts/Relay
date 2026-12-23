@@ -1,7 +1,9 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useConnectionState } from './connectionStatus';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
 import { Icon } from './Icon';
+import { photoSrcSet } from './imageCopies';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
@@ -18,46 +20,95 @@ import { ZoomablePhoto } from './ZoomablePhoto';
 import './profilePhotoViewer.css';
 import './workoutPhotos.css';
 
-/** The longest side of the small copy the server keeps beside the full photo. */
-const THUMBNAIL_SIDE = 360;
-
 type Layout = 'feed' | 'strip';
 
-/** Lets the browser pick the small copy for small tiles and the full photo for large ones. */
-function sources(photo: WorkoutPhoto): string {
-  const scale = Math.min(1, THUMBNAIL_SIDE / Math.max(photo.width, photo.height));
-  const thumbnailWidth = Math.max(1, Math.round(photo.width * scale));
-  return `${photo.thumbnail_url} ${thumbnailWidth}w, ${photo.full_url} ${photo.width}w`;
-}
-
-function sizes(layout: Layout, count: number): string {
-  if (layout === 'strip') return '5rem';
-  return count === 1 ? '(min-width: 44rem) 40rem, 100vw' : '(min-width: 44rem) 20rem, 50vw';
+/**
+ * How wide each photo is drawn, so the browser picks the thumbnail for small tiles and the medium
+ * copy for wide ones. On a phone a feed card's photos span the screen less about 3.5rem of
+ * margins and padding; the card stops growing at 40rem.
+ */
+function sizes(layout: Layout, count: number, index: number): string {
+  if (layout === 'strip') return '4.5rem';
+  if (count === 1) return '(min-width: 44rem) 40rem, calc(100vw - 3.5rem)';
+  if (count === 2) return '(min-width: 44rem) 20rem, calc(50vw - 1.75rem)';
+  // Three: a large photo two thirds wide beside two small ones.
+  return index === 0
+    ? '(min-width: 44rem) 27rem, calc(67vw - 2.3rem)'
+    : '(min-width: 44rem) 14rem, calc(34vw - 1.2rem)';
 }
 
 /**
  * A workout's photos: a collage in the feed, or a row of small tiles in a workout's details.
  * Each opens full screen, where its owner can remove it.
  */
+const NO_TILES: ReadonlySet<string> = new Set();
+
 export function WorkoutPhotos({
   photos,
   subject,
   layout = 'feed',
+  priority = false,
   onRemove,
 }: {
   photos: WorkoutPhoto[];
   /** Whose workout this is, for the photos' accessible names, such as “Alex’s Upper body”. */
   subject: string;
   layout?: Layout;
+  /** The first photo on screen: loaded at once and ahead of the rest. */
+  priority?: boolean;
   /** Given for your own workout: removes the photo being viewed. */
   onRemove?: (photo: WorkoutPhoto) => Promise<void>;
 }) {
   const [viewingId, setViewingId] = useState<string | null>(null);
+  const [placeholder, setPlaceholder] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // Tiles whose image could not load, such as offline before it was ever downloaded. They show an
+  // empty box at the photo's shape instead of the browser's broken-image icon, and load again
+  // once the connection changes.
+  const connected = useConnectionState().phase !== 'offline';
+  const [brokenTiles, setBrokenTiles] = useState<{ connected: boolean; ids: ReadonlySet<string> }>(
+    () => ({ connected, ids: new Set() }),
+  );
+  const broken = brokenTiles.connected === connected ? brokenTiles.ids : NO_TILES;
   const [removeError, setRemoveError] = useState<string | null>(null);
+  // The copy each tile loaded, shown full screen until the full photo arrives.
+  const loaded = useRef(new Map<string, string>());
+  // Wait for a deliberate hover or press. Scrolling over the feed should only fetch tiles.
+  const warmTimer = useRef<number | undefined>(undefined);
+  function cancelWarm() {
+    window.clearTimeout(warmTimer.current);
+  }
+  useEffect(() => cancelWarm, [photos]);
+
+  function warm(photo: WorkoutPhoto) {
+    cancelWarm();
+    warmTimer.current = window.setTimeout(() => {
+      const connection = (
+        navigator as Navigator & {
+          connection?: { saveData?: boolean; effectiveType?: string };
+        }
+      ).connection;
+      if (
+        !navigator.onLine ||
+        document.visibilityState === 'hidden' ||
+        connection?.saveData ||
+        (connection?.effectiveType && connection.effectiveType !== '4g')
+      )
+        return;
+      // Use the viewer's own URL and the browser's normal private cache and revalidation.
+      const image = new Image();
+      image.fetchPriority = 'low';
+      image.src = photo.full_url;
+    }, 200);
+  }
   const viewing = photos.find((photo) => photo.id === viewingId) ?? null;
   const position = viewing ? photos.indexOf(viewing) : -1;
   if (!photos.length) return null;
+
+  function view(photo: WorkoutPhoto) {
+    setViewingId(photo.id);
+    setPlaceholder(loaded.current.get(photo.id) ?? photo.thumbnail_url);
+  }
 
   function close() {
     setViewingId(null);
@@ -83,21 +134,39 @@ export function WorkoutPhotos({
             key={photo.id}
             aria-label={workoutPhotoLabel(index, photos.length, subject)}
             aria-haspopup="dialog"
+            onPointerEnter={() => warm(photo)}
+            onPointerLeave={cancelWarm}
+            onPointerCancel={cancelWarm}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(':focus-visible')) warm(photo);
+            }}
+            onBlur={cancelWarm}
             onClick={() => {
+              cancelWarm();
               setFailed(null);
-              setViewingId(photo.id);
+              view(photo);
             }}
           >
-            <img
-              src={photo.thumbnail_url}
-              srcSet={sources(photo)}
-              sizes={sizes(layout, photos.length)}
-              width={photo.width}
-              height={photo.height}
-              alt=""
-              loading="lazy"
-              decoding="async"
-            />
+            {!broken.has(photo.id) && (
+              <img
+                src={photo.thumbnail_url}
+                srcSet={photoSrcSet(photo)}
+                sizes={sizes(layout, photos.length, index)}
+                width={photo.width}
+                height={photo.height}
+                alt=""
+                loading={priority && index === 0 ? 'eager' : 'lazy'}
+                fetchPriority={priority && index === 0 ? 'high' : undefined}
+                decoding="async"
+                onLoad={(event) => loaded.current.set(photo.id, event.currentTarget.currentSrc)}
+                onError={() =>
+                  setBrokenTiles((current) => ({
+                    connected,
+                    ids: new Set(current.connected === connected ? current.ids : []).add(photo.id),
+                  }))
+                }
+              />
+            )}
           </button>
         ))}
       </div>
@@ -132,8 +201,13 @@ export function WorkoutPhotos({
               <p role="alert">{PHOTO_UNAVAILABLE}</p>
             ) : (
               <ZoomablePhoto
+                key={viewing.id}
                 src={viewing.full_url}
+                width={viewing.width}
+                height={viewing.height}
                 alt={`Photo ${position + 1} of ${subject}`}
+                // The copy the tile already loaded shows until the full photo arrives.
+                style={placeholder ? { backgroundImage: `url("${placeholder}")` } : undefined}
                 onError={() => setFailed(viewing.id)}
               />
             )}
@@ -143,7 +217,7 @@ export function WorkoutPhotos({
                   type="button"
                   aria-label="Previous photo"
                   disabled={position === 0}
-                  onClick={() => setViewingId(photos[position - 1].id)}
+                  onClick={() => view(photos[position - 1])}
                 >
                   <Icon name="chevron-left" />
                 </button>
@@ -151,7 +225,7 @@ export function WorkoutPhotos({
                   type="button"
                   aria-label="Next photo"
                   disabled={position === photos.length - 1}
-                  onClick={() => setViewingId(photos[position + 1].id)}
+                  onClick={() => view(photos[position + 1])}
                 >
                   <Icon name="chevron-right" />
                 </button>
@@ -179,12 +253,15 @@ export function WorkoutPhotoEditor({
   subject,
   layout = 'strip',
   canAdd = true,
+  priority = false,
   onChange,
 }: {
   workoutId: string;
   photos: WorkoutPhoto[];
   subject: string;
   layout?: Layout;
+  /** The first photo on screen: loaded at once and ahead of the rest. */
+  priority?: boolean;
   /** False where photos can be viewed and removed but not added, such as History. */
   canAdd?: boolean;
   onChange: (photos: WorkoutPhoto[]) => void;
@@ -218,6 +295,7 @@ export function WorkoutPhotoEditor({
         photos={photos}
         subject={subject}
         layout={layout}
+        priority={priority}
         onRemove={async (photo) => {
           await api.deleteWorkoutPhoto(photo.id);
           onChange(latest.current.filter((item) => item.id !== photo.id));

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import { motionReduced } from './motion';
 import {
   FULL_PHOTO,
@@ -29,10 +29,17 @@ type SafariGestureEvent = UIEvent & { scale: number; clientX: number; clientY: n
 export function ZoomablePhoto({
   src,
   alt,
+  width,
+  height,
+  style,
   onError,
 }: {
   src: string;
   alt: string;
+  width?: number;
+  height?: number;
+  /** Such as a smaller copy to show behind the photo until it arrives. */
+  style?: CSSProperties;
   onError: () => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -226,6 +233,9 @@ export function ZoomablePhoto({
       <img
         ref={imageRef}
         src={src}
+        width={width}
+        height={height}
+        style={style}
         alt={alt}
         draggable={false}
         // The previous photo stays until this one arrives, and may have been zoomed meanwhile.

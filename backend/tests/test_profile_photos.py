@@ -27,7 +27,12 @@ def upload_photo(client: TestClient, content: bytes, name: str = "me.jpg"):
 
 
 def stored_photos() -> list[str]:
-    return sorted(path.name for path in get_settings().profile_photos_dir.iterdir())
+    """The stored profile photos, without their small copies (see test_photo_variants)."""
+    return sorted(
+        path.name
+        for path in get_settings().profile_photos_dir.iterdir()
+        if not path.name.endswith("-small.webp")
+    )
 
 
 def test_profile_photo_is_cropped_square_served_privately_and_replaced(client, other_client):

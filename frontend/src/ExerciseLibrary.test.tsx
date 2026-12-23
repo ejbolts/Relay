@@ -4,6 +4,8 @@ import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProgressScreen } from './App';
 import { api } from './api';
+import { LAST_USER_KEY } from './deviceAccount';
+import { invalidateRevisionCache } from './revisionReadCache';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { useExerciseLibrary } from './useExerciseLibrary';
 import type { Exercise, ExerciseLibrarySummary, ExerciseProgress, TrackedWorkout } from './types';
@@ -142,6 +144,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   localStorage.removeItem('relay-exercise-list-page-size');
+  localStorage.removeItem(LAST_USER_KEY);
+  invalidateRevisionCache();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -156,6 +160,19 @@ it('opens on a full list, with one summary request and no automatically selected
   );
   expect(host.querySelector('.exercise-list-rows button')?.textContent).toContain('Pec Deck');
 });
+it('warms trained rows and reuses progress on focus and open for the same revision', async () => {
+  localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id: 'viewer', display_name: 'Sample' }));
+  await render('r1');
+  await vi.waitFor(() => expect(api.exerciseProgress).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.exerciseProgress).mock.calls.map(([id]) => id)).toEqual(['pec', 'row']);
+  await act(async () => named('Pec Deck').focus());
+  await click(named('Pec Deck'));
+  expect(api.exerciseProgress).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('.progress-hero-value')?.textContent).toContain('99');
+  await render('r2');
+  expect(api.exerciseProgress).toHaveBeenCalledTimes(3);
+});
+
 it('opens merging from a custom exercise detail with that exercise selected', async () => {
   const custom = { ...row, id: 'custom-row', name: 'My cable row', is_custom: true };
   const refreshed = vi.fn().mockResolvedValue(undefined);

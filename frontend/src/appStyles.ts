@@ -7,6 +7,8 @@
  * there would load later than every sheet below and silently change which rules win, so every
  * stylesheet belongs in this list. Add a new component's stylesheet to the first group.
  * `appStyles.test.ts` fails when one is missing.
+ * The production build copies Home's rules from the result for the first paint (homeStyles.ts).
+ * The original sheet replaces that copy before the other screens open (screenStyles.ts).
  */
 // Screens and components.
 import './toast.css';

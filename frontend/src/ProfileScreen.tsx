@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { SharedProfileScreen, type SharedWorkoutListProps } from './SharedProfiles';
-import { useSettingsPageJump } from './settingsNavigation';
+import { useSettingsPageJump } from './settingsNavigationContext';
 import { useUserSession } from './userContext';
 
 export function ProfileScreen({

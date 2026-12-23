@@ -163,7 +163,10 @@ beforeEach(() => {
     '/api/training-blocks/Peak/summary': peakSummary,
     '/api/training-blocks/Base/summary': { block: stats('Base', 30_000, 4, 30), previous: null },
     '/api/training-preferences': preferences,
-    [`/api/workouts/snapshot?start=${initialHistoryStart()}`]: { revision: '1', workouts: [] },
+    [`/api/workouts/snapshot?start=${initialHistoryStart()}&compact=1`]: {
+      revision: '1',
+      workouts: [],
+    },
     [`/api/dashboard?on_date=${today}&calendar_start=${initialHistoryStart()}`]: {
       weekly_sets: { week_start: '2026-11-16' },
     },
@@ -210,7 +213,7 @@ describe('Home’s training block card', () => {
     expect(screen.queryByText('No block running')).toBeNull();
     await view.unmount();
 
-    responses[`/api/workouts/snapshot?start=${initialHistoryStart()}`] = {
+    responses[`/api/workouts/snapshot?start=${initialHistoryStart()}&compact=1`] = {
       revision: '1',
       workouts: weekly(4),
     };

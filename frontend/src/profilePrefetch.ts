@@ -1,5 +1,5 @@
 import { byLiveActivity } from './presenceStatus';
-import type { FriendActivity } from './types';
+import type { FriendActivity, TimelineItem } from './types';
 
 // Which friends' profiles load in the background while Social's feed is on screen, so opening
 // one of the first few is instant. Shared by the web and the app.
@@ -19,12 +19,21 @@ export function profileSignature(
   return `${friend.latest?.workout.id ?? ''}:${friend.recent_workout_count}`;
 }
 
-/** The profiles to warm: the first few in the row's order (training now, then online). */
+/** Prioritise friends on the first few feed cards, then fill the same budget in rail order. */
 export function profilePrefetchTargets(
   friends: FriendActivity[],
   limit = PREFETCH_LIMIT,
+  feed: readonly Pick<TimelineItem, 'member'>[] = [],
 ): { id: string; signature: string }[] {
-  return byLiveActivity(friends, (friend) => friend.presence)
+  const ordered = byLiveActivity(friends, (friend) => friend.presence);
+  const first = new Set(
+    feed
+      .slice(0, 3)
+      .filter(({ member }) => !member.is_you)
+      .map(({ member }) => member.id),
+  );
+  const authors = [...first].flatMap((id) => ordered.filter((friend) => friend.id === id));
+  return [...authors, ...ordered.filter((friend) => !first.has(friend.id))]
     .slice(0, limit)
     .map((friend) => ({ id: friend.id, signature: profileSignature(friend) }));
 }

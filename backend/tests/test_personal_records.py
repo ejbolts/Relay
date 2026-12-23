@@ -1,6 +1,23 @@
 from __future__ import annotations
 
+from collections import Counter
+from datetime import date
+
 import pytest
+from sqlalchemy import select
+
+from app.database import SessionLocal
+from app.models import PersonalRecord, TrainingWorkout
+from app.relative_strength import BodyweightHistory
+from app.tracker import bump_workout_cache_revision
+from app.training_metrics import (
+    personal_record_events,
+    rebuild_personal_records,
+    record_reading,
+    replay_workouts,
+    workout_query,
+)
+from app.weight_factors import normalising_factors
 
 
 def exercise(client, name="Barbell Bench Press"):
@@ -404,3 +421,240 @@ def test_a_missed_rep_does_not_make_the_heaviest_set(client):
     ]
     # Volume keeps every set.
     assert points[0]["volume_kg"] == 112.5 * 6 + 122.5 * 3
+
+
+def test_block_replay_rows_read_sets_as_saved_workouts_do(client):
+    """Block and fresh-start records replay plain rows (``replay_workouts``), not the saved
+    workout objects; every kind of set must come out of both the same."""
+    bench, pull_up = exercise(client), exercise(client, "Pull-up")
+    running = exercise(client, "Running")
+    client.post("/api/body-measurements", json={"measurement_date": "2026-01-01", "weight_kg": 80})
+    first = log(
+        client,
+        bench["id"],
+        [
+            {"weight_kg": 40, "reps": 10, "set_type": "warmup"},
+            {"weight_kg": 80, "reps": 5},
+            {"weight_kg": 60, "reps": 8, "set_type": "drop"},
+        ],
+    )
+    log(
+        client,
+        bench["id"],
+        [
+            {"weight_kg": 85, "reps": 5, "bodyweight_kg": 82},
+            {"weight_kg": 90, "reps": 3, "failed": True, "target_reps": 5},
+            {"weight_kg": 90, "reps": 5, "completed": False},
+            {"weight_kg": 87.5, "reps": 5},
+        ],
+        "2026-01-08",
+    )
+    for day, sets in (
+        ("2026-01-02", [{"weight_kg": 0, "reps": 8}]),
+        ("2026-01-09", [{"weight_kg": 5, "reps": 8}, {"weight_kg": 0, "reps": 12}]),
+    ):
+        log(client, pull_up["id"], sets, day)
+    for day, sets in (
+        ("2026-01-03", [{"duration_seconds": 1800, "distance_km": 5}]),
+        ("2026-01-10", [{"duration_seconds": 2400, "distance_km": 7.5}]),
+    ):
+        log(client, running["id"], sets, day)
+
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, first["id"]).user_id
+        bodyweights = BodyweightHistory(db, user_id)
+        factors = normalising_factors(db, user_id)
+
+        def events(workouts):
+            return [
+                (
+                    event.workout.id,
+                    event.workout.workout_date,
+                    event.movement.exercise_id,
+                    event.item.id,
+                    event.record_type,
+                    event.pace_km,
+                    record_reading(event, "kg", bodyweights.on(event.workout.workout_date, None)),
+                )
+                for event in personal_record_events(workouts, bodyweights, factors)
+            ]
+
+        saved = events(list(db.scalars(workout_query(user_id))))
+        assert len(saved) >= 5
+        assert events(replay_workouts(db, user_id, date(2026, 1, 1))) == saved
+        # The window is inclusive at both ends.
+        window = replay_workouts(db, user_id, date(2026, 1, 2), date(2026, 1, 9))
+        assert sorted(workout.workout_date.isoformat() for workout in window) == [
+            "2026-01-02",
+            "2026-01-03",
+            "2026-01-08",
+            "2026-01-09",
+        ]
+
+
+def stored_records(user_id):
+    """The user's stored record rows: by id, and as values a full rebuild should give."""
+    with SessionLocal() as db:
+        rows = db.execute(
+            select(
+                PersonalRecord.id,
+                PersonalRecord.exercise_id,
+                PersonalRecord.workout_id,
+                PersonalRecord.set_id,
+                PersonalRecord.achieved_date,
+                PersonalRecord.record_type,
+                PersonalRecord.value,
+                PersonalRecord.unit,
+                PersonalRecord.normalized_weight,
+                PersonalRecord.formula,
+            ).where(PersonalRecord.user_id == user_id)
+        ).all()
+        rebuild_personal_records(db, user_id)
+        db.flush()
+        rebuilt = db.execute(
+            select(
+                PersonalRecord.exercise_id,
+                PersonalRecord.workout_id,
+                PersonalRecord.set_id,
+                PersonalRecord.achieved_date,
+                PersonalRecord.record_type,
+                PersonalRecord.value,
+                PersonalRecord.unit,
+                PersonalRecord.normalized_weight,
+                PersonalRecord.formula,
+            ).where(PersonalRecord.user_id == user_id)
+        ).all()
+        db.rollback()
+    values = Counter(tuple(row[1:]) for row in rows)
+    assert values == Counter(rebuilt)
+    return {row.id: row.achieved_date for row in rows}, values
+
+
+def test_weigh_ins_rewrite_only_the_records_they_reach(client):
+    """A weigh-in reaches training between the weigh-ins either side of it; records up to the
+    previous one keep their rows, and the rest end up as a full rebuild leaves them."""
+    bench = exercise(client)
+
+    def weigh_in(day, kg):
+        response = client.post(
+            "/api/body-measurements", json={"measurement_date": day, "weight_kg": kg}
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def revision():
+        return client.get("/api/workouts/revision").json()["revision"]
+
+    weigh_in("2025-12-01", 80)
+    workouts = [
+        log(client, bench["id"], [{"weight_kg": weight, "reps": 5}], day)
+        for day, weight in (("2025-12-02", 90), ("2025-12-09", 95), ("2026-01-02", 100))
+    ]
+    weigh_in("2026-01-01", 80)
+    for day, weight in (("2026-01-09", 102.5), ("2026-01-16", 105)):
+        log(client, bench["id"], [{"weight_kg": weight, "reps": 5}], day)
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, workouts[0]["id"]).user_id
+    rows, values = stored_records(user_id)
+    assert values
+    earlier = {row_id for row_id, day in rows.items() if day <= date(2026, 1, 1)}
+    assert earlier
+
+    # Lighter from 8 January: the later sets are stronger for their size.
+    lighter = weigh_in("2026-01-08", 70)
+    changed_rows, changed = stored_records(user_id)
+    assert changed != values
+    assert earlier <= set(changed_rows)
+
+    # After all the training: no record reads it, so no row changes, but the other signed-in
+    # devices still hear of the weigh-in through the revision.
+    before = revision()
+    weigh_in("2026-02-01", 71)
+    assert stored_records(user_id)[0] == changed_rows
+    assert revision() != before
+
+    # Deleting the weigh-in puts the records back as they were.
+    assert client.delete(f"/api/body-measurements/{lighter['id']}").status_code == 204
+    restored_rows, restored = stored_records(user_id)
+    assert restored == values
+    assert earlier <= set(restored_rows)
+
+
+def test_workout_changes_rewrite_only_their_exercises_records(client):
+    """Saving, editing or deleting a workout leaves other exercises' record rows alone, and every
+    record as a full rebuild would (``stored_records`` compares them)."""
+    bench, row = exercise(client), exercise(client, "Barbell Row")
+    for day, weight in (("2026-01-01", 80), ("2026-01-08", 85), ("2026-01-15", 90)):
+        log(client, row["id"], [{"weight_kg": weight, "reps": 5}], day)
+    first = log(client, bench["id"], [{"weight_kg": 60, "reps": 5}], "2026-01-02")
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, first["id"]).user_id
+
+    def rows_of(exercise_id):
+        with SessionLocal() as db:
+            return set(
+                db.scalars(
+                    select(PersonalRecord.id).where(
+                        PersonalRecord.user_id == user_id,
+                        PersonalRecord.exercise_id == exercise_id,
+                    )
+                )
+            )
+
+    row_records = rows_of(row["id"])
+    assert len(row_records) == 2
+
+    second = log(client, bench["id"], [{"weight_kg": 65, "reps": 5}], "2026-01-09")
+    assert len(rows_of(bench["id"])) == 1
+    # Moved to before or after the other session, the first one decides which is the record.
+    log(client, bench["id"], [{"weight_kg": 70, "reps": 5}], "2026-01-10", first["id"])
+    assert len(rows_of(bench["id"])) == 1
+    log(client, bench["id"], [{"weight_kg": 70, "reps": 5}], "2026-01-01", first["id"])
+    assert rows_of(bench["id"]) == set()
+    stored_records(user_id)
+    assert rows_of(row["id"]) == row_records
+
+    # Swapping the exercise takes the old one's records away as well as adding the new one's.
+    log(client, bench["id"], [{"weight_kg": 75, "reps": 5}], "2026-01-09", second["id"])
+    assert len(rows_of(bench["id"])) == 1
+    log(client, row["id"], [{"weight_kg": 95, "reps": 5}], "2026-01-20", second["id"])
+    assert rows_of(bench["id"]) == set()
+    assert len(rows_of(row["id"])) == 3
+    stored_records(user_id)
+
+    assert client.delete(f"/api/workouts/{second['id']}").status_code == 204
+    assert len(rows_of(row["id"])) == 2
+    stored_records(user_id)
+
+
+def test_records_list_in_the_same_order_however_they_were_stored(client):
+    bench, row = exercise(client), exercise(client, "Barbell Row")
+
+    def session(day, bench_kg, row_kg):
+        response = client.post(
+            "/api/workouts",
+            json={
+                "name": "Both",
+                "workout_date": day,
+                "category": "push",
+                "movements": [
+                    {"exercise_id": row["id"], "sets": [{"weight_kg": row_kg, "reps": 5}]},
+                    {"exercise_id": bench["id"], "sets": [{"weight_kg": bench_kg, "reps": 5}]},
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    session("2026-01-01", 60, 80)
+    session("2026-01-08", 65, 85)
+    listed = [(item["workout_id"], item["exercise_id"]) for item in records(client)]
+    assert len(listed) == 2
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, listed[0][0]).user_id
+        # Only the first movement's records are stored again, after the second's.
+        rebuild_personal_records(db, user_id, {row["id"]})
+        db.commit()
+        bump_workout_cache_revision(db, user_id)
+        db.commit()
+    assert [(item["workout_id"], item["exercise_id"]) for item in records(client)] == listed

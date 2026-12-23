@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api } from './api';
-import { CreateExerciseDialog } from './CreateExerciseDialog';
+import { CreateExerciseDialog } from './lazyScreens';
 import { exerciseNameFromSearch } from './exerciseCreation';
 import { ExerciseEquipmentFilter } from './ExerciseEquipmentFilter';
 import { EXERCISE_BODY_PARTS, matchesExerciseFilters } from './exerciseFilters';

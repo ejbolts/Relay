@@ -1404,9 +1404,26 @@ export function SharedProfileScreen({
   const queryKey = JSON.stringify([profileId, attempt, query, active, dataRevision]);
   const currentQuery = useRef(queryKey);
   currentQuery.current = queryKey;
+  // What the last finished load read, apart from whether the screen was showing. Your own profile
+  // stays loaded when it is hidden again: only showing it reads it again.
+  const loadKey = JSON.stringify([
+    profileId,
+    attempt,
+    filterKey,
+    invalidDates,
+    preload,
+    dataRevision,
+    invite,
+    linkedWorkoutId,
+    cacheable,
+    viewerId,
+  ]);
+  const loadedKey = useRef<string | null>(null);
 
   useEffect(() => {
     if (!active && !preload) return;
+    if (!active && loadedKey.current === loadKey) return;
+    loadedKey.current = null;
     if (invalidDates) {
       setLoadingWorkouts(false);
       return;
@@ -1489,6 +1506,7 @@ export function SharedProfileScreen({
       setRecords(page.personal_records);
       setReactions(page.reactions ?? {});
       setTotal(page.total);
+      loadedKey.current = loadKey;
     }
     load()
       .catch((reason: unknown) => {
@@ -1517,6 +1535,7 @@ export function SharedProfileScreen({
     linkedWorkoutId,
     cacheable,
     viewerId,
+    loadKey,
   ]);
 
   async function loadMore() {

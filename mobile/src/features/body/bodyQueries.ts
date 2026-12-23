@@ -6,8 +6,10 @@ import type {
   BodyWeightGoal,
   BodyWeightGoalInput,
 } from '../../../../frontend/src/types';
-import { apiGet, apiSend } from '../../data/api';
+import { apiSend } from '../../data/api';
+import { conditionalGet } from '../../data/conditionalReads';
 import { queryKeys, TRAINING_STALE_TIME_MS } from '../../data/queries';
+import { keptCopyUpdatedAt } from '../workout/offlineQueries';
 import {
   bodyCheckInQueueActive,
   deleteBodyCheckIn,
@@ -34,15 +36,15 @@ export function useBodyMeasurements() {
     queryFn: ({ signal }) => fetchBodyMeasurements(signal),
     staleTime: TRAINING_STALE_TIME_MS,
     initialData: () => localBodyMeasurements() ?? undefined,
-    // The copy is old by definition: the query still loads when it can.
-    initialDataUpdatedAt: 0,
+    // Current while it was read at the server's training revision; otherwise read again.
+    initialDataUpdatedAt: () => keptCopyUpdatedAt(bodyKeys.measurements),
   });
 }
 
 export function useBodyGoals() {
   return useQuery({
     queryKey: bodyKeys.goals,
-    queryFn: ({ signal }) => apiGet<BodyWeightGoal[]>('/api/body-weight-goals', signal),
+    queryFn: (context) => conditionalGet<BodyWeightGoal[]>(context, '/api/body-weight-goals'),
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }
@@ -50,7 +52,7 @@ export function useBodyGoals() {
 export function useBodySizes() {
   return useQuery({
     queryKey: bodyKeys.sizes,
-    queryFn: ({ signal }) => apiGet<BodySizeLog[]>('/api/body-sizes', signal),
+    queryFn: (context) => conditionalGet<BodySizeLog[]>(context, '/api/body-sizes'),
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }

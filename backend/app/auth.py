@@ -185,7 +185,9 @@ def create_user_session(
     return token
 
 
-def get_app_settings(request: Request) -> Settings:
+async def get_app_settings(request: Request) -> Settings:
+    # These small, in-memory dependencies run on nearly every request. Keep them on the
+    # event loop, leaving the session lookup and any refresh writes in get_auth_context.
     return request.app.state.settings
 
 
@@ -282,7 +284,7 @@ def get_auth_context(
 AuthContextDependency = Annotated[AuthContext, Depends(get_auth_context)]
 
 
-def get_current_user(context: AuthContextDependency) -> User:
+def require_current_user(context: AuthContext) -> User:
     # Endpoints that must work before a new password is chosen (sign-in check, sign-out and
     # the password change itself) use the auth context directly instead of this dependency.
     if context.user.must_change_password:
@@ -292,6 +294,10 @@ def get_current_user(context: AuthContextDependency) -> User:
             "Choose a new password to continue.",
         )
     return context.user
+
+
+async def get_current_user(context: AuthContextDependency) -> User:
+    return require_current_user(context)
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -320,7 +326,7 @@ def require_video_access(
     return user
 
 
-def require_admin(user: CurrentUser) -> User:
+async def require_admin(user: CurrentUser) -> User:
     if not user.is_admin:
         raise api_error(403, "admin_required", "Only an administrator can do that.")
     return user

@@ -22,6 +22,16 @@ import { showMenu } from '../../ui/prompts';
 import { ToastHost } from '../../ui/Toast';
 import { ProfileScreen } from './ProfileScreen';
 import { SharedWorkoutScreen } from './SharedWorkoutScreen';
+// The profile charts run their gestures and cursor through stand-ins.
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({

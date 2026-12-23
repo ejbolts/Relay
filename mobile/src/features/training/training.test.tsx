@@ -1,13 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { AccessibilityInfo, Alert, I18nManager } from 'react-native';
+import { AccessibilityInfo, Alert, I18nManager, StyleSheet } from 'react-native';
 import type { ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { prettyDate } from '../../../../frontend/src/appShared';
 import { formatLastDone } from '../../../../frontend/src/exerciseLastDone';
+import { shortDate } from '../../../../frontend/src/trainingSummary';
 import { DEFAULT_WORKOUT_TYPES } from '../../../../frontend/src/workoutTypes';
 import { apiGet } from '../../data/api';
+import { chartGesture } from '../../testing/chartGestureMock';
 import { showMenu } from '../../ui/prompts';
+import { CardioExerciseScreen, CardioTrendScreen } from './CardioSection';
 import { ExerciseDetailScreen } from './ExerciseDetailScreen';
 import { SessionDetailScreen } from './SessionDetailScreen';
 import { TrainingTabScreen } from './TrainingTabScreen';
@@ -27,6 +30,8 @@ import {
   TODAY,
   upper,
 } from './trainingFixtures';
+jest.mock('react-native-reanimated', () => jest.requireActual('../../testing/reanimatedMock'));
+jest.mock('react-native-worklets', () => jest.requireActual('../../testing/reanimatedMock'));
 
 const mockRouter = { push: jest.fn(), back: jest.fn() };
 const mockWorkout = {
@@ -44,21 +49,17 @@ jest.mock('expo-router', () => ({
 jest.mock('./TrainingHeaderActions', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
   const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { TrainingHeaderActions: () => createElement(Text, null, 'Header actions') };
+  return {
+    TrainingHeaderActions: () => createElement(Text, null, 'Header actions'),
+  };
 });
-const mockPinches: {
-  onActivate?: () => void;
-  onUpdate?: (event: { scale: number }) => void;
-  onFinalize?: () => void;
-}[] = [];
-jest.mock('react-native-gesture-handler', () => ({
-  GestureHandlerRootView: ({ children }: { children: unknown }) => children,
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  usePinchGesture: (config: (typeof mockPinches)[number]) => {
-    mockPinches.push(config);
-    return config;
-  },
-}));
+jest.mock(
+  'react-native-gesture-handler',
+  () =>
+    jest.requireActual<typeof import('../../testing/chartGestureMock')>(
+      '../../testing/chartGestureMock',
+    ).chartGestureStubs,
+);
 jest.mock('expo-screen-orientation', () => ({
   lockAsync: jest.fn(async () => undefined),
   unlockAsync: jest.fn(async () => undefined),
@@ -68,7 +69,9 @@ jest.mock('../../ui/prompts', () => ({
   ...jest.requireActual<typeof import('../../ui/prompts')>('../../ui/prompts'),
   showMenu: jest.fn(),
 }));
-jest.mock('../workout/WorkoutProvider', () => ({ useWorkout: () => mockWorkout }));
+jest.mock('../workout/WorkoutProvider', () => ({
+  useWorkout: () => mockWorkout,
+}));
 jest.mock('../../data/api', () => ({
   ...jest.requireActual<typeof import('../../data/api')>('../../data/api'),
   apiGet: jest.fn(),
@@ -104,8 +107,11 @@ jest.mock('@react-native-segmented-control/segmented-control', () => {
 });
 
 const responses: Record<string, unknown> = {
-  '/api/workouts/snapshot?start=2026-08-01': { revision: '1', workouts: recentWorkouts },
-  '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31': { revision: '1', workouts: [oldPush] },
+  '/api/workouts/snapshot?start=2026-08-01&compact=1': { revision: '1', workouts: recentWorkouts },
+  '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1': {
+    revision: '1',
+    workouts: [oldPush],
+  },
   '/api/calendar?start=2026-02-01&end=2026-07-31': olderCalendar,
   '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01': dashboard,
   '/api/workout-types': DEFAULT_WORKOUT_TYPES,
@@ -129,7 +135,9 @@ const responses: Record<string, unknown> = {
 let client: QueryClient;
 function open(children: ReactNode) {
   // No garbage-collection timers, so Jest can exit when the tests finish.
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
   return render(withProviders(children));
 }
 
@@ -251,15 +259,23 @@ test('the workout in progress marks its day in its type’s colour, and the day 
     name: `Resume workout in progress for ${prettyDate('2026-11-22')}`,
   });
   // Lower body's colour: the tint, the dot and today's outline, as on Home and the web.
-  expect(within(day).getByTestId('live-day')).toHaveStyle({ backgroundColor: '#f59e0b' });
-  expect(within(day).getByTestId('live-day-dot')).toHaveStyle({ backgroundColor: '#f59e0b' });
-  expect(within(day).getByTestId('live-today-ring')).toHaveStyle({ borderColor: '#f59e0b' });
+  expect(within(day).getByTestId('live-day')).toHaveStyle({
+    backgroundColor: '#f59e0b',
+  });
+  expect(within(day).getByTestId('live-day-dot')).toHaveStyle({
+    backgroundColor: '#f59e0b',
+  });
+  expect(within(day).getByTestId('live-today-ring')).toHaveStyle({
+    borderColor: '#f59e0b',
+  });
   await fireEvent.press(day);
   expect(mockWorkout.open).toHaveBeenCalledTimes(1);
   expect(mockRouter.push).not.toHaveBeenCalled();
   // Other days are unchanged.
   expect(
-    screen.getByRole('button', { name: `View 2 workouts for ${prettyDate('2026-11-21')}` }),
+    screen.getByRole('button', {
+      name: `View 2 workouts for ${prettyDate('2026-11-21')}`,
+    }),
   ).toBeVisible();
 });
 
@@ -275,13 +291,15 @@ test('a live workout dated in an earlier month with no history there is still re
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/api/dashboard?on_date=2026-11-22&calendar_start=2026-08-01')
       return { ...dashboard, heatmap: [], history: null } as never;
-    if (path === '/api/workouts/snapshot?start=2026-08-01')
+    if (path === '/api/workouts/snapshot?start=2026-08-01&compact=1')
       return { revision: '1', workouts: [] } as never;
     if (!(path in responses)) throw new Error(`Unexpected request ${path}`);
     return responses[path] as never;
   });
   await open(<TrainingTabScreen />);
-  const previous = await screen.findByRole('button', { name: 'Previous month' });
+  const previous = await screen.findByRole('button', {
+    name: 'Previous month',
+  });
   expect(previous).toBeEnabled();
   await fireEvent.press(previous);
   const day = await screen.findByRole('button', {
@@ -320,7 +338,7 @@ test('going back past the loaded months reads older history', async () => {
     }),
   ).toBeVisible();
   expect(apiGet).toHaveBeenCalledWith(
-    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1',
     expect.anything(),
   );
 });
@@ -355,11 +373,13 @@ test('the calendar swipes between months, landing on the month it settles on', a
   expect(screen.getByRole('button', { name: 'Next month' })).toBeEnabled();
   expect(announce).toHaveBeenLastCalledWith('March 2026');
   expect(
-    await screen.findByRole('button', { name: `View 1 workout for ${prettyDate('2026-03-02')}` }),
+    await screen.findByRole('button', {
+      name: `View 1 workout for ${prettyDate('2026-03-02')}`,
+    }),
   ).toBeVisible();
   // Reaching months before the loaded window reads older history.
   expect(apiGet).toHaveBeenCalledWith(
-    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31',
+    '/api/workouts/snapshot?start=2026-02-01&end=2026-07-31&compact=1',
     expect.anything(),
   );
 
@@ -372,7 +392,9 @@ test('the calendar swipes between months, landing on the month it settles on', a
   expect(screen.getByRole('header', { name: 'November 2026' })).toBeVisible();
   await settleCalendar(0);
   expect(
-    screen.getByRole('button', { name: `View 1 workout for ${prettyDate('2026-03-02')}` }),
+    screen.getByRole('button', {
+      name: `View 1 workout for ${prettyDate('2026-03-02')}`,
+    }),
   ).toBeSelected();
   announce.mockRestore();
 });
@@ -443,27 +465,37 @@ test('Show earlier weeks skips empty weeks, reading older months to reach the ne
   expect(screen.queryByRole('button', { name: 'Show earlier weeks' })).toBeNull();
 });
 
-test('another screen can open Training at its Cardio section, again after leaving it', async () => {
+test('a cardio link opens Sessions, with this week’s cardio at the top, again after leaving it', async () => {
   await open(<TrainingTabScreen requestedSection="cardio" requestId="1" />);
-  expect(await screen.findByRole('tab', { name: 'Cardio', selected: true })).toBeVisible();
+  expect(await screen.findByRole('tab', { name: 'Sessions', selected: true })).toBeVisible();
+  expect(screen.queryByRole('tab', { name: 'Cardio' })).toBeNull();
+  expect(await screen.findByText('Cardio this week')).toBeVisible();
 
-  await fireEvent.press(screen.getByRole('tab', { name: 'Sessions' }));
-  expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Exercises' }));
+  expect(screen.getByRole('tab', { name: 'Exercises', selected: true })).toBeVisible();
   // The same section asked for again is a new request.
   await screen.rerender(
     withProviders(<TrainingTabScreen requestedSection="cardio" requestId="2" />),
   );
-  expect(screen.getByRole('tab', { name: 'Cardio', selected: true })).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeVisible();
 });
 
 test('Exercises searches the library and opens an exercise', async () => {
   await open(<TrainingTabScreen />);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Exercises' }));
   expect(
-    await screen.findByRole('button', { name: /^Bench Press, Chest · Barbell/ }),
+    await screen.findByRole('button', {
+      name: /^Bench Press, Chest · Barbell/,
+    }),
   ).toBeVisible();
   expect(screen.getByRole('button', { name: /^Back Squat/ })).toBeVisible();
-  expect(screen.queryByRole('button', { name: /^Running/ })).toBeNull();
+  // Cardio is in the library too, by its last session's minutes.
+  expect(
+    await screen.findByRole('button', {
+      name: `Running, Cardio · Barbell · ${formatLastDone('2026-11-21', '2026-11-22')}`,
+    }),
+  ).toBeVisible();
+  expect(screen.getByText('32 min')).toBeVisible();
 
   await fireEvent.changeText(screen.getByLabelText('Search exercises'), 'squat');
   expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
@@ -485,13 +517,95 @@ test('Exercises searches the library and opens an exercise', async () => {
   expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
 });
 
-test('Cardio shows the week, its sessions and zone goals, and opens its editors', async () => {
+test('Sessions shows this week’s cardio and opens logging and the trend', async () => {
   await open(<TrainingTabScreen />);
-  await fireEvent.press(await screen.findByRole('tab', { name: 'Cardio' }));
-  expect(await screen.findByText('Weekly zone goals')).toBeVisible();
+  const strip = within(await screen.findByLabelText('Cardio this week'));
+  expect(strip.getByText('1 session', { exact: false })).toBeVisible();
+  expect(strip.getByText('32 / 150 min')).toBeVisible();
+  expect(strip.getByRole('progressbar', { name: 'Zone 2 goal' })).toHaveProp('accessibilityValue', {
+    min: 0,
+    max: 150,
+    now: 32,
+  });
+  await fireEvent.press(strip.getByRole('button', { name: 'Log cardio' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/log');
+  await fireEvent.press(strip.getByRole('button', { name: 'Cardio trend' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/trend');
+});
+
+test('the week’s cardio stays hidden for an account with no cardio and no zones', async () => {
+  jest
+    .mocked(apiGet)
+    .mockImplementation(async (path: string) =>
+      path === '/api/cardio'
+        ? ({ ...cardio, sessions: [], cardio_preferences: null } as never)
+        : (responses[path] as never),
+    );
+  await open(<TrainingTabScreen />);
+  await screen.findByText('This week');
+  await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/api/cardio', expect.anything()));
+  expect(screen.queryByText('Cardio this week')).toBeNull();
+});
+
+test('the cardio trend shows the zone goals and opens their editor', async () => {
+  await open(<CardioTrendScreen />);
+  expect(await screen.findByLabelText('Weekly cardio trend')).toBeVisible();
+  expect(screen.getByText('Weekly zone goals')).toBeVisible();
   expect(screen.getByText('32 / 150 min')).toBeVisible();
   expect(screen.getByText('118 min to go')).toBeVisible();
   expect(screen.getByText('120–140 bpm')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'Edit zones' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/zones');
+});
+
+test('Exercises filters cardio and adds sessions, imports and exercises from +', async () => {
+  await open(<TrainingTabScreen requestedSection="exercises" requestId="1" />);
+  await screen.findByRole('button', { name: /^Running, Cardio/ });
+  await fireEvent.press(screen.getByRole('button', { name: 'Cardio' }));
+  expect(screen.queryByRole('button', { name: /^Bench Press/ })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: /^Running, Cardio/ }));
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/training/exercise/[id]',
+    params: { id: 'running' },
+  });
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+  const [, choices] = jest.mocked(showMenu).mock.calls[0];
+  expect(choices.map(({ label }) => label)).toEqual([
+    'Log cardio session',
+    'Import cardio screenshot',
+    'New exercise',
+  ]);
+  choices[0].onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/log');
+  await act(async () => choices[1].onPress());
+  await waitFor(() => expect(showMenu).toHaveBeenCalledTimes(2));
+  jest
+    .mocked(showMenu)
+    .mock.calls[1][1].find(({ label }) => label === 'Take photo')
+    ?.onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith({
+    pathname: '/cardio/log',
+    params: { import: 'camera' },
+  });
+  await act(async () => choices[2].onPress());
+  expect(await screen.findByText('New exercise')).toBeVisible();
+});
+
+test('a cardio exercise shows its minutes, records and sessions, and opens their editors', async () => {
+  await open(<CardioExerciseScreen exerciseId="running" />);
+  expect(await screen.findByLabelText('Minutes per week')).toBeVisible();
+  const lastDone = formatLastDone('2026-11-21', '2026-11-22');
+  expect(screen.getByText(`Cardio · Barbell · 1 session · Last done ${lastDone}`)).toBeVisible();
+  // The week to date, against nothing the week before.
+  expect(screen.getByText('+32 min vs previous week')).toBeVisible();
+  const records = within(screen.getByLabelText('Records'));
+  expect(records.getByText('32 min')).toBeVisible();
+  expect(records.getByText('385 kcal')).toBeVisible();
+  expect(records.getByText('Longest distance')).toBeVisible();
+  expect(records.getByText('4.8 km')).toBeVisible();
+  await fireEvent.press(screen.getByRole('tab', { name: '1M' }));
+  expect(screen.getAllByRole('button', { name: /^Week of / })).toHaveLength(5);
 
   const row = screen.getByRole('button', { name: /^Running, / });
   await fireEvent.press(row);
@@ -507,18 +621,6 @@ test('Cardio shows the week, its sessions and zone goals, and opens its editors'
     pathname: '/training/session/[id]',
     params: { id: 'w-run' },
   });
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Log session' }));
-  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/log');
-  await fireEvent.press(screen.getByRole('button', { name: 'Import screenshot' }));
-  const [, choices] = jest.mocked(showMenu).mock.calls[0];
-  choices.find(({ label }) => label === 'Take photo')?.onPress();
-  expect(mockRouter.push).toHaveBeenCalledWith({
-    pathname: '/cardio/log',
-    params: { import: 'camera' },
-  });
-  await fireEvent.press(screen.getByRole('button', { name: 'Edit zones' }));
-  expect(mockRouter.push).toHaveBeenCalledWith('/cardio/zones');
 });
 
 test('an exercise shows its progress, personal bests and sessions', async () => {
@@ -526,16 +628,22 @@ test('an exercise shows its progress, personal bests and sessions', async () => 
   expect(await screen.findByLabelText('Personal bests')).toBeVisible();
   // The chart opens full screen in landscape, and turning back is released on Exit.
   await fireEvent.press(
-    screen.getByRole('button', { name: 'View Bench Press Est. 1RM full screen in landscape' }),
+    screen.getByRole('button', {
+      name: 'View Bench Press Est. 1RM full screen in landscape',
+    }),
   );
-  const exit = await screen.findByRole('button', { name: 'Exit full-screen Bench Press Est. 1RM' });
+  const exit = await screen.findByRole('button', {
+    name: 'Exit full-screen Bench Press Est. 1RM',
+  });
   expect(jest.requireMock('expo-screen-orientation').lockAsync).toHaveBeenCalledWith('landscape');
   await fireEvent.press(exit);
   await waitFor(() =>
     expect(jest.requireMock('expo-screen-orientation').unlockAsync).toHaveBeenCalled(),
   );
   expect(
-    screen.queryByRole('button', { name: 'Exit full-screen Bench Press Est. 1RM' }),
+    screen.queryByRole('button', {
+      name: 'Exit full-screen Bench Press Est. 1RM',
+    }),
   ).not.toBeOnTheScreen();
   // Dates follow the device's locale ("21 Nov" or "Nov 21"), as on the web.
   const lastDone = formatLastDone('2026-11-21', '2026-11-22');
@@ -559,25 +667,83 @@ test('an exercise shows its progress, personal bests and sessions', async () => 
   });
 });
 
-test('pinching an exercise progress graph switches its range and holds it on release', async () => {
+test('pinching an exercise progress graph zooms it, lights the nearest range and zooms back out', async () => {
   await open(<ExerciseDetailScreen exerciseId="bench" />);
   expect(await screen.findByLabelText('Personal bests')).toBeVisible();
   const rangeControl = screen.getByLabelText('Exercise progress graph range');
   const rangeTab = (label: string) => within(rangeControl).getByRole('tab', { name: label });
   expect(rangeTab('3M')).toBeSelected();
+  // The card's graph, under the card that shares its name.
+  const graph = () =>
+    screen.getAllByLabelText('Bench Press Est. 1RM').find((view) => view.props.gestures)!;
+  await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
 
-  const pinch = mockPinches.at(-1)!;
-  await act(async () => pinch.onUpdate!({ scale: 1.18 }));
+  // Spreading two fingers zooms in about them; on release the range tabs follow the zoom.
+  const drawing = () =>
+    screen
+      .root!.queryAll((node) => node.type === 'RNSVGPath' || node.type === 'RNSVGTSpan')
+      .map((node) => node.props.d ?? node.props.content);
+  // The layers the UI thread moves and stretches: the settled view, and (a moment after the graph
+  // first draws) the graph a view wider on each side, kept for fingers to move.
+  const movingLayers = () =>
+    screen.root!.queryAll(
+      (node) =>
+        typeof node.type === 'string' &&
+        (StyleSheet.flatten(node.props.style)?.transform ?? []).some(
+          (step: object) => 'scaleX' in step,
+        ),
+    );
+  expect(movingLayers()).toHaveLength(1);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
+  expect(movingLayers().map((node) => StyleSheet.flatten(node.props.style).opacity)).toEqual([
+    1, 0.01,
+  ]);
+  const atRest = drawing();
+  const pinch = chartGesture(graph(), 'pinch');
+  await act(async () => pinch.onActivate!({ scale: 1, focalX: 200 }));
+  // While the fingers move, the graph as drawn at rest moves: nothing is drawn again, not even as
+  // the pinch starts.
+  for (const scale of [1.25, 1.6, 2]) {
+    await act(async () => pinch.onUpdate!({ scale, focalX: 200 }));
+  }
+  expect(drawing()).toEqual(atRest);
+  await act(async () => pinch.onFinalize!({}));
+  expect(drawing()).not.toEqual(atRest);
+  expect(movingLayers()).toHaveLength(2);
   expect(rangeTab('1M')).toBeSelected();
-  await act(async () => pinch.onFinalize!());
-  expect(rangeTab('1M')).toBeSelected();
+  const zoomOut = screen.getByRole('button', {
+    name: /^Showing .+\. Zoom out to the whole range$/,
+  });
+  await fireEvent.press(zoomOut);
+  expect(screen.queryByRole('button', { name: /Zoom out to the whole range$/ })).toBeNull();
 
-  await act(async () => pinch.onUpdate!({ scale: 0.84 }));
-  expect(rangeTab('3M')).toBeSelected();
-  await act(async () => pinch.onUpdate!({ scale: 0.6 }));
-  expect(rangeTab('9M')).toBeSelected();
-  await act(async () => pinch.onFinalize!());
-  expect(rangeTab('9M')).toBeSelected();
+  // A finger reads the session under it.
+  await act(async () => chartGesture(graph(), 'pan').onBegin!({ x: 0, y: 100 }));
+  expect(screen.getByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeVisible();
+});
+
+test('scrubbing an exercise progress graph redraws only its readout', async () => {
+  await open(<ExerciseDetailScreen exerciseId="bench" />);
+  expect(await screen.findByLabelText('Personal bests')).toBeVisible();
+  const graph = () =>
+    screen.getAllByLabelText('Bench Press Est. 1RM').find((view) => view.props.gestures)!;
+  await fireEvent(graph(), 'layout', { nativeEvent: { layout: { width: 340, height: 200 } } });
+  // Once the graph has drawn what it keeps for pinches (a moment after it first draws)...
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 700)));
+  // The graph's cursor works out its animated styles each time the graph renders.
+  const reanimated =
+    jest.requireMock<typeof import('../../testing/reanimatedMock')>('react-native-reanimated');
+  const styles = jest.spyOn(reanimated, 'useAnimatedStyle');
+  try {
+    const scrub = chartGesture(graph(), 'pan');
+    await act(async () => scrub.onBegin!({ x: 0, y: 100 }));
+    expect(screen.getByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeVisible();
+    await act(async () => scrub.onUpdate!({ x: 340, numberOfPointers: 1 }));
+    expect(screen.queryByText(new RegExp(`^${shortDate('2026-11-10')} · `))).toBeNull();
+    expect(styles).not.toHaveBeenCalled();
+  } finally {
+    styles.mockRestore();
+  }
 });
 
 test('a session opens in full and can be repeated', async () => {

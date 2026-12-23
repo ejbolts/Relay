@@ -104,7 +104,7 @@ import type {
   RoutineMovement,
   YouTubeConnection,
 } from './types';
-import { captureAccountCacheScope } from './accountCacheScope';
+import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import {
   cachedWorkoutsForRevision,
   cachedWorkoutsSince,
@@ -113,15 +113,18 @@ import {
   writeWorkoutCache,
 } from './workoutCache';
 import {
+  isSavedCopy,
   isUsingSavedData,
   reportConnectionFailure,
   reportSavedDataUsed,
   reportServerReached,
 } from './connectionStatus';
 import { readOffline, writeOffline } from './offlineStore';
+import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
+import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
 import { dateRangeQuery, type DateRange } from './dateRanges';
-import { importFormFields } from './workoutImport';
+import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
 import { sessionConfirmation } from './sessionGate';
 import { beginWrite, reportClientOutdated, trackWrite } from './appUpdates';
@@ -131,10 +134,21 @@ import {
   isClientOutdated,
   withClientVersion,
 } from './clientVersion';
+import { earlySessionAnswer } from './startupSession';
 import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
+import { takeOpeningRead, waitForFirstHome } from './firstHome';
 import { localDate } from './utils';
+import { peekOffline } from './offlineStore';
+import {
+  earlyReadsHold,
+  ifNoneMatchFor,
+  readTagFrom,
+  sameReadTag,
+  type ReadTag,
+} from './conditionalReads';
+import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
 import {
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -171,7 +185,17 @@ interface RequestOptions {
   signalExpiredSession?: boolean;
   /** Reads headers from a successful answer before its body is returned. */
   onHeaders?: (headers: Headers) => void;
+  /**
+   * The ETag of the copy this device holds. The server answers 304 when that copy is still
+   * current, which resolves to NOT_MODIFIED instead of a body.
+   */
+  ifNoneMatch?: string | null;
+  /** Sends the request, or uses its answer when the page asked for it earlier. */
+  send?: (ask: () => Promise<Response>) => Promise<Response>;
 }
+
+/** The server's "not modified": the copy named by If-None-Match is still its answer. */
+const NOT_MODIFIED: unique symbol = Symbol('not modified');
 
 /** The data revision each saved workout's save reported, for refreshing straight after it. */
 const revisionsAfterSave = new WeakMap<TrackedWorkout, string>();
@@ -196,10 +220,15 @@ export function revisionAtSignIn(user: User): string | null {
   return revisionsAtSignIn.get(user) ?? null;
 }
 
-function signedInRequest(path: string, init?: RequestInit): Promise<User> {
+function signedInRequest(
+  path: string,
+  init?: RequestInit,
+  send?: RequestOptions['send'],
+): Promise<User> {
   let revision: string | null = null;
   return request<User>(path, init, {
     signalExpiredSession: false,
+    send,
     onHeaders: (headers) => {
       revision = headers.get('X-Workout-Revision');
     },
@@ -267,23 +296,38 @@ async function changeAllowed(path: string): Promise<void> {
 async function request<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders }: RequestOptions = {},
+  { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
 ): Promise<T> {
+  // A first visit asked for this read while the app downloaded. That request ran these checks.
+  const early = init === undefined && takeOpeningRead(path);
+  if (early) return early as Promise<T>;
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
+  const wait = method === 'GET' && waitForFirstHome(path);
+  if (wait) {
+    await wait;
+    checkAccount();
+  }
   if (changes && sessionConfirmation()) {
     await changeAllowed(path);
     checkAccount();
   }
-  const sent = fetch(path, {
-    ...init,
-    headers: withClientVersion(init?.headers),
-    credentials: 'same-origin',
-  });
+  const headers = withClientVersion(init?.headers);
+  if (ifNoneMatch) headers.set('If-None-Match', ifNoneMatch);
+  const ask = () =>
+    fetch(path, {
+      ...init,
+      headers,
+      credentials: 'same-origin',
+      // Asking about this device's own copy: the page sees the server's 304 itself, and the
+      // browser's cache neither answers in its place nor keeps a second copy.
+      ...(ifNoneMatch ? { cache: 'no-store' as const } : {}),
+    });
+  const sent = send ? send(ask) : ask();
   let response: Response;
   try {
     response = await (changes ? trackWrite(sent) : sent);
@@ -296,6 +340,10 @@ async function request<T>(
   if (serverDown) reportConnectionFailure('down');
   checkAccount();
   if (!serverDown) reportServerReached();
+  if (ifNoneMatch && response.status === 304) {
+    onHeaders?.(response.headers);
+    return NOT_MODIFIED as T;
+  }
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; message?: string; member?: unknown };
@@ -331,6 +379,63 @@ async function request<T>(
   checkAccount();
   onHeaders?.(response.headers);
   return value;
+}
+
+/**
+ * Reads `path` for the signed-in account and saves the answer as `savedKey`, asking the server to
+ * answer "not modified" when the copy this device holds is still current. That copy is then the
+ * answer: the object already held on this page when there is one, so the screen keeps it as it
+ * is, or else the saved copy. An answer the server labels with an ETag is saved with its label;
+ * a server that sends no ETag is read and saved exactly as before.
+ */
+async function readSaved<T>(
+  path: string,
+  savedKey: string,
+  owner: string,
+  scope: AccountCacheScope,
+  conditional = true,
+): Promise<T> {
+  const held = conditional ? recallAnswer<T>(savedKey, owner) : null;
+  const saved = conditional && !held ? await peekOffline<T>(savedKey, owner) : null;
+  const tag = held?.tag ?? saved?.tag ?? null;
+  const ifNoneMatch = ifNoneMatchFor(tag, path);
+  let etag: string | null = null;
+  const answer = await request<T | typeof NOT_MODIFIED>(path, undefined, {
+    ifNoneMatch,
+    onHeaders: (headers) => {
+      etag = headers.get('ETag');
+    },
+  });
+  if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+  if (answer === NOT_MODIFIED) {
+    const sent = tag as ReadTag;
+    const value =
+      held?.value ??
+      answerTagged<T>(savedKey, owner, sent) ??
+      (await saved
+        ?.open()
+        .then((copy) => (sameReadTag(copy?.tag, sent) ? copy?.value : undefined)));
+    if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+    // The copy it named can no longer be read (the store was cleared meanwhile): read in full.
+    if (value === undefined) return readSaved<T>(path, savedKey, owner, scope, false);
+    rememberAnswer(savedKey, owner, sent, value);
+    return value;
+  }
+  const label = readTagFrom(etag, path);
+  rememberAnswer(savedKey, owner, label, answer);
+  void writeOffline(savedKey, answer, owner, scope.isCurrent, false, label);
+  return answer;
+}
+
+/**
+ * Whether the server labelled the copy saved as `savedKey` for `path`, so reading it again is
+ * likely to be a short "not modified".
+ */
+async function hasCurrentLabel(path: string, savedKey: string): Promise<boolean> {
+  const owner = captureAccountCacheScope().owner;
+  if (!owner) return false;
+  const tag = recallAnswer(savedKey, owner)?.tag ?? (await peekOffline(savedKey, owner))?.tag;
+  return ifNoneMatchFor(tag, path) !== null;
 }
 
 /** How long a read waits for the server before showing this device's saved copy instead. */
@@ -383,22 +488,29 @@ async function preferServer<T>(
   }
 }
 
-/** An account read that keeps working offline from an encrypted copy saved on this device. */
-function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T> {
+/**
+ * An account read that keeps working offline from an encrypted copy saved on this device.
+ * `fromSaved` shapes a saved copy before it is shown, for parts a copy cannot vouch for.
+ */
+function accountRead<T>(
+  path: string,
+  savedKey = `response:${path}`,
+  fromSaved?: (copy: T) => T,
+): Promise<T> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return request<T>(path);
   return preferServer(
     () =>
-      request<T>(path).then((value) => {
+      readSaved<T>(path, savedKey, owner, scope).then((value) => {
         if (!scope.isCurrent())
           throw new ApiError('The signed-in account changed.', 'account_changed');
-        void writeOffline(savedKey, value, owner, scope.isCurrent);
         return value;
       }),
     async () => {
       const saved = await readOffline<T>(savedKey, owner);
-      return scope.isCurrent() ? saved : null;
+      if (!saved || !scope.isCurrent()) return null;
+      return fromSaved ? { ...saved, value: fromSaved(saved.value) } : saved;
     },
   );
 }
@@ -408,12 +520,17 @@ function accountRead<T>(path: string, savedKey = `response:${path}`): Promise<T>
  * none. Screens show it while the usual read is under way, so they open in their final shape
  * instead of rearranging when the answer arrives.
  */
-async function savedAccountRead<T>(path: string, savedKey = `response:${path}`): Promise<T | null> {
+async function savedAccountRead<T>(
+  path: string,
+  savedKey = `response:${path}`,
+  fromSaved?: (copy: T) => T,
+): Promise<T | null> {
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
   const saved = await readOffline<T>(savedKey, owner);
-  return saved && scope.isCurrent() ? saved.value : null;
+  if (!saved || !scope.isCurrent()) return null;
+  return fromSaved ? fromSaved(saved.value) : saved.value;
 }
 
 async function requestBlob(path: string): Promise<Blob> {
@@ -482,6 +599,34 @@ async function listCachedWorkouts(
 }
 
 const EXERCISES_PATH = '/api/exercises';
+const FRIENDS_PATH = '/api/sharing/friends';
+const NOTIFICATIONS_PATH = '/api/sharing/notifications';
+/** Social's newest feed page keeps one copy on this device, whatever its length. */
+const TIMELINE_SAVED_KEY = 'response:/api/sharing/timeline';
+const FRIEND_FEED_PATH = '/api/sharing/feed';
+/** One copy whatever page size was read; `savedFriendFeed` keeps its first sessions. */
+const FRIEND_FEED_SAVED_KEY = `response:${FRIEND_FEED_PATH}`;
+/**
+ * Home's friends card as last read on this device, kept in memory once it is known so a card that
+ * mounts later starts from it in its final size instead of "Loading" and then growing.
+ */
+let friendFeedInMemory: { scope: AccountCacheScope; feed: FriendFeed } | null = null;
+
+function rememberFriendFeed(scope: AccountCacheScope, feed: FriendFeed | null) {
+  if (feed && scope.isCurrent()) friendFeedInMemory = { scope, feed: savedFriendFeed(feed) };
+}
+
+/** This device's copy of Home's friends card, read once and then kept in memory. */
+async function savedFriendFeedCopy(): Promise<FriendFeed | null> {
+  const scope = captureAccountCacheScope();
+  const copy = await savedAccountRead<FriendFeed>(
+    FRIEND_FEED_PATH,
+    FRIEND_FEED_SAVED_KEY,
+    savedFriendFeed,
+  );
+  if (!friendFeedInMemory?.scope.isCurrent()) rememberFriendFeed(scope, copy);
+  return copy;
+}
 const PERSONAL_RECORDS_PATH = '/api/personal-records?include_blocks=true&include_fresh_start=true';
 /** Records which revision this device's saved copies of the opening data were all read at. */
 const STARTUP_STAMP_KEY = 'startup-data-v1';
@@ -526,6 +671,11 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
   const scope = captureAccountCacheScope();
   const owner = scope.owner;
   if (!owner) return null;
+  // Home's friends card starts from this device's copy too. With a size remembered from an earlier
+  // visit the card holds that size and draws its sessions just after Home's first frame, so its
+  // copy is read after Home's own; without one it is read alongside, so Home first shows with it.
+  const friendsCardWaits = rememberedFriendsCardHeight(owner) !== null;
+  if (!friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   try {
     const stamp = await readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner);
     if (!stamp || stamp.value.version !== CLIENT_VERSION) return null;
@@ -538,6 +688,14 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
     ]);
     const workouts = cachedWorkoutsForRevision(cached, revision, since);
     if (!workouts || !exercises || !personalRecords || !scope.isCurrent()) return null;
+    // These objects go on screen; a "not modified" answer for them hands back the same ones.
+    offerSavedAnswer(`response:${EXERCISES_PATH}`, owner, exercises.tag, exercises.value);
+    offerSavedAnswer(
+      `response:${PERSONAL_RECORDS_PATH}`,
+      owner,
+      personalRecords.tag,
+      personalRecords.value,
+    );
     return {
       exercises: exercises.value,
       workouts,
@@ -548,7 +706,122 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
     };
   } catch {
     return null;
+  } finally {
+    if (friendsCardWaits) void savedFriendFeedCopy().catch(() => undefined);
   }
+}
+
+function dashboardPath(calendarStart?: string): string {
+  const query = new URLSearchParams({
+    on_date: localDate(),
+    ...(calendarStart ? { calendar_start: calendarStart } : {}),
+  });
+  return `/api/dashboard?${query}`;
+}
+
+/** Home's opening reads that can start before the server's data revision is known. */
+export type OpeningRead = 'dashboard' | 'exercises' | 'records';
+
+export interface OpeningReads {
+  /**
+   * The read started early when it can stand for `revision` (or no revision is known);
+   * otherwise `load()`, once the early read has settled and saved its new label. `windowStart`
+   * is the window the refresh reads; an early read for another window is not used.
+   */
+  take<T>(
+    read: OpeningRead,
+    revision: string | null,
+    windowStart: string,
+    load: () => Promise<T>,
+  ): Promise<T>;
+}
+
+/** Opening reads that wait for the revision as before. */
+const READ_WHEN_ASKED: OpeningReads = { take: (_read, _revision, _window, load) => load() };
+
+/**
+ * Starts Home's reads at once on an opening, alongside the session check and the revision read,
+ * instead of after the revision. Only reads this device holds a labelled copy of start early: a
+ * server with ETags then answers each with a short "not modified", and one that turns out to have
+ * run before a newer revision is asked again at the cost of another short answer. Without labels
+ * (a server that sends no ETags) nothing starts early and the reads wait for the revision as
+ * before, so they are never downloaded twice.
+ */
+function startOpeningReads(windowStart: string): OpeningReads {
+  const owner = captureAccountCacheScope().owner;
+  if (!owner) return READ_WHEN_ASKED;
+  try {
+    return startLabelledReads(windowStart, owner);
+  } catch {
+    // Starting early is only ever a head start; the refresh reads everything as usual.
+    return READ_WHEN_ASKED;
+  }
+}
+
+function startLabelledReads(windowStart: string, owner: string): OpeningReads {
+  // The revision this device saw before any of these reads was sent: its copies' revision. It is
+  // read before they are sent, so no newer stamp (another tab's) can stand in for it.
+  const seenBefore = readOffline<StartupStamp>(STARTUP_STAMP_KEY, owner).then(
+    (stamp) => stamp?.value.revision ?? null,
+    () => null,
+  );
+  const reads: Record<
+    OpeningRead,
+    { path: string; savedKey: string; load: () => Promise<unknown> }
+  > = {
+    dashboard: {
+      path: dashboardPath(windowStart),
+      savedKey: DASHBOARD_CACHE_KEY,
+      load: () => api.dashboard(windowStart),
+    },
+    exercises: {
+      path: EXERCISES_PATH,
+      savedKey: `response:${EXERCISES_PATH}`,
+      load: () => api.listExercises(),
+    },
+    records: {
+      path: PERSONAL_RECORDS_PATH,
+      savedKey: `response:${PERSONAL_RECORDS_PATH}`,
+      load: () => api.listPersonalRecords(),
+    },
+  };
+  const started = new Map<OpeningRead, Promise<{ answer: Promise<unknown> } | null>>();
+  for (const [read, { path, savedKey, load }] of Object.entries(reads) as [
+    OpeningRead,
+    (typeof reads)[OpeningRead],
+  ][]) {
+    const early = Promise.all([seenBefore, hasCurrentLabel(path, savedKey).catch(() => false)])
+      .then(([seen, labelled]) => {
+        // Without a revision seen before, an early answer could never be used.
+        if (!seen || !labelled) return null;
+        const answer = load();
+        // Taken, and any failure reported, by the refresh; never an unhandled rejection.
+        answer.catch(() => undefined);
+        // Wrapped, so waiting for the read to start does not wait for its answer.
+        return { answer };
+      })
+      .catch(() => null);
+    started.set(read, early);
+  }
+  return {
+    async take<T>(
+      read: OpeningRead,
+      revision: string | null,
+      readWindow: string,
+      load: () => Promise<T>,
+    ): Promise<T> {
+      // Another window or another day (the dashboard follows the date) is read as asked.
+      const same =
+        readWindow === windowStart &&
+        (read !== 'dashboard' || dashboardPath(readWindow) === reads.dashboard.path);
+      const answer = same ? (await started.get(read))?.answer : undefined;
+      if (!answer) return load();
+      if (revision === null || earlyReadsHold(await seenBefore, revision))
+        return answer as Promise<T>;
+      await answer.catch(() => undefined);
+      return load();
+    },
+  };
 }
 
 /** Workouts and calendar days for an older window than the one loaded at startup. */
@@ -637,7 +910,7 @@ export const api = {
     friendInvite: () => request<{ invite_code: string | null }>('/api/auth/friend-invite'),
     config: () =>
       request<AuthConfig>('/api/auth/config', undefined, { signalExpiredSession: false }),
-    me: () => signedInRequest('/api/auth/me'),
+    me: () => signedInRequest('/api/auth/me', undefined, earlySessionAnswer),
     login: (payload: LoginInput) =>
       signedInRequest('/api/auth/login', {
         method: 'POST',
@@ -836,18 +1109,35 @@ export const api = {
     /** Remove a friend, cancel your request, or decline theirs. */
     removeFriend: (userId: string) =>
       request<void>(`/api/sharing/friends/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
-    friends: () => request<FriendConnections>('/api/sharing/friends'),
-    notifications: () => request<SharingNotifications>('/api/sharing/notifications'),
+    /** Kept on this device too, so Social opens offline and while a slow refresh retries. */
+    friends: () => accountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
+    /** Kept on this device too, so the bell shows its count at once and offline. */
+    notifications: () => accountRead<SharingNotifications>(NOTIFICATIONS_PATH),
     markNotificationsRead: (items: NotificationReadReference[]) =>
       request<void>('/api/sharing/notifications/read', {
         method: 'POST',
         headers: jsonHeaders,
         body: JSON.stringify({ items }),
       }),
-    feed: (limit = 5) => request<FriendFeed>(`/api/sharing/feed?limit=${limit}`),
-    /** Social's feed: your workouts and your friends', newest first. */
-    timeline: (offset = 0, limit = 10) =>
-      request<Timeline>(`/api/sharing/timeline?offset=${offset}&limit=${limit}`),
+    /** Home's friends card. Kept on the device, without live status, for offline and slow opens. */
+    feed: (limit = 5) => {
+      const scope = captureAccountCacheScope();
+      return accountRead<FriendFeed>(
+        `${FRIEND_FEED_PATH}?limit=${limit}`,
+        FRIEND_FEED_SAVED_KEY,
+        savedFriendFeed,
+      ).then((feed) => {
+        if (!isSavedCopy(feed)) rememberFriendFeed(scope, feed);
+        return feed;
+      });
+    },
+    /** Social's feed: your workouts and your friends', newest first. The newest page is kept. */
+    timeline: (offset = 0, limit = 10) => {
+      const path = `/api/sharing/timeline?offset=${offset}&limit=${limit}`;
+      return offset === 0
+        ? accountRead<Timeline>(path, TIMELINE_SAVED_KEY)
+        : request<Timeline>(path);
+    },
     reactionPeople: (workoutId: string, offset = 0) =>
       request<WorkoutReactionPage>(
         `/api/sharing/workouts/${encodeURIComponent(workoutId)}/reactions?offset=${offset}`,
@@ -1007,14 +1297,24 @@ export const api = {
     trainingBlocks: () => savedAccountRead<TrainingBlocks>('/api/training-blocks'),
     trainingPreferences: () => savedAccountRead<TrainingPreferences>('/api/training-preferences'),
     homeLayout: () => savedAccountRead<HomeLayout>('/api/home-layout'),
+    notifications: () => savedAccountRead<SharingNotifications>(NOTIFICATIONS_PATH),
     workoutTypes: () => savedAccountRead<WorkoutType[]>('/api/workout-types'),
     workoutTypeExercises: () =>
       savedAccountRead<WorkoutTypeExercises[]>('/api/workout-type-exercises'),
     cardioOverview: () => savedAccountRead<CardioOverview>('/api/cardio'),
     bodyWeightGoals: () => savedAccountRead<BodyWeightGoal[]>('/api/body-weight-goals'),
+    bodySizes: () => savedAccountRead<BodySizeLog[]>('/api/body-sizes'),
+    friends: () =>
+      savedAccountRead<FriendConnections>(FRIENDS_PATH, undefined, savedFriendConnections),
+    timeline: () => savedAccountRead<Timeline>('/api/sharing/timeline', TIMELINE_SAVED_KEY),
+    friendFeed: savedFriendFeedCopy,
+    /** Home's friends card if this device already has it in memory, without waiting. */
+    friendFeedNow: (): FriendFeed | null =>
+      friendFeedInMemory?.scope.isCurrent() ? friendFeedInMemory.feed : null,
   },
   savedStartupData,
   rememberStartupData,
+  startOpeningReads,
   createExercise: (payload: ExerciseCreateInput) =>
     request<Exercise>('/api/exercises', {
       method: 'POST',
@@ -1127,12 +1427,17 @@ export const api = {
       `/api/machine-photos/${photoId}${detachFromWorkouts ? '?detach_from_workouts=true' : ''}`,
       { method: 'DELETE' },
     ),
+  // Transient totals only. Never store a response without previous weeks' exercise details
+  // under the full dashboard's offline key, even on servers that ignore the new parameter.
+  previewDashboard: (start: string) =>
+    request<DashboardData>(
+      `/api/dashboard?${new URLSearchParams({ on_date: localDate(), calendar_start: start, compact: '1' })}`,
+    ),
+  /** A read Home's first paint needs, asked for while the app file downloads (see firstHome). */
+  openingRead: (path: string) => request<unknown>(path),
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
-    accountRead<DashboardData>(
-      `/api/dashboard?${new URLSearchParams({ on_date: localDate(), ...(calendarStart ? { calendar_start: calendarStart } : {}) })}`,
-      DASHBOARD_CACHE_KEY,
-    ),
+    accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
   getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {

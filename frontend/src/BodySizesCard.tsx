@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { HISTORY_PAGE_SIZE } from './appShared';
 import { BodyFigure } from './BodyFigure';
+import { FIGURE_HALF_WIDTH, FIGURE_HEIGHT } from './bodyFigureLayout';
+import { readBodySizes, rememberBodySizes, shownBodySizes } from './bodyScreenData';
 import {
   loadBodyFigure,
   loadDeclinedSex,
@@ -55,7 +57,17 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
   const size = bodySizeUnit(weightUnit);
   const unit = size.unit;
   const editText = (cm: number) => bodySizeEditText(cm, size);
-  const [logs, setLogs] = useState<BodySizeLog[] | null>(null);
+  // Read ahead at opening (or saved on this device), so the card opens at its full size.
+  const [logs, setLogs] = useState<BodySizeLog[] | null>(
+    () => shownBodySizes(dataRevision) ?? null,
+  );
+  /** Changes the list here, keeping it as the latest copy so a later visit opens with it. */
+  const changeLogs = (change: (items: BodySizeLog[] | null) => BodySizeLog[]) =>
+    setLogs((items) => {
+      const next = change(items);
+      rememberBodySizes(next);
+      return next;
+    });
   const [editing, setEditing] = useState(false);
   const [date, setDate] = useState(localDate());
   const [draft, setDraft] = useState<BodySizeDraft>({} as BodySizeDraft);
@@ -103,8 +115,8 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
   }, [editing, focusField]);
 
   const readLogs = useCallback(
-    (current: () => boolean) =>
-      api.listBodySizes().then(
+    (current: () => boolean, force = false) =>
+      readBodySizes(dataRevision, force).then(
         (items) => {
           if (!current()) return;
           setLogs(items);
@@ -115,19 +127,20 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
             setError(reason instanceof Error ? reason.message : 'Could not load measurements.');
         },
       ),
-    [],
+    [dataRevision],
   );
 
   useEffect(() => {
     let cancelled = false;
-    void readLogs(() => !cancelled);
+    // Retry asks the server again rather than reusing an answer for this revision.
+    void readLogs(() => !cancelled, retry > 0);
     return () => {
       cancelled = true;
     };
-  }, [dataRevision, retry, readLogs]);
+  }, [retry, readLogs]);
 
   // Measurements are kept with the account's settings, outside the training data a pull reads.
-  usePullRefresh(() => readLogs(() => true));
+  usePullRefresh(() => readLogs(() => true, true));
 
   function chooseDate(nextDate: string) {
     setDate(nextDate);
@@ -165,7 +178,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
       return false;
     }
     const next = result.entry;
-    setLogs((items) => withBodySizeLog(items, next));
+    changeLogs((items) => withBodySizeLog(items, next));
     setShownDate(day);
     setInlineField(null);
     setInlineError(null);
@@ -192,7 +205,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
     setError(null);
     try {
       const saved = await queueSave(checked.payload);
-      setLogs((items) => withBodySizeLog(items, saved));
+      changeLogs((items) => withBodySizeLog(items, saved));
       setShownDate(saved.measurement_date);
       setEditing(false);
       setMeasured(true);
@@ -230,7 +243,7 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
     setError(null);
     try {
       await api.deleteBodySizes(deleting);
-      setLogs((items) => items?.filter((row) => row.measurement_date !== deleting) ?? []);
+      changeLogs((items) => items?.filter((row) => row.measurement_date !== deleting) ?? []);
       setDeleting(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not delete measurements.');
@@ -290,9 +303,20 @@ export function BodySizesCard({ dataRevision = null }: { dataRevision?: string |
         </p>
       )}
       {logs === null ? (
-        <p className="body-sizes-empty">
-          {error ? 'Measurements unavailable' : 'Loading measurements…'}
-        </p>
+        error ? (
+          <p className="body-sizes-empty">Measurements unavailable</p>
+        ) : (
+          // Holds the figure's space, so the cards below stay put when the measurements arrive.
+          <div className="body-sizes-loading" aria-busy="true">
+            <p className="body-sizes-stepper body-sizes-loading-label">Loading measurements…</p>
+            <div className="body-figure-frame">
+              <div
+                className="body-sizes-loading-figure"
+                style={{ aspectRatio: `${FIGURE_HALF_WIDTH * 2} / ${FIGURE_HEIGHT}` }}
+              />
+            </div>
+          </div>
+        )
       ) : (
         <>
           <div className="body-sizes-stepper">

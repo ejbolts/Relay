@@ -1,11 +1,15 @@
 import {
   Fragment,
+  memo,
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
+  type RefObject,
 } from 'react';
 import type { DashboardData, WorkoutType, WorkoutTypeColors } from './types';
 import { useWorkoutTypes } from './workoutTypesContext';
@@ -20,6 +24,7 @@ import {
   weekStartFor,
 } from './trainingSummary';
 import { dayRing, workoutTypeColor } from './dayColors';
+import { usePanelShown } from './panelShown';
 const prettyDateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -38,6 +43,10 @@ export type OlderHistoryProps = {
 
 /** Scrolling within this many screen widths of the oldest loaded month loads older ones. */
 const CALENDAR_LOAD_OLDER_SCREENS = 1.5;
+/** The newest months a calendar draws straight away; the ones a swipe or two away. */
+const FIRST_MONTHS = 3;
+/** Older months are then added this many at a time, each in its own short render. */
+const MONTH_BATCH = 6;
 
 type CalendarPreview = {
   from: string;
@@ -111,8 +120,10 @@ export function WorkoutCalendar({
     () => new Map(entries.map((entry) => [entry.workout_date, entry])),
     [entries],
   );
-  const months = useMemo(() => {
-    if (previewFrom) return calendarMonths(previewFrom, 2, 0, weekStartDay);
+  // Which months to draw. Starting a workout today leaves the range as it was, so the months (and
+  // every drawn day) stay as they are rather than being built again.
+  const range = useMemo(() => {
+    if (previewFrom) return { from: previewFrom, count: 2 };
     const today = new Date();
     today.setHours(12, 0, 0, 0);
     // Days before the loaded window (from a dashboard cached by an earlier release) are left out,
@@ -128,9 +139,28 @@ export function WorkoutCalendar({
     ];
     const allMonthCount = monthCountFromOldestWorkout(datedEntries, today);
     const oldest = new Date(today.getFullYear(), today.getMonth() - allMonthCount + 1, 1, 12);
-    return calendarMonths(localCalendarDate(oldest), allMonthCount, 0, weekStartDay);
-  }, [activeWorkoutDate, entries, hasOlder, historyStart, previewFrom, weekStartDay]);
+    return { from: localCalendarDate(oldest), count: allMonthCount };
+  }, [activeWorkoutDate, entries, hasOlder, historyStart, previewFrom]);
+  const months = useMemo(
+    () => calendarMonths(range.from, range.count, 0, weekStartDay),
+    [range.from, range.count, weekStartDay],
+  );
   const todayKey = localCalendarDate(new Date());
+  // A long history has dozens of months, and drawing them all at once held up the screen that
+  // shows the calendar. The newest come first; older months follow a few at a time while the
+  // calendar is on screen, so a hidden screen keeps only its newest months.
+  const panelShown = usePanelShown();
+  const [monthLimit, setMonthLimit] = useState(FIRST_MONTHS);
+  const shownMonths = useMemo(
+    () => (months.length > monthLimit ? months.slice(months.length - monthLimit) : months),
+    [months, monthLimit],
+  );
+  const allMonthsShown = shownMonths.length === months.length;
+  useEffect(() => {
+    if (!panelShown || allMonthsShown) return;
+    startTransition(() => setMonthLimit((limit) => limit + MONTH_BATCH));
+  }, [panelShown, allMonthsShown, monthLimit]);
+  const allMonthsShownRef = useRef(allMonthsShown);
   // Taps read the latest handlers from a ref, so the memoised grid below never calls a stale one.
   const handlersRef = useRef({
     onDayClick,
@@ -140,6 +170,7 @@ export function WorkoutCalendar({
   });
   useLayoutEffect(() => {
     handlersRef.current = { onDayClick, onActiveWorkoutClick, olderHistory, onVisibleMonthsChange };
+    allMonthsShownRef.current = allMonthsShown;
   });
 
   // Months at least half on screen count as visible; mid-swipe, when none is, the one showing most.
@@ -198,7 +229,7 @@ export function WorkoutCalendar({
   useLayoutEffect(() => {
     restoreScroll();
     reportVisibleMonths();
-  }, [months, hasOlder, restoreScroll, reportVisibleMonths]);
+  }, [shownMonths, hasOlder, allMonthsShown, restoreScroll, reportVisibleMonths]);
 
   useEffect(() => {
     const calendar = calendarScrollRef.current;
@@ -231,8 +262,10 @@ export function WorkoutCalendar({
     }
     reportVisibleMonths();
     const older = handlersRef.current.olderHistory;
+    // Older history loads from the server only once every month already here is drawn.
     if (
       older?.hasOlder &&
+      allMonthsShownRef.current &&
       !older.loadingOlder &&
       !older.olderError &&
       calendar.scrollLeft < calendar.clientWidth * CALENDAR_LOAD_OLDER_SCREENS
@@ -242,143 +275,30 @@ export function WorkoutCalendar({
   }, [previewMode, reportVisibleMonths]);
 
   // Each tab switch re-renders the cached screens, and redrawing thousands of day cells was most
-  // of that cost. The grid now only rebuilds when its data changes.
+  // of that cost. The grid now only rebuilds when its data changes, and adding older months
+  // leaves the months already drawn alone.
   const monthGrid = useMemo(
     () =>
-      months.map((month) => (
-        <article
-          className="calendar-month"
+      shownMonths.map((month) => (
+        <CalendarMonth
           key={month.key}
-          data-month={month.key}
-          data-month-start={month.first.slice(0, 7)}
-        >
-          <h3>{month.title}</h3>
-          <div className="calendar-weekdays" aria-hidden="true">
-            {calendarWeekdays(weekStartDay).map((day, index) => (
-              <span key={`${day}-${index}`}>{day}</span>
-            ))}
-          </div>
-          <div className="calendar-days">
-            {/* Every month keeps all six week rows, so months share one height and the ones
-                scrolled out of view can skip layout without the calendar changing height. */}
-            {Array.from({ length: 6 }, (_, row) => month.cells.slice(row * 7, row * 7 + 7)).map(
-              (week, row) => {
-                return (
-                  <Fragment key={`row-${row}`}>
-                    {week.map((day, index) => {
-                      if (!day) {
-                        return (
-                          <span className="calendar-day empty" key={`empty-${row}-${index}`} />
-                        );
-                      }
-                      const key = localCalendarDate(day);
-                      const entry = map.get(key);
-                      const planned = previewMap.get(key);
-                      const inProgress = key === activeWorkoutDate;
-                      // The border takes the colours of the types still switched on in the
-                      // legend; a day with nothing logged keeps a faint outline for the split's.
-                      const { dayTypes, ring, filteredOut, scheduledRing, scheduledNote } =
-                        calendarDayLook({
-                          date: key,
-                          today: todayKey,
-                          entry,
-                          inProgress,
-                          types,
-                          categoryColors,
-                          hiddenCategories,
-                          splitDays: previewMode ? undefined : splitDays,
-                        });
-                      const dayRingStyle =
-                        ring.length && !inProgress ? dayRing(ring) : dayRing(scheduledRing);
-                      // Today's outer ring and ripple take its workout colours, split into arcs on
-                      // a mixed day: the types logged, or the split's plan before anything starts.
-                      // A live workout keeps the flat outline in the colour being logged.
-                      const todayColors =
-                        key === todayKey && !inProgress
-                          ? todayOutlineColors({ ring, scheduledRing })
-                          : [];
-                      const todayRing = todayColors.length > 0;
-                      return (
-                        <button
-                          type="button"
-                          className={`calendar-day ${entry ? 'trained' : ''} ${planned ? 'planned' : ''} ${scheduledRing.length ? 'scheduled' : ''} ${filteredOut ? 'filtered-out' : ''} ${inProgress ? 'in-progress' : ''} ${key === todayKey ? 'today' : ''} ${todayRing ? 'today-ringed' : ''} ${!previewMode && key < todayKey ? 'past' : ''} ${key === selectedDate ? 'selected' : ''} ${key > todayKey ? 'future' : ''}`}
-                          key={key}
-                          data-date={key}
-                          style={
-                            inProgress && activeWorkoutColor
-                              ? ({ '--live-color': activeWorkoutColor } as CSSProperties)
-                              : dayRingStyle
-                                ? ({ '--day-ring': dayRingStyle } as CSSProperties)
-                                : undefined
-                          }
-                          disabled={previewMode || (readOnly && !entry)}
-                          onClick={() => {
-                            const handlers = handlersRef.current;
-                            if (inProgress && handlers.onActiveWorkoutClick) {
-                              handlers.onActiveWorkoutClick();
-                            } else handlers.onDayClick?.(key, entry);
-                          }}
-                          aria-current={key === todayKey ? 'date' : undefined}
-                          aria-label={
-                            previewMode
-                              ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
-                              : inProgress
-                                ? `Resume workout in progress for ${prettyDate(key)}`
-                                : entry
-                                  ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
-                                  : `${readOnly ? 'No workouts' : key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
-                          }
-                          title={
-                            previewMode
-                              ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
-                              : inProgress
-                                ? `${prettyDate(key)}: workout in progress`
-                                : entry
-                                  ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
-                                  : scheduledNote
-                                    ? `${prettyDate(key)}: ${scheduledNote}`
-                                    : prettyDate(key)
-                          }
-                        >
-                          {todayRing && (
-                            <span
-                              className="calendar-today-ring"
-                              aria-hidden="true"
-                              style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
-                            />
-                          )}
-                          <span className="calendar-day-number">{day.getDate()}</span>
-                          <span className="calendar-day-dots" aria-hidden="true">
-                            {planned ? (
-                              planned.colors?.map((color, dotIndex) => (
-                                <i key={dotIndex} style={{ backgroundColor: color }} />
-                              ))
-                            ) : inProgress ? (
-                              <i className="calendar-live-dot" />
-                            ) : (
-                              dayTypes.map((type, dotIndex) =>
-                                hiddenCategories?.has(type.id) ? (
-                                  <i key={dotIndex} className="is-off" />
-                                ) : (
-                                  <i
-                                    key={dotIndex}
-                                    style={{
-                                      backgroundColor: workoutTypeColor(type, categoryColors),
-                                    }}
-                                  />
-                                ),
-                              )
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </Fragment>
-                );
-              },
-            )}
-          </div>
-        </article>
+          month={month}
+          weekStartDay={weekStartDay}
+          map={map}
+          previewMap={previewMap}
+          previewMode={previewMode}
+          // Only the month holding the live or selected day changes when either does.
+          activeWorkoutDate={inMonth(activeWorkoutDate, month) ? activeWorkoutDate : null}
+          activeWorkoutColor={activeWorkoutColor}
+          selectedDate={inMonth(selectedDate, month) ? selectedDate : null}
+          categoryColors={categoryColors}
+          hiddenCategories={hiddenCategories}
+          todayKey={todayKey}
+          types={types}
+          readOnly={readOnly}
+          splitDays={splitDays}
+          handlersRef={handlersRef}
+        />
       )),
     [
       activeWorkoutDate,
@@ -387,7 +307,7 @@ export function WorkoutCalendar({
       categoryColors,
       hiddenCategories,
       map,
-      months,
+      shownMonths,
       todayKey,
       types,
       readOnly,
@@ -404,7 +324,7 @@ export function WorkoutCalendar({
       ref={calendarScrollRef}
       onScroll={handleScroll}
     >
-      {hasOlder && olderHistory && (
+      {hasOlder && olderHistory && allMonthsShown && (
         <div className="calendar-month calendar-month-older" aria-live="polite">
           {olderHistory.olderError ? (
             <>
@@ -437,6 +357,185 @@ export function WorkoutCalendar({
     </div>
   );
 }
+
+type CalendarMonthData = ReturnType<typeof calendarMonths>[number];
+
+function inMonth(date: string | null, month: CalendarMonthData): boolean {
+  return date !== null && date.slice(0, 7) === month.first.slice(0, 7);
+}
+type CalendarHandlers = {
+  onDayClick?: (workoutDate: string, entry: DashboardData['heatmap'][number] | undefined) => void;
+  onActiveWorkoutClick?: () => void;
+};
+
+/** One month of day buttons. Memoised, so adding older months leaves the drawn ones alone. */
+const CalendarMonth = memo(function CalendarMonth({
+  month,
+  weekStartDay,
+  map,
+  previewMap,
+  previewMode,
+  activeWorkoutDate,
+  activeWorkoutColor,
+  selectedDate,
+  categoryColors,
+  hiddenCategories,
+  todayKey,
+  types,
+  readOnly,
+  splitDays,
+  handlersRef,
+}: {
+  month: CalendarMonthData;
+  weekStartDay: number;
+  map: ReadonlyMap<string, DashboardData['heatmap'][number]>;
+  previewMap: ReadonlyMap<string, CalendarPreview['days'][number]>;
+  previewMode: boolean;
+  activeWorkoutDate: string | null;
+  activeWorkoutColor: string | null;
+  selectedDate: string | null;
+  categoryColors: WorkoutTypeColors | undefined;
+  hiddenCategories: ReadonlySet<string> | undefined;
+  todayKey: string;
+  types: WorkoutType[];
+  readOnly: boolean;
+  splitDays: ReadonlyMap<string, readonly string[]> | undefined;
+  handlersRef: RefObject<CalendarHandlers>;
+}) {
+  return (
+    <article
+      className="calendar-month"
+      key={month.key}
+      data-month={month.key}
+      data-month-start={month.first.slice(0, 7)}
+    >
+      <h3>{month.title}</h3>
+      <div className="calendar-weekdays" aria-hidden="true">
+        {calendarWeekdays(weekStartDay).map((day, index) => (
+          <span key={`${day}-${index}`}>{day}</span>
+        ))}
+      </div>
+      <div className="calendar-days">
+        {/* Every month keeps all six week rows, so months share one height and the ones
+            scrolled out of view can skip layout without the calendar changing height. */}
+        {Array.from({ length: 6 }, (_, row) => month.cells.slice(row * 7, row * 7 + 7)).map(
+          (week, row) => {
+            return (
+              <Fragment key={`row-${row}`}>
+                {week.map((day, index) => {
+                  if (!day) {
+                    return <span className="calendar-day empty" key={`empty-${row}-${index}`} />;
+                  }
+                  const key = localCalendarDate(day);
+                  const entry = map.get(key);
+                  const planned = previewMap.get(key);
+                  const inProgress = key === activeWorkoutDate;
+                  // The border takes the colours of the types still switched on in the
+                  // legend; a day with nothing logged keeps a faint outline for the split's.
+                  const { dayTypes, ring, filteredOut, scheduledRing, scheduledNote } =
+                    calendarDayLook({
+                      date: key,
+                      today: todayKey,
+                      entry,
+                      inProgress,
+                      types,
+                      categoryColors,
+                      hiddenCategories,
+                      splitDays: previewMode ? undefined : splitDays,
+                    });
+                  const dayRingStyle =
+                    ring.length && !inProgress ? dayRing(ring) : dayRing(scheduledRing);
+                  // Today's outer ring and ripple take its workout colours, split into arcs on
+                  // a mixed day: the types logged, or the split's plan before anything starts.
+                  // A live workout keeps the flat outline in the colour being logged.
+                  const todayColors =
+                    key === todayKey && !inProgress
+                      ? todayOutlineColors({ ring, scheduledRing })
+                      : [];
+                  const todayRing = todayColors.length > 0;
+                  return (
+                    <button
+                      type="button"
+                      className={`calendar-day ${entry ? 'trained' : ''} ${planned ? 'planned' : ''} ${scheduledRing.length ? 'scheduled' : ''} ${filteredOut ? 'filtered-out' : ''} ${inProgress ? 'in-progress' : ''} ${key === todayKey ? 'today' : ''} ${todayRing ? 'today-ringed' : ''} ${!previewMode && key < todayKey ? 'past' : ''} ${key === selectedDate ? 'selected' : ''} ${key > todayKey ? 'future' : ''}`}
+                      key={key}
+                      data-date={key}
+                      style={
+                        inProgress && activeWorkoutColor
+                          ? ({ '--live-color': activeWorkoutColor } as CSSProperties)
+                          : dayRingStyle
+                            ? ({ '--day-ring': dayRingStyle } as CSSProperties)
+                            : undefined
+                      }
+                      disabled={previewMode || (readOnly && !entry)}
+                      onClick={() => {
+                        const handlers = handlersRef.current;
+                        if (inProgress && handlers.onActiveWorkoutClick) {
+                          handlers.onActiveWorkoutClick();
+                        } else handlers.onDayClick?.(key, entry);
+                      }}
+                      aria-current={key === todayKey ? 'date' : undefined}
+                      aria-label={
+                        previewMode
+                          ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
+                          : inProgress
+                            ? `Resume workout in progress for ${prettyDate(key)}`
+                            : entry
+                              ? `View ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'} for ${prettyDate(key)}`
+                              : `${readOnly ? 'No workouts' : key > todayKey ? 'Plan' : 'Create workout'} for ${prettyDate(key)}${scheduledNote ? `, ${scheduledNote}` : ''}`
+                      }
+                      title={
+                        previewMode
+                          ? `${prettyDate(key)}: ${planned?.label ?? 'Not started'}`
+                          : inProgress
+                            ? `${prettyDate(key)}: workout in progress`
+                            : entry
+                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
+                              : scheduledNote
+                                ? `${prettyDate(key)}: ${scheduledNote}`
+                                : prettyDate(key)
+                      }
+                    >
+                      {todayRing && (
+                        <span
+                          className="calendar-today-ring"
+                          aria-hidden="true"
+                          style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
+                        />
+                      )}
+                      <span className="calendar-day-number">{day.getDate()}</span>
+                      <span className="calendar-day-dots" aria-hidden="true">
+                        {planned ? (
+                          planned.colors?.map((color, dotIndex) => (
+                            <i key={dotIndex} style={{ backgroundColor: color }} />
+                          ))
+                        ) : inProgress ? (
+                          <i className="calendar-live-dot" />
+                        ) : (
+                          dayTypes.map((type, dotIndex) =>
+                            hiddenCategories?.has(type.id) ? (
+                              <i key={dotIndex} className="is-off" />
+                            ) : (
+                              <i
+                                key={dotIndex}
+                                style={{
+                                  backgroundColor: workoutTypeColor(type, categoryColors),
+                                }}
+                              />
+                            ),
+                          )
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </Fragment>
+            );
+          },
+        )}
+      </div>
+    </article>
+  );
+});
 
 const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 

@@ -17,6 +17,8 @@ import { useWorkout, WorkoutProvider } from './WorkoutProvider';
 import { WorkoutSheet } from './WorkoutSheet';
 
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
+// StartSheet's Android sheet drags with Reanimated, whose native runtime doesn't load in Jest.
+jest.mock('../../ui/SheetDrag', () => jest.requireActual('../../testing/sheetDragMock'));
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),

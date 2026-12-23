@@ -42,8 +42,8 @@ from .auth import (
     as_utc,
     can_upload_videos,
     get_auth_context,
-    get_current_user,
     hash_token,
+    require_current_user,
     require_video_access,
 )
 from .config import Settings
@@ -626,7 +626,7 @@ def callback(
         return app_callback(db, settings, row, flow, state=state, code=code, error=error)
     # The web's flow, unchanged: it needs the browser sign-in that started it.
     context = get_auth_context(request, response, settings, db)
-    require_video_access(get_current_user(context), settings, db)
+    require_video_access(require_current_user(context), settings, db)
     if not state or len(state) > 200 or settings.youtube_mock_mode:
         return callback_redirect("expired")
     # Claim once, atomically, before a network request. A replay cannot exchange the code again.

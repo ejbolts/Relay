@@ -1,6 +1,10 @@
+import { isStairClimber } from './cardioForm';
 import abCrunchMachineIcon from './assets/exercise-icons/ab-crunch-machine.webp';
 import backExtensionIcon from './assets/exercise-icons/back-extension.webp';
 import backSquatIcon from './assets/exercise-icons/back-squat.webp';
+import bandNeckCurlIcon from './assets/exercise-icons/band-neck-curl.webp';
+import bandNeckExtensionIcon from './assets/exercise-icons/band-neck-extension.webp';
+import bandNeckSideCurlIcon from './assets/exercise-icons/band-neck-side-curl.webp';
 import barbellRowIcon from './assets/exercise-icons/barbell-row.webp';
 import benchPressIcon from './assets/exercise-icons/bench-press.webp';
 import bicepsCurlIcon from './assets/exercise-icons/biceps-curl.webp';
@@ -36,6 +40,9 @@ import machineLateralRaiseIcon from './assets/exercise-icons/machine-lateral-rai
 import machineLatPulldownIcon from './assets/exercise-icons/machine-lat-pulldown.webp';
 import machineRowIcon from './assets/exercise-icons/machine-row.webp';
 import machineShoulderPressIcon from './assets/exercise-icons/machine-shoulder-press.webp';
+import neckCurlIcon from './assets/exercise-icons/neck-curl.webp';
+import neckExtensionIcon from './assets/exercise-icons/neck-extension.webp';
+import neckSideCurlIcon from './assets/exercise-icons/neck-side-curl.webp';
 import overheadPressIcon from './assets/exercise-icons/overhead-press.webp';
 import overheadCableTricepsExtensionIcon from './assets/exercise-icons/overhead-cable-triceps-extension.webp';
 import pecDeckIcon from './assets/exercise-icons/pec-deck.webp';
@@ -66,6 +73,9 @@ export type ExerciseIconKey =
   | 'ab-crunch-machine'
   | 'back-extension'
   | 'back-squat'
+  | 'band-neck-curl'
+  | 'band-neck-extension'
+  | 'band-neck-side-curl'
   | 'barbell-row'
   | 'bench-press'
   | 'biceps-curl'
@@ -101,6 +111,9 @@ export type ExerciseIconKey =
   | 'machine-lat-pulldown'
   | 'machine-row'
   | 'machine-shoulder-press'
+  | 'neck-curl'
+  | 'neck-extension'
+  | 'neck-side-curl'
   | 'overhead-press'
   | 'overhead-cable-triceps-extension'
   | 'pec-deck'
@@ -136,6 +149,9 @@ const iconUrls: Record<ExerciseIconKey, typeof abCrunchMachineIcon> = {
   'ab-crunch-machine': abCrunchMachineIcon,
   'back-extension': backExtensionIcon,
   'back-squat': backSquatIcon,
+  'band-neck-curl': bandNeckCurlIcon,
+  'band-neck-extension': bandNeckExtensionIcon,
+  'band-neck-side-curl': bandNeckSideCurlIcon,
   'barbell-row': barbellRowIcon,
   'bench-press': benchPressIcon,
   'biceps-curl': bicepsCurlIcon,
@@ -171,6 +187,9 @@ const iconUrls: Record<ExerciseIconKey, typeof abCrunchMachineIcon> = {
   'machine-lat-pulldown': machineLatPulldownIcon,
   'machine-row': machineRowIcon,
   'machine-shoulder-press': machineShoulderPressIcon,
+  'neck-curl': neckCurlIcon,
+  'neck-extension': neckExtensionIcon,
+  'neck-side-curl': neckSideCurlIcon,
   'overhead-press': overheadPressIcon,
   'overhead-cable-triceps-extension': overheadCableTricepsExtensionIcon,
   'pec-deck': pecDeckIcon,
@@ -282,6 +301,26 @@ function includesAny(value: string, words: string[]) {
   return words.some((word) => value.includes(word));
 }
 
+type NeckIconKey = 'neck-curl' | 'neck-extension' | 'neck-side-curl';
+
+const bandNeckIcons: Record<NeckIconKey, ExerciseIconKey> = {
+  'neck-curl': 'band-neck-curl',
+  'neck-extension': 'band-neck-extension',
+  'neck-side-curl': 'band-neck-side-curl',
+};
+
+/** Neck work by direction: flexion (front), lateral flexion (side) or extension (back). */
+function neckIconKey(name: string, muscle: string): NeckIconKey | null {
+  if (!/\bneck\b/.test(`${name} ${muscle}`)) return null;
+  // The name decides when it says the direction; otherwise the muscle group does.
+  for (const words of [name, muscle]) {
+    if (/\b(lateral|side)\b/.test(words)) return 'neck-side-curl';
+    if (/\b(extensions?|extensors?|reverse)\b/.test(words)) return 'neck-extension';
+    if (/\b(flexion|flexors?|curls?)\b/.test(words)) return 'neck-curl';
+  }
+  return 'neck-curl';
+}
+
 export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey {
   const name = normalized(exercise.name);
   const equipment = normalized(exercise.equipment);
@@ -289,6 +328,11 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   const singleArm = /\b(single[- ]arm|one[- ]arm|unilateral)\b/.test(name);
 
   if (exercise.kind !== 'cardio') {
+    // Before the general rules: "neck curl" is not a biceps curl, and "lateral neck flexors" must
+    // not reach the lat fallback.
+    const neck = neckIconKey(name, normalized(exercise.muscle_group));
+    // A band version for band work; machines and plates share the plate picture.
+    if (neck) return /\b(bands?|banded)\b/.test(gear) ? bandNeckIcons[neck] : neck;
     if (gear.includes('smith')) {
       if (name.includes('squat')) return 'smith-squat';
       if (name.includes('press')) {
@@ -382,7 +426,7 @@ export function exerciseIconKey(exercise: ExerciseIconExercise): ExerciseIconKey
   if (exercise.kind === 'cardio') {
     if (includesAny(name, ['cycle', 'cycling', 'bike', 'spin'])) return 'cycling';
     if (name.includes('row')) return 'rowing';
-    if (includesAny(name, ['stair', 'step'])) return 'stair-climber';
+    if (isStairClimber(name)) return 'stair-climber';
     if (name.includes('walk') || (name.includes('incline') && name.includes('treadmill'))) {
       return 'incline-walk';
     }

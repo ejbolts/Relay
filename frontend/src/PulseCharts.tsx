@@ -1,14 +1,36 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_START_PX } from './edgeSwipe';
-import { chartDateTicks, chartPointerX, goalLabelY } from './chartLayout';
+import { chartDateTicks, chartPointerX, goalLabelPlacement } from './chartLayout';
+import {
+  CHART_DAY_MS,
+  chartAreaPath,
+  chartGoalInWindow,
+  chartDotsPath,
+  chartIndexRange,
+  chartLinePath,
+  chartRecordIndexes,
+  chartTimeAt,
+  chartViews,
+  chartWindowValues,
+  chartVisibleRange,
+  chartWindowLabel,
+  chartX,
+  chartY,
+  clampChartWindow,
+  MIN_CHART_WINDOW_MS,
+  nearestChartIndex,
+  panChartWindow,
+  pinchChartWindow,
+  sameChartWindow,
+  type ChartFrame,
+  type ChartWindow,
+} from './chartViewport';
 import { chartYearChange, chartYearLabel, chartYears, chartYearSummary } from './chartYears';
 import { Icon } from './Icon';
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  PointerEvent as ReactPointerEvent,
-} from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { niceTicks, parseLocalDate, shortDate } from './trainingSummary';
+
+export type { ChartWindow } from './chartViewport';
 
 function useElementSize<T extends HTMLElement>(fallback: number, fallbackHeight = 0) {
   const ref = useRef<T>(null);
@@ -47,6 +69,7 @@ export interface TrendPoint {
 }
 
 export interface TrendChartProps {
+  /** Every point the chart can show, oldest first. `viewStart` picks the usual view. */
   points: TrendPoint[];
   label: string;
   seriesLabel: string;
@@ -68,10 +91,19 @@ export interface TrendChartProps {
   formatValue?: (value: number) => string;
   onSelect?: (point: TrendPoint) => void;
   /**
-   * Two-finger pinches (and trackpad pinches) report their scale from the gesture start:
-   * above 1 means the fingers spread. `onEnd` runs when the gesture finishes.
+   * The first date of the chart's usual view, such as its range chip's; earlier points are
+   * reached by pinching out or panning. Undefined shows every point.
    */
-  pinchZoom?: { onChange: (scale: number) => void; onEnd: () => void };
+  viewStart?: string;
+  /**
+   * Two-finger pinch zoom and pan (and trackpad pinch, sideways scroll and the + and − keys), on
+   * by default. The chart keeps a zoomed view itself unless `onZoomChange` is given: then `zoom`
+   * holds it, and null is the usual view.
+   */
+  zoomable?: boolean;
+  zoom?: ChartWindow | null;
+  /** Runs when a pinch, pan or reset settles, with the new view (null for the usual view). */
+  onZoomChange?: (zoom: ChartWindow | null) => void;
   /**
    * A dotted line at each 1 January, with a pill per year above the plot that shows where that
    * year started and ended. Nothing is drawn while the chart stays inside one year.
@@ -94,6 +126,56 @@ export interface GoalPath {
 const defaultFormat = (value: number) => Number(value.toFixed(1)).toLocaleString('en-GB');
 /** Room above the plot for the year pills. */
 const YEAR_PILL_SPACE = 40;
+const PAD = { left: 40, right: 12, top: 12, bottom: 26 };
+/** How far the series may draw past the plot's sides, so dots and markers at an edge stay whole. */
+const PLOT_BLEED = 5;
+/** Where the series layer starts: just left of the plot, so its wipe begins at the first point. */
+const SERIES_LEFT = PAD.left - PLOT_BLEED - 3;
+/** Two taps this close together (ms, px) reset a zoom. */
+const DOUBLE_TAP_MS = 320;
+const DOUBLE_TAP_PX = 32;
+/** Trackpad pinches and sideways scrolls settle this long (ms) after their last event. */
+const WHEEL_SETTLE_MS = 260;
+const KEY_ZOOM = 1.5;
+const EMPTY_POINTS: TrendPoint[] = [];
+
+interface Series {
+  times: number[];
+  values: number[];
+}
+
+function seriesOf(points: TrendPoint[]): Series {
+  return {
+    times: points.map((point) => parseLocalDate(point.date).getTime()),
+    values: points.map((point) => point.value),
+  };
+}
+
+/** Where everything in a trend chart's plot sits for one view. */
+interface TrendLayout {
+  frame: ChartFrame;
+  top: number;
+  baseline: number;
+  ticks: Array<{ value: number; y: number }>;
+  line: string;
+  area: string;
+  dots: string;
+  markers: Array<{ index: number; x: number; y: number }>;
+  xTicks: Array<{ x: number; label: string }>;
+  goalY: number | null;
+  goalLine: {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    label: string;
+    band: { top: number; bottom: number } | null;
+    /** Where the label sits: by the line's end, clear of the plotted series when it can be. */
+    text: { x: number; y: number; anchor: 'start' | 'end' };
+  } | null;
+  years: Array<{ year: number; x0: number; x1: number }>;
+  markerLine: { x: number; label: string } | null;
+}
 
 export function TrendChart({
   points,
@@ -108,10 +190,13 @@ export function TrendChart({
   goalLabel,
   goalPath = null,
   area = true,
-  backgroundPoints = [],
+  backgroundPoints = EMPTY_POINTS,
   formatValue = defaultFormat,
   onSelect,
-  pinchZoom,
+  viewStart,
+  zoomable = true,
+  zoom: zoomProp = null,
+  onZoomChange,
   yearLines = false,
   marker = null,
 }: TrendChartProps) {
@@ -119,113 +204,260 @@ export function TrendChart({
   const height = fillHeight ? measuredHeight : compactHeight;
   const [active, setActive] = useState<number | null>(null);
   const [pickedYear, setPickedYear] = useState<number | null>(null);
+  const [ownZoom, setOwnZoom] = useState<ChartWindow | null>(null);
+  // The view while a pinch, pan or trackpad zoom is under way; it settles into the zoom.
+  const [live, setLive] = useState<ChartWindow | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const pad = { left: 40, right: 12, top: 12, bottom: 26 };
-  const pinchZoomRef = useRef(pinchZoom);
-  pinchZoomRef.current = pinchZoom;
-  const pinchEnabled = Boolean(pinchZoom);
-  // While fingers from a pinch stay down, they must not scrub the chart.
-  const pinchTouchRef = useRef(false);
-  // The draw-in animation is keyed on the data. A pinch changes the data on every move, so it
-  // keeps the key from the gesture start until the first change after the pinch settles.
-  const [pinchDrawKey, setPinchDrawKey] = useState<string | null>(null);
-  const pinchActiveRef = useRef(false);
-  const pinchSettlingRef = useRef(false);
-  // Changing data (range, metric, exercise) re-runs the draw-in animation; hover does not.
-  const dataKey = `${points.length}:${points[0]?.date}:${points.at(-1)?.date}:${points.at(-1)?.value}`;
-  const dataKeyRef = useRef(dataKey);
-  dataKeyRef.current = dataKey;
+  const clipId = `pulse-chart-clip-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const controlled = onZoomChange !== undefined;
+  const zoom = controlled ? zoomProp : ownZoom;
 
-  const model = useMemo(() => {
-    if (!points.length) return null;
-    const times = points.map((point) => parseLocalDate(point.date).getTime());
-    const allValues = [
-      ...points.map((point) => point.value),
-      ...backgroundPoints.map((point) => point.value),
-      ...(goal === null ? [] : [goal]),
-      ...(goalPath ? [goalPath.startValue, goalPath.endValue] : []),
-      ...(goalPath?.minValue != null && goalPath?.maxValue != null
-        ? [goalPath.minValue, goalPath.maxValue]
-        : []),
-    ];
-    const ticks = niceTicks(Math.min(...allValues), Math.max(...allValues), 4);
-    const yMin = ticks[0];
-    const yMax = ticks[ticks.length - 1];
-    const backgroundTimes = backgroundPoints.map((point) => parseLocalDate(point.date).getTime());
-    const goalTimes = goalPath
-      ? [parseLocalDate(goalPath.startDate).getTime(), parseLocalDate(goalPath.endDate).getTime()]
-      : [];
-    const markerTimes = marker ? [parseLocalDate(marker.date).getTime()] : [];
-    const tMin = Math.min(...times, ...backgroundTimes, ...goalTimes, ...markerTimes);
-    const tMax = Math.max(...times, ...backgroundTimes, ...goalTimes, ...markerTimes);
-    const span = Math.max(tMax - tMin, 1);
-    const years = yearLines ? chartYears(tMin, tMax) : [];
-    const top = years.length ? YEAR_PILL_SPACE : pad.top;
-    const plotWidth = Math.max(width - pad.left - pad.right, 10);
-    const plotHeight = height - top - pad.bottom;
-    const x = (time: number) =>
-      points.length === 1 && !backgroundPoints.length && !goalPath && !marker
-        ? pad.left + plotWidth / 2
-        : pad.left + ((time - tMin) / span) * plotWidth;
-    const y = (value: number) => top + (1 - (value - yMin) / (yMax - yMin || 1)) * plotHeight;
-    const coords = points.map((point, index) => ({ x: x(times[index]), y: y(point.value) }));
-    const goalLine = goalPath
-      ? {
-          x1: x(goalTimes[0]),
-          y1: y(goalPath.startValue),
-          x2: x(goalTimes[1]),
-          y2: y(goalPath.endValue),
-          label: goalPath.label,
-        }
-      : null;
-    const records = new Set<number>();
-    if (markRecords) {
-      let best = recordDirection === 'up' ? -Infinity : Infinity;
-      points.forEach((point, index) => {
-        if (recordDirection === 'up' ? point.value > best : point.value < best) {
-          best = point.value;
-          records.add(index);
-        }
-      });
+  const series = useMemo(() => seriesOf(points), [points]);
+  const background = useMemo(() => seriesOf(backgroundPoints), [backgroundPoints]);
+  const goalStart = goalPath ? parseLocalDate(goalPath.startDate).getTime() : null;
+  const goalEnd = goalPath ? parseLocalDate(goalPath.endDate).getTime() : null;
+  const markerTime = marker ? parseLocalDate(marker.date).getTime() : null;
+
+  const goalLine = useMemo(
+    () =>
+      goalPath && goalStart !== null && goalEnd !== null
+        ? {
+            start: goalStart,
+            end: goalEnd,
+            startValue: goalPath.startValue,
+            endValue: goalPath.endValue,
+          }
+        : null,
+    [goalPath, goalStart, goalEnd],
+  );
+  const { domain, base } = useMemo(
+    () =>
+      chartViews(
+        series.times,
+        background.times,
+        goalLine,
+        markerTime,
+        viewStart ? parseLocalDate(viewStart).getTime() : null,
+      ),
+    [series, background, goalLine, markerTime, viewStart],
+  );
+
+  const committed = useMemo(
+    () =>
+      domain && base && zoom
+        ? clampChartWindow(zoom.start, zoom.end, domain.start, domain.end)
+        : base,
+    [domain, base, zoom],
+  );
+  const shown = live ?? committed;
+  const canZoom = Boolean(
+    zoomable && domain && domain.end - domain.start > MIN_CHART_WINDOW_MS && points.length > 1,
+  );
+  const zoomed = Boolean(canZoom && shown && base && !sameChartWindow(shown, base));
+
+  // The value axis and records follow the settled view, and hold still while fingers move.
+  const scale = useMemo(() => {
+    if (!committed || !series.times.length) return null;
+    const { values, first, last } = chartWindowValues(
+      series.times,
+      series.values,
+      background.times,
+      background.values,
+      committed,
+    );
+    if (goal !== null) values.push(goal);
+    const visibleGoal = goalLine ? chartGoalInWindow(goalLine, committed) : null;
+    if (goalPath && visibleGoal) {
+      values.push(visibleGoal.startValue, visibleGoal.endValue);
+      if (goalPath.minValue != null && goalPath.maxValue != null) {
+        values.push(goalPath.minValue, goalPath.maxValue);
+      }
     }
-    const xTicks = chartDateTicks(tMin, tMax, plotWidth, x);
+    const ticks = niceTicks(Math.min(...values), Math.max(...values), 4);
+    const records = markRecords
+      ? new Set(chartRecordIndexes(series.values, first, last, recordDirection))
+      : new Set<number>();
+    return { ticks, yMin: ticks[0], yMax: ticks[ticks.length - 1], records };
+  }, [committed, series, background, goal, goalPath, goalLine, markRecords, recordDirection]);
+
+  const layout = useMemo((): TrendLayout | null => {
+    if (!shown || !scale) return null;
+    const years = yearLines ? chartYears(shown.start, shown.end) : [];
+    const top = years.length ? YEAR_PILL_SPACE : PAD.top;
+    const plotWidth = Math.max(width - PAD.left - PAD.right, 10);
+    const frame: ChartFrame = {
+      left: PAD.left,
+      width: plotWidth,
+      top,
+      height: height - top - PAD.bottom,
+      start: shown.start,
+      end: shown.end,
+      yMin: scale.yMin,
+      yMax: scale.yMax,
+    };
+    const x = (time: number) => chartX(frame, time);
+    const y = (value: number) => chartY(frame, value);
+    const [first, last] = chartIndexRange(series.times, shown.start, shown.end);
+    const line = chartLinePath(series.times, series.values, first, last, frame);
+    const baseline = y(scale.yMin);
+    const [backFirst, backLast] = chartVisibleRange(background.times, shown.start, shown.end);
+    const markers: TrendLayout['markers'] = [];
+    for (let index = first; index <= last; index += 1) {
+      const time = series.times[index];
+      const marked = markRecords ? scale.records.has(index) : index === series.times.length - 1;
+      if (marked && time >= shown.start && time <= shown.end) {
+        markers.push({ index, x: x(time), y: y(series.values[index]) });
+      }
+    }
     // Month labels cover a long span even with one reading; a short single reading names its day.
-    const monthTicks = span / 86_400_000 > 45;
+    const monthTicks = (shown.end - shown.start) / CHART_DAY_MS > 45;
+    const goalSegment = goalLine ? chartGoalInWindow(goalLine, shown) : null;
+    const markerX = markerTime === null ? null : x(markerTime);
+    const goalCoords =
+      goalPath && goalSegment
+        ? {
+            x1: x(goalSegment.start),
+            y1: y(goalSegment.startValue),
+            x2: x(goalSegment.end),
+            y2: y(goalSegment.endValue),
+            label: goalPath.label,
+          }
+        : null;
+    const goalBand =
+      goalPath && goalPath.minValue != null && goalPath.maxValue != null
+        ? { top: y(goalPath.maxValue), bottom: y(goalPath.minValue) }
+        : null;
+    const [visibleFirst, visibleLast] = chartVisibleRange(series.times, shown.start, shown.end);
+    const seriesCoords: { x: number; y: number }[] = [];
+    if (goalCoords) {
+      for (let index = visibleFirst; index <= visibleLast; index += 1) {
+        seriesCoords.push({ x: x(series.times[index]), y: y(series.values[index]) });
+      }
+    }
     return {
-      ticks,
-      y,
-      coords,
-      records,
-      background: backgroundPoints.map((point, index) => ({
-        x: x(backgroundTimes[index]),
-        y: y(point.value),
-      })),
+      frame,
+      top,
+      baseline,
+      ticks: scale.ticks.map((tick) => ({ value: tick, y: y(tick) })),
+      line,
+      area: area ? chartAreaPath(series.times, first, last, frame, line, baseline) : '',
+      dots: chartDotsPath(background.times, background.values, backFirst, backLast, frame),
+      markers,
       xTicks:
         points.length === 1 && !monthTicks
-          ? [{ x: coords[0].x, label: shortDate(points[0].date) }]
-          : xTicks,
-      baseline: y(yMin),
-      goalLine,
-      top,
+          ? [{ x: x(series.times[0]), label: shortDate(points[0].date) }]
+          : chartDateTicks(shown.start, shown.end, plotWidth, x),
+      goalY: goal === null ? null : y(goal),
+      goalLine: goalCoords
+        ? {
+            ...goalCoords,
+            band: goalBand,
+            text: goalLabelPlacement(
+              goalCoords,
+              { width, height, plotRight: width - PAD.right, plotBottom: height - PAD.bottom },
+              goalBand?.top ?? null,
+              seriesCoords,
+            ),
+          }
+        : null,
       years: years.map((item) => ({ year: item.year, x0: x(item.start), x1: x(item.end) })),
-      markerLine: marker ? { x: x(markerTimes[0]), label: marker.label } : null,
+      markerLine:
+        marker && markerX !== null && markerX >= PAD.left - 1 && markerX <= width - PAD.right + 1
+          ? { x: markerX, label: marker.label }
+          : null,
     };
-    // pad is a constant literal; width/height drive the layout.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    points,
-    backgroundPoints,
-    goal,
-    goalPath,
+    shown,
+    scale,
+    yearLines,
     width,
     height,
+    series,
+    background,
     markRecords,
-    recordDirection,
-    yearLines,
-    // Compared by value, so an inline marker object does not lay the chart out again.
-    marker?.date,
-    marker?.label,
+    area,
+    points,
+    goal,
+    goalPath,
+    goalLine,
+    markerTime,
+    marker,
   ]);
+
+  // Changing the data or its range replays the draw-in; zooming and reading values do not.
+  const baseKey = `${points.length}:${points[0]?.date}:${points.at(-1)?.date}:${points.at(-1)?.value}:${base?.start}:${base?.end}`;
+  const drawKeyRef = useRef(baseKey);
+  if (!zoom && !live) drawKeyRef.current = baseKey;
+  const drawKey = drawKeyRef.current;
+
+  // The latest values for the gesture listeners, which are attached once.
+  const latest = useRef({ shown, base, domain, layout, controlled });
+  latest.current = { shown, base, domain, layout, controlled };
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  // While fingers from a pinch stay down, they must not scrub the chart.
+  const pinchTouchRef = useRef(false);
+  // The chart's screen geometry, read once per touch or hover rather than on every move.
+  const matrixRef = useRef<DOMMatrix | null>(null);
+  const liveRef = useRef<ChartWindow | null>(null);
+  const frameRef = useRef(0);
+  const settleTimerRef = useRef<number | undefined>(undefined);
+  const tapRef = useRef<{ time: number; x: number; y: number } | null>(null);
+  const downRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+
+  const applyZoom = useCallback((next: ChartWindow | null) => {
+    if (latest.current.controlled) onZoomChangeRef.current?.(next);
+    else setOwnZoom(next);
+  }, []);
+
+  /** Shows a view at the next frame (several moves in one frame draw once). */
+  const preview = useCallback((next: ChartWindow) => {
+    liveRef.current = next;
+    if (frameRef.current) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      if (liveRef.current) setLive(liveRef.current);
+    });
+  }, []);
+
+  /** Settles the view being previewed: back to the usual view when it matches it. */
+  const settle = useCallback(() => {
+    if (frameRef.current) cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
+    window.clearTimeout(settleTimerRef.current);
+    settleTimerRef.current = undefined;
+    const next = liveRef.current;
+    liveRef.current = null;
+    setLive(null);
+    if (!next) return;
+    const usual = latest.current.base;
+    applyZoom(usual && sameChartWindow(next, usual) ? null : next);
+  }, [applyZoom]);
+
+  const resetZoom = useCallback(() => {
+    liveRef.current = null;
+    setLive(null);
+    setActive(null);
+    applyZoom(null);
+  }, [applyZoom]);
+
+  const readMatrix = useCallback(() => {
+    matrixRef.current ??= svgRef.current?.getScreenCTM() ?? null;
+    return matrixRef.current;
+  }, []);
+
+  /** Where a screen point falls across the plot: 0 at its left edge, 1 at its right. */
+  const plotFraction = useCallback(
+    (clientX: number, clientY: number) => {
+      const matrix = readMatrix();
+      const frame = latest.current.layout?.frame;
+      if (!matrix || !frame) return 0.5;
+      const chartXAt = chartPointerX(clientX, clientY, matrix);
+      if (chartXAt === null) return 0.5;
+      return (chartXAt - frame.left) / frame.width;
+    },
+    [readMatrix],
+  );
 
   useEffect(() => {
     setActive(null);
@@ -235,17 +467,21 @@ export function TrendChart({
     setPickedYear(null);
   }, [yearLines]);
 
+  // A new range or data shows the usual view again.
   useEffect(() => {
-    if (!pinchActiveRef.current && !pinchSettlingRef.current) setPinchDrawKey(null);
-  }, [dataKey]);
+    if (!controlled) setOwnZoom(null);
+  }, [controlled, base?.start, base?.end]);
 
   useEffect(() => {
     const container = ref.current;
-    if (!container || !pinchEnabled) return;
-    let startDistance: number | null = null;
-    let touchIds: [number, number] | null = null;
-    let wheelScale = 1;
-    let wheelTimer: number | undefined;
+    if (!container || !canZoom) return;
+    let pinch: {
+      from: ChartWindow;
+      startDistance: number;
+      startAnchor: number;
+      ids: [number, number] | null;
+    } | null = null;
+    let wheelFrom: ChartWindow | null = null;
     const trackedIds = (touches: TouchList): [number, number] | null => {
       if (touches.length < 2) return null;
       const first = touches[0].identifier;
@@ -254,93 +490,101 @@ export function TrendChart({
         ? [first, second]
         : null;
     };
-    const pairDistance = (touches: TouchList): number | null => {
+    const pair = (touches: TouchList, ids: [number, number] | null): [Touch, Touch] | null => {
       if (touches.length < 2) return null;
-      if (touchIds !== null) {
-        let first: Touch | null = null;
-        let second: Touch | null = null;
-        for (let i = 0; i < touches.length; i += 1) {
-          if (touches[i].identifier === touchIds[0]) first = touches[i];
-          else if (touches[i].identifier === touchIds[1]) second = touches[i];
-        }
-        if (!first || !second) return null;
-        return Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+      if (ids === null) return [touches[0], touches[1]];
+      let first: Touch | null = null;
+      let second: Touch | null = null;
+      for (let i = 0; i < touches.length; i += 1) {
+        if (touches[i].identifier === ids[0]) first = touches[i];
+        else if (touches[i].identifier === ids[1]) second = touches[i];
       }
-      return Math.hypot(
-        touches[0].clientX - touches[1].clientX,
-        touches[0].clientY - touches[1].clientY,
-      );
+      return first && second ? [first, second] : null;
     };
-    const begin = () => {
-      pinchActiveRef.current = true;
-      setActive(null);
-      setPinchDrawKey((current) => current ?? dataKeyRef.current);
-    };
-    const finish = () => {
-      pinchActiveRef.current = false;
-      pinchSettlingRef.current = true;
-      pinchZoomRef.current?.onEnd();
-      // The snapped view renders in this same event, so stop holding the key after it.
-      requestAnimationFrame(() => {
-        pinchSettlingRef.current = false;
-      });
-    };
-    const startTouchPinch = (touches: TouchList) => {
-      touchIds = trackedIds(touches);
-      const dist = pairDistance(touches);
-      if (dist === null || dist <= 0) return;
-      startDistance = dist;
+    const distance = ([first, second]: [Touch, Touch]) =>
+      Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+    const anchor = ([first, second]: [Touch, Touch]) =>
+      plotFraction((first.clientX + second.clientX) / 2, (first.clientY + second.clientY) / 2);
+    const startPinch = (touches: TouchList) => {
+      const ids = trackedIds(touches);
+      const fingers = pair(touches, ids);
+      const from = liveRef.current ?? latest.current.shown;
       pinchTouchRef.current = true;
-      begin();
+      setActive(null);
+      if (!fingers || !from) return;
+      const startDistance = distance(fingers);
+      if (startDistance <= 0) return;
+      matrixRef.current = null;
+      pinch = { from, startDistance, startAnchor: anchor(fingers), ids };
     };
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 2) return;
       event.preventDefault();
-      startTouchPinch(event.touches);
+      startPinch(event.touches);
     };
     const onTouchMove = (event: TouchEvent) => {
       if (event.touches.length < 2) return;
       // Rescue a pinch if finger 2 landed just outside the container or on a sibling overlay.
-      if (startDistance === null) {
+      if (pinch === null) {
         if (event.touches.length !== 2) return;
         event.preventDefault();
-        startTouchPinch(event.touches);
+        startPinch(event.touches);
         return;
       }
-      const dist = pairDistance(event.touches);
-      if (dist === null) {
-        startDistance = null;
-        touchIds = null;
-        finish();
+      const fingers = pair(event.touches, pinch.ids);
+      const whole = latest.current.domain;
+      if (!fingers || !whole) {
+        pinch = null;
+        settle();
         return;
       }
       event.preventDefault();
-      if (startDistance > 0) pinchZoomRef.current?.onChange(dist / startDistance);
+      preview(
+        pinchChartWindow(
+          pinch.from,
+          distance(fingers) / pinch.startDistance,
+          pinch.startAnchor,
+          anchor(fingers),
+          whole.start,
+          whole.end,
+        ),
+      );
     };
     const onTouchEnd = (event: TouchEvent) => {
-      if (
-        startDistance !== null &&
-        (event.touches.length < 2 || pairDistance(event.touches) === null)
-      ) {
-        startDistance = null;
-        touchIds = null;
-        finish();
+      if (pinch !== null && (event.touches.length < 2 || !pair(event.touches, pinch.ids))) {
+        pinch = null;
+        settle();
       }
       if (event.touches.length === 0) pinchTouchRef.current = false;
     };
-    // Trackpads report a pinch as a wheel event with ctrlKey set.
+    // Trackpads report a pinch as a wheel event with ctrlKey set; a sideways scroll pans.
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
+      const { domain: whole, shown: now, base: usual } = latest.current;
+      if (!whole || !now || !usual) return;
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      const zoomedIn = !sameChartWindow(liveRef.current ?? now, usual);
+      if (!event.ctrlKey && !(sideways && zoomedIn)) return;
       event.preventDefault();
-      if (wheelTimer === undefined) begin();
-      else window.clearTimeout(wheelTimer);
-      wheelScale *= Math.exp(-event.deltaY / 100);
-      pinchZoomRef.current?.onChange(wheelScale);
-      wheelTimer = window.setTimeout(() => {
-        wheelTimer = undefined;
-        wheelScale = 1;
-        finish();
-      }, 350);
+      if (settleTimerRef.current === undefined) {
+        matrixRef.current = null;
+        wheelFrom = liveRef.current ?? now;
+        setActive(null);
+      }
+      window.clearTimeout(settleTimerRef.current);
+      const from = liveRef.current ?? wheelFrom ?? now;
+      const plotWidth = latest.current.layout?.frame.width ?? 1;
+      if (event.ctrlKey) {
+        const at = plotFraction(event.clientX, event.clientY);
+        preview(
+          pinchChartWindow(from, Math.exp(-event.deltaY / 100), at, at, whole.start, whole.end),
+        );
+      } else {
+        preview(panChartWindow(from, event.deltaX / plotWidth, whole.start, whole.end));
+      }
+      settleTimerRef.current = window.setTimeout(() => {
+        wheelFrom = null;
+        settle();
+      }, WHEEL_SETTLE_MS);
     };
     // Safari's own pinch gesture would zoom the page instead of the chart.
     const onGesture = (event: Event) => event.preventDefault();
@@ -361,18 +605,44 @@ export function TrendChart({
       container.removeEventListener('gesturestart', onGesture);
       container.removeEventListener('gesturechange', onGesture);
       container.removeEventListener('gestureend', onGesture);
-      if (wheelTimer !== undefined) {
-        window.clearTimeout(wheelTimer);
-        pinchZoomRef.current?.onEnd();
-      } else if (startDistance !== null) {
-        pinchZoomRef.current?.onEnd();
-      }
+      if (pinch !== null || settleTimerRef.current !== undefined) settle();
       pinchTouchRef.current = false;
-      pinchActiveRef.current = false;
     };
-  }, [pinchEnabled, ref]);
+  }, [canZoom, ref, plotFraction, preview, settle]);
 
-  if (!model) {
+  // A hover's geometry goes stale when the page scrolls or resizes under the pointer.
+  useEffect(() => {
+    const forget = () => {
+      matrixRef.current = null;
+    };
+    window.addEventListener('scroll', forget, { passive: true, capture: true });
+    window.addEventListener('resize', forget);
+    return () => {
+      window.removeEventListener('scroll', forget, { capture: true });
+      window.removeEventListener('resize', forget);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (frameRef.current) cancelAnimationFrame(frameRef.current);
+      window.clearTimeout(settleTimerRef.current);
+    },
+    [],
+  );
+
+  // A point zoomed out of view no longer shows its popup.
+  useEffect(() => {
+    if (!committed) return;
+    setActive((current) =>
+      current !== null &&
+      (series.times[current] < committed.start || series.times[current] > committed.end)
+        ? null
+        : current,
+    );
+  }, [committed, series]);
+
+  if (!layout || !shown) {
     return (
       <div className="pulse-chart pulse-chart-empty" ref={ref}>
         No values in this range yet.
@@ -380,53 +650,53 @@ export function TrendChart({
     );
   }
 
-  const {
-    coords,
-    records,
-    ticks,
-    y,
-    xTicks,
-    baseline,
-    background,
-    goalLine,
-    top,
-    years,
-    markerLine,
-  } = model;
-  const line = coords
-    .map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`)
-    .join('');
-  const areaPath =
-    coords.length > 1
-      ? `${line}L${coords.at(-1)!.x.toFixed(1)},${baseline}L${coords[0].x.toFixed(1)},${baseline}Z`
-      : '';
-  const drawKey = pinchDrawKey ?? dataKey;
-  const activePoint = active === null ? null : points[active];
-  const activeCoord = active === null ? null : coords[active];
+  const { frame, top, baseline, years } = layout;
+  const [visibleFirst, visibleLast] = chartVisibleRange(series.times, shown.start, shown.end);
+  const activePoint = active === null || live ? null : (points[active] ?? null);
+  const activeCoord =
+    activePoint && active !== null
+      ? { x: chartX(frame, series.times[active]), y: chartY(frame, series.values[active]) }
+      : null;
 
-  function selectAt(event: ReactPointerEvent<SVGSVGElement>) {
-    if (pinchTouchRef.current) return;
-    const transform = event.currentTarget.getScreenCTM();
-    if (!transform) return;
-    const chartX = chartPointerX(event.clientX, event.clientY, transform);
-    if (chartX === null) return;
-    let nearest = 0;
-    coords.forEach((point, index) => {
-      if (Math.abs(point.x - chartX) < Math.abs(coords[nearest].x - chartX)) nearest = index;
-    });
-    setActive(nearest);
+  function selectAt(clientX: number, clientY: number) {
+    if (pinchTouchRef.current || liveRef.current) return;
+    const matrix = readMatrix();
+    if (!matrix || visibleLast < visibleFirst) return;
+    const chartXAt = chartPointerX(clientX, clientY, matrix);
+    if (chartXAt === null) return;
+    setActive(
+      nearestChartIndex(series.times, chartTimeAt(frame, chartXAt), visibleFirst, visibleLast),
+    );
+  }
+
+  function zoomBy(factor: number) {
+    const whole = latest.current.domain;
+    if (!canZoom || !whole || !shown) return;
+    const at = activeCoord ? (activeCoord.x - frame.left) / frame.width : 0.5;
+    const next = pinchChartWindow(shown, factor, at, at, whole.start, whole.end);
+    applyZoom(base && sameChartWindow(next, base) ? null : next);
   }
 
   function onKeyDown(event: ReactKeyboardEvent<SVGSVGElement>) {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
+      if (visibleLast < visibleFirst) return;
       setActive((current) => {
-        const start = current ?? points.length - 1;
+        const start =
+          current === null || current < visibleFirst || current > visibleLast
+            ? visibleLast
+            : current;
         return Math.min(
-          points.length - 1,
-          Math.max(0, start + (event.key === 'ArrowLeft' ? -1 : 1)),
+          visibleLast,
+          Math.max(visibleFirst, start + (event.key === 'ArrowLeft' ? -1 : 1)),
         );
       });
+    } else if ((event.key === '+' || event.key === '=') && canZoom) {
+      event.preventDefault();
+      zoomBy(KEY_ZOOM);
+    } else if ((event.key === '-' || event.key === '_') && canZoom) {
+      event.preventDefault();
+      zoomBy(1 / KEY_ZOOM);
     } else if (event.key === 'Enter' && activePoint && onSelect) {
       onSelect(activePoint);
     } else if (event.key === 'Escape') {
@@ -441,16 +711,18 @@ export function TrendChart({
   const picked = years.find((item) => item.year === pickedYear) ?? null;
   const pickedChange = picked ? chartYearChange(points, picked.year) : null;
   const yearSummary = pickedChange ? chartYearSummary(pickedChange, formatValue, unit) : null;
+  const zoomLabel = zoomed ? chartWindowLabel(shown) : null;
+  const isRecord = active !== null && Boolean(scale?.records.has(active));
 
   return (
-    <div className="pulse-chart" ref={ref}>
+    <div className={`pulse-chart${zoomed ? ' is-zoomed' : ''}`} ref={ref}>
       <svg
         ref={svgRef}
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${label}. Drag across the chart or use the arrow keys to read each value.`}
+        aria-label={`${label}. Drag across the chart or use the arrow keys to read each value.${canZoom ? ' Pinch, or press plus or minus, to zoom.' : ''}`}
         tabIndex={0}
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
@@ -465,149 +737,98 @@ export function TrendChart({
             }
             return;
           }
+          matrixRef.current = null;
+          if (event.pointerType === 'touch' && event.isPrimary) {
+            const tap = tapRef.current;
+            tapRef.current = null;
+            if (
+              tap &&
+              zoomed &&
+              event.timeStamp - tap.time < DOUBLE_TAP_MS &&
+              Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < DOUBLE_TAP_PX
+            ) {
+              downRef.current = null;
+              resetZoom();
+              return;
+            }
+            downRef.current = { x: event.clientX, y: event.clientY, moved: false };
+          }
           event.currentTarget.setPointerCapture(event.pointerId);
-          selectAt(event);
+          selectAt(event.clientX, event.clientY);
         }}
         onPointerMove={(event) => {
+          const down = downRef.current;
+          if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 10) {
+            down.moved = true;
+          }
           if (
             event.pointerType === 'mouse' ||
             event.currentTarget.hasPointerCapture(event.pointerId)
           ) {
-            selectAt(event);
+            selectAt(event.clientX, event.clientY);
           }
         }}
         onPointerUp={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) {
             event.currentTarget.releasePointerCapture(event.pointerId);
           }
+          const down = downRef.current;
+          downRef.current = null;
+          tapRef.current =
+            down && !down.moved && !pinchTouchRef.current
+              ? { time: event.timeStamp, x: event.clientX, y: event.clientY }
+              : null;
+          if (event.pointerType !== 'mouse') matrixRef.current = null;
+        }}
+        onPointerCancel={() => {
+          downRef.current = null;
+          tapRef.current = null;
+          matrixRef.current = null;
         }}
         onPointerLeave={(event) => {
-          if (event.pointerType === 'mouse') setActive(null);
+          if (event.pointerType === 'mouse') {
+            matrixRef.current = null;
+            setActive(null);
+          }
+        }}
+        onDoubleClick={() => {
+          if (zoomed) resetZoom();
         }}
       >
-        {ticks.map((tick, index) => (
-          <g key={tick}>
-            <line
-              className={index === 0 ? 'pulse-chart-baseline' : 'pulse-chart-grid'}
-              x1={pad.left}
-              x2={width - pad.right}
-              y1={y(tick)}
-              y2={y(tick)}
-            />
-            <text className="pulse-chart-tick" x={pad.left - 7} y={y(tick) + 3.5} textAnchor="end">
-              {tick.toLocaleString('en-GB')}
-            </text>
-          </g>
-        ))}
-        {xTicks.map((tick) => (
-          <text
-            className="pulse-chart-tick"
-            key={`${tick.label}-${tick.x}`}
-            x={tick.x}
-            y={height - 7}
-            textAnchor="middle"
-          >
-            {tick.label}
-          </text>
-        ))}
-        {picked && (
-          <rect
-            className="pulse-chart-year-band"
-            x={picked.x0}
-            y={top}
-            width={Math.max(picked.x1 - picked.x0, 1)}
-            height={Math.max(baseline - top, 0)}
-          />
-        )}
-        {years.slice(1).map((item) => (
-          <line
-            className="pulse-chart-year-line"
-            key={item.year}
-            x1={item.x0}
-            x2={item.x0}
-            y1={top - 4}
-            y2={baseline}
-          />
-        ))}
-        {markerLine && (
-          <g className="pulse-chart-event">
-            <line x1={markerLine.x} x2={markerLine.x} y1={top} y2={baseline} />
-            <text
-              x={markerLine.x > width / 2 ? markerLine.x - 5 : markerLine.x + 5}
-              y={top + 10}
-              textAnchor={markerLine.x > width / 2 ? 'end' : 'start'}
-            >
-              {markerLine.label}
-            </text>
-          </g>
-        )}
-        {goal !== null && (
-          <g className="pulse-chart-goal">
-            <line x1={pad.left} x2={width - pad.right} y1={y(goal)} y2={y(goal)} />
-            <text x={pad.left + 6} y={y(goal) - 6}>
-              {goalLabel ?? `Goal ${formatValue(goal)} ${unit}`}
-            </text>
-          </g>
-        )}
-        {goalLine && (
-          <g className="pulse-chart-goal pulse-chart-goal-path">
-            {goalPath?.minValue != null && goalPath?.maxValue != null ? (
-              <>
-                <rect
-                  className="pulse-chart-goal-band"
-                  x={goalLine.x1}
-                  y={y(goalPath.maxValue)}
-                  width={Math.max(1, goalLine.x2 - goalLine.x1)}
-                  height={y(goalPath.minValue) - y(goalPath.maxValue)}
-                />
-                <line
-                  x1={goalLine.x1}
-                  y1={y(goalPath.minValue)}
-                  x2={goalLine.x2}
-                  y2={y(goalPath.minValue)}
-                />
-                <line
-                  x1={goalLine.x1}
-                  y1={y(goalPath.maxValue)}
-                  x2={goalLine.x2}
-                  y2={y(goalPath.maxValue)}
-                />
-              </>
-            ) : (
-              <line x1={goalLine.x1} y1={goalLine.y1} x2={goalLine.x2} y2={goalLine.y2} />
-            )}
-            <text
-              x={Math.min(goalLine.x2, width - pad.right) - 4}
-              y={
-                goalPath?.maxValue != null
-                  ? y(goalPath.maxValue) - 6
-                  : goalLabelY(goalLine, height - pad.bottom)
-              }
-              textAnchor="end"
-            >
-              {goalLine.label}
-            </text>
-          </g>
-        )}
-        {background.map((point, index) => (
-          <circle className="pulse-chart-bg-dot" key={index} cx={point.x} cy={point.y} r="2.4" />
-        ))}
-        {area && areaPath && (
-          <path className="pulse-chart-area" d={areaPath} key={`area-${drawKey}`} />
-        )}
-        <path className="pulse-chart-line" d={line} pathLength={1} key={`line-${drawKey}`} />
-        {coords.map((point, index) =>
-          records.has(index) || (index === coords.length - 1 && !markRecords) ? (
-            <circle className="pulse-chart-marker" key={index} cx={point.x} cy={point.y} r="4" />
-          ) : null,
-        )}
-        {activeCoord && (
-          <g className="pulse-chart-cursor" aria-hidden="true">
-            <line x1={activeCoord.x} x2={activeCoord.x} y1={top} y2={baseline} />
-            <circle cx={activeCoord.x} cy={activeCoord.y} r="5" />
-          </g>
-        )}
+        <TrendBase
+          layout={layout}
+          clipId={clipId}
+          width={width}
+          height={height}
+          picked={picked}
+          goalText={goal === null ? null : (goalLabel ?? `Goal ${formatValue(goal)} ${unit}`)}
+          hasDots={backgroundPoints.length > 0}
+        />
       </svg>
+      {/* A new range or data replays the wipe; zooming and reading values do not. */}
+      <div
+        className="pulse-chart-series"
+        key={drawKey}
+        aria-hidden="true"
+        style={{ left: SERIES_LEFT, width: Math.max(width - SERIES_LEFT, 0), height }}
+      >
+        <div className="pulse-chart-series-wipe">
+          <svg
+            width={width}
+            height={height}
+            viewBox={`0 0 ${width} ${height}`}
+            style={{ marginLeft: -SERIES_LEFT }}
+          >
+            <TrendSeries layout={layout} clipId={`${clipId}-series`} />
+            {activeCoord && (
+              <g className="pulse-chart-cursor">
+                <line x1={activeCoord.x} x2={activeCoord.x} y1={top} y2={baseline} />
+                <circle cx={activeCoord.x} cy={activeCoord.y} r="5" />
+              </g>
+            )}
+          </svg>
+        </div>
+      </div>
       {years.map((item) => {
         const text = chartYearLabel(item.year, item.x1 - item.x0);
         if (!text) return null;
@@ -625,6 +846,21 @@ export function TrendChart({
           </button>
         );
       })}
+      {zoomLabel && (
+        <button
+          type="button"
+          className="pulse-chart-zoom"
+          style={{ top: top + 2, left: frame.left + 4 }}
+          aria-label={`Showing ${zoomLabel}. Zoom out to the whole range`}
+          onClick={() => {
+            resetZoom();
+            svgRef.current?.focus({ preventScroll: true });
+          }}
+        >
+          <span aria-hidden="true">{zoomLabel}</span>
+          <Icon name="close" />
+        </button>
+      )}
       {picked && yearSummary && (
         <p
           className="pulse-chart-year-summary"
@@ -660,7 +896,7 @@ export function TrendChart({
           </strong>
           <small aria-hidden="true">
             {seriesLabel}
-            {records.has(active!) ? ' · record' : ''}
+            {isRecord ? ' · record' : ''}
             {activePoint.detail ? ` · ${activePoint.detail}` : ''}
           </small>
           {onSelect && (
@@ -677,11 +913,195 @@ export function TrendChart({
       <p className="sr-only" aria-live="polite">
         {activePoint
           ? `${shortDate(activePoint.date)}: ${seriesLabel} ${formatValue(activePoint.value)} ${unit}${activePoint.detail ? `, ${activePoint.detail}` : ''}`
-          : (yearSummary ?? '')}
+          : (yearSummary ?? (zoomLabel && !live ? `Showing ${zoomLabel}` : ''))}
       </p>
     </div>
   );
 }
+
+/**
+ * The plot itself: gridlines, axes, goal, year lines, dots, area, line and markers. It redraws
+ * when the view changes, not when the readout moves, so scrubbing touches only the cursor.
+ */
+/** The chart's backdrop: axes, grid, goal, year bands and background dots. */
+const TrendBase = memo(function TrendBase({
+  layout,
+  clipId,
+  width,
+  height,
+  picked,
+  goalText,
+  hasDots,
+}: {
+  layout: TrendLayout;
+  clipId: string;
+  width: number;
+  height: number;
+  picked: { x0: number; x1: number } | null;
+  goalText: string | null;
+  hasDots: boolean;
+}) {
+  const { frame, top, baseline, ticks, xTicks, goalLine, goalY, years, markerLine } = layout;
+  const plotRight = width - PAD.right;
+  return (
+    <>
+      <defs>
+        <clipPath id={clipId}>
+          <rect
+            x={frame.left - PLOT_BLEED}
+            y={top - PLOT_BLEED}
+            width={frame.width + PLOT_BLEED * 2}
+            height={Math.max(baseline - top, 0) + PLOT_BLEED * 2}
+          />
+        </clipPath>
+      </defs>
+      {ticks.map((tick, index) => (
+        <g key={tick.value}>
+          <line
+            className={index === 0 ? 'pulse-chart-baseline' : 'pulse-chart-grid'}
+            x1={PAD.left}
+            x2={plotRight}
+            y1={tick.y}
+            y2={tick.y}
+          />
+          <text className="pulse-chart-tick" x={PAD.left - 7} y={tick.y + 3.5} textAnchor="end">
+            {tick.value.toLocaleString('en-GB')}
+          </text>
+        </g>
+      ))}
+      {xTicks.map((tick) => (
+        <text
+          className="pulse-chart-tick"
+          key={`${tick.label}-${tick.x}`}
+          x={tick.x}
+          y={height - 7}
+          textAnchor="middle"
+        >
+          {tick.label}
+        </text>
+      ))}
+      <g clipPath={`url(#${clipId})`}>
+        {picked && (
+          <rect
+            className="pulse-chart-year-band"
+            x={picked.x0}
+            y={top}
+            width={Math.max(picked.x1 - picked.x0, 1)}
+            height={Math.max(baseline - top, 0)}
+          />
+        )}
+        {years.slice(1).map((item) => (
+          <line
+            className="pulse-chart-year-line"
+            key={item.year}
+            x1={item.x0}
+            x2={item.x0}
+            y1={top - 4}
+            y2={baseline}
+          />
+        ))}
+      </g>
+      {markerLine && (
+        <g className="pulse-chart-event">
+          <line x1={markerLine.x} x2={markerLine.x} y1={top} y2={baseline} />
+          <text
+            x={markerLine.x > width / 2 ? markerLine.x - 5 : markerLine.x + 5}
+            y={top + 10}
+            textAnchor={markerLine.x > width / 2 ? 'end' : 'start'}
+          >
+            {markerLine.label}
+          </text>
+        </g>
+      )}
+      {goalY !== null && goalText !== null && (
+        <g className="pulse-chart-goal">
+          <line x1={PAD.left} x2={plotRight} y1={goalY} y2={goalY} />
+          <text x={PAD.left + 6} y={goalY - 6}>
+            {goalText}
+          </text>
+        </g>
+      )}
+      {goalLine && (
+        <g className="pulse-chart-goal pulse-chart-goal-path">
+          {goalLine.band ? (
+            <>
+              <rect
+                className="pulse-chart-goal-band"
+                x={goalLine.x1}
+                y={goalLine.band.top}
+                width={Math.max(1, goalLine.x2 - goalLine.x1)}
+                height={goalLine.band.bottom - goalLine.band.top}
+              />
+              <line
+                x1={goalLine.x1}
+                y1={goalLine.band.bottom}
+                x2={goalLine.x2}
+                y2={goalLine.band.bottom}
+              />
+              <line
+                x1={goalLine.x1}
+                y1={goalLine.band.top}
+                x2={goalLine.x2}
+                y2={goalLine.band.top}
+              />
+            </>
+          ) : (
+            <line x1={goalLine.x1} y1={goalLine.y1} x2={goalLine.x2} y2={goalLine.y2} />
+          )}
+          <text x={goalLine.text.x} y={goalLine.text.y} textAnchor={goalLine.text.anchor}>
+            {goalLine.label}
+          </text>
+        </g>
+      )}
+      {hasDots && (
+        <g clipPath={`url(#${clipId})`}>
+          <path className="pulse-chart-bg-dot" d={layout.dots} />
+        </g>
+      )}
+    </>
+  );
+});
+
+/** The series itself, on a layer of its own so its draw-in wipe runs on the compositor. */
+const TrendSeries = memo(function TrendSeries({
+  layout,
+  clipId,
+}: {
+  layout: TrendLayout;
+  clipId: string;
+}) {
+  const { frame, top, baseline } = layout;
+  return (
+    <>
+      <defs>
+        {/* The line stops at the plot's sides (it runs on to the points beyond them). */}
+        <clipPath id={clipId}>
+          <rect
+            x={frame.left - 1}
+            y={top - PLOT_BLEED}
+            width={frame.width + 2}
+            height={Math.max(baseline - top, 0) + PLOT_BLEED * 2}
+          />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clipId})`}>
+        {layout.area && <path className="pulse-chart-area" d={layout.area} />}
+        <path className="pulse-chart-line" d={layout.line} />
+      </g>
+      <g>
+        {layout.markers.map((point) => (
+          <circle
+            className="pulse-chart-marker"
+            key={point.index}
+            cx={point.x}
+            cy={point.y}
+            r="4"
+          />
+        ))}
+      </g>
+    </>
+  );
+});
 
 /** Weekly mini columns: history de-emphasised, the current period in the accent. */
 export function SparkBars({ values, label }: { values: number[]; label: string }) {

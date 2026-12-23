@@ -16,6 +16,7 @@ import {
   type PhotoSize,
   type PhotoView,
 } from '../../../../frontend/src/photoZoom';
+import { ServerImage } from '../../ui/ServerImage';
 import { useReduceMotion } from '../settings/devicePreferences';
 
 /**
@@ -155,17 +156,24 @@ function photoGestures({ zoom, x, y, setZoomed, setPinching }: ZoomOutput) {
  * `onHold` says when the photo needs the fingers to itself, so the pages beside it stay still.
  */
 export function ZoomablePhoto({
-  uri,
+  url,
+  placeholderUrl,
   label,
   width,
   height,
   onHold,
+  onLoad,
+  onError,
 }: {
-  uri: string;
+  url: string;
+  /** A smaller copy already on the screen behind, drawn until the photo arrives. */
+  placeholderUrl?: string;
   label: string;
   width: number;
   height: number;
   onHold: (held: boolean) => void;
+  onLoad: () => void;
+  onError: () => void;
 }) {
   const reduced = useReduceMotion();
   const [zoomed, setZoomed] = useState(false);
@@ -205,9 +213,7 @@ export function ZoomablePhoto({
   return (
     <GestureDetector gesture={gesture}>
       <View collapsable={false} style={[styles.stage, { width, height }]}>
-        <Animated.Image
-          source={{ uri }}
-          resizeMode="contain"
+        <Animated.View
           style={[
             styles.photo,
             {
@@ -218,13 +224,21 @@ export function ZoomablePhoto({
             },
             { transform },
           ]}
-          onLoad={(event) => {
-            const { width: w, height: h } = event.nativeEvent.source;
-            gestures.setNatural({ width: w, height: h });
-          }}
-          accessibilityLabel={label}
-          accessibilityIgnoresInvertColors
-        />
+        >
+          <ServerImage
+            url={url}
+            placeholderUrl={placeholderUrl}
+            contentFit="contain"
+            style={StyleSheet.absoluteFill}
+            accessibilityLabel={label}
+            onLoad={(event) => {
+              const { width: w, height: h } = event.source;
+              gestures.setNatural({ width: w, height: h });
+              onLoad();
+            }}
+            onError={onError}
+          />
+        </Animated.View>
       </View>
     </GestureDetector>
   );

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearOffline,
+  peekOffline,
   readOffline,
   replaceOfflineBackend,
   writeOffline,
@@ -78,6 +79,52 @@ describe('offline store', () => {
     backend.values.set('response:/api/workout-types', storedRecord('response:/api/exercises'));
 
     expect(await readOffline('response:/api/workout-types', 'sample-account')).toBeNull();
+  });
+
+  it('keeps the server’s label with its answer, readable without decrypting', async () => {
+    const tag = { etag: 'W/"abc123"', path: '/api/exercises' };
+    await writeOffline(
+      'response:/api/exercises',
+      ['bench'],
+      'sample-account',
+      undefined,
+      false,
+      tag,
+    );
+
+    expect(await readOffline('response:/api/exercises', 'sample-account')).toEqual({
+      value: ['bench'],
+      savedAt: expect.any(Number),
+      tag,
+    });
+    const decrypt = vi.spyOn(crypto.subtle, 'decrypt');
+    const peeked = await peekOffline<string[]>('response:/api/exercises', 'sample-account');
+    expect(peeked?.tag).toEqual(tag);
+    expect(decrypt).not.toHaveBeenCalled();
+    expect((await peeked?.open())?.value).toEqual(['bench']);
+    // A copy saved without a label (an older server) has none, and another account sees nothing.
+    await writeOffline('response:/api/workout-types', ['push'], 'sample-account');
+    expect((await peekOffline('response:/api/workout-types', 'sample-account'))?.tag).toBeNull();
+    expect(await peekOffline('response:/api/exercises', 'other-account')).toBeNull();
+  });
+
+  it('binds the label to its copy, so a label cannot be moved onto another answer', async () => {
+    const tag = { etag: 'W/"old"', path: '/api/exercises' };
+    await writeOffline(
+      'response:/api/exercises',
+      ['bench'],
+      'sample-account',
+      undefined,
+      false,
+      tag,
+    );
+    const record = storedRecord('response:/api/exercises');
+    backend.values.set('response:/api/exercises', { ...record, tag: { ...tag, etag: 'W/"new"' } });
+
+    expect(await readOffline('response:/api/exercises', 'sample-account')).toBeNull();
+    const peeked = await peekOffline('response:/api/exercises', 'sample-account');
+    expect(peeked?.tag?.etag).toBe('W/"new"');
+    expect(await peeked?.open()).toBeNull();
   });
 
   it('discards the device key on clear, so a retained copy of a record cannot be read', async () => {

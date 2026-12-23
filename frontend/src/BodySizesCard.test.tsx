@@ -8,6 +8,7 @@ import { BODY_SIZE_FIELDS, type BodySizeLog } from './bodySizes';
 import type { User } from './types';
 import { UserContext } from './userContext';
 import { localDate } from './utils';
+import { invalidateRevisionCache, rememberRevisionCached } from './revisionReadCache';
 
 let unit = 'kg';
 vi.mock('./trainingPreferencesContext', () => ({ useWeightUnit: () => unit }));
@@ -576,5 +577,28 @@ describe('BodySizesCard', () => {
     expect(field('chest_cm').placeholder).toBe('101');
     expect(field('neck_cm').placeholder).toBe('');
     expect(field('waist_cm').value).toBe('');
+  });
+  it('opens at full size with measurements read ahead, while it checks them again', async () => {
+    window.localStorage.setItem(
+      'gym-logger-last-user',
+      JSON.stringify({ id: 'member-1', display_name: 'Member' }),
+    );
+    try {
+      rememberRevisionCached('body-sizes', [row('2026-10-20', { waist_cm: 80 })]);
+      vi.mocked(api.listBodySizes).mockReturnValue(new Promise(() => {}));
+      await act(async () => root.render(<BodySizesCard dataRevision="rev-1" />));
+      expect(host.textContent).not.toContain('Loading measurements');
+      expect(host.textContent).toContain('80 cm');
+      expect(api.listBodySizes).toHaveBeenCalledOnce();
+    } finally {
+      invalidateRevisionCache();
+      window.localStorage.removeItem('gym-logger-last-user');
+    }
+  });
+  it('holds the figure’s space while nothing is known yet', async () => {
+    vi.mocked(api.listBodySizes).mockReturnValue(new Promise(() => {}));
+    await act(async () => root.render(<BodySizesCard />));
+    expect(host.textContent).toContain('Loading measurements');
+    expect(host.querySelector('.body-sizes-loading-figure')).not.toBeNull();
   });
 });

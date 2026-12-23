@@ -9,6 +9,8 @@ import type {
   TrainingBlocks,
 } from '../../../../frontend/src/types';
 import { apiGet } from '../../data/api';
+import { conditionalGet } from '../../data/conditionalReads';
+import { useOpeningSettled } from '../../data/openingPhase';
 import { TRAINING_STALE_TIME_MS, useDashboard } from '../../data/queries';
 import { blockKeys } from '../blocks/blockQueries';
 import { settingsKeys } from '../settings/settingsData';
@@ -37,19 +39,22 @@ export const loggerKeys = {
 /**
  * History older than the loaded window, condensed by the server, as the web loads it: live PR
  * badges compare with it, and an exercise not done recently still gets its last session's sets.
- * Only read when the account has workouts before the window.
+ * Only read when the account has workouts before the window, and not while the app is opening:
+ * Home doesn't show them, so on a first open over a poor signal they wait for Home's reads.
+ * A copy saved on the phone shows meanwhile.
  */
 export function useHistoryBaselines(): HistoryBaselines | null {
   const before = initialHistoryStart();
   const dashboard = useDashboard();
   const older = hasOlderHistory(before, dashboard.data?.history);
+  const settled = useOpeningSettled();
   const query = useQuery({
     queryKey: loggerKeys.baselines(before),
-    enabled: older,
-    queryFn: ({ signal }) =>
-      apiGet<ExerciseHistoryBaseline[]>(
+    enabled: older && settled,
+    queryFn: (context) =>
+      conditionalGet<ExerciseHistoryBaseline[]>(
+        context,
         `/api/exercise-history-baselines?before=${encodeURIComponent(before)}`,
-        signal,
       ),
     staleTime: TRAINING_STALE_TIME_MS,
   });
