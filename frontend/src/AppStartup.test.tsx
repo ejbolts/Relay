@@ -353,6 +353,8 @@ describe('App startup', () => {
     // The week's counts have their own cards here, so This week adds only the streak.
     expect(markup).toContain('<b>9-week streak</b>');
     expect(markup).not.toContain('4-day');
+    // Without the dashboard there is no streak to state, and none is made up.
+    expect(renderToday({ data: null })).not.toMatch(/streak/i);
     expect(markup).toContain('Bodyweight in kilograms');
     expect(markup).toContain('aria-label="Video logger"');
     expect(markup).toContain('aria-label="Settings"');

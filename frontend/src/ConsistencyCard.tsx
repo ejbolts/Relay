@@ -5,19 +5,13 @@ import { PendingValue } from './PendingValue';
 import type { WeekStreak } from './types';
 import { weekStreakStat } from './weekStreak';
 
-/**
- * The weekly streak, training days and the weekly average, above a training calendar. Without a
- * streak to show, the other two stand alone.
- */
+/** The weekly streak (once there is one), training days and average, above a training calendar. */
 export function ConsistencyStats({
   streak,
-  streakPending = false,
   trainingDays,
   weeks = CONSISTENCY_WEEKS,
 }: {
   streak: WeekStreak | null | undefined;
-  /** The streak is still on its way, rather than missing. */
-  streakPending?: boolean;
   /** Null while the workouts it counts are still on their way. */
   trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
@@ -26,17 +20,11 @@ export function ConsistencyStats({
   const shown = weekStreakStat(streak);
   return (
     <div className="consistency-stats">
-      {(shown || streakPending) && (
+      {shown && (
         <div>
-          <span>{shown?.label ?? 'Streak'}</span>
+          <span>{shown.label}</span>
           <b>
-            {shown ? (
-              <>
-                {shown.weeks} <small>weeks</small>
-              </>
-            ) : (
-              <PendingValue />
-            )}
+            {shown.weeks} <small>weeks</small>
           </b>
         </div>
       )}
