@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Relay preview</title>
+    <meta
+      name="claude:search"
+      content="An interactive preview of the Relay gym logging app with made-up sample data. Open four sample accounts, log workouts, react to friends' posts, earn borders and badges, change settings and try creating an account. It shows the app at common phone sizes, in light and dark. Everything runs inside the page and can be reset."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="./shell.css" />
+  </head>
+  <body>
+    <main id="stage">
+      <div id="phone"><iframe id="app" title="Relay" allow="fullscreen"></iframe></div>
+      <p id="scale" hidden></p>
+    </main>
+    <button id="handle" type="button" aria-haspopup="dialog"><span>Preview</span></button>
+    <div id="notices" role="status" aria-live="polite"></div>
+
+    <dialog id="controls" aria-labelledby="title">
+      <header>
+        <div>
+          <h1 id="title">Relay preview</h1>
+          <p>Preview date: 23 December 2026</p>
+        </div>
+        <button id="close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </header>
+
+      <fieldset id="accounts">
+        <legend>Account</legend>
+        <button type="button" data-account="new"><b>New</b><span>Nothing logged yet</span></button>
+        <button type="button" data-account="regular"><b>Regular</b><span>Three months of training</span></button>
+        <button type="button" data-account="heavy"><b>Heavy</b><span>Five years, 1,650 workouts</span></button>
+        <button type="button" data-account="edge"><b>Edge</b><span>Long names, pounds, a workout in progress</span></button>
+        <button type="button" data-account="none"><b>Create account</b><span>Signed out, at the sign-in screen</span></button>
+      </fieldset>
+
+      <fieldset id="sizes" class="wide-only">
+        <legend><label for="size">Phone size</label></legend>
+        <select id="size">
+          <option value="320x568">320 × 568, smallest iPhone</option>
+          <option value="344x882">344 × 882, folding phone, closed</option>
+          <option value="360x780">360 × 780, smaller Android</option>
+          <option value="375x667">375 × 667, iPhone SE</option>
+          <option value="390x844" selected>390 × 844, iPhone</option>
+          <option value="402x874">402 × 874, iPhone Pro</option>
+          <option value="412x915">412 × 915, larger Android</option>
+          <option value="440x956">440 × 956, iPhone Pro Max</option>
+          <option value="690x829">690 × 829, folding phone, open</option>
+        </select>
+      </fieldset>
+
+      <fieldset id="themes" class="row">
+        <legend>Look</legend>
+        <button type="button" data-theme-choice="light">Light</button>
+        <button type="button" data-theme-choice="dark">Dark</button>
+        <button type="button" data-theme-choice="system">System</button>
+      </fieldset>
+
+      <section>
+        <h2>What to try</h2>
+        <ul>
+          <li><b>Log a workout.</b> Press Start, then Up next. Tick some sets and finish. In Regular, a heavier set than last time brings a record.</li>
+          <li><b>Earn an award.</b> In New, finish a workout with a set of Pull-ups for a badge. In Regular, a Back Squat of 110 kg unlocks a border.</li>
+          <li><b>Wear it.</b> Open your profile from the picture at the top of Home, then its collection.</li>
+          <li><b>React and comment</b> on a friend’s workout under Social.</li>
+          <li><b>Weigh in</b> or set a goal under Body.</li>
+          <li><b>Arrange Home</b> with the pencil, or change your split.</li>
+          <li><b>Edit or delete</b> a workout under Training.</li>
+        </ul>
+        <h2>Creating an account</h2>
+        <dl>
+          <dt>Invite code that works</dt>
+          <dd><code>RELAY-SAMPLE</code></dd>
+          <dt>Used invite code</dt>
+          <dd><code>RELAY-2025</code></dd>
+          <dt>Username that is taken</dt>
+          <dd><code>sample-regular</code></dd>
+          <dt>Name that is taken</dt>
+          <dd><code>Riley Regular</code></dd>
+        </dl>
+        <p>To sign in yourself, use <code>sample-new</code>, <code>sample-regular</code>, <code>sample-heavy</code> or <code>sample-edge</code>, with the password <code>sample-data-only-1</code>.</p>
+        <h2>What this is</h2>
+        <p>The app’s real screens with made-up data. Everything happens inside this page: nothing is sent anywhere, and there is no Relay server behind it.</p>
+        <p>Your changes stay in this browser until you start over. Its speed says nothing about the real app’s.</p>
+        <p>These need the real server, and say so when you try them: imports, exports and backups, adding photos, workout video and YouTube, training together, feedback, and changing a sample account’s password. Phone alerts can’t be turned on here.</p>
+      </section>
+
+      <footer>
+        <div id="reset-ask"><button id="reset" type="button">Start over</button></div>
+        <div id="reset-sure" hidden>
+          <p>Remove every change you made in all accounts?</p>
+          <button id="reset-yes" type="button">Remove changes</button>
+          <button id="reset-no" type="button">Keep them</button>
+        </div>
+      </footer>
+    </dialog>
+    <script src="./shell.js"></script>
+  </body>
+</html>

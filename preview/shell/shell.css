@@ -1,0 +1,317 @@
+:root {
+  color-scheme: light;
+  --ground: #e4e7ea;
+  --panel: #f7f8f9;
+  --line: #cfd5da;
+  --ink: #1c2126;
+  --soft: #56606a;
+  --press: #ffffff;
+  --chosen: #1c2126;
+  --on-chosen: #ffffff;
+  --frame: #14171a;
+  --danger: #a8261c;
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --ground: #101315;
+    --panel: #1a1e21;
+    --line: #353c42;
+    --ink: #e9ecee;
+    --soft: #a4adb5;
+    --press: #23282c;
+    --chosen: #e9ecee;
+    --on-chosen: #14171a;
+    --frame: #30373c;
+    --danger: #ff9187;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ground: #101315;
+  --panel: #1a1e21;
+  --line: #353c42;
+  --ink: #e9ecee;
+  --soft: #a4adb5;
+  --press: #23282c;
+  --chosen: #e9ecee;
+  --on-chosen: #14171a;
+  --frame: #30373c;
+  --danger: #ff9187;
+}
+
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow: clip;
+  background: var(--ground);
+  color: var(--ink);
+}
+iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--ground);
+}
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* On a phone the app fills the screen. */
+#stage,
+#phone {
+  width: 100%;
+  height: 100%;
+}
+#scale {
+  margin: 0;
+  color: var(--soft);
+  font-size: 13px;
+  text-align: center;
+}
+/* A small tab in the free space above the app's own header; the press area is larger. */
+#handle {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: 104px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+  touch-action: manipulation;
+}
+#handle span {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: 0 11px 2px;
+  border-radius: 0 0 9px 9px;
+  background: rgb(20 23 26 / 72%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  transform: translateX(-50%);
+}
+
+#notices {
+  position: fixed;
+  z-index: 3;
+  top: 28px;
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  width: min(360px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#notices button {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
+  text-align: left;
+  pointer-events: auto;
+}
+
+#controls {
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 12px auto auto;
+  padding: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--ink);
+}
+#controls::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+#controls header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+fieldset {
+  margin: 0;
+}
+h1 {
+  font-size: 19px;
+  line-height: 1.3;
+}
+h2,
+legend {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+header p,
+fieldset span {
+  color: var(--soft);
+  font-size: 13px;
+}
+#close {
+  width: 40px;
+  height: 40px;
+  margin: -8px -8px 0 0;
+  border: 0;
+  background: none;
+}
+#close svg {
+  width: 22px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 18px;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 6px;
+}
+fieldset button,
+select,
+footer button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--press);
+}
+#accounts button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+  text-align: left;
+}
+.row {
+  grid-template-columns: repeat(3, 1fr);
+}
+.row legend {
+  grid-column: 1 / -1;
+}
+fieldset button[aria-pressed='true'],
+fieldset button[aria-pressed='true'] span {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
+section {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+section h2:not(:first-child) {
+  margin-top: 12px;
+}
+ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+}
+code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 13px;
+  user-select: all;
+}
+footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+footer p {
+  margin-bottom: 10px;
+}
+#reset-yes {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* On a computer the app sits in a phone, with the controls beside it. shell.js sets `wide`. */
+.wide body {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+}
+.wide #controls {
+  position: static;
+  grid-row: 1;
+  width: auto;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+}
+.wide #close,
+.wide #handle {
+  display: none;
+}
+html:not(.wide) .wide-only {
+  display: none;
+}
+.wide #stage {
+  display: grid;
+  grid-column: 2;
+  align-content: center;
+  justify-content: center;
+  gap: 10px;
+}
+.wide #phone {
+  border: 11px solid var(--frame);
+  border-radius: 44px;
+  /* Clipped, not hidden: a hidden box still scrolls when something in the app takes focus. */
+  overflow: hidden;
+  overflow: clip;
+}
+.wide iframe {
+  transform-origin: 0 0;
+}
+.wide #notices {
+  top: 20px;
+  left: calc(180px + 50%);
+}

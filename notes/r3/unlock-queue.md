@@ -1,0 +1,128 @@
+# unlock-queue: no reward is lost when you close the popup (C3)
+
+Branch `feature/keep-unlocked-rewards`, worktree `/home/user/wt/unlock-queue`, base `6b2d36a1`.
+
+## What changed
+
+- **Each reward is noted on the phone as it shows**, per account (`relay:shown-unlocks:v1:<account>`). The server is told
+  once: when the celebration ends or the app is hidden. If that never arrives, the next check leaves those out and sends
+  them then. No server change; the cached reads are cleared once, as before.
+- **Closed or reloaded half way:** the rest shows at the next opening.
+- **Closed with X, Back or Escape with some left:** all are marked seen, and a message says "4 more rewards in your
+  Collection" with **Open**, which opens the Collection at the first one that was not shown. Those beyond five in a row use the
+  same message, so the line inside the popup ("N more unlocks in your Collection") is gone on the web.
+- **After a workout** the rewards are asked for behind the finish popup, once the workout has been sent and its records are
+  in, and shown after Done. Offline: after the workout was really sent.
+- **Order:** records message, then rewards, then "N more rewards". A reward popup never opens under a message, and no
+  message is put over it.
+- **Two tabs or devices:** a screen nobody has touched for a minute neither asks nor shows; an answer older than a minute is
+  asked for again; coming back to a half-finished celebration re-checks what is still new.
+- **Mythic background:** a ready-soft gradient that is only turned and faded, instead of a live 60 px blur with a hue
+  shift. It now runs on behind the header, so the hard dark band is gone. Reduced motion shows none of it, as before.
+
+## Files
+
+- New: `frontend/src/shownUnlocks.ts`, `frontend/src/useAppInUse.ts`, `frontend/src/AppRewards.test.tsx`
+- Changed: `frontend/src/{UnlockSpotlight.tsx,unlockSpotlight.css,profileUnlocks.ts,App.tsx,api.ts,ProfileScreen.tsx,SharedProfiles.tsx,ProfileIdentity.tsx,ProfileBorderPicker.tsx,UnlockSpotlight.test.tsx}`,
+  `frontend/release.json`, `docs/RELEASE-NOTES.md`, `docs/TECHNICAL-REFERENCE.md`, `mobile/PARITY.md`
+- `api.ts`: only `keepalive: true` on the existing "seen" request. `profileUnlocks.ts`: additions only; what the native app
+  uses is unchanged.
+
+## Commands and results
+
+| Check | Result |
+| --- | --- |
+| `npm run build` (runs `tsc -b`) | passed, at the last commit |
+| `npx eslint`, `npx prettier --check` on the touched source files | passed |
+| `prettier --check mobile/PARITY.md` | fails on its table, as it does on `origin/develop`; my line is not part of it |
+| `UnlockSpotlight.test.tsx` + `AppRewards.test.tsx` | 31 passed, at the last commit |
+| `AppFinishSummary`, `AppLaunchPrompts` (+ `AppRewards`) | 12 passed with `--testTimeout=60000`; 3 timed out or failed at the default 5 s with load average 50 |
+| 32 more related files (profile, release, toast, App startup/tabs/invite/together) | 332 passed with `--testTimeout=60000`, before the last commit (which only changed one delay) |
+| `mobile/`: `npm run typecheck`, `jest awardChecks` | passed, on the final shared module |
+
+The full suites were not run (project rule).
+
+## Measured (same machine, load average 30-54, browser in the timing lane)
+
+Mythic popup, sample-regular, 390x844, frames per second over 4 s:
+
+| | before | after |
+| --- | --- | --- |
+| first 3 s | 34.8, 37.5 | 55.7, 55.4 |
+| settled | 34.6-40.3 | 59.8-60 |
+| background hidden | 60 | 60 |
+
+From tapping Done (about 2.5 s after the finish popup opened) to the reward popup, one run per lift:
+
+| | before | after |
+| --- | --- | --- |
+| Back Squat | 2.48 s | 0.66 s |
+| Deadlift | 1.55 s | 0.94 s |
+| Bench Press | 1.30 s | 0.60 s |
+
+One run each on a loaded machine, so read them as a direction rather than exact figures.
+
+## Seen in the running app (production build, own server)
+
+- sample-edge (11 awards, 6 popups, 5 shown): X at step 2 -> "4 more rewards", Open -> Collection, one save with all 11, nothing after a
+  reload. Escape at step 2 -> the same. Reload at step 2 -> "1 of 4", without the two shown. All five finished -> "1 more reward".
+  X at step 4 -> "2 more rewards".
+- Three made-up awards added to the server's reply, so nine popups were due -> "4 more rewards" after the fifth.
+- Back with a screen behind the popup -> same path as X. With nothing behind it Back leaves the app, as for every popup; the rest then
+  comes back next time.
+- Offline finish: nothing asked offline; after reconnecting the records message, then the reward about 2 s after it cleared (before the shorter opening delay).
+- Records reply held back 6 s: on the base the records message covers the popup's title and X; now it shows after the popup is closed.
+- Account switch on one phone: each account kept its own list and its own rewards (see the note under gaps).
+- Second tab while the first is at step 2: showed nothing within 25 s. I did not establish whether it had asked yet by then.
+- sample-new, sample-heavy: no rewards, no errors.
+- Reduced motion: no moving background, rings or confetti; the border's own soft glow remains, which this change does not touch.
+- Popup and message at 320x568, 344x882, 360x780, 375x667, 384x832, 393x852, 402x874, 412x915, 440x956, 466x678, 669x951, 690x829, 1440x900
+  and widths 320-440 in steps of 10, light and dark: no sideways scroll, no target under 44 px, no text cut. The message takes two
+  even lines up to 410 px and one from 420 px.
+- Console: only a 404 for a sample photo (sample-edge) and a 422 from my injected live workout, both also on the base build.
+
+## Evidence
+
+`/tmp/relay-review/media/unlock-queue/`: `rewards-mythic-{before,after}`, `rewards-closed-early-{before,after}`,
+`rewards-opened-collection-after` at the three core sizes, 
+`rewards-late-records-{before,after}-390x844.png` (the records reply was held back 6 s to force the order), and
+`rewards-flow-after-360x780.gif` (320 px wide, 8 fps, 2.4 MB).
+Scripts and raw output: `/tmp/relay-review/unlock-queue/`.
+
+## Known gaps
+
+- **Account switch was driven through the sign-in API, not the sign-in screen.** That skipped the app's record of who is signed in, and
+  the old page then sent sample-regular's list with sample-edge's session, marking one of its awards (`christmas-2026`) as seen. Through the
+  app's own sign-in the list is not sent when another account is recorded; that guard is covered by a unit test, not by a run in
+  the app. A short moment remains between the sign-in reply and that record being written.
+- If the device's storage is blocked, the list lives in memory only, so a reload before the save arrives shows rewards again.
+- Two devices in use within the same minute can both show the same reward.
+- Not tried on a real phone, in Safari or in Firefox. `keepalive` on leaving is best effort; the list covers a miss.
+- The native app still marks everything seen at the first sheet (recorded in `mobile/PARITY.md`).
+
+## Draft PR text
+
+**What changed and why**
+
+Closing the first of several new borders or badges, or closing the app on it, dropped the rest without a word. Now the rest comes back at
+the next opening, and closing early says "4 more rewards in your Collection" with Open. Rewards are looked up behind the finish popup, so
+they follow Done instead of arriving seconds later, and they wait for the records message instead of opening under it. The Mythic
+background no longer blurs live, runs smoothly and has no dark band under the header.
+
+**How it was verified and how to try it**
+
+Unit and app-level tests, the production build on sample accounts at the sizes above, and frame rates before and after. To try it: sign in as
+`sample-edge`, tap Next once, then close with X (message with Open), or reload instead (the rest comes back).
+
+**Risks**
+
+The server now hears about shown rewards at the end rather than the start, so a lost request is repaired at the next opening. Tabs left
+untouched for a minute stay quiet until they are used.
+
+**Android and iOS**
+
+Suggestion, not tested on Android/iOS: keep the list of shown rewards on the phone and use the shared `withoutUnlocks`, `celebrationUnlocks`,
+`unlockKeys` and `moreRewardsLabel`, with a message that opens the Collection.
+
+Platforms: web (mobile gap recorded in mobile/PARITY.md)
+

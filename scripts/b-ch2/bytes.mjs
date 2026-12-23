@@ -1,0 +1,6 @@
+import { launch, phone, shut } from './common.mjs';
+const b = await launch(); const p = await phone(b, 8283, 'sample-heavy', { contextExtra: { deviceScaleFactor: 3 } }); const { page } = p; await page.goto(p.base + '/'); await page.waitForSelector('.app-tab'); await shut(page, 5000);
+await page.evaluate(() => [...document.querySelectorAll('button')].find((x) => /otifications/.test(x.getAttribute('aria-label') ?? '') && x.checkVisibility())?.click()); await page.waitForTimeout(3000);
+const imgs = await page.evaluate(() => [...document.querySelectorAll('.follow-notifications img')].map((i) => ({ cur: i.currentSrc, srcset: i.srcset, w: i.getBoundingClientRect().width })));
+let big = 0, small = 0; const seen = new Set(); for (const i of imgs) { if (seen.has(i.cur)) continue; seen.add(i.cur); const parts = i.srcset.split(',').map((x) => x.trim().split(' ')[0]); const sizes = []; for (const u of parts) sizes.push((await (await p.context.request.get(new URL(u, p.base).href)).body()).length); if (!sizes.length) { console.log('no srcset', i.w); continue; } small += Math.min(...sizes); big += Math.max(...sizes); }
+console.log('images', imgs.length, 'different photos', seen.size, '512 total', Math.round(big / 1024), 'KB; 192 total', Math.round(small / 1024), 'KB'); await b.close();

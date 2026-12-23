@@ -1,0 +1,11 @@
+s=open('time.mjs').read()
+if 'process.env.V' not in s:
+    s=s.replace("const b = await launch();","const L = (m) => process.env.V && console.error(new Date().toISOString().slice(14, 23), m);\nconst b = await launch();")
+    s=s.replace("{ const p = await home(b, port, account); await logger(p);","{ const p = await home(b, port, account); L('home'); await logger(p); L('logger ' + port);")
+    s=s.replace("  let r = await open(1200);","  L('start ' + s.port); let r = await open(1200); L('open');")
+    s=s.replace("  // 2. Open,","  L('closed');\n  // 2. Open,")
+    s=s.replace("  // 3. Choose","  L('typed');\n  // 3. Choose")
+    s=s.replace("  await throttle(1); await fixed(s);","  L('chosen'); await throttle(1); await fixed(s); L('fixed');")
+    s=s.replace("  const box = await page.evaluate(byTextRect, null).catch(() => null);\n","").replace("function byTextRect() { return null; }\n","")
+    s=s.replace("  await open(0).catch(() => null);\n  s.box ??=","  if (!s.box) await open(0);\n  s.box ??=").replace("return { x: r.x + 90, y: r.y + r.height / 2 }; });\n  await close();","return { x: r.x + 90, y: r.y + r.height / 2 }; });\n  if (i === 0) await close();")
+    open('time.mjs','w').write(s)

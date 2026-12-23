@@ -1,0 +1,18 @@
+import { open,snap,inter,state,wait } from './lib.mjs';
+import fs from 'fs';
+const dev=process.argv[2]??'390x844';const port=+(process.argv[3]??8111);
+const { page, close, problems,base } = await open({ port, account: 'sample-regular', device: dev });
+const js=fs.readFileSync('hit.js','utf8');await page.evaluate(js);
+const rep=async(n)=>{const res=await page.evaluate(()=>window.__hits('.live-workout-sheet'));const bad=res.filter(r=>r.hw<44||r.hh<44);console.log(`=== ${n} ${dev} kinds=${res.length} under44=${bad.length}`);for(const b of res)console.log(`${b.hw<44||b.hh<44?'*':' '}${b.hw}x${b.hh}\tvis ${b.vis}\tx${b.n}\tgap ${b.gap}\t"${b.name}" .${b.cls} ~${b.near.slice(0,30)}`);};
+await page.locator('.pulse-button.primary',{hasText:/Start workout|Resume/}).first().click();await wait(page,1800);
+if(process.argv[4])await rep('live');
+await page.locator('.live-workout-sheet').evaluate(e=>{(e.querySelector('.live-workout-scroll')||e).scrollTo?.(0,0)});
+await wait(page,300);
+const pos=async(n)=>{console.log('--- '+n);console.log(await page.evaluate(()=>{const H=innerHeight;return [...document.querySelectorAll('.live-workout-sheet button,.live-workout-sheet select,.live-workout-sheet input,.live-workout-sheet summary')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().bottom>0&&e.getBoundingClientRect().top<H).filter(e=>/Complete set|Edit weight|Finish workout|Minimise|options|Add 15|Skip|\+|−|rest|Add set|weight for|repetitions for/i.test((e.getAttribute('aria-label')||e.textContent))).map(e=>{const r=e.getBoundingClientRect();return `${(e.getAttribute('aria-label')||e.textContent).trim().slice(0,40)} | x${Math.round(r.x+r.width/2)} y${Math.round(r.y+r.height/2)} = ${Math.round((r.y+r.height/2)/H*100)}% down ${Math.round(r.width)}x${Math.round(r.height)}`}).join('\n')}));};
+await page.locator('button[aria-label="Complete set 1"]').first().click();await wait(page,1200);
+await snap(page,`a-live-rest-${dev}`);await pos('resting');console.log(await state(page));
+if(process.argv[4])await rep('resting');
+await page.locator('button[aria-label^="Edit weight for set 2"]').first().click();await wait(page,900);
+await snap(page,`a-live-edit-${dev}`);await pos('editing');console.log(await state(page));
+if(process.argv[4])await rep('editing');
+console.log(problems);await close();

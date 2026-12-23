@@ -1,0 +1,1 @@
+for d in /home/user/wt/faster-awards /tmp/relay-review/faster-awards/mut; do cd $d; echo "== $d"; taskset -c 1,2,3 /home/user/Relay/.venv/bin/python -m pytest -q -p no:cacheprovider backend/tests/test_border_unlock_dates.py -k tonnes 2>&1 | grep -E "^E  |FAILED|^\.\.|passed" | head -6; done; echo finished

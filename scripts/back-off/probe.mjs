@@ -1,0 +1,10 @@
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const { page, context, close } = await open({ port: Number(process.argv[2]), account: 'sample-regular', device: '390x844' });
+const base = `http://127.0.0.1:${process.argv[2]}`;
+const get = async (p) => (await context.request.get(base + p)).json();
+const d = await get('/api/dashboard');
+console.log(JSON.stringify(d.recommendation, (k, v) => (k === 'exercise' ? { id: v.id, name: v.name } : k === 'muscle_frequency' ? undefined : v), 1).slice(0, 6000));
+const s = await get('/api/training-split'); console.log(JSON.stringify(s).slice(0, 1500));
+const r = await get('/api/routines'); console.log(JSON.stringify(r).slice(0, 1200));
+const w = await get('/api/workouts?limit=3'); console.log(JSON.stringify(w[0], (k, v) => (k === 'exercise' ? { id: v.id, name: v.name } : v)).slice(0, 2500));
+await close();

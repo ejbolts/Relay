@@ -1,0 +1,15 @@
+import { launch, phone, clearPrompts } from './lib.mjs';
+const S='/tmp/relay-review/b-browser/shots/';
+const acct=process.argv[2]||'sample-heavy';
+const browser=await launch(); const {page,base,errors}=await phone(browser,8121,acct); await page.goto(base+'/');
+await page.waitForSelector('.next-session h2'); await page.waitForTimeout(3000); await clearPrompts(page);
+let i=0;
+const shot=async n=>{await page.screenshot({path:S+'w'+String(i++).padStart(2,'0')+'-'+n+'.png'});};
+const btns=async(sel='body',n=60)=>console.log(await page.evaluate(([sel,n])=>[...document.querySelectorAll(sel+' button,'+sel+' [role=tab],'+sel+' a,'+sel+' input')].filter(e=>e.checkVisibility()).slice(0,n).map(e=>(e.tagName+'.'+e.className+'|'+(e.getAttribute('aria-label')||e.textContent).trim().slice(0,60))).join('\n'),[sel,n]));
+const tapSel=async(sel,text)=>{const l=text?page.locator(sel,{hasText:text}).locator('visible=true').first():page.locator(sel).locator('visible=true').first();await l.tap({timeout:5000});await page.waitForTimeout(1500);};
+const nodes=async n=>console.log('NODES',n,await page.evaluate(()=>document.querySelectorAll('*').length));
+await tapSel('.next-session-actions .primary','Start workout'); await clearPrompts(page); await shot('logger'); console.log('--- logger'); await btns('.workout-browser',80); await nodes('logger');
+await page.evaluate(()=>{const b=[...document.querySelectorAll('.workout-browser button')].find(b=>/add exercise/i.test(b.getAttribute('aria-label')||b.textContent)&&b.checkVisibility());b?.scrollIntoView({block:'center'});});
+await tapSel('.workout-browser button',/add exercise/i); await shot('picker'); console.log('--- picker'); await btns('[role=dialog]',30); await nodes('picker');
+console.log(errors);
+await browser.close();

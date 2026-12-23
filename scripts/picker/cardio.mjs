@@ -1,0 +1,11 @@
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, account, out] = process.argv.slice(2); const s = await open({ port, account, device: '360x780' }); const { page } = s;
+await page.waitForSelector('.app-tab-start'); await page.waitForTimeout(2500);
+await page.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.querySelector('.popup-dialog-close')?.click(); }); await page.waitForTimeout(700);
+await page.click('.app-tab-start'); await page.waitForTimeout(900); await page.evaluate(() => [...document.querySelectorAll('.start-menu-option')].find((b) => /Cardio/.test(b.textContent)).click());
+await page.waitForTimeout(2500); await page.evaluate(() => [...document.querySelectorAll('.workout-browser button')].find((x) => /Add exercise/.test(x.textContent)).click());
+await page.waitForSelector('.exercise-picker .exercise-option'); await page.waitForTimeout(1200);
+console.log(await page.evaluate(() => [...document.querySelectorAll('.exercise-picker h3')].map((h) => h.textContent + ' ' + h.parentElement.querySelectorAll('.exercise-option').length)));
+await page.fill('.exercise-search', 'run'); await page.waitForTimeout(900); await page.evaluate(() => document.querySelector('.exercise-option-select').click()); await page.waitForTimeout(500); await page.screenshot({ path: `${out}/cardio-360x780.png` });
+await page.evaluate(() => document.querySelector('.add-selected-button').click()); await page.waitForTimeout(1500); await page.screenshot({ path: `${out}/cardio-added-360x780.png` });
+console.log('added', await page.evaluate(() => [...document.querySelectorAll('.workout-browser .movement-card')].map((c) => c.innerText.replace(/\s+/g, ' ').slice(0, 60))), 'problems', s.problems); await s.close();

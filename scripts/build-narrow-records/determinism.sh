@@ -1,0 +1,2 @@
+cd /home/user/wt/narrow-records
+for h in 1 2 3 4 5; do sed 's/^    # Neither comparison/    print("MOVED", sorted(moved.items()), sorted(scopes.items()))\n    # Neither comparison/' backend/tests/test_scoped_records.py > backend/tests/test_zz_print$h.py; PYTHONHASHSEED=$h taskset -c 1,2,3 .venv/bin/python -m pytest backend/tests/test_zz_print$h.py -q -s -k random 2>&1 | grep -E "MOVED|^E "; rm backend/tests/test_zz_print$h.py; done; echo done

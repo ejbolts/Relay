@@ -1,0 +1,15 @@
+import { go, logger, cards, menu, tick, press, holdToast } from './lib.mjs';
+const [port, account, size = '360x780', scheme = 'light'] = process.argv.slice(2);
+const r = await go({ port: +port, account, device: size, context: { colorScheme: scheme } }); const { page } = r;
+await logger(page);
+const names = await cards(page).locator('.movement-history-link').allInnerTexts(); console.log(names);
+const i = names.reduce((b, n, k) => (n.length > names[b].length ? k : b), 0);
+if (!(await cards(page).nth(i).locator('.row-complete-button.done').count())) await tick(page, i, 0);
+await menu(page, i, 'Remove exercise'); const d = page.locator('dialog[open]').last(); await d.waitFor();
+await page.waitForTimeout(600); await page.screenshot({ path: `edge-${account}-question-${size}-${scheme}.png` });
+await press(page, d.locator('button', { hasText: /^Keep$/ })); 
+console.log('focus after Keep', await page.evaluate(() => `${document.activeElement.tagName} ${document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent.slice(0, 40)}`));
+await menu(page, i, 'Remove exercise'); await press(page, page.locator('dialog[open] button', { hasText: /^Remove$/ }));
+console.log(await holdToast(page)); await page.screenshot({ path: `edge-${account}-toast-${size}-${scheme}.png` });
+await press(page, page.locator('.toast button', { hasText: 'Undo' })); console.log(await cards(page).count(), names.length, r.problems);
+await r.close();

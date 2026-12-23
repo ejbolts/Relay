@@ -1,0 +1,1 @@
+cd /tmp/relay-review/unlock-queue; while [ ! -f batch2.done ]; do sleep 2; done; ./restart.sh 8274 /home/user/wt/unlock-queue </dev/null >/dev/null 2>&1; timeout 240 node flow3.mjs 8274 back > n3-back.txt 2>&1; echo finished > batch3.done

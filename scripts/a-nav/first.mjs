@@ -1,0 +1,5 @@
+import { open,wait } from './lib.mjs';import { SCREENS } from './screens.mjs';
+const {page:p,close}=await open({port:8112,account:'sample-regular',device:'390x844'});
+const Q={home:['.next-session,.next-session-card,.pulse-card'],training:['.calendar-panel','.workout-group,[class*=history-week]'],exercises:['.exercise-list-open'],social:['.feed-card,[class*=feed-card]'],body:['.pulse-chart,.metric-card']};
+for(const n of Object.keys(Q)){await SCREENS[n](p);await p.evaluate(()=>scrollTo(0,0));await wait(p,600);console.log(n,await p.evaluate(qs=>({tabbar:Math.round(document.querySelector('.app-tab-navigation').getBoundingClientRect().top),page:document.documentElement.scrollHeight,first:qs.map(q=>{const e=[...document.querySelectorAll(q)].find(e=>e.checkVisibility()&&e.getBoundingClientRect().height);return q.split(',')[0]+'='+(e?Math.round(e.getBoundingClientRect().top):'none')}),h2:[...document.querySelectorAll('h1,h2')].filter(e=>e.checkVisibility()).slice(0,6).map(e=>e.textContent.slice(0,22)+'@'+Math.round(e.getBoundingClientRect().top))}),Q[n]));}
+await close();

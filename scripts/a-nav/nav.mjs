@@ -1,0 +1,28 @@
+import { open,snap,state,wait,settle,chromium } from './lib.mjs';
+import { SCREENS } from './screens.mjs';
+const browser=await chromium.launch();
+const sh=(s)=>`${s.hash} idx${s.idx} y${s.scroll} dlg=[${s.dialogs}] focus=${s.focus}`;
+const where=async(p)=>p.url().startsWith('about')?'LEFT THE APP ('+p.url()+')':sh(await state(p));
+const run=async(name,fn)=>{const o=await open({port:8112,account:'sample-regular',device:'390x844',browser});try{await fn(o.page,(m)=>console.log(`[${name}] ${m}`));}catch(e){console.log(`[${name}] ERR ${e.message.split('\n')[0]}`);await snap(o.page,'x-nav-'+name).catch(()=>{});}await o.close();};
+const only=process.argv[2]?.split(',');
+const T={
+ tabs:async(p,l)=>{for(const t of ['training','social','body']){await SCREENS[t](p);l(t+' '+await where(p));}await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ tabs1:async(p,l)=>{await p.locator('.app-tab-navigation .app-tab',{hasText:'Body'}).click();await wait(p);l('Body '+await where(p));await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ sessionsTab:async(p,l)=>{await p.locator('.app-tab-navigation .app-tab',{hasText:'Training'}).click();await wait(p);l(await where(p));await p.getByRole('tab',{name:'Sessions'}).click();await wait(p);l('tap Sessions '+await where(p));await p.goBack();await wait(p);l('Back: '+await where(p));},
+ exercise:async(p,l)=>{await SCREENS.exercise(p);l('detail '+await where(p)+' back button='+await p.locator('.overlay-header-back:visible').count());await p.goBack();await wait(p,1000);l('Back1: '+await where(p)+' detail='+await p.locator('[aria-label="Back to exercises"]:visible').count()+' tab='+await p.locator('[role=tab][aria-selected=true]:visible').first().textContent());await p.goBack().catch(()=>{});await wait(p);l('Back2: '+await where(p));},
+ settingsGroup:async(p,l)=>{await SCREENS['settings-appearance'](p);l(await where(p));await p.goBack();await wait(p);l('Back1: '+await where(p));},
+ settingsGroupHdr:async(p,l)=>{await SCREENS['settings-appearance'](p);await p.locator('.overlay-header-back:visible').click();await wait(p);l('Header back: '+await where(p)+' cards='+await p.locator('.settings-category-card:visible').count());},
+ collection:async(p,l)=>{await SCREENS.collection(p);l(await where(p));await p.goBack();await wait(p);l('Back1: '+await where(p));await p.goBack();await wait(p);l('Back2: '+await where(p));},
+ dialogOnHome:async(p,l)=>{await SCREENS.notifications(p);l(await where(p));await p.keyboard.press('Escape');await wait(p);l('Esc: '+await where(p));await SCREENS.notifications(p);await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ daySheet:async(p,l)=>{await p.locator('.app-tab-navigation .app-tab',{hasText:'Training'}).click();await wait(p);await p.locator('.calendar-day.trained:visible').last().click();await wait(p,1000);l(await where(p));await p.keyboard.press('Escape');await wait(p);l('Esc: '+await where(p));await p.locator('.calendar-day.trained:visible').last().click();await wait(p,1000);await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ startMenu:async(p,l)=>{await SCREENS.startMenu(p);l(await where(p));await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ homeEdit:async(p,l)=>{await p.locator('[aria-label="Edit Home layout"]').click();await wait(p,900);await snap(p,'a-home-edit-390x844');l(await where(p));await p.keyboard.press('Escape');await wait(p);l('Esc: '+await where(p)+' editing='+await p.locator('.is-editing-home').count());await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+ friend:async(p,l)=>{await SCREENS.social(p);await p.evaluate(()=>scrollTo(0,900));await wait(p,400);await p.locator('.feed-card-person:visible').nth(3).click();await wait(p,1500);l(await where(p));await p.goBack();await wait(p,1000);l('Back1: '+await where(p));},
+ workoutOpen:async(p,l)=>{await SCREENS.training(p);await p.locator('.history-card-summary:visible').nth(2).click();await wait(p,1200);await snap(p,'a-session-open-390x844');l('open '+await where(p));await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p)+' open='+await p.locator('.history-card-summary[aria-expanded=true]').count());},
+ scrollKeep:async(p,l)=>{await p.evaluate(()=>scrollTo(0,700));await wait(p,400);await p.locator('.app-tab-navigation .app-tab',{hasText:'Social'}).click();await wait(p,900);await p.evaluate(()=>scrollTo(0,1200));await wait(p,400);await p.locator('.app-tab-navigation .app-tab',{hasText:'Home'}).click();await wait(p,900);l('Home again '+await where(p));await p.locator('.app-tab-navigation .app-tab',{hasText:'Social'}).click();await wait(p,900);l('Social again '+await where(p));
+   await SCREENS.exercises(p);await p.locator('input[type=search],input[placeholder="Search exercises"]').first().fill('curl');await wait(p,600);await p.locator('.app-tab-navigation .app-tab',{hasText:'Home'}).click();await wait(p,900);await p.locator('.app-tab-navigation .app-tab',{hasText:'Training'}).click();await wait(p,900);l('Exercises again '+await where(p)+' search='+await p.locator('input[placeholder="Search exercises"]').inputValue());},
+ friendsTab:async(p,l)=>{await SCREENS.friends(p);await p.locator('.friend-open:visible').nth(1).click();await wait(p,1500);l(await where(p));await p.goBack();await wait(p,1000);l('Back1: '+await where(p)+' tab='+await p.locator('[role=tab][aria-selected=true]:visible').first().textContent());},
+ socialTabHome:async(p,l)=>{await SCREENS.friends(p);l(await where(p));await p.goBack().catch(()=>{});await wait(p);l('Back: '+await where(p));},
+};
+for(const k of only??Object.keys(T))await run(k,T[k]);
+await browser.close();

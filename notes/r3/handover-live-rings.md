@@ -1,0 +1,11 @@
+# B4 lighter rings and dots: handover (branch feature/lighter-live-rings, /home/user/wt/live-rings, base 6b2d36a1, all committed)
+Done: code, tests, release bullet in both files (after "Battery and data"). Build 5 passed (tsc included) and is the current source. eslint and prettier clean.
+Done: frames looked at, base against new: ring 320/390/690/1440 (light, dark, OLED, Stained), today without a ring, live dot, presence dot 390+1440, bell 390. They match. Reduced motion (system and data-reduce-motion): same as base, no loops left.
+Done: pause.mjs: every loop reads paused behind the open workout and runs again after minimising (run on build 3; the presence CSS changed since).
+Measured (idle.mjs, 4 rounds, taking turns, timing lane, ms per 5 s, base -> new, medians): workout open over Home: whole browser 1590 -> 90, main thread 1452 -> 132; Home with ring and dot: main thread 715 -> 122, whole browser 1590 -> 1520 (about the SAME, this machine draws without a GPU); ring scrolled away 860 -> 250.
+Not done: bench.mjs tick/add set base against new (bench.sh, no result yet); sweep.mjs + layout-diff.py (widths, scroll, console; stopped halfway); same for accounts heavy, edge, new; wrap-check.mjs with the baseline for home, sessions, logger; media.mjs (before/after PNGs) and rec.mjs -> GIF; report r3/live-rings.md with PR text; bell at 1440.
+Not done: test runs of AppWorkoutRecovery, AppStartup, SocialScreen on the final code.
+Next step: `/tmp/relay-review/live-rings/fresh.sh` (both servers, 8265 base, 8266 new), then bench.sh, sweep.mjs, wrap-check, media, report. Scripts and all frames are in /tmp/relay-review/live-rings/.
+Distrust: FriendsActivity.test.tsx failed twice in 2 tests (reaction picker: a 1 s wait and a 5 s timeout) at load 40+. I think it is load, but this is NOT shown: run it on the base too.
+Distrust: the "strip" frames of ring at 320/690/1440 are from build 1, before the ring's start moved one screen pixel inwards; only 390 light was repeated.
+Known gap: full-screen dialogs over Home set no `inert`, so loops run on there. unlockSpotlight.css left alone (C3). No PARITY line needed. Task's "Relay's own setting" no longer exists, only the test attribute.

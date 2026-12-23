@@ -1,0 +1,14 @@
+import { go, logger, menu, tick, press } from './lib.mjs';
+import { reset } from './reset.mjs';
+const port = +process.argv[2];
+await reset(port, 'sample-regular');
+const r = await go({ port }); const { page } = r;
+await logger(page); await tick(page, 0, 0);
+await page.evaluate(() => { const t0 = performance.now(); let last = ''; window.__t = []; const f = () => { const e = document.querySelector('.toast'); const v = document.querySelector('.toast-viewport'); const s = `${e?.innerText.replace(/\n+/g, ' | ') ?? 'none'} in=${v?.parentElement?.tagName} vis=${e ? JSON.stringify(e.getBoundingClientRect().toJSON()) : ''} hidden=${document.visibilityState}`; if (s !== last) { last = s; window.__t.push([Math.round(performance.now() - t0), s]); } setTimeout(f, 50); }; f(); });
+await menu(page, 0, 'Remove exercise');
+const t = Date.now();
+await press(page, page.locator('dialog[open] button', { hasText: /^Remove$/ }), 0);
+await page.waitForTimeout(700); console.log('since', Date.now() - t);
+await page.waitForTimeout(6000);
+console.log((await page.evaluate(() => window.__t)).map((x) => x.join(' ')).join('\n'));
+console.log(r.problems); await r.close();

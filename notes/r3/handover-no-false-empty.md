@@ -1,0 +1,13 @@
+# Handover: no-false-empty (B1), branch feature/no-false-empty, /home/user/wt/no-false-empty
+- DONE, in the WIP commit: read states (homePendingReads.ts), LoadProblem/HomeReadProblem cards, App.tsx, abort signals, Home/Training/Exercises/Body texts, release bullet, TECHNICAL-REFERENCE. tsc, eslint and prettier pass. git merge-tree with feature/keep-unlocked-rewards was clean (run before this commit: repeat it).
+- Tests: 349 app tests (16 files) and 222 of 223 others passed (firstHome after a fix; the other is the next line) before two last small edits (Body hides its history while check-ins are missing; TodayScreen `neverTrained`). AppOpeningData (with its new test) and AppLaunchPrompts passed on the committed code, before the pause.
+- SharedWorkoutHistory "puts reaction..." fails here from load: its 1 s wait is too short; it passes with 30 s. Not compared on the base.
+- Real sign-up, base against mine: every tab the same after loading. While loading, mine left out "No previous session..." for a moment; `neverTrained` should fix that, not yet rebuilt or seen.
+- NEXT 1: rebuild (/tmp/relay-review/no-false-empty/build.sh; tests.sh <log> <files> runs tests), amend the commit without "WIP:".
+- NEXT 2, own commit: `python3 /tmp/relay-review/no-false-empty/blocks.py` ("Start a block" card, with test). Written, NOT applied or tested.
+- NEXT 3, own commit: `outlines.py` (Training/Body outlines, cardio strip height). Written, NOT applied; still needs `.skeleton-controls` and `.skeleton-figures` in pulse.css, an import in CardioScreen, dead code removed, tests. Measure base against mine with cls.mjs; keep only if Training really drops (0.144, target under 0.05).
+- NEXT 4: every read failing/hanging/offline on 8269 against 8270 (states.mjs, retry.mjs), 9 slow reopenings each for heavy and regular (opencmp.mjs through lock.py), new account again (newacct.mjs + newcmp.py), sizes, dark, wrap check, before/after media.
+- NEXT 5: section 12 as a measurement only; then /tmp/relay-review/r3/no-false-empty.md with the PR text.
+- DISTRUST: frontend/dist is unusable: I stopped a build part-way. No timing or layout-shift number has been measured for mine yet. After 10 s a waiting start runs with unconfirmed figures (deliberate, documented).
+- feature/weekly-streak will conflict around ConsistencyStats in TodayScreen: keep its streak={data?.week_streak} with my trainingDays/failed.
+- Servers on 8269/8270 are stopped; restart with tools/serve.sh.

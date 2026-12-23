@@ -1,0 +1,765 @@
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index 3e2c135e..e0d679af 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -477,6 +477,7 @@ function AppContent() {
+   /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
+   const missedRevisionRef = useRef<string | null>(null);
+   const dashboardDateRef = useRef(localDate());
++  const homeFilledRef = useRef(false);
+   const [dataRevision, setDataRevision] = useState<string | null>(null);
+   const [visitedTabs, setVisitedTabs] = useState(() => new Set<AppTab>([tab]));
+   // Record the visit before rendering the panels, like Training's visited sections. An effect
+@@ -1297,7 +1298,9 @@ function AppContent() {
+             if (!current()) return;
+             fromServer('dashboard', nextDashboard);
+             dashboardDateRef.current = dashboardRequestDate;
+-            startTransition(() =>
++            const show = homeFilledRef.current ? startTransition : (run: () => void) => run();
++            homeFilledRef.current = true;
++            show(() =>
+               setDashboard((current) => {
+                 const olderDays = keepLoadedBefore(
+                   current?.heatmap ?? [],
+@@ -1438,7 +1441,8 @@ function AppContent() {
+               : 'Could not load all of your training data.',
+           variant: 'error',
+         });
+-      setLoading(false);
++      // In the same low-priority step as the answers above: on its own it would show Home first.
++      startTransition(() => setLoading(false));
+     };
+ 
+     refreshingDataRef.current += 1;
+@@ -1619,6 +1623,7 @@ function AppContent() {
+     ]).then(([cachedDashboard, saved]) => {
+       if (cancelled) return;
+       // The server's dashboard can arrive first; this device's older copy never replaces it.
++      if (cachedDashboard) homeFilledRef.current = true;
+       if (cachedDashboard) setDashboard((current) => current ?? cachedDashboard);
+       if (!saved || refreshedRef.current) return;
+       const answered = answeredRef.current;
+diff --git a/frontend/src/CachedTabPanel.tsx b/frontend/src/CachedTabPanel.tsx
+index 3fee34aa..76495b0d 100644
+--- a/frontend/src/CachedTabPanel.tsx
++++ b/frontend/src/CachedTabPanel.tsx
+@@ -20,6 +20,8 @@ export function CachedTabPanel({
+   const kept = useRef(children);
+   if (active || !quietWhileHidden || !sameScreen(kept.current, children)) kept.current = children;
+   const hiddenChildren = useDeferredValue(active ? null : kept.current);
++  // Behind the live workout: still kept up to date, but never ahead of a tap in the workout.
++  const behind = useDeferredValue(children);
+   return (
+     <PanelShown.Provider value={parentShown && active}>
+       <div
+@@ -28,7 +30,7 @@ export function CachedTabPanel({
+         inert={inert}
+         aria-hidden={inert || undefined}
+       >
+-        {active ? children : (hiddenChildren ?? children)}
++        {active ? (inert ? behind : children) : (hiddenChildren ?? children)}
+       </div>
+     </PanelShown.Provider>
+   );
+diff --git a/frontend/src/ExercisePicker.tsx b/frontend/src/ExercisePicker.tsx
+index ab290f64..867b184f 100644
+--- a/frontend/src/ExercisePicker.tsx
++++ b/frontend/src/ExercisePicker.tsx
+@@ -1,4 +1,14 @@
+-import { useEffect, useRef, useState, type CSSProperties } from 'react';
++import {
++  memo,
++  startTransition,
++  useDeferredValue,
++  useEffect,
++  useLayoutEffect,
++  useRef,
++  useState,
++  type CSSProperties,
++  type RefObject,
++} from 'react';
+ import { api } from './api';
+ import { CreateExerciseDialog } from './lazyScreens';
+ import { exerciseNameFromSearch } from './exerciseCreation';
+@@ -84,7 +94,7 @@ export function ExercisePicker({
+   const listRef = useRef<HTMLDivElement>(null);
+   const searchRef = useRef<HTMLInputElement>(null);
+   const initialViewportHeightRef = useRef(window.visualViewport?.height ?? window.innerHeight);
+-  const query = search.trim();
++  const query = useDeferredValue(search).trim();
+   const available = exercises.filter(
+     (exercise) =>
+       !exercise.hidden &&
+@@ -120,6 +130,17 @@ export function ExercisePicker({
+       exercises: scoped.filter((exercise) => !featuredIds.has(exercise.id)),
+     });
+   }
++  const [allRows, setAllRows] = useState(false);
++  useEffect(() => {
++    const timer = window.setTimeout(() => startTransition(() => setAllRows(true)), 250);
++    return () => window.clearTimeout(timer);
++  }, []);
++  let rowsLeft = allRows ? Infinity : FIRST_ROWS;
++  const drawnSections = sections.map((section) => {
++    const drawn = section.exercises.slice(0, rowsLeft);
++    rowsLeft -= drawn.length;
++    return { title: section.title, exercises: drawn };
++  });
+   const visibleExerciseCount = sections.reduce(
+     (count, section) => count + section.exercises.length,
+     0,
+@@ -202,98 +223,33 @@ export function ExercisePicker({
+     }
+   }
+ 
++  const rowActions = useRef({ toggleExercise, toggleFavorite, chooseMachine, addMachine });
++  useLayoutEffect(() => {
++    rowActions.current = { toggleExercise, toggleFavorite, chooseMachine, addMachine };
++  });
+   function renderExercise(exercise: Exercise) {
+     const selected = selectedIds.includes(exercise.id);
+-    const machines = savedMachines.get(exercise.id) ?? [];
+-    const hasMachines = machines.length > 0;
+-    const machinesOpen = hasMachines && openMachinesId === exercise.id;
+-    const chosenMachineId = selected ? (resolvedMachineChoices[exercise.id] ?? null) : null;
+-    const chosenMachine = machines.find((machine) => machine.id === chosenMachineId);
+-    const machinePanelId = `exercise-machines-${exercise.id}`;
+-    const lastDone = lastDoneDates?.get(exercise.id);
+     return (
+-      <div
+-        className={`exercise-option ${selected ? 'selected' : ''} ${hasMachines ? 'has-machines' : ''} ${machinesOpen ? 'machines-open' : ''}`}
++      <ExerciseRow
+         key={exercise.id}
+-        data-exercise-id={exercise.id}
+-      >
+-        <button
+-          type="button"
+-          className="exercise-option-select"
+-          aria-pressed={selected}
+-          onClick={() => toggleExercise(exercise)}
+-        >
+-          <ExerciseIcon exercise={exercise} />
+-          <span className="exercise-option-copy">
+-            <strong>
+-              <FuzzyHighlightedText value={exercise.name} query={query} />
+-            </strong>
+-            {exercise.is_custom && <small className="custom-exercise-label">Custom</small>}
+-            <small className="exercise-option-tags">
+-              <em>{exercise.muscle_group}</em>
+-              {exercise.equipment && <em>{exercise.equipment}</em>}
+-              {lastDone && (
+-                <em className="exercise-option-last-done">
+-                  <Icon name="calendar" />
+-                  <span className="sr-only">Last done </span>
+-                  {formatLastDone(lastDone, today)}
+-                </em>
+-              )}
+-            </small>
+-            {selected && hasMachines && (
+-              <small className="exercise-option-machine">
+-                {chosenMachine?.caption ?? 'Baseline exercise'}
+-              </small>
+-            )}
+-          </span>
+-          {selected && <b className="exercise-option-selected">✓</b>}
+-        </button>
+-        <ExerciseMuscleHelp exercise={exercise} />
+-        {hasMachines && (
+-          <button
+-            type="button"
+-            className="exercise-machine-toggle"
+-            aria-label={`${machinesOpen ? 'Hide' : 'Show'} machines for ${exercise.name}`}
+-            aria-expanded={machinesOpen}
+-            aria-controls={machinePanelId}
+-            onClick={() => setOpenMachinesId(machinesOpen ? null : exercise.id)}
+-          >
+-            <Icon name="chevron-down" />
+-          </button>
+-        )}
+-        <button
+-          type="button"
+-          className={`exercise-favorite-button ${exercise.is_favorite ? 'active' : ''}`}
+-          aria-label={`${exercise.is_favorite ? 'Remove' : 'Add'} ${exercise.name} ${exercise.is_favorite ? 'from' : 'to'} favorites`}
+-          aria-pressed={exercise.is_favorite}
+-          disabled={favoriteSavingIds.includes(exercise.id)}
+-          onClick={() => void toggleFavorite(exercise)}
+-        >
+-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+-            <path d="M6 3h12v18l-6-4-6 4V3Z" />
+-          </svg>
+-        </button>
+-        {hasMachines && (
+-          <div className="exercise-machine-accordion" id={machinePanelId} inert={!machinesOpen}>
+-            <div className="exercise-machine-clip">
+-              <ExerciseMachineStrip
+-                exercise={exercise}
+-                machines={machines}
+-                chosenId={chosenMachineId}
+-                lastUsedId={lastUsedMachineId(machines)}
+-                onToggle={(machineId) => chooseMachine(exercise, machineId)}
+-                onAddMachine={(file, caption) => addMachine(exercise, file, caption)}
+-              />
+-            </div>
+-          </div>
+-        )}
+-      </div>
++        exercise={exercise}
++        query={query}
++        today={today}
++        selected={selected}
++        machines={savedMachines.get(exercise.id) ?? NO_MACHINES}
++        machinesOpen={openMachinesId === exercise.id}
++        chosenMachineId={selected ? (resolvedMachineChoices[exercise.id] ?? null) : null}
++        lastDone={lastDoneDates?.get(exercise.id)}
++        savingFavorite={favoriteSavingIds.includes(exercise.id)}
++        setOpenMachinesId={setOpenMachinesId}
++        actions={rowActions}
++      />
+     );
+   }
+ 
+   useEffect(() => {
+     listRef.current?.scrollTo({ top: 0 });
+-  }, [search, bodyPart, equipment, customOnly]);
++  }, [query, bodyPart, equipment, customOnly]);
+ 
+   useEffect(() => {
+     let active = true;
+@@ -421,7 +377,7 @@ export function ExercisePicker({
+           </button>
+         </div>
+         <div className="exercise-list" ref={listRef}>
+-          {sections.map(
++          {drawnSections.map(
+             (section) =>
+               section.exercises.length > 0 && (
+                 <section className="exercise-list-section" key={section.title}>
+@@ -515,3 +471,114 @@ export function ExercisePicker({
+     </>
+   );
+ }
++
++const NO_MACHINES: MachinePhotoUsage[] = [];
++const FIRST_ROWS = 16;
++
++const ExerciseRow = memo(function ExerciseRow({
++  exercise,
++  query,
++  today,
++  selected,
++  machines,
++  machinesOpen: openRequested,
++  chosenMachineId,
++  lastDone,
++  savingFavorite,
++  setOpenMachinesId,
++  actions,
++}: {
++  exercise: Exercise;
++  query: string;
++  today: string;
++  selected: boolean;
++  machines: MachinePhotoUsage[];
++  machinesOpen: boolean;
++  chosenMachineId: string | null;
++  lastDone: string | undefined;
++  savingFavorite: boolean;
++  setOpenMachinesId: (id: string | null) => void;
++  actions: RefObject<any>;
++}) {
++  const hasMachines = machines.length > 0;
++  const machinesOpen = hasMachines && openRequested;
++  const chosenMachine = machines.find((machine) => machine.id === chosenMachineId);
++  const machinePanelId = `exercise-machines-${exercise.id}`;
++    return (
++      <div
++        className={`exercise-option ${selected ? 'selected' : ''} ${hasMachines ? 'has-machines' : ''} ${machinesOpen ? 'machines-open' : ''}`}
++        data-exercise-id={exercise.id}
++      >
++        <button
++          type="button"
++          className="exercise-option-select"
++          aria-pressed={selected}
++          onClick={() => actions.current.toggleExercise(exercise)}
++        >
++          <ExerciseIcon exercise={exercise} />
++          <span className="exercise-option-copy">
++            <strong>
++              <FuzzyHighlightedText value={exercise.name} query={query} />
++            </strong>
++            {exercise.is_custom && <small className="custom-exercise-label">Custom</small>}
++            <small className="exercise-option-tags">
++              <em>{exercise.muscle_group}</em>
++              {exercise.equipment && <em>{exercise.equipment}</em>}
++              {lastDone && (
++                <em className="exercise-option-last-done">
++                  <Icon name="calendar" />
++                  <span className="sr-only">Last done </span>
++                  {formatLastDone(lastDone, today)}
++                </em>
++              )}
++            </small>
++            {selected && hasMachines && (
++              <small className="exercise-option-machine">
++                {chosenMachine?.caption ?? 'Baseline exercise'}
++              </small>
++            )}
++          </span>
++          {selected && <b className="exercise-option-selected">✓</b>}
++        </button>
++        <ExerciseMuscleHelp exercise={exercise} />
++        {hasMachines && (
++          <button
++            type="button"
++            className="exercise-machine-toggle"
++            aria-label={`${machinesOpen ? 'Hide' : 'Show'} machines for ${exercise.name}`}
++            aria-expanded={machinesOpen}
++            aria-controls={machinePanelId}
++            onClick={() => setOpenMachinesId(machinesOpen ? null : exercise.id)}
++          >
++            <Icon name="chevron-down" />
++          </button>
++        )}
++        <button
++          type="button"
++          className={`exercise-favorite-button ${exercise.is_favorite ? 'active' : ''}`}
++          aria-label={`${exercise.is_favorite ? 'Remove' : 'Add'} ${exercise.name} ${exercise.is_favorite ? 'from' : 'to'} favorites`}
++          aria-pressed={exercise.is_favorite}
++          disabled={savingFavorite}
++          onClick={() => void actions.current.toggleFavorite(exercise)}
++        >
++          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
++            <path d="M6 3h12v18l-6-4-6 4V3Z" />
++          </svg>
++        </button>
++        {hasMachines && (
++          <div className="exercise-machine-accordion" id={machinePanelId} inert={!machinesOpen}>
++            <div className="exercise-machine-clip">
++              <ExerciseMachineStrip
++                exercise={exercise}
++                machines={machines}
++                chosenId={chosenMachineId}
++                lastUsedId={lastUsedMachineId(machines)}
++                onToggle={(machineId) => actions.current.chooseMachine(exercise, machineId)}
++                onAddMachine={(file, caption) => actions.current.addMachine(exercise, file, caption)}
++              />
++            </div>
++          </div>
++        )}
++      </div>
++    );
++});
+diff --git a/frontend/src/FollowNotifications.css b/frontend/src/FollowNotifications.css
+index 2c5a6520..c6bc26c6 100644
+--- a/frontend/src/FollowNotifications.css
++++ b/frontend/src/FollowNotifications.css
+@@ -11,10 +11,10 @@
+   flex-direction: column;
+   height: min(32rem, 80dvh);
+ }
+-.follow-notifications[open]:has(> .pagination-controls) > * {
++.follow-notifications.is-paged[open] > * {
+   flex-shrink: 0;
+ }
+-.follow-notifications[open]:has(> .pagination-controls) > .follow-notification-list {
++.follow-notifications.is-paged[open] > .follow-notification-list {
+   flex-grow: 1;
+ }
+ .follow-notifications > .shared-card-empty,
+diff --git a/frontend/src/WorkoutCalendar.tsx b/frontend/src/WorkoutCalendar.tsx
+index 5198187c..32a339a8 100644
+--- a/frontend/src/WorkoutCalendar.tsx
++++ b/frontend/src/WorkoutCalendar.tsx
+@@ -500,7 +500,9 @@ const CalendarMonth = memo(function CalendarMonth({
+                           className="calendar-today-ring"
+                           aria-hidden="true"
+                           style={{ '--day-ring': dayRing(todayColors) } as CSSProperties}
+-                        />
++                        >
++                          <span className="calendar-today-ripple" />
++                        </span>
+                       )}
+                       <span className="calendar-day-number">{day.getDate()}</span>
+                       <span className="calendar-day-dots" aria-hidden="true">
+@@ -633,7 +635,9 @@ export function WeekStrip({
+                 className="calendar-today-ring"
+                 aria-hidden="true"
+                 style={todayRing ? ({ '--day-ring': todayRing } as CSSProperties) : undefined}
+-              />
++              >
++                <span className="calendar-today-ripple" />
++              </span>
+             )}
+             <span className="week-strip-weekday" aria-hidden="true">
+               {WEEKDAY_LETTERS[date.getDay()]}
+diff --git a/frontend/src/WorkoutReactionControl.tsx b/frontend/src/WorkoutReactionControl.tsx
+index 4b39b592..4b15560b 100644
+--- a/frontend/src/WorkoutReactionControl.tsx
++++ b/frontend/src/WorkoutReactionControl.tsx
+@@ -63,6 +63,7 @@ export function WorkoutReactionControl({
+   const shown = open ? panel : null;
+   const layout = useRef<HTMLElement | null>(null);
+   const panelShown = usePanelShown();
++  const layoutKey = JSON.stringify([shown, contentLayout]);
+   useLayoutEffect(() => {
+     // A hidden tab's cards have nothing to animate; reading their styles would make the page
+     // work out its layout in the middle of a tab switch.
+@@ -74,8 +75,8 @@ export function WorkoutReactionControl({
+       element = element.parentElement;
+     }
+     layout.current = element;
+-  });
+-  useHeightAnimation(layout, JSON.stringify([shown, contentLayout]));
++  }, [panelShown, layoutKey]);
++  useHeightAnimation(layout, layoutKey);
+   const yours = reactions.yours;
+   const pending = usePendingReaction(workoutId, onChange);
+   const waiting = !ownWorkout && pending !== undefined;
+diff --git a/frontend/src/activeWorkoutSync.ts b/frontend/src/activeWorkoutSync.ts
+index 7232fcde..a7bb54ed 100644
+--- a/frontend/src/activeWorkoutSync.ts
++++ b/frontend/src/activeWorkoutSync.ts
+@@ -133,7 +133,10 @@ export function useActiveWorkoutSync(userId: string | null) {
+             /* A subsequent reload compares with the server before replacing anything. */
+           }
+         },
+-        changed: (status, conflict, error) => setState({ status, conflict, error }),
++        changed: (status, conflict, error) =>
++          setState((current) =>
++            current.conflict === conflict ? current : { status, conflict, error },
++          ),
+         unanswered: (put) => noteUnansweredDraftSave(userId, put),
+       },
+       savedBase,
+diff --git a/frontend/src/api.ts b/frontend/src/api.ts
+index 2d23d13c..7d0ca921 100644
+--- a/frontend/src/api.ts
++++ b/frontend/src/api.ts
+@@ -153,6 +153,7 @@ import {
+   deleteLocalBodyMeasurement,
+   listLocalBodyMeasurements,
+   localBodyMeasurements,
++  savedBodyMeasurements,
+   refreshBodyMeasurements,
+   saveLocalBodyMeasurement,
+   syncBodyMeasurements,
+@@ -684,7 +685,7 @@ async function savedStartupData(since: string): Promise<SavedStartupData | null>
+       readWorkoutCache(),
+       readOffline<Exercise[]>(`response:${EXERCISES_PATH}`, owner),
+       readOffline<PersonalRecord[]>(`response:${PERSONAL_RECORDS_PATH}`, owner),
+-      localBodyMeasurements(),
++      savedBodyMeasurements(),
+     ]);
+     const workouts = cachedWorkoutsForRevision(cached, revision, since);
+     if (!workouts || !exercises || !personalRecords || !scope.isCurrent()) return null;
+diff --git a/frontend/src/appGuide.css b/frontend/src/appGuide.css
+index 2efaa577..b29d104e 100644
+--- a/frontend/src/appGuide.css
++++ b/frontend/src/appGuide.css
+@@ -18,7 +18,7 @@
+ }
+ 
+ /* Keep annotations aligned while the tour switches between cached screens. */
+-body:has(.app-guide[open]) .tracker-content > .cached-tab-panel:not([hidden]) > * {
++body.app-guide-open .tracker-content > .cached-tab-panel:not([hidden]) > * {
+   animation: none;
+ }
+ 
+diff --git a/frontend/src/bodyMeasurementStore.ts b/frontend/src/bodyMeasurementStore.ts
+index 8fbf6d7a..2871d38b 100644
+--- a/frontend/src/bodyMeasurementStore.ts
++++ b/frontend/src/bodyMeasurementStore.ts
+@@ -132,6 +132,17 @@ export function localBodyMeasurements() {
+   return locked(() => readLocal(scope));
+ }
+ 
++/** The check-ins as saved here, without waiting for a sync that is under way. */
++export async function savedBodyMeasurements() {
++  const scope = captureAccountCacheScope();
++  const owner = check(scope);
++  // The queue first: a change the server took meanwhile is then in the copy, the queue or both.
++  const waiting = queue(owner).changes;
++  const saved = await readOffline<BodyMeasurement[]>(CACHE_KEY, owner);
++  check(scope);
++  return overlay(saved?.value ?? [], waiting);
++}
++
+ export async function saveLocalBodyMeasurement(payload: BodyMeasurementInput) {
+   const invalid = bodyMeasurementInputError(payload);
+   if (invalid) throw new Error(invalid);
+diff --git a/frontend/src/homeLayout.css b/frontend/src/homeLayout.css
+index 38fb9f44..9540537c 100644
+--- a/frontend/src/homeLayout.css
++++ b/frontend/src/homeLayout.css
+@@ -44,14 +44,14 @@
+   margin: 0;
+ }
+ /* A card stretched to match a taller neighbour centres its body below the header. */
+-.home-section-content > .pulse-card:has(> .pulse-card-header) {
++.home-section-content > .pulse-card.has-header {
+   display: flex;
+   flex-direction: column;
+ }
+-.home-section-content > .pulse-card:has(> .pulse-card-header) > .pulse-card-header + * {
++.home-section-content > .pulse-card.has-header > .pulse-card-header + * {
+   margin-top: auto;
+ }
+-.home-section-content > .pulse-card:has(> .pulse-card-header) > :last-child {
++.home-section-content > .pulse-card.has-header > :last-child {
+   margin-bottom: auto;
+ }
+ 
+@@ -211,7 +211,7 @@
+   animation-duration: 340ms;
+ }
+ /* Hold still for a keyboard user, but not for focus a tapped dialog hands back (dialogFocus.ts). */
+-.home-sections.is-editing .home-edit-card:has(:focus-visible:not([data-quiet-focus])) {
++.home-sections.is-editing .home-edit-card.keyboard-focus {
+   animation-play-state: paused;
+ }
+ .home-card-hide,
+diff --git a/frontend/src/offlineStore.ts b/frontend/src/offlineStore.ts
+index 022c142f..861bc541 100644
+--- a/frontend/src/offlineStore.ts
++++ b/frontend/src/offlineStore.ts
+@@ -376,6 +376,7 @@ async function openRecord<T>(
+ /** The stored record for `owner`, or null when missing, from another account, or malformed. */
+ async function ownRecord(key: string, owner: string): Promise<StoredRecord | null> {
+   await clearing;
++  void currentDeviceKey();
+   const record = await backend.get(key);
+   return isStoredRecord(record) && record.iv && record.owner === owner ? record : null;
+ }
+diff --git a/frontend/src/pulse.css b/frontend/src/pulse.css
+index 299dca11..ba1a7f8f 100644
+--- a/frontend/src/pulse.css
++++ b/frontend/src/pulse.css
+@@ -812,23 +812,37 @@ button.pulse-card:hover {
+   height: 0.5rem;
+   border-radius: 50%;
+   background: var(--p-accent);
+-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 55%, transparent);
++  position: relative;
++  isolation: isolate;
++  box-shadow: none;
++}
++.app-tab-start .live-dot::before {
++  position: absolute;
++  z-index: -1;
++  inset: -0.45rem;
++  border-radius: 50%;
++  background: var(--p-accent);
++  content: '';
+   animation: pulse-live 1.6s ease-out infinite;
+ }
+ 
+ /* A paused workout keeps a still gold dot and a gold, frozen time. */
+ .app-tab-start.live .live-dot.paused {
+   background: var(--p-gold);
+-  box-shadow: none;
+-  animation: none;
++}
++.app-tab-start.live .live-dot.paused::before {
++  content: none;
+ }
+ 
+ @keyframes pulse-live {
+-  70% {
+-    box-shadow: 0 0 0 0.45rem transparent;
++  0% {
++    transform: scale(0.52);
++    opacity: 0.55;
+   }
++  70%,
+   100% {
+-    box-shadow: 0 0 0 0 transparent;
++    transform: none;
++    opacity: 0;
+   }
+ }
+ 
+@@ -1894,8 +1908,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+   pointer-events: none;
+ }
+ 
+-.calendar-today-ring::before,
+-.calendar-today-ring::after {
++.calendar-today-ring::before {
+   position: absolute;
+   inset: 0;
+   box-sizing: border-box;
+@@ -1921,30 +1934,43 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+    jumped from the faded full-size band straight back to the start flashed a solid full-size band
+    for a frame. The band instead shrinks back while it is invisible and only regains its opacity at
+    zero width, so neither property ever jumps and the loop has nothing to flash. */
+-.calendar-today-ring::after {
+-  border-width: 0;
++.calendar-today-ripple {
++  position: absolute;
++  inset: -7px;
++  padding: 7px;
++  border-radius: calc(var(--today-ring-radius) + 7px);
++  -webkit-mask:
++    linear-gradient(#000 0 0) content-box,
++    linear-gradient(#000 0 0);
++  -webkit-mask-composite: xor;
++  mask:
++    linear-gradient(#000 0 0) content-box exclude,
++    linear-gradient(#000 0 0);
++}
++.calendar-today-ripple::before {
++  position: absolute;
++  inset: 0;
++  border-radius: inherit;
++  background: var(--day-ring, var(--p-accent));
++  content: '';
+   animation: calendar-today-ring-ripple 2.4s ease-out infinite;
+ }
+-
++.week-strip-day .calendar-today-ripple {
++  --ripple-start-y: 0.87;
++}
+ @keyframes calendar-today-ring-ripple {
+   0%,
+   100% {
+-    inset: 0;
+-    border-width: 0;
+-    border-radius: var(--today-ring-radius);
++    transform: scale(0.78, var(--ripple-start-y, 0.78));
+     opacity: 0.9;
+   }
+   70%,
+   80% {
+-    inset: -7px;
+-    border-width: 7px;
+-    border-radius: calc(var(--today-ring-radius) + 7px);
++    transform: none;
+     opacity: 0;
+   }
+   90% {
+-    inset: 0;
+-    border-width: 0;
+-    border-radius: var(--today-ring-radius);
++    transform: scale(0.78, var(--ripple-start-y, 0.78));
+     opacity: 0;
+   }
+ }
+@@ -1981,7 +2007,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+ 
+ @media (prefers-reduced-motion: reduce) {
+   .calendar-panel .calendar-day.today::after,
+-  .calendar-today-ring::after {
++  .calendar-today-ripple::before {
+     content: none;
+   }
+ }
+@@ -6452,3 +6478,13 @@ html[data-reduce-motion] ::backdrop {
+   border-radius: var(--p-radius);
+   padding: 0 0.875rem;
+ }
++
++/* Nothing behind the live workout needs its loops. */
++[inert] .calendar-today-ripple::before,
++[inert] .live-dot::before,
++[inert] .presence-dot::before {
++  animation-play-state: paused;
++}
++.app-tab-start .live-dot::before {
++  opacity: 0;
++}
+diff --git a/frontend/src/sharing.css b/frontend/src/sharing.css
+index 330d1a88..8c469171 100644
+--- a/frontend/src/sharing.css
++++ b/frontend/src/sharing.css
+@@ -1949,9 +1949,25 @@
+ }
+ 
+ .presence-dot.workout {
++  border-color: transparent;
++  background: none;
++}
++.presence-dot.workout::before,
++.presence-dot.workout::after {
++  position: absolute;
++  inset: -2.5px;
++  border-radius: 50%;
++  content: '';
++}
++.presence-dot.workout::before {
++  inset: -8.5px;
+   background: var(--p-accent);
+   animation: presence-pulse 1.8s ease-out infinite;
+ }
++.presence-dot.workout::after {
++  border: 2.5px solid var(--p-surface);
++  background: var(--p-accent);
++}
+ 
+ .friend-activity-list .presence-dot,
+ .sharing-live-preview .presence-dot {
+@@ -2030,12 +2046,13 @@
+ 
+ @keyframes presence-pulse {
+   0% {
+-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--p-accent) 60%, transparent);
++    transform: scale(0.52);
++    opacity: 0.6;
+   }
+-
+   70%,
+   100% {
+-    box-shadow: 0 0 0 6px transparent;
++    transform: none;
++    opacity: 0;
+   }
+ }
+ 
+diff --git a/frontend/src/useLiveMuscleSets.ts b/frontend/src/useLiveMuscleSets.ts
+index c61f2d32..96f1dee2 100644
+--- a/frontend/src/useLiveMuscleSets.ts
++++ b/frontend/src/useLiveMuscleSets.ts
+@@ -10,6 +10,7 @@ import {
+   ACTIVE_WORKOUT_DRAFT_KEY,
+   readActiveWorkoutDraft,
+ } from './workoutDraft';
++import { isCompletedWorkingSet } from './workoutSets';
+ import { localDate } from './utils';
+ import type { DashboardData, Exercise, TrackedWorkout } from './types';
+ 
+@@ -17,6 +18,24 @@ export type { FinishedMuscleSource };
+ 
+ const NONE: FinishedMuscleSource[] = [];
+ 
++/** What the muscle counts take from a draft; typing a weight or a note changes none of it. */
++const countedKey = (draft: ReturnType<typeof readActiveWorkoutDraft>) =>
++  draft &&
++  JSON.stringify([
++    draft.pendingSave,
++    draft.name,
++    draft.category,
++    draft.workoutTypeId,
++    draft.workoutDate,
++    draft.resumingWorkoutId,
++    draft.clientSessionId,
++    draft.movements.map((m) => [
++      m.key,
++      m.exerciseId,
++      m.sets.filter(isCompletedWorkingSet).length,
++    ]),
++  ]);
++
+ export function useLiveMuscleSets(
+   dashboard: DashboardData | null,
+   exercises: Exercise[],
+@@ -26,7 +45,10 @@ export function useLiveMuscleSets(
+ ) {
+   const [activeDraft, setActiveDraft] = useState(readActiveWorkoutDraft);
+   useEffect(() => {
+-    const update = () => setActiveDraft(readActiveWorkoutDraft());
++    const update = () => {
++      const next = readActiveWorkoutDraft();
++      setActiveDraft((current) => (countedKey(current) === countedKey(next) ? current : next));
++    };
+     const onStorage = (event: StorageEvent) => {
+       if (event.key === ACTIVE_WORKOUT_DRAFT_KEY || event.key === null) update();
+     };

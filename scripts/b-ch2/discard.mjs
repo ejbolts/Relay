@@ -1,0 +1,2 @@
+import { launch, phone } from './common.mjs';
+const b = await launch(); for (const port of [8283, 8284]) for (const a of process.argv.slice(2)) { const c = await phone(b, port, a); const api = c.context.request; const live = await (await api.get(`${c.base}/api/active-workout`)).json(); if (live.draft) console.log(port, a, (await api.put(`${c.base}/api/active-workout`, { data: { revision: live.revision, base: live.draft, draft: null }, headers: { origin: c.base } })).status()); else console.log(port, a, 'none'); await c.context.close(); } await b.close();

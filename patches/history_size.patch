@@ -1,0 +1,26 @@
+diff --git a/backend/app/profile_history_cache.py b/backend/app/profile_history_cache.py
+index 0a3e8a73..3ee9f87e 100644
+--- a/backend/app/profile_history_cache.py
++++ b/backend/app/profile_history_cache.py
+@@ -41,13 +41,17 @@ _lock = Lock()
+ _recent: OrderedDict[str, Entry] = OrderedDict()
+ 
+ 
+-def _size(value: object) -> int:
+-    """Conservative retained size, counting even repeated dates, identifiers and rows."""
++def _size(value: object, seen: set[int] | None = None) -> int:
++    """Retained size: each object is counted once, however often it is held."""
++    seen = set() if seen is None else seen
++    if id(value) in seen:
++        return 0
++    seen.add(id(value))
+     size = getsizeof(value)
+     if isinstance(value, (list, tuple, frozenset)):
+-        size += sum(map(_size, value))
++        size += sum(_size(item, seen) for item in value)
+     elif isinstance(value, dict):
+-        size += sum(map(_size, value.keys())) + sum(map(_size, value.values()))
++        size += sum(_size(k, seen) + _size(v, seen) for k, v in value.items())
+     return size
+ 
+ 

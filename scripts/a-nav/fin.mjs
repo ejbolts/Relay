@@ -1,0 +1,18 @@
+import { open,wait,snap,state,chromium } from './lib.mjs';
+import { SCREENS } from './screens.mjs';
+const browser=await chromium.launch();const l=console.log;
+const T={
+ async outline(p){const f=async(sel,n)=>{const e=p.locator(sel).first();if(!(await e.count())){l(n,'NOT FOUND');return;}await p.keyboard.press('Shift');await e.focus();await wait(p,350);l(n,await e.evaluate(x=>{const s=getComputedStyle(x),w=[];let q=x.parentElement;for(let i=0;i<3&&q;i++,q=q.parentElement){const t=getComputedStyle(q);if((t.outlineStyle!=='none'&&t.outlineWidth!=='0px'))w.push('ancestor '+q.className+' '+t.outline);}return {fv:x.matches(':focus-visible'),outline:s.outlineStyle+' '+s.outlineWidth+' '+s.outlineColor,shadow:s.boxShadow.slice(0,60),bg:s.backgroundColor,anc:w,active:document.activeElement===x};}));};
+  await f('.quick-bodyweight-form input','quick weight');await p.locator('.quick-bodyweight-form').first().scrollIntoViewIfNeeded();await snap(p,'k-quick-weight');
+  await f('.discussion-reaction-count','reaction count');
+  await SCREENS.body(p);await f('.body-figure-label','body figure label');await f('button:has-text("February goal")','goal stat');
+  await p.locator('.app-tab-navigation .app-tab',{hasText:'Home'}).click();await wait(p,600);await SCREENS.live2(p);await f('.live-workout-sheet .rest-between select','rest select');await snap(p,'k-rest-select');},
+ async accept2(p,dt,st){await SCREENS.friends(p);const b=p.locator('button[aria-label^="Accept"]').first();if(!(await b.count())){l('no request left');return;}await dt(b);await wait(p,2500);l('responses',st);l('error text',await p.locator('[role=alert]:visible,.inline-error:visible').allTextContents());},
+ async addset(p,dt,st){await p.locator('.pulse-button.primary',{hasText:/Start workout|Resume/}).first().click();await wait(p,1500);const n=()=>p.locator('.live-workout-sheet button[aria-label*="set "][aria-label^="Edit weight"]').count();const b=p.locator('.live-workout-sheet button:visible',{hasText:'Add set'}).first();await b.scrollIntoViewIfNeeded();const a=await n();await dt(b);await wait(p,1200);l('sets before/after a double tap on + Add set',a,await n());
+  const c=p.locator('.live-workout-sheet button[aria-label^="Complete set"]:visible').first();await c.scrollIntoViewIfNeeded();const nm=await c.getAttribute('aria-label');const d=()=>p.locator('.live-workout-sheet .row-complete-button.done').count();const x=await d();await dt(c);await wait(p,1200);l('double tap on',nm,'ticked before/after',x,await d());},
+ async finish2(p,dt,st){await p.locator('.pulse-button.primary',{hasText:/Start workout|Resume/}).first().click();await wait(p,1500);await p.locator('.live-workout-header button',{hasText:'Finish'}).click();await wait(p,1000);l(await state(p));const b=p.locator('dialog[open] button',{hasText:/^Finish workout$/}).first();await dt(b);await wait(p,4000);l('responses',st);await snap(p,'a-dbl-finish');l(await state(p));},
+};
+for(const [k,port] of process.argv.slice(2).map(a=>a.split(':'))){const o=await open({port:+port,account:'sample-regular',device:'390x844',browser});const p=o.page;l('## '+k);const st=[];p.on('response',r=>{const m=r.request().method();if(!['GET','OPTIONS'].includes(m)&&r.url().includes('/api/'))st.push(m+' '+r.url().split('/api/')[1].replace(/[0-9a-f-]{36}/g,'<id>')+' '+r.status())});
+ const dt=async(loc)=>{const r=await loc.boundingBox();const x=r.x+r.width/2,y=r.y+r.height/2;st.length=0;await p.touchscreen.tap(x,y);await wait(p,90);await p.touchscreen.tap(x,y);};
+ try{await T[k](p,dt,st)}catch(e){l('ERR',e.message.split('\n').slice(0,2).join(' '));await snap(p,'x-fin-'+k).catch(()=>{});}await o.close();}
+await browser.close();

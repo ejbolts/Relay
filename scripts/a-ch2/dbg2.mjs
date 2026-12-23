@@ -1,0 +1,14 @@
+import { launch, phone, clearPrompts, settle } from '/tmp/relay-review/b-browser/benchlib.mjs';
+const b = await launch(); const p = await phone(b, 8267, 'sample-regular', { init: `localStorage.setItem('x','')` });
+await p.page.goto(p.base); await p.page.waitForSelector('.app-tab'); await clearPrompts(p.page, 2500);
+await p.page.evaluate(() => { [...document.querySelectorAll('.app-tab')].find((b) => b.textContent.trim() === 'Training').click(); });
+await p.page.waitForFunction(() => document.querySelectorAll('.history-card-summary').length >= 10, null, { polling: 200 }); await p.page.waitForTimeout(2500);
+const st = () => p.page.evaluate(() => [...document.querySelectorAll('.history-card-summary')].map((e) => { const r = e.getBoundingClientRect(); return [e.checkVisibility(), e.closest('[hidden]') !== null, Math.round(r.top), Math.round(r.height), e.closest('.history-card').className, e.closest('section,div[class]')?.className]; }));
+console.log(await st());
+await p.page.evaluate(() => { const e = [...document.querySelectorAll('.history-card-summary')].filter((e) => e.checkVisibility())[0]; e.scrollIntoView({ block: 'center', behavior: 'instant' }); });
+console.log((await st())[0]);
+await p.page.evaluate(() => { for (const type of ['pointerdown','pointerup','click','scroll']) addEventListener(type, (e) => console.log(type, e.composedPath().slice(0,6).map((x) => x.nodeName + '.' + x.className).join(' < ')), true); });
+p.page.on('console', (m) => console.log('>', m.text().slice(0, 400)));
+const at = await p.page.evaluate(() => { const r = [...document.querySelectorAll('.history-card-summary')].filter((e) => e.checkVisibility())[0].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); console.log(at);
+await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }); await p.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+await p.page.waitForTimeout(3000); await p.page.screenshot({ path: 'dbg2.png' }); await b.close();

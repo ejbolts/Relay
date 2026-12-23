@@ -1,0 +1,8 @@
+import { launch, phone, shut } from './common.mjs';
+const [dpr = 3, port = 8283] = process.argv.slice(2); const b = await launch(); const p = await phone(b, port, 'sample-heavy', { contextExtra: { deviceScaleFactor: +dpr } }); const { page } = p;
+const show = async (w) => { await page.waitForTimeout(2500); const r = await page.evaluate(() => { const o = {}; for (const i of document.querySelectorAll('.has-photo > img')) { if (!i.checkVisibility() || !i.naturalWidth) continue; const k = `${i.parentElement.className.replace(/has-photo/g, '').trim().slice(0, 60)} | ${Math.round(i.getBoundingClientRect().width)} px | copy ${/variant=small/.test(i.currentSrc) ? 192 : 512} | ${i.sizes}`; o[k] = (o[k] ?? 0) + 1; } return o; }); console.log(w, JSON.stringify(r, null, 1)); };
+await page.goto(p.base + '/#progress'); await page.waitForSelector('.app-tab'); await shut(page, 5000); await page.waitForTimeout(1500);
+console.log(await page.evaluate(() => { const e = [...document.querySelectorAll('.exercise-list-open')].find((x) => x.checkVisibility()); e?.click(); return e?.textContent; })); await show('exercise'); await page.evaluate(() => { const e = [...document.querySelectorAll('button')].filter((x) => x.checkVisibility()).find((x) => /friend|compare/i.test(x.textContent + (x.getAttribute('aria-label') ?? ''))); e?.click(); }); await show('exercise 2'); await page.screenshot({ path: 'shots/avx.png', fullPage: true });
+await page.goto(p.base + '/#profile'); await shut(page, 2000); await show('profile');
+await page.evaluate(() => [...document.querySelectorAll('.profile-collection-button')].find((x) => x.checkVisibility())?.click()); await show('collection');
+await b.close();

@@ -1,0 +1,154 @@
+diff --git a/backend/app/read_cache.py b/backend/app/read_cache.py
+index 3f2a25fd..b6938c99 100644
+--- a/backend/app/read_cache.py
++++ b/backend/app/read_cache.py
+@@ -49,6 +49,7 @@ import uuid
+ import zlib
+ from collections import OrderedDict
+ from collections.abc import Callable, Iterable, Mapping
++from contextlib import contextmanager
+ from dataclasses import dataclass, field
+ from datetime import date
+ from typing import Any
+@@ -123,11 +124,13 @@ MAX_ENTRY_BYTES = 1024 * 1024
+ # every change; it still gets its ETag and 304s.
+ MAX_BODY_BYTES = 2 * 1024 * 1024
+ COMPRESS_LEVEL = 1
++MAX_CONTENTS = 1536  # about 0.8 MB
+ 
+ _WRITING = "read_cache_writing"
+ _COMMITTED = "read_cache_committed"
+ _OWNERS = "read_cache_owners"
+ _WRITE_SQL = re.compile(r"^\s*(insert|update|delete|replace)\b", re.IGNORECASE)
++_LABEL = re.compile(r'"([0-9a-f]{32})-([0-9a-f]{32})"')
+ _TOKEN = re.compile(r'(?:W/)?"[^"]*"|\*')
+ 
+ 
+@@ -612,7 +615,7 @@ def read_key(
+     )
+     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
+     # Do not retain arbitrary URL/query/header strings in memory for each cache entry.
+-    return (hashlib.sha256(repr(slot).encode()).digest(),), f'W/"{digest}"'
++    return (hashlib.sha256(repr(slot).encode()).digest(),), digest
+ 
+ 
+ def etag_matches(if_none_match: str | None, etag: str) -> bool:
+@@ -645,35 +648,67 @@ class ResponseCache:
+         self.max_entry = max_entry
+         self.max_body = max_body
+         self._lock = threading.Lock()
+-        self._entries: OrderedDict[tuple, tuple[str, bytes]] = OrderedDict()
++        self._entries: OrderedDict[tuple, tuple[str, bytes, str]] = OrderedDict()
++        # The content half of each slot's newest answer, kept when its body is not: a device that
++        # still sends an older label is answered 304 without working the answer out again.
++        self._contents: OrderedDict[tuple, tuple[str, str]] = OrderedDict()
++        # Reads being worked out now, so the same one asked for twice is worked out once.
++        self._running: dict[tuple, list] = {}
+         self.size = 0
+ 
+-    def get(self, slot: tuple, etag: str) -> bytes | None:
++    @contextmanager
++    def alone(self, slot: tuple, key: str):
++        with self._lock:
++            entry = self._running.setdefault((slot, key), [threading.Lock(), 0])
++            entry[1] += 1
++        try:
++            with entry[0]:
++                yield
++        finally:
++            with self._lock:
++                entry[1] -= 1
++                if not entry[1]:
++                    self._running.pop((slot, key), None)
++
++    def content(self, slot: tuple, key: str) -> str | None:
++        with self._lock:
++            entry = self._contents.get(slot)
++            if entry is None or entry[0] != key:
++                return None
++            self._contents.move_to_end(slot)
++            return entry[1]
++
++    def get(self, slot: tuple, etag: str) -> tuple[bytes, str] | None:
+         with self._lock:
+             entry = self._entries.get(slot)
+             if entry is None or entry[0] != etag:
+                 return None
+             self._entries.move_to_end(slot)
+             packed = entry[1]
+-        return zlib.decompress(packed)
++        return zlib.decompress(packed), entry[2]
+ 
+-    def put(self, slot: tuple, etag: str, body: bytes) -> None:
++    def put(self, slot: tuple, etag: str, body: bytes, content: str = "") -> None:
+         packed = zlib.compress(body, COMPRESS_LEVEL) if len(body) <= self.max_body else None
+         with self._lock:
++            self._contents[slot] = (etag, content)
++            self._contents.move_to_end(slot)
++            while len(self._contents) > MAX_CONTENTS:
++                self._contents.popitem(last=False)
+             old = self._entries.pop(slot, None)
+             if old is not None:
+                 self.size -= len(old[1])
+             if packed is None or len(packed) > self.max_entry:
+                 return
+-            self._entries[slot] = (etag, packed)
++            self._entries[slot] = (etag, packed, content)
+             self.size += len(packed)
+             while self.size > self.budget or len(self._entries) > 2048:
+-                _, (_, evicted) = self._entries.popitem(last=False)
++                _, (_, evicted, _) = self._entries.popitem(last=False)
+                 self.size -= len(evicted)
+ 
+     def clear(self) -> None:
+         with self._lock:
+             self._entries.clear()
++            self._contents.clear()
+             self.size = 0
+ 
+     def __len__(self) -> int:
+@@ -714,22 +749,34 @@ def conditional_read(
+     """Answer a cacheable GET: 304 when the client's ETag is current, else the body (cached or
+     worked out by ``compute``), with the ETag. ``response`` is the request's own: headers its
+     dependencies set (a refreshed session cookie, ``Cache-Control``) are sent either way."""
+-    slot, etag = read_key(request, db, user, variation)
+-    headers = {"ETag": etag}
++    slot, key = read_key(request, db, user, variation)
++    # The account and the address: equal bodies elsewhere never vouch for this read. Not the app
++    # release, so a new release does not download unchanged data again.
++    scope = (user.id, request.url.path, sorted(request.query_params.multi_items()))
++    headers = {}
+     if "cache-control" not in response.headers:
+         # Kept privately and checked with the server before each reuse.
+         headers["Cache-Control"] = "private, no-cache"
+     condition = request.headers.get("if-none-match")
+-    # A wildcard alone does not prove a resource exists or the viewer can see it.
+-    # Validate through the normal read path first, including on a cache miss.
+-    matches = etag_matches(condition, etag)
+-    if matches and "*" not in condition:
++    held = _LABEL.findall(condition or "")
++    known = cache.content(slot, key)
++    same = next((c for part, c in held if part == key or c == known), None)
++    if same is not None:
++        headers["ETag"] = f'W/"{key}-{same}"'
+         answer = Response(status_code=304, headers=headers)
+     else:
+-        body = cache.get(slot, etag)
+-        if body is None:
+-            body = _render(request, compute())
+-            cache.put(slot, etag, body)
++        found = cache.get(slot, key)
++        if found is None:
++            with cache.alone(slot, key):
++                found = cache.get(slot, key)
++                if found is None:
++                    body = _render(request, compute())
++                    content = hashlib.sha256(repr(scope).encode() + b"\n" + body).hexdigest()[:32]
++                    cache.put(slot, key, body, content)
++                    found = body, content
++        body, content = found
++        headers["ETag"] = f'W/"{key}-{content}"'
++        matches = any(part == content for _, part in held) or "*" in (condition or "")
+         answer = (
+             Response(status_code=304, headers=headers)
+             if matches
