@@ -150,7 +150,7 @@ def test_exercises_list_alternative_names_for_standard_exercises_only(client):
     created = client.post(
         "/api/exercises",
         json={
-            "name": "Landmine Press",
+            "name": "Viking Press",
             "category": "push",
             "kind": "strength",
             "muscle_group": "Front delts",

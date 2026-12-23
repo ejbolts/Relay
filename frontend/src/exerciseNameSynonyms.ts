@@ -24,7 +24,7 @@ const PHRASES: { pattern: RegExp; standard: string; words?: Record<string, strin
   { pattern: /\bpress[ -]?downs?\b/g, standard: 'pushdown' },
   { pattern: /\bplate[ -]+loaded\b/g, standard: 'machine' },
   { pattern: /\b(?:cross[ -]?body hammer|pinwheel) curls?\b/g, standard: 'hammer curl' },
-  { pattern: /\bhik(?:e|es|ing)\b/g, standard: 'walking' },
+  { pattern: /\bhikes?\b/g, standard: 'hiking' },
   { pattern: /\bnarrow\b/g, standard: 'close' },
   { pattern: /\bt[ -]?bar\b/g, standard: 'tbar' },
   // Words for how a move is set up that leave it the same exercise.

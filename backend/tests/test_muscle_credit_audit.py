@@ -105,6 +105,13 @@ def test_every_builtin_strength_exercise_has_distinct_canonical_credits():
         ("Machine Neck Extension", {"Neck extensors": 1}),
         ("Plate Neck Extension", {"Neck extensors": 1}),
         ("Band Neck Extension", {"Neck extensors": 1}),
+        ("Step-up", {"Quadriceps": 1, "Glutes": 1, "Adductors": 0.5}),
+        ("Pallof Press", {"Core": 1}),
+        ("Barbell Shrug", {"Upper traps": 1, "Forearms": 0.5}),
+        ("Farmer's Carry", {"Forearms": 1, "Upper traps": 0.5, "Core": 0.5}),
+        ("Hip Adduction Machine", {"Adductors": 1}),
+        ("Close-Grip Bench Press", {"Triceps": 1, "Pectorals": 0.5, "Front delts": 0.5}),
+        ("Kettlebell Swing", {"Hamstrings": 1, "Glutes": 1, "Spinal erectors": 0.5}),
     ],
 )
 def test_reviewed_direct_and_indirect_credits(name, expected):

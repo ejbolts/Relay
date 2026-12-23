@@ -180,6 +180,7 @@ describe('mergeSuggestions for Strong and Hevy names', () => {
       alternative_names: ['One Arm Tricep Rope Pushdown'],
     }),
     exercise('Walking', 'Cardio', null, { kind: 'cardio', category: 'cardio' }),
+    exercise('Hiking', 'Cardio', null, { kind: 'cardio', category: 'cardio' }),
   ];
   /** The "Looks like …" card's exercise for an imported custom exercise, if any. */
   const card = (name: string, muscle: string, extra: Partial<Exercise> = {}) =>
@@ -234,8 +235,14 @@ describe('mergeSuggestions for Strong and Hevy names', () => {
     expect(card(name, muscle)).toBe(expected);
   });
 
-  it('points a hike to walking', () => {
-    expect(card('Hiking', 'Cardio', { kind: 'cardio', category: 'cardio' })).toBe('Walking');
+  it('keeps hikes and walks apart, now that both are standard exercises', () => {
+    const cardio = { kind: 'cardio', category: 'cardio' } as const;
+    const names = (name: string) =>
+      mergeSuggestions(exercise(name, 'Cardio', null, { is_custom: true, ...cardio }), lifts).map(
+        (item) => item.exercise.name,
+      );
+    expect(names('Hikes')).toEqual(['Hiking']);
+    expect(names('Walk')).toEqual(['Walking']);
   });
 
   it('keeps a machine squat to Suggested, since the hack squat and Smith squat both fit', () => {

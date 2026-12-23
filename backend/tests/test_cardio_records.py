@@ -43,6 +43,7 @@ def records(client, workout, **params):
     ("name", "distances"),
     [
         ("Running", RUNNING_DISTANCES),
+        ("Hiking", RUNNING_DISTANCES),
         ("Incline Treadmill Walking", RUNNING_DISTANCES),
         ("Rowing", ROWING_DISTANCES),
         ("Cycling (Indoor)", CYCLING_DISTANCES),

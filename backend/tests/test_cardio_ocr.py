@@ -141,3 +141,17 @@ def test_parse_cardio_ocr_drops_out_of_range_metrics():
     assert parsed["average_speed_kph"] is None
     assert "average heart rate" not in parsed["fields_found"]
     assert "average speed" not in parsed["fields_found"]
+
+
+@pytest.mark.parametrize(
+    ("text", "activity"),
+    [
+        ("Indoor Run", "Running (Indoor)"),
+        ("Treadmill Running", "Running (Indoor)"),
+        ("Outdoor Run", "Running"),
+        ("Running", "Running"),
+        ("Indoor Walk", "Incline Treadmill Walking"),
+    ],
+)
+def test_a_screenshot_names_an_indoor_run_apart_from_an_outdoor_one(text, activity):
+    assert cardio_ocr._activity_type([_ocr_line(text, 0)]) == activity

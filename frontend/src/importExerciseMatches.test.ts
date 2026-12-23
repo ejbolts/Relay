@@ -43,11 +43,13 @@ it('lists the standard exercise for other ways apps word it', () => {
     'Cable Fly',
     'Cable Lateral Raise',
     'Triceps Pushdown',
+    'Hiking',
     'Walking',
     'Running',
   ].map((name, index) => ({ id: String(index), name }));
   const first = (incoming: string) => bestExerciseMatches(incoming, library, 1)[0]?.name;
   expect(first('Single Arm Cable Crossover')).toBe('Cable Fly');
   expect(first('Triceps Pressdown')).toBe('Triceps Pushdown');
-  expect(first('Hiking')).toBe('Walking');
+  expect(first('Hike')).toBe('Hiking');
+  expect(first('Walk')).toBe('Walking');
 });

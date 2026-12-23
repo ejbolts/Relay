@@ -179,7 +179,12 @@ def test_equipment_and_muscles_change_only_on_valid_custom_exercises(client, oth
 def test_cardio_exercises_refuse_muscle_credits(client):
     made = client.post(
         "/api/exercises",
-        json={"name": "Ski erg", "category": "cardio", "kind": "cardio", "muscle_group": "Cardio"},
+        json={
+            "name": "VersaClimber",
+            "category": "cardio",
+            "kind": "cardio",
+            "muscle_group": "Cardio",
+        },
     )
     assert made.status_code == 201, made.text
     response = client.patch(

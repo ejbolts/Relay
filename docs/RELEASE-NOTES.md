@@ -20,10 +20,15 @@ _Relay was called Gym Logger before version 1.0._
 
 **A simpler Home** — Up next, This week and Sets per muscle lead Home, and the calendar button turns This week into your training calendar.
 
+![Select exercise filtered to Full body: Ab Wheel Rollout, Barbell Thruster, Bicycle Crunch, Bird Dog, Burpee and Cable Crunch, each with its picture. Isolated sample account.](screenshots/releases/1.5.0-new-exercises.png)
+
+**60 new exercises** — Core work, step-ups, lunges, carries, Olympic lifts and more, each ready to pick with its muscles already credited.
+
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
+- **New exercises:** Step-ups, lunges, Pallof presses, shrugs, kettlebell swings, Olympic lifts and more: 60 new exercises, plus indoor running, hiking, swimming, elliptical, ski erg, air bike, jump rope and battle ropes for cardio, with 42 new icons.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **This week:** One card switches between this week's days and your training calendar.

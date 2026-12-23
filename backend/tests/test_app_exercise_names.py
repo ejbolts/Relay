@@ -8,7 +8,7 @@ import pytest
 from test_exercise_name_mapping import add_custom
 from test_workout_app_import import HEVY, STRONG, csv_file, hevy_row, strong_row, upload
 
-from app import workout_app_csv
+from app import exercise_aliases, workout_app_csv
 from app.exercise_aliases import canonical_exercise_name
 from app.models import ExerciseKind
 from app.tracker_csv import infer_exercise, owned_exercise_finder
@@ -69,6 +69,64 @@ def test_app_names_for_other_equipment_become_their_own_exercises(client):
         "Lying Neck Curls (Bodyweight)": None,
     }
     assert new == ["Hip Thrust (Bodyweight)", "Lying Neck Curls (Bodyweight)"]
+
+
+def test_app_names_reach_the_movements_added_to_the_catalogue(client):
+    expected = {
+        "Shrug (Barbell)": "Barbell Shrug",
+        "Step Up": "Step-up",
+        "Dumbbell Step Up": "Dumbbell Step-up",
+        "Walking Lunge (Dumbbell)": "Dumbbell Walking Lunge",
+        "Decline Bench Press (Barbell)": "Decline Barbell Bench Press",
+        "Bench Press - Close Grip (Barbell)": "Close-Grip Bench Press",
+        "Front Raise (Dumbbell)": "Dumbbell Front Raise",
+        "T Bar Row": "T-Bar Row",
+        "Sit Up (Weighted)": "Sit-up",
+        "Hip Adductor (Machine)": "Hip Adduction Machine",
+        "Clean and Jerk (Barbell)": "Clean and Jerk",
+        "Farmers Walk": "Farmer's Carry",
+        # Other equipment stays its own exercise.
+        "Decline Bench Press (Dumbbell)": None,
+        "Shrug (Cable)": None,
+    }
+    matches, _ = filed(client, "strong", *expected)
+    assert matches == expected
+
+
+def test_a_treadmill_run_imports_as_indoor_running(client):
+    raw = csv_file(HEVY, run_row())
+    assert upload(client, raw, "hevy").status_code == 201
+    exercise = client.get("/api/workouts").json()[0]["movements"][0]["exercise"]
+    assert (exercise["name"], exercise["kind"]) == ("Running (Indoor)", "cardio")
+
+
+def run_row() -> list[str]:
+    return hevy_row(
+        exercise_title="Running (Treadmill)",
+        weight_kg="",
+        reps="",
+        distance_km="5",
+        duration_seconds="1500",
+    )
+
+
+def test_a_treadmill_run_an_earlier_release_filed_under_running_is_still_recognised(
+    client, monkeypatch
+):
+    # Hevy's plain "Hip Thrust" is read under another name too, as the earlier release did.
+    raw = csv_file(HEVY, run_row(), hevy_row(exercise_title="Hip Thrust"))
+    names = ("running (treadmill)", "treadmill running", "treadmill run")
+    for name in names:
+        monkeypatch.setitem(exercise_aliases.EXERCISE_NAME_ALIASES, name, "Running")
+    assert upload(client, raw, "hevy").status_code == 201
+    saved = client.get("/api/workouts").json()
+    assert "Running" in {item["exercise"]["name"] for item in saved[0]["movements"]}
+    monkeypatch.undo()
+
+    again = upload(client, raw, "hevy")
+    assert again.status_code == 201, again.text
+    assert (again.json()["workouts_skipped"], again.json()["exercises_created"]) == (1, 0)
+    assert client.get("/api/workouts").json() == saved
 
 
 def test_strong_cable_kickback_imports_as_the_triceps_kickback_it_is(client):
@@ -140,6 +198,12 @@ def test_the_name_lookup_checks_equipment_and_kind():
         ("Recumbent Bike", "Cycling (Indoor)"),
         ("Stair Machine (Floors)", "Stair Climber"),
         ("Chest Supported Incline Row (Dumbbell)", "Chest-Supported Dumbbell Row"),
+        ("Running (Treadmill)", "Running (Indoor)"),
+        ("Indoor Run", "Running (Indoor)"),
+        ("Elliptical Trainer", "Elliptical"),
+        ("Assault Bike", "Air Bike"),
+        ("Step Up", "Step-up"),
+        ("Farmers Walk", "Farmer's Carry"),
     ],
 )
 def test_other_app_names_are_other_names_of_the_standard_exercise(name, standard):
