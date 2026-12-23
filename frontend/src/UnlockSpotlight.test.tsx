@@ -2,8 +2,7 @@
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
-import { LAST_USER_KEY } from './deviceAccount';
+import { ApiError, api } from './api';
 import {
   alsoUnlockedLabel,
   celebrationQueue,
@@ -426,6 +425,7 @@ describe('UnlockCelebrations', () => {
     expect(markSeen).toHaveBeenCalledWith({
       borders: ['bench-club-2', 'bench-club-1'],
       badges: [],
+      account: 'sample',
     });
     expect(readShownUnlocks('sample')).toEqual([]);
   });
@@ -645,6 +645,7 @@ describe('UnlockCelebrations', () => {
       expect(markSeen).toHaveBeenCalledExactlyOnceWith({
         borders: ['single-0', 'single-1'],
         badges: [],
+        account: 'sample',
       });
 
       await reload();
@@ -656,7 +657,11 @@ describe('UnlockCelebrations', () => {
       await press(button('Next')!);
       await press(button('Done')!);
       expect(markSeen).toHaveBeenCalledTimes(2);
-      expect(markSeen).toHaveBeenLastCalledWith({ borders: ['single-2', 'single-3'], badges: [] });
+      expect(markSeen).toHaveBeenLastCalledWith({
+        borders: ['single-2', 'single-3'],
+        badges: [],
+        account: 'sample',
+      });
     });
 
     it('leaves out what the server never heard about, and tells it with the rest', async () => {
@@ -691,22 +696,12 @@ describe('UnlockCelebrations', () => {
       await wait(1000);
       expect(dialog()).toBeNull();
       expect(markSeen).toHaveBeenCalledTimes(2);
-      expect(markSeen).toHaveBeenLastCalledWith({ borders: ['single-0'], badges: [] });
+      expect(markSeen).toHaveBeenLastCalledWith({
+        borders: ['single-0'],
+        badges: [],
+        account: 'sample',
+      });
       expect(readShownUnlocks('sample')).toEqual([]);
-    });
-
-    it('drops from the rest what another device has shown meanwhile', async () => {
-      const { markSeen } = serverWith(singles(4));
-      await show(<Harness revision="r1" ready />);
-      await wait(1000);
-      expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('1 of 4');
-      await setVisibility('hidden');
-      await markSeen({ borders: ['single-1', 'single-3'], badges: [] });
-      await setVisibility('visible');
-      expect(name()).toBe('Single 0');
-      expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('1 of 2');
-      await press(button('Next')!);
-      expect(name()).toBe('Single 2');
     });
   });
 
@@ -720,11 +715,16 @@ describe('UnlockCelebrations', () => {
     await wait(1000);
     expect(name()).toBe('Single 0');
 
-    // The first account signs in again in another tab: these are not its rewards to mark.
-    window.localStorage.setItem(LAST_USER_KEY, JSON.stringify(user));
+    // The first account has signed in again by the time these are sent, so the server refuses
+    // them: they stay listed for the account they were shown to.
+    markSeen.mockRejectedValueOnce(new ApiError('Not signed in', 'unlocks_account_mismatch', 409));
     await press(button('Next')!);
     await press(button('Done')!);
-    expect(markSeen).not.toHaveBeenCalled();
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith({
+      borders: ['single-0', 'single-1'],
+      badges: [],
+      account: 'other',
+    });
     expect(readShownUnlocks('other')).toHaveLength(2);
     expect(readShownUnlocks('sample')).toHaveLength(2);
   });
@@ -743,7 +743,10 @@ describe('UnlockCelebrations', () => {
     expect(readShownUnlocks('sample')).toHaveLength(1);
   });
 
-  it('stays quiet on a screen nobody is using, and asks again once someone is', async () => {
+  it.each([
+    ['touches it', 'pointerdown'],
+    ['presses a button with an assistive tool', 'click'],
+  ])('stays quiet on a screen nobody is using, until someone %s', async (_, event) => {
     const { unlocks, markSeen } = serverWith([single(0)]);
     await show(<Harness revision={null} ready />);
     await wait(IN_USE_MS + 1000);
@@ -752,24 +755,60 @@ describe('UnlockCelebrations', () => {
     await wait(5000);
     expect(unlocks).not.toHaveBeenCalled();
     // The phone celebrated it.
-    await markSeen({ borders: ['single-0'], badges: [] });
-    await act(async () => document.dispatchEvent(new Event('pointerdown')));
+    await markSeen({ borders: ['single-0'], badges: [], account: 'sample' });
+    await act(async () => document.dispatchEvent(new Event(event)));
     await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(1);
     expect(dialog()).toBeNull();
   });
 
-  it('asks again before showing an answer that has waited behind the finish pop-up', async () => {
-    const { unlocks, markSeen } = serverWith(singles(2));
+  it('shows the answer it has, however long the finish pop-up stayed open', async () => {
+    const { unlocks } = serverWith([single(0)]);
     await show(<Harness revision="r1" mayAsk ready={false} />);
-    await wait(IN_USE_MS + 5000);
-    expect(unlocks).toHaveBeenCalledTimes(1);
-    await markSeen({ borders: ['single-0'], badges: [] });
+    await wait(IN_USE_MS + 15_000);
     await act(async () => document.dispatchEvent(new Event('pointerdown')));
     await show(<Harness revision="r1" ready />);
+    await wait(250);
+    expect(name()).toBe('Single 0');
+    expect(unlocks).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a reward from an answer worked out before the server heard of it', async () => {
+    const { unlocks, markSeen } = serverWith([single(0)]);
+    await show(<Harness revision="r1" ready />);
     await wait(1000);
+    // Something is saved meanwhile, so another check follows this celebration.
+    await show(<Harness revision="r2" ready />);
+    let heard: () => void = () => undefined;
+    markSeen.mockImplementationOnce(() => new Promise<void>((resolve) => (heard = resolve)));
+    let reply: (value: { unlocks: ProfileUnlock[] }) => void = () => undefined;
+    unlocks.mockImplementationOnce(() => new Promise((resolve) => (reply = resolve)));
+    await press(button('Done')!);
     await wait(1000);
     expect(unlocks).toHaveBeenCalledTimes(2);
-    expect(name()).toBe('Single 1');
+    await act(async () => heard());
+    expect(readShownUnlocks('sample')).toEqual([]);
+    await act(async () => reply({ unlocks: [single(0)] }));
+    await wait(1000);
+    expect(dialog()).toBeNull();
+  });
+
+  it('names the account, in a request that outlives the page', async () => {
+    vi.spyOn(api, 'profileUnlocks').mockResolvedValue({ unlocks: [single(0)] });
+    const fetched = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetched);
+    await show(<Harness revision="r1" ready />);
+    await wait(1000);
+    await setVisibility('hidden');
+    // Hiding and leaving come together, and tell the server once.
+    expect(fetched).toHaveBeenCalledTimes(1);
+    const [url, init] = fetched.mock.calls[0];
+    expect(url).toBe('/api/profile/unlocks/seen');
+    expect(init?.keepalive).toBe(true);
+    expect(JSON.parse(String(init?.body))).toEqual({
+      borders: ['single-0'],
+      badges: [],
+      account: 'sample',
+    });
   });
 });

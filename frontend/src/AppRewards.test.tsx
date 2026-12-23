@@ -43,6 +43,15 @@ vi.mock('./api', async (importOriginal) => {
     revisionAfterSave: vi.fn(() => 'saved'),
   };
 });
+/** The profile's code arrives when the first test lets it, as over a slow line. */
+const profileCode = vi.hoisted(() => {
+  let arrive: () => void = () => undefined;
+  return { arrived: new Promise<void>((resolve) => (arrive = resolve)), arrive: () => arrive() };
+});
+vi.mock('./ProfileScreen', async (importOriginal) => {
+  await profileCode.arrived;
+  return importOriginal();
+});
 vi.mock('./workoutCache', () => ({
   readDashboardCache: vi.fn().mockResolvedValue(null),
   writeDashboardCache: vi.fn().mockResolvedValue(undefined),
@@ -98,6 +107,11 @@ const session: UserSession = {
   signOut: vi.fn(),
   accountDeleted: vi.fn(),
 };
+
+const tabButton = (name: string) =>
+  [...container.querySelectorAll('.app-tab-navigation .app-tab')].find((item) =>
+    item.textContent?.includes(name),
+  );
 
 /** Opens the app in a live workout with every set ticked, and finishes it. */
 async function finishWorkout() {
@@ -250,6 +264,30 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+/** Closes the first of three rewards after a finished workout, which leaves the message with Open. */
+async function closeFirstReward() {
+  await finishWorkout();
+  send();
+  await until(() => popup()?.querySelector('.finished-workout-records') != null);
+  await closeFinishPopup();
+  await until(() => reward() !== null);
+  await click(reward()!.querySelector('.popup-dialog-close'));
+  await until(() => toastText() !== null);
+}
+
+// First, as it holds the profile's code back.
+it('leaves the Collection closed when another tab is opened before the profile has loaded', async () => {
+  await closeFirstReward();
+  await click(toastButton('Open'));
+  expect(window.location.hash).toBe('#profile');
+  await click(tabButton('Home'));
+  expect(window.location.hash).toBe('#dashboard');
+  profileCode.arrive();
+  await until(() => document.querySelector('.profile-identity') !== null);
+  await settle(200);
+  expect(document.querySelector('dialog.border-picker')).toBeNull();
+}, 30_000);
+
 it('asks for rewards behind the finish pop-up, and opens the Collection on what was not shown', async () => {
   await finishWorkout();
   // Opening the app asked once. The workout has not been sent yet, so nothing more to ask about.
@@ -297,4 +335,30 @@ it('shows new records before the rewards when a workout is sent after its pop-up
   await until(() => reward() !== null);
   expect(reward()).not.toBeNull();
   expect(toastText()).toBeNull();
+}, 30_000);
+
+it('holds back records that arrive during a reward until it has closed', async () => {
+  let answer: () => void = () => undefined;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  const list = vi.mocked(api.listPersonalRecords).getMockImplementation()!;
+  vi.mocked(api.listPersonalRecords).mockImplementation(async (filter) => {
+    if (filter?.workoutId) await answered;
+    return list(filter);
+  });
+  await finishWorkout();
+  await closeFinishPopup();
+  send();
+  await until(() => reward() !== null);
+  answer();
+  await settle(200);
+  expect(reward()).not.toBeNull();
+  expect(toastText()).toBeNull();
+
+  // Then one message after the other, the records first.
+  await click(reward()!.querySelector('.popup-dialog-close'));
+  await until(() => toastText() !== null);
+  expect(toastText()).toContain('Bench press');
+  await click(toastButton('Close personal record summary'));
+  await until(() => toastText() !== null);
+  expect(toastText()).toBe('2 more rewards in\u00a0your\u00a0Collection');
 }, 30_000);

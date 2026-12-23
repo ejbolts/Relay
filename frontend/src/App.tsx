@@ -533,6 +533,10 @@ function AppContent() {
   const [moreRewards, setMoreRewards] = useState<MoreRewards | null>(null);
   /** Where the profile opens the Collection as it shows. */
   const [collectionToOpen, setCollectionToOpen] = useState<CollectionPlace | null>(null);
+  // Asked for once: opening another screen first, say before the profile has loaded, drops it.
+  useEffect(() => {
+    if (tab !== 'profile') setCollectionToOpen(null);
+  }, [tab]);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');

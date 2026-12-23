@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import { api } from './api';
-import { readLastUser } from './deviceAccount';
 import { topOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
@@ -18,7 +17,6 @@ import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
 import { RARITY_LABELS } from './profileBorderLabels';
 import type { CollectionPlace } from './ProfileBorderPicker';
 import {
-  MAX_CELEBRATIONS,
   alsoUnlockedLabel,
   celebrationQueue,
   celebrationUnlocks,
@@ -31,7 +29,7 @@ import {
 import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
 import { useToast } from './Toast';
 import type { PinnedBadge, ProfileUnlock, User } from './types';
-import { IN_USE_MS, useAppInUse } from './useAppInUse';
+import { useAppInUse } from './useAppInUse';
 import { useUserSession } from './userContext';
 import './unlockSpotlight.css';
 
@@ -39,8 +37,6 @@ import './unlockSpotlight.css';
 const CHECK_DELAY_MS = 700;
 /** The screen is seen for a moment after what covered it has gone, then the celebration opens. */
 const OPEN_DELAY_MS = 250;
-/** An answer that has waited longer than this is asked for again: another device may have shown it. */
-const ANSWER_KEPT_MS = IN_USE_MS;
 
 /** Sparks, embers and confetti: each one's direction, fixed so every render draws the same. */
 function particles(count: number, className: string, reach: number): ReactNode[] {
@@ -257,29 +253,10 @@ export interface MoreRewards extends CollectionPlace {
 /** What one check found for an account, and how far showing it has got. */
 interface Celebrating {
   account: string;
-  answeredAt: number;
   unlocks: ProfileUnlock[];
   queue: CelebrationQueue;
   started: boolean;
   step: number;
-}
-
-/** The unlocks of the celebrations up to and including the one at `step`. */
-const unlocksUpTo = ({ queue, step }: Celebrating): ProfileUnlock[] =>
-  queue.items.slice(0, step + 1).flatMap(celebrationUnlocks);
-
-/** The same celebration, with what is still to come worked out again from a later answer. */
-function withRest(current: Celebrating, listed: ProfileUnlock[]): Celebrating {
-  const passed = current.queue.items.slice(0, current.step + 1);
-  const shown = unlocksUpTo(current);
-  const unlocks = [...shown, ...withoutUnlocks(listed, shown)];
-  const rest = celebrationQueue(
-    unlocks.slice(shown.length),
-    badgeLevel,
-    MAX_CELEBRATIONS - passed.length,
-  );
-  const items = [...passed, ...rest.items];
-  return { ...current, unlocks, queue: { items, more: rest.more, seen: unlockKeys(unlocks) } };
 }
 
 /**
@@ -342,13 +319,11 @@ export function UnlockCelebrations({
 
   const tellServer = useCallback(async (owner: string) => {
     const shown = readShownUnlocks(owner);
-    // Another tab may have signed someone else in here, whose rewards these are not.
-    const signedIn = readLastUser()?.id ?? owner;
     const keys = JSON.stringify(shown);
-    if (!shown.length || signedIn !== owner || telling.current === keys) return;
+    if (!shown.length || telling.current === keys) return;
     telling.current = keys;
     try {
-      await api.markUnlocksSeen(unlockKeys(shown));
+      await api.markUnlocksSeen({ ...unlockKeys(shown), account: owner });
       writeShownUnlocks(owner, withoutUnlocks(readShownUnlocks(owner), shown));
     } catch {
       // Still noted on this device: the next check leaves them out and tells the server then.
@@ -378,7 +353,6 @@ export function UnlockCelebrations({
           if (queue.items.length)
             setCelebrating({
               account,
-              answeredAt: Date.now(),
               unlocks: fresh,
               queue,
               started: false,
@@ -411,9 +385,6 @@ export function UnlockCelebrations({
         // Never over a sheet or dialog that is in use: look again until it has closed.
         freeSince.current = Date.now();
         lookAgain();
-      } else if (Date.now() - celebrating.answeredAt >= ANSWER_KEPT_MS) {
-        setCelebrating(null);
-        setPending(true);
       } else setCelebrating({ ...celebrating, started: true });
     };
     const wait = freeSince.current + OPEN_DELAY_MS - Date.now();
@@ -443,21 +414,7 @@ export function UnlockCelebrations({
     if (!started || !account) return;
     const leave = () => void tellServer(account);
     const changed = () => {
-      if (document.visibilityState === 'hidden') {
-        leave();
-        return;
-      }
-      // Another device may have gone on with the rest meanwhile, so check what is still new.
-      const current = latest.current;
-      if (!current || current.unlocks.length === unlocksUpTo(current).length) return;
-      api
-        .profileUnlocks()
-        .then(({ unlocks }) => {
-          if (latestAccount.current !== account) return;
-          const listed = withoutUnlocks(unlocks, readShownUnlocks(account));
-          setCelebrating((now) => now && withRest(now, listed));
-        })
-        .catch(() => undefined);
+      if (document.visibilityState === 'hidden') leave();
     };
     document.addEventListener('visibilitychange', changed);
     window.addEventListener('pagehide', leave);
@@ -474,12 +431,13 @@ export function UnlockCelebrations({
     const current = latest.current;
     if (!current) return;
     const owner = current.account;
-    const rest = withoutUnlocks(current.unlocks, unlocksUpTo(current));
+    const { items, more } = current.queue;
+    const passed = items.slice(0, current.step + 1).flatMap(celebrationUnlocks);
+    const rest = withoutUnlocks(current.unlocks, passed);
     const noted = readShownUnlocks(owner);
     writeShownUnlocks(owner, [...noted, ...withoutUnlocks(rest, noted)]);
     void tellServer(owner);
     setCelebrating(null);
-    const { items, more } = current.queue;
     const count = items.length - (current.step + 1) + more;
     if (count <= 0) return;
     const { kind, key } = items[current.step + 1]?.unlock ?? rest[0];

@@ -30,10 +30,13 @@ export function useAppInUse(onReturn: () => void): () => boolean {
     const options = { capture: true, passive: true };
     document.addEventListener('pointerdown', used, options);
     document.addEventListener('keydown', used, options);
+    // Some assistive tools press a button without a pointer or a key.
+    document.addEventListener('click', used, options);
     document.addEventListener('visibilitychange', used);
     return () => {
       document.removeEventListener('pointerdown', used, options);
       document.removeEventListener('keydown', used, options);
+      document.removeEventListener('click', used, options);
       document.removeEventListener('visibilitychange', used);
     };
   }, [inUse]);
