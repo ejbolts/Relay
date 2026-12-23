@@ -167,10 +167,10 @@ function addSecondExercise(supersetKey: string | null = null) {
   });
 }
 
-const tickBox = (exerciseIndex: number, setIndex: number) =>
-  container
-    .querySelectorAll('.movement-card')
-    [exerciseIndex].querySelectorAll<HTMLButtonElement>('.row-complete-button')[setIndex];
+function tickBox(exerciseIndex: number, setIndex: number) {
+  const card = container.querySelectorAll('.movement-card')[exerciseIndex];
+  return card.querySelectorAll<HTMLButtonElement>('.row-complete-button')[setIndex];
+}
 const ticks = () =>
   readActiveWorkoutDraft()!.movements.map((item) => item.sets.map((set) => set.completed));
 

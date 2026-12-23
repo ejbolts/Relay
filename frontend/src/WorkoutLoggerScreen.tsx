@@ -48,6 +48,7 @@ import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
+import { RemoveExerciseDialog } from './RemoveExerciseDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
 import { WorkoutNameDialog } from './WorkoutNameDialog';
 import { ExerciseIcon } from './ExerciseIcon';
@@ -2681,27 +2682,11 @@ export function WorkoutLogger({
       )}
 
       {visibleInForeground && removingMovement && (
-        <PopupDialog
-          title={`Remove ${removingMovement.exercise.name}?`}
-          size="compact"
-          onClose={() => setRemovingMovementKey(null)}
-          actions={
-            <>
-              <button type="button" autoFocus onClick={() => setRemovingMovementKey(null)}>
-                Keep
-              </button>
-              <button
-                type="button"
-                className="popup-primary-action is-danger"
-                onClick={() => removeExercise(removingMovement)}
-              >
-                Remove
-              </button>
-            </>
-          }
-        >
-          <p>Its logged sets will be removed too.</p>
-        </PopupDialog>
+        <RemoveExerciseDialog
+          name={removingMovement.exercise.name}
+          onRemove={() => removeExercise(removingMovement)}
+          onKeep={() => setRemovingMovementKey(null)}
+        />
       )}
 
       {inForeground && reorderFromKey && (
