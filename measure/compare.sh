@@ -8,13 +8,15 @@ suites=${SUITES:-"server first-poor first-4g back-poor back-4g tabs flaky lost d
 rounds=${ROUNDS:-2}
 run() { # label root cap command...
   local label=$1 root=$2 cap=$3; shift 3
-  "$python" "$here/measure/server/lock.py" timeout 300 "$python" "$here/measure/serve.py" \
+  "$python" "$here/measure/server/lock.py" $lane timeout 300 "$python" "$here/measure/serve.py" \
     --root "$root" --cap "$cap" --port "${PORT:-8101}" -- "$@" --label "$label" 2>>"$out.log" |
     grep '^{' >>"$out"
 }
 web="$here/measure/web"
 for ((round = 0; round < rounds; round++)); do
   for suite in $suites; do
+    # These check what was saved, not how fast, so they can share the machine with builds.
+    case $suite in flaky | lost | dropped) lane=--work ;; *) lane= ;; esac
     for build in "$@"; do
       label=${build%%=*}; root=${build#*=}
       case $suite in

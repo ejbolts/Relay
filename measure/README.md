@@ -22,9 +22,13 @@ measure/compare.sh /tmp/out.jsonl before=<checkout> after=<checkout>
 | `tabs`                     | `web/smooth.mjs`            | Frame rate, worst frame and long tasks moving between tabs, CPU slowed 4×                |
 | `flaky`, `lost`, `dropped` | `web/flaky.mjs`             | Finishing a workout on a bad link: exactly one save, no live copy left, no false warning |
 
-`SUITES="tabs server" ROUNDS=3 measure/compare.sh …` picks suites and repeats. Builds alternate and
-everything runs under one timing lock (`server/lock.py`). Don't build or test anything else on the
-machine meanwhile.
+`SUITES="tabs server" ROUNDS=3 measure/compare.sh …` picks suites and repeats, and builds alternate.
+
+`server/lock.py` keeps the machine in two lanes on separate cores: one timing run at a time, and
+one build, test run or functional check at a time (`lock.py --work <command>`). Run everything
+heavy through it. On a 4-core machine, fully loading the work lane moved the `tabs` suite by less
+than 1 fps, with long tasks reading up to about a fifth higher and ranges overlapping, so take
+final scores with the work lane idle.
 
 - **Server caps** (`server/capped.py`): `prodcal` is a quarter of one CPU with 1 GB, like a small
   VM; `prodlike` is half of one CPU with 512 MB.
