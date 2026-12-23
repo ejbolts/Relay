@@ -32,6 +32,7 @@ const profile: SharedProfile = {
   cardio_sessions: null,
   consistency: {
     current_streak: 2,
+    week_streak: { weeks: 9, best: 14, weeks_off: 0, this_week: true },
     training_days: 23,
     workout_types: DEFAULT_WORKOUT_TYPES.map((type) =>
       type.id === 'push' ? { ...type, color: '#abcdef' } : type,
@@ -968,7 +969,7 @@ it('shows lifetime time separately from history filters, with no reaction contro
 it('shows the viewed account calendar, toggles its legend and selects a day without truncating stats', async () => {
   const card = container.querySelector('.calendar-panel')!;
   expect(card.textContent).toContain('Consistency');
-  expect(card.querySelector('.consistency-stats')?.textContent).toContain('2 days');
+  expect(card.querySelector('.consistency-stats')?.textContent).toContain('Streak9 weeks');
   expect(card.querySelector('.consistency-stats')?.textContent).toContain('23');
   // Averaged over the weeks since the member's first workout, up to twelve.
   expect(card.querySelector('.consistency-stats')?.textContent).toContain(

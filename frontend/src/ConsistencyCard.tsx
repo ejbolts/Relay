@@ -2,27 +2,44 @@ import { useId, type ReactNode } from 'react';
 import { averagePerWeek, CONSISTENCY_WEEKS } from './consistencyWeeks';
 import { Icon } from './Icon';
 import { PendingValue } from './PendingValue';
+import type { WeekStreak } from './types';
+import { weekStreakStat } from './weekStreak';
 
-/** Streak, training days and the weekly average, above a training calendar. */
+/**
+ * The weekly streak, training days and the weekly average, above a training calendar. Without a
+ * streak to show, the other two stand alone.
+ */
 export function ConsistencyStats({
   streak,
+  streakPending = false,
   trainingDays,
   weeks = CONSISTENCY_WEEKS,
 }: {
-  streak: number;
+  streak: WeekStreak | null | undefined;
+  /** The streak is still on its way, rather than missing. */
+  streakPending?: boolean;
   /** Null while the workouts it counts are still on their way. */
   trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
   weeks?: number;
 }) {
+  const shown = weekStreakStat(streak);
   return (
     <div className="consistency-stats">
-      <div>
-        <span>Streak</span>
-        <b>
-          {streak} {streak === 1 ? 'day' : 'days'}
-        </b>
-      </div>
+      {(shown || streakPending) && (
+        <div>
+          <span>{shown?.label ?? 'Streak'}</span>
+          <b>
+            {shown ? (
+              <>
+                {shown.weeks} <small>weeks</small>
+              </>
+            ) : (
+              <PendingValue />
+            )}
+          </b>
+        </div>
+      )}
       <div>
         <span>Training days</span>
         <b>{trainingDays ?? <PendingValue />}</b>
@@ -43,7 +60,7 @@ export function ConsistencyCard({
   children,
   onOpenSplits,
 }: {
-  streak: number;
+  streak: WeekStreak | null | undefined;
   trainingDays: number | null;
   weeks?: number;
   children: ReactNode;

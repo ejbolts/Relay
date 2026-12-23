@@ -939,7 +939,9 @@ button.pulse-card:hover {
 }
 .consistency-stats {
   display: flex;
-  gap: 1.25rem;
+  /* In a row on every phone; only much larger text moves one below the others. */
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
   margin-bottom: 0.875rem;
 }
 
@@ -953,6 +955,14 @@ button.pulse-card:hover {
   font-size: 1.25rem;
   font-weight: 650;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.consistency-stats b small {
+  color: var(--p-ink-2);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .muscle-bars {
