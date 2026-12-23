@@ -767,6 +767,10 @@ def advance_workout_revision(
     db.expire(workout, ["revision"])
 
 
+def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
+    return {movement.exercise_id for movement in workout.movements}
+
+
 def replace_workout_contents(
     db: Session,
     user_id: str,
@@ -2569,7 +2573,18 @@ def personal_records(
             }
         )
         for record in db.scalars(
-            query.order_by(PersonalRecord.achieved_date.desc(), PersonalRecord.created_at.desc())
+            query.join(PersonalRecord.workout)
+            .join(PersonalRecord.workout_set)
+            .join(WorkoutSet.movement)
+            # Newest first within a day too. When a record was stored says nothing about that: a
+            # save stores its own exercises' records again and leaves the others.
+            .order_by(
+                PersonalRecord.achieved_date.desc(),
+                TrainingWorkout.created_at.desc(),
+                WorkoutMovement.order_index.desc(),
+                WorkoutSet.order_index.desc(),
+                PersonalRecord.created_at.desc(),
+            )
         )
     ]
     unit = preferred_weight_unit(db, user.id)
@@ -3262,7 +3277,7 @@ def insert_workout(
     finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
-    rebuild_personal_records(db, user.id)
+    rebuild_personal_records(db, user.id, exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: remember who it was trained with and leave as finished, in this commit.
     trained = link_trained_together(db, user.id, client_session_id, workout.id)
@@ -3629,6 +3644,7 @@ def replace_workout(
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
+    replaced = exercise_ids_in(workout)
     replace_workout_contents(db, user.id, workout, payload)
     finish_shared_draft(
         db,
@@ -3638,7 +3654,7 @@ def replace_workout(
     )
     db.flush()
     sync_workout_cardio_sessions(db, workout)
-    rebuild_personal_records(db, user.id)
+    rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: a resumed draft saved from a session links the workout too.
     session = payload.active_workout_session_id
@@ -3662,10 +3678,11 @@ def delete_workout(
 ) -> None:
     workout = load_workout(db, user.id, workout_id)
     photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
+    exercise_ids = exercise_ids_in(workout)
     db.execute(delete(CardioSession).where(CardioSession.source_workout_id == workout.id))
     db.delete(workout)
     db.flush()
-    rebuild_personal_records(db, user.id)
+    rebuild_personal_records(db, user.id, exercise_ids)
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()

@@ -1407,8 +1407,16 @@ def shared_workouts_data(
         db.scalars(
             select(PersonalRecord)
             .where(PersonalRecord.workout_id.in_([workout.id for workout in workouts]))
+            .join(PersonalRecord.workout_set)
+            .join(WorkoutSet.movement)
             .options(
                 selectinload(PersonalRecord.exercise), selectinload(PersonalRecord.workout_set)
+            )
+            .order_by(
+                PersonalRecord.workout_id,
+                WorkoutMovement.order_index,
+                WorkoutSet.order_index,
+                PersonalRecord.created_at,
             )
         )
         if workouts

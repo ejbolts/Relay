@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models import PersonalRecord, TrainingWorkout
 from app.relative_strength import BodyweightHistory
+from app.tracker import bump_workout_cache_revision
 from app.training_metrics import (
     personal_record_events,
     rebuild_personal_records,
@@ -577,3 +578,83 @@ def test_weigh_ins_rewrite_only_the_records_they_reach(client):
     restored_rows, restored = stored_records(user_id)
     assert restored == values
     assert earlier <= set(restored_rows)
+
+
+def test_workout_changes_rewrite_only_their_exercises_records(client):
+    """Saving, editing or deleting a workout leaves other exercises' record rows alone, and every
+    record as a full rebuild would (``stored_records`` compares them)."""
+    bench, row = exercise(client), exercise(client, "Barbell Row")
+    for day, weight in (("2026-01-01", 80), ("2026-01-08", 85), ("2026-01-15", 90)):
+        log(client, row["id"], [{"weight_kg": weight, "reps": 5}], day)
+    first = log(client, bench["id"], [{"weight_kg": 60, "reps": 5}], "2026-01-02")
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, first["id"]).user_id
+
+    def rows_of(exercise_id):
+        with SessionLocal() as db:
+            return set(
+                db.scalars(
+                    select(PersonalRecord.id).where(
+                        PersonalRecord.user_id == user_id,
+                        PersonalRecord.exercise_id == exercise_id,
+                    )
+                )
+            )
+
+    row_records = rows_of(row["id"])
+    assert len(row_records) == 2
+
+    second = log(client, bench["id"], [{"weight_kg": 65, "reps": 5}], "2026-01-09")
+    assert len(rows_of(bench["id"])) == 1
+    # Moved to before or after the other session, the first one decides which is the record.
+    log(client, bench["id"], [{"weight_kg": 70, "reps": 5}], "2026-01-10", first["id"])
+    assert len(rows_of(bench["id"])) == 1
+    log(client, bench["id"], [{"weight_kg": 70, "reps": 5}], "2026-01-01", first["id"])
+    assert rows_of(bench["id"]) == set()
+    stored_records(user_id)
+    assert rows_of(row["id"]) == row_records
+
+    # Swapping the exercise takes the old one's records away as well as adding the new one's.
+    log(client, bench["id"], [{"weight_kg": 75, "reps": 5}], "2026-01-09", second["id"])
+    assert len(rows_of(bench["id"])) == 1
+    log(client, row["id"], [{"weight_kg": 95, "reps": 5}], "2026-01-20", second["id"])
+    assert rows_of(bench["id"]) == set()
+    assert len(rows_of(row["id"])) == 3
+    stored_records(user_id)
+
+    assert client.delete(f"/api/workouts/{second['id']}").status_code == 204
+    assert len(rows_of(row["id"])) == 2
+    stored_records(user_id)
+
+
+def test_records_list_in_the_same_order_however_they_were_stored(client):
+    bench, row = exercise(client), exercise(client, "Barbell Row")
+
+    def session(day, bench_kg, row_kg):
+        response = client.post(
+            "/api/workouts",
+            json={
+                "name": "Both",
+                "workout_date": day,
+                "category": "push",
+                "movements": [
+                    {"exercise_id": row["id"], "sets": [{"weight_kg": row_kg, "reps": 5}]},
+                    {"exercise_id": bench["id"], "sets": [{"weight_kg": bench_kg, "reps": 5}]},
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    session("2026-01-01", 60, 80)
+    session("2026-01-08", 65, 85)
+    listed = [(item["workout_id"], item["exercise_id"]) for item in records(client)]
+    assert len(listed) == 2
+    with SessionLocal() as db:
+        user_id = db.get(TrainingWorkout, listed[0][0]).user_id
+        # Only the first movement's records are stored again, after the second's.
+        rebuild_personal_records(db, user_id, {row["id"]})
+        db.commit()
+        bump_workout_cache_revision(db, user_id)
+        db.commit()
+    assert [(item["workout_id"], item["exercise_id"]) for item in records(client)] == listed
