@@ -59,8 +59,10 @@ export type SplitGuideFlow = 'new' | 'edit';
 export const splitGuideFlow = (activeId: string | null | undefined): SplitGuideFlow =>
   activeId ? 'edit' : 'new';
 
-/** Template, plan days, rep range, save, then Use split and its confirmation. */
-export const NEW_SPLIT_STEPS = 6;
+/** Template, plan days, rep range, then save, which also starts using the split. */
+export const NEW_SPLIT_STEPS = 4;
+/** A split saved without using it still has Use split and its confirmation to go. */
+export const UNUSED_SPLIT_STEPS = NEW_SPLIT_STEPS + 2;
 
 export const splitHasExercises = (routine: Pick<Routine, 'days'>) =>
   routine.days.some((day) => day.workout_type_id !== null && day.movements.length > 0);
@@ -92,8 +94,8 @@ export function splitPageCoach(
         target: 'split.use',
         routineId: guide.useRoutineId,
       },
-      index: NEW_SPLIT_STEPS - 2,
-      total: NEW_SPLIT_STEPS,
+      index: UNUSED_SPLIT_STEPS - 2,
+      total: UNUSED_SPLIT_STEPS,
     };
   if (flow === 'edit') {
     const active = routines?.find((routine) => routine.id === activeId);
@@ -149,6 +151,8 @@ export function splitEditorCoach(
   value: Pick<Routine, 'days'>,
   lift: FavouriteLift | null | undefined,
   weight: (kg: number) => string,
+  /** Whether Use this split is on, so saving also starts using it. */
+  inUse = true,
 ): CoachStepPlan {
   if (stage === 'plan')
     return {
@@ -169,25 +173,28 @@ export function splitEditorCoach(
       },
     };
   return {
-    title: SPLIT_GUIDE_COPY.save.title,
+    title: guide?.flow === 'new' && inUse ? SPLIT_GUIDE_COPY.save.title : 'Save your split',
     body:
       guide?.flow === 'new'
-        ? SPLIT_GUIDE_COPY.save.body
+        ? inUse
+          ? SPLIT_GUIDE_COPY.save.body
+          : 'Tap Save. Then you’ll make it the split you use.'
         : 'Tap Save. Your next workout shows the target as you log.',
     target: 'split.save',
   };
 }
 
 /**
- * After the editor saves: saving the active split finishes the guide; a new one still needs
- * starting, so the guide moves on to Use split for it.
+ * After the editor saves: saving the split in use finishes the guide, as does a save that starts
+ * using it (`inUse`); one saved only for later moves the guide on to Use split for it.
  */
 export function splitSavedOutcome(
   savedId: string,
   activeId: string | null | undefined,
   legacyEdit: boolean,
+  inUse = false,
 ): { finish: true } | { finish: false; useRoutineId: string } {
-  return savedId === activeId || legacyEdit
+  return savedId === activeId || legacyEdit || inUse
     ? { finish: true }
     : { finish: false, useRoutineId: savedId };
 }
@@ -199,8 +206,8 @@ export const splitConfirmCoach = (): CoachPlace => ({
     body: SPLIT_GUIDE_COPY.confirm.body,
     target: 'split.confirm',
   },
-  index: NEW_SPLIT_STEPS - 1,
-  total: NEW_SPLIT_STEPS,
+  index: UNUSED_SPLIT_STEPS - 1,
+  total: UNUSED_SPLIT_STEPS,
 });
 
 // Training blocks

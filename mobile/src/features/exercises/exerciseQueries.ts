@@ -65,17 +65,18 @@ export function scopedExerciseProgressQuery(id: string, block: TrainingBlock | n
 }
 
 /** The exercise's saved machines and how their weights compare. */
-export function weightMappingQuery(id: string) {
+export function weightMappingQuery(id: string, enabled = true) {
   return queryOptions({
     queryKey: exerciseKeys.mapping(id),
+    enabled,
     queryFn: ({ signal }) =>
       apiGet<WeightMapping>(`/api/exercises/${encodeURIComponent(id)}/weight-mapping`, signal),
     staleTime: TRAINING_STALE_TIME_MS,
   });
 }
 
-export function useWeightMapping(id: string) {
-  return useQuery(weightMappingQuery(id));
+export function useWeightMapping(id: string, enabled = true) {
+  return useQuery(weightMappingQuery(id, enabled));
 }
 
 /** After an exercise changes, read the catalogue and everything derived from history again. */

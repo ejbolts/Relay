@@ -3,6 +3,7 @@ import { act } from 'react';
 import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { SHEET_CLOSE_MS } from './PopupDialog';
 import { api } from './api';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { writeActiveWorkoutDraft, type ActiveWorkoutDraft } from './workoutDraft';
@@ -31,7 +32,7 @@ vi.mock('./api', async (importOriginal) => {
       getWorkoutTypeColors: vi.fn().mockResolvedValue({}),
       listMachinePhotos: vi.fn().mockResolvedValue([]),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
-      // The save never lands in these tests: the card must not wait for it.
+      // The save never lands in these tests: the pop-up must not wait for it.
       createWorkout: vi.fn(() => new Promise(() => undefined)),
       updateWorkout: vi.fn(),
     },
@@ -99,7 +100,11 @@ async function mount() {
 async function click(target: HTMLElement) {
   await act(async () => target.click());
 }
-const card = () => container.querySelector<HTMLElement>('.finished-workout');
+const popup = () => document.querySelector<HTMLDialogElement>('.finished-workout-popup');
+const popupButton = (label: string) =>
+  [...popup()!.querySelectorAll<HTMLButtonElement>('button')].find(
+    (item) => item.textContent?.trim() === label,
+  )!;
 async function finish() {
   await click(container.querySelector<HTMLButtonElement>('[aria-label="Finish workout"]')!);
   // With every entered set ticked, Finish saves straight away without asking.
@@ -122,7 +127,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench]);
@@ -153,65 +157,70 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('shows the finished workout on Home at once, before it has synced, and keeps it across a reload', async () => {
+it('opens the finished workout over Home at once, before it has synced, and again after a reload', async () => {
   liveDraft();
   await mount();
-  expect(card()).toBeNull();
+  expect(popup()).toBeNull();
   await finish();
 
   expect(window.location.hash).toBe('#dashboard');
-  expect(card()?.querySelector('h2')?.textContent).toBe('Push workout');
+  expect(popup()?.querySelector('h2')?.textContent).toBe('Push workout');
   expect(
-    [...card()!.querySelectorAll('.weekly-review-stats > div')].map((item) =>
+    [...popup()!.querySelectorAll('.weekly-review-stats > div')].map((item) =>
       item.textContent?.replace(/\s+/g, ' '),
     ),
   ).toEqual(['Time30 min', 'Sets2', 'Volume1,280 kg']);
-  // It is a card in the page, not a dialog: nothing is blocked and nothing takes focus.
-  expect(document.querySelector('dialog[open]')).toBeNull();
-  expect(card()?.closest('.today-screen')).not.toBeNull();
+  // One pop-up: Home behind it is unchanged, and no toast says the same thing.
+  expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+  expect(container.querySelector('.today-screen')?.textContent).not.toContain('Push workout');
+  expect(document.querySelector('.toast')).toBeNull();
 
   await act(async () => root.unmount());
   root = createToastRoot(container);
   await mount();
-  expect(card()?.querySelector('h2')?.textContent).toBe('Push workout');
+  expect(popup()?.querySelector('h2')?.textContent).toBe('Push workout');
 });
 
 it('takes the summary down once it is too old, without the app being reopened', async () => {
   liveDraft();
   await mount();
   await finish();
-  expect(card()).not.toBeNull();
+  expect(popup()).not.toBeNull();
   // The app stays open, or the phone sleeps, into the next day.
   const later = Date.now() + 19 * 60 * 60 * 1000;
   vi.spyOn(Date, 'now').mockReturnValue(later);
   await act(async () => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  expect(card()).toBeNull();
+  expect(popup()).toBeNull();
   expect(
     Object.keys(window.localStorage).some((key) => key.startsWith('relay:finished-workout')),
   ).toBe(false);
 });
 
-it('lets the summary go when dismissed', async () => {
+it('is gone for good once closed', async () => {
   liveDraft();
   await mount();
   await finish();
-  await click(card()!.querySelector<HTMLButtonElement>('[aria-label="Dismiss workout summary"]')!);
-  expect(card()).toBeNull();
+  await click(popupButton('Done'));
+  // The sheet slides away first.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, SHEET_CLOSE_MS + 20));
+  });
+  expect(popup()).toBeNull();
 
   await act(async () => root.unmount());
   root = createToastRoot(container);
   await mount();
-  expect(card()).toBeNull();
+  expect(popup()).toBeNull();
 });
 
-it('lists the records on the card once the workout has synced, with no toast over it', async () => {
+it('lists the records in the pop-up once the workout has synced, with no toast over it', async () => {
   liveDraft();
   let created: TrackedWorkout | null = null;
   // Once saved, the workout is in history, as the server would list it.
   vi.mocked(api.listWorkouts).mockImplementation(async () => (created ? [created] : []));
-  // The server echoes the workout's client session, which ties its records to the card.
+  // The server echoes the workout's client session, which ties its records to the pop-up.
   vi.mocked(api.createWorkout).mockImplementation(async (payload: WorkoutInput) => {
     created = {
       id: 'saved-workout',
@@ -254,11 +263,11 @@ it('lists the records on the card once the workout has synced, with no toast ove
   });
 
   expect(
-    [...card()!.querySelectorAll('.finished-workout-records strong')].map(
+    [...popup()!.querySelectorAll('.finished-workout-records strong')].map(
       (item) => item.textContent,
     ),
   ).toEqual(['Bench press']);
-  expect(card()!.querySelector('.finished-workout-records small')?.textContent).toContain(
+  expect(popup()!.querySelector('.finished-workout-records small')?.textContent).toContain(
     'All time Weight PR',
   );
   expect(document.querySelector('.toast[data-variant="celebrate"]')).toBeNull();
@@ -300,12 +309,12 @@ describe('a finished workout that is deleted', () => {
     await mount();
     await finish();
     await refresh();
-    expect(card()).not.toBeNull();
+    expect(popup()).not.toBeNull();
 
     // Deleted on another device: the next refresh no longer lists it.
     listed = [];
     await refresh();
-    expect(card()).toBeNull();
+    expect(popup()).toBeNull();
     expect(
       Object.keys(window.localStorage).some((key) => key.startsWith('relay:finished-workout')),
     ).toBe(false);
@@ -317,6 +326,6 @@ describe('a finished workout that is deleted', () => {
     await mount();
     await finish();
     await refresh();
-    expect(card()?.querySelector('h2')?.textContent).toBe('Push workout');
+    expect(popup()?.querySelector('h2')?.textContent).toBe('Push workout');
   });
 });

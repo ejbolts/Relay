@@ -410,16 +410,53 @@ test('a part typed on the figure is saved into today’s measurements', async ()
   expect(screen.getByRole('button', { name: 'Add waist, last 82 cm' })).toBeVisible();
 });
 
-test('choosing an outline offers to save it as the account’s sex', async () => {
+test('a saved measurement, not the outline picker, offers to save the account’s sex', async () => {
   await renderBody();
-  await fireEvent.press(await screen.findByRole('tab', { name: 'Female' }));
-  const [title, , buttons] = jest.mocked(Alert.alert).mock.calls.at(-1)!;
-  expect(title).toBe('Save your sex as Female?');
-  await act(async () => (buttons as AlertButton[]).find((b) => b.text === 'Save')!.onPress!());
-  expect(apiSend).toHaveBeenCalledWith('/api/profile', 'PATCH', { sex: 'female' });
+  const asked = () =>
+    jest.mocked(Alert.alert).mock.calls.filter(([title]) => title?.startsWith('Save your sex'));
+  const addNeck = async (value: string) => {
+    await fireEvent.press(await screen.findByRole('button', { name: /^(Add|Update) neck/ }));
+    await fireEvent.changeText(screen.getByLabelText('Neck (cm)'), value);
+    await fireEvent(screen.getByLabelText('Neck (cm)'), 'submitEditing');
+  };
+  const answer = async (text: string) => {
+    const buttons = asked().at(-1)![2] as AlertButton[];
+    await act(async () => buttons.find((item) => item.text === text)!.onPress?.());
+  };
+  await fireEvent(await screen.findByLabelText('Measurements on the body'), 'layout', {
+    nativeEvent: { layout: { width: 350, height: 426 } },
+  });
+  // Looking at each outline asks nothing.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Female' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Male' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Female' }));
+  expect(asked()).toHaveLength(0);
+
+  await addNeck('38');
+  await waitFor(() => expect(asked()).toHaveLength(1));
+  expect(asked()[0][0]).toBe('Save your sex as Female?');
+  // Turned down, it isn't asked again for this outline.
+  await answer('Not now');
+  await addNeck('39');
+  await waitFor(() =>
+    expect(apiSend).toHaveBeenCalledWith(
+      '/api/body-sizes',
+      'PUT',
+      expect.objectContaining({ neck_cm: 39 }),
+    ),
+  );
+  expect(asked()).toHaveLength(1);
+  expect(apiSend).not.toHaveBeenCalledWith('/api/profile', 'PATCH', expect.anything());
+
+  await fireEvent.press(screen.getByRole('tab', { name: 'Male' }));
+  await addNeck('40');
+  await waitFor(() => expect(asked()).toHaveLength(2));
+  expect(asked()[1][0]).toBe('Save your sex as Male?');
+  await answer('Save');
+  expect(apiSend).toHaveBeenCalledWith('/api/profile', 'PATCH', { sex: 'male' });
   // The profile save and re-render can take more than findBy's default second on a cold run.
   expect(
-    await screen.findByLabelText('Female, set on your profile', {}, { timeout: 5000 }),
+    await screen.findByLabelText('Male, set on your profile', {}, { timeout: 5000 }),
   ).toBeVisible();
 });
 

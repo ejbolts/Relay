@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { useState, type ReactNode } from 'react';
-import { Text } from 'react-native';
+import { AccessibilityInfo, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import releaseHistory from '../../../../frontend/release-history.json';
 import releaseMetadata from '../../../../frontend/release.json';
@@ -24,7 +24,6 @@ import { recordAppNotices, resetAppNoticeSending, sendPending, useAppNotices } f
 import { NotificationsBell } from '../social/NotificationsBell';
 import { memoryKv } from '../../testing/memoryKvStore';
 import { finishAppTour, queueAppTour } from '../guides/tourProgress';
-import { reduceMotion } from '../settings/devicePreferences';
 import { LaunchNotices } from './LaunchNotices';
 import { launchPromptOpened, openLaunchPrompt, resetNoticeMemory } from './noticeMemory';
 import { ReleaseNotesScreen } from './ReleaseNotesScreen';
@@ -616,7 +615,9 @@ it('falls back to the poster when the player failed before the trailer subscribe
 });
 
 it('waits for Play and skips the poster fades with reduced motion enabled', async () => {
-  reduceMotion.set(true);
+  const setting = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockResolvedValue(true);
   try {
     const view = await show(<ReleaseTrailer video={trailer} />);
     expect(screen.getByLabelText(trailer.alt).props.fadeDuration).toBe(0);
@@ -636,6 +637,6 @@ it('waits for Play and skips the poster fades with reduced motion enabled', asyn
     expect(screen.getByLabelText(trailer.alt).props.fadeDuration).toBe(0);
     await view.unmount();
   } finally {
-    reduceMotion.set(false);
+    setting.mockRestore();
   }
 });

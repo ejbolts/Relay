@@ -388,14 +388,88 @@ html[data-reduce-motion] .live-workout-sheet-backdrop {
 }
 
 .is-live-workout .workout-details-disclosure > header {
-  display: block;
+  display: flex;
+  align-items: center;
+}
+
+/* The live workout's type, always in view beside its details: a native picker in a chip. */
+.workout-type-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  max-width: 60%;
+  margin: 0 0.5rem 0 0;
+}
+
+.workout-type-chip > .category-dot,
+.workout-type-chip > .pulse-icon {
+  position: absolute;
+  z-index: 1;
+  left: 0.75rem;
+  pointer-events: none;
+}
+
+.workout-type-chip > .pulse-icon {
+  right: 0.625rem;
+  left: auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--p-muted);
+}
+
+.logger-screen .workout-type-chip > select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0 1.75rem 0 1.625rem;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 999px;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  -webkit-appearance: none;
+  appearance: none;
+  field-sizing: content;
+}
+
+/* What switching a live workout's type would add, keep and remove. */
+.workout-type-swap {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 1rem;
+}
+
+.workout-type-swap-note {
+  margin: 0;
+  padding: 1rem 1rem 0;
+  color: var(--p-muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.workout-type-swap dt {
+  color: var(--p-muted);
+  font-size: 0.75rem;
+}
+
+.workout-type-swap dd {
+  margin: 0.125rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 .workout-details-toggle {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
+  gap: 0.5rem;
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.625rem 0.875rem;
   border: 0;

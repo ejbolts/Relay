@@ -14,8 +14,6 @@ import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
 import { hasUnassignedMachineSets, movementWithMachines } from './setMachines';
-import { MachinePhotoMergePicker } from './MachinePhotoMergePicker';
-import { MachineSettingsEditor } from './MachineSettingsEditor';
 import { WorkoutNavigationArrows, type WorkoutNavigation } from './WorkoutBrowser';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { effectiveWorkoutType } from './workoutTypes';
@@ -34,10 +32,10 @@ import type {
   ExerciseCreateInput,
   ExerciseHistoryBaseline,
   MachinePhoto,
-  MachinePhotoUsage,
   MachineSetting,
   TrackedSet,
   TrackedWorkout,
+  TrainingSplit,
   WorkoutCategory,
   WorkoutInput,
   WorkoutRecommendation,
@@ -77,11 +75,10 @@ import {
   type ExtraRepField,
 } from './extraReps';
 import { type MuscleSetsWeek } from './liveMuscleSets';
-import { lastDoneShort, machineDate, machineUsedShort } from './machineHistory';
+import { lastDoneShort } from './machineHistory';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { cardioSetUpdateFromScan } from './cardioScreenshot';
 import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
-import { optimisePhoto } from './photoOptimise';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
@@ -98,6 +95,11 @@ import {
   showRestTimerNotification,
 } from './push';
 import { useCollapseAnimation, useExpandAnimation, useFlipAnimation } from './motionHooks';
+import { usesMachine } from './exerciseMachines';
+import { MachineChooser } from './MachineChooser';
+import { WorkoutTypeSwapDialog } from './WorkoutTypeSwapDialog';
+import { applyWorkoutTypeSwap, workoutTypeChange, type WorkoutTypeOffer } from './workoutTypeSwap';
+import { loadSplitRoutine } from './splitRoutineRequest';
 import { motionReduced } from './motion';
 import {
   RPE_OPTIONS,
@@ -173,7 +175,6 @@ import {
 import { completeRemainingSets, hasRecordedPerformance } from './workoutSets';
 import { restIsSuggestion, restRowShown, restToAdd } from './workoutRestHistory';
 import { movementWithAddedSet } from './workoutSetInsert';
-import { pinnedAfterMerge } from './machinePhotoMerge';
 import {
   checkWorkoutFinish,
   finishedWorkoutInput as finishedWorkoutInputRule,
@@ -219,10 +220,9 @@ import { loggedSetCount as loggedSetCountRule } from './workoutAutoSave';
 import { numberOrNull, prettyDate, wholeNumberOrNull } from './appShared';
 import type { PartnerPalette } from './trainTogetherTheme';
 import { type TrainTogetherController } from './useTrainTogether';
-import { TrainTogetherDeck, TrainTogetherEntryButton } from './TrainTogetherDeck';
+import { TrainTogetherDeck } from './TrainTogetherDeck';
 import { TrainTogetherPaceStrip } from './TrainTogetherPaceStrip';
 import { HistoryWorkoutCard, HistorySetFlow, MovementNotes } from './HistoryWorkoutCard';
-import { MachinePhotoDetail } from './MachinePhotoDetail';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 
 type SetField = 'weight' | 'reps' | ExtraRepField | 'duration' | 'distance' | 'rpe' | 'notes';
@@ -302,6 +302,7 @@ export function WorkoutLogger({
   restoredDraftMovements,
   categoryColors,
   recommendation,
+  trainingSplit = null,
   template,
   startCategory = null,
   startType = null,
@@ -318,6 +319,7 @@ export function WorkoutLogger({
   showRestTimes,
   weeklySets,
   onExerciseHistory,
+  onMachineWeightsSaved,
   onEditSplit,
   onExerciseFavorite,
   onCreateExercise,
@@ -343,6 +345,8 @@ export function WorkoutLogger({
   restoredDraftMovements: DraftMovement[];
   categoryColors: WorkoutTypeColors;
   recommendation: WorkoutRecommendation | null;
+  /** The active split, whose day for a newly chosen type names its exercises. */
+  trainingSplit?: TrainingSplit | null;
   template: SessionTemplate | null;
   /** A type chosen before starting, such as Cardio from the Start menu. */
   startCategory?: WorkoutCategory | null;
@@ -362,6 +366,8 @@ export function WorkoutLogger({
   /** This week's live working-set credits, for the shelf a logged working set opens. */
   weeklySets?: MuscleSetsWeek;
   onExerciseHistory: (exerciseId: string) => void;
+  /** Normalising changed, which works out personal records again. */
+  onMachineWeightsSaved?: () => void;
   /** Opens the split editor from the workout's options; Back returns to the workout. */
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
@@ -455,6 +461,8 @@ export function WorkoutLogger({
     setCustomTypeId(type.is_custom ? type.id : null);
     setCategory(type.is_custom ? 'other' : (type.id as WorkoutCategory));
     setWorkoutTypeExplicit(true);
+    // A question still waiting on the split's plan belongs to the type this one replaces.
+    typeSwapRequest.current += 1;
     // An empty workout takes on the exercises saved to its new type; logged work is never replaced.
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
@@ -463,6 +471,52 @@ export function WorkoutLogger({
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
+    else if (!initialWorkout && !readOnly && type.id !== selectedType.id) void offerTypeSwap(type);
+  }
+  // The split's plan is fetched as the workout opens, so a change of type asks straight away.
+  const splitWithPlan =
+    !initialWorkout && !readOnly && trainingSplit?.enabled && trainingSplit.routine_id
+      ? trainingSplit
+      : null;
+  useEffect(() => {
+    if (splitWithPlan) void loadSplitRoutine(splitWithPlan).catch(() => undefined);
+  }, [splitWithPlan]);
+  /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
+  async function offerTypeSwap(type: WorkoutType) {
+    const request = typeSwapRequest.current;
+    // Without the plan after a short wait, the type's other exercises are offered.
+    const routine = splitWithPlan
+      ? await Promise.race([
+          loadSplitRoutine(splitWithPlan).catch(() => null),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2_000)),
+        ])
+      : null;
+    if (request !== typeSwapRequest.current) return;
+    const { offer, message } = workoutTypeChange({
+      type,
+      movements: latestMovements.current,
+      routine,
+      workouts: historicalWorkouts,
+      savedExercises: workoutTypes.savedExercises,
+      today: workoutDate,
+      weightUnit,
+    });
+    setTypeSwap(offer);
+    if (message) showTypeNotice(message);
+  }
+  function showTypeNotice(message: string) {
+    setSwapUndo((current) => ({ id: (current?.id ?? 0) + 1, movements: null, message }));
+  }
+  function swapTypeExercises() {
+    if (!typeSwap) return;
+    const drafts = templateMovements(typeSwap.swap.added);
+    setSwapUndo((current) => ({
+      id: (current?.id ?? 0) + 1,
+      movements,
+      message: typeSwap.doneMessage,
+    }));
+    setMovements((current) => applyWorkoutTypeSwap(current, typeSwap.swap, drafts));
+    setTypeSwap(null);
   }
   useEffect(() => {
     if (
@@ -513,6 +567,12 @@ export function WorkoutLogger({
         ? restoredDraftMovements
         : templateMovements(template?.exercises ?? []),
   );
+  const latestMovements = useRef(movements);
+  useEffect(() => {
+    latestMovements.current = movements;
+  }, [movements]);
+  const typeSwapRequest = useRef(0);
+  const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
     return templateDraftMovements(items, {
@@ -536,8 +596,9 @@ export function WorkoutLogger({
   const [reorderFromKey, setReorderFromKey] = useState<string | null>(null);
   const [swapUndo, setSwapUndo] = useState<{
     id: number;
-    movements: DraftMovement[];
-    exerciseName: string;
+    /** The exercises Undo puts back, or null when nothing was swapped. */
+    movements: DraftMovement[] | null;
+    message: string;
   } | null>(null);
   const swapSheetMovement = swapSheetMovementKey
     ? (movements.find((movement) => movement.key === swapSheetMovementKey) ?? null)
@@ -1086,7 +1147,7 @@ export function WorkoutLogger({
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
-      exerciseName: replacement.name,
+      message: `Swapped to ${replacement.name}`,
     }));
     setMovements(next);
   }
@@ -1099,7 +1160,7 @@ export function WorkoutLogger({
   }
 
   function undoSwap() {
-    if (!swapUndo) return;
+    if (!swapUndo?.movements) return;
     setMovements(swapUndo.movements);
     setSwapUndo(null);
   }
@@ -1818,6 +1879,41 @@ export function WorkoutLogger({
     );
   }
 
+  // A live workout shows its type beside Workout details, so changing it takes no digging.
+  const typeSelect = (
+    <label className={initialWorkout ? undefined : 'workout-type-chip'}>
+      {initialWorkout ? (
+        'Workout type'
+      ) : (
+        <>
+          <span className="sr-only">Workout type</span>
+          <i
+            className="category-dot"
+            style={{ background: workoutTypeColor(selectedType, categoryColors) }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+      <select
+        value={customTypeId ?? category}
+        onChange={(event) => chooseWorkoutType(event.target.value)}
+        disabled={readOnly || workoutTypes.loading}
+      >
+        {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
+          <option value={customTypeId ?? category} disabled>
+            Choose a workout type
+          </option>
+        )}
+        {typeOptions.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.name}
+            {type.archived ? ' (removed)' : ''}
+          </option>
+        ))}
+      </select>
+      {!initialWorkout && <Icon name="chevron-down" />}
+    </label>
+  );
   return (
     <section
       className={`logger-screen content-page${!initialWorkout ? ' is-live-workout' : ''} ${dockSpacing}`}
@@ -1855,17 +1951,10 @@ export function WorkoutLogger({
           saving={saving}
           onFinish={openFinishConfirmation}
           trainTogetherActive={Boolean(trainTogether && trainTogether.partners.length > 0)}
-          trainEntry={
-            trainTogether && trainTogether.partners.length === 0 && onOpenTrainSheet ? (
-              <TrainTogetherEntryButton
-                waitingSeconds={trainTogether.inviteSeconds}
-                onClick={onOpenTrainSheet}
-              />
-            ) : undefined
-          }
           onTrainTogether={
             trainTogether && trainTogether.partners.length === 0 ? onOpenTrainSheet : undefined
           }
+          inviteSeconds={trainTogether?.inviteSeconds}
           onLeaveTrainTogether={
             trainTogether && trainTogether.partners.length > 0
               ? (onLeaveTrainSession ?? (() => void trainTogether.leave()))
@@ -2004,6 +2093,7 @@ export function WorkoutLogger({
           >
             Workout details <Icon name="chevron-down" />
           </button>
+          {!initialWorkout && typeSelect}
         </header>
         <section
           id={detailsBodyId}
@@ -2021,26 +2111,7 @@ export function WorkoutLogger({
                   onChange={(event) => setWorkoutDate(event.target.value)}
                 />
               </label>
-              <label>
-                Workout type
-                <select
-                  value={customTypeId ?? category}
-                  onChange={(event) => chooseWorkoutType(event.target.value)}
-                  disabled={readOnly || workoutTypes.loading}
-                >
-                  {!typeOptions.some((type) => type.id === (customTypeId ?? category)) && (
-                    <option value={customTypeId ?? category} disabled>
-                      Choose a workout type
-                    </option>
-                  )}
-                  {typeOptions.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                      {type.archived ? ' (removed)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {initialWorkout && typeSelect}
               {initialWorkout && !readOnly && (
                 <fieldset
                   className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
@@ -2270,6 +2341,7 @@ export function WorkoutLogger({
                   ),
                 )
               }
+              onMachineWeightsSaved={onMachineWeightsSaved}
               onSuggestedSets={(previous) =>
                 setMovements((current) =>
                   current.map((item) =>
@@ -2309,9 +2381,9 @@ export function WorkoutLogger({
       {visibleInForeground && swapUndo && (
         <Toast
           id={swapUndo.id}
-          message={`Swapped to ${swapUndo.exerciseName}`}
+          message={swapUndo.message}
           duration="quick"
-          action={{ label: 'Undo', run: undoSwap }}
+          action={swapUndo.movements ? { label: 'Undo', run: undoSwap } : undefined}
           dismissLabel="Dismiss swap notification"
           onDismiss={() => setSwapUndo(null)}
         />
@@ -2467,6 +2539,13 @@ export function WorkoutLogger({
         </PopupDialog>
       )}
 
+      {visibleInForeground && typeSwap && (
+        <WorkoutTypeSwapDialog
+          offer={typeSwap}
+          onSwap={swapTypeExercises}
+          onKeep={() => setTypeSwap(null)}
+        />
+      )}
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
@@ -2756,6 +2835,7 @@ function MovementCard({
   onRemove,
   onMachinePhotos,
   onMachineSettings,
+  onMachineWeightsSaved,
   onSuggestedSets,
   prBadges,
   onShowPr,
@@ -2790,6 +2870,8 @@ function MovementCard({
   onRemove: () => void;
   onMachinePhotos: (photoIds: string[], settings?: MachineSetting[], chosen?: boolean) => void;
   onMachineSettings: (settings: MachineSetting[]) => void;
+  /** Normalising changed from the Machine sheet, so personal records are worked out again. */
+  onMachineWeightsSaved?: () => void;
   /** Replace untouched suggested sets with these sets from an earlier session. */
   onSuggestedSets: (previous: TrackedSet[]) => void;
   prBadges: Map<string, string[]>;
@@ -2827,19 +2909,21 @@ function MovementCard({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
-  // Free weights and bodyweight exercises show the equipment row only once it is in use.
-  const [machineRowRequested, setMachineRowRequested] = useState(false);
-  const photoPanelId = useId();
+  // Counts up each time the menu asks for the Machine sheet.
+  const [machineSheetRequest, setMachineSheetRequest] = useState(0);
   const pinnedMachinePhotoId = movement.machinePhotoIds.at(-1);
   const [savedMachinePhotos, setSavedMachinePhotos] = useState<MachinePhoto[]>([]);
   const [savedMachineAliases, setSavedMachineAliases] = useState<ReadonlyMap<string, string>>(
     () => new Map(),
   );
+  // Free weights and bodyweight exercises show the row only once a machine is saved for them.
   const machineRowShown =
-    machineRowRequested ||
     savedMachinePhotos.length > 0 ||
     movement.machinePhotoIds.length > 0 ||
-    /machine|cable|smith/i.test(movement.exercise.equipment ?? '');
+    usesMachine(movement.exercise.equipment);
+  const duplicateMachines = hasLikelyDuplicateMachines(
+    savedMachinePhotos.map((photo) => photo.caption),
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
     () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
@@ -3718,18 +3802,19 @@ function MovementCard({
                 </span>
                 Muscle credits
               </button>
-              {!cardio && !machineRowShown && (
+              {!cardio && (
                 <button
                   type="button"
+                  aria-haspopup="dialog"
                   onClick={() => {
-                    setMachineRowRequested(true);
+                    setMachineSheetRequest((request) => request + 1);
                     closeMovementMenu();
                   }}
                 >
                   <span aria-hidden="true">
                     <Icon name="camera" />
                   </span>
-                  Equipment photo
+                  Machine
                 </button>
               )}
               <button
@@ -3862,18 +3947,21 @@ function MovementCard({
 
       {!cardio && (
         <TipSlot
-          id="machine"
-          eligible={machineTipEligible && movement.machinePhotoIds.length === 0}
+          id={duplicateMachines ? 'mergeMachines' : 'machine'}
+          eligible={
+            duplicateMachines || (machineTipEligible && movement.machinePhotoIds.length === 0)
+          }
         >
-          <MachinePhotoChooser
+          <MachineChooser
             key={movement.exercise.id}
-            id={photoPanelId}
             exercise={movement.exercise}
             selectedIds={movement.machinePhotoIds}
             settings={movement.machineSettings}
             autoPinLastUsed={!movement.machinePhotosInitialized}
             hidden={!machineRowShown}
-            openRequested={machineRowRequested}
+            openRequest={machineSheetRequest}
+            weightUnit={weightUnit}
+            onWeightsSaved={onMachineWeightsSaved}
             onChange={(photoIds, settings, chosen) => {
               onMachinePhotos(photoIds, settings, chosen);
               const pinned = photoIds.at(-1);
@@ -4068,450 +4156,4 @@ function MovementCard({
   );
 }
 
-function MachinePhotoChooser({
-  id,
-  exercise,
-  selectedIds,
-  settings,
-  autoPinLastUsed,
-  hidden = false,
-  openRequested = false,
-  onChange,
-  onPhotosLoaded,
-}: {
-  id: string;
-  exercise: Exercise;
-  selectedIds: string[];
-  settings?: MachineSetting[];
-  autoPinLastUsed: boolean;
-  /** Still loads saved machines and restores the last one used, but draws nothing. */
-  hidden?: boolean;
-  /** Asked for from the exercise menu: the panel opens once it appears. */
-  openRequested?: boolean;
-  /** `chosen` marks a pin the user picked, rather than a restored or automatic one. */
-  onChange: (photoIds: string[], settings?: MachineSetting[], chosen?: boolean) => void;
-  onPhotosLoaded?: (photos: MachinePhoto[]) => void;
-}) {
-  const [selectingForMerge, setSelectingForMerge] = useState(false);
-  const [photos, setPhotos] = useState<MachinePhotoUsage[]>([]);
-  const [pending, setPending] = useState<{ file: File; previewUrl: string } | null>(null);
-  const [caption, setCaption] = useState('');
-  const [expanded, setExpanded] = useState<MachinePhoto | null>(null);
-  const tips = useTips();
-  const [photoPanelOpen, setPhotoPanelOpen] = useState(false);
-  useEffect(() => {
-    if (openRequested) setPhotoPanelOpen(true);
-  }, [openRequested]);
-  const [choosingReplacement, setChoosingReplacement] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const photoRailRef = useRef<HTMLDivElement>(null);
-  const autoPinLastUsedRef = useRef(autoPinLastUsed);
-  const onChangeRef = useRef(onChange);
-  const selectedIdsRef = useRef(selectedIds);
-  const settingsRef = useRef(settings);
-
-  useEffect(() => {
-    onChangeRef.current = onChange;
-    selectedIdsRef.current = selectedIds;
-    settingsRef.current = settings;
-  }, [onChange, selectedIds, settings]);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.all([
-      api.listMachinePhotos(exercise.id),
-      autoPinLastUsedRef.current
-        ? api.lastUsedMachinePhotos(exercise.id)
-        : Promise.resolve([] as MachinePhoto[]),
-    ])
-      .then(([items, lastUsed]) => {
-        if (!active) return;
-        setPhotos(items);
-        const canonicalIds = [
-          ...new Set(
-            selectedIdsRef.current.map(
-              (id) =>
-                items.find(
-                  (photo) => photo.id === id || photo.images?.some((image) => image.id === id),
-                )?.id ?? id,
-            ),
-          ),
-        ];
-        if (canonicalIds.join(',') !== selectedIdsRef.current.join(',')) {
-          onChangeRef.current(canonicalIds, settingsRef.current);
-        }
-        if (autoPinLastUsedRef.current && selectedIdsRef.current.length === 0) {
-          onChangeRef.current(lastUsed.map((photo) => photo.id));
-        }
-      })
-      .catch((loadError) => {
-        if (active)
-          setError(
-            loadError instanceof Error ? loadError.message : 'Could not load machine photos.',
-          );
-      });
-    return () => {
-      active = false;
-    };
-  }, [exercise.id]);
-
-  const onPhotosLoadedRef = useRef(onPhotosLoaded);
-
-  useEffect(() => {
-    onPhotosLoadedRef.current = onPhotosLoaded;
-  }, [onPhotosLoaded]);
-
-  useEffect(() => {
-    onPhotosLoadedRef.current?.(photos);
-  }, [photos]);
-
-  useEffect(
-    () => () => {
-      if (pending) URL.revokeObjectURL(pending.previewUrl);
-    },
-    [pending],
-  );
-
-  function stagePhoto(file: File | undefined) {
-    if (!file) return;
-    setSelectingForMerge(false);
-    setError(null);
-    setCaption('');
-    setExpanded(null);
-    setPending({ file, previewUrl: URL.createObjectURL(file) });
-  }
-
-  async function uploadPhoto(machineSettings: MachineSetting[]) {
-    if (!pending || !caption.trim()) {
-      throw new Error('Enter the machine name before saving the photo.');
-    }
-    setUploading(true);
-    setError(null);
-    try {
-      const upload = await optimisePhoto(pending.file);
-      const photo = await api.uploadMachinePhoto(
-        exercise.id,
-        upload,
-        caption.trim(),
-        machineSettings,
-      );
-      setPhotos((current) => [
-        { ...photo, exercise_name: exercise.name, workout_count: 0, last_used_date: null },
-        ...current,
-      ]);
-      onChange(
-        choosingReplacement ? [photo.id] : [...new Set([...selectedIds, photo.id])],
-        machineSettings,
-        true,
-      );
-      setChoosingReplacement(false);
-      setPending(null);
-      setCaption('');
-      setPhotoPanelOpen(false);
-      return { settings: machineSettings };
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  function togglePhoto(photoId: string) {
-    setPending(null);
-    setExpanded(null);
-    if (choosingReplacement) {
-      onChange([photoId], undefined, true);
-      setChoosingReplacement(false);
-      return;
-    }
-    onChange(
-      selectedIds.includes(photoId)
-        ? selectedIds.filter((current) => current !== photoId)
-        : [...selectedIds, photoId],
-      undefined,
-      true,
-    );
-  }
-
-  async function updatePhoto(photo: MachinePhoto, nextCaption: string) {
-    const updated = await api.updateMachinePhoto(photo.id, nextCaption);
-    setPhotos((current) =>
-      current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
-    );
-    setExpanded(updated);
-  }
-
-  async function deletePhoto(photo: MachinePhoto) {
-    await api.deleteMachinePhoto(photo.id, true);
-    setPhotos((current) => current.filter((item) => item.id !== photo.id));
-    onChange(
-      selectedIds.filter((id) => id !== photo.id),
-      undefined,
-      true,
-    );
-    setExpanded(null);
-  }
-
-  function chooseAnotherPhoto() {
-    setExpanded(null);
-    setChoosingReplacement(true);
-    setPhotoPanelOpen(true);
-    window.requestAnimationFrame(() => {
-      photoRailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
-  }
-
-  const today = localDate();
-  // Latest pin first: it supplies the suggested sets, so it sits in front of the stack.
-  const pinnedPhotos = [...selectedIds]
-    .reverse()
-    .flatMap((photoId) => photos.find((photo) => photo.id === photoId) ?? []);
-  const primaryPinnedPhoto = pinnedPhotos[0] ?? null;
-  // A chosen machine is named in the row's title; the line under it says only what the name can't.
-  const photoTitle = primaryPinnedPhoto?.caption || 'Equipment photo';
-  const photoSummary = primaryPinnedPhoto
-    ? pinnedPhotos.length > 1
-      ? `+${pinnedPhotos.length - 1} more`
-      : primaryPinnedPhoto.caption
-        ? ''
-        : 'Selected'
-    : photos.length > 0
-      ? `${photos.length} saved · none selected`
-      : '';
-
-  if (hidden) return null;
-
-  return (
-    <details
-      id={id}
-      className="machine-photo-picker"
-      aria-label={`Machine photos for ${exercise.name}`}
-      open={photoPanelOpen}
-      onToggle={(event) => {
-        setPhotoPanelOpen(event.currentTarget.open);
-      }}
-    >
-      <summary
-        className="machine-photo-summary"
-        onClick={(event) => {
-          event.preventDefault();
-          if (!photoPanelOpen) tips.learn('machine');
-          setPhotoPanelOpen(!photoPanelOpen);
-        }}
-      >
-        {pinnedPhotos.length > 1 ? (
-          <span className="machine-photo-stack" aria-hidden="true">
-            {pinnedPhotos.slice(0, 3).map((photo) => (
-              <img key={photo.id} src={photo.thumbnail_url} alt="" loading="lazy" />
-            ))}
-          </span>
-        ) : primaryPinnedPhoto ? (
-          <img src={primaryPinnedPhoto.thumbnail_url} alt="" loading="lazy" />
-        ) : (
-          <span className="machine-photo-placeholder" aria-hidden="true">
-            <Icon name="camera" />
-          </span>
-        )}
-        <span className="machine-photo-summary-copy">
-          <strong>{photoTitle}</strong>
-          {photoSummary && <small>{photoSummary}</small>}
-        </span>
-        {selectedIds.length > 1 && <b>{selectedIds.length} selected</b>}
-        <span className="machine-photo-chevron" aria-hidden="true">
-          <Icon name="chevron-down" />
-        </span>
-      </summary>
-      <div className="machine-photo-content">
-        {selectingForMerge ? (
-          <MachinePhotoMergePicker
-            exerciseId={exercise.id}
-            photos={photos}
-            onCancel={() => setSelectingForMerge(false)}
-            onMerged={(merged, sourceIds) => {
-              tips.learn('mergeMachines');
-              const sourceSet = new Set(sourceIds);
-              const nextIds = pinnedAfterMerge(selectedIdsRef.current, merged.id, sourceIds);
-              setPhotos((current) => [
-                merged,
-                ...current.filter((photo) => !sourceSet.has(photo.id)),
-              ]);
-              if (nextIds.join(',') !== selectedIdsRef.current.join(',')) {
-                onChange(nextIds, settingsRef.current);
-              }
-              setSelectingForMerge(false);
-              setExpanded(merged);
-            }}
-          />
-        ) : (
-          <>
-            <div className="machine-photo-actions">
-              <label>
-                <span aria-hidden="true">
-                  <Icon name="camera" />
-                </span>
-                Take photo
-                <input
-                  className="sr-only"
-                  type="file"
-                  disabled={uploading}
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                  capture="environment"
-                  onChange={(event) => {
-                    stagePhoto(event.target.files?.[0]);
-                    event.target.value = '';
-                  }}
-                />
-              </label>
-              <label>
-                <span aria-hidden="true">＋</span>
-                Choose photo
-                <input
-                  className="sr-only"
-                  type="file"
-                  disabled={uploading}
-                  accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                  onChange={(event) => {
-                    stagePhoto(event.target.files?.[0]);
-                    event.target.value = '';
-                  }}
-                />
-              </label>
-            </div>
-            {photos.length > 0 && (
-              <>
-                {choosingReplacement && (
-                  <p className="machine-photo-choice-prompt" role="status">
-                    {photos.length > 1
-                      ? 'Choose the machine you are using for this workout.'
-                      : 'No other saved photos yet. Use Take photo or Choose photo above to add another machine.'}
-                  </p>
-                )}
-                {photos.length >= 2 && (
-                  <div className="machine-photo-library-actions">
-                    <span>Saved · {photos.length}</span>
-                    <TipSlot
-                      id="mergeMachines"
-                      eligible={
-                        photoPanelOpen &&
-                        !selectingForMerge &&
-                        !pending &&
-                        !uploading &&
-                        hasLikelyDuplicateMachines(photos.map((photo) => photo.caption ?? ''))
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={uploading || !!pending}
-                        onClick={() => {
-                          setExpanded(null);
-                          setChoosingReplacement(false);
-                          setSelectingForMerge(true);
-                          setError(null);
-                        }}
-                      >
-                        Merge
-                      </button>
-                    </TipSlot>
-                  </div>
-                )}
-                <div
-                  className="machine-photo-rail"
-                  ref={photoRailRef}
-                  role="region"
-                  aria-label={`Saved equipment photos for ${exercise.name}`}
-                  tabIndex={0}
-                >
-                  {photos.map((photo) => {
-                    const selected = selectedIds.includes(photo.id);
-                    return (
-                      <article className={selected ? 'selected' : ''} key={photo.id}>
-                        <button
-                          type="button"
-                          className="machine-tick"
-                          aria-pressed={selected}
-                          onClick={() => togglePhoto(photo.id)}
-                          disabled={uploading}
-                        >
-                          <span className="machine-thumbnail">
-                            <img src={photo.thumbnail_url} alt="" loading="lazy" />
-                            <span className="machine-tick-mark" aria-hidden="true">
-                              <Icon name="check" />
-                            </span>
-                          </span>
-                          <strong title={photo.caption}>{photo.caption}</strong>
-                          {(photo.images?.length ?? 0) > 1 && (
-                            <span className="machine-photo-count">
-                              {photo.images!.length} photos
-                            </span>
-                          )}
-                          <small
-                            className="machine-last-used"
-                            title={
-                              photo.last_used_date
-                                ? `Last used ${machineDate(photo.last_used_date)}`
-                                : undefined
-                            }
-                          >
-                            {machineUsedShort(photo.last_used_date, today)}
-                          </small>
-                        </button>
-                        <button
-                          type="button"
-                          className="machine-expand"
-                          onClick={() => setExpanded(photo)}
-                          aria-label={`Expand ${photo.caption}`}
-                        >
-                          <Icon name="expand" />
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </>
-        )}
-        {error && <p className="machine-photo-error">{error}</p>}
-
-        {pending && (
-          <section className="photo-inline-editor panel">
-            <img src={pending.previewUrl} alt="New machine preview" />
-            <div>
-              <p className="section-kicker">NEW MACHINE PHOTO</p>
-              <h2>Name this machine</h2>
-              <input
-                autoFocus
-                aria-label="Machine name"
-                disabled={uploading}
-                value={caption}
-                maxLength={160}
-                onChange={(event) => setCaption(event.target.value)}
-                placeholder="Machine name"
-              />
-              <MachineSettingsEditor
-                key={pending.previewUrl}
-                exerciseId={exercise.id}
-                initialSettings={[]}
-                onChange={() => undefined}
-                onSave={uploadPhoto}
-                saveLabel="Save and select"
-                onCancel={() => setPending(null)}
-              />
-            </div>
-          </section>
-        )}
-        {expanded && (
-          <MachinePhotoDetail
-            photo={expanded}
-            onSettingsSaved={(settings) => {
-              if (selectedIds.includes(expanded.id)) onChange(selectedIds, settings);
-            }}
-            onClose={() => setExpanded(null)}
-            onUpdate={updatePhoto}
-            onDelete={deletePhoto}
-            onChooseAnother={chooseAnotherPhoto}
-          />
-        )}
-      </div>
-    </details>
-  );
-}
+/** A saved session's machine photo, opened under its exercise in History. */

@@ -59,9 +59,9 @@ export const WorkoutBrowser = lazyComponent(
   () => import('./WorkoutBrowser').then((module) => module.WorkoutBrowser),
   { ...screen, soon: true },
 );
-export const FinishedWorkoutCard = lazyComponent(
-  () => import('./FinishedWorkoutCard').then((module) => module.FinishedWorkoutCard),
-  panel,
+export const FinishedWorkoutPopup = lazyComponent(
+  () => import('./FinishedWorkoutPopup').then((module) => module.FinishedWorkoutPopup),
+  dialog(),
 );
 export const WorkoutLogger = lazyComponent(
   () => import('./WorkoutLoggerScreen').then((module) => module.WorkoutLogger),

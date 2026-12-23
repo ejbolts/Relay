@@ -100,7 +100,7 @@ export function HomeScreen() {
   const liveDate = workout.live
     ? (workout.live.workoutDate ?? isoLocalDate(new Date(workout.live.startedAt)))
     : null;
-  const { visible } = homeSectionLists(home.layout, appDrawsSection);
+  const { visible, hidden } = homeSectionLists(home.layout, appDrawsSection);
   // Editing waits for the server's layout, so an older copy is never saved over a newer one.
   const canEdit = home.confirmed;
 
@@ -167,6 +167,16 @@ export function HomeScreen() {
         }
         {...cards}
       >
+        {visible.length > 0 && hidden.length > 0 && canEdit && (
+          <Button
+            label="Add cards"
+            icon="plus"
+            variant="link"
+            size="small"
+            align="center"
+            onPress={() => router.push({ pathname: '/home-layout', params: { add: '1' } })}
+          />
+        )}
         {visible.length === 0 && (
           <Text style={[type.footnote, { color: colors.muted, textAlign: 'center' }]}>
             Your Home Screen is clear. Use the edit button to add sections.

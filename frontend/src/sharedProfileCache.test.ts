@@ -127,12 +127,8 @@ it('keeps a reaction made since, and forgets a profile whose access changed', as
   expect(cachedSharedProfile('me', 'alex')).toBeNull();
 });
 
-it('answers a linked workout from the first page with that day’s sessions only', () => {
+it('answers a linked workout from the first page only when the workout is on it', () => {
   expect(workoutsFromCache(page)).toBe(page);
-  expect(workoutsFromCache(page, { id: 'older', workout_date: '2026-10-01' })).toBeNull();
-  const day = workoutsFromCache(page, { id: 'w3', workout_date: '2026-11-12' })!;
-  expect(day.workouts.map((item) => item.id)).toEqual(['w3', 'w2']);
-  expect(day.total).toBe(2);
-  expect(day.personal_records.map((record) => record.id)).toEqual(['r1']);
-  expect(Object.keys(day.reactions ?? {})).toEqual(['w3']);
+  expect(workoutsFromCache(page, { id: 'w3' })).toBe(page);
+  expect(workoutsFromCache(page, { id: 'older' })).toBeNull();
 });

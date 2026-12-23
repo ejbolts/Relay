@@ -533,21 +533,27 @@ test('a trained day or a lift filters the profile’s history on All sessions, a
   await view.unmount();
 });
 
-test('tapping the day a linked workout is on keeps that workout open, as on the web', async () => {
+test('a linked workout opens with no day chosen, and tapping its day chooses it once', async () => {
   const view = await show(
     <ProfileScreen
       profileId="alex"
       targetWorkout={{ id: 'w-alex-1', workout_date: trainedInMonth }}
     />,
   );
-  // The link opens the workout's day with the workout open.
   expect(await screen.findByText('Shared bench cues')).toBeVisible();
-  const dayName = `View 1 workout for ${prettyDate(trainedInMonth)}`;
-  expect(screen.getByRole('button', { name: dayName })).toHaveProp(
-    'accessibilityState',
-    expect.objectContaining({ selected: true }),
-  );
-  await fireEvent.press(screen.getByRole('button', { name: dayName }));
+  const day = () =>
+    screen.getByRole('button', { name: `View 1 workout for ${prettyDate(trainedInMonth)}` });
+  const chosen = (selected: boolean) => expect.objectContaining({ selected });
+  expect(day()).toHaveProp('accessibilityState', chosen(false));
+
+  // Choosing the day lists it, closed as any filter leaves the list.
+  await fireEvent.press(day());
+  await waitFor(() => expect(day()).toHaveProp('accessibilityState', chosen(true)));
+  expect(screen.queryByText('Shared bench cues')).toBeNull();
+  // Choosing it again keeps the workout opened since, as on the web.
+  await fireEvent.press(await screen.findByRole('button', { name: /^Heavy Push Session,/ }));
+  expect(await screen.findByText('Shared bench cues')).toBeVisible();
+  await fireEvent.press(day());
   expect(screen.getByText('Shared bench cues')).toBeVisible();
   await view.unmount();
 });

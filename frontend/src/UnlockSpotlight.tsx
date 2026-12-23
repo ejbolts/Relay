@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api } from './api';
+import { topOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadge } from './ProfileBadge';
@@ -253,7 +254,7 @@ export function UnlockCelebrations({
   // Which celebration is showing, kept here so a celebration hidden for a while (by the live
   // logger, say) comes back where it was.
   const [step, setStep] = useState(0);
-  // Bumped when a check finishes, so a save that came in meanwhile is checked next.
+  // Bumped when a check finishes or is put off, so one still waiting runs next.
   const [checked, setChecked] = useState(0);
   const inFlight = useRef(false);
   const showingRef = useRef(false);
@@ -273,6 +274,11 @@ export function UnlockCelebrations({
     // One check at a time; one waiting behind it runs when it finishes.
     if (!pending || !ready || queue || !account || inFlight.current) return;
     const timer = window.setTimeout(() => {
+      // Never over a sheet or dialog that is in use: look again until it has closed.
+      if (topOverlay()) {
+        setChecked((count) => count + 1);
+        return;
+      }
       setPending(false);
       inFlight.current = true;
       api

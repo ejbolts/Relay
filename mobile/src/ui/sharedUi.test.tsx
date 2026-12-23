@@ -518,7 +518,7 @@ describe('Sheet keyboard avoidance', () => {
     expect(keyboardObstruction(807, null)).toBe(0);
   });
 
-  it('measures the Android backdrop on show and rotation, resets on hide, and leaves iOS unchanged', async () => {
+  it('measures the Android backdrop on show and rotation, resets on hide, and leaves the iOS page sheet unchanged', async () => {
     Platform.OS = 'android';
     const listeners: Record<
       string,
@@ -603,7 +603,16 @@ describe('Sheet keyboard avoidance', () => {
         transparent: true,
       });
       expect(backdropStyle()).toMatchObject({ justifyContent: 'flex-end' });
-      expect(spy).not.toHaveBeenCalled();
+      // Unlike the page sheet it lifts itself, from the moment the keyboard starts to move.
+      windowBounds = { y: 0, height: 844 };
+      const move = jest.spyOn(Keyboard, 'scheduleLayoutAnimation').mockImplementation(() => {});
+      const keyboard = { endCoordinates: { screenY: 508, height: 336 } };
+      await act(async () => listeners.keyboardWillShow?.forEach((cb) => cb(keyboard)));
+      expect(backdropStyle()?.paddingBottom).toBe(336);
+      await act(async () => listeners.keyboardWillHide?.forEach((cb) => cb(keyboard)));
+      expect(backdropStyle()?.paddingBottom).toBeUndefined();
+      expect(move).toHaveBeenCalledTimes(2);
+      move.mockRestore();
       const backdrop = modal().children[0];
       if (!backdrop || typeof backdrop === 'string') throw new Error('Sheet has no backdrop');
       const [overlay] = backdrop.children;

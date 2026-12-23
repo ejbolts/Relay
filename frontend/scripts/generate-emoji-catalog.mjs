@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const GROUPS = {
   'Smileys & Emotion': { name: 'Smileys', icon: '😀' },
   'People & Body': { name: 'People', icon: '👋' },
-  'Animals & Nature': { name: 'Animals and nature', icon: '🐻' },
+  'Animals & Nature': { name: 'Animals and nature', icon: '🐈‍⬛' },
   'Food & Drink': { name: 'Food and drink', icon: '🍔' },
   'Travel & Places': { name: 'Travel and places', icon: '🚗' },
   Activities: { name: 'Activities', icon: '⚽' },

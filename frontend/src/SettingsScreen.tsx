@@ -30,7 +30,6 @@ import {
   PHONE_PUSH_PREFERENCE_EVENT,
   pushNotificationsSupported,
 } from './push';
-import { systemPrefersReducedMotion } from './motion';
 import { Icon } from './Icon';
 import { FeedbackForm } from './lazyScreens';
 import { WorkoutCsvImport } from './lazyScreens';
@@ -65,8 +64,6 @@ export function SettingsScreen({
   onRestTimerEnabledChange,
   showRestTimes,
   onShowRestTimesChange,
-  reduceMotion,
-  onReduceMotionChange,
   bodyTrendPreference,
   onBodyTrendPreferenceChange,
   onImportWorkouts,
@@ -110,8 +107,6 @@ export function SettingsScreen({
   onRestTimerEnabledChange: (enabled: boolean) => void;
   showRestTimes: boolean;
   onShowRestTimesChange: (enabled: boolean) => void;
-  reduceMotion: boolean;
-  onReduceMotionChange: (reduced: boolean) => void;
   bodyTrendPreference: BodyTrendPreference;
   onBodyTrendPreferenceChange: (preference: BodyTrendPreference) => void;
   onImportWorkouts: (file: File, options?: WorkoutImportOptions) => Promise<void>;
@@ -327,39 +322,10 @@ export function SettingsScreen({
           {
             id: 'appearance',
             icon: 'sun',
-            description: 'Light or dark, accent colours and reduced motion.',
+            description: 'Light or dark and accent colours.',
             content: (
               <>
                 <ColourThemePanel />
-                <section className="settings-panel panel" aria-labelledby="motion-settings-title">
-                  <header>
-                    <div>
-                      <p className="section-kicker">MOTION</p>
-                      <h2 id="motion-settings-title">Animations</h2>
-                    </div>
-                  </header>
-                  <div className="notification-setting-row">
-                    <div>
-                      <strong>Reduce animations</strong>
-                      {!reduceMotion && systemPrefersReducedMotion() && (
-                        <small>
-                          Your phone already asks for reduced motion, so the app follows it
-                        </small>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-label="Reduce animations"
-                      aria-checked={reduceMotion}
-                      className={reduceMotion ? 'is-on' : ''}
-                      onClick={() => onReduceMotionChange(!reduceMotion)}
-                    >
-                      <span />
-                      {reduceMotion ? 'On' : 'Off'}
-                    </button>
-                  </div>
-                </section>
               </>
             ),
           },

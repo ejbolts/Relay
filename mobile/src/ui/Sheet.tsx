@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type KeyboardEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../features/settings/devicePreferences';
@@ -88,8 +89,7 @@ export function Sheet({
   allowSwipeDismissal?: boolean;
   /**
    * On iOS too, a bottom sheet sized to its content over a dimmed backdrop, instead of the
-   * full-height page sheet. For short sheets without text fields: it doesn't move for the iOS
-   * keyboard.
+   * full-height page sheet. It sits above the keyboard on both platforms.
    */
   fit?: boolean;
   scrollRef?: React.Ref<ComponentRef<typeof ScrollView>>;
@@ -128,20 +128,25 @@ export function Sheet({
   }, []);
 
   useEffect(() => {
-    if (ios) return;
-    const show = Keyboard.addListener('keyboardDidShow', (event) => {
-      updateOverlap(event.endCoordinates);
+    if (!card) return;
+    // iOS says where the keyboard is going before it moves, so the sheet travels with it.
+    const move = (event: KeyboardEvent, coords: KeyboardEvent['endCoordinates'] | null) => {
+      if (ios && !reduced) Keyboard.scheduleLayoutAnimation(event);
+      updateOverlap(coords);
+    };
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
+      move(event, event.endCoordinates);
     });
-    const hide = Keyboard.addListener('keyboardDidHide', () => {
-      updateOverlap(null);
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', (event) => {
+      move(event, null);
     });
     return () => {
       measureSeq.current += 1;
       show.remove();
       hide.remove();
     };
-  }, [ios, updateOverlap]);
-  const keyboardLift = !ios && visible ? keyboardOverlap : 0;
+  }, [ios, card, reduced, updateOverlap]);
+  const keyboardLift = card && visible ? keyboardOverlap : 0;
   const header = (
     <View style={styles.header}>
       <View style={{ flex: 1, gap: 2 }}>

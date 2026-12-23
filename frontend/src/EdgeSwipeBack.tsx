@@ -17,9 +17,11 @@ function isStandalonePwa(): boolean {
 
 /**
  * A full-screen chart keeps edge drags for itself, and so does the live workout (it minimises
- * with its own drag). A sheet or dialog above either is closed by the swipe like any other.
+ * with its own drag). A sheet or dialog above either is closed by the swipe like any other, but
+ * dragging a zoomed photo looks around it.
  */
-function gestureBlocked(): boolean {
+function gestureBlocked(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('.zoomable-photo[data-zoomed]')) return true;
   if (topOverlay()) return false;
   return Boolean(document.querySelector('[aria-modal="true"], body.chart-fullscreen-open'));
 }
@@ -59,8 +61,8 @@ export function EdgeSwipeBack({ onBack, enabled }: { onBack: () => void; enabled
       root.style.removeProperty('--edge-swipe-progress');
     };
 
-    const begin = (id: number, x: number, y: number) => {
-      if (x > EDGE_SWIPE_START_PX || gestureBlocked()) return;
+    const begin = (id: number, x: number, y: number, target: EventTarget | null) => {
+      if (x > EDGE_SWIPE_START_PX || gestureBlocked(target)) return;
       if (!enabledRef.current && !topOverlay()) return;
       trackingId = id;
       startX = x;
@@ -115,7 +117,7 @@ export function EdgeSwipeBack({ onBack, enabled }: { onBack: () => void; enabled
         return;
       }
       const touch = event.touches[0];
-      begin(touch.identifier, touch.clientX, touch.clientY);
+      begin(touch.identifier, touch.clientX, touch.clientY, event.target);
     };
 
     const onTouchMove = (event: TouchEvent) => {
@@ -136,7 +138,7 @@ export function EdgeSwipeBack({ onBack, enabled }: { onBack: () => void; enabled
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === 'touch' || !event.isPrimary) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
-      begin(event.pointerId, event.clientX, event.clientY);
+      begin(event.pointerId, event.clientX, event.clientY, event.target);
     };
 
     const onPointerMove = (event: PointerEvent) => {

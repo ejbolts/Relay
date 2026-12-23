@@ -50,6 +50,27 @@ export function releaseNotesPlugin(): Plugin {
   };
 }
 
+/**
+ * Moves the stylesheet from the head to the end of the page. In the head it holds back the first
+ * paint until it has downloaded, and the logo in index.html is there to show before that. The app
+ * still waits for it: a stylesheet in the page holds back the scripts.
+ */
+export function showSplashFirst(html: string): string {
+  const [head, ...rest] = html.split('</head>');
+  const links = [...head.matchAll(/<link rel="stylesheet"[^>]*>/g)].map(([link]) => link);
+  if (rest.length !== 1 || links.length === 0) return html;
+  const page = links.reduce((current, link) => current.replace(link, ''), head);
+  return `${page}</head>${rest[0].replace('</body>', () => `${links.join('\n')}\n</body>`)}`;
+}
+
+export function startupSplashPlugin(): Plugin {
+  return {
+    name: 'startup-splash',
+    apply: 'build',
+    transformIndexHtml: { order: 'post', handler: showSplashFirst },
+  };
+}
+
 const developmentServiceWorker = `
 importScripts('/push-notifications.js');
 
@@ -89,6 +110,7 @@ export default defineConfig({
   plugins: [
     react(),
     homeStylesPlugin(),
+    startupSplashPlugin(),
     releaseNotesPlugin(),
     resetProductionWorkerDuringDevelopment(),
     startupShellPlugin(),

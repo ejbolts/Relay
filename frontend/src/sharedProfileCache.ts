@@ -190,23 +190,12 @@ export function prefetchSharedProfiles(
 
 /**
  * What to show at once for an opening, taken from a cached first page. A link to one workout
- * shows that day's sessions when the workout is among them; otherwise the workouts wait for the
- * server while the profile itself still appears straight away.
+ * shows them when the workout is among them; otherwise the workouts wait for the server while the
+ * profile itself still appears straight away.
  */
 export function workoutsFromCache(
   page: SharedWorkoutPage,
-  target?: Pick<TrackedWorkout, 'id' | 'workout_date'>,
+  target?: Pick<TrackedWorkout, 'id'>,
 ): SharedWorkoutPage | null {
-  if (!target) return page;
-  if (!page.workouts.some((workout) => workout.id === target.id)) return null;
-  const workouts = page.workouts.filter((workout) => workout.workout_date === target.workout_date);
-  const ids = new Set(workouts.map((workout) => workout.id));
-  return {
-    total: workouts.length,
-    workouts,
-    personal_records: page.personal_records.filter((record) => ids.has(record.workout_id)),
-    reactions: Object.fromEntries(
-      Object.entries(page.reactions ?? {}).filter(([workoutId]) => ids.has(workoutId)),
-    ),
-  };
+  return !target || page.workouts.some((workout) => workout.id === target.id) ? page : null;
 }

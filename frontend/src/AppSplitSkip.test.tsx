@@ -100,7 +100,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   window.history.replaceState(null, '', '#dashboard');
   vi.mocked(api.getWorkoutTypes).mockResolvedValue(types);
   container = document.createElement('div');

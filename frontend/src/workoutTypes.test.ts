@@ -6,6 +6,7 @@ import {
   calendarLegendTypes,
   DEFAULT_WORKOUT_TYPES,
   effectiveWorkoutType,
+  orderWorkoutTypes,
 } from './workoutTypes';
 
 const customTypes: WorkoutType[] = ['Arms', 'Legs', 'Limbs', 'Torso'].map((name, index) => ({
@@ -25,6 +26,23 @@ const day = (workout_types?: WorkoutType[]): HeatmapDay => ({
 });
 
 describe('account workout types', () => {
+  it('puts Other last, after the account’s own types', () => {
+    const ordered = orderWorkoutTypes([...DEFAULT_WORKOUT_TYPES, ...customTypes]);
+    expect(ordered.map((type) => type.name)).toEqual([
+      'Upper body',
+      'Lower body',
+      'Push',
+      'Pull',
+      'Full body',
+      'Cardio',
+      'Arms',
+      'Legs',
+      'Limbs',
+      'Torso',
+      'Other',
+    ]);
+    expect(orderWorkoutTypes(customTypes)).toEqual(customTypes);
+  });
   it('lists each custom type in the legend with its own color and no spurious Other entry', () => {
     const types = [...DEFAULT_WORKOUT_TYPES, ...customTypes];
     const days = customTypes.map((type) => day([type]));

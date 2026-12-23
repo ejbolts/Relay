@@ -19,7 +19,7 @@ import { QrScanner } from '../social/FriendQrSheet';
 import { socialApi } from '../social/socialApi';
 import { WorkoutCard } from '../training/WorkoutCard';
 import { PartnerLogger } from './PartnerLogger';
-import { PartnerPace, TrainDeck, TrainEntry } from './TrainDeck';
+import { PartnerPace, TrainDeck } from './TrainDeck';
 import { TrainedWithFaces, TrainedWithPill } from './TrainedWithPill';
 import {
   clearPendingTrainInvite,
@@ -597,29 +597,6 @@ describe('the Train together sheet', () => {
 });
 
 describe('the live deck', () => {
-  it('shows the entry, then the waiting countdown while a code is live', async () => {
-    const actions = fakeActions();
-    setTrainActions(actions);
-    setTrainState({ userId: 'me', read: alone, invite: null });
-    const view = await render(<TrainEntry />, { wrapper: Providers });
-    await fireEvent.press(screen.getByRole('button', { name: 'Train together' }));
-    expect(actions.openSheet).toHaveBeenCalledWith('code');
-    await act(async () =>
-      setTrainState({
-        invite: {
-          token: 'abcdefghijklmnop1234',
-          expires_at: new Date(Date.now() + 200_000).toISOString(),
-          session_id: 's',
-        },
-      }),
-    );
-    expect(
-      screen.getByRole('button', { name: /^Train together, code expires in 3:\d\d$/ }),
-    ).toBeOnTheScreen();
-    expect(screen.getByText(/^3:\d\d$/)).toBeOnTheScreen();
-    await view.unmount();
-  });
-
   it("shows a partner's live line and switches to logging for them", async () => {
     const actions = fakeActions();
     setTrainActions(actions);
@@ -1224,7 +1201,8 @@ describe('logging for a partner, after the web review', () => {
 
   it('follows the owner’s pause rules for the clock', async () => {
     setTrainActions(fakeActions());
-    const paused = draft({ pausedAt: Date.now() - 60_000, pausedMs: 0 });
+    // Half a second to spare: draft() reads the clock again, a moment later.
+    const paused = draft({ pausedAt: Date.now() - 59_500, pausedMs: 0 });
     setTrainState({
       userId: 'me',
       read: withPartners(sam(paused)),

@@ -11,6 +11,7 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
+import { SHEET_CLOSE_MS } from './PopupDialog';
 import type { BodyMeasurement, DashboardData, Exercise } from './types';
 
 vi.mock('./api', async (importOriginal) => {
@@ -143,7 +144,6 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   window.history.replaceState(null, '', '#log');
   vi.mocked(api.dashboard).mockResolvedValue({
     recommendation: null,
@@ -321,28 +321,33 @@ describe('exercise menu', () => {
     expect(dialog.querySelector('h2')?.textContent).toBe('Bench press');
   });
 
-  it('keeps the equipment row off free-weight exercises until it is asked for', async () => {
+  it('keeps the machine row off free-weight exercises, with Machine always in the menu', async () => {
     liveDraft([60, 60]);
     await mount();
     expect(card().querySelector('.machine-photo-summary')).toBeNull();
     // Saved machines are still looked up, so one used before would show itself.
     expect(api.listMachinePhotos).toHaveBeenCalledWith('bench');
-    expect(menuItems()).toContain('Equipment photo');
-    await click(
+    const machine = () =>
       [...card().querySelectorAll<HTMLButtonElement>('.movement-overflow-menu button')].find(
-        (item) => item.textContent?.includes('Equipment photo'),
-      )!,
-    );
-    expect(card().querySelector<HTMLDetailsElement>('.machine-photo-picker')?.open).toBe(true);
-    expect(menuItems()).not.toContain('Equipment photo');
+        (item) => item.textContent?.trim() === 'Machine',
+      )!;
+    await click(machine());
+    const sheet = () => document.querySelector<HTMLDialogElement>('.machine-sheet');
+    expect(sheet()?.open).toBe(true);
+    expect(sheet()?.textContent).toContain('Take photo');
+    expect(card().querySelector('.machine-photo-summary')).toBeNull();
+    // It opens every time it is asked for.
+    await click(sheet()!.querySelector<HTMLButtonElement>('.popup-dialog-close')!);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, SHEET_CLOSE_MS + 20)));
+    expect(sheet()).toBeNull();
+    await click(machine());
+    expect(sheet()?.open).toBe(true);
   });
 
-  it('shows the equipment row straight away on a machine exercise', async () => {
+  it('shows the machine row straight away on a machine exercise', async () => {
     liveDraft([60, 60], { ...bench, id: 'chest-press', name: 'Chest press', equipment: 'Machine' });
     await mount();
-    expect(card().querySelector('.machine-photo-summary strong')?.textContent).toBe(
-      'Equipment photo',
-    );
-    expect(menuItems()).not.toContain('Equipment photo');
+    expect(card().querySelector('.machine-photo-summary strong')?.textContent).toBe('Add machine');
+    expect(menuItems()).toContain('Machine');
   });
 });

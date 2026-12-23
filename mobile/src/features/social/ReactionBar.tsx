@@ -4,7 +4,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import {
   reactionChoice,
   reactionEmoji,
-  reactionSummary,
+  reactionPile,
+  reactionTotal,
 } from '../../../../frontend/src/friendFeedData';
 import { pendingReactionLabel } from '../../../../frontend/src/pendingReactionQueue';
 import type { WorkoutReactionKind, WorkoutReactions } from '../../../../frontend/src/types';
@@ -19,11 +20,13 @@ import { Avatar } from './Avatar';
 import { EmojiReactionSheet } from './EmojiReactionSheet';
 import { socialIcons } from './icons';
 import { queueReaction, usePendingReaction } from './pendingReactions';
+import { ReactionPile, reactionPileWidth } from './ReactionPile';
 import { connectionFailed, socialApi } from './socialApi';
 import { showReactions, useReactionPeople } from './socialQueries';
 
-/** Emojis shown beside a reaction total, so a long workout name keeps its room. */
-const SUMMARY_EMOJIS = 2;
+/** The room before the pile and between it and the total. */
+const PILE_START = 8;
+const PILE_GAP = 5;
 
 export interface ReactionControlOptions {
   workoutId: string;
@@ -53,16 +56,17 @@ export function useReactionControl({
     if (controlledPicking === undefined) setLocalPicking(next);
     onPickingChange?.(next);
   };
-  const summary = reactionSummary(reactions.counts);
+  const total = reactionTotal(reactions.counts);
   const comments = reactions.comment_count ?? 0;
   // The reaction endpoints leave out the comment count, which hasn't changed.
   const show = (updated: WorkoutReactions) =>
     showReactions(client, workoutId, { comment_count: comments, ...updated });
   const pending = usePendingReaction(account, workoutId, show);
   const waiting = !ownWorkout && pending !== undefined;
-  const pendingChoice = waiting ? reactionChoice(pending) : undefined;
   const selected = ownWorkout ? undefined : reactionChoice(reactions.yours);
-  const reactionCount = `${summary.total} ${summary.total === 1 ? 'reaction' : 'reactions'}`;
+  /** Your reaction as it looks now: one waiting to be sent, or the saved one. */
+  const mine = waiting ? pending : (selected?.kind ?? null);
+  const reactionCount = `${total} ${total === 1 ? 'reaction' : 'reactions'}`;
   const react = useMutation({
     /** Saves a reaction, or removes yours when `next` is null. */
     mutationFn: async (next: WorkoutReactionKind | null) => {
@@ -103,10 +107,11 @@ export function useReactionControl({
     setPicking,
     people,
     setPeople,
-    summary,
+    pile: reactionPile(reactions, mine),
+    total,
     comments,
     waiting,
-    pendingChoice,
+    mine,
     selected,
     reactionCount,
     react,
@@ -140,8 +145,8 @@ export function ReactionPicker({
 }
 
 /**
- * Compact header icons or full reaction row, matching the web's WorkoutReactionControl:
- * bare outline icons when zero, joined emoji+count pill when reactions exist.
+ * The reaction and comment buttons, matching the web's WorkoutReactionControl: an outline face
+ * until you react, everyone's emojis tucked in a pile with yours in front, and the total.
  */
 export function ReactionActions({
   subject,
@@ -153,158 +158,116 @@ export function ReactionActions({
 }: {
   subject: string;
   ownWorkout?: boolean;
+  /** Keeps to one line, for a card header. */
   compact?: boolean;
   control: ReactionControlState;
   onOpenComments?: () => void;
   children?: ReactNode;
 }) {
-  const { colors, type, radius } = useTheme();
+  const { colors, type } = useTheme();
   const {
     picking,
     setPicking,
     setPeople,
-    summary,
+    pile,
+    total,
     comments,
     waiting,
-    pendingChoice,
+    mine,
     selected,
     reactionCount,
     reactLabel,
   } = control;
+  const [wasEmpty, setWasEmpty] = useState(false);
+  if (pile.length === 0 && !wasEmpty) setWasEmpty(true);
+  const [pressed, setPressed] = useState<'mine' | 'people' | null>(null);
+  const pressing = (part: 'mine' | 'people') => ({
+    onPressIn: () => setPressed(part),
+    onPressOut: () => setPressed(null),
+  });
 
-  const reactIcon = waiting ? (
-    pendingChoice ? (
-      <Text style={styles.emoji}>{pendingChoice.emoji}</Text>
-    ) : (
-      <Icon name={socialIcons.react} size={20} color={colors.secondary} />
-    )
-  ) : selected ? (
-    <Text style={styles.emoji}>{selected.emoji}</Text>
-  ) : (
-    <Icon name={socialIcons.react} size={20} color={colors.secondary} />
-  );
+  const reactProps = {
+    accessibilityRole: 'button',
+    accessibilityLabel: reactLabel,
+    accessibilityState: { expanded: picking, disabled: waiting },
+    disabled: waiting,
+    onPress: () => {
+      haptics.selection();
+      setPicking(!picking);
+    },
+  } as const;
+  const waitingIcon = waiting && <Icon name={socialIcons.waiting} size={13} color={colors.muted} />;
 
-  const togglePicker = () => {
-    haptics.selection();
-    setPicking(!picking);
-  };
-
-  const bareReactButton = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={reactLabel}
-      accessibilityState={{ expanded: picking, disabled: waiting }}
-      disabled={waiting}
-      onPress={togglePicker}
-      style={({ pressed }) => [
-        styles.iconButton,
-        waiting && styles.waiting,
-        pressed && { opacity: 0.6 },
-      ]}
-    >
-      {reactIcon}
-      {waiting && <Icon name={socialIcons.waiting} size={13} color={colors.muted} />}
-    </Pressable>
-  );
-
-  // Each half is its own 44 pt target; the pill drawn behind them stays 36 pt.
-  const joinedReactions = !ownWorkout && summary.total > 0 && (
-    <View style={styles.joinedPill}>
-      {!compact && (
+  // The pile stays put as you react, while the buttons laid over it change: yours is the way to
+  // your reaction, and the total, or all of it until you react, to everyone's.
+  const mineWidth = PILE_START + reactionPileWidth(pile.length) + PILE_GAP;
+  const reactions = pile.length > 0 && (
+    <View style={styles.reactions}>
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.drawn}
+      >
         <View
-          pointerEvents="none"
-          style={[
-            styles.pillFace,
-            {
-              backgroundColor: selected ? colors.accentSoft : colors.surface2,
-              borderColor: selected ? colors.accent : colors.lineStrong,
-              borderRadius: radius.pill,
-            },
-          ]}
+          style={(waiting && mine && styles.waiting) || (pressed && { opacity: 0.6 }) || undefined}
+        >
+          <ReactionPile reactions={pile} dropIn={wasEmpty} />
+        </View>
+        {mine && waitingIcon}
+        {total > 0 && (
+          <Text
+            style={[
+              type.footnote,
+              type.number,
+              styles.total,
+              { color: selected ? colors.accentText : colors.secondary },
+              pressed === 'people' && { opacity: 0.6 },
+            ]}
+          >
+            {total}
+          </Text>
+        )}
+      </View>
+      {mine && (
+        <Pressable
+          {...reactProps}
+          {...pressing('mine')}
+          style={[styles.over, total > 0 ? { width: mineWidth } : { right: 0 }]}
         />
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={reactLabel}
-        accessibilityState={{ expanded: picking, disabled: waiting }}
-        disabled={waiting}
-        onPress={togglePicker}
-        style={({ pressed }) => [
-          styles.joinedPart,
-          compact && styles.compactPart,
-          waiting && styles.waiting,
-          pressed && { opacity: 0.6 },
-        ]}
-      >
-        {reactIcon}
-        {waiting && <Icon name={socialIcons.waiting} size={12} color={colors.muted} />}
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`View ${reactionCount} on ${subject}`}
-        onPress={() => {
-          haptics.tap();
-          setPeople(true);
-        }}
-        style={({ pressed }) => [
-          styles.joinedCount,
-          compact && styles.compactCount,
-          pressed && { opacity: 0.6 },
-        ]}
-      >
-        {!selected && !pendingChoice && (
-          <Text style={styles.emojiSmall}>{summary.emojis.slice(0, SUMMARY_EMOJIS).join('')}</Text>
-        )}
-        <Text
-          style={[
-            type.footnote,
-            type.number,
-            { color: selected ? colors.accentText : colors.secondary, fontWeight: '700' },
-          ]}
-        >
-          {summary.total}
-        </Text>
-      </Pressable>
+      {total > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`View ${reactionCount} on ${subject}`}
+          onPress={() => {
+            haptics.tap();
+            setPeople(true);
+          }}
+          {...pressing('people')}
+          style={[styles.over, { right: 0 }, mine && { left: mineWidth }]}
+        />
+      )}
     </View>
-  );
-
-  const ownSummary = ownWorkout && summary.total > 0 && (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`View ${reactionCount} on ${subject}`}
-      onPress={() => {
-        haptics.tap();
-        setPeople(true);
-      }}
-      style={({ pressed }) => [
-        compact ? styles.iconButton : styles.summaryTouch,
-        pressed && { opacity: 0.6 },
-      ]}
-    >
-      <View
-        style={[
-          styles.summaryFace,
-          !compact && {
-            backgroundColor: colors.surface2,
-            borderColor: colors.lineStrong,
-            borderRadius: radius.pill,
-            borderWidth: 1,
-            paddingHorizontal: 10,
-          },
-        ]}
-      >
-        <Text style={styles.emojiSmall}>{summary.emojis.slice(0, SUMMARY_EMOJIS).join('')}</Text>
-        <Text style={[type.footnote, type.number, { color: colors.secondary, fontWeight: '700' }]}>
-          {summary.total}
-        </Text>
-      </View>
-    </Pressable>
   );
 
   return (
     <View style={[styles.row, compact && styles.compactRow]}>
       {children}
-      {ownWorkout ? ownSummary : summary.total > 0 ? joinedReactions : bareReactButton}
+      {!ownWorkout && !mine && (
+        <Pressable
+          {...reactProps}
+          style={({ pressed: held }) => [
+            styles.iconButton,
+            waiting && styles.waiting,
+            held && { opacity: 0.6 },
+          ]}
+        >
+          <Icon name={socialIcons.react} size={20} color={colors.secondary} />
+          {waitingIcon}
+        </Pressable>
+      )}
+      {reactions}
       {onOpenComments && (
         <Pressable
           accessibilityRole="button"
@@ -477,44 +440,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
   },
-  summaryTouch: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
-  summaryFace: {
-    minHeight: 34,
+  reactions: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  drawn: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
+    gap: PILE_GAP,
+    paddingLeft: PILE_START,
+    paddingRight: 8,
   },
-  joinedPill: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  pillFace: { ...StyleSheet.absoluteFill, top: 4, bottom: 4, borderWidth: 1 },
-  joinedPart: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingLeft: 10,
-    paddingRight: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-  },
-  compactPart: { paddingLeft: 6, paddingRight: 3 },
-  joinedCount: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingLeft: 4,
-    paddingRight: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  compactCount: { paddingLeft: 3, paddingRight: 6 },
+  total: { fontWeight: '700', minWidth: 20 },
+  over: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   emoji: { fontSize: 18 },
-  emojiSmall: { fontSize: 15, letterSpacing: -2 },
   person: {
     flexDirection: 'row',
     alignItems: 'center',

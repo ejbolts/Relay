@@ -128,7 +128,6 @@ function FeedCard({
   const reactionControl = (
     <div className="feed-card-social">
       <WorkoutReactionControl
-        compact
         warmComments={warmComments}
         ownWorkout={member.is_you}
         onOpenMember={onOpenPerson}

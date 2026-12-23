@@ -2,9 +2,11 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
 import type { ReactNode } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { commentTime } from '../../../../frontend/src/commentDisplay';
+import { EMOJI_GROUPS } from '../../../../frontend/src/emojiCatalog';
+import { recentEmojisKey } from '../../../../frontend/src/emojiPicker';
 import { exerciseIconFor } from '../../../../frontend/src/exerciseIcons';
 import { feedStats } from '../../../../frontend/src/friendFeedData';
 import { connectionDate } from '../../../../frontend/src/sharedProfileDisplay';
@@ -20,6 +22,7 @@ import type {
 } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { ApiError, apiGet, apiSend, request } from '../../data/api';
+import { readJson } from '../../data/deviceStorage';
 import { forgetSessionTokenIf, sessionToken } from '../../data/session';
 import { pendingActions } from '../../ui/pendingActions';
 import { ToastHost } from '../../ui/Toast';
@@ -94,6 +97,7 @@ jest.mock('../../data/authorisedImage', () => ({
   useAuthorisedImageSource: () => ({ source: null, unavailable: false }),
 }));
 const mockUpdateUser = jest.fn();
+jest.mock('expo-sqlite/kv-store', () => jest.requireActual('../../testing/memoryKvStore'));
 jest.mock('../../session/SessionProvider', () => {
   const { useSyncExternalStore } = jest.requireActual<typeof import('react')>('react');
   return {
@@ -279,6 +283,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   jest.clearAllMocks();
+  memoryKv.clear();
   // A once-only answer a failed test left unused mustn't reach the next test.
   jest.mocked(request).mockReset();
   jest.mocked(apiGet).mockImplementation(async (path: string) => {
@@ -321,6 +326,17 @@ async function show(children: ReactNode) {
   const view = await render(tree(children));
   /** Shows other screens under the same toast host, as navigating does. */
   return { rerender: (content: ReactNode) => view.rerender(tree(content)) };
+}
+
+/** The emojis in the only pile on screen, front to back. */
+function pile() {
+  const layer = (item: { props: Record<string, unknown> }) =>
+    (StyleSheet.flatten(item.props.style as object) as { zIndex: number }).zIndex;
+  return within(screen.getByTestId('reaction-pile', { includeHiddenElements: true }))
+    .getAllByTestId('piled-emoji', { includeHiddenElements: true })
+    .sort((left, right) => layer(right) - layer(left))
+    .map((item) => within(item).getByText(/./, { includeHiddenElements: true }).props.children)
+    .join('');
 }
 
 test("the feed shows friends' workouts, and a reaction is sent and shown", async () => {
@@ -390,6 +406,12 @@ test("the feed shows friends' workouts, and a reaction is sent and shown", async
     await screen.findByRole('button', {
       name: 'Your reaction to Alex Morgan’s Upper body: Strong. Change reaction',
     }),
+  ).toBeVisible();
+  // Yours leads the pile, with what others chose tucked behind, and the total counts everyone.
+  expect(pile()).toBe('💪🔥');
+  expect(screen.queryByRole('button', { name: 'React to Alex Morgan’s Upper body' })).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'View 3 reactions on Alex Morgan’s Upper body' }),
   ).toBeVisible();
   // The comment count is kept, since the reaction answer leaves it out.
   expect(
@@ -961,7 +983,7 @@ test('a machine photo in a friend’s profile history filters that friend’s hi
     throw new Error(`Unexpected GET ${path}`);
   });
   const watch = watchJumps();
-  // Opened at the workout, so its day is already a filter: the machine is added to it, as on the web.
+  // Opened at the workout, with no filter set: the machine is the only one, as on the web.
   await show(
     <ProfileScreen
       profileId="alex"
@@ -987,19 +1009,7 @@ test('a machine photo in a friend’s profile history filters that friend’s hi
     expect.anything(),
   );
   watch.restore();
-  await waitFor(() =>
-    expect(apiGet).toHaveBeenCalledWith(
-      expect.stringMatching(
-        new RegExp(
-          `start_date=${workoutWithMachine.workout_date}.*machine_photo_id=mp-lat|machine_photo_id=mp-lat.*start_date=${workoutWithMachine.workout_date}`,
-        ),
-      ),
-      expect.anything(),
-    ),
-  );
-  expect(
-    await screen.findByRole('button', { name: 'Filter workouts, 2 filters on' }),
-  ).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Filter workouts, 1 filter on' })).toBeVisible();
   // Reopening the same machine photo while already filtered to it hides the redundant filter button.
   await fireEvent.press(await screen.findByText('Pull day'));
   await fireEvent.press(await screen.findByRole('imagebutton', { name: 'View Alex Lat Station' }));
@@ -1550,6 +1560,48 @@ test('a visibility this release does not know shows neutrally', async () => {
       'accessibilityState',
       expect.objectContaining({ checked: false }),
     );
+});
+
+test('the emoji sheet offers recent emojis first, then five rows that scroll sideways', async () => {
+  const reacted = (yours: string) => ({ counts: [{ reaction: yours, count: 1 }], yours });
+  await show(<SocialScreen />);
+  expect(await screen.findByText('Upper body')).toBeVisible();
+  await fireEvent.press(screen.getByRole('button', { name: 'React to Alex Morgan’s Upper body' }));
+  // Before any reaction, the app's own ones.
+  expect(screen.getByRole('header', { name: 'Quick reactions' })).toBeVisible();
+  const list = screen.getByTestId('emoji-list');
+  expect(list.props.horizontal).toBe(true);
+  // Smileys fill top to bottom, five to a column.
+  expect(
+    within(list)
+      .getAllByRole('button')
+      .slice(0, 6)
+      .map((button) => button.props.accessibilityLabel),
+  ).toEqual(EMOJI_GROUPS[0].emojis.slice(0, 6).map(([, name]) => name));
+  expect(StyleSheet.flatten(list.props.style).height).toBe(5 * 46);
+
+  // A category jumps sideways to its first column, and scrolling follows along.
+  await fireEvent.press(screen.getByRole('tab', { name: 'Food and drink' }));
+  expect(screen.getByRole('header', { name: 'Food and drink' })).toBeVisible();
+  await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+  expect(screen.getByRole('header', { name: 'Smileys' })).toBeVisible();
+
+  jest.mocked(apiSend).mockResolvedValueOnce(reacted('🫡'));
+  await chooseEmoji('salut', 'saluting face');
+  await waitFor(() => expect(screen.queryByTestId('emoji-list')).toBeNull());
+
+  await fireEvent.press(
+    screen.getByRole('button', { name: /^Your reaction to Alex Morgan’s Upper body/ }),
+  );
+  expect(screen.getByRole('header', { name: 'Recently used' })).toBeVisible();
+  // First of all, then the app's own.
+  const names = screen
+    .getAllByRole('button')
+    .map((button) => button.props.accessibilityLabel as string);
+  expect(names.indexOf('saluting face')).toBeLessThan(names.indexOf('thumbs up'));
+  expect(names.indexOf('thumbs up')).toBeLessThan(names.indexOf('grinning face'));
+  // Kept for this account only.
+  expect(readJson(recentEmojisKey(mockUser.id))).toEqual(['🫡']);
 });
 
 test('the emoji sheet closes without reacting, and a refused reaction can be tried again', async () => {

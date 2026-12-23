@@ -3,7 +3,7 @@ import json
 import pytest
 
 from app.database import SessionLocal
-from app.home_layout import OPTIONAL_CHECK_INS, OPTIONAL_SECTIONS, SECTION_IDS
+from app.home_layout import DEFAULT_HIDDEN_SECTIONS, OPTIONAL_SECTIONS, SECTION_IDS
 from app.training_metrics import set_setting
 
 DEFAULT_SETTINGS = {
@@ -20,7 +20,7 @@ DEFAULT_SETTINGS = {
 def test_layout_defaults_and_round_trip_are_account_scoped(client, other_client):
     default = {
         "order": SECTION_IDS,
-        "hidden": OPTIONAL_CHECK_INS,
+        "hidden": DEFAULT_HIDDEN_SECTIONS,
         "widths": {},
         "settings": DEFAULT_SETTINGS,
     }
@@ -51,6 +51,34 @@ def test_layout_defaults_and_round_trip_are_account_scoped(client, other_client)
         == 200
     )
     assert client.get("/api/home-layout").json() == layout
+
+
+def test_default_home_opens_on_a_few_cards(client):
+    layout = client.get("/api/home-layout").json()
+    assert [section for section in layout["order"] if section not in layout["hidden"]] == [
+        "next-workout",
+        "this-week",
+        "training-block",
+        "muscle-sets",
+        "combined-check-in",
+        "friends",
+    ]
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"order": ["profile", "records", "consistency"]},
+        {"hidden": ["friends"]},
+        {"order": ["next-workout", "profile"], "hidden": ["zone2"]},
+    ],
+)
+def test_saved_layouts_keep_the_cards_the_default_now_hides(client, stored):
+    with SessionLocal() as db:
+        set_setting(db, client.user["id"], "home_layout", json.dumps(stored))
+        db.commit()
+    hidden = client.get("/api/home-layout").json()["hidden"]
+    assert set(hidden) == {*stored.get("hidden", []), *OPTIONAL_SECTIONS}
 
 
 def test_layout_requires_sign_in(anonymous_client):
@@ -99,10 +127,23 @@ def test_older_layout_appends_new_sections_without_unhiding_old_sections(client)
     assert result["order"][0] == "profile"
     assert result["order"][1:4] == ["this-week", *old["order"]]
     assert set(result["order"]) == set(SECTION_IDS)
-    assert result["hidden"] == old["hidden"] + OPTIONAL_CHECK_INS
+    assert result["hidden"] == old["hidden"] + OPTIONAL_SECTIONS
     assert result["widths"] == {}
     assert result["settings"]["workouts"] == {"weeks": 8}
     assert result["settings"]["cardio_sessions"] == {"weeks": 8}
+
+
+def test_apps_without_a_calendar_card_leave_it_hidden_for_older_ones(client):
+    # Newer apps show the calendar inside This week and no longer send its own section.
+    order = [section for section in SECTION_IDS if section not in ("consistency", "weekly-review")]
+    saved = client.put("/api/home-layout", json={"order": order, "hidden": ["records"]}).json()
+    assert set(saved["order"]) == set(SECTION_IDS)
+    assert [section for section in saved["order"] if section in order] == order
+    assert saved["hidden"][:2] == ["records", "consistency"]
+    assert client.get("/api/home-layout").json() == saved
+    # A layout that still names it keeps it as it was.
+    kept = client.put("/api/home-layout", json={"order": SECTION_IDS, "hidden": []}).json()
+    assert "consistency" not in kept["hidden"]
 
 
 def test_saved_layout_gains_the_weekly_review_visible_at_the_end(client):
@@ -174,7 +215,7 @@ def test_corrupt_saved_layout_recovers_to_default(client):
         db.commit()
     assert client.get("/api/home-layout").json() == {
         "order": SECTION_IDS,
-        "hidden": OPTIONAL_CHECK_INS,
+        "hidden": DEFAULT_HIDDEN_SECTIONS,
         "widths": {},
         "settings": DEFAULT_SETTINGS,
     }
@@ -198,7 +239,7 @@ def test_legacy_check_in_retains_position_width_and_hidden_state(client):
             "consistency",
         ]
         assert ("combined-check-in" in result["hidden"]) == bool(hidden)
-        assert all(section in result["hidden"] for section in OPTIONAL_CHECK_INS)
+        assert all(section in result["hidden"] for section in OPTIONAL_SECTIONS)
         assert result["widths"] == {"combined-check-in": "compact", "records": "full"}
         assert "daily-check-in" not in result["order"]
         assert client.put("/api/home-layout", json=result).json() == result
@@ -243,7 +284,7 @@ def test_older_client_can_save_the_legacy_check_in_identifier(client):
     layout = response.json()
     assert layout["order"][:3] == ["profile", "combined-check-in", "records"]
     assert layout["widths"] == {"combined-check-in": "third"}
-    assert layout["hidden"] == OPTIONAL_CHECK_INS
+    assert layout["hidden"] == OPTIONAL_SECTIONS
 
 
 def test_section_settings_default_for_older_layouts_and_update_independently(client):

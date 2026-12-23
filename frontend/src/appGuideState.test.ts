@@ -91,7 +91,7 @@ describe('feature onboarding', () => {
       'progress',
       'social',
       'body',
-      'cardio',
+      'training',
       'installation',
     ]);
     expect(appGuideSteps(true).map((step) => step.target)).toContain('videos');

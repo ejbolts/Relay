@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   BAR_TYPES,
   PLATES,
+  addPair,
   barTypeForExercise,
   loadPlates,
+  pairsLoaded,
+  removePair,
   saveBar,
   savedBar,
 } from './plateLoading';
@@ -39,6 +42,15 @@ describe('plate loading', () => {
     });
     expect(loadPlates(15, 20, 'kg')).toEqual({ perSide: [], total: 20, shortPerSide: 0 });
     expect(loadPlates(22.5, 10, 'kg')).toEqual({ perSide: [5], total: 20, shortPerSide: 1.25 });
+  });
+
+  it('adds and removes a pair, keeping the heaviest nearest the collar', () => {
+    const loaded = addPair([20, 10, 2.5], 10);
+    expect(loaded).toEqual([20, 10, 10, 2.5]);
+    expect(pairsLoaded(loaded, 10)).toBe(2);
+    expect(removePair(loaded, 10)).toEqual([20, 10, 2.5]);
+    expect(removePair([20], 5)).toEqual([20]);
+    expect(pairsLoaded([20], 5)).toBe(0);
   });
 
   it.each([

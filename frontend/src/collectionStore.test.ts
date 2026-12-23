@@ -61,11 +61,18 @@ function signIn(id = 'sample-account') {
   localStorage.setItem(LAST_USER_KEY, JSON.stringify({ id, display_name: 'Sample Lifter' }));
 }
 
-/** Waits for the device copy a refresh saves without waiting on it. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+let device: MemoryBackend;
+
+/** Waits for the device copy a refresh saves without waiting on it, however long that takes. */
+const settle = () =>
+  vi.waitFor(() => expect(device.values.has('profile-collection-v1')).toBe(true), {
+    timeout: 4_000,
+    interval: 5,
+  });
 
 beforeEach(() => {
-  replaceOfflineBackend(new MemoryBackend());
+  device = new MemoryBackend();
+  replaceOfflineBackend(device);
   localStorage.clear();
   signIn();
   reportServerReached();

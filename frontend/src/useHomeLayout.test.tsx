@@ -7,7 +7,7 @@ import { defaultHomeLayout, toggleHomeSectionWidth, type HomeLayout } from './ho
 import { useHomeLayout } from './useHomeLayout';
 import { AppTabBar } from './AppTabBar';
 import { HomeLayoutSections } from './HomeLayoutSections';
-import { HOME_SECTIONS, type HomeSectionId } from './homeLayout';
+import { HOME_SECTIONS, OPTIONAL_HOME_SECTIONS, type HomeSectionId } from './homeLayout';
 import { homeSectionSettings, updateHomeSectionSettings } from './homeLayout';
 
 vi.mock('./api', () => ({
@@ -28,6 +28,7 @@ let container: HTMLDivElement;
 let home: ReturnType<typeof useHomeLayout>;
 const saved: HomeLayout = {
   ...defaultHomeLayout(),
+  hidden: [...OPTIONAL_HOME_SECTIONS],
   widths: { 'combined-check-in': 'compact', workouts: 'full' },
   settings: {
     ...defaultHomeLayout().settings!,
@@ -66,6 +67,7 @@ function EditorHarness() {
             ? { onChange: home.change, saving: home.saving, onDraggingChange: home.setDragging }
             : undefined
         }
+        onStartEditing={home.edit}
       />
       <AppTabBar
         active="dashboard"
@@ -217,6 +219,30 @@ describe('account Home layout drafts', () => {
     expect(card.classList).toContain('is-added');
     expect(scrollIntoView).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
     expect(scrollIntoView.mock.contexts[0]).toBe(card);
+  });
+
+  it('starts an edit at Add sections from Add cards at the end of Home', async () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => {
+      Element.prototype.scrollIntoView = original;
+    });
+    await act(async () => root.render(<EditorHarness />));
+    const addCards = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Add cards',
+    )!;
+    await act(async () => addCards.click());
+    expect(home.editing).toBe(true);
+    const tray = container.querySelector<HTMLDetailsElement>('.home-layout-add')!;
+    expect(tray.open).toBe(true);
+    expect(scrollIntoView.mock.contexts).toContain(tray);
+    expect(document.activeElement).toBe(tray.querySelector('summary'));
+    expect(container.textContent).not.toContain('Add cards');
+    // Editing from the pencil leaves the list closed.
+    await click('Cancel layout changes');
+    await act(async () => home.editButton.current!.click());
+    expect(container.querySelector<HTMLDetailsElement>('.home-layout-add')!.open).toBe(false);
   });
 
   it('saves editing from the Today pencil instead of cancelling the draft', async () => {

@@ -111,6 +111,7 @@ export function InteractiveWorkoutCalendar({
           selectedDate={selectedDay?.workout_date ?? pendingWorkoutDate ?? plannedDate}
           onActiveWorkoutClick={onResumeWorkout}
           onDayClick={openDay}
+          splitDays={splitDays}
         />
       ) : (
         <>

@@ -30,3 +30,26 @@ export function saveBodyFigure(userId: string | null, kind: BodyFigureKind): voi
     // Keep the choice for this session if browser storage is unavailable.
   }
 }
+
+const declinedKeyFor = (userId: string) =>
+  `gym-logger-body-sex-declined:${encodeURIComponent(userId)}`;
+
+/** The outline this account last chose not to save as its sex, so it isn't asked again for it. */
+export function loadDeclinedSex(userId: string | null): BodyFigureKind | null {
+  if (userId === null) return null;
+  try {
+    const stored = window.localStorage.getItem(declinedKeyFor(userId));
+    return stored === 'male' || stored === 'female' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDeclinedSex(userId: string | null, kind: BodyFigureKind): void {
+  if (userId === null) return;
+  try {
+    window.localStorage.setItem(declinedKeyFor(userId), kind);
+  } catch {
+    // It is asked again next time if browser storage is unavailable.
+  }
+}

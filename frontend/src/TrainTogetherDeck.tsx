@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './Icon';
 import { useNow } from './presence';
 import {
-  inviteCountdownLabel,
-  trainEntryLabel,
   memberName,
   memberShortName,
   partnerSummary,
@@ -50,37 +48,6 @@ function partnerTickerInfo(
     totalSetsDone: summary.totalSetsDone,
     setSignature: sig,
   };
-}
-
-/**
- * Entry point in the live workout's header before a session starts: the people icon, with the
- * code's countdown under it while an invite code is live and no partner has joined yet. It keeps
- * the options button's size either way, so the title beside it never shifts.
- */
-export function TrainTogetherEntryButton({
-  waitingSeconds,
-  onClick,
-}: {
-  waitingSeconds: number;
-  onClick: () => void;
-}) {
-  const waiting = waitingSeconds > 0;
-  return (
-    <button
-      type="button"
-      className={`tt-entry-btn${waiting ? ' is-waiting' : ''}`}
-      aria-label={trainEntryLabel(waitingSeconds)}
-      aria-haspopup="dialog"
-      onClick={onClick}
-    >
-      <Icon name="people" />
-      {waiting && (
-        <span className="num" aria-hidden="true">
-          {inviteCountdownLabel(waitingSeconds)}
-        </span>
-      )}
-    </button>
-  );
 }
 
 /**

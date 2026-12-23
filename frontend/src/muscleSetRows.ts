@@ -44,10 +44,13 @@ export function setChangeLabel(change: number, current: boolean) {
   return `${change > 0 ? 'up' : 'down'} ${setCredits(Math.abs(change))} on the week before`;
 }
 
+/** How many muscles Sets per muscle lists before Show more. */
+export const COLLAPSED_MUSCLES = 5;
+
 /**
  * The card's rows for the week `weeksAgo` weeks back (clamped to the weeks there are): muscles
  * by sets, then by the week before's, then by name. Muscles trained only the week before still
- * get a row, so the drop shows. Collapsed, it lists the first eight trained muscles; expanded,
+ * get a row, so the drop shows. Collapsed, it lists the first five trained muscles; expanded,
  * every muscle the week knows. `scale` is shared by all weeks so bars and goal ticks stay put
  * while stepping through history.
  */
@@ -96,7 +99,7 @@ export function muscleSetsView({
   const trained = allMuscles.filter(
     (item) => item.raw_sets > 0 || (before(item.muscle_group) ?? 0) > 0,
   );
-  const visible = expanded ? allMuscles : trained.slice(0, 8);
+  const visible = expanded ? allMuscles : trained.slice(0, COLLAPSED_MUSCLES);
   const scale = Math.max(
     goal * 1.15,
     ...allMuscles.map((item) => muscleSetGoal(item.muscle_group, goal, goals) * 1.15),

@@ -1,14 +1,72 @@
-import { useEffect, useState } from 'react';
+import { NO_SAVED_MACHINES_NOTE } from './exerciseMachines';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api } from './api';
 import { Icon } from './Icon';
-import { filterMachines, machineDate, machineLastUsedLabel, timeSince } from './machineHistory';
+import {
+  filterMachines,
+  machineDate,
+  machineExerciseLabel,
+  machineExercises,
+  machineLastUsedLabel,
+  noMachinesMessage,
+  timeSince,
+  type MachineExercise,
+} from './machineHistory';
+import { motionReduced } from './motion';
 import { PopupDialog } from './PopupDialog';
 import type { MachinePhoto, MachinePhotoUsage } from './types';
+import './machineWeights.css';
+import './machineExerciseChips.css';
 
 /** The machine History is filtered by, with its exercise for display. */
 export type MachineFilter = { photo: MachinePhoto; exerciseName: string };
 
 const SEARCH_THRESHOLD = 6;
+
+/** The saved machines' exercises in one row that scrolls sideways, to narrow the list to one. */
+function MachineExerciseChips({
+  exercises,
+  total,
+  chosen,
+  onChoose,
+}: {
+  exercises: MachineExercise[];
+  total: number;
+  /** Null while every machine is listed. */
+  chosen: string | null;
+  onChoose: (exerciseId: string | null) => void;
+}) {
+  const chip = (id: string | null, name: string, count: number) => (
+    <button
+      key={id ?? 'all'}
+      type="button"
+      aria-pressed={chosen === id}
+      aria-label={machineExerciseLabel(name, count)}
+      onClick={(event) => {
+        // A chip cut off at the edge comes fully into view.
+        event.currentTarget.scrollIntoView?.({
+          inline: 'nearest',
+          block: 'nearest',
+          behavior: motionReduced() ? 'auto' : 'smooth',
+        });
+        onChoose(chosen === id ? null : id);
+      }}
+    >
+      <span>{name}</span>
+      <b className="num">{count}</b>
+    </button>
+  );
+  return (
+    <div
+      className="progress-machine-chips machine-exercise-chips"
+      role="group"
+      aria-label="Exercise"
+    >
+      {chip(null, 'All', total)}
+      {exercises.map(({ id, name, count }) => chip(id, name, count))}
+    </div>
+  );
+}
 
 /** Choose one saved machine photo to list only the workouts that pinned it. */
 export function MachineFilterPicker({
@@ -23,6 +81,10 @@ export function MachineFilterPicker({
   const [machines, setMachines] = useState<MachinePhotoUsage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [exerciseId, setExerciseId] = useState<string | null>(null);
+  const results = useRef<HTMLDivElement>(null);
+  /** How tall the whole list was, kept while an exercise is chosen so the chips don’t move. */
+  const [fullHeight, setFullHeight] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -42,7 +104,17 @@ export function MachineFilterPicker({
     };
   }, []);
 
-  const visible = machines ? filterMachines(machines, query) : [];
+  const exercises = machines ? machineExercises(machines) : [];
+  const chosen = exercises.find((exercise) => exercise.id === exerciseId);
+  const visible = machines ? filterMachines(machines, query, exerciseId) : [];
+
+  const chooseExercise = (id: string | null) => {
+    if (results.current) {
+      if (exerciseId === null && !query.trim()) setFullHeight(results.current.offsetHeight);
+      results.current.scrollTop = 0;
+    }
+    setExerciseId(id);
+  };
 
   return (
     <PopupDialog
@@ -66,6 +138,14 @@ export function MachineFilterPicker({
           />
         </label>
       )}
+      {machines && exercises.length > 1 && (
+        <MachineExerciseChips
+          exercises={exercises}
+          total={machines.length}
+          chosen={exerciseId}
+          onChoose={chooseExercise}
+        />
+      )}
       {error && (
         <p className="machine-filter-message" role="alert">
           {error}
@@ -77,39 +157,49 @@ export function MachineFilterPicker({
         </p>
       )}
       {machines && machines.length === 0 && (
-        <p className="machine-filter-message">
-          No saved machine photos yet. While logging an exercise, open Equipment photo and use Take
-          photo or Choose photo to save one.
-        </p>
+        <p className="machine-filter-message">{NO_SAVED_MACHINES_NOTE}</p>
       )}
-      {machines && machines.length > 0 && visible.length === 0 && (
-        <p className="machine-filter-message">No machines match “{query.trim()}”.</p>
-      )}
-      {visible.length > 0 && (
-        <ul className="machine-filter-list" aria-label="Saved machines">
-          {visible.map((machine) => (
-            <li key={machine.id}>
-              <button
-                type="button"
-                onClick={() => onSelect({ photo: machine, exerciseName: machine.exercise_name })}
-              >
-                <img src={machine.thumbnail_url} alt="" loading="lazy" />
-                <span>
-                  <strong>{machine.caption}</strong>
-                  <small>{machine.exercise_name}</small>
-                  <small className={machine.last_used_date ? '' : 'unused'}>
-                    {machineLastUsedLabel(machine.last_used_date, today)}
-                  </small>
-                </span>
-                {machine.workout_count > 0 && (
-                  <b className="num" aria-label={`${machine.workout_count} workouts`}>
-                    {machine.workout_count}×
-                  </b>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
+      {machines && machines.length > 0 && (
+        <div
+          ref={results}
+          className="machine-filter-found"
+          style={
+            chosen && fullHeight !== null
+              ? ({ '--machine-list-height': `${fullHeight}px` } as CSSProperties)
+              : undefined
+          }
+        >
+          {visible.length === 0 ? (
+            <p className="machine-filter-message">{noMachinesMessage(query, chosen?.name)}</p>
+          ) : (
+            <ul className="machine-filter-list" aria-label="Saved machines">
+              {visible.map((machine) => (
+                <li key={machine.id}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelect({ photo: machine, exerciseName: machine.exercise_name })
+                    }
+                  >
+                    <img src={machine.thumbnail_url} alt="" loading="lazy" />
+                    <span>
+                      <strong>{machine.caption}</strong>
+                      <small>{machine.exercise_name}</small>
+                      <small className={machine.last_used_date ? '' : 'unused'}>
+                        {machineLastUsedLabel(machine.last_used_date, today)}
+                      </small>
+                    </span>
+                    {machine.workout_count > 0 && (
+                      <b className="num" aria-label={`${machine.workout_count} workouts`}>
+                        {machine.workout_count}×
+                      </b>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </PopupDialog>
   );

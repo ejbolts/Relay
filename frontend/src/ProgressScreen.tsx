@@ -35,6 +35,9 @@ import { PROGRESS_METRICS, progressPointsForChart, type ProgressMetric } from '.
 import { useSlidingIndicator } from './motionHooks';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
+import { machineButtonLabel, machineButtonShown } from './exerciseMachines';
+import type { MachineFilter } from './MachineHistoryFilter';
+import { SavedMachineSheet } from './MachineSheet';
 import { TrendChart, type TrendPoint } from './PulseCharts';
 import { PageHeader } from './TodayScreen';
 import { dayMonth, groupByYear, shortDate, weeklyBestPoints } from './trainingSummary';
@@ -76,6 +79,7 @@ export interface ExerciseDetailHeader {
   onMerge?: (trigger: HTMLButtonElement) => void;
   onEdit?: (trigger: HTMLButtonElement) => void;
   onToggleHidden?: () => void;
+  onMachines: () => void;
 }
 
 export function ProgressScreen({
@@ -95,6 +99,7 @@ export function ProgressScreen({
   onCreateExercise,
   onExercisesMerged,
   onRecordsChange,
+  onShowMachineHistory,
   onOpenMember,
 }: {
   exerciseLibrary: ExerciseLibraryState;
@@ -118,6 +123,8 @@ export function ProgressScreen({
   onExercisesMerged?: () => Promise<void>;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
   onRecordsChange?: () => Promise<void>;
+  /** Lists the sessions done on a saved machine. */
+  onShowMachineHistory?: (machine: MachineFilter) => void;
 }) {
   const { block, config: blockConfig, select: selectBlock } = useTrainingBlocks();
   const blockId = block?.id;
@@ -161,6 +168,9 @@ export function ProgressScreen({
     view: 'all',
   });
   const [mappingOpen, setMappingOpen] = useState(false);
+  const [machinesOpen, setMachinesOpen] = useState(false);
+  const [machineChanges, setMachineChanges] = useState(0);
+  const openMachines = useCallback(() => setMachinesOpen(true), []);
   const mappingLoaded = mapping !== null && exerciseId === initialExerciseId;
   useEffect(() => {
     if (!openMachineWeights || !mappingLoaded) return;
@@ -240,6 +250,7 @@ export function ProgressScreen({
             onMerge: canMergeSelected ? openSelectedMerge : undefined,
             onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
             onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
+            onMachines: openMachines,
           }
         : null,
     );
@@ -256,6 +267,7 @@ export function ProgressScreen({
     openSelectedMerge,
     openSelectedEdit,
     toggleSelectedHidden,
+    openMachines,
   ]);
   useEffect(() => () => onDetailChange?.(null), [onDetailChange]);
 
@@ -313,7 +325,16 @@ export function ProgressScreen({
     return () => {
       cancelled = true;
     };
-  }, [exerciseId, progressAttempt, dataRevision, libraryMode, browseFirst, blockId, progressKey]);
+  }, [
+    exerciseId,
+    progressAttempt,
+    machineChanges,
+    dataRevision,
+    libraryMode,
+    browseFirst,
+    blockId,
+    progressKey,
+  ]);
 
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
@@ -332,7 +353,18 @@ export function ProgressScreen({
     return () => {
       cancelled = true;
     };
-  }, [exerciseId, dataRevision, libraryMode]);
+  }, [exerciseId, dataRevision, libraryMode, machineChanges]);
+
+  const savedMachines = mapping?.machines.length ?? 0;
+  const machineShown = machineButtonShown(selectedExercise?.equipment, savedMachines);
+  const machineButton = machineButtonLabel(savedMachines);
+  /** A machine was added, renamed, merged or deleted: the chips, chart and sessions name it. */
+  function machinesChanged() {
+    invalidateRevisionCache(`weight-mapping:${exerciseId}`);
+    invalidateRevisionCache(`exercise-progress:${exerciseId}:`);
+    setMachineChanges((changes) => changes + 1);
+    void onRecordsChange?.();
+  }
 
   const machineChoice = machineView.exerciseId === exerciseId ? machineView.view : 'all';
   const tableRecordIds = useMemo(
@@ -583,14 +615,17 @@ export function ProgressScreen({
             actions={
               <>
                 {selectedExercise && <ExerciseMuscleHelp exercise={selectedExercise} />}
-                {canEditSelected && selectedExercise && (
+                {selectedExercise && (
                   <ExerciseOptionsMenu
                     key={selectedExercise.id}
                     exerciseName={selectedExercise.name}
                     hidden={selectedExercise.hidden}
-                    onEdit={selectedExercise.is_custom ? openSelectedEdit : undefined}
+                    onMachines={openMachines}
+                    onEdit={
+                      canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined
+                    }
                     onMerge={canMergeSelected ? openSelectedMerge : undefined}
-                    onToggleHidden={toggleSelectedHidden}
+                    onToggleHidden={canEditSelected ? toggleSelectedHidden : undefined}
                   />
                 )}
                 {!browseFirst && (
@@ -644,6 +679,26 @@ export function ProgressScreen({
             </button>
           </div>
         )}
+        {machinesOpen && selectedExercise && (
+          <SavedMachineSheet
+            exercise={selectedExercise}
+            weightUnit={weightUnit}
+            onMachinesChange={machinesChanged}
+            onWeightsSaved={(next) => {
+              setMapping({ exerciseId: selectedExercise.id, mapping: next });
+              // PRs are recalculated in the reference machine's weights.
+              void onRecordsChange?.();
+            }}
+            onShowHistory={
+              onShowMachineHistory &&
+              ((machine) => {
+                setMachinesOpen(false);
+                onShowMachineHistory({ photo: machine, exerciseName: selectedExercise.name });
+              })
+            }
+            onClose={() => setMachinesOpen(false)}
+          />
+        )}
         {progress && (
           <div className={loading ? 'progress-refreshing' : ''}>
             <div
@@ -665,7 +720,7 @@ export function ProgressScreen({
                 </button>
               ))}
             </div>
-            {(machineOptions.length > 0 || (mapping?.machines.length ?? 0) > 1) && (
+            {(machineOptions.length > 0 || machineShown) && (
               <div className="progress-machine-filter">
                 {machineOptions.length > 0 && (
                   <div className="progress-machine-chips" role="group" aria-label="Machine">
@@ -689,19 +744,17 @@ export function ProgressScreen({
                     ))}
                   </div>
                 )}
-                {(mapping?.machines.length ?? 0) > 1 && (
+                {machineShown && (
                   <MachineWeightTip mapping={mapping} onOpen={() => setMappingOpen(true)}>
                     <button
                       type="button"
                       className={`progress-machine-settings${mapping?.enabled ? ' is-on' : ''}`}
-                      aria-label={
-                        mapping?.enabled
-                          ? 'Machine weights, normalised'
-                          : 'Normalise machine weights'
-                      }
-                      onClick={() => setMappingOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-label={mapping?.enabled ? 'Machine, weights normalised' : machineButton}
+                      onClick={openMachines}
                     >
-                      {mapping?.enabled ? 'Normalised' : 'Normalise'}
+                      <Icon name="camera" />
+                      {machineButton}
                     </button>
                   </MachineWeightTip>
                 )}

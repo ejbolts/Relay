@@ -16,7 +16,7 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Your training, at a glance',
       description:
-        'Home brings together your week, training calendar and suggested next session. Come back here to see how you are doing.',
+        'Home brings together your week and suggested next session. Tap the calendar on This week for every day you have trained.',
       target: 'today',
       tab: 'dashboard',
     },
@@ -58,8 +58,8 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Keep cardio in the picture',
       description:
-        'Open Cardio from this Home card. Log sessions and machine metrics, and compare your time, distance and energy across date ranges.',
-      target: 'cardio',
+        'Cardio lives in Training. Log sessions and machine metrics there, and compare your time, distance and energy across date ranges.',
+      target: 'training',
       tab: 'dashboard',
     },
     ...(videosAllowed

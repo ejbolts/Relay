@@ -51,6 +51,9 @@ const dayAndMonth = (date: string) =>
 
 // The outline this phone last chose for an account, under the web's localStorage key.
 const figureKey = (userId: string) => `gym-logger-body-figure:${encodeURIComponent(userId)}`;
+// The outline it last chose not to save as the account's sex, so it isn't asked again for it.
+const declinedKey = (userId: string) =>
+  `gym-logger-body-sex-declined:${encodeURIComponent(userId)}`;
 
 /**
  * The web's Body measurements card: the latest entry drawn on a body outline (earlier values
@@ -112,7 +115,10 @@ export function BodySizesCard() {
     setLogs((items) => withBodySizeLog(items, result.entry));
     setShownDate(day);
     queueSave(result.entry)
-      .then(() => haptics.success())
+      .then(() => {
+        haptics.success();
+        offerSex();
+      })
       .catch((reason) => {
         setInlineError(errorMessage(reason));
         // Reload, so the figure shows what is actually stored.
@@ -130,6 +136,7 @@ export function BodySizesCard() {
       setShownDate(saved.measurement_date);
       setFormDate(null);
       showToast('Measurements saved');
+      offerSex();
       return null;
     } catch (reason) {
       haptics.error();
@@ -158,15 +165,29 @@ export function BodySizesCard() {
     ]);
   }
 
+  /** Changes the outline only; looking at either one asks nothing. */
   function chooseFigure(kind: BodyFigureKind) {
     setChosenFigure(kind);
     writeJson(figureKey(user.id), kind);
-    // Picking an outline before the profile has a sex offers to save it as the account's sex.
+  }
+
+  /**
+   * A saved measurement offers to save the outline it was drawn on as the account's sex, until
+   * the profile has one or this outline has been turned down.
+   */
+  function offerSex() {
+    // The stored outline is the one on screen now, if it changed while the save was sending.
+    const kind = readJson<BodyFigureKind>(figureKey(user.id)) ?? 'male';
+    if (profileSex || readJson<BodyFigureKind>(declinedKey(user.id)) === kind) return;
     Alert.alert(
       `Save your sex as ${SEX_LABELS[kind]}?`,
       'It sets your body measurement outline. After you save, only an administrator can change it.',
       [
-        { text: 'Not now', style: 'cancel' },
+        {
+          text: 'Not now',
+          style: 'cancel',
+          onPress: () => writeJson(declinedKey(user.id), kind),
+        },
         {
           text: 'Save',
           onPress: () =>

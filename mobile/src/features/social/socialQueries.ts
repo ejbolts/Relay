@@ -369,7 +369,8 @@ export function sharedWorkoutsQuery(
   {
     kind,
     filters = NO_SHARED_WORKOUT_FILTERS,
-  }: { kind?: SharedWorkoutKind; filters?: SharedWorkoutFilters } = {},
+    olderPageSize = SHARED_WORKOUT_PAGE_SIZE,
+  }: { kind?: SharedWorkoutKind; filters?: SharedWorkoutFilters; olderPageSize?: number } = {},
 ) {
   return infiniteQueryOptions({
     queryKey: socialKeys.workouts(id, kind, filters),
@@ -377,7 +378,7 @@ export function sharedWorkoutsQuery(
       socialApi.workouts(
         id,
         pageParam,
-        SHARED_WORKOUT_PAGE_SIZE,
+        pageParam === 0 ? SHARED_WORKOUT_PAGE_SIZE : olderPageSize,
         sharedWorkoutQuery(filters, kind),
         signal,
       ),
@@ -395,11 +396,21 @@ export function useSharedWorkouts(
   {
     kind,
     filters,
+    olderPageSize,
     enabled,
-  }: { kind?: SharedWorkoutKind; filters?: SharedWorkoutFilters; enabled: boolean },
+  }: {
+    kind?: SharedWorkoutKind;
+    filters?: SharedWorkoutFilters;
+    /** How many workouts each page after the first asks for. */
+    olderPageSize?: number;
+    enabled: boolean;
+  },
 ) {
   useMemberAccessWatch();
-  return useInfiniteQuery({ ...sharedWorkoutsQuery(id, { kind, filters }), enabled });
+  return useInfiniteQuery({
+    ...sharedWorkoutsQuery(id, { kind, filters, olderPageSize }),
+    enabled,
+  });
 }
 
 /** The exercises, machines and workout types a profile's history can be filtered by. */

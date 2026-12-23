@@ -3,8 +3,11 @@ import {
   filterMachines,
   lastDoneShort,
   machineDate,
+  machineExerciseLabel,
+  machineExercises,
   machineLastUsedLabel,
   machineUsedShort,
+  noMachinesMessage,
   timeSince,
 } from './machineHistory';
 import type { MachinePhotoUsage } from './types';
@@ -77,5 +80,49 @@ describe('filterMachines', () => {
     ]);
     expect(filterMachines(machines, 'cybex leg')).toHaveLength(1);
     expect(filterMachines(machines, 'smith')).toEqual([]);
+  });
+});
+
+describe('saved machines by exercise', () => {
+  const machines = [
+    machine('Hammer row', 'Row'),
+    machine('Cybex pulldown', 'Lat Pulldown'),
+    machine('Travel press', 'Leg Press'),
+    machine('Hammer pulldown', 'Lat Pulldown'),
+  ];
+
+  it('counts machines per exercise, most first, ties in the order they are listed', () => {
+    expect(machineExercises(machines)).toEqual([
+      { id: 'Lat Pulldown', name: 'Lat Pulldown', count: 2 },
+      { id: 'Row', name: 'Row', count: 1 },
+      { id: 'Leg Press', name: 'Leg Press', count: 1 },
+    ]);
+    expect(machineExercises([])).toEqual([]);
+  });
+
+  it('keeps two exercises with one name apart', () => {
+    const custom = { ...machine('Garage row', 'Row'), exercise_id: 'custom-row' };
+    expect(machineExercises([...machines, custom]).filter(({ name }) => name === 'Row')).toEqual([
+      { id: 'Row', name: 'Row', count: 1 },
+      { id: 'custom-row', name: 'Row', count: 1 },
+    ]);
+  });
+
+  it('applies the exercise and the search together', () => {
+    const captions = (query: string, exerciseId?: string | null) =>
+      filterMachines(machines, query, exerciseId).map((item) => item.caption);
+    expect(captions('', 'Lat Pulldown')).toEqual(['Cybex pulldown', 'Hammer pulldown']);
+    expect(captions('hammer', 'Lat Pulldown')).toEqual(['Hammer pulldown']);
+    expect(captions('hammer', null)).toEqual(['Hammer row', 'Hammer pulldown']);
+    expect(captions('travel', 'Lat Pulldown')).toEqual([]);
+  });
+
+  it('words the chip name and the empty message', () => {
+    expect(machineExerciseLabel('Lat Pulldown', 3)).toBe('Lat Pulldown, 3 machines');
+    expect(machineExerciseLabel('Row', 1)).toBe('Row, 1 machine');
+    expect(noMachinesMessage(' hammer ', 'Lat Pulldown')).toBe(
+      'No Lat Pulldown machines match “hammer”.',
+    );
+    expect(noMachinesMessage('hammer')).toBe('No machines match “hammer”.');
   });
 });

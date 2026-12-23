@@ -7,19 +7,6 @@
 .machine-settings[hidden] {
   display: none;
 }
-.machine-photo-content > .machine-settings {
-  margin: 0.75rem 0 0;
-}
-.photo-inline-editor .machine-settings {
-  margin: 1rem 0 0;
-  padding: 0;
-  border: 0;
-}
-.photo-inline-editor > div > input {
-  min-height: 44px;
-  margin-top: 0.75rem;
-  font-size: 1rem;
-}
 .machine-settings-save-actions {
   display: flex;
   gap: 0.5rem;

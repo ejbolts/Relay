@@ -21,11 +21,9 @@ const others: WorkoutReactions = {
 function Harness({
   initial = others,
   ownWorkout = false,
-  compact = false,
 }: {
   initial?: WorkoutReactions;
   ownWorkout?: boolean;
-  compact?: boolean;
 }) {
   const [reactions, setReactions] = useState(initial);
   const [open, setOpen] = useState(false);
@@ -38,7 +36,6 @@ function Harness({
       onOpenChange={setOpen}
       onChange={setReactions}
       ownWorkout={ownWorkout}
-      compact={compact}
     />
   );
 }
@@ -55,6 +52,19 @@ function emoji(name: string) {
 }
 
 const sheet = () => document.querySelector('.emoji-reaction-sheet');
+
+/** The emojis that have dropped into the pile since it opened. */
+const joining = () =>
+  [...host.querySelectorAll('.reaction-pile > .is-joining')]
+    .map((item) => item.textContent)
+    .join('');
+
+/** The piled emojis, front to back, leaving out any on their way out. */
+const pile = () =>
+  [...host.querySelectorAll<HTMLElement>('.reaction-pile > span:not(.is-leaving)')]
+    .sort((left, right) => Number(right.style.zIndex) - Number(left.style.zIndex))
+    .map((item) => item.textContent)
+    .join('');
 
 /** Opens the emoji sheet from a React button, waiting for it to load. */
 async function openPicker(label = 'React to Upper body') {
@@ -138,11 +148,12 @@ it.each([false, true])(
   },
 );
 
-it('shows a smiley-plus and unselected counts before reacting, with no default choice', async () => {
+it('shows a smiley-plus beside everyone’s reactions before reacting, with no default choice', async () => {
   const react = vi.spyOn(api.sharing, 'react');
   await act(async () => root.render(<Harness />));
   expect(button('React to Upper body').querySelector('svg')).not.toBeNull();
-  expect(host.querySelectorAll('.discussion-reaction-summary')).toHaveLength(2);
+  expect(pile()).toBe('👍❤️');
+  expect(button('View 3 reactions on Upper body').textContent).toBe('3');
   expect(host.querySelector('.is-yours')).toBeNull();
   const comments = button('0 comments on Upper body');
   // No comments yet: the icon alone, with the count kept in its label.
@@ -239,7 +250,7 @@ it('retargets an opening card from its current height when comments finish loadi
   }
 });
 
-it('combines matching reactions, moves only your highlight when changing, and restores the smiley on removal', async () => {
+it('puts your reaction in front of everyone’s, changes it there, and restores the smiley on removal', async () => {
   const react = vi
     .spyOn(api.sharing, 'react')
     .mockResolvedValueOnce({
@@ -262,10 +273,10 @@ it('combines matching reactions, moves only your highlight when changing, and re
   await act(async () => emoji('thumbs up').click());
   expect(react).toHaveBeenLastCalledWith('w1', 'like');
   expect(sheet()).toBeNull();
-  expect(host.querySelector('.is-yours')?.textContent).toBe('👍 3');
   expect(host.querySelectorAll('.is-yours')).toHaveLength(1);
-  expect(host.querySelectorAll('.discussion-reaction-summary')).toHaveLength(2);
-  expect(host.querySelectorAll('.workout-discussion-actions span[aria-hidden]')).toHaveLength(2);
+  // The emoji others also chose shows once; the total counts everyone.
+  expect(pile()).toBe('👍❤️');
+  expect(button('View 4 reactions on Upper body').textContent).toBe('4');
   expect(button('React to Upper body')).toBeNull();
 
   const mine = button('Your reaction to Upper body: Like. Change reaction');
@@ -274,9 +285,8 @@ it('combines matching reactions, moves only your highlight when changing, and re
   expect(emoji('thumbs up').getAttribute('aria-pressed')).toBe('true');
   await act(async () => emoji('red heart').click());
   expect(react).toHaveBeenLastCalledWith('w1', 'love');
-  expect(host.querySelector('.is-yours')?.textContent).toBe('❤️ 2');
+  expect(pile()).toBe('❤️👍');
   expect(host.querySelectorAll('.is-yours')).toHaveLength(1);
-  expect(button('View 2 Like reactions on Upper body').closest('.is-yours')).toBeNull();
 
   await openPicker('Your reaction to Upper body: Love. Change reaction');
   // Choosing your reaction again takes it away, as does the Remove button.
@@ -285,7 +295,7 @@ it('combines matching reactions, moves only your highlight when changing, and re
   expect(remove).toHaveBeenCalledWith('w1');
   expect(host.querySelector('.is-yours')).toBeNull();
   expect(button('React to Upper body').querySelector('svg')).not.toBeNull();
-  expect(host.querySelectorAll('.discussion-reaction-summary')).toHaveLength(2);
+  expect(pile()).toBe('👍❤️');
   expect(document.activeElement).toBe(button('React to Upper body'));
 });
 
@@ -326,7 +336,7 @@ it('keeps the default control and counts when saving fails, and permits retry', 
   expect(button('React to Upper body')).not.toBeNull();
   await act(async () => emoji('fire').click());
   expect(react).toHaveBeenCalledTimes(2);
-  expect(host.querySelector('.is-yours')?.textContent).toBe('🔥 1');
+  expect(host.querySelector('.is-yours')?.textContent).toBe('🔥1');
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
 
@@ -341,8 +351,8 @@ it('grays out an offline reaction and sends it when the connection returns', asy
   expect(react).not.toHaveBeenCalled();
   const waiting = button("Fire reaction to Upper body sends when you're back online");
   expect(waiting.disabled).toBe(true);
-  expect(waiting.classList.contains('is-pending')).toBe(true);
-  expect(waiting.textContent).toBe('🔥');
+  expect(waiting.closest('.discussion-reaction-summary')!.classList).toContain('is-pending');
+  expect(pile()).toBe('🔥');
   expect(sheet()).toBeNull();
   expect(JSON.parse(localStorage.getItem(PENDING_REACTIONS_KEY)!)).toEqual({
     owner: 'A',
@@ -353,7 +363,7 @@ it('grays out an offline reaction and sends it when the connection returns', asy
   await act(async () => window.dispatchEvent(new Event('online')));
   expect(react).toHaveBeenCalledWith('w1', 'fire');
   expect(host.querySelector('.is-pending')).toBeNull();
-  expect(host.querySelector('.is-yours')?.textContent).toBe('🔥 1');
+  expect(host.querySelector('.is-yours')?.textContent).toBe('🔥1');
   expect(localStorage.getItem(PENDING_REACTIONS_KEY)).toBeNull();
 });
 
@@ -373,11 +383,11 @@ it('queues a reaction when the server cannot be reached, then retries', async ()
     }
     await act(async () => emoji('thumbs up').click());
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(host.querySelector<HTMLButtonElement>('.is-pending')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('button.is-pending')?.disabled).toBe(true);
     await act(async () => vi.advanceTimersByTimeAsync(5000));
     expect(react).toHaveBeenCalledTimes(3);
     expect(host.querySelector('.is-pending')).toBeNull();
-    expect(host.querySelector('.is-yours')?.textContent).toBe('👍 1');
+    expect(host.querySelector('.is-yours')?.textContent).toBe('👍1');
   } finally {
     vi.useRealTimers();
   }
@@ -449,14 +459,14 @@ it('reacts with any emoji found by name, and shows emojis others chose', async (
       />,
     ),
   );
-  expect(button('View 1 🫡 reaction on Upper body').textContent).toBe('🫡 1');
+  expect(pile()).toBe('👍🫡');
   await openPicker();
   await search('salut');
   expect(document.querySelector('.emoji-reaction-tabs')).toBeNull();
   await act(async () => emoji('saluting face').click());
   expect(react).toHaveBeenCalledWith('w1', '🫡');
-  expect(host.querySelector('.is-yours')?.textContent).toBe('🫡 2');
-  expect(button('Your reaction to Upper body: 🫡. Change reaction').textContent).toBe('🫡');
+  expect(pile()).toBe('🫡👍');
+  expect(button('Your reaction to Upper body: 🫡. Change reaction')).not.toBeNull();
 });
 
 it('reacts with an emoji typed from the keyboard, such as one with a skin tone', async () => {
@@ -475,24 +485,66 @@ it('reacts with an emoji typed from the keyboard, such as one with a skin tone',
 
 it('shows counts without an add button or personal highlight on your own workout', async () => {
   await act(async () => root.render(<Harness ownWorkout />));
-  expect(host.querySelectorAll('.discussion-reaction-summary')).toHaveLength(2);
+  expect(pile()).toBe('👍❤️');
   expect(host.querySelector('.friend-react-button')).toBeNull();
   expect(host.querySelector('.is-yours')).toBeNull();
 });
 
-it('stacks only the two most common emojis beside the total in a card header', async () => {
-  const counts: WorkoutReactions['counts'] = [
-    { reaction: 'like', count: 1 },
-    { reaction: 'fire', count: 3 },
-    { reaction: 'strong', count: 2 },
-    { reaction: 'clap', count: 1 },
-  ];
-  await act(async () =>
-    root.render(<Harness ownWorkout compact initial={{ counts, yours: null }} />),
-  );
-  const total = button('View 7 reactions on Upper body');
-  expect(total.querySelector('.discussion-reaction-emojis')?.textContent).toBe('🔥💪');
-  expect(total.textContent).toBe('🔥💪 7');
+it('piles three emojis at most, and lets one that drops out lift away before it goes', async () => {
+  vi.useFakeTimers();
+  try {
+    const counts: WorkoutReactions['counts'] = [
+      { reaction: 'like', count: 1 },
+      { reaction: 'fire', count: 3 },
+      { reaction: 'strong', count: 2 },
+      { reaction: 'clap', count: 1 },
+    ];
+    const show = (reactions: WorkoutReactions) =>
+      act(async () =>
+        root.render(
+          <WorkoutReactionControl
+            workoutId="w1"
+            subject="Upper body"
+            reactions={reactions}
+            open={false}
+            onOpenChange={() => undefined}
+            onChange={() => undefined}
+          />,
+        ),
+      );
+    await show({ counts, yours: null });
+    expect(pile()).toBe('🔥💪👍');
+    expect(button('View 7 reactions on Upper body').textContent).toBe('7');
+    // At rest when the feed opens; only a change moves it.
+    expect(joining()).toBe('');
+
+    await show({ counts: [...counts, { reaction: '🫡', count: 1 }], yours: '🫡' });
+    expect(pile()).toBe('🫡🔥💪');
+    // Only yours drops in: the rest are already there, so they slide.
+    expect(joining()).toBe('🫡');
+    expect(host.querySelector('.reaction-pile > .is-leaving')?.textContent).toBe('👍');
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(host.querySelector('.reaction-pile > .is-leaving')).toBeNull();
+
+    // Taken back before the first one has gone: it is part of the pile again, not leaving.
+    await show({ counts, yours: null });
+    await show({ counts: [...counts, { reaction: '🫡', count: 1 }], yours: '🫡' });
+    expect(pile()).toBe('🫡🔥💪');
+    expect(host.querySelectorAll('.reaction-pile > span')).toHaveLength(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('drops in the first reaction a workout gets', async () => {
+  vi.spyOn(api.sharing, 'react').mockResolvedValue({
+    counts: [{ reaction: 'fire', count: 1 }],
+    yours: 'fire',
+  });
+  await act(async () => root.render(<Harness initial={{ counts: [], yours: null }} />));
+  await openPicker();
+  await act(async () => emoji('fire').click());
+  expect(joining()).toBe('🔥');
 });
 
 it('opens the people list from your combined count without opening the picker', async () => {
@@ -513,7 +565,7 @@ it('opens the people list from your combined count without opening the picker', 
       />,
     ),
   );
-  await act(async () => button('View 1 Like reaction on Upper body').click());
+  await act(async () => button('View 1 reaction on Upper body').click());
   expect(people).toHaveBeenCalledExactlyOnceWith('w1');
   expect(document.querySelector('dialog[open]')?.textContent).toContain('Taylor Sample');
   expect(sheet()).toBeNull();

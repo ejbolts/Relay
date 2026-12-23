@@ -5,6 +5,7 @@ import { hasProfileBorderArt, profileBorderGrade } from './profileBorderShapes';
 import { profileInitial } from './profileDisplay';
 import { PopupDialog } from './PopupDialog';
 import type { User } from './types';
+import { ZoomablePhoto } from './ZoomablePhoto';
 import './profilePhotoViewer.css';
 
 export type AvatarUser = Pick<
@@ -108,7 +109,7 @@ export function ProfileAvatar({
             {viewerFailed ? (
               <p role="alert">This photo could not be loaded. Close and try again.</p>
             ) : (
-              <img
+              <ZoomablePhoto
                 src={url}
                 alt={`${user.display_name || user.username}'s profile photo`}
                 onError={() => setViewerFailed(true)}

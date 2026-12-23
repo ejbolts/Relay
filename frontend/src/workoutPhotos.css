@@ -135,12 +135,8 @@
 }
 
 /* Full-screen viewer: the profile photo viewer, with steps between photos and a remove action. */
-.workout-photo-viewer .profile-photo-viewer-content {
-  position: relative;
-}
-
 /* The tile's copy, fitted like the photo, until the full photo covers it. */
-.workout-photo-viewer .profile-photo-viewer-content > img {
+.workout-photo-viewer .zoomable-photo > img {
   background: center / contain no-repeat;
 }
 

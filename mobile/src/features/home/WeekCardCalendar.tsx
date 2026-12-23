@@ -21,6 +21,7 @@ import {
   weekStartDayOf,
 } from '../../../../frontend/src/trainingSummary';
 import type {
+  DashboardData,
   HeatmapDay,
   WorkoutCategory,
   WorkoutType,
@@ -28,14 +29,14 @@ import type {
 } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import { calendarLegendTypes } from '../../../../frontend/src/workoutTypes';
-import { useDashboard, useTrainingPreferences, useWorkoutHistory } from '../../data/queries';
+import { useTrainingPreferences, useWorkoutHistory } from '../../data/queries';
 import { useTrainingHistory } from '../training/trainingQueries';
-import { Button, Card, CardHeader, ErrorState, errorMessage, Loading } from '../../ui/components';
+import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
 import { useTheme, type Palette } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
 import { DayRing } from './DayRing';
-import { useDashboardWithFinished, useWorkoutsWithFinished } from './finishedPreviews';
+import { useWorkoutsWithFinished } from './finishedPreviews';
 import { useTypeColors } from './homeData';
 import { prettyDate } from '../../../../frontend/src/appShared';
 
@@ -46,31 +47,31 @@ export interface LiveWorkoutType {
 }
 
 /**
- * Streak, training days and the weekly average over the last 12 weeks, above the training
- * calendar (newest month first, swipe back for earlier ones) and its legend, as on the web.
- * Every day opens: a logged one its workouts, the others their plan or a new workout.
+ * The calendar side of Home's This week card: streak, training days and the weekly average over
+ * the last 12 weeks, above the training calendar (newest month first, swipe back for earlier
+ * ones) and its legend, as on the web. Every day opens: a logged one its workouts, the others
+ * their plan or a new workout.
  */
-export function ConsistencyCard({
+export function WeekCardCalendar({
+  data,
   liveDate,
   liveType = null,
   onPressDay,
   onOpenLive,
 }: {
+  data: DashboardData;
   liveDate: string | null;
   liveType?: LiveWorkoutType | null;
   onPressDay: (date: string, entry: HeatmapDay | undefined) => void;
   onOpenLive: () => void;
 }) {
-  const { colors, type } = useTheme();
   const today = localDate();
-  const dashboard = useDashboard();
   const history = useWorkoutHistory();
   const trainingHistory = useTrainingHistory();
   const preferences = useTrainingPreferences();
   // Finished workouts still being sent count too, as on the web.
-  const data = useDashboardWithFinished(dashboard.data);
   const workouts = useWorkoutsWithFinished(history.data);
-  const weekStartDay = weekStartDayFrom(data?.weekly_sets?.week_start ?? data?.zone2?.week_start);
+  const weekStartDay = weekStartDayFrom(data.weekly_sets?.week_start ?? data.zone2?.week_start);
   const trainingDays = useMemo(
     () =>
       trainingDayGrid(workouts ?? [], today, weekStartDay, 12)
@@ -78,51 +79,33 @@ export function ConsistencyCard({
         .filter((day) => day.workouts > 0).length,
     [workouts, today, weekStartDay],
   );
-  const weeks = consistencyWeeks(data?.history?.first_workout_date, today);
-  const streak = data?.current_streak ?? 0;
+  const weeks = consistencyWeeks(data.history?.first_workout_date, today);
+  const streak = data.current_streak ?? 0;
 
   return (
-    <Card>
-      <CardHeader
-        title="Consistency"
-        action={<Text style={[type.footnote, { color: colors.muted }]}>Last 12 weeks</Text>}
+    <View style={styles.view}>
+      <View style={styles.stats}>
+        <Stat label="Streak" value={`${streak} ${streak === 1 ? 'day' : 'days'}`} />
+        <Stat label="Training days" value={history.data ? String(trainingDays) : '–'} />
+        <Stat label="Avg / week" value={history.data ? (trainingDays / weeks).toFixed(1) : '–'} />
+      </View>
+      <TrainingCalendar
+        entries={trainingHistory.heatmap}
+        firstWorkoutDate={data.history?.first_workout_date ?? null}
+        historyStart={trainingHistory.historyStart}
+        hasOlder={trainingHistory.hasOlder}
+        loadingOlder={trainingHistory.loadingOlder}
+        olderError={trainingHistory.olderError}
+        loadOlder={trainingHistory.loadOlder}
+        retryOlder={trainingHistory.retryOlder}
+        split={data.training_split}
+        weekStartDay={weekStartDayOf(preferences.data?.week_start)}
+        liveDate={liveDate}
+        liveType={liveType}
+        onPressDay={onPressDay}
+        onOpenLive={onOpenLive}
       />
-      {dashboard.isPending ? (
-        <Loading label="Loading consistency" />
-      ) : !data ? (
-        <ErrorState
-          message={errorMessage(dashboard.error)}
-          onRetry={() => void dashboard.refetch()}
-        />
-      ) : (
-        <>
-          <View style={styles.stats}>
-            <Stat label="Streak" value={`${streak} ${streak === 1 ? 'day' : 'days'}`} />
-            <Stat label="Training days" value={history.data ? String(trainingDays) : '–'} />
-            <Stat
-              label="Avg / week"
-              value={history.data ? (trainingDays / weeks).toFixed(1) : '–'}
-            />
-          </View>
-          <TrainingCalendar
-            entries={trainingHistory.heatmap}
-            firstWorkoutDate={data.history?.first_workout_date ?? null}
-            historyStart={trainingHistory.historyStart}
-            hasOlder={trainingHistory.hasOlder}
-            loadingOlder={trainingHistory.loadingOlder}
-            olderError={trainingHistory.olderError}
-            loadOlder={trainingHistory.loadOlder}
-            retryOlder={trainingHistory.retryOlder}
-            split={data.training_split}
-            weekStartDay={weekStartDayOf(preferences.data?.week_start)}
-            liveDate={liveDate}
-            liveType={liveType}
-            onPressDay={onPressDay}
-            onOpenLive={onOpenLive}
-          />
-        </>
-      )}
-    </Card>
+    </View>
   );
 }
 
@@ -227,7 +210,7 @@ function TrainingCalendar({
 
   return (
     <View
-      testID="consistency-calendar"
+      testID="training-calendar"
       style={{ gap: 12 }}
       onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
     >
@@ -466,6 +449,7 @@ const CalendarDay = memo(function CalendarDay({
 });
 
 const styles = StyleSheet.create({
+  view: { gap: 12 },
   stats: { flexDirection: 'row', gap: 24 },
   week: { flexDirection: 'row', gap: 6 },
   weekday: { flex: 1, textAlign: 'center', fontSize: 10, fontWeight: '600' },

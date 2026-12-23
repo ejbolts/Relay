@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 import type { RoutineMovement, WorkoutType } from './types';
-import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
+import { DEFAULT_WORKOUT_TYPES, orderWorkoutTypes } from './workoutTypes';
 import { WorkoutTypesContext } from './workoutTypesContext';
 
 export function WorkoutTypesProvider({ children }: { children: ReactNode }) {
-  const [types, setTypes] = useState<WorkoutType[]>(DEFAULT_WORKOUT_TYPES);
+  const [savedTypes, setTypes] = useState<WorkoutType[]>(DEFAULT_WORKOUT_TYPES);
+  const types = useMemo(() => orderWorkoutTypes(savedTypes), [savedTypes]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savedExercises, setSavedExercises] = useState<Record<string, RoutineMovement[]>>({});

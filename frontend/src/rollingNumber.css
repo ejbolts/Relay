@@ -1,0 +1,52 @@
+/* ───────── A number whose digits roll to their new value ───────── */
+
+.rolling-number {
+  position: relative;
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.rolling-number-digits {
+  display: inline-flex;
+  height: 1.1em;
+  overflow: hidden;
+}
+
+.rolling-digit {
+  width: 0.64em;
+  transition:
+    width 280ms var(--ease-out),
+    opacity 200ms ease;
+}
+
+.rolling-digit.is-unused {
+  width: 0;
+  opacity: 0;
+}
+
+/* Every figure in one column, moved so the right one shows. */
+.rolling-digit::before {
+  display: block;
+  text-align: center;
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+  transform: translateY(calc(var(--digit) * -1.1em));
+  transition: transform 420ms var(--ease-out) calc((var(--place) - 1) * 30ms);
+  white-space: pre;
+}
+
+.rolling-number-fraction::before {
+  content: '.' attr(data-fraction);
+}
+
+html[data-reduce-motion] .rolling-digit,
+html[data-reduce-motion] .rolling-digit::before {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rolling-digit,
+  .rolling-digit::before {
+    transition: none;
+  }
+}

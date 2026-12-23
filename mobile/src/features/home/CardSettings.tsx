@@ -12,13 +12,14 @@ import {
   type HomeSectionId,
   type HomeSectionSettings,
 } from '../../../../frontend/src/homeLayout';
-import { homeCardioGoals } from '../../../../frontend/src/homeStats';
+import { homeCardioGoals, homeCheckInMode } from '../../../../frontend/src/homeStats';
 import { averageOf } from '../../../../frontend/src/trainingSummary';
 import { localDate } from '../../../../frontend/src/utils';
 import { useDashboard } from '../../data/queries';
 import { Icon } from '../../ui/Icon';
 import { useTheme } from '../../ui/theme';
 import { haptics } from '../../ui/haptics';
+import { useBodyMeasurements } from '../body/bodyQueries';
 import { useExerciseLibrary } from '../training/trainingQueries';
 import { useSpotlightNames } from './InsightCards';
 import { SparkBars } from './Sparks';
@@ -46,27 +47,8 @@ export function CardSettingsForm({
   onChange: (layout: HomeLayout) => void;
 }) {
   switch (id) {
-    case 'combined-check-in': {
-      const { mode } = homeSectionSettings(layout, 'check_in');
-      const options: { id: BodyCheckInMode; label: string }[] = [
-        { id: 'weight', label: 'Weight only' },
-        { id: 'fat', label: 'Body fat only' },
-        { id: 'combined-single', label: 'Combined' },
-      ];
-      return (
-        <Choices
-          title="Check-in"
-          options={options.map((option) => ({
-            key: option.id,
-            label: option.label,
-            selected:
-              mode === option.id || (mode === 'combined' && option.id === 'combined-single'),
-            onSelect: () =>
-              onChange(updateHomeSectionSettings(layout, 'check_in', { mode: option.id })),
-          }))}
-        />
-      );
-    }
+    case 'combined-check-in':
+      return <CheckInSettings layout={layout} onChange={onChange} />;
     case 'training-block': {
       const { style } = homeSectionSettings(layout, 'training_block');
       return (
@@ -112,6 +94,39 @@ export function CardSettingsForm({
     default:
       return null;
   }
+}
+
+const CHECK_IN_MODES: { id: BodyCheckInMode; label: string }[] = [
+  { id: 'weight', label: 'Weight only' },
+  { id: 'fat', label: 'Body fat only' },
+  { id: 'combined-single', label: 'Combined' },
+];
+
+function CheckInSettings({
+  layout,
+  onChange,
+}: {
+  layout: HomeLayout;
+  onChange: (layout: HomeLayout) => void;
+}) {
+  const measurements = useBodyMeasurements().data;
+  // An unchanged card follows whether body fat is logged, so mark the one Home shows.
+  const mode = homeCheckInMode(
+    homeSectionSettings(layout, 'check_in').mode,
+    !!measurements?.some((item) => item.body_fat_pct !== null),
+  );
+  return (
+    <Choices
+      title="Check-in"
+      options={CHECK_IN_MODES.map((option) => ({
+        key: option.id,
+        label: option.label,
+        selected: mode === option.id,
+        onSelect: () =>
+          onChange(updateHomeSectionSettings(layout, 'check_in', { mode: option.id })),
+      }))}
+    />
+  );
 }
 
 function ActivitySettings({

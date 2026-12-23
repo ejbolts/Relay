@@ -103,9 +103,11 @@ class PathSelectionTests(unittest.TestCase):
             {"frontend/release.json", "frontend/src/types.ts", "frontend/src/upNextSession.ts"}
             <= shared
         )
-        for path in shared:
-            with self.subTest(path=path):
-                self.assertTrue(select_paths([path]).mobile)
+        # Every path sees the same import graph, so scan it once rather than once per file.
+        with patch("select_checks.mobile_shared_files", return_value=shared):
+            for path in shared:
+                with self.subTest(path=path):
+                    self.assertTrue(select_paths([path]).mobile)
 
     def test_shared_files_import_no_packages(self):
         # Metro would resolve a package here from the web's node_modules, not the app's.

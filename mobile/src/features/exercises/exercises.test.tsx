@@ -6,6 +6,7 @@ import { DISMISSED_MERGE_SUGGESTIONS_KEY } from '../../../../frontend/src/exerci
 import type {
   Exercise,
   ExerciseProgress,
+  MachinePhotoUsage,
   MachineProgressPoint,
   TrainingBlocks,
   WeightMapping,
@@ -187,6 +188,19 @@ const machine = (id: string, caption: string, workouts: number) => ({
   last_used_date: null,
   machine_kg: null,
   reference_kg: null,
+});
+const savedMachine = (id: string, caption: string, workouts: number): MachinePhotoUsage => ({
+  id,
+  exercise_id: 'press',
+  exercise_name: 'Chest Press',
+  caption,
+  created_at: '',
+  thumbnail_url: `/api/machine-photos/${id}/thumbnail`,
+  full_url: `/api/machine-photos/${id}`,
+  width: 1,
+  height: 1,
+  workout_count: workouts,
+  last_used_date: '2026-11-17',
 });
 const mapping: WeightMapping = {
   enabled: false,
@@ -376,18 +390,118 @@ describe('an exercise’s progress', () => {
     );
   });
 
-  test('filters to one machine, and opens Machine weights', async () => {
+  test('filters to one machine', async () => {
     await open(<ExerciseDetailScreen exerciseId="press" />);
     const bests = within(await screen.findByLabelText('Personal bests'));
     expect(bests.getByText('155 kg × 10')).toBeVisible();
     await fireEvent.press(screen.getByRole('button', { name: 'Hammer' }));
     expect(bests.getByText('120 kg × 10')).toBeVisible();
     expect(screen.getByText('2 sessions', { exact: false })).toBeVisible();
-    await fireEvent.press(screen.getByRole('button', { name: 'Normalise machine weights' }));
+  });
+
+  test('Machine opens the saved machines, normalises in one tap and adjusts the matches', async () => {
+    responses['/api/exercises/press/machine-photos'] = [
+      savedMachine('cybex', 'Cybex', 2),
+      savedMachine('hammer', 'Hammer', 3),
+    ];
+    let saved: WeightMapping = mapping;
+    jest.mocked(apiSend).mockImplementation(async (_path, _method, body) => {
+      const next = body as WeightMapping;
+      saved = {
+        ...next,
+        machines: mapping.machines.map((item) => ({
+          ...item,
+          ...next.machines.find((machine) => machine.id === item.id),
+        })),
+      };
+      responses['/api/exercises/press/weight-mapping'] = saved;
+      return saved;
+    });
+    await open(<ExerciseDetailScreen exerciseId="press" />);
+    // The header menu has the option too; the chip sits above the chart.
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Machine' })).toHaveLength(2));
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Machine' })[1]);
+    // Outside a workout a machine opens its settings; there is nothing to tick.
+    expect(await screen.findByRole('button', { name: 'Settings for Cybex' })).toBeVisible();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    const toggle = await screen.findByRole('switch', { name: 'Normalise weights' });
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Normalise weights' }).props.disabled).toBe(false),
+    );
+    expect(screen.queryByRole('button', { name: 'Adjust matches' })).toBeNull();
+
+    await fireEvent(toggle, 'valueChange', true);
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Weights normalised'));
+    expect(apiSend).toHaveBeenCalledWith('/api/exercises/press/weight-mapping', 'PUT', {
+      enabled: true,
+      // Both were used twice lately, so the one with more workouts leads.
+      reference_machine_id: 'hammer',
+      machines: [
+        { id: 'cybex', machine_kg: 155, reference_kg: 119.4 },
+        { id: 'hammer', machine_kg: null, reference_kg: null },
+      ],
+    });
+    expect(await screen.findByText('★ Reference')).toBeVisible();
+    expect(screen.getByText('155 kg ≈ 119.4 kg on the reference')).toBeVisible();
+    expect(screen.getByText(/in Hammer weights\. Logged sets keep yours/)).toBeVisible();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Adjust matches' }));
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/training/machine-weights/[id]',
       params: { id: 'press' },
     });
+  });
+
+  test('a machine’s workouts and its settings are a tap away from its page', async () => {
+    responses['/api/exercises/press/machine-photos'] = [savedMachine('cybex', 'Cybex', 2)];
+    responses['/api/exercises/press/machine-settings?machine_photo_id=cybex'] = {
+      settings: [{ name: 'Seat', value: '5' }],
+    };
+    jest.mocked(apiSend).mockResolvedValue({ settings: [{ name: 'Seat', value: '6' }] });
+    await open(<ExerciseDetailScreen exerciseId="press" />);
+    const menu = within(await screen.findByLabelText('Options for Chest Press'));
+    await fireEvent.press(menu.getByText('Machine'));
+    expect(
+      await screen.findByText('Save a second machine for this exercise to compare their weights.'),
+    ).toBeVisible();
+    expect(screen.getByRole('switch', { name: 'Normalise weights' }).props.disabled).toBe(true);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Settings for Cybex' }));
+    const seat = await screen.findByLabelText('Setting 1 value');
+    expect(seat.props.value).toBe('5');
+    await fireEvent.changeText(seat, '6');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(apiSend).toHaveBeenCalledWith(
+      '/api/exercises/press/machine-settings?machine_photo_id=cybex',
+      'PUT',
+      { settings: [{ name: 'Seat', value: '6' }] },
+    );
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Machine settings saved'));
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Actions for Cybex' }));
+    const [, actions] = jest.mocked(showMenu).mock.calls.at(-1)!;
+    await act(async () => option(actions, 'All workouts on this machine').onPress());
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/training/machine/[id]',
+      params: { id: 'cybex', caption: 'Cybex', exercise: 'Chest Press' },
+    });
+  });
+
+  test('a machine exercise with none saved asks for the first; a barbell lift doesn’t', async () => {
+    responses['/api/exercises/press/weight-mapping'] = { ...mapping, machines: [] };
+    responses['/api/exercises/press/machine-photos'] = [];
+    const view = await open(<ExerciseDetailScreen exerciseId="press" />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Add machine' }));
+    expect(await screen.findByText(/^Save a photo of the machine you use/)).toBeVisible();
+    expect(screen.queryByRole('switch', { name: 'Normalise weights' })).toBeNull();
+    await view.unmount();
+
+    await open(<ExerciseDetailScreen exerciseId="raises" />);
+    await screen.findByLabelText('Personal bests');
+    expect(screen.queryByRole('button', { name: 'Add machine' })).toBeNull();
+    const menu = within(screen.getByLabelText('Options for Lateral raises'));
+    expect(menu.getByText('Machine')).toBeVisible();
   });
 
   test('reads in the reference machine’s weights while normalising', async () => {

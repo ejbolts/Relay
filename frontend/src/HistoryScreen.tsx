@@ -419,6 +419,7 @@ export function HistoryScreen({
                 key={exerciseHeader.exercise.id}
                 exerciseName={exerciseHeader.exercise.name}
                 hidden={exerciseHeader.exercise.hidden}
+                onMachines={exerciseHeader.onMachines}
                 onEdit={exerciseHeader.onEdit}
                 onMerge={exerciseHeader.onMerge}
                 onToggleHidden={exerciseHeader.onToggleHidden}
@@ -519,6 +520,10 @@ export function HistoryScreen({
             onCreateExercise={openExerciseCreation}
             onExercisesMerged={onDataChange}
             onRecordsChange={onDataChange}
+            onShowMachineHistory={(machine) => {
+              filterByMachine(machine);
+              onSectionChange('history');
+            }}
             onOpenMember={onOpenMember}
             initialExerciseId={initialExerciseId}
             openMachineWeights={openMachineWeights}
@@ -812,6 +817,7 @@ export function SharedWorkoutHistory({
                 <HistoryWorkoutCard
                   key={workout.id}
                   shared
+                  linked={workout.id === focusWorkoutId}
                   workout={workout}
                   open={openId === workout.id}
                   summaryRef={workout.id === focusWorkoutId ? summaryRef : null}
@@ -836,7 +842,6 @@ export function SharedWorkoutHistory({
                   discussion={
                     reactions && onReactionsChange && owner ? (
                       <WorkoutReactionControl
-                        compact
                         ownWorkout={owner.is_you}
                         workoutId={workout.id}
                         subject={`${owner.is_you ? 'Your' : `${owner.display_name}’s`} ${workoutDisplayName(workout)}`}

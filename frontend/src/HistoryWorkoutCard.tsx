@@ -40,6 +40,7 @@ export function HistoryWorkoutCard({
   bodyweight = null,
   detailsOnly = false,
   shared = false,
+  linked = false,
   workout,
   open,
   summaryRef,
@@ -67,6 +68,8 @@ export function HistoryWorkoutCard({
   detailsOnly?: boolean;
   /** A profile's read-only session: totals, records and each exercise's sets laid out to read. */
   shared?: boolean;
+  /** The workout a profile was opened at, outlined briefly. */
+  linked?: boolean;
   workout: TrackedWorkout;
   open: boolean;
   summaryRef: RefObject<HTMLButtonElement | null> | null;
@@ -257,7 +260,7 @@ export function HistoryWorkoutCard({
     : null;
 
   return (
-    <article className={`history-card ${open ? 'open' : ''}`}>
+    <article className={`history-card ${open ? 'open' : ''}${linked ? ' is-linked' : ''}`}>
       {!detailsOnly && (
         <button
           ref={summaryRef}

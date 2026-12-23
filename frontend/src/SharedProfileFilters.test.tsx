@@ -558,9 +558,48 @@ describe('opening a profile loaded in the background', () => {
     expect(container.textContent).not.toContain('no longer available');
 
     await reopen({ id: 'older', workout_date: '2026-09-01' });
+    // Not the newer workouts first: the list waits, then opens at the one asked for.
     expect(container.textContent).toContain('Sample Friend');
     expect(container.textContent).not.toContain('First workout');
     expect(container.textContent).toContain('Loading workouts');
+  });
+
+  it('lists the whole history around a linked workout, until a filter lets it go', async () => {
+    const older = { ...workout, id: 'older', name: 'Older workout', workout_date: '2026-09-01' };
+    vi.mocked(api.sharing.workouts).mockImplementation(async (_id, offset, _limit, filters) => ({
+      total: filters?.category ? 1 : 2,
+      workouts: offset === 0 ? [workout] : [older],
+      personal_records: [],
+    }));
+    vi.mocked(api.sharing.workouts).mockClear();
+    await reopen(older);
+    expect(container.textContent).toContain('First workout');
+    expect(container.textContent).toContain('Older workout');
+    expect(container.querySelector('[aria-label="Filter workouts"]')).not.toBeNull();
+    const none = expect.objectContaining({ category: '', start_date: '', end_date: '' });
+    expect(vi.mocked(api.sharing.workouts).mock.calls).toEqual([
+      ['friend', 0, 10, none],
+      ['friend', 1, 50, none],
+    ]);
+
+    // Filtering, then clearing it, shows the first page again without reading on for the link.
+    await chooseType('lower');
+    expect(container.textContent).not.toContain('no longer available');
+    vi.mocked(api.sharing.workouts).mockClear();
+    await chooseType('');
+    expect(api.sharing.workouts).toHaveBeenCalledExactlyOnceWith('friend', 0, 10, none);
+    expect(container.textContent).not.toContain('Older workout');
+  });
+
+  it('says when a linked workout is gone, with the rest of the history below', async () => {
+    vi.mocked(api.sharing.workouts).mockImplementation(async () => ({
+      total: 1,
+      workouts: [workout],
+      personal_records: [],
+    }));
+    await reopen({ id: 'gone', workout_date: '2026-09-01' });
+    expect(container.textContent).toContain('This workout is no longer available.');
+    expect(container.textContent).toContain('First workout');
   });
 
   it('joins a background load still under way instead of loading the profile twice', async () => {

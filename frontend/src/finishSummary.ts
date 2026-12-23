@@ -2,7 +2,7 @@ import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
 
-/** What Home shows about the workout just finished, built on the device from what was logged. */
+/** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
   /** The workout's client session, which the saved workout carries once it has synced. */
   sessionId: string | null;
@@ -22,7 +22,7 @@ export interface FinishSummary {
   plateaus: { exerciseId: string; exerciseName: string; weightKg: number; reps: number }[];
 }
 
-/** A finished workout stays on Home for the rest of the day, not into the next session. */
+/** A summary not closed yet is kept for the rest of the day, not into the next session. */
 export const FINISH_SUMMARY_MAX_AGE_MS = 18 * 60 * 60 * 1000;
 
 /** Milliseconds until the summary is too old to show; below zero once it is. */
@@ -197,6 +197,6 @@ export function writeFinishSummary(userId: string, summary: FinishSummary | null
     if (summary) window.localStorage.setItem(storageKey(userId), JSON.stringify(summary));
     else window.localStorage.removeItem(storageKey(userId));
   } catch {
-    /* The card still shows for this visit when storage is unavailable. */
+    /* The summary still shows for this visit when storage is unavailable. */
   }
 }

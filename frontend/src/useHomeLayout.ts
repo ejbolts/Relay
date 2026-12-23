@@ -2,7 +2,12 @@ import { useTipActions } from './Tips';
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { takeFirstLayout } from './firstHome';
-import { defaultHomeLayout, homeLayoutDraft, isHomeSectionId } from './homeLayout';
+import {
+  defaultHomeLayout,
+  homeLayoutDraft,
+  isHomeSectionId,
+  mergedCalendarLayout,
+} from './homeLayout';
 import { useUserSession } from './userContext';
 
 export function useHomeLayout(active = true) {
@@ -57,13 +62,14 @@ export function useHomeLayout(active = true) {
     void api.saved
       .homeLayout()
       .then((copy) => {
-        if (!cancelled && !answered && copy) setLayout(copy);
+        if (!cancelled && !answered && copy) setLayout(mergedCalendarLayout(copy));
       })
       .catch(() => undefined);
     void (takeFirstLayout() ?? api.getHomeLayout())
-      .then((saved) => {
+      .then((stored) => {
         answered = true;
         if (!cancelled) {
+          const saved = mergedCalendarLayout(stored);
           const defaults = defaultHomeLayout();
           const order = saved.order.filter(isHomeSectionId);
           const hidden = saved.hidden.filter(isHomeSectionId);
@@ -110,7 +116,7 @@ export function useHomeLayout(active = true) {
     try {
       const saved = await api.saveHomeLayout(draft);
       learn('home');
-      setLayout(saved);
+      setLayout(mergedCalendarLayout(saved));
       setMessage('Home layout saved.');
       finish();
     } catch {

@@ -4,7 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
 import { FriendsActivityCard } from './FriendsActivity';
-import { friendSession, nextReaction, reactionSummary, relativeDay } from './friendFeedData';
+import {
+  friendSession,
+  nextReaction,
+  reactionPile,
+  reactionTotal,
+  relativeDay,
+} from './friendFeedData';
 import { publishFriendActivity, publishFriendPresence } from './presence';
 import type { FriendFeedItem, TrackedWorkout } from './types';
 
@@ -129,9 +135,33 @@ it('summarises strength and cardio sessions, dates and reactions', () => {
   expect(relativeDay('2026-10-18', '2026-10-19')).toBe('Yesterday');
   expect(relativeDay('2026-10-17', '2026-10-19')).toBe('Sat');
   expect(relativeDay('2026-10-01', '2026-10-19')).toBe('Thu 1 Oct');
-  expect(reactionSummary(jordan.reactions.counts)).toEqual({ emojis: ['❤️', '👍'], total: 3 });
+  expect(reactionTotal(jordan.reactions.counts)).toBe(3);
   expect(nextReaction('fire', 'fire')).toBeNull();
   expect(nextReaction(null, 'love')).toBe('love');
+});
+
+it('piles your reaction in front, then what most others chose, three emojis at most', () => {
+  const counts = [
+    { reaction: 'like', count: 1 },
+    { reaction: 'fire', count: 3 },
+    { reaction: '🫡', count: 1 },
+    { reaction: 'strong', count: 2 },
+  ];
+  const pile = (yours: string | null, mine?: string | null) =>
+    reactionPile({ counts, yours }, mine)
+      .map((item) => item.emoji)
+      .join('');
+  expect(pile(null)).toBe('🔥💪👍');
+  // Yours leads even when fewer people chose it, and shows once when others chose it too.
+  expect(pile('🫡')).toBe('🫡🔥💪');
+  expect(pile('strong')).toBe('💪🔥👍');
+  // Waiting to be sent: the new choice leads, and the one only you had chosen is gone.
+  expect(pile('🫡', 'run')).toBe('🏃🔥💪');
+  expect(pile('🫡', null)).toBe('🔥💪👍');
+  expect(reactionPile({ counts: [{ reaction: 'like', count: 1 }], yours: 'like' }, null)).toEqual(
+    [],
+  );
+  expect(reactionPile({ counts: [], yours: null })).toEqual([]);
 });
 
 it('loads three more inline, blocks duplicates, and retains expansion on refresh', async () => {
@@ -209,10 +239,10 @@ it("shows each friend's latest session with one reaction button and opens their 
 
   const rows = [...host.querySelectorAll('.friend-activity-list li')];
   expect(rows.map((row) => row.textContent)).toEqual([
-    'JJordan PreviewLeg dayStrengthToday · 2 sets👍 1❤️ 2',
+    'JJordan PreviewLeg dayStrengthToday · 2 sets👍❤️3',
     'AAlex PreviewIncline walkCardioYesterday · 2.8 km',
   ]);
-  // One picker trigger and one comments button per friend, alongside per-emoji counts.
+  // One picker trigger and one comments button per friend, alongside everyone's reactions.
   expect(host.querySelectorAll('.friend-react-button')).toHaveLength(2);
   expect(host.querySelectorAll('.discussion-comments-button')).toHaveLength(2);
   expect(sheet()).toBeNull();
@@ -323,8 +353,7 @@ it('reacts from the picker, shows your reaction, and removes it when chosen agai
   expect(sheet()).toBeNull();
   expect(host.querySelector('.workout-comments')).toBeNull();
   const mine = button('Your reaction to Alex Preview’s Incline walk: Run. Change reaction');
-  expect(mine.textContent).toBe('🏃');
-  expect(host.querySelector('.discussion-reaction-summary')?.textContent).toBe('🏃 1');
+  expect(host.querySelector('.discussion-reaction-summary')?.textContent).toBe('🏃1');
   expect(document.activeElement).toBe(mine);
 
   await openPicker(mine);

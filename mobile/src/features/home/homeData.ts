@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { defaultHomeLayout, type HomeLayout } from '../../../../frontend/src/homeLayout';
+import {
+  defaultHomeLayout,
+  mergedCalendarLayout,
+  type HomeLayout,
+} from '../../../../frontend/src/homeLayout';
 import { withMuscleSetGoal } from '../../../../frontend/src/muscleGoalEditing';
 import type { TrainingPreferences, TrainingSplit } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
@@ -60,12 +64,12 @@ export function useHomeLayout() {
   const userId = useUser().id;
   const [copy] = useState(() => {
     const saved = readJson<LayoutCopy>(LAYOUT_COPY);
-    return saved?.userId === userId ? saved.layout : null;
+    return saved?.userId === userId ? mergedCalendarLayout(saved.layout) : null;
   });
   const query = useQuery({
     queryKey: homeKeys.layout,
     queryFn: async ({ signal }) => {
-      const saved = await apiGet<HomeLayout>('/api/home-layout', signal);
+      const saved = mergedCalendarLayout(await apiGet<HomeLayout>('/api/home-layout', signal));
       writeJson(LAYOUT_COPY, { userId, layout: saved } satisfies LayoutCopy);
       return saved;
     },
@@ -100,7 +104,8 @@ export function useSaveHomeLayout() {
   const client = useQueryClient();
   const userId = useUser().id;
   return useMutation({
-    mutationFn: (layout: HomeLayout) => apiSend<HomeLayout>('/api/home-layout', 'PUT', layout),
+    mutationFn: async (layout: HomeLayout) =>
+      mergedCalendarLayout(await apiSend<HomeLayout>('/api/home-layout', 'PUT', layout)),
     onSuccess: (saved) => {
       client.setQueryData(homeKeys.layout, saved);
       writeJson(LAYOUT_COPY, { userId, layout: saved } satisfies LayoutCopy);

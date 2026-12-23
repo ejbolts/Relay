@@ -64,7 +64,9 @@ import {
   type ChartWindow,
 } from '../../../../frontend/src/chartViewport';
 import { crossesNewYear } from '../../../../frontend/src/chartYears';
+import { SavedMachineSheet } from '../workout/MachineSheet';
 import { LiftLeaderboardCard } from './LiftLeaderboardCard';
+import { machineWorkoutsRoute } from './MachinePhotos';
 import { Badge, Divider, MoreButton, Note, Segmented } from './parts';
 import { ProgressChart, type ChartPoint } from './ProgressChart';
 
@@ -98,6 +100,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
   const [landscape, setLandscape] = useState(false);
   const [pinchingChart, setPinchingChart] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [machinesOpen, setMachinesOpen] = useState(false);
   const today = localDate();
   const name = exercise?.name ?? progress.data?.exercise.name ?? 'Exercise';
   // The chosen block's records; without a block, the whole history's.
@@ -229,6 +232,17 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
     />
   );
 
+  const machineFilter = (
+    <MachineFilter
+      equipment={exercise?.equipment}
+      machines={view.machineOptions}
+      mapping={mapping}
+      view={view.view}
+      onChange={setMachine}
+      onMachines={() => setMachinesOpen(true)}
+    />
+  );
+
   return (
     <>
       <Stack.Screen
@@ -242,7 +256,12 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
                     variant="header"
                     onPress={() => setHelpOpen(true)}
                   />
-                  <ExerciseOptionsMenu exercise={exercise} />
+                  <ExerciseOptionsMenu
+                    exercise={exercise}
+                    onMachines={
+                      exercise.kind === 'cardio' ? undefined : () => setMachinesOpen(true)
+                    }
+                  />
                 </View>
               )
             : undefined,
@@ -300,6 +319,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
           <>
             {/* Nothing in this block yet: the tabs stay, so a longer range is one tap away. */}
             {block && scopeControl}
+            {machineFilter}
             <Note>
               {block
                 ? `No sessions in ${block.name}.`
@@ -315,13 +335,7 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
               selectedIndex={PROGRESS_METRICS.findIndex((item) => item.value === metric)}
               onChange={(index) => setMetric(PROGRESS_METRICS[index].value)}
             />
-            <MachineFilter
-              machines={view.machineOptions}
-              mapping={mapping}
-              view={view.view}
-              onChange={setMachine}
-              onNormalise={() => router.push(exerciseRoutes.machineWeights(exerciseId))}
-            />
+            {machineFilter}
             <Card accessibilityLabel={`${name} ${metricInfo.series}`}>
               <View style={{ gap: 2 }}>
                 <Text style={[type.largeTitle, type.number, { color: colors.text }]}>
@@ -560,6 +574,21 @@ export function ExerciseDetailScreen({ exerciseId }: { exerciseId: string }) {
         exercise={helpOpen ? (exercise ?? null) : null}
         onClose={() => setHelpOpen(false)}
       />
+      {exercise && (
+        <SavedMachineSheet
+          exercise={exercise}
+          visible={machinesOpen}
+          onAdjustWeights={() => {
+            setMachinesOpen(false);
+            router.push(exerciseRoutes.machineWeights(exerciseId));
+          }}
+          onShowWorkouts={(photo) => {
+            setMachinesOpen(false);
+            router.push(machineWorkoutsRoute({ photo, exerciseName: exercise.name }));
+          }}
+          onClose={() => setMachinesOpen(false)}
+        />
+      )}
     </>
   );
 }

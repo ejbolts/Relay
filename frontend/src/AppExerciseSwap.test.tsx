@@ -7,7 +7,8 @@ import { api } from './api';
 import { localDate } from './utils';
 import { readActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
-import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
+import type { DashboardData, Exercise, Routine, RoutineMovement, TrackedWorkout } from './types';
 import { createToastRoot, toastButton, toastText } from './toastTestUtils';
 
 vi.mock('./api', async (importOriginal) => {
@@ -156,7 +157,6 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
   window.localStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'initial' });
   vi.mocked(api.dashboard).mockResolvedValue({
     recommendation: null,
@@ -317,5 +317,207 @@ describe('swapping an exercise mid-workout', () => {
     await click(button('Browse all exercises'));
     expect(document.querySelector('.exercise-swap-sheet')).toBeNull();
     expect(document.querySelector('.exercise-option[data-exercise-id="leg-press"]')).not.toBeNull();
+  });
+});
+
+describe('changing the workout type mid-workout', () => {
+  const planned = (item: Exercise): RoutineMovement => ({
+    exercise_id: item.id,
+    exercise: item,
+    sets: [{ set_type: 'normal', target_reps: 10 }] as unknown as RoutineMovement['sets'],
+  });
+  const picker = () => container.querySelector<HTMLSelectElement>('.workout-type-chip select')!;
+  async function choose(id: string) {
+    await act(async () => {
+      picker().value = id;
+      picker().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  const question = () => document.querySelector('.workout-type-swap')?.closest('dialog');
+
+  beforeEach(() => {
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue(DEFAULT_WORKOUT_TYPES);
+    vi.spyOn(api, 'getWorkoutTypeExercises').mockResolvedValue([
+      { workout_type_id: 'lower', movements: [planned(legPress)] },
+    ]);
+    const draft = readActiveWorkoutDraft()!;
+    writeActiveWorkoutDraft({
+      ...draft,
+      movements: [
+        ...draft.movements,
+        {
+          ...draft.movements[0],
+          key: 'deck',
+          exerciseId: pecDeck.id,
+          sets: [{ ...createWorkoutSet('strength', undefined, false), key: 'deck-set' }],
+        },
+      ],
+    });
+  });
+
+  it('offers the new type’s exercises, keeps logged work and can be undone', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    expect(readActiveWorkoutDraft()!.category).toBe('lower');
+    expect(question()!.querySelector('h2')!.textContent).toMatch(
+      /^Switch to your Lower.* exercises/,
+    );
+    expect([...question()!.querySelectorAll('dd')].map((item) => item.textContent)).toEqual([
+      legPress.name,
+      chestPress.name,
+      pecDeck.name,
+    ]);
+    // Nothing moves until it is answered.
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+
+    await click(button('Switch exercises'));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  });
+
+  it('uses the active split’s day for the type, and keeps the exercises when told to', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      heatmap: [],
+      training_split: {
+        enabled: true,
+        routine_id: 'r1',
+        start_date: '2026-10-01',
+        steps: [{ workout_type_id: 'lower' }],
+      },
+    } as unknown as DashboardData);
+    vi.spyOn(api.routines, 'list').mockResolvedValue([
+      {
+        id: 'r1',
+        name: 'Split',
+        days: [
+          { workout_type_id: 'lower', workout_type: null, movements: [planned(dumbbellBench)] },
+        ],
+      } as unknown as Routine,
+    ]);
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    expect(question()!.querySelector('dd')!.textContent).toBe(dumbbellBench.name);
+    await click(button('Keep current'));
+    expect(question()).toBeUndefined();
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+    expect(readActiveWorkoutDraft()!.category).toBe('lower');
+  });
+
+  const custom = (id: string, name: string) => ({
+    id,
+    name,
+    color: '#a855f7',
+    is_custom: true,
+    archived: false,
+  });
+  /** The account's own types come after the built-in ones, as the server lists them. */
+  const allTypes = [...DEFAULT_WORKOUT_TYPES, custom('arms', 'Arms'), custom('core', 'Core')];
+
+  it('asks every time, from every type to every other', async () => {
+    vi.mocked(api.getWorkoutTypes).mockResolvedValue(allTypes);
+    await act(async () => root.render(<App />));
+    const listed = [...picker().options].map((option) => option.textContent);
+    expect(listed.slice(-3)).toEqual(['Arms', 'Core', 'Other']);
+    let current = picker().value;
+    let asked = 0;
+    // Each ordered pair once: stand on `from`, go to `to`, and come back.
+    for (const from of allTypes)
+      for (const to of allTypes) {
+        if (from.id === to.id) continue;
+        for (const next of [from.id, to.id]) {
+          if (next === current) continue;
+          await choose(next);
+          current = next;
+          const name = allTypes.find((type) => type.id === next)!.name;
+          expect(question(), `no question for ${name}`).toBeDefined();
+          expect(question()!.querySelector('h2')!.textContent).toContain(name);
+          await click(button('Keep current'));
+          expect(question()).toBeUndefined();
+          asked += 1;
+        }
+      }
+    expect(asked).toBeGreaterThanOrEqual(allTypes.length * (allTypes.length - 1));
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  }, 30_000);
+
+  it('asks again after switching, and after switching back', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    await click(button('Switch exercises'));
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+    await choose('push');
+    expect(question()!.querySelector('h2')!.textContent).toBe('Switch to your Push exercises?');
+    await click(button('Switch exercises'));
+    expect(cardTitles()).toEqual([chestPress.name, dumbbellBench.name]);
+    await choose('lower');
+    expect(question()!.querySelector('dd')!.textContent).toBe(legPress.name);
+  });
+
+  it('asks from the options menu too', async () => {
+    await act(async () => root.render(<App />));
+    await click(button('Workout options'));
+    await click(document.querySelector<HTMLElement>('.live-workout-menu-type')!);
+    await click(button('Lower body'));
+    expect(question()!.querySelector('h2')!.textContent).toBe(
+      'Switch to your Lower body exercises?',
+    );
+  });
+
+  it('offers a fresh start for a type with no exercises, which can be undone', async () => {
+    await act(async () => root.render(<App />));
+    await choose('other');
+    expect(question()!.querySelector('h2')!.textContent).toBe('Clear exercises for Other?');
+    expect(question()!.textContent).toContain('no Other exercises to bring in yet');
+    await click(button('Clear exercises'));
+    expect(cardTitles()).toEqual([chestPress.name]);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  });
+
+  it('says so instead when the workout already has the type’s exercises', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    await click(button('Switch exercises'));
+    await choose('other');
+    await click(button('Keep current'));
+    await choose('lower');
+    expect(question()).toBeUndefined();
+    expect(toastText()).toContain('This workout already has your Lower body exercises');
+    expect(toastButton('Undo')).toBeFalsy();
+  });
+
+  it('still asks when the split’s plan never loads', async () => {
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      heatmap: [],
+      training_split: {
+        enabled: true,
+        routine_id: 'r1',
+        start_date: '2026-10-01',
+        steps: [{ workout_type_id: 'lower' }],
+      },
+    } as unknown as DashboardData);
+    vi.spyOn(api.routines, 'list').mockReturnValue(new Promise(() => {}));
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    expect(question()).toBeUndefined();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 2_100)));
+    expect(question()!.querySelector('dd')!.textContent).toBe(legPress.name);
+  });
+
+  it('offers the last session’s exercises to a workout still empty', async () => {
+    const draft = readActiveWorkoutDraft()!;
+    writeActiveWorkoutDraft({ ...draft, category: 'other', movements: [] });
+    await act(async () => root.render(<App />));
+    await choose('push');
+    expect(question()!.querySelector('h2')!.textContent).toBe('Add your Push exercises?');
+    await click(button('Add exercises'));
+    expect(cardTitles()).toEqual([dumbbellBench.name]);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([]);
   });
 });

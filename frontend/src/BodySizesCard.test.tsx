@@ -468,7 +468,7 @@ describe('BodySizesCard', () => {
       window.localStorage.removeItem(`gym-logger-body-figure:${userId}`);
     },
   );
-  it('offers to save the picked outline as the account sex until the profile has one', async () => {
+  it('offers to save the outline as the account sex once a measurement is saved, not when it is picked', async () => {
     const updateUser = vi.fn();
     const session = {
       user: { id: 'figure-offer-user' } as User,
@@ -479,7 +479,7 @@ describe('BodySizesCard', () => {
     vi.mocked(api.listBodySizes).mockResolvedValue([row('2026-10-20', { waist_cm: 82 })]);
     vi.mocked(api.updateProfile).mockResolvedValue({
       id: 'figure-offer-user',
-      sex: 'female',
+      sex: 'male',
     } as User);
     await act(async () =>
       root.render(
@@ -494,21 +494,67 @@ describe('BodySizesCard', () => {
       )!;
     const offer = () => document.querySelector<HTMLDialogElement>('dialog.profile-sex-confirm');
 
-    // Not now keeps the outline on this device without saving anything.
+    const log = async (waist: string) => {
+      await act(async () => button('Log measurements').click());
+      await act(async () => input('Waist (cm)', waist));
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>('button[form="body-sizes-form"]')!.click(),
+      );
+    };
+    vi.mocked(api.saveBodySizes).mockImplementation(async (entry) => entry);
+
+    // Looking at each outline asks nothing.
     await act(async () => choice('Female').click());
     expect(host.querySelector('.body-figure')?.getAttribute('data-figure')).toBe('female');
+    await act(async () => choice('Male').click());
+    await act(async () => choice('Female').click());
+    expect(offer()).toBeNull();
+
+    // Not now keeps the measurement, saves no sex and isn't asked again for this outline.
+    await log('80');
+    expect(api.saveBodySizes).toHaveBeenLastCalledWith(expect.objectContaining({ waist_cm: 80 }));
     expect(offer()?.querySelector('h2')?.textContent).toBe('Save your sex as Female?');
     await act(async () => button('Not now').click());
     expect(offer()).toBeNull();
+    await log('81');
+    expect(offer()).toBeNull();
     expect(api.updateProfile).not.toHaveBeenCalled();
 
+    // The other outline has its own answer.
     await act(async () => choice('Male').click());
-    await act(async () => choice('Female').click());
+    expect(offer()).toBeNull();
+    await log('82');
+    expect(offer()?.querySelector('h2')?.textContent).toBe('Save your sex as Male?');
     await act(async () => button('Save').click());
-    expect(api.updateProfile).toHaveBeenCalledExactlyOnceWith({ sex: 'female' });
-    expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ sex: 'female' }));
+    expect(api.updateProfile).toHaveBeenCalledExactlyOnceWith({ sex: 'male' });
+    expect(updateUser).toHaveBeenCalledWith(expect.objectContaining({ sex: 'male' }));
     expect(offer()).toBeNull();
     window.localStorage.removeItem('gym-logger-body-figure:figure-offer-user');
+    window.localStorage.removeItem('gym-logger-body-sex-declined:figure-offer-user');
+  });
+  it('asks nothing when a measurement cannot be saved', async () => {
+    const session = {
+      user: { id: 'figure-failed-user' } as User,
+      updateUser: () => undefined,
+      signOut: async () => undefined,
+      accountDeleted: async () => undefined,
+    };
+    vi.mocked(api.listBodySizes).mockResolvedValue([row('2026-10-20', { waist_cm: 82 })]);
+    vi.mocked(api.saveBodySizes).mockRejectedValue(new Error('Offline'));
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <BodySizesCard />
+        </UserContext.Provider>,
+      ),
+    );
+    await act(async () => button('Log measurements').click());
+    await act(async () => input('Waist (cm)', '80'));
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('button[form="body-sizes-form"]')!.click(),
+    );
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('Offline');
+    expect(document.querySelector('dialog.profile-sex-confirm')).toBeNull();
   });
   it('changing the date loads that dates measurements instead of overwriting from another day', async () => {
     await render([row('2026-10-20', { waist_cm: 82 }), row('2026-10-19', { chest_cm: 100 })]);

@@ -12,8 +12,8 @@ export const SPLIT_GUIDE_COPY = {
     body: 'Choose Reps on an exercise. With 8–12, stay at a weight until every top set reaches 12 reps, then add weight. Relay says which while you log.',
   },
   save: {
-    title: 'Save your split',
-    body: 'Tap Save. Then you’ll make it your active split.',
+    title: 'Save and start',
+    body: 'Leave Use this split on and tap Save. Up next on Home then follows it, rest days included.',
   },
   use: {
     title: 'Make it your split',

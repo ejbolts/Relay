@@ -96,6 +96,76 @@
   color: var(--p-muted);
   font-size: 0.75rem;
 }
+.today-screen > .pulse-button.home-add-cards {
+  display: flex;
+  width: fit-content;
+  margin: 1.25rem auto 0;
+}
+.week-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-left: auto;
+}
+.week-card-actions > span {
+  min-width: 0;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  text-align: right;
+}
+.week-card-switch {
+  /* Above the days' own margin for today's ripple, which reaches up under the button. */
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* A 44px target that leaves the header its height and lines up with the card's edge. */
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.75rem -0.75rem -0.75rem -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: var(--p-accent-text);
+  cursor: pointer;
+}
+.week-card-switch:hover {
+  background: var(--p-surface-2);
+}
+.week-card-switch .pulse-icon {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+/* This week folds away as the calendar unfolds, and back, so the cards below slide with them. */
+.week-card-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease,
+    visibility 0s 340ms;
+}
+.week-card-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 260ms ease 80ms;
+}
+.week-card-clip {
+  min-width: 0;
+  min-height: 0;
+  /* Room for today's ring and its ripple, which spread 11px outside its day. */
+  margin: -0.75rem;
+  padding: 0.75rem;
+  overflow: hidden;
+}
 .home-hidden-options {
   display: flex;
   flex-wrap: wrap;
@@ -402,6 +472,9 @@
   .home-section-content .week-strip-day {
     border-radius: 8px;
     padding-block: 0.375rem;
+  }
+  .home-section-content .week-strip-day .calendar-today-ring {
+    --today-ring-radius: 12px;
   }
   .home-section-content .week-strip-date {
     font-size: 0.75rem;

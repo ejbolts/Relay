@@ -7,8 +7,104 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Relay</title>
+    <script>
+      // Match the splash to the saved look (see colourThemes.ts); the app sets it again.
+      (function () {
+        var mode = null;
+        try {
+          mode = localStorage.getItem('gym-logger-colour-mode');
+        } catch (error) {}
+        if (mode !== 'light' && mode !== 'dark') {
+          var dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)');
+          mode = !dark || dark.matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.colourMode = mode;
+      })();
+    </script>
+    <style>
+      /* Shown from the moment the page arrives until the app has something to show, so it can't
+         wait for the stylesheet. startupSplash.ts takes it away. */
+      #startup-splash {
+        position: fixed;
+        z-index: 2000;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: #0b0d0f;
+        transition: opacity 180ms ease-out;
+      }
+
+      html[data-colour-mode='light'] #startup-splash {
+        background: #f3f5f7;
+      }
+
+      #startup-splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* The gap around the logo is the track its light runs along. */
+      #startup-splash > div {
+        position: relative;
+        isolation: isolate;
+        box-sizing: border-box;
+        width: 118px;
+        height: 118px;
+        padding: 3px;
+        overflow: hidden;
+        border-radius: 27px;
+      }
+
+      #startup-splash img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 24px;
+        background: #020b1c;
+      }
+
+      /* A blue light with a fading tail, turning behind the logo so only its edge shows. Only its
+         transform moves, so it stays smooth while the app's script is starting. */
+      #startup-splash > div::before {
+        position: absolute;
+        z-index: -1;
+        inset: -25%;
+        background: conic-gradient(
+          rgb(22 119 255 / 0%) 45%,
+          #1677ff 80%,
+          #7cc4ff 97%,
+          rgb(124 196 255 / 0%)
+        );
+        content: '';
+        animation: startup-glimmer 1.6s linear infinite;
+      }
+
+      @keyframes startup-glimmer {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+
+      @keyframes startup-breathe {
+        50% {
+          opacity: 0.25;
+        }
+      }
+
+      /* The whole edge fades instead. The app's stylesheet stops animations here with
+         !important. */
+      @media (prefers-reduced-motion: reduce) {
+        #startup-splash > div::before {
+          background: #1677ff;
+          animation: startup-breathe 2.4s ease-in-out infinite !important;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="startup-splash" aria-hidden="true">
+      <div><img src="/src/startupLogo.webp?inline" alt="" /></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

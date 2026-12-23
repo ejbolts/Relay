@@ -29,7 +29,7 @@ import { liveMuscleSets, type MuscleSetsWeek } from '../../../../frontend/src/li
 import { bodyweightOn } from '../../../../frontend/src/relativeStrength';
 import { setKindOf, type SetKind } from '../../../../frontend/src/setFieldValues';
 import type { ExerciseMachineChoices } from '../../../../frontend/src/exerciseMachineChoices';
-import type { Exercise } from '../../../../frontend/src/types';
+import type { Exercise, WorkoutType } from '../../../../frontend/src/types';
 import { localDate } from '../../../../frontend/src/utils';
 import {
   shelfAfterExerciseComplete,
@@ -37,6 +37,12 @@ import {
 } from '../../../../frontend/src/weeklySetsUpdate';
 import { completeRemainingSets } from '../../../../frontend/src/workoutSets';
 import { setUpdateEffects } from '../../../../frontend/src/workoutSetUpdate';
+import { templateDraftMovements } from '../../../../frontend/src/workoutStartMovements';
+import {
+  applyWorkoutTypeSwap,
+  workoutTypeChange,
+  type WorkoutTypeOffer,
+} from '../../../../frontend/src/workoutTypeSwap';
 import { warmupOnlyMovements, warmupSetLabel } from '../../../../frontend/src/workingSetCheck';
 import {
   calculateScopedDraftPrs,
@@ -58,7 +64,7 @@ import {
   type TipRemoval,
 } from '../../../../frontend/src/tipTriggers';
 import { newId } from '../../data/deviceStorage';
-import { useDashboard, useTrainingPreferences } from '../../data/queries';
+import { useDashboard, useSavedExercises, useTrainingPreferences } from '../../data/queries';
 import { Collapsible } from '../../ui/Collapsible';
 import { Button } from '../../ui/components';
 import { Icon } from '../../ui/Icon';
@@ -69,6 +75,9 @@ import { useTheme } from '../../ui/theme';
 import { showToast, ToastHost } from '../../ui/Toast';
 import { LoggerTipsProvider, useLoggerTips } from '../guides/LoggerTips';
 import { useReduceMotion } from '../settings/devicePreferences';
+import { useRoutines } from '../settings/settingsData';
+import { exerciseRoutes } from '../exercises/routes';
+import { splitRoutes } from '../settings/split/friendSplits';
 import { useBodyMeasurements } from '../training/trainingQueries';
 import { FinishedSummary } from './FinishedSummary';
 import { ExercisePicker } from './ExercisePicker';
@@ -102,18 +111,24 @@ import { RestBar } from './RestBar';
 import { MachineSheet } from './MachineSheet';
 import { ReorderSheet } from './ReorderSheet';
 import { SwapSheet } from './SwapSheet';
+import { TypeSwapSheet } from './TypeSwapSheet';
 import { swapOntoMachine } from './swapMachineSetup';
 import { SyncConflictButton, SyncConflictSheet } from './SyncConflictSheet';
 import { WeeklySetsShelf, type WeeklySetsUpdate } from './WeeklySetsShelf';
 import { useElapsed } from './useElapsed';
 import { WorkoutTimeSheet } from './WorkoutTimeSheet';
 import { useLogger, useWorkout, type LoggerApi } from './WorkoutProvider';
-// Train together (stream M): the deck, entry, pace strip, sheet and logging for a partner.
-import { partners as trainPartners } from '../../../../frontend/src/trainTogether';
+// Train together (stream M): the deck, pace strip, sheet and logging for a partner.
+import {
+  inviteSecondsLeft,
+  partners as trainPartners,
+  TRAIN_INVITE_SECONDS,
+  trainEntryLabel,
+} from '../../../../frontend/src/trainTogether';
 import { PartnerLogger } from '../train/PartnerLogger';
-import { TrainDeck, TrainEntry } from '../train/TrainDeck';
+import { TrainDeck } from '../train/TrainDeck';
 import { TrainSheet } from '../train/TrainSheet';
-import { trainActions, useTrainState } from '../train/trainStore';
+import { getTrainState, trainActions, useTrainState } from '../train/trainStore';
 
 /**
  * The logger: a page sheet over the app. Dragging it down (or Minimise) only minimises the
@@ -358,6 +373,13 @@ function LiveLogger({
   // working set opens (the web's useLiveMuscleSets).
   const dashboard = useDashboard().data;
   const preferences = useTrainingPreferences().data;
+  // What a newly chosen workout type would bring in: the split's day for it, or its saved exercises.
+  const routines = useRoutines().data;
+  const savedExercises = useSavedExercises().data;
+  const [typeSwap, setTypeSwap] = useState<{
+    offer: WorkoutTypeOffer;
+    sessionId: string;
+  } | null>(null);
   const weeklySets = dashboard?.weekly_sets;
   const { exercises, history } = logger;
   const week = useMemo(
@@ -505,7 +527,7 @@ function LiveLogger({
         { label: 'Swap exercise', onPress: () => setSwapping(movementKey) },
         ...(movement.exercise.kind === 'cardio'
           ? []
-          : [{ label: 'Machines', onPress: () => openMachines(movementKey) }]),
+          : [{ label: 'Machine', onPress: () => openMachines(movementKey) }]),
       ];
       if (current.movements.length > 1)
         options.push({ label: 'Reorder exercises', onPress: () => setReorderFrom(movementKey) });
@@ -749,19 +771,77 @@ function LiveLogger({
         .filter((item) => !item.archived)
         .map((item) => ({
           label: item.id === current.id ? `${item.name} ✓` : item.name,
-          onPress: () => logger.chooseType(item),
+          onPress: () => {
+            // An empty workout takes on the exercises saved to its new type, with nothing to ask.
+            const fills = !getState()?.movements.length && !!savedExercises?.[item.id]?.length;
+            logger.chooseType(item);
+            if (item.id !== current.id && !fills) offerTypeSwap(item);
+          },
         })),
     );
   }
 
-  /** Minimises the workout, which keeps running, and opens the splits over Home, as the web does. */
+  /** Asks whether to bring in the new type's exercises; the type itself has already changed. */
+  function offerTypeSwap(chosen: WorkoutType) {
+    const latest = getState();
+    if (!latest) return;
+    const split = dashboard?.training_split;
+    const { offer, message } = workoutTypeChange({
+      type: chosen,
+      movements: latest.movements,
+      routine: split?.enabled ? routines?.find((item) => item.id === split.routine_id) : null,
+      workouts: logger.history,
+      savedExercises: savedExercises ?? {},
+      today: latest.workoutDate,
+      weightUnit: logger.weightUnit,
+    });
+    setTypeSwap(offer && { offer, sessionId: latest.clientSessionId });
+    if (message) showToast(message);
+  }
+
+  function swapTypeExercises() {
+    const before = getState();
+    setTypeSwap(null);
+    if (!typeSwap || !before || before.clientSessionId !== typeSwap.sessionId) return;
+    const { swap, doneMessage } = typeSwap.offer;
+    const drafts = templateDraftMovements(swap.added, {
+      ...context,
+      date: before.workoutDate,
+    });
+    change((latest) => ({
+      ...latest,
+      movements: applyWorkoutTypeSwap(latest.movements, swap, drafts),
+    }));
+    showToast(
+      doneMessage,
+      {
+        label: 'Undo',
+        run: () => change((latest) => ({ ...latest, movements: before.movements })),
+      },
+      { duration: 'quick' },
+    );
+  }
+
+  /** Minimises the workout, which keeps running, and opens the split's editor over Home. */
   function editSplit() {
     router.back();
-    router.push('/split');
+    router.push(splitRoutes.editActive(dashboard?.training_split));
+  }
+
+  /** Minimises the workout, which keeps running, and opens the exercise's Machine weights. */
+  function adjustMachineWeights(exerciseId: string) {
+    setMachinesFor(null);
+    router.back();
+    router.push(exerciseRoutes.machineWeights(exerciseId));
   }
 
   function openMenu() {
     const inTrainSession = trainInSession;
+    // A live code's time left, never more than its five minutes if this phone's clock is behind.
+    const { invite } = getTrainState();
+    const inviteSeconds = invite
+      ? Math.min(TRAIN_INVITE_SECONDS, inviteSecondsLeft(invite.expires_at, Date.now()))
+      : 0;
     showMenu(identity.name, [
       { label: 'Rename workout', onPress: rename },
       { label: 'Adjust workout time', onPress: openTimeEditor },
@@ -777,7 +857,10 @@ function LiveLogger({
       // Train together: Leave session while in one, otherwise its sheet.
       inTrainSession
         ? { label: 'Leave session', onPress: () => trainActions().leave() }
-        : { label: 'Train together', onPress: () => trainActions().openSheet('code') },
+        : {
+            label: trainEntryLabel(inviteSeconds),
+            onPress: () => trainActions().openSheet('code'),
+          },
       { label: 'Discard workout', destructive: true, onPress: confirmDiscard },
     ]);
   }
@@ -924,7 +1007,6 @@ function LiveLogger({
               </Text>
             </View>
           </View>
-          {!trainInSession && <TrainEntry />}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Workout options"
@@ -982,7 +1064,7 @@ function LiveLogger({
         automaticallyAdjustKeyboardInsets
       >
         <WorkoutDetails
-          typeName={selectedType(state, types).name}
+          workoutType={selectedType(state, types)}
           onChooseType={chooseType}
           notes={state.notes}
           onChangeNotes={(notes) => change((latest) => ({ ...latest, notes }))}
@@ -1108,6 +1190,9 @@ function LiveLogger({
         onMerged={(mergedId, awayIds) =>
           change((latest) => mergeMachines(latest, mergedId, awayIds))
         }
+        onAdjustWeights={
+          machineMovement ? () => adjustMachineWeights(machineMovement.exercise.id) : undefined
+        }
         onClose={() => setMachinesFor(null)}
       />
       <PrDetailSheet
@@ -1131,6 +1216,13 @@ function LiveLogger({
           closeTimeEditor();
         }}
       />
+      {typeSwap && (
+        <TypeSwapSheet
+          offer={typeSwap.offer}
+          onSwap={swapTypeExercises}
+          onKeep={() => setTypeSwap(null)}
+        />
+      )}
       <ReorderSheet
         visible={!!reorderFrom}
         movements={state.movements}
@@ -1249,12 +1341,12 @@ function useLivePrBadges(logger: LoggerApi, state: LoggerState): DraftPrBadges {
  * folded away until wanted (open while there are notes). It slides open and shut as on the web.
  */
 function WorkoutDetails({
-  typeName,
+  workoutType,
   onChooseType,
   notes,
   onChangeNotes,
 }: {
-  typeName: string;
+  workoutType: WorkoutType;
   onChooseType: () => void;
   notes: string;
   onChangeNotes: (notes: string) => void;
@@ -1276,58 +1368,60 @@ function WorkoutDetails({
         { backgroundColor: colors.surface, borderColor: colors.line, borderRadius: radius.lg },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Workout details"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          haptics.selection();
-          setOpen((value) => !value);
-        }}
-        style={styles.detailsSummary}
-      >
-        <Text style={[type.footnote, { flex: 1, color: colors.secondary }]}>Workout details</Text>
-        <Animated.View
-          style={{
-            transform: [
-              {
-                rotate: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['0deg', '180deg'],
-                }),
-              },
-            ],
-          }}
-        >
-          <Icon name="chevronDown" size={16} color={colors.secondary} />
-        </Animated.View>
-      </Pressable>
-      <Collapsible open={open} progress={progress} style={styles.detailsBody}>
+      <View style={styles.detailsHeader}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Workout type: ${typeName}`}
+          accessibilityLabel="Workout details"
+          accessibilityState={{ expanded: open }}
+          onPress={() => {
+            haptics.selection();
+            setOpen((value) => !value);
+          }}
+          style={styles.detailsSummary}
+        >
+          <Text style={[type.footnote, { color: colors.secondary }]} numberOfLines={1}>
+            Workout details
+          </Text>
+          <Animated.View
+            style={{
+              transform: [
+                {
+                  rotate: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: ['0deg', '180deg'],
+                  }),
+                },
+              ],
+            }}
+          >
+            <Icon name="chevronDown" size={16} color={colors.secondary} />
+          </Animated.View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Workout type: ${workoutType.name}`}
           onPress={onChooseType}
+          hitSlop={{ top: 4, bottom: 4 }}
           style={({ pressed }) => [
-            styles.typeRow,
+            styles.typeChip,
             {
               backgroundColor: colors.surface2,
               borderColor: colors.lineStrong,
-              borderRadius: radius.md,
             },
             pressed && styles.pressed,
           ]}
         >
-          <Text style={[type.footnote, { color: colors.secondary, fontWeight: '600' }]}>
-            Workout type
-          </Text>
+          <View style={[styles.typeDot, { backgroundColor: workoutType.color }]} />
           <Text
-            style={[type.callout, { flex: 1, color: colors.text, textAlign: 'right' }]}
+            style={[type.footnote, { flexShrink: 1, color: colors.text, fontWeight: '600' }]}
             numberOfLines={1}
           >
-            {typeName}
+            {workoutType.name}
           </Text>
-          <Icon name="chevronDown" size={16} color={colors.muted} />
+          <Icon name="chevronDown" size={14} color={colors.muted} />
         </Pressable>
+      </View>
+      <Collapsible open={open} progress={progress} style={styles.detailsBody}>
         <TextField
           value={text}
           onChangeText={(next) => {
@@ -1409,7 +1503,13 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   dock: { position: 'absolute', left: 12, right: 12 },
   details: { borderWidth: 1, overflow: 'hidden' },
+  detailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: 8,
+  },
   detailsSummary: {
+    flex: 1,
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1418,12 +1518,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   detailsBody: { gap: 10, paddingHorizontal: 14, paddingBottom: 14 },
-  typeRow: {
-    minHeight: 44,
+  // The type, always in view: a 36 pt chip with a 44 pt touch area.
+  typeChip: {
+    maxWidth: '60%',
+    height: 36,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     paddingHorizontal: 12,
+    borderRadius: 18,
     borderWidth: 1,
   },
+  typeDot: { width: 8, height: 8, borderRadius: 4 },
 });

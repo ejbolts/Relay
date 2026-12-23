@@ -40,8 +40,6 @@ export interface ToastProps {
   /** Replaces the variant's time: `quick` for frequent small undos, `important` for big ones. */
   duration?: PopupDuration;
   action?: ToastAction;
-  /** A second action before the main one. Only the finished-workout toast needs it. */
-  secondaryAction?: ToastAction;
   /** Pauses the countdown and disables the buttons, for example while Undo is saving. */
   busy?: boolean;
   dismissLabel?: string;
@@ -201,7 +199,6 @@ function ToastCard({
   message,
   lines,
   action,
-  secondaryAction,
   busy,
   dismissLabel,
   paused,
@@ -214,7 +211,6 @@ function ToastCard({
   message: string;
   lines?: ToastProps['lines'];
   action?: ToastAction;
-  secondaryAction?: ToastAction;
   busy: boolean;
   dismissLabel: string;
   paused: boolean;
@@ -294,16 +290,6 @@ function ToastCard({
           <p>{message}</p>
         )}
       </div>
-      {secondaryAction && (
-        <button
-          type="button"
-          className="toast-action"
-          disabled={busy}
-          onClick={() => void secondaryAction.run()}
-        >
-          {secondaryAction.label}
-        </button>
-      )}
       {action && (
         <button
           type="button"
@@ -365,7 +351,7 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
   }, [running, durationMs, id, settleOnce]);
 
   // Leaving the app ends an offer such as Undo rather than leaving it hanging.
-  const hasAction = Boolean(action || props.secondaryAction);
+  const hasAction = Boolean(action);
   useEffect(() => {
     if (!current || !hasAction) return;
     const hidden = () => {
@@ -392,7 +378,6 @@ function useToastCard(props: ToastProps, current: boolean): ReactElement {
       message={message}
       lines={props.lines}
       action={action}
-      secondaryAction={props.secondaryAction}
       busy={busy}
       dismissLabel={props.dismissLabel ?? 'Dismiss notification'}
       paused={!running}

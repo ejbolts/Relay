@@ -1,3 +1,5 @@
+// First: opening a photo uses the real gesture handler, whose own stand-ins replace its native part.
+import 'react-native-gesture-handler/jestSetup';
 import {
   focusManager,
   onlineManager,

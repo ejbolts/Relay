@@ -20,16 +20,21 @@ import type { WeightUnit } from './weightUnits';
  * The seven reactions offered before any emoji could be chosen. They keep their names as the
  * saved key, so older releases still show them; every other emoji is saved as itself.
  */
-export const REACTIONS: ReadonlyArray<{ kind: WorkoutReactionKind; emoji: string; label: string }> =
-  [
-    { kind: 'like', emoji: '👍', label: 'Like' },
-    { kind: 'love', emoji: '❤️', label: 'Love' },
-    { kind: 'strong', emoji: '💪', label: 'Strong' },
-    { kind: 'fire', emoji: '🔥', label: 'Fire' },
-    { kind: 'clap', emoji: '👏', label: 'Applause' },
-    { kind: 'run', emoji: '🏃', label: 'Run' },
-    { kind: 'trophy', emoji: '🏆', label: 'Trophy' },
-  ];
+export interface ReactionChoice {
+  kind: WorkoutReactionKind;
+  emoji: string;
+  label: string;
+}
+
+export const REACTIONS: readonly ReactionChoice[] = [
+  { kind: 'like', emoji: '👍', label: 'Like' },
+  { kind: 'love', emoji: '❤️', label: 'Love' },
+  { kind: 'strong', emoji: '💪', label: 'Strong' },
+  { kind: 'fire', emoji: '🔥', label: 'Fire' },
+  { kind: 'clap', emoji: '👏', label: 'Applause' },
+  { kind: 'run', emoji: '🏃', label: 'Run' },
+  { kind: 'trophy', emoji: '🏆', label: 'Trophy' },
+];
 
 /** The emoji a saved reaction shows: an original reaction's emoji, or the emoji itself. */
 export function reactionEmoji(kind: WorkoutReactionKind): string {
@@ -37,7 +42,9 @@ export function reactionEmoji(kind: WorkoutReactionKind): string {
 }
 
 /** A reaction's emoji and spoken name; screen readers name any other emoji themselves. */
-export function reactionChoice(kind: WorkoutReactionKind | null | undefined) {
+export function reactionChoice(
+  kind: WorkoutReactionKind | null | undefined,
+): ReactionChoice | undefined {
   if (!kind) return undefined;
   const original = REACTIONS.find((item) => item.kind === kind);
   return original ?? { kind, emoji: kind, label: kind };
@@ -110,13 +117,59 @@ export function lastWeek(today: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(today, index - 6));
 }
 
-/** The most used reactions (up to three) and the total, for a compact summary. */
-export function reactionSummary(counts: WorkoutReactions['counts']) {
-  const sorted = [...counts].sort((left, right) => right.count - left.count);
-  return {
-    emojis: sorted.slice(0, 3).map((item) => reactionEmoji(item.reaction)),
-    total: counts.reduce((total, item) => total + item.count, 0),
-  };
+/** How many people reacted. */
+export function reactionTotal(counts: WorkoutReactions['counts']): number {
+  return counts.reduce((total, item) => total + item.count, 0);
+}
+
+/** The most emojis piled beside a reaction total, so a long workout name keeps its room. */
+export const PILED_REACTIONS = 3;
+
+/**
+ * The reactions piled beside the total, front to back: yours, then what most other people
+ * chose. Each emoji shows once, however many people chose it. `mine` is your reaction as it
+ * should look now, such as one still waiting to be sent, or null for none.
+ */
+export function reactionPile(
+  { counts, yours }: Pick<WorkoutReactions, 'counts' | 'yours'>,
+  mine: WorkoutReactionKind | null = yours,
+): ReactionChoice[] {
+  const others = counts
+    .map((item) => (item.reaction === yours ? { ...item, count: item.count - 1 } : item))
+    .filter((item) => item.count > 0 && item.reaction !== mine)
+    .sort((left, right) => right.count - left.count)
+    .map((item) => item.reaction);
+  return (mine ? [mine, ...others] : others)
+    .slice(0, PILED_REACTIONS)
+    .map((kind) => reactionChoice(kind)!);
+}
+
+/** An emoji in a drawn pile: its place from the front, and whether it is on its way out. */
+export interface PiledReaction extends ReactionChoice {
+  place: number;
+  leaving: boolean;
+}
+
+/** What is still leaving once a pile changes: emojis no longer in it, where they were. */
+export function reactionsLeaving(
+  before: readonly ReactionChoice[],
+  now: readonly ReactionChoice[],
+  leaving: readonly PiledReaction[],
+): PiledReaction[] {
+  const kept = new Set(now.map((item) => item.kind));
+  return [...leaving, ...before.map((item, place) => ({ ...item, place, leaving: true }))].filter(
+    (item) => !kept.has(item.kind),
+  );
+}
+
+/** Everything to draw, in one steady order so an emoji keeps its element while it slides. */
+export function drawnReactionPile(
+  reactions: readonly ReactionChoice[],
+  leaving: readonly PiledReaction[],
+): PiledReaction[] {
+  return [...reactions.map((item, place) => ({ ...item, place, leaving: false })), ...leaving].sort(
+    (left, right) => (left.kind < right.kind ? -1 : 1),
+  );
 }
 
 /** The reaction a tap should leave: choosing your current reaction again removes it. */

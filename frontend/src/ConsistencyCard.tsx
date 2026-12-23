@@ -2,17 +2,49 @@ import { useId, type ReactNode } from 'react';
 import { averagePerWeek, CONSISTENCY_WEEKS } from './consistencyWeeks';
 import { Icon } from './Icon';
 import { PendingValue } from './PendingValue';
-export function ConsistencyCard({
+
+/** Streak, training days and the weekly average, above a training calendar. */
+export function ConsistencyStats({
   streak,
   trainingDays,
   weeks = CONSISTENCY_WEEKS,
-  children,
-  onOpenSplits,
 }: {
   streak: number;
   /** Null while the workouts it counts are still on their way. */
   trainingDays: number | null;
   /** Weeks the average covers: fewer than twelve while training started recently. */
+  weeks?: number;
+}) {
+  return (
+    <div className="consistency-stats">
+      <div>
+        <span>Streak</span>
+        <b>
+          {streak} {streak === 1 ? 'day' : 'days'}
+        </b>
+      </div>
+      <div>
+        <span>Training days</span>
+        <b>{trainingDays ?? <PendingValue />}</b>
+      </div>
+      <div>
+        <span>Avg / week</span>
+        <b>{trainingDays === null ? <PendingValue /> : averagePerWeek(trainingDays, weeks)}</b>
+      </div>
+    </div>
+  );
+}
+
+/** A profile's training calendar, under its totals. Home's is the calendar side of WeekCard. */
+export function ConsistencyCard({
+  streak,
+  trainingDays,
+  weeks,
+  children,
+  onOpenSplits,
+}: {
+  streak: number;
+  trainingDays: number | null;
   weeks?: number;
   children: ReactNode;
   onOpenSplits?: () => void;
@@ -31,22 +63,7 @@ export function ConsistencyCard({
           )}
         </div>
       </header>
-      <div className="consistency-stats">
-        <div>
-          <span>Streak</span>
-          <b>
-            {streak} {streak === 1 ? 'day' : 'days'}
-          </b>
-        </div>
-        <div>
-          <span>Training days</span>
-          <b>{trainingDays ?? <PendingValue />}</b>
-        </div>
-        <div>
-          <span>Avg / week</span>
-          <b>{trainingDays === null ? <PendingValue /> : averagePerWeek(trainingDays, weeks)}</b>
-        </div>
-      </div>
+      <ConsistencyStats streak={streak} trainingDays={trainingDays} weeks={weeks} />
       {children}
     </section>
   );

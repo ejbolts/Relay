@@ -63,18 +63,60 @@
     transform-origin: 60px 6px;
     animation: profile-border-beat 1.3s ease-in-out infinite;
   }
+
+  /* Christmas lights: red and gold take turns, half a cycle apart. */
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights {
+    animation: profile-border-lights 2.4s ease-in-out infinite;
+  }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights.is-gold {
+    animation-delay: -1.2s;
+  }
+}
+
+/* A device that asks for less motion (Windows with animation effects off, or a phone's battery
+   saver) still sees the light in a border slowly fade, but nothing turns, travels or grows.
+   pulse.css stops every animation there with !important, so these need it too. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-reduce-motion])
+    .profile-border-art.is-animated
+    :is(.profile-border-aura, .profile-border-flare, .profile-border-embers) {
+    animation: profile-border-glow 3.2s ease-in-out infinite alternate !important;
+  }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-sparks {
+    animation: profile-border-twinkle 2.4s ease-in-out infinite alternate !important;
+  }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights {
+    animation: profile-border-lights 4.8s ease-in-out infinite !important;
+  }
+
+  html:not([data-reduce-motion]) .profile-border-art.is-animated .profile-border-lights.is-gold {
+    animation-delay: -2.4s !important;
+  }
+}
+
+@keyframes profile-border-glow {
+  from {
+    opacity: 0.4;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes profile-border-pulse {
   0%,
   100% {
-    opacity: 0.75;
-    transform: scale(0.98);
+    opacity: 0.4;
+    transform: scale(0.96);
   }
 
   50% {
     opacity: 1;
-    transform: scale(1.03);
+    transform: scale(1.05);
   }
 }
 
@@ -86,7 +128,7 @@
 
 @keyframes profile-border-twinkle {
   from {
-    opacity: 0.35;
+    opacity: 0.1;
   }
 
   to {
@@ -121,6 +163,19 @@
 
   to {
     opacity: 1;
+  }
+}
+
+@keyframes profile-border-lights {
+  0%,
+  40%,
+  100% {
+    opacity: 1;
+  }
+
+  50%,
+  90% {
+    opacity: 0;
   }
 }
 

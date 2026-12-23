@@ -18,6 +18,16 @@ import { SharedBodySizesCard } from './SharedBodySizesCard';
 import { FriendInviteButton } from './FriendQrCode';
 import { useUserSession } from './userContext';
 import { PaginationControls } from './PaginationControls';
+import {
+  LINKED_WORKOUT_MISSING,
+  LINKED_WORKOUT_PAGE_SIZE,
+  linkedWorkoutNeedsMore,
+  NO_SHARED_WORKOUT_FILTERS,
+  sharedFiltersDay,
+  sharedFiltersForExercise,
+  sharedFiltersOnDay,
+  sharedFiltersWithMachine,
+} from './sharedHistoryFilters';
 import { SharedWorkoutFilterToggle, SharedWorkoutFilters } from './SharedWorkoutFilters';
 import { ConsistencyCard } from './ConsistencyCard';
 import { consistencyWeeks, firstTrainingDay } from './consistencyWeeks';
@@ -1329,13 +1339,13 @@ export function SharedProfileScreen({
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<WorkoutFilters>({
-    category: '',
-    exercise_id: '',
-    machine_photo_id: '',
-    start_date: targetWorkout?.workout_date ?? '',
-    end_date: targetWorkout?.workout_date ?? '',
-  });
+  const [filters, setFilters] = useState<WorkoutFilters>(NO_SHARED_WORKOUT_FILTERS);
+  // A linked workout opens in the whole history, highlighted; a tab or filter lets it go.
+  const [linkedWorkoutId, setLinkedWorkoutId] = useState(targetWorkout?.id);
+  function changeFilters(next: WorkoutFilters) {
+    setFilters(next);
+    setLinkedWorkoutId(undefined);
+  }
   const [filterOptions, setFilterOptions] = useState<SharedWorkoutFilterOptions>(
     seed?.options ?? { exercises: [], machines: [] },
   );
@@ -1345,25 +1355,14 @@ export function SharedProfileScreen({
   const [historyTab, setHistoryTab] = useState<HistoryTab>('all');
   // Your own profile stays mounted beside a friend's, so the list is found by ref, not by id.
   const workoutList = useRef<HTMLElement>(null);
-  function showWorkouts() {
+  function showWorkouts(matching: WorkoutFilters) {
+    changeFilters(matching);
     // A calendar day or lift can be cardio or strength, so show everything that matches it.
     setHistoryTab('all');
     setFiltersOpen(true);
     workoutList.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   const [loadingWorkouts, setLoadingWorkouts] = useState(seed !== null && active);
-  const linkedWorkoutId =
-    targetWorkout &&
-    filters.start_date === targetWorkout.workout_date &&
-    filters.end_date === targetWorkout.workout_date &&
-    !filters.category &&
-    !filters.workout_type_id &&
-    !filters.exercise_id &&
-    !filters.machine_photo_id
-      ? targetWorkout.id
-      : undefined;
-  const linkedTarget = useRef(targetWorkout);
-  linkedTarget.current = targetWorkout;
   const invalidDates = Boolean(
     filters.start_date && filters.end_date && filters.start_date > filters.end_date,
   );
@@ -1436,8 +1435,7 @@ export function SharedProfileScreen({
     const unfiltered = !Object.values(query).some(Boolean);
     /** The workouts a background copy holds for the current filters, when it can answer them. */
     function warmPage(data: SharedProfileData): SharedWorkoutPage | null {
-      if (!data.profile.can_view || unfiltered) return data.page;
-      return linkedWorkoutId ? workoutsFromCache(data.page, linkedTarget.current) : null;
+      return !data.profile.can_view || unfiltered ? data.page : null;
     }
     async function load() {
       const initial = preload
@@ -1478,17 +1476,19 @@ export function SharedProfileScreen({
       if (cacheable && unfiltered && !warmedPage) {
         storeSharedProfile(viewerId, profileId, { profile: nextProfile, page: firstPage, options });
       }
+      if (inviteRequest.current) inviteRequest.current.shown = true;
+      setProfile(nextProfile);
+      onLoadedRef.current?.(nextProfile);
+      setFilterOptions(options);
+      setState('ready');
       let page = firstPage;
-      // A session link can refer to an older workout, including beyond the first page that day.
+      // A link can refer to a workout further back than the first page: read on until it loads.
       if (linkedWorkoutId) {
-        while (
-          !page.workouts.some((workout) => workout.id === linkedWorkoutId) &&
-          page.workouts.length < page.total
-        ) {
+        while (linkedWorkoutNeedsMore(page.workouts, linkedWorkoutId, page.total)) {
           const more = await api.sharing.workouts(
             profileId,
             page.workouts.length,
-            SHARED_WORKOUT_PAGE_SIZE,
+            LINKED_WORKOUT_PAGE_SIZE,
             query,
           );
           if (cancelled) return;
@@ -1501,16 +1501,11 @@ export function SharedProfileScreen({
           };
         }
       }
-      if (inviteRequest.current) inviteRequest.current.shown = true;
       loadedFilters.current = filterKey;
-      setProfile(nextProfile);
-      onLoadedRef.current?.(nextProfile);
       setWorkouts(page.workouts);
       setRecords(page.personal_records);
       setReactions(page.reactions ?? {});
       setTotal(page.total);
-      setFilterOptions(options);
-      setState('ready');
       loadedKey.current = loadKey;
     }
     load()
@@ -1826,14 +1821,7 @@ export function SharedProfileScreen({
               active={active}
               revision={dataRevision}
               onOpenLift={(exerciseId) => {
-                setFilters({
-                  category: '',
-                  exercise_id: exerciseId,
-                  machine_photo_id: '',
-                  start_date: '',
-                  end_date: '',
-                });
-                showWorkouts();
+                showWorkouts(sharedFiltersForExercise(exerciseId));
               }}
             />
           )}
@@ -1841,21 +1829,10 @@ export function SharedProfileScreen({
             <SharedConsistencyCalendar
               key={profile.id}
               data={profile.consistency}
-              selectedDate={
-                filters.start_date && filters.start_date === filters.end_date
-                  ? filters.start_date
-                  : null
-              }
+              selectedDate={sharedFiltersDay(filters)}
               onOpenSplits={profile.is_you ? onOpenSplits : undefined}
               onDayClick={(date) => {
-                setFilters({
-                  category: '',
-                  exercise_id: '',
-                  machine_photo_id: '',
-                  start_date: date,
-                  end_date: date,
-                });
-                showWorkouts();
+                showWorkouts(sharedFiltersOnDay(date));
               }}
             />
           )}
@@ -1894,7 +1871,10 @@ export function SharedProfileScreen({
                       aria-selected={historyTab === tab}
                       aria-controls={`${historyTabsId}-panel`}
                       className={historyTab === tab ? 'active' : ''}
-                      onClick={() => setHistoryTab(tab)}
+                      onClick={() => {
+                        setHistoryTab(tab);
+                        setLinkedWorkoutId(undefined);
+                      }}
                     >
                       {label}
                     </button>
@@ -1919,7 +1899,7 @@ export function SharedProfileScreen({
                 !loadingWorkouts &&
                 !workouts.some((workout) => workout.id === linkedWorkoutId) && (
                   <p className="inline-error" role="alert">
-                    This workout is no longer available.
+                    {LINKED_WORKOUT_MISSING}
                   </p>
                 )}
               <SharedWorkoutFilters
@@ -1927,7 +1907,7 @@ export function SharedProfileScreen({
                 filters={filters}
                 options={filterOptions}
                 open={filtersOpen}
-                onChange={setFilters}
+                onChange={changeFilters}
               />
               {invalidDates ? (
                 <p className="inline-error" role="alert">
@@ -1959,7 +1939,7 @@ export function SharedProfileScreen({
                       setReactions((current) => ({ ...current, [workoutId]: next }));
                     },
                     onFilterMachine: (photo) => {
-                      setFilters((current) => ({ ...current, machine_photo_id: photo.id }));
+                      changeFilters(sharedFiltersWithMachine(filters, photo.id));
                       setFiltersOpen(true);
                     },
                   })}

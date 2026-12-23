@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeSplitId,
   atPlannedMinimum,
   canAddSplitDayType,
   canPlanMore,
@@ -20,7 +21,11 @@ import {
   splitDaySummary,
   splitDayTotal,
   splitDayTypes,
+  splitEditorStart,
+  splitOpensInUse,
   splitPreviewDayLabel,
+  splitSavedMessage,
+  splitSaveSchedule,
   splitsActiveFirst,
   splitTypeNameError,
   swapPlannedExercise,
@@ -285,6 +290,50 @@ describe('mixed split days', () => {
         SPLIT_TEMPLATES[0],
       ),
     ).toBe(false);
+  });
+});
+
+describe('saving and using a split in one step', () => {
+  const inUse = { enabled: true, routine_id: 'a', start_date: '2026-10-05', steps: [], name: 'A' };
+
+  it('opens a first split ready to use, and never replaces the one in use unasked', () => {
+    expect(splitOpensInUse({ id: '' }, undefined, null)).toBe(true);
+    expect(splitOpensInUse({ id: '' }, undefined, 'a')).toBe(false);
+    expect(splitOpensInUse({ id: 'b' }, undefined, 'a', true)).toBe(false);
+    expect(splitOpensInUse({ id: 'b' }, undefined, null)).toBe(false);
+    // The setup guide is there to start the split it works on.
+    expect(splitOpensInUse({ id: 'b' }, undefined, null, true)).toBe(true);
+    expect(splitOpensInUse({ id: 'a' }, inUse, 'a')).toBe(true);
+    expect(splitOpensInUse({ id: 'a' }, { enabled: false }, null)).toBe(false);
+  });
+
+  it('sends a schedule only for a split that is, or was, in use', () => {
+    expect(splitSaveSchedule(false, '2026-10-12', undefined)).toBeUndefined();
+    expect(splitSaveSchedule(true, '2026-10-12', undefined)).toEqual({
+      start_date: '2026-10-12',
+      enabled: true,
+      progression: 'workouts',
+    });
+    expect(splitSaveSchedule(false, '2026-10-05', { ...inUse, progression: 'calendar' })).toEqual({
+      start_date: '2026-10-05',
+      enabled: false,
+      progression: 'calendar',
+    });
+  });
+
+  it('keeps the start of the split in use and starts others today', () => {
+    expect(splitEditorStart(inUse, '2026-10-12')).toBe('2026-10-05');
+    expect(splitEditorStart({ ...inUse, enabled: false }, '2026-10-12')).toBe('2026-10-12');
+    expect(splitEditorStart(undefined, '2026-10-12')).toBe('2026-10-12');
+    expect(splitSavedMessage('A', true)).toBe('Split saved. Now using A.');
+    expect(splitSavedMessage('A', false)).toBe('Split saved.');
+  });
+
+  it('knows the split in use, including one from before the library', () => {
+    expect(activeSplitId(inUse)).toBe('a');
+    expect(activeSplitId({ ...inUse, routine_id: null })).toBe('current-split');
+    expect(activeSplitId({ ...inUse, enabled: false })).toBeNull();
+    expect(activeSplitId(null)).toBeNull();
   });
 });
 

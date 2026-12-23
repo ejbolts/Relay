@@ -4,7 +4,12 @@ import { App } from './App';
 import { AppTabBar } from './AppTabBar';
 import { TodayScreen, type TodayScreenProps } from './TodayScreen';
 import { useHomeLayout } from './useHomeLayout';
-import { defaultHomeLayout, updateHomeSectionSettings, type HomeLayout } from './homeLayout';
+import {
+  defaultHomeLayout,
+  OPTIONAL_HOME_SECTIONS,
+  updateHomeSectionSettings,
+  type HomeLayout,
+} from './homeLayout';
 import type {
   DashboardData,
   PersonalRecord,
@@ -80,10 +85,16 @@ function TodayPreview({
   );
 }
 
+/** A Home that also shows the cards the default hides, as an arranged one can. */
+const fullLayout = (): HomeLayout => ({
+  ...defaultHomeLayout(),
+  hidden: [...OPTIONAL_HOME_SECTIONS],
+});
+
 function renderToday(
   overrides: Partial<Parameters<typeof TodayScreen>[0]> = {},
   weightUnit: WeightUnit = 'kg',
-  layout?: HomeLayout,
+  layout: HomeLayout = fullLayout(),
   editing = false,
 ) {
   return renderToStaticMarkup(
@@ -100,6 +111,7 @@ function renderToday(
       }}
     >
       <TodayPreview
+        thisWeek={<div className="week-strip" />}
         layout={layout}
         editing={editing}
         data={
@@ -337,7 +349,8 @@ describe('App startup', () => {
     expect(markup).not.toContain('Side delts</span>');
     expect(markup).toContain('1 muscles not trained yet');
     expect(markup).toContain('120 min to go');
-    expect(markup).toContain('4 days');
+    // The week's counts have their own cards here, so This week adds only the streak.
+    expect(markup).toContain('<span>4-day streak</span>');
     expect(markup).toContain('Bodyweight in kilograms');
     expect(markup).toContain('aria-label="Video logger"');
     expect(markup).toContain('aria-label="Settings"');
@@ -373,14 +386,13 @@ describe('App startup', () => {
     );
     expect(markup).toContain('Workouts</span><strong>1</strong><em>8-wk avg 0.3</em>');
     expect(markup).toContain('Cardio sessions</span><strong>0</strong><em>8-wk avg 0.0</em>');
-    expect(markup).toContain('Last 12 weeks');
   });
 
   it.each([4, 8, 12] as const)(
     'uses the saved %i-week workout window independently of cardio',
     (weeks) => {
       const layout = updateHomeSectionSettings(
-        updateHomeSectionSettings(defaultHomeLayout(), 'workouts', { weeks }),
+        updateHomeSectionSettings(fullLayout(), 'workouts', { weeks }),
         'cardio_sessions',
         { weeks: 12 },
       );
@@ -399,7 +411,7 @@ describe('App startup', () => {
     const normal = renderToday();
     expect(normal).not.toContain('aria-label="Customise Workouts"');
     expect(normal).not.toContain('aria-label="Customise Cardio sessions"');
-    const editing = renderToday({}, 'kg', defaultHomeLayout(), true);
+    const editing = renderToday({}, 'kg', fullLayout(), true);
     expect(editing).toContain('aria-label="Customise Workouts"');
     expect(editing).toContain('aria-label="Customise Cardio sessions"');
     expect(editing).toContain('aria-label="Customise Cardio zone goals"');

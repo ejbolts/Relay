@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
+import { defaultHomeLayout } from './homeLayout';
 import { localDate } from './utils';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import {
@@ -82,8 +83,13 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
+  // A new account starts with these two hidden; their figures come from the opening reads.
+  const layout = defaultHomeLayout();
+  vi.spyOn(api, 'getHomeLayout').mockResolvedValue({
+    ...layout,
+    hidden: layout.hidden.filter((id) => id !== 'profile' && id !== 'records'),
+  });
   window.sessionStorage.clear();
-  window.localStorage.setItem('gym-logger-reduce-motion', 'reduced');
   vi.spyOn(api.trainingBlocks, 'get').mockResolvedValue({ blocks: [] });
   vi.spyOn(api, 'workoutRevision').mockResolvedValue({ revision: 'asked' });
   vi.spyOn(api, 'dashboard').mockResolvedValue(dashboard);

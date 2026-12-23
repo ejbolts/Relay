@@ -502,7 +502,21 @@ describe('splits guide', () => {
     expect(finished).toEqual(['split']);
   });
 
-  it('builds a new split from a template, then makes it the active split', async () => {
+  const useSwitch = () =>
+    document.querySelector<HTMLInputElement>('.split-editor-schedule [role="switch"]')!;
+
+  it('saves and starts a new split in one step', async () => {
+    vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+    startGuide('split', history);
+    await render(<RoutinePanel ownerId="me" own embedded activeId={null} />);
+    await click('New split');
+    expect(useSwitch().checked).toBe(true);
+    await submit('.routine-editor');
+    expect(vi.mocked(api.routines.create).mock.calls[0][1]).toMatchObject({ enabled: true });
+    expect(finished).toEqual(['split']);
+  });
+
+  it('still leads to Use split when a new split is saved without using it', async () => {
     vi.spyOn(api.routines, 'list').mockResolvedValue([]);
     startGuide('split', history);
     await render(<RoutinePanel ownerId="me" own embedded activeId={null} />);
@@ -521,6 +535,9 @@ describe('splits guide', () => {
     expect(coachTitle()).toBe('Give an exercise a rep range');
     await type('[aria-label="Rep range for Bench press on day 1"]', '8-12');
     await click('Next');
+    expect(coachTitle()).toBe('Save and start');
+    await act(async () => useSwitch().click());
+    expect(coachTitle()).toBe('Save your split');
     await submit('.routine-editor');
     // Saved, but not yet the split Up next follows.
     expect(finished).toEqual([]);

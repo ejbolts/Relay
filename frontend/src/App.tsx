@@ -106,12 +106,7 @@ import {
   restTimesPreferenceEnabled,
   saveRestTimesPreference,
 } from './restTimerPreference';
-import {
-  applyReduceMotion,
-  motionReduced,
-  reduceMotionPreference,
-  saveReduceMotionPreference,
-} from './motion';
+import { motionReduced } from './motion';
 import {
   appTabFromHash,
   createAppHistoryState,
@@ -183,7 +178,7 @@ import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNot
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
-import { LiveWorkoutSheet, FinishedWorkoutCard } from './lazyScreens';
+import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
 import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
@@ -369,7 +364,7 @@ function AppContent() {
   );
   const { user, signingIn = false, confirmed: sessionConfirmed = true } = useUserSession();
   usePresenceConnection(user?.id ?? null);
-  // The workout just finished, shown on Home until it is dismissed or the next one starts.
+  // The workout just finished, in a pop-up over Home until it is closed or the next one starts.
   const [finishSummary, setFinishSummary] = useState<FinishSummary | null>(null);
   // Without accounts there is one person on the device, kept under a fixed name.
   const finishSummaryOwner = user?.id ?? 'device';
@@ -378,15 +373,16 @@ function AppContent() {
   }, [finishSummaryOwner]);
   const finishSummaryRef = useRef(finishSummary);
   finishSummaryRef.current = finishSummary;
-  /** Records set by the workout on the card; they arrive once it has synced. */
+  /** Records set by the workout in the pop-up; they arrive once it has synced. */
   const [finishRecords, setFinishRecords] = useState<PersonalRecord[]>([]);
   const [finishShareOpen, setFinishShareOpen] = useState(false);
   function rememberFinish(summary: FinishSummary | null) {
     setFinishSummary(summary);
     setFinishRecords([]);
+    setFinishShareOpen(false);
     writeFinishSummary(finishSummaryOwner, summary);
   }
-  /** Takes the card off Home once fresh history no longer has its workout: it was deleted. */
+  /** Closes the pop-up once fresh history no longer has its workout: it was deleted. */
   function forgetFinishIfGone(loaded: TrackedWorkout[], loadedFrom: string) {
     const summary = finishSummaryRef.current;
     const waiting = readFinishedWorkouts().map(({ pendingSave }) => ({
@@ -396,7 +392,7 @@ function AppContent() {
     if (summary && finishSummaryWorkoutGone(summary, loaded, waiting, loadedFrom))
       rememberFinish(null);
   }
-  // The card also goes when the app has stayed open, or been asleep, past its time.
+  // The pop-up also goes when the app has stayed open, or been asleep, past its time.
   useEffect(() => {
     if (!finishSummary) return;
     const expire = () => {
@@ -501,10 +497,6 @@ function AppContent() {
     }));
   };
   const [workouts, setWorkouts] = useState<TrackedWorkout[]>([]);
-  // The workout on Home's finished card once it has saved, for View workout, Share and Undo.
-  const finishedSaved = finishSummary?.sessionId
-    ? workouts.find((workout) => workout.client_session_id === finishSummary.sessionId)
-    : undefined;
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
   const [historyStart, setHistoryStart] = useState(() => initialHistoryStart());
   const historyStartRef = useRef(historyStart);
@@ -533,7 +525,6 @@ function AppContent() {
   const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(reduceMotionPreference);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
   const workoutTypes = useWorkoutTypes();
@@ -604,6 +595,7 @@ function AppContent() {
   const [workoutTemplate, setWorkoutTemplate] = useState<SessionTemplate | null>(null);
   const [splitDestination, setSplitDestination] = useState<{
     routineId?: string;
+    edit?: boolean;
   }>({});
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
@@ -666,6 +658,20 @@ function AppContent() {
   );
   const conflictPrompt = useWorkoutConflictPrompt();
   const workoutSaving = editingWorkoutSaving || finishedQueue.saving;
+  // The finished pop-up's workout while it waits to reach the server.
+  const finishedWaiting =
+    finishSummary &&
+    finishedQueue.items.find(({ pendingSave }) =>
+      finishSummaryIsFor(finishSummary, {
+        id: pendingSave.workoutId,
+        client_session_id: pendingSave.payload.client_session_id,
+      }),
+    );
+  // The same workout once it has saved, for View workout, Share and Resume workout.
+  const finishedSaved =
+    finishSummary && !finishedWaiting
+      ? workouts.find((workout) => finishSummaryIsFor(finishSummary, workout))
+      : undefined;
   // Finished workouts wait in their own queue, so only saving an edit stops a new workout.
   const workoutSaveBlocked = editingWorkoutSaving;
   // Finished workouts show straight away from this device's copy while they sync. One the server
@@ -1815,12 +1821,12 @@ function AppContent() {
             ...current,
             ...fresh.filter((record) => !current.some((item) => item.id === record.id)),
           ];
-          // The workout on Home's card lists its own records there; a toast would cover it.
-          const onCard =
-            saved.client_session_id != null &&
-            saved.client_session_id === finishSummaryRef.current?.sessionId;
+          // The finished pop-up lists its workout's records itself; a toast would cover it.
+          const inPopup =
+            finishSummaryRef.current !== null &&
+            finishSummaryIsFor(finishSummaryRef.current, saved);
           // Several workouts can sync together after a reconnection; celebrate all their records.
-          if (onCard) setFinishRecords(withFresh);
+          if (inPopup) setFinishRecords(withFresh);
           else setCompletionRecords(withFresh);
         })
         .catch(() => undefined);
@@ -2120,6 +2126,12 @@ function AppContent() {
     setTab('split');
   }
 
+  /** Edit split buttons go straight to the active split's editor, or to the library without one. */
+  function editActiveSplit() {
+    setSplitDestination({ edit: true });
+    setTab('split');
+  }
+
   /** Saves the split's new day and reloads Home; a refused move throws. */
   async function moveSplit(
     step: number,
@@ -2209,12 +2221,6 @@ function AppContent() {
   };
   useEffect(() => onTipTarget((action) => openTipTargetRef.current(action)), []);
 
-  function updateReduceMotion(reduced: boolean) {
-    saveReduceMotionPreference(reduced);
-    applyReduceMotion(reduced);
-    setReduceMotion(reduced);
-  }
-
   function updateBodyTrendPreference(preference: BodyTrendPreference) {
     saveBodyTrendPreference(preference);
     setBodyTrendPreference(preference);
@@ -2246,6 +2252,19 @@ function AppContent() {
   const activeMainTab = mainTabFor(tab);
   const liveSheetOpen = tab === 'log' && !editingWorkout && activeWorkoutStartedAt !== null;
   const showTabBar = (tab !== 'log' && tab !== 'split') || liveSheetOpen;
+  // A finished workout the server refused shows its review card on Home instead.
+  const finishPopupOpen =
+    finishSummary !== null &&
+    tab === 'dashboard' &&
+    !(loading && dashboard === null) &&
+    !signingIn &&
+    !guideRequested &&
+    !(
+      finishedWaiting &&
+      (finishedQueue.outdated ||
+        finishedQueue.refusals[finishedWorkoutKey(finishedWaiting)] !== undefined)
+    ) &&
+    !(workoutDeletion.pending && finishSummaryIsFor(finishSummary, workoutDeletion.pending));
   // The home screen guide follows the release announcement, behind the same interruptions.
   const canShowPrompts = canShowReleaseAnnouncement({
     loading,
@@ -2255,6 +2274,7 @@ function AppContent() {
       // Let the result of a manual update check appear over the open notes.
       (toastActive && !(announcement.open && launchPrompt === 'release')) ||
       unlockSpotlightOpen ||
+      finishPopupOpen ||
       completionRecords.length > 0 ||
       (tab === 'shared-profile' && sharedProfile?.invite === true),
     signingIn,
@@ -2306,6 +2326,7 @@ function AppContent() {
         !home.editing &&
         !toastActive &&
         !unlockSpotlightOpen &&
+        !finishPopupOpen &&
         completionRecords.length === 0 &&
         !workoutSaveBlocked &&
         finishedQueue.items.length === 0,
@@ -2329,6 +2350,7 @@ function AppContent() {
     home.editing,
     toastActive,
     unlockSpotlightOpen,
+    finishPopupOpen,
     completionRecords.length,
     workoutSaveBlocked,
     finishedQueue.items.length,
@@ -2569,7 +2591,45 @@ function AppContent() {
           enabled={canNavigateBack}
         />
         <BackgroundActivityBar label={backgroundActivityLabel} />
-        {/* New borders and badges, after a save; a workout's wait until the logger closes. */}
+        {finishPopupOpen && (
+          <>
+            <FinishedWorkoutPopup
+              key={finishSummary.finishedAt}
+              summary={finishSummary}
+              records={finishRecords.map((record) => ({
+                id: record.id,
+                exercise: record.exercise_name ?? 'Exercise',
+                detail: completionRecordDetail(record, weightUnit),
+              }))}
+              onClose={() => rememberFinish(null)}
+              onOpenWorkout={() => {
+                rememberFinish(null);
+                if (finishedSaved) openSavedWorkout(finishedSaved.id, null);
+                else openHistorySection('history');
+              }}
+              onShare={finishedSaved ? () => setFinishShareOpen(true) : undefined}
+              onResume={
+                finishedSaved && !workoutSaveBlocked && activeWorkoutStartedAt === null
+                  ? () => resumeWorkout(finishedSaved)
+                  : undefined
+              }
+              onCompareMachines={(exerciseId) => {
+                rememberFinish(null);
+                setMachineWeightsFor(exerciseId);
+                openHistorySection('progress', exerciseId);
+              }}
+              onNotice={showToast}
+            />
+            {finishShareOpen && finishedSaved && (
+              <WorkoutShareCard
+                workout={finishedSaved}
+                records={finishRecords.length}
+                onClose={() => setFinishShareOpen(false)}
+              />
+            )}
+          </>
+        )}
+        {/* New borders and badges, after a save; a workout's wait until its pop-up closes. */}
         <UnlockCelebrations
           revision={dataRevision}
           ready={
@@ -2580,7 +2640,8 @@ function AppContent() {
             tab !== 'log' &&
             !prompt &&
             !homeGuideShown &&
-            !weeklyReviewOpen
+            !weeklyReviewOpen &&
+            !finishPopupOpen
           }
           onOpenChange={setUnlockSpotlightOpen}
         />
@@ -2686,6 +2747,7 @@ function AppContent() {
                           if (activeWorkoutStartedAt !== null) return;
                           const draft = finishedQueue.review(key);
                           if (!draft) return;
+                          rememberFinish(null);
                           setActiveWorkoutStartedAt(draft.startedAt);
                           setResumingWorkoutId(draft.resumingWorkoutId ?? null);
                           setWorkoutStartDate(draft.workoutDate);
@@ -2739,48 +2801,6 @@ function AppContent() {
               ) : (
                 <TodayScreen
                   home={home}
-                  finished={
-                    finishSummary &&
-                    !(
-                      workoutDeletion.pending &&
-                      finishSummaryIsFor(finishSummary, workoutDeletion.pending)
-                    ) && (
-                      <>
-                        <FinishedWorkoutCard
-                          key={finishSummary.finishedAt}
-                          summary={finishSummary}
-                          records={finishRecords.map((record) => ({
-                            id: record.id,
-                            exercise: record.exercise_name ?? 'Exercise',
-                            detail: completionRecordDetail(record, weightUnit),
-                          }))}
-                          onDismiss={() => rememberFinish(null)}
-                          onOpenWorkout={() => {
-                            if (finishedSaved) openSavedWorkout(finishedSaved.id, null);
-                            else openHistorySection('history');
-                          }}
-                          onShare={finishedSaved ? () => setFinishShareOpen(true) : undefined}
-                          onUndo={
-                            finishedSaved && !workoutSaveBlocked && activeWorkoutStartedAt === null
-                              ? () => resumeWorkout(finishedSaved)
-                              : undefined
-                          }
-                          onCompareMachines={(exerciseId) => {
-                            setMachineWeightsFor(exerciseId);
-                            openHistorySection('progress', exerciseId);
-                          }}
-                          onNotice={showToast}
-                        />
-                        {finishShareOpen && finishedSaved && (
-                          <WorkoutShareCard
-                            workout={finishedSaved}
-                            records={finishRecords.length}
-                            onClose={() => setFinishShareOpen(false)}
-                          />
-                        )}
-                      </>
-                    )
-                  }
                   data={shownDashboard}
                   muscleSets={muscleSets}
                   workouts={shownWorkouts}
@@ -2834,7 +2854,7 @@ function AppContent() {
                   }
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
-                  onEditSplit={openSplitSchedule}
+                  onEditSplit={editActiveSplit}
                   onSkipSplitDay={splitSkip ? () => void skipSplitDay() : undefined}
                   skippingSplitDay={splitMoving}
                   onOpenHistory={() => openHistorySection('history')}
@@ -2883,7 +2903,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                   thisWeek={
@@ -2903,7 +2923,7 @@ function AppContent() {
                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
                       onStartWorkout={startOnDay}
                       onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                      onEditSplit={openSplitSchedule}
+                      onEditSplit={editActiveSplit}
                     />
                   }
                 />
@@ -2982,6 +3002,7 @@ function AppContent() {
                                 exercises={exercises}
                                 restoredDraftMovements={restoredDraftMovements}
                                 recommendation={dashboard?.recommendation ?? null}
+                                trainingSplit={dashboard?.training_split ?? null}
                                 template={workoutTemplate}
                                 startCategory={workoutStartCategory}
                                 startType={workoutStartType}
@@ -3009,8 +3030,9 @@ function AppContent() {
                                 onExerciseHistory={(exerciseId) =>
                                   openHistorySection('progress', exerciseId)
                                 }
+                                onMachineWeightsSaved={() => void refreshAfterMutation()}
                                 onEditSplit={
-                                  editingWorkout || viewedWorkout ? undefined : openSplitSchedule
+                                  editingWorkout || viewedWorkout ? undefined : editActiveSplit
                                 }
                                 onExerciseFavorite={updateExerciseFavorite}
                                 onCreateExercise={createExercise}
@@ -3161,13 +3183,19 @@ function AppContent() {
                 onResumeWorkout={() => setTab('log')}
                 onStartWorkout={startOnDay}
                 onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
-                onEditSplit={openSplitSchedule}
+                onEditSplit={editActiveSplit}
               />
             </CachedTabPanel>
           )}
           {!loading && tab === 'split' && (
             <TrainingSplitEditor
               initialRoutineId={splitDestination.routineId}
+              editActive={splitDestination.edit}
+              onEditedActive={(message) => {
+                if (message) showToast(message);
+                // A save that finishes after moving on leaves the screen now open alone.
+                if (currentTabRef.current === 'split') navigateBack();
+              }}
               onSaved={async () => {
                 await refreshData({ silent: true, activityLabel: null });
               }}
@@ -3190,8 +3218,6 @@ function AppContent() {
                 onRestTimerEnabledChange={updateRestTimerPreference}
                 showRestTimes={showRestTimes}
                 onShowRestTimesChange={updateRestTimesPreference}
-                reduceMotion={reduceMotion}
-                onReduceMotionChange={updateReduceMotion}
                 bodyTrendPreference={bodyTrendPreference}
                 onBodyTrendPreferenceChange={updateBodyTrendPreference}
                 onImportWorkouts={importWorkoutCsv}

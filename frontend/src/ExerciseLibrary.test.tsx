@@ -253,7 +253,7 @@ it('keeps merge and edit unavailable for official exercises, which can only be h
   );
   await click(host.querySelector('[data-exercise-id="pec"]')!);
   await click(host.querySelector('[aria-label="Options for Pec Deck"]')!);
-  expect(menuItems()).toEqual(['Hide from exercise lists']);
+  expect(menuItems()).toEqual(['Machine', 'Hide from exercise lists']);
 });
 const typeInto = async (input: HTMLInputElement, value: string) =>
   act(async () => {
@@ -274,7 +274,12 @@ it('renames a custom exercise from its options menu', async () => {
   );
   await click(host.querySelector('[data-exercise-id="custom-row"]')!);
   await click(host.querySelector('[aria-label="Options for My cable row"]')!);
-  expect(menuItems()).toEqual(['Edit', 'Merge with another exercise', 'Hide from exercise lists']);
+  expect(menuItems()).toEqual([
+    'Machine',
+    'Edit',
+    'Merge with another exercise',
+    'Hide from exercise lists',
+  ]);
   await click(named('Edit'));
   expect(editField('name').value).toBe('My cable row');
   expect(editField('equipment').value).toBe('Cable');

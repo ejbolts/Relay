@@ -3,12 +3,13 @@ import { api, isConnectionFailure } from './api';
 import { captureAccountCacheScope, type AccountCacheScope } from './accountCacheScope';
 import { canPrefetch, whenIdle } from './webPrefetch';
 import { authErrorMessage } from './authForm';
-import { reactionChoice, reactionSummary } from './friendFeedData';
+import { reactionChoice, reactionPile, reactionTotal } from './friendFeedData';
 import { Icon } from './Icon';
 import { useHeightAnimation } from './motionHooks';
 import { pendingReactionLabel } from './pendingReactionQueue';
 import { usePanelShown } from './panelShown';
 import { queueReaction, usePendingReaction } from './pendingReactions';
+import { ReactionPile } from './ReactionPile';
 import type { CommentPage, WorkoutReactionKind, WorkoutReactions, WorkoutComment } from './types';
 // Their own files: Home shows this row, but its comments and people open only when asked for.
 import { WorkoutComments, WorkoutReactionPeople } from './lazyScreens';
@@ -18,9 +19,6 @@ import type { WorkoutFocus } from './workoutFocus';
 const EmojiReactionSheet = lazy(() => import('./EmojiReactionSheet'));
 
 type Panel = 'reactions' | 'comments' | 'people';
-
-/** Emojis stacked beside the total in a card header, so a long workout name keeps its room. */
-const HEADER_EMOJIS = 2;
 
 /** Separate reaction and comment icons, shared by Home, Social and shared workouts. */
 export function WorkoutReactionControl({
@@ -33,7 +31,6 @@ export function WorkoutReactionControl({
   onChange,
   onOpenMember,
   ownWorkout = false,
-  compact = false,
   warmComments = false,
 }: {
   workoutId: string;
@@ -45,10 +42,7 @@ export function WorkoutReactionControl({
   focus?: WorkoutFocus | null;
   onOpenChange: (open: boolean) => void;
   onChange: (value: WorkoutReactions) => void;
-  showSummary?: boolean;
   ownWorkout?: boolean;
-  /** One reaction total instead of a count per emoji, for a narrow space such as a card header. */
-  compact?: boolean;
   warmComments?: boolean;
   onOpenMember?: (person: WorkoutComment['author']) => void;
 }) {
@@ -85,12 +79,16 @@ export function WorkoutReactionControl({
   const yours = reactions.yours;
   const pending = usePendingReaction(workoutId, onChange);
   const waiting = !ownWorkout && pending !== undefined;
-  const pendingChoice = waiting ? reactionChoice(pending) : undefined;
-  const summary = reactionSummary(reactions.counts);
   const selected = ownWorkout ? undefined : reactionChoice(yours);
+  /** Your reaction as it looks now: one waiting to be sent, or the saved one. */
+  const mine = waiting ? pending : (selected?.kind ?? null);
+  const pile = reactionPile(reactions, mine);
+  const [wasEmpty, setWasEmpty] = useState(false);
+  if (pile.length === 0 && !wasEmpty) setWasEmpty(true);
   const comments = reactions.comment_count ?? 0;
   const commentLabel = `${comments} ${comments === 1 ? 'comment' : 'comments'}`;
-  const reactionCount = `${summary.total} ${summary.total === 1 ? 'reaction' : 'reactions'}`;
+  const total = reactionTotal(reactions.counts);
+  const reactionCount = `${total} ${total === 1 ? 'reaction' : 'reactions'}`;
 
   // Keep a single read on its button. A new feed response, account or opening invalidates it.
   const waitingPage = useRef<{
@@ -204,7 +202,7 @@ export function WorkoutReactionControl({
     <button
       ref={reactTrigger}
       type="button"
-      className={`discussion-button friend-react-button${waiting ? ' is-pending' : ''}`}
+      className={`friend-react-button${mine ? '' : ' discussion-button'}${waiting ? ' is-pending' : ''}`}
       aria-label={
         waiting
           ? pendingReactionLabel(subject, pending)
@@ -219,74 +217,27 @@ export function WorkoutReactionControl({
       disabled={waiting}
       onClick={() => show(shown === 'reactions' ? null : 'reactions')}
     >
-      {waiting ? (
-        pendingChoice ? (
-          <span aria-hidden="true">{pendingChoice.emoji}</span>
-        ) : (
-          <Icon name="react" />
-        )
-      ) : selected ? (
-        <span aria-hidden="true">{selected.emoji}</span>
-      ) : (
-        <Icon name="react" />
-      )}
+      {!mine && <Icon name="react" />}
     </button>
-  );
-
-  const totalButton = (className: string, withEmojis: boolean) => (
-    <button
-      type="button"
-      className={className}
-      aria-label={`View ${reactionCount} on ${subject}`}
-      aria-haspopup="dialog"
-      aria-expanded={shown === 'people'}
-      onClick={(event) => {
-        peopleTrigger.current = event.currentTarget;
-        show(shown === 'people' ? null : 'people');
-      }}
-    >
-      {withEmojis && (
-        <span className="discussion-reaction-emojis" aria-hidden="true">
-          {summary.emojis.slice(0, HEADER_EMOJIS).map((emoji) => (
-            <span key={emoji}>{emoji}</span>
-          ))}
-        </span>
-      )}{' '}
-      {summary.total}
-    </button>
-  );
-  const compactReactions = ownWorkout ? (
-    summary.total > 0 && totalButton('discussion-button discussion-reaction-summary', true)
-  ) : summary.total > 0 ? (
-    <div
-      className={`discussion-button discussion-reaction-summary is-joined${selected ? ' is-yours' : ''}`}
-    >
-      {reactButton}
-      {totalButton('discussion-reaction-count', false)}
-    </div>
-  ) : (
-    reactButton
   );
 
   return (
     <div ref={container} className="workout-discussion">
       <div className="workout-discussion-actions">
-        {compact && compactReactions}
-        {!compact &&
-          reactions.counts.map(({ reaction: kind, count }) => {
-            const { emoji, label } = reactionChoice(kind) ?? { emoji: kind, label: kind };
-            const mine = selected && yours === kind;
-            if (count <= 0 && !mine) return null;
-            const peopleButton = (
+        {!ownWorkout && !mine && reactButton}
+        {pile.length > 0 && (
+          // The pile stays put as you react, while the buttons laid over it change: yours is
+          // the way to your reaction, and the total, or all of it until you react, to everyone's.
+          <div
+            className={`discussion-button discussion-reaction-summary${selected ? ' is-yours' : ''}${mine && waiting ? ' is-pending' : ''}`}
+          >
+            <ReactionPile reactions={pile} dropIn={wasEmpty} />
+            {mine && reactButton}
+            {total > 0 && (
               <button
-                key={kind}
                 type="button"
-                className={
-                  mine
-                    ? 'discussion-reaction-count'
-                    : 'discussion-button discussion-reaction-summary'
-                }
-                aria-label={`View ${count} ${label} ${count === 1 ? 'reaction' : 'reactions'} on ${subject}`}
+                className="discussion-reaction-count"
+                aria-label={`View ${reactionCount} on ${subject}`}
                 aria-haspopup="dialog"
                 aria-expanded={shown === 'people'}
                 onClick={(event) => {
@@ -294,19 +245,11 @@ export function WorkoutReactionControl({
                   show(shown === 'people' ? null : 'people');
                 }}
               >
-                {!mine && <span aria-hidden="true">{emoji}</span>} {count}
+                {total}
               </button>
-            );
-            return mine ? (
-              <div key={kind} className="discussion-button discussion-reaction-summary is-yours">
-                {reactButton}
-                {peopleButton}
-              </div>
-            ) : (
-              peopleButton
-            );
-          })}
-        {!compact && !ownWorkout && !selected && reactButton}
+            )}
+          </div>
+        )}
         <button
           ref={commentTrigger}
           type="button"

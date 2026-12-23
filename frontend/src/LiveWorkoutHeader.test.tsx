@@ -305,30 +305,34 @@ it('keeps only the options menu and Finish beside the title', () => {
   ).toEqual(['Workout options', 'Finish workout']);
 });
 
-it("puts Train together's entry before the options, keeping Workout details clear", async () => {
+it('keeps Train together in the menu only, with a live code’s time left', async () => {
   const onTrain = vi.fn();
-  await act(async () =>
-    root.render(
-      <LiveWorkoutHeader
-        name="Lower body workout"
-        durationLabel="Live 12:48"
-        loggedSets={2}
-        paused={false}
-        menuButtonRef={menuButtonRef}
-        trainEntry={
-          <button type="button" aria-label="Train together" onClick={onTrain}>
-            4:54
-          </button>
-        }
-        {...actions}
-      />,
-    ),
+  const header = (inviteSeconds?: number) => (
+    <LiveWorkoutHeader
+      name="Lower body workout"
+      durationLabel="Live 12:48"
+      loggedSets={2}
+      paused={false}
+      menuButtonRef={menuButtonRef}
+      onTrainTogether={onTrain}
+      inviteSeconds={inviteSeconds}
+      {...actions}
+    />
   );
+  await act(async () => root.render(header()));
   expect(
     [...container.querySelectorAll('.live-workout-toolbar > button')].map((item) =>
       item.getAttribute('aria-label'),
     ),
-  ).toEqual(['Train together', 'Workout options', 'Finish workout']);
-  await click('Train together');
+  ).toEqual(['Workout options', 'Finish workout']);
+  await click('Workout options');
+  expect(container.querySelector('[aria-label="Train together"]')!.textContent).toBe(
+    'Train together',
+  );
+  // The countdown keeps ticking on the open menu.
+  await act(async () => root.render(header(272)));
+  const item = container.querySelector('[aria-label="Train together, code expires in 4:32"]')!;
+  expect(item.querySelector('.live-workout-menu-value')!.textContent).toBe('4:32');
+  await click('Train together, code expires in 4:32');
   expect(onTrain).toHaveBeenCalledOnce();
 });

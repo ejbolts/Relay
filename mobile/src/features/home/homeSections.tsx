@@ -2,6 +2,7 @@ import { memo, useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } f
 import { View } from 'react-native';
 import {
   activityCardSettings,
+  homeSectionFolds,
   homeSectionLists,
   homeSectionRows,
   homeSectionSettings,
@@ -13,7 +14,6 @@ import { HomeTrainingBlockCard } from '../blocks';
 import { FriendsActivityCard } from '../social';
 import { CheckInCard } from './CheckInCard';
 import { HoldableCard } from './homeHold';
-import { ConsistencyCard, type LiveWorkoutType } from './ConsistencyCard';
 import { BodyweightTrendCard, CardioGoalCard } from './HalfCards';
 import {
   BodyGoalCard,
@@ -26,8 +26,9 @@ import { MuscleSetsCard } from './MuscleSetsCard';
 import { ProfileCard } from './ProfileCard';
 import { RecordsCard } from './RecordsCard';
 import { BodyweightStat, CardioSessionsStat, WorkoutsStat } from './StatCards';
-import { ThisWeekCard } from './ThisWeekCard';
 import { UpNextCard } from './UpNextCard';
+import { WeekCard } from './WeekCard';
+import type { LiveWorkoutType } from './WeekCardCalendar';
 
 export interface HomeCardContext {
   layout: HomeLayout;
@@ -57,11 +58,9 @@ export const HOME_CARDS: Record<HomeSectionId, ((context: HomeCardContext) => Re
     <CardioSessionsStat settings={activityCardSettings(layout, 'cardio_sessions')} />
   ),
   'weekly-bodyweight': () => <BodyweightStat />,
-  'this-week': ({ liveDate, onPressDay, onOpenLive }) => (
-    <ThisWeekCard liveDate={liveDate} onPressDay={onPressDay} onOpenLive={onOpenLive} />
-  ),
-  consistency: ({ liveDate, liveType, onPressDay, onOpenLive }) => (
-    <ConsistencyCard
+  'this-week': ({ layout, liveDate, liveType, onPressDay, onOpenLive }) => (
+    <WeekCard
+      folds={homeSectionFolds(layout)}
       liveDate={liveDate}
       liveType={liveType}
       onPressDay={onPressDay}
@@ -72,7 +71,10 @@ export const HOME_CARDS: Record<HomeSectionId, ((context: HomeCardContext) => Re
   zone2: ({ layout }) => <CardioGoalCard settings={homeSectionSettings(layout, 'zone2')} />,
   'bodyweight-trend': () => <BodyweightTrendCard />,
   'combined-check-in': ({ layout }) => (
-    <CheckInCard settings={homeSectionSettings(layout, 'check_in')} />
+    <CheckInCard
+      settings={homeSectionSettings(layout, 'check_in')}
+      showTrend={homeSectionFolds(layout).bodyweightTrend}
+    />
   ),
   records: () => <RecordsCard />,
   friends: () => <FriendsActivityCard />,
