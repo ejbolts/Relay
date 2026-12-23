@@ -142,7 +142,8 @@ another one to merge first.
 - **Why:** It opened over Training, Social, the split editor and a just-opened workout, twice under a tap, and was then
   marked as seen.
 - **Plan:** Only on Home, not after a tap on a control, only once scrolling has stopped, and not when the answer about
-  "already seen" is late. It can come up again on a new day. The bell always has it.
+  "already seen" is late. It can come up again on a new day. The bell always has it. What a person opens themselves always
+  opens: today the version badge does nothing once a popup has shown in that visit.
 - **Done when:** Tests cover a slow answer, a tab changed while waiting, and a reward and a review due together.
 - **Status:** Planned. After C3.
 
