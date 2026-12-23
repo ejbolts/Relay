@@ -115,7 +115,8 @@
 
 /* No single word left on a second line, and nothing past the card. */
 .signup-form .auth-hint,
-.signup-form .auth-field-error {
+.signup-form .auth-field-error,
+.signup-form .inline-error {
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
