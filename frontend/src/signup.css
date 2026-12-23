@@ -113,9 +113,10 @@
   scroll-margin-bottom: 12rem;
 }
 
-/* No single word left on a second line. */
+/* No single word left on a second line, and nothing past the card. */
 .signup-form .auth-hint,
 .signup-form .auth-field-error {
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -185,7 +186,6 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  margin-left: auto;
   color: var(--p-muted);
   font-size: 0.75rem;
   font-weight: 600;
@@ -205,37 +205,63 @@
   color: var(--p-danger);
 }
 
-/* Room for Edit, which is only there until the person starts editing. */
-.auth-field .signup-username input[type='text']:not(:focus) {
-  padding-right: 3.75rem;
+.signup-username input {
+  text-overflow: ellipsis;
 }
 
+.signup-form .auth-label-row {
+  position: relative;
+  flex-wrap: wrap;
+}
+
+/* Large text moves the availability below the label, never under Edit. */
+.signup-form .auth-label-row:has(.signup-edit) {
+  padding-right: 2.5rem;
+}
+
+/* A full-size target that reaches up from the label row, clear of the field below. */
 .signup-edit {
   position: absolute;
-  top: 50%;
-  right: 0.25rem;
+  right: -0.5rem;
+  bottom: -0.35rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
   min-width: 2.75rem;
-  height: 2.75rem;
+  min-height: 2.75rem;
   border: 0;
   border-radius: 8px;
-  padding: 0 0.5rem;
+  padding: 0 0.5rem 0.35rem;
   background: transparent;
   color: var(--p-accent-text);
   font-size: 0.8125rem;
   font-weight: 650;
-  transform: translateY(-50%);
   touch-action: manipulation;
 }
 
-.signup-username input:focus ~ .signup-edit {
+/* Already editing. */
+.auth-field:has(.signup-username input:focus) .signup-edit {
   visibility: hidden;
 }
 
-.signup-use-username {
-  justify-self: start;
+/* What to do about a taken username. */
+.signup-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-top: 0.15rem;
+}
+
+/* A name that does not fit beside "Use" goes below it in one piece. */
+.signup-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  column-gap: 0.3em;
   max-width: 100%;
   min-height: 2.75rem;
-  margin-top: 0.15rem;
   border: 1px solid color-mix(in srgb, var(--p-accent) 45%, transparent);
   border-radius: 12px;
   padding: 0.35rem 0.85rem;
@@ -243,7 +269,23 @@
   color: var(--p-accent-text);
   font-size: 0.875rem;
   font-weight: 650;
-  overflow-wrap: anywhere;
   text-align: left;
   touch-action: manipulation;
+}
+
+/* One too long even for that loses its middle, never its ending. */
+.signup-way-name {
+  display: flex;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.signup-way-name > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.signup-way-name > :last-child {
+  flex: none;
 }

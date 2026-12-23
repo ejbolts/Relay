@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { validateUsername } from './authRules';
 import {
+  atStep,
   checkableUsername,
+  lateRefusalText,
   newSignup,
   profileStepErrors,
   signInStepErrors,
@@ -9,6 +11,7 @@ import {
   signupRefusal,
   usernameProblem,
   usernameTakenText,
+  usernameToSignInWith,
   usernameTypingProblem,
   withProfileName,
   withUsername,
@@ -32,6 +35,31 @@ describe('the username while the profile name changes', () => {
     expect(withProfileName(withProfileName(newSignup(), 'Sam'), 'Sa').username).toBe('');
     const cleared = withUsername(withUsername(newSignup(), 'lifter'), ' ');
     expect(withProfileName(cleared, 'Sam Sample').username).toBe('sam.sample');
+  });
+});
+
+describe('moving between the steps', () => {
+  it('keeps everything, and suggests a username again once it was cleared', () => {
+    const draft = { ...withProfileName(newSignup('code'), 'Sam Sample'), password: 'typed' };
+    expect(atStep(draft, 'sign-in')).toEqual({ ...draft, step: 'sign-in' });
+
+    const edited = atStep(withUsername(draft, 'lifter'), 'sign-in');
+    expect(atStep(edited, 'profile')).toEqual({ ...edited, step: 'profile' });
+    const swapped = { ...atStep(draft, 'sign-in'), username: 'sam.sample2' };
+    expect(atStep(swapped, 'profile').username).toBe('sam.sample2');
+
+    const cleared = atStep(withUsername(edited, '  '), 'profile');
+    expect(cleared).toMatchObject({ username: 'sam.sample', usernameChosen: false });
+    expect(cleared.password).toBe('typed');
+  });
+
+  it('carries only a username that may be an account of theirs to signing in', () => {
+    const draft = withProfileName(newSignup(), 'Sam Sample');
+    expect(usernameToSignInWith(draft)).toBe('');
+    expect(usernameToSignInWith(withUsername(draft, 'lifter'))).toBe('lifter');
+    // Registering found the suggested one taken, and the person then picked another.
+    const refused = { ...draft, takenUsername: 'sam.sample' };
+    expect(usernameToSignInWith(withUsername(refused, 'sam.sample2'))).toBe('sam.sample');
   });
 });
 
@@ -118,6 +146,9 @@ describe('where refusals go', () => {
     });
     expect(usernameTakenText('sam', 'sam2')).toBe('@sam is taken.');
     expect(usernameTakenText('sam', null)).toContain('Try adding a number');
+    expect(usernameTakenText('sam', 'sam2', true)).toBe(
+      "@sam is taken. If that's you, sign in instead.",
+    );
   });
 
   it('keeps any other refusal beside the button', () => {
@@ -126,6 +157,13 @@ describe('where refusals go', () => {
       fieldErrors: {},
       message: 'Closed.',
     });
+  });
+
+  it('says on the second step what a check there found out', () => {
+    expect(lateRefusalText({ code: 'invalid_invite_code', message: 'x' })).toBe(
+      'That invite code has stopped working. Go back and enter the current one.',
+    );
+    expect(lateRefusalText({ code: 'registration_closed', message: 'Closed.' })).toBe('Closed.');
   });
 
   it('only stops at a check that registering would repeat', () => {

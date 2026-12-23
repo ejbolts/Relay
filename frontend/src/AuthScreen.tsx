@@ -18,7 +18,7 @@ import { motionReduced } from './motion';
 import { PasswordInput } from './PasswordInput';
 import { requestPhonePushPermissionFromTap } from './push';
 import { SampleProfileDialog } from './SampleProfileDialog';
-import { newSignup } from './signupRules';
+import { newSignup, usernameToSignInWith } from './signupRules';
 import type { AuthConfig, User } from './types';
 
 interface AuthScreenProps {
@@ -132,10 +132,19 @@ export function AuthScreen({
     if (submitting || next === mode) return;
     setMode(next);
     // Someone whose own username turned out to be taken may already have an account.
-    if (next === 'sign-in' && !username && signup.usernameChosen) setUsername(signup.username);
+    if (next === 'sign-in' && !username) setUsername(usernameToSignInWith(signup));
     setError(null);
     setNotice(null);
     setFieldErrors({});
+  }
+
+  /** From sign-up, when the taken username is the person's own account after all. */
+  function signInInstead(theirUsername: string, theirPassword: string) {
+    switchMode('sign-in');
+    setUsername(theirUsername.trim());
+    // Typed or generated moments ago, and perhaps saved nowhere else.
+    setPassword(theirPassword);
+    window.requestAnimationFrame(() => document.getElementById(ids.password)?.focus());
   }
 
   /** Signed in: hands over to the app, remembering where the form was for its exit. */
@@ -257,6 +266,7 @@ export function AuthScreen({
                 busy={busy}
                 onBusy={setSubmitting}
                 onCreated={accountCreated}
+                onSignIn={signInInstead}
                 onSampleProfile={() => setSampleOpen(true)}
               />
             </div>

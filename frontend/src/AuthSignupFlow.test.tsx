@@ -7,6 +7,7 @@ import { AuthScreen } from './AuthScreen';
 import { submitAuthForm } from './authForm';
 import { appGuideWaiting } from './appGuideState';
 import { captureFriendInvite, clearFriendInvite, pendingFriendInvite } from './friendInvite';
+import { closeSecondStep } from './secondStepHistory';
 
 vi.mock('./authForm', async (original) => ({
   ...(await original<typeof import('./authForm')>()),
@@ -46,6 +47,7 @@ afterEach(async () => {
   clearFriendInvite();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  await closeSecondStep();
 });
 
 async function fill(name: string, value: string) {
@@ -63,6 +65,13 @@ async function submit() {
       .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   });
 }
+
+/** The form takes its own history entry out before it hands over, which jsdom does on a later task. */
+const eventually = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {});
+    check();
+  });
 
 describe('signup signs straight in', () => {
   it('pre-fills an editable QR invite code after a reload and preserves the friend through account creation', async () => {
@@ -102,7 +111,7 @@ describe('signup signs straight in', () => {
       expect.anything(),
     );
     expect(pendingFriendInvite()).toBe('sample-friend');
-    expect(authenticated).toHaveBeenCalledExactlyOnceWith(user);
+    await eventually(() => expect(authenticated).toHaveBeenCalledExactlyOnceWith(user));
   });
 
   it('signs in to the new account and queues onboarding', async () => {
@@ -124,7 +133,7 @@ describe('signup signs straight in', () => {
     await submit();
 
     expect(vi.mocked(submitAuthForm)).toHaveBeenCalledOnce();
-    expect(authenticated).toHaveBeenCalledExactlyOnceWith(user);
+    await eventually(() => expect(authenticated).toHaveBeenCalledExactlyOnceWith(user));
     expect(appGuideWaiting(user.id)).toBe(true);
   });
 
@@ -146,10 +155,12 @@ describe('signup signs straight in', () => {
     await fill('password', 'sample signup password');
     await submit();
 
-    expect(authenticated).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
-      'Sign in',
+    await eventually(() =>
+      expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+        'Sign in',
+      ),
     );
+    expect(authenticated).not.toHaveBeenCalled();
     expect(container.querySelector('[role="status"]')?.textContent).toContain(
       'Account created. Sign in',
     );

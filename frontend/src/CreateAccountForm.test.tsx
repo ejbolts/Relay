@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
 import { AuthScreen } from './AuthScreen';
 import * as push from './push';
+import { closeSecondStep } from './secondStepHistory';
 import type { AuthConfig, SignupCheck, SignupCheckInput, User } from './types';
 import { USERNAME_CHECK_DELAY_MS } from './useUsernameCheck';
 
@@ -54,6 +55,10 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  // jsdom goes back on a later task: let it, before the next test adds an entry.
+  const closed = closeSecondStep();
+  await vi.runAllTimersAsync();
+  await closed;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -84,6 +89,12 @@ const pause = (ms = USERNAME_CHECK_DELAY_MS) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
+/** The Back of the browser or phone. */
+const pressBack = () =>
+  act(async () => {
+    window.history.back();
+    await vi.advanceTimersByTimeAsync(10);
+  });
 /** What a screen reader reads after the field's own name. */
 const described = (name: string) =>
   (field(name).getAttribute('aria-describedby') ?? '')
@@ -93,7 +104,27 @@ const described = (name: string) =>
 const announced = () =>
   [...container.querySelectorAll('.sr-only[role="status"]')]
     .map((item) => item.textContent)
+    .filter(Boolean)
     .join(' ');
+/** The form takes its own history entry out before it hands over, which jsdom does on a later task. */
+const eventually = (check: () => void) =>
+  vi.waitFor(async () => {
+    await act(async () => {});
+    check();
+  });
+
+/** What live regions say from here on, repeats included. */
+function listen() {
+  const heard: string[] = [];
+  new MutationObserver((changes) => {
+    const regions = changes.map(({ target }) =>
+      (target instanceof Element ? target : target.parentElement)?.closest('[role="status"]'),
+    );
+    for (const region of new Set(regions))
+      if (region?.isConnected && region.textContent) heard.push(region.textContent);
+  }).observe(container, { subtree: true, childList: true, characterData: true });
+  return heard;
+}
 
 async function type(name: string, value: string) {
   await act(async () => {
@@ -344,7 +375,150 @@ describe('the username', () => {
   });
 });
 
+describe('a check that finds sign-up refused on the second step', () => {
+  it.each([
+    ['invalid_invite_code', 403, 'That invite code has stopped working. Go back and enter'],
+    ['registration_closed', 403, 'New accounts are not being accepted right now.'],
+    ['too_many_attempts', 429, 'Too many attempts. Wait a few minutes'],
+  ])('says so for %s, not that the person can go on', async (code, status, message) => {
+    await toSecondStep();
+    check.mockRejectedValue(new ApiError('x', code, status));
+    await type('username', 'lifter');
+    await pause();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
+    expect(container.textContent).not.toContain('You can still go on');
+    // It stays while the username changes, since that does not help.
+    await type('username', 'lifter9');
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain(message);
+
+    // A check that works again takes it away.
+    check.mockImplementation((payload) => Promise.resolve(answer(payload)));
+    await click('Back to your profile');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await click('Continue');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe('telling screen readers about problems', () => {
+  it('announces a problem each time, also when focus is on its field already', async () => {
+    await open();
+    await type('invite-code', 'wrong');
+    field('name').focus();
+    const heard = listen();
+    await press('name', 'Enter');
+    await press('name', 'Enter');
+    expect(heard).toEqual(Array(2).fill('Enter a name to show in the app.'));
+
+    await type('name', 'Sam Sample');
+    check.mockRejectedValue(new ApiError('x', 'invalid_invite_code', 403));
+    heard.length = 0;
+    await press('name', 'Enter');
+    await press('invite-code', 'Enter');
+    expect(heard).toEqual(Array(2).fill(expect.stringContaining("That invite code isn't valid.")));
+
+    check.mockResolvedValue({ display_name_available: false });
+    field('name').focus();
+    heard.length = 0;
+    await press('name', 'Enter');
+    await press('name', 'Enter');
+    expect(heard).toEqual(Array(2).fill(expect.stringContaining('already uses that name')));
+  });
+
+  it('announces a short password and letters that are not allowed', async () => {
+    await toSecondStep();
+    await type('password', 'short');
+    const heard = listen();
+    await press('password', 'Enter');
+    await press('password', 'Enter');
+    expect(heard).toEqual(Array(2).fill('Use at least 10 characters.'));
+
+    heard.length = 0;
+    await type('username', 'bad name');
+    await type('username', 'bad names');
+    // Once, not for every letter that follows.
+    expect(heard).toEqual([expect.stringContaining('with no spaces')]);
+  });
+});
+
+describe('the Back of the browser or phone', () => {
+  it('returns to the first step with everything kept', async () => {
+    await open();
+    const entries = window.history.length;
+    await type('invite-code', 'code');
+    await type('name', 'Sam Sample');
+    await click('Continue');
+    await type('username', 'lifter');
+    await type('password', PASSWORD);
+    await pressBack();
+    expect(heading()).toBe('Step 1 of 2 Your profile');
+    expect(document.activeElement?.tagName).toBe('H2');
+    expect(field('name').value).toBe('Sam Sample');
+
+    // Each time, without piling up entries.
+    await click('Continue');
+    expect(field('username').value).toBe('lifter');
+    expect(field('password').value).toBe(PASSWORD);
+    await pressBack();
+    expect(heading()).toBe('Step 1 of 2 Your profile');
+    expect(window.history.length).toBeLessThanOrEqual(entries + 1);
+  });
+
+  it('leaves nothing behind when the step is left another way', async () => {
+    const before = window.history.state as unknown;
+    await toSecondStep();
+    expect(window.history.state).not.toEqual(before);
+    await click('Back to your profile');
+    await eventually(() => expect(window.history.state).toEqual(before));
+    expect(heading()).toBe('Step 1 of 2 Your profile');
+
+    await click('Continue');
+    await openTab('Sign in');
+    await eventually(() => expect(window.history.state).toEqual(before));
+    // Straight back to the second step, which stays open and can be left with Back again.
+    await openTab('Create account');
+    await openTab('Sign in');
+    await openTab('Create account');
+    await eventually(() => expect(window.history.state).not.toEqual(before));
+    expect(heading()).toBe("Step 2 of 2 How you'll sign in");
+    await pressBack();
+    expect(heading()).toBe('Step 1 of 2 Your profile');
+  });
+
+  it('stays while the account is being created, and is gone before the app takes over', async () => {
+    const before = window.history.state as unknown;
+    await toSecondStep();
+    await type('password', PASSWORD);
+    let created!: () => void;
+    register.mockImplementationOnce(() => new Promise((done) => (created = () => done(user))));
+    let left: unknown = 'not called';
+    signedIn.mockImplementation(() => void (left = window.history.state));
+    await click('Create account');
+    await pressBack();
+    expect(heading()).toBe("Step 2 of 2 How you'll sign in");
+    await act(async () => created());
+    await eventually(() => expect(left).toEqual(before));
+  });
+});
+
 describe('going back', () => {
+  it('still asks for a password that is too short', async () => {
+    await toSecondStep();
+    await type('password', 'short');
+    await click('Back to your profile');
+    await click('Continue');
+    expect(focused()).toBe('password');
+  });
+
+  it('suggests a username again once it was cleared', async () => {
+    await toSecondStep();
+    await type('username', '');
+    await click('Back to your profile');
+    expect(container.querySelector('.signup-preview')?.textContent).toContain('@sam.sample');
+    await click('Continue');
+    expect(field('username').value).toBe('sam.sample');
+  });
+
   it('keeps everything and lets an untouched username follow the new name', async () => {
     await toSecondStep();
     await type('password', PASSWORD);
@@ -410,7 +584,7 @@ describe('creating the account', () => {
       invite_code: 'code',
     });
     expect(askForPush).toHaveBeenCalledOnce();
-    expect(signedIn).toHaveBeenCalledExactlyOnceWith(user);
+    await eventually(() => expect(signedIn).toHaveBeenCalledExactlyOnceWith(user));
   });
 
   it('gives password managers one form with the username and new password', async () => {
@@ -447,7 +621,7 @@ describe('creating the account', () => {
     taken.add('sam.sample');
     register.mockRejectedValueOnce(new ApiError('x', 'username_taken', 409));
     await click('Create account');
-    expect(described('username')).toBe('@sam.sample is taken.');
+    expect(described('username')).toBe("@sam.sample is taken. If that's you, sign in instead.");
     expect(focused()).toBe('username');
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await pause(0);
@@ -456,7 +630,61 @@ describe('creating the account', () => {
     expect(register).toHaveBeenLastCalledWith(
       expect.objectContaining({ username: 'sam.sample2', password: PASSWORD }),
     );
-    expect(signedIn).toHaveBeenCalledOnce();
+    await eventually(() => expect(signedIn).toHaveBeenCalledOnce());
+  });
+
+  it('offers to sign in when an account was created without its reply arriving', async () => {
+    await toSecondStep();
+    await type('password', PASSWORD);
+    // The server creates the account, but the connection drops before it can say so.
+    register.mockImplementationOnce(() => {
+      taken.add('sam.sample');
+      return Promise.reject(new TypeError('Failed to fetch'));
+    });
+    await click('Create account');
+    register.mockRejectedValueOnce(new ApiError('x', 'username_taken', 409));
+    await click('Create account');
+    await pause(0);
+    expect(described('username')).toBe("@sam.sample is taken. If that's you, sign in instead.");
+    expect(announced()).toContain(
+      "@sam.sample is taken. If that's you, sign in instead. @sam.sample2 is available.",
+    );
+
+    await click('Sign in instead');
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      'Sign in',
+    );
+    expect(field('username').value).toBe('sam.sample');
+    expect(field('password').value).toBe(PASSWORD);
+    expect(field('password').autocomplete).toBe('current-password');
+  });
+
+  it('takes the suggested username to the Sign in tab once registering found it taken', async () => {
+    await toSecondStep();
+    await openTab('Sign in');
+    // Only suggested so far, so it says nothing about an account of theirs.
+    expect(field('username').value).toBe('');
+    await openTab('Create account');
+    await type('password', PASSWORD);
+    taken.add('sam.sample');
+    register.mockRejectedValueOnce(new ApiError('x', 'username_taken', 409));
+    await click('Create account');
+    await pause(0);
+    await click('Use sam.sample2');
+    // A check alone never suggests that a taken username is theirs.
+    expect(button('Sign in instead')).toBeUndefined();
+    await openTab('Sign in');
+    expect(field('username').value).toBe('sam.sample');
+  });
+
+  it('says nothing is being checked while the account is being created', async () => {
+    await toSecondStep();
+    await type('password', PASSWORD);
+    await type('username', 'lifter');
+    register.mockImplementationOnce(() => new Promise(() => {}));
+    await click('Create account');
+    expect(container.querySelector('.auth-submit')?.textContent).toBe('Creating account…');
+    expect(container.querySelector('.signup-availability')).toBeNull();
   });
 
   it('says how to change a taken username when no free one can be looked up', async () => {
@@ -466,7 +694,9 @@ describe('creating the account', () => {
     check.mockRejectedValue(new TypeError('Failed to fetch'));
     await click('Create account');
     await pause(0);
-    expect(described('username')).toBe('@sam.sample is taken. Try adding a number or an initial.');
+    expect(described('username')).toBe(
+      "@sam.sample is taken. If that's you, sign in instead. Try adding a number or an initial.",
+    );
   });
 
   it.each([
@@ -497,6 +727,6 @@ describe('creating the account', () => {
       'Cannot reach the server.',
     );
     await click('Create account');
-    expect(signedIn).toHaveBeenCalledOnce();
+    await eventually(() => expect(signedIn).toHaveBeenCalledOnce());
   });
 });

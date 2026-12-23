@@ -32,6 +32,11 @@ export interface SignupDraft extends AuthFormValues {
   step: SignupStep;
   /** The person typed or picked the username, so it no longer follows the profile name. */
   usernameChosen: boolean;
+  /**
+   * The username that registering found taken. It may be the person's own account, created by an
+   * earlier attempt whose reply never arrived.
+   */
+  takenUsername: string | null;
 }
 
 export function newSignup(inviteCode = ''): SignupDraft {
@@ -42,6 +47,7 @@ export function newSignup(inviteCode = ''): SignupDraft {
     usernameChosen: false,
     password: '',
     inviteCode,
+    takenUsername: null,
   };
 }
 
@@ -54,9 +60,22 @@ export function withProfileName(draft: SignupDraft, displayName: string): Signup
   };
 }
 
-/** The username the person typed or picked. Clearing it asks for a suggestion again. */
+/** The username the person typed or picked. Clearing it hands it back to the profile name. */
 export function withUsername(draft: SignupDraft, username: string): SignupDraft {
   return { ...draft, username, usernameChosen: username.trim() !== '' };
+}
+
+/** Moves to a step with everything kept. A username that was cleared is suggested again. */
+export function atStep(draft: SignupDraft, step: SignupStep): SignupDraft {
+  const cleared = step === 'profile' && !draft.username.trim();
+  return cleared
+    ? { ...withProfileName({ ...draft, usernameChosen: false }, draft.displayName), step }
+    : { ...draft, step };
+}
+
+/** The username to start signing in with, for someone who may turn out to have an account. */
+export function usernameToSignInWith(draft: SignupDraft): string {
+  return draft.takenUsername ?? (draft.usernameChosen ? draft.username : '');
 }
 
 /** The username as the server compares it, or null while it breaks the rules. */
@@ -146,10 +165,22 @@ export function signupRefusal(
   }
 }
 
-/** `suggestion` is a free username like it, or null when there is none to offer. */
-export function usernameTakenText(username: string, suggestion?: string | null): string {
-  const taken = `@${username.trim().toLowerCase()} is taken.`;
-  return suggestion === null ? `${taken} Try adding a number or an initial.` : taken;
+/**
+ * `suggestion` is a free username like it, or null when there is none to offer. `maybeTheirs` adds
+ * the way out for someone whose account was created without them being told.
+ */
+export function usernameTakenText(
+  username: string,
+  suggestion?: string | null,
+  maybeTheirs = false,
+): string {
+  return [
+    `@${username.trim().toLowerCase()} is taken.`,
+    maybeTheirs && "If that's you, sign in instead.",
+    suggestion === null && 'Try adding a number or an initial.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** Refusals of the sign-up check that registering would repeat, so there is no point going on. */
@@ -167,4 +198,11 @@ const FINAL_REFUSALS = new Set([
  */
 export function signupCheckIsFinal(code: string | undefined): boolean {
   return FINAL_REFUSALS.has(code ?? '');
+}
+
+/** What to say on the second step when the check there meets one of those refusals. */
+export function lateRefusalText({ code, message }: { code: string; message: string }): string {
+  return code === 'invalid_invite_code'
+    ? 'That invite code has stopped working. Go back and enter the current one.'
+    : message;
 }

@@ -58,8 +58,6 @@ export type AuthSubmitResult =
       code?: string;
       message: string;
       fieldErrors: AuthFieldErrors;
-      /** The server wants an invite code even though the config said it did not. */
-      needsInviteCode: boolean;
     };
 
 /** Validates the form, calls the matching endpoint, and turns any failure into display copy. */
@@ -75,7 +73,6 @@ export async function submitAuthForm(
       ok: false,
       message: 'Fix the highlighted fields and try again.',
       fieldErrors,
-      needsInviteCode: false,
     };
   }
   try {
@@ -97,7 +94,6 @@ export async function submitAuthForm(
       code,
       message: authErrorMessage(reason),
       fieldErrors: registrationFieldErrors(code),
-      needsInviteCode: code === 'invalid_invite_code',
     };
   }
 }

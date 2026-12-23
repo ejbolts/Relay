@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { checkSignup, type SignupCheckResult } from './signupCheck';
-import { checkableUsername } from './signupRules';
+import { checkableUsername, lateRefusalText } from './signupRules';
 
 /** Long enough that ordinary typing asks once, when it pauses. */
 export const USERNAME_CHECK_DELAY_MS = 450;
@@ -30,6 +30,7 @@ export function useUsernameCheck(typed: string, inviteCode: string, active: bool
   // The server refused a check: asking again would be refused too, and a wrong invite code would
   // even use up this address's attempts.
   const [stopped, setStopped] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   const username = checkableUsername(typed);
   const current = known?.username === username ? known : null;
@@ -50,6 +51,7 @@ export function useUsernameCheck(typed: string, inviteCode: string, active: bool
               : answer,
           );
           setStopped(result.kind === 'refused' || result.kind === 'skipped');
+          setRefusal(result.kind === 'refused' ? lateRefusalText(result) : null);
         });
       },
       lookingUp ? 0 : USERNAME_CHECK_DELAY_MS,
@@ -63,14 +65,18 @@ export function useUsernameCheck(typed: string, inviteCode: string, active: bool
   let status: UsernameStatus;
   if (username === null) status = { state: 'none' };
   else if (lookingUp) status = { state: 'taken', suggestion: stopped ? null : undefined };
-  else status = current ?? { state: stopped ? 'unknown' : 'checking' };
+  // Nothing is being checked once the account is being created: registering finds out.
+  else status = current ?? { state: stopped ? 'unknown' : active ? 'checking' : 'none' };
 
   return {
     status,
+    /** Why registering would be refused as well, when a check found that out. */
+    refusal,
     /** Takes the answer of a check made elsewhere, such as the one before this step. */
     learn(asked: string | null, result: SignupCheckResult) {
       setKnown(asked === null ? null : knownFrom(asked, result));
       setStopped(result.kind !== 'answered');
+      setRefusal(null);
     },
     /** Registering found the username taken: say so, and look for a free one. */
     taken(asked: string) {

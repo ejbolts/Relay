@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { MIN_PASSWORD_LENGTH, type AuthFieldErrors } from './authRules';
 import { AuthField } from './AuthField';
 import { describedBy } from './authFields';
@@ -10,8 +11,6 @@ import {
   MAX_PROFILE_NAME_LENGTH,
   PROFILE_NAME_HINT,
   SIGNUP_USERNAME_HINT,
-  USERNAME_RULE,
-  usernameTakenText,
   type SignupDraft,
 } from './signupRules';
 import type { UsernameStatus } from './useUsernameCheck';
@@ -127,12 +126,44 @@ function UsernameState({ status }: { status: UsernameStatus }) {
   return null;
 }
 
+/** Whether the field is too narrow to show all of its text. */
+function useCutOff(input: RefObject<HTMLInputElement | null>, text: string): boolean {
+  const [cutOff, setCutOff] = useState(false);
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const measure = () => setCutOff(field.scrollWidth > field.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [input, text]);
+  return cutOff;
+}
+
+/** How much of a long suggestion always shows. Its ending is what sets it apart. */
+const SUGGESTION_ENDING = 6;
+
+function UseSuggestion({ username, onUse }: { username: string; onUse: () => void }) {
+  return (
+    <button type="button" className="signup-way" aria-label={`Use ${username}`} onClick={onUse}>
+      <span>Use</span>
+      <span className="signup-way-name">
+        <span>{username.slice(0, -SUGGESTION_ENDING)}</span>
+        <span>{username.slice(-SUGGESTION_ENDING)}</span>
+      </span>
+    </button>
+  );
+}
+
 export function SignupSignInFields({
   ids,
   draft,
   errors,
   status,
-  replacedUsername,
+  note,
+  onSignIn,
   onUsername,
   onUseSuggestion,
   onPassword,
@@ -141,29 +172,23 @@ export function SignupSignInFields({
   draft: SignupDraft;
   errors: AuthFieldErrors;
   status: UsernameStatus;
-  /** The username made from the profile name, when it was taken and a free one took its place. */
-  replacedUsername: string | null;
+  /** Extra help under the username. */
+  note: string | null;
+  /** Offered when the taken username may be the person's own. */
+  onSignIn?: () => void;
   onUsername: (value: string) => void;
   onUseSuggestion: (username: string) => void;
   onPassword: (value: string) => void;
 }) {
   const suggestion = status.state === 'taken' ? status.suggestion : undefined;
-  const usernameError =
-    errors.username ??
-    (status.state === 'taken' ? usernameTakenText(draft.username, suggestion) : undefined);
-  const note = !draft.username
-    ? USERNAME_RULE
-    : status.state === 'unknown'
-      ? "Couldn't check if it's free. You can still go on."
-      : replacedUsername && !usernameError
-        ? `@${replacedUsername} is taken. This one is free.`
-        : null;
+  const usernameError = errors.username;
   const noteId = `${ids.username}-note`;
+  const input = useRef<HTMLInputElement>(null);
+  const cutOff = useCutOff(input, draft.username);
 
   function edit() {
-    const input = document.getElementById(ids.username) as HTMLInputElement | null;
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
+    input.current?.focus();
+    input.current?.setSelectionRange(draft.username.length, draft.username.length);
   }
 
   return (
@@ -173,7 +198,21 @@ export function SignupSignInFields({
         label="Username"
         error={usernameError}
         hint={SIGNUP_USERNAME_HINT}
-        labelAction={<UsernameState status={status} />}
+        labelAction={
+          <>
+            <UsernameState status={status} />
+            {draft.username && (
+              <button
+                type="button"
+                className="signup-edit"
+                aria-label="Edit username"
+                onClick={edit}
+              >
+                Edit
+              </button>
+            )}
+          </>
+        }
         footer={
           <>
             {note && (
@@ -181,14 +220,17 @@ export function SignupSignInFields({
                 {note}
               </small>
             )}
-            {suggestion && (
-              <button
-                type="button"
-                className="signup-use-username"
-                onClick={() => onUseSuggestion(suggestion)}
-              >
-                Use {suggestion}
-              </button>
+            {(suggestion || onSignIn) && (
+              <div className="signup-ways">
+                {suggestion && (
+                  <UseSuggestion username={suggestion} onUse={() => onUseSuggestion(suggestion)} />
+                )}
+                {onSignIn && (
+                  <button type="button" className="signup-way" onClick={onSignIn}>
+                    Sign in instead
+                  </button>
+                )}
+              </div>
             )}
           </>
         }
@@ -198,6 +240,7 @@ export function SignupSignInFields({
             @
           </span>
           <input
+            ref={input}
             id={ids.username}
             name="username"
             type="text"
@@ -219,12 +262,13 @@ export function SignupSignInFields({
               .join(' ')}
             onChange={(event) => onUsername(event.target.value)}
           />
-          {draft.username && (
-            <button type="button" className="signup-edit" aria-label="Edit username" onClick={edit}>
-              Edit
-            </button>
-          )}
         </div>
+        {/* An error names it in full already, and screen readers read all of the field. */}
+        {cutOff && !usernameError && (
+          <small className="auth-hint signup-full-username" aria-hidden="true">
+            @{draft.username}
+          </small>
+        )}
       </AuthField>
 
       <AuthField

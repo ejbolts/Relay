@@ -1,26 +1,29 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { submitAuthForm, type AuthSubmitResult } from './authForm';
-import type { AuthFieldErrors } from './authRules';
+import { validateNewPassword, type AuthFieldErrors } from './authRules';
 import { Spinner } from './AuthField';
 import { advanceOnEnter } from './authFields';
 import { Icon } from './Icon';
 import { requestPhonePushPermissionFromTap } from './push';
 import { checkSignup, type SignupCheckResult } from './signupCheck';
 import {
+  atStep,
   checkableUsername,
   profileStepErrors,
   SIGNUP_STEPS,
   signInStepErrors,
   signupRefusal,
+  USERNAME_RULE,
   usernameTakenText,
   usernameTypingProblem,
   withProfileName,
   withUsername,
   type SignupDraft,
 } from './signupRules';
+import { closeSecondStep, useSecondStepBack } from './secondStepHistory';
 import { SignupProfileFields, SignupSignInFields, type SignupFieldIds } from './SignupSteps';
 import type { AuthConfig } from './types';
-import { useUsernameCheck, type UsernameStatus } from './useUsernameCheck';
+import { useUsernameCheck } from './useUsernameCheck';
 
 type Created = Extract<AuthSubmitResult, { ok: true }>;
 type FocusTarget = keyof SignupFieldIds | 'heading' | 'submit';
@@ -32,15 +35,7 @@ const FIELD_ORDER: { field: keyof AuthFieldErrors; id: keyof SignupFieldIds }[] 
   { field: 'password', id: 'password' },
 ];
 
-function availabilityMessage(username: string, status: UsernameStatus): string {
-  if (status.state === 'free') return `@${username} is available.`;
-  if (status.state === 'taken') {
-    const taken = usernameTakenText(username, status.suggestion);
-    return status.suggestion ? `${taken} @${status.suggestion} is available.` : taken;
-  }
-  if (status.state === 'unknown') return "Couldn't check the username. You can still go on.";
-  return '';
-}
+const UNCHECKED = "Couldn't check if it's free. You can still go on.";
 
 /**
  * Creating an account in two steps: the profile friends see, then how the person signs in. The
@@ -54,6 +49,7 @@ export function CreateAccountForm({
   busy,
   onBusy,
   onCreated,
+  onSignIn,
   onSampleProfile,
 }: {
   draft: SignupDraft;
@@ -63,6 +59,8 @@ export function CreateAccountForm({
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onCreated: (result: Created) => Promise<void>;
+  /** The username turned out to be the person's own account. */
+  onSignIn: (username: string, password: string) => void;
   onSampleProfile: () => void;
 }) {
   const idPrefix = useId();
@@ -84,6 +82,12 @@ export function CreateAccountForm({
   const [replaced, setReplaced] = useState<{ username: string; by: string } | null>(null);
   const [moved, setMoved] = useState<'on' | 'back' | null>(null);
   const username = useUsernameCheck(draft.username, draft.inviteCode, !onProfile && !busy);
+  const maybeTheirs =
+    draft.takenUsername !== null && draft.takenUsername === checkableUsername(draft.username);
+  const taken =
+    username.status.state === 'taken'
+      ? usernameTakenText(draft.username, username.status.suggestion, maybeTheirs)
+      : undefined;
 
   const [checking, setChecking] = useState(false);
   const pendingCheck = useRef<AbortController | null>(null);
@@ -96,16 +100,27 @@ export function CreateAccountForm({
     if (focus && focusId) document.getElementById(focusId)?.focus();
   }, [focus, focusId]);
 
+  // Focus stays silent when it is already on the field with the problem, so problems are also
+  // announced. Numbered, because the same one again has to be announced again.
+  const [spoken, setSpoken] = useState<{ text: string; number: number } | null>(null);
+  const spokenCount = useRef(0);
+  function say(text: string) {
+    spokenCount.current += 1;
+    setSpoken({ text, number: spokenCount.current });
+  }
+
   function show(found: AuthFieldErrors) {
     setErrors(found);
     const first = FIELD_ORDER.find(({ field }) => found[field]);
-    if (first) setFocus({ on: first.id });
+    if (!first) return;
+    setFocus({ on: first.id });
+    say(found[first.field]!);
   }
 
   function goTo(next: SignupDraft['step']) {
     if (next === step) return;
     setMoved(next === 'profile' ? 'back' : 'on');
-    onDraft((current) => ({ ...current, step: next }));
+    onDraft((current) => atStep(current, next));
   }
 
   /** Puts a refusal beside the field it is about, on the step that field is on. */
@@ -122,8 +137,16 @@ export function CreateAccountForm({
     pendingCheck.current?.abort();
     setChecking(false);
     setMessage(null);
+    setSpoken(null);
     setErrors((current) => ({ ...current, ...cleared }));
     onDraft(change);
+  }
+
+  function editUsername(value: string) {
+    const problem = usernameTypingProblem(value) ?? undefined;
+    edit((current) => withUsername(current, value), { username: problem });
+    // Once, not again for every letter that follows.
+    if (problem && problem !== errors.username) say(problem);
   }
 
   async function goOn() {
@@ -154,7 +177,8 @@ export function CreateAccountForm({
   }
 
   /** What is left to do once the username is settled. */
-  const afterUsername = (): FocusTarget => (draft.password ? 'submit' : 'password');
+  const afterUsername = (): FocusTarget =>
+    validateNewPassword(draft.password) ? 'password' : 'submit';
 
   /** Opens the second step on whatever still needs the person. */
   function arrive(asked: string | null, result: SignupCheckResult) {
@@ -177,14 +201,15 @@ export function CreateAccountForm({
   function goBack() {
     setErrors({});
     setMessage(null);
+    setSpoken(null);
     goTo('profile');
     setFocus({ on: 'heading' });
   }
+  useSecondStepBack(!onProfile, busy, goBack);
 
   async function createAccount() {
     const found = signInStepErrors(draft);
-    if (username.status.state === 'taken')
-      found.username = usernameTakenText(draft.username, username.status.suggestion);
+    if (taken) found.username = taken;
     setMessage(null);
     setErrors(found);
     if (Object.keys(found).length > 0) return show(found);
@@ -197,15 +222,42 @@ export function CreateAccountForm({
       ...config,
       invite_code_required: false,
     });
-    if (result.ok) return onCreated(result);
+    if (result.ok) {
+      await closeSecondStep();
+      return onCreated(result);
+    }
     onBusy(false);
-    if (result.code === 'username_taken') {
-      const asked = checkableUsername(draft.username);
-      if (asked) username.taken(asked);
+    const asked = checkableUsername(draft.username);
+    if (result.code === 'username_taken' && asked) {
+      username.taken(asked);
+      onDraft((current) => ({ ...current, takenUsername: asked }));
       setFocus({ on: 'username' });
       return;
     }
     refuse(result);
+  }
+
+  // Not when the check found that registering would be refused, which shows above the button.
+  const unchecked = username.status.state === 'unknown' && !username.refusal;
+
+  /** Extra help under the username, when there is something to say. */
+  function usernameNote(): string | null {
+    if (!draft.username) return USERNAME_RULE;
+    if (unchecked) return UNCHECKED;
+    if (replaced?.by === draft.username) return `@${replaced.username} is taken. This one is free.`;
+    return null;
+  }
+
+  /** What a screen reader hears about the username once it has been checked. */
+  function usernameNews(): string {
+    const { status } = username;
+    const name = draft.username.trim().toLowerCase();
+    if (status.state === 'free') return `@${name} is available.`;
+    if (status.state === 'taken')
+      return [taken, status.suggestion && `@${status.suggestion} is available.`]
+        .filter(Boolean)
+        .join(' ');
+    return unchecked ? UNCHECKED : '';
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -215,6 +267,8 @@ export function CreateAccountForm({
   }
 
   const working = busy || checking;
+  // On the second step a check can still find out that registering would be refused.
+  const problem = message ?? (onProfile ? null : username.refusal);
   const { number, title } = SIGNUP_STEPS[step];
 
   return (
@@ -241,7 +295,10 @@ export function CreateAccountForm({
         {onProfile ? '' : `Step ${number} of 2: ${title}`}
       </p>
       <p className="sr-only" role="status">
-        {onProfile ? '' : availabilityMessage(draft.username.trim().toLowerCase(), username.status)}
+        {onProfile ? '' : usernameNews()}
+      </p>
+      <p className="sr-only" role="status">
+        {spoken && <span key={spoken.number}>{spoken.text}</span>}
       </p>
 
       {/* A form for each step, so password managers see the username and password by themselves. */}
@@ -271,14 +328,11 @@ export function CreateAccountForm({
           <SignupSignInFields
             ids={ids}
             draft={draft}
-            errors={errors}
+            errors={{ ...errors, username: taken ?? errors.username }}
             status={username.status}
-            replacedUsername={replaced?.by === draft.username ? replaced.username : null}
-            onUsername={(value) =>
-              edit((current) => withUsername(current, value), {
-                username: usernameTypingProblem(value) ?? undefined,
-              })
-            }
+            note={usernameNote()}
+            onSignIn={maybeTheirs ? () => onSignIn(draft.username, draft.password) : undefined}
+            onUsername={editUsername}
             onUseSuggestion={(value) => {
               username.free(value);
               edit((current) => withUsername(current, value), { username: undefined });
@@ -291,9 +345,9 @@ export function CreateAccountForm({
         )}
 
         <div className="auth-error-region" aria-live="polite" aria-atomic="true">
-          {message && (
+          {problem && (
             <p className="inline-error" role="alert">
-              {message}
+              {problem}
             </p>
           )}
         </div>
