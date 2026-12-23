@@ -15,7 +15,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Training: Exercises                           | ✅     |                                                                                                                     |
 | Training: Cardio                              | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |
-| Workout logging                               | ✅     |                                                                                                                     |
+| Workout logging                               | 🟡     | Plate calculator (below)                                                                                            |
 | Social: Feed                                  | ✅     |                                                                                                                     |
 | Social: Friends and notifications             | ✅     |                                                                                                                     |
 | Social: Profiles                              | ✅     |                                                                                                                     |
@@ -62,6 +62,10 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **All-time PR halo ring:** all-time PR badges keep their gold colour with the same bright turquoise outer halo ring as the web, but stay still rather than repeating the outward pulse, for the same idle and redraw reasons as today's calendar ring.
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
+
+## Known gaps
+
+- **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
 
 ## Known platform gaps
 

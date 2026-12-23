@@ -4,8 +4,9 @@ import type { WeightUnit } from './weightUnits';
 export type BarType = 'olympic' | 'ez' | 'trap';
 
 /**
- * Typical bar weights. Only the Olympic bar is standardised (20 kg / 45 lb); EZ and trap bars
- * vary by brand (EZ about 7-14 kg, trap about 20-30 kg), so their weight can be changed.
+ * Typical bar weights. Only the Olympic bar is standardised (20 kg / 45 lb, and 15 kg for the
+ * women's bar); EZ bars (about 7-14 kg) and trap bars (about 18-32 kg) vary by brand, so theirs
+ * are the usual gym ones.
  */
 export const BAR_TYPES: Record<BarType, { label: string; weight: Record<WeightUnit, number> }> = {
   olympic: { label: 'Olympic bar', weight: { kg: 20, lb: 45 } },
@@ -50,11 +51,6 @@ export function plateFor(unit: WeightUnit, weight: number): Plate {
   return PLATES[unit].find((plate) => plate.weight === weight) ?? PLATES[unit][0];
 }
 
-/** Adding the lightest plate to both sides. */
-export function plateStep(unit: WeightUnit): number {
-  return PLATES[unit][PLATES[unit].length - 1].weight * 2;
-}
-
 /** The bar an exercise uses, from its equipment or name; null for anything else. */
 export function barTypeForExercise(exercise: Pick<Exercise, 'name' | 'equipment'>): BarType | null {
   const text = `${exercise.equipment ?? ''} ${exercise.name}`.toLowerCase();
@@ -94,6 +90,21 @@ export function loadPlates(target: number, bar: number, unit: WeightUnit): Plate
   return { perSide, total: plateTotal(bar, perSide), shortPerSide: remaining / 100 };
 }
 
+/** One more of a plate on each side, kept heaviest first. */
+export function addPair(perSide: readonly number[], weight: number): number[] {
+  return [...perSide, weight].sort((left, right) => right - left);
+}
+
+/** One less of a plate on each side; unchanged when none is loaded. */
+export function removePair(perSide: readonly number[], weight: number): number[] {
+  const outermost = perSide.lastIndexOf(weight);
+  return perSide.filter((_, index) => index !== outermost);
+}
+
+export function pairsLoaded(perSide: readonly number[], weight: number): number {
+  return perSide.filter((plate) => plate === weight).length;
+}
+
 const BAR_STORAGE_KEY = 'gym-plate-calculator-bars';
 
 interface SavedBar {
@@ -111,7 +122,10 @@ function readSavedBars(): Record<string, SavedBar> {
   }
 }
 
-/** The bar last used for this exercise, or the usual one for its equipment. */
+/**
+ * The bar last used for this exercise, or the usual one for its equipment. Versions up to 1.4 let
+ * people type their bar's weight; one saved then still counts until they choose a bar again.
+ */
 export function savedBar(
   exerciseId: string,
   fallback: BarType,
