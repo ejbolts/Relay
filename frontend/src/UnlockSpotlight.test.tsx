@@ -447,7 +447,7 @@ describe('UnlockCelebrations', () => {
     // The screen behind it shows for a beat first.
     await show(<Harness revision="r1" ready />);
     expect(dialog()).toBeNull();
-    await wait(700);
+    await wait(250);
     expect(name()).toBe('Bench Club II');
     expect(unlocks).toHaveBeenCalledTimes(1);
   });

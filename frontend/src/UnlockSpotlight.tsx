@@ -35,8 +35,10 @@ import { IN_USE_MS, useAppInUse } from './useAppInUse';
 import { useUserSession } from './userContext';
 import './unlockSpotlight.css';
 
-/** A beat after a save, and after the screen is free, so it shows before a celebration covers it. */
+/** A beat after a save before asking, so one that follows at once is covered by the same check. */
 const CHECK_DELAY_MS = 700;
+/** The screen is seen for a moment after what covered it has gone, then the celebration opens. */
+const OPEN_DELAY_MS = 250;
 /** An answer that has waited longer than this is asked for again: another device may have shown it. */
 const ANSWER_KEPT_MS = IN_USE_MS;
 
@@ -414,7 +416,7 @@ export function UnlockCelebrations({
         setPending(true);
       } else setCelebrating({ ...celebrating, started: true });
     };
-    const wait = freeSince.current + CHECK_DELAY_MS - Date.now();
+    const wait = freeSince.current + OPEN_DELAY_MS - Date.now();
     if (wait <= 0) {
       open();
       return;
