@@ -3,6 +3,7 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { Icon } from './Icon';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 import { RoutineExerciseSearch } from './RoutineExerciseSearch';
 import { REP_RANGE_PRESETS, repRangeFromKey, repRangeKey, repRangeLabel } from './repProgression';
 import {
@@ -234,6 +235,7 @@ function PlannedExerciseMenu({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), root);
 
   const choose = (action: () => void) => () => {
     setOpen(false);

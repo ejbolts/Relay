@@ -10,6 +10,7 @@ import {
 import { checkConnectionNow, useConnectionCheck } from './connectionStatus';
 import { Icon } from './Icon';
 import { useOfflineNotice } from './useOfflineNotice';
+import { useBackLayer } from './overlayBack';
 import './offlineNotice.css';
 
 export type { WaitingToSync } from './connectionMonitor';
@@ -90,6 +91,7 @@ export function OfflineNotice({ waiting }: { waiting: WaitingToSync }) {
       document.removeEventListener('keydown', escape);
     };
   }, [open, setOpen]);
+  useBackLayer(open, () => setOpen(false), root);
 
   if (!visible) return null;
   const back = connection.phase === 'back';

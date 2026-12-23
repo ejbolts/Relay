@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { InlineConfirmButton } from './InlineConfirmButton';
 import { leavesMenu } from './menuDismiss';
+import { useBackLayer } from './overlayBack';
 import './bodyMeasurementHistory.css';
 
 /**
@@ -39,6 +40,7 @@ export function BodyHistoryRowMenu({
       document.removeEventListener('keydown', escape);
     };
   }, [open]);
+  useBackLayer(open, () => setOpen(false), root);
 
   return (
     <details

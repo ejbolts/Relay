@@ -1701,7 +1701,7 @@ function AppContent() {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
-      // The browser's Back closes an open sheet or dialog first and keeps the screen behind it.
+      // The browser's Back closes an open sheet, dialog or menu first and keeps the screen behind.
       const goingBack =
         !isAppHistoryState(event.state) || event.state.index < historyIndexRef.current;
       if (goingBack && closeTopOverlay()) {
@@ -2589,7 +2589,7 @@ function AppContent() {
             onOpenBody={() => setTab('body')}
           />
         )}
-        {/* An open sheet or dialog closes first; the next swipe changes screen. */}
+        {/* An open sheet, dialog or menu closes first; the next swipe changes screen. */}
         <EdgeSwipeBack
           onBack={() => closeTopOverlay() || navigateBack()}
           enabled={canNavigateBack}

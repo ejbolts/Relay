@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { BodyCompositionScreen } from './App';
+import { closeTopOverlay } from './overlayBack';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
 import { localDate } from './utils';
 
@@ -276,6 +277,15 @@ describe('Check-in row menu', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );
     expect(second.open).toBe(false);
+  });
+
+  it('closes on Back, with focus on its button', async () => {
+    await mount();
+    const [first] = menus();
+    await toggle(first);
+    await act(async () => closeTopOverlay());
+    expect(first.open).toBe(false);
+    expect(document.activeElement).toBe(first.querySelector('summary'));
   });
 
   it('deletes after confirming, with Delete in the danger style', async () => {
