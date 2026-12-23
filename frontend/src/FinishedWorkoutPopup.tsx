@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Icon, type IconName } from './Icon';
+import { closeTopOverlay } from './overlayBack';
+import { PopupDialog } from './PopupDialog';
 import { RepRangeDialog } from './RepRangeDialog';
 import { activeRoutineWithout } from './routineRepRange';
-import { Toast, TOAST_MS, type ToastAction } from './Toast';
-import { formatVolume } from './trainingSummary';
+import { formatVolume, shortDate } from './trainingSummary';
 import { formatWeight } from './weightUnits';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { useWorkoutShareReminder } from './useWorkoutShareReminder';
@@ -31,55 +32,34 @@ function Delta({ value, label }: { value: number; label: string }) {
 }
 
 /**
- * Home's record of the workout just finished. It is built on the device, so it is there the
- * moment the workout closes, and it points at the one or two things worth doing next.
+ * The workout just finished, in one pop-up over Home. It is built on the device, so it opens the
+ * moment the logger closes, and it points at the one or two things worth doing next. Closing it,
+ * or leaving through one of its links, is the end of it.
  */
-export function FinishedWorkoutCard({
+export function FinishedWorkoutPopup({
   summary,
   records = [],
-  onDismiss,
+  onClose,
   onOpenWorkout,
   onCompareMachines,
   onNotice,
   onShare,
-  onUndo,
+  onResume,
 }: {
   summary: FinishSummary;
   /** Records this workout set, known once it has synced. */
   records?: { id: string; exercise: string; detail: string }[];
-  onDismiss: () => void;
+  onClose: () => void;
   onOpenWorkout: () => void;
   onCompareMachines: (exerciseId: string) => void;
   onNotice: (message: string) => void;
   /** Opens the share card; available once the workout has saved. */
   onShare?: () => void;
-  /** Resumes the workout just finished; available once it has saved. */
-  onUndo?: () => void;
+  /** Goes back to logging the workout just finished; available once it has saved. */
+  onResume?: () => void;
 }) {
   const unit = useWeightUnit();
   const [shareReminder] = useWorkoutShareReminder();
-  // A workout finished moments ago gets a brief "Workout saved" with Undo (and Share, when the
-  // sharing reminder is on); returning to Home later shows the card alone.
-  const [savedToast, setSavedToast] = useState(
-    () => Date.now() - summary.finishedAt < TOAST_MS.important,
-  );
-  const share: ToastAction | undefined =
-    shareReminder && onShare
-      ? {
-          label: 'Share',
-          run: () => {
-            setSavedToast(false);
-            onShare();
-          },
-        }
-      : undefined;
-  const undo: ToastAction | undefined = onUndo && {
-    label: 'Undo',
-    run: () => {
-      setSavedToast(false);
-      onUndo();
-    },
-  };
   const [machineExerciseId, setMachineExerciseId] = useState<string | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [rangeFor, setRangeFor] = useState<FinishSummary['plateaus'][number] | null>(null);
@@ -154,101 +134,101 @@ export function FinishedWorkoutCard({
   const volumeChange = previous ? summary.volumeKg - previous.volumeKg : 0;
 
   return (
-    <section className="pulse-card finished-workout" aria-labelledby="finished-workout-title">
-      <header>
+    <PopupDialog
+      variant="sheet"
+      kicker="WORKOUT FINISHED"
+      title={summary.name}
+      className="finished-workout-popup"
+      onClose={onClose}
+      actions={
+        <>
+          {shareReminder && (
+            <button type="button" disabled={!onShare} onClick={onShare}>
+              <Icon name="share" />
+              Share
+            </button>
+          )}
+          {/* Closes as × does, so the sheet slides away. */}
+          <button type="button" className="popup-primary-action" onClick={() => closeTopOverlay()}>
+            Done
+          </button>
+        </>
+      }
+    >
+      <div className="finished-workout-body">
         <div>
-          <p className="section-kicker">WORKOUT FINISHED</p>
-          <h2 id="finished-workout-title">{summary.name}</h2>
+          <dl className="weekly-review-stats">
+            <div>
+              <dt>Time</dt>
+              <dd>{summary.durationMinutes ? minutesLabel(summary.durationMinutes) : '–'}</dd>
+            </div>
+            <div>
+              <dt>Sets</dt>
+              <dd>
+                {summary.sets || '–'}
+                <Delta value={setChange} label={String(Math.abs(setChange))} />
+              </dd>
+            </div>
+            <div>
+              <dt>Volume</dt>
+              <dd>
+                {summary.volumeKg > 0 ? formatVolume(summary.volumeKg, unit) : '–'}
+                <Delta value={volumeChange} label={formatVolume(Math.abs(volumeChange), unit)} />
+              </dd>
+            </div>
+          </dl>
+          {previous && (setChange !== 0 || volumeChange !== 0) && (
+            <p className="finished-workout-compared">
+              Compared with {shortDate(previous.workoutDate)}
+            </p>
+          )}
         </div>
-        <div className="finished-workout-header-actions">
-          <button
-            type="button"
-            className="icon-button-pulse finished-workout-share"
-            aria-label="Share workout"
-            disabled={!onShare}
-            onClick={onShare}
-          >
-            <Icon name="share" />
+        {records.length > 0 && (
+          <ul className="finished-workout-records" aria-label="New records">
+            {records.map((record) => (
+              <li key={record.id}>
+                <span aria-hidden="true">
+                  <Icon name="trophy" />
+                </span>
+                <strong>{record.exercise}</strong>
+                <small>{record.detail}</small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {steps.length > 0 && (
+          <ul className="finished-workout-steps">
+            {steps.map((step) => (
+              <li key={step.key}>
+                <button type="button" onClick={step.run}>
+                  <span className="finished-workout-step-icon" aria-hidden="true">
+                    <Icon name={step.icon} />
+                  </span>
+                  <span className="finished-workout-step-copy">
+                    <strong>{step.name}</strong>
+                    <small>{step.detail}</small>
+                    <span className="finished-workout-step-action">{step.action}</span>
+                  </span>
+                  <Icon name="chevron-right" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="finished-workout-links">
+          <button type="button" className="pulse-button link small" onClick={onOpenWorkout}>
+            View workout
           </button>
           <button
             type="button"
-            className="icon-button-pulse finished-workout-close"
-            aria-label="Dismiss workout summary"
-            onClick={onDismiss}
+            className="pulse-button link small"
+            disabled={!onResume}
+            onClick={onResume}
           >
-            <Icon name="close" />
+            Resume workout
           </button>
         </div>
-      </header>
-      <dl className="weekly-review-stats">
-        <div>
-          <dt>Time</dt>
-          <dd>{summary.durationMinutes ? minutesLabel(summary.durationMinutes) : '–'}</dd>
-        </div>
-        <div>
-          <dt>Sets</dt>
-          <dd>
-            {summary.sets || '–'}
-            <Delta value={setChange} label={String(Math.abs(setChange))} />
-          </dd>
-        </div>
-        <div>
-          <dt>Volume</dt>
-          <dd>
-            {summary.volumeKg > 0 ? formatVolume(summary.volumeKg, unit) : '–'}
-            <Delta value={volumeChange} label={formatVolume(Math.abs(volumeChange), unit)} />
-          </dd>
-        </div>
-      </dl>
-      {records.length > 0 && (
-        <ul className="finished-workout-records" aria-label="New records">
-          {records.map((record) => (
-            <li key={record.id}>
-              <span aria-hidden="true">
-                <Icon name="trophy" />
-              </span>
-              <strong>{record.exercise}</strong>
-              <small>{record.detail}</small>
-            </li>
-          ))}
-        </ul>
-      )}
-      {steps.length > 0 && (
-        <ul className="finished-workout-steps">
-          {steps.map((step) => (
-            <li key={step.key}>
-              <button type="button" onClick={step.run}>
-                <span className="finished-workout-step-icon" aria-hidden="true">
-                  <Icon name={step.icon} />
-                </span>
-                <span className="finished-workout-step-copy">
-                  <strong>{step.name}</strong>
-                  <small>{step.detail}</small>
-                  <span className="finished-workout-step-action">{step.action}</span>
-                </span>
-                <Icon name="chevron-right" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <button
-        type="button"
-        className="pulse-button link small finished-workout-open"
-        onClick={onOpenWorkout}
-      >
-        View workout
-      </button>
-      {savedToast && (
-        <Toast
-          message="Workout saved"
-          duration="important"
-          secondaryAction={undo && share}
-          action={undo ?? share}
-          dismissLabel="Dismiss workout saved notification"
-          onDismiss={() => setSavedToast(false)}
-        />
-      )}
+      </div>
       {rangeFor && routine && (
         <RepRangeDialog
           exerciseId={rangeFor.exerciseId}
@@ -264,6 +244,6 @@ export function FinishedWorkoutCard({
           }}
         />
       )}
-    </section>
+    </PopupDialog>
   );
 }

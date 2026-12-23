@@ -2,9 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FinishedWorkoutCard } from './FinishedWorkoutCard';
+import { FinishedWorkoutPopup } from './FinishedWorkoutPopup';
 import { api } from './api';
 import type { FinishSummary } from './finishSummary';
+import { storedWorkoutShareReminder, workoutShareReminderKey } from './workoutShareReminder';
 import type { Routine, TrainingSplit, WeightMapping } from './types';
 
 vi.mock('./api', async (importOriginal) => {
@@ -51,7 +52,7 @@ const routine = {
   ],
 } as unknown as Routine;
 const actions = {
-  onDismiss: vi.fn(),
+  onClose: vi.fn(),
   onOpenWorkout: vi.fn(),
   onCompareMachines: vi.fn(),
   onNotice: vi.fn(),
@@ -59,11 +60,17 @@ const actions = {
 let root: Root;
 let container: HTMLDivElement;
 
-async function render(value: FinishSummary = summary) {
-  await act(async () => root.render(<FinishedWorkoutCard summary={value} {...actions} />));
+async function render(
+  value: FinishSummary = summary,
+  extra: Partial<Parameters<typeof FinishedWorkoutPopup>[0]> = {},
+) {
+  await act(async () =>
+    root.render(<FinishedWorkoutPopup summary={value} {...actions} {...extra} />),
+  );
 }
+const popup = () => document.querySelector<HTMLDialogElement>('.finished-workout-popup')!;
 const steps = () =>
-  [...container.querySelectorAll('.finished-workout-steps button')].map((item) =>
+  [...popup().querySelectorAll('.finished-workout-steps button')].map((item) =>
     item.textContent?.replace(/\s+/g, ' ').trim(),
   );
 const byText = (text: string, scope: ParentNode = document) =>
@@ -76,7 +83,10 @@ async function click(target: HTMLElement) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // Reduced motion closes a sheet at once instead of after its slide.
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -100,28 +110,54 @@ afterEach(async () => {
 
 it('shows the workout with its time, sets and volume, and the change from last time', async () => {
   await render();
-  expect(container.querySelector('h2')?.textContent).toBe('Lower body workout');
+  expect(popup().open).toBe(true);
+  expect(popup().querySelector('h2')?.textContent).toBe('Lower body workout');
   expect(
-    [...container.querySelectorAll('.weekly-review-stats > div')].map((item) =>
+    [...popup().querySelectorAll('.weekly-review-stats > div')].map((item) =>
       item.textContent?.replace(/\s+/g, ' '),
     ),
   ).toEqual(['Time1 h 12 min', 'Sets15−1', 'Volume9,800 kg+450 kg']);
-  // A narrow tile may break the time between the hours and minutes, never inside either.
-  expect(container.querySelector('.weekly-review-stats dd')?.textContent).toBe(
-    '1\u00a0h 12\u00a0min',
+  expect(popup().querySelector('.finished-workout-compared')?.textContent).toBe(
+    'Compared with Fri 13 Nov',
   );
-  await click(byText('View workout', container));
+  await click(byText('View workout', popup()));
   expect(actions.onOpenWorkout).toHaveBeenCalledOnce();
-  await click(
-    container.querySelector<HTMLButtonElement>('[aria-label="Dismiss workout summary"]')!,
-  );
-  expect(actions.onDismiss).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['Done', () => byText('Done', popup())],
+  ['×', () => popup().querySelector<HTMLButtonElement>('.popup-dialog-close')!],
+])('closes with %s', async (_name, button) => {
+  await render();
+  await click(button());
+  expect(actions.onClose).toHaveBeenCalledOnce();
+});
+
+it('offers Share and Resume workout once the workout has saved', async () => {
+  await render();
+  expect(byText('Share', popup()).disabled).toBe(true);
+  expect(byText('Resume workout', popup()).disabled).toBe(true);
+
+  const onShare = vi.fn();
+  const onResume = vi.fn();
+  await render(summary, { onShare, onResume });
+  await click(byText('Share', popup()));
+  expect(onShare).toHaveBeenCalledOnce();
+  await click(byText('Resume workout', popup()));
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it('leaves Share out while the share reminder is off', async () => {
+  window.localStorage.setItem(workoutShareReminderKey(null), storedWorkoutShareReminder(false));
+  await render(summary, { onShare: vi.fn() });
+  expect(byText('Share', popup())).toBeUndefined();
+  expect(byText('Done', popup())).toBeDefined();
 });
 
 it('offers to compare machines only while their weights are not yet compared', async () => {
   await render();
   expect(steps()[0]).toBe('Leg PressDifferent machine from last timeCompare machines');
-  await click(container.querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
+  await click(popup().querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
   expect(actions.onCompareMachines).toHaveBeenCalledWith('leg-press');
 });
 
@@ -132,13 +168,13 @@ it.each([
   vi.mocked(api.getWeightMapping).mockResolvedValue(value);
   await render({ ...summary, plateaus: [] });
   expect(steps()).toEqual([]);
-  expect(container.querySelector('.finished-workout-steps')).toBeNull();
+  expect(popup().querySelector('.finished-workout-steps')).toBeNull();
 });
 
-it('sets a rep range on the split from the card, suggesting one with room above the reps', async () => {
+it('sets a rep range on the split from the pop-up, suggesting one with room above the reps', async () => {
   await render({ ...summary, machineChanges: [] });
   expect(steps()).toEqual(['Leg Extension72.5 kg × 12, three sessions runningSet rep range']);
-  await click(container.querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
+  await click(popup().querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
   const dialog = document.querySelector('.rep-range-dialog')!;
   expect(dialog.querySelector('[aria-checked="true"]')?.textContent).toBe('10–15');
   await click(byText('12–15', dialog));
@@ -153,10 +189,10 @@ it('sets a rep range on the split from the card, suggesting one with room above 
   expect(steps()).toEqual([]);
 });
 
-it('saves the range onto the split as it is now, not the copy the card loaded', async () => {
+it('saves the range onto the split as it is now, not the copy the pop-up loaded', async () => {
   await render({ ...summary, machineChanges: [] });
-  await click(container.querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
-  // The split is edited elsewhere while the card sits on Home.
+  await click(popup().querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
+  // The split is edited elsewhere while the pop-up is open.
   const edited = {
     ...routine,
     name: 'Upper / Lower, edited',
@@ -182,7 +218,7 @@ it('saves the range onto the split as it is now, not the copy the card loaded', 
 
 it('saves nothing when the split no longer needs the range, and says so', async () => {
   await render({ ...summary, machineChanges: [] });
-  await click(container.querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
+  await click(popup().querySelector<HTMLButtonElement>('.finished-workout-steps button')!);
   vi.mocked(api.routines.list).mockResolvedValue([{ ...routine, days: [] }]);
   const dialog = document.querySelector('.rep-range-dialog')!;
   await click(byText('Save', dialog));
@@ -210,23 +246,19 @@ it('offers no rep range when the split does not plan the exercise, or already ha
 
 it('stays quiet about a first workout: no comparison and no steps', async () => {
   await render({ ...summary, previous: null, machineChanges: [], plateaus: [], volumeKg: 0 });
-  expect(container.querySelectorAll('.weekly-delta')).toHaveLength(0);
-  expect(container.querySelector('.weekly-review-stats')?.textContent).toContain('Volume–');
+  expect(popup().querySelectorAll('.weekly-delta')).toHaveLength(0);
+  expect(popup().querySelector('.finished-workout-compared')).toBeNull();
+  expect(popup().querySelector('.weekly-review-stats')?.textContent).toContain('Volume–');
   expect(api.getTrainingSplit).not.toHaveBeenCalled();
 });
 
 it('lists the records the workout set once they are known', async () => {
-  await act(async () =>
-    root.render(
-      <FinishedWorkoutCard
-        summary={{ ...summary, machineChanges: [], plateaus: [] }}
-        records={[{ id: 'pr-1', exercise: 'Leg Press', detail: 'All-time Weight PR · 200 kg' }]}
-        {...actions}
-      />,
-    ),
+  await render(
+    { ...summary, machineChanges: [], plateaus: [] },
+    { records: [{ id: 'pr-1', exercise: 'Leg Press', detail: 'All-time Weight PR · 200 kg' }] },
   );
   expect(
-    [...container.querySelectorAll('.finished-workout-records li')].map((item) =>
+    [...popup().querySelectorAll('.finished-workout-records li')].map((item) =>
       [item.querySelector('strong')?.textContent, item.querySelector('small')?.textContent].join(
         ' | ',
       ),
