@@ -263,6 +263,7 @@ describe('the username', () => {
     expect(field('username').value).toBe('');
     expect(focused()).toBe('username');
     expect(button('Edit username')).toBeUndefined();
+    await pause(500);
     await click('Create account');
     expect(described('username')).toBe(
       'Choose a username. Use 3 to 32 letters, numbers, dots, underscores or hyphens.',
@@ -592,6 +593,24 @@ describe('going back', () => {
 });
 
 describe('creating the account', () => {
+  it('ignores the second tap of a double tap on Continue', async () => {
+    await toSecondStep();
+    await click('Create account');
+    expect(field('password').getAttribute('aria-invalid')).not.toBe('true');
+
+    // With the password typed already, it would create the account under a username never shown.
+    await type('password', PASSWORD);
+    await click('Back to your profile');
+    await type('name', 'Robin Race');
+    await click('Continue');
+    await click('Create account');
+    expect(heading()).toBe("Step 2 of 2 How you'll sign in");
+    expect(register).not.toHaveBeenCalled();
+    await pause(500);
+    await click('Create account');
+    expect(register).toHaveBeenCalledOnce();
+  });
+
   it('works with the keyboard alone', async () => {
     await open();
     field('invite-code').focus();

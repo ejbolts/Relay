@@ -35,6 +35,8 @@ const FIELD_ORDER: { field: keyof AuthFieldErrors; id: keyof SignupFieldIds }[] 
   { field: 'password', id: 'password' },
 ];
 
+/** A second tap or Return this soon after the second step opened was meant for the first. */
+const DOUBLE_TAP_MS = 500;
 const UNCHECKED = "Couldn't check if it's free. You can still go on.";
 
 /**
@@ -132,8 +134,13 @@ export function CreateAccountForm({
     show(refusal.fieldErrors);
   }
 
+  // When the second step opened. Its button is where Continue was, so the second tap of a double tap
+  // would create the account. Typing shows that the person has seen the step.
+  const justOpenedAt = useRef<number | null>(null);
+
   /** Typing changes what is being checked, so the answer on its way no longer counts. */
   function edit(change: (current: SignupDraft) => SignupDraft, cleared: AuthFieldErrors) {
+    justOpenedAt.current = null;
     pendingCheck.current?.abort();
     setChecking(false);
     setMessage(null);
@@ -194,6 +201,7 @@ export function CreateAccountForm({
       username.free(free);
       settled = true;
     }
+    justOpenedAt.current = performance.now();
     goTo('sign-in');
     setFocus({ on: settled ? afterUsername() : 'username' });
   }
@@ -263,7 +271,10 @@ export function CreateAccountForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || checking) return;
-    void (onProfile ? goOn() : createAccount());
+    if (onProfile) return void goOn();
+    const openedAt = justOpenedAt.current;
+    if (openedAt !== null && performance.now() - openedAt < DOUBLE_TAP_MS) return;
+    void createAccount();
   }
 
   const working = busy || checking;
