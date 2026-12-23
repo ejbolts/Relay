@@ -1363,24 +1363,47 @@ const P = {
 
 const SEASONS = ['#4ade80', '#facc15', '#f97316', '#7dd3fc'];
 
-/** Baubles hung round the ring, alternating red and gold. */
-const baubles: Detail = () => (
+/**
+ * Lights strung round the ring, alternating red and gold. Each is an unlit bulb with its lit
+ * self over it, so where a border moves the two colours take turns to come on, and where it
+ * stays still they are all on.
+ */
+const lights: Detail = () => (
   <>
-    {around(10, 18).map((deg, index) => {
-      const [x, y] = at(RING + 0.4, deg)
-        .split(' ')
-        .map(Number);
+    {(
+      [
+        ['red', 18, '#7f1d1d', '#ef4444'],
+        ['gold', 54, '#78350f', '#fbbf24'],
+      ] as const
+    ).map(([color, start, unlit, lit]) => {
+      const bulbs = around(5, start).map((deg) =>
+        at(RING + 0.4, deg)
+          .split(' ')
+          .map(Number),
+      );
       return (
-        <g key={deg}>
-          <circle
-            cx={x}
-            cy={y}
-            r={2.3}
-            fill={index % 2 ? '#fbbf24' : '#ef4444'}
-            stroke={OUTLINE}
-            strokeWidth={0.6}
-          />
-          <circle cx={round(x - 0.7)} cy={round(y - 0.7)} r={0.7} fill="#ffffff" opacity={0.8} />
+        <g key={color}>
+          {bulbs.map(([x, y]) => (
+            <circle
+              key={`${x} ${y}`}
+              cx={x}
+              cy={y}
+              r={3.1}
+              fill={unlit}
+              stroke={OUTLINE}
+              strokeWidth={0.6}
+            />
+          ))}
+          <g className={`profile-border-lights is-${color}`}>
+            {bulbs.map(([x, y]) => (
+              <g key={`${x} ${y}`}>
+                <circle cx={x} cy={y} r={9} fill={lit} opacity={0.2} />
+                <circle cx={x} cy={y} r={5.6} fill={lit} opacity={0.45} />
+                <circle cx={x} cy={y} r={3.1} fill={lit} stroke={OUTLINE} strokeWidth={0.6} />
+                <circle cx={round(x - 0.8)} cy={round(y - 0.8)} r={1.1} fill="#ffffff" />
+              </g>
+            ))}
+          </g>
         </g>
       );
     })}
@@ -1523,7 +1546,7 @@ const EVENT_LOOKS: Record<string, Omit<Spec, 'bannerText'>> = {
     sides: 'flame',
     detail: starlight,
   },
-  christmas: { grade: 1, palette: P.christmas, glyph: 'tree', detail: baubles },
+  christmas: { grade: 1, palette: P.christmas, glyph: 'tree', detail: lights },
 };
 const EVENT_KEY = /^([a-z-]+)-(\d{4})$/;
 
