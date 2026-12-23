@@ -71,7 +71,7 @@ another one to merge first.
 - **Plan:** A small list of open layers next to the one for popups. An open set editor is not a layer: sets without a last
   time are open from the start, and Back would close them one by one.
 - **Done when:** Each menu closes with Back and with Escape, and a workout still minimises when none is open.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A5. Back goes one place back
 
@@ -115,7 +115,7 @@ another one to merge first.
 - **Plan:** More room first, then rearranging, then shorter words.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
   width.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A9. Unsaved changes are never dropped without a word
 
@@ -124,7 +124,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A10. Cardio saves without signal
 
@@ -208,7 +208,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Planned. After A9.
+- **Status:** Building, on top of A9.
 
 ## B. Performance
 
@@ -226,7 +226,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Planned. After C3.
+- **Status:** Building.
 
 ### B2. Quicker answers in a live workout
 
@@ -367,7 +367,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "4 more rewards in your Collection". The background becomes a ready-blurred picture that fades and moves.
 - **Done when:** Closing, reloading and finishing at every step keep the rest; the popup runs at about 60 frames a second
   on the same machine.
-- **Status:** Building.
+- **Status:** In review.
 
 ### C4. A finish popup that says what you achieved
 
