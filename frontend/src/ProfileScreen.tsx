@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { CollectionTab } from './ProfileBorderPicker';
+import type { CollectionPlace } from './ProfileBorderPicker';
 import { SharedProfileScreen, type SharedWorkoutListProps } from './SharedProfiles';
 import { useSettingsPageJump } from './settingsNavigationContext';
 import { useUserSession } from './userContext';
@@ -21,8 +21,8 @@ export function ProfileScreen({
   preloadReady?: boolean;
   renderWorkouts: (props: SharedWorkoutListProps) => ReactNode;
   onChooseSharing: () => void;
-  /** Opens the Collection at this tab, as a link from elsewhere in the app asks. */
-  openCollection?: CollectionTab | null;
+  /** Opens the Collection there, as a link from elsewhere in the app asks. */
+  openCollection?: CollectionPlace | null;
   onCollectionClosed?: () => void;
 }) {
   const { user, updateUser } = useUserSession();

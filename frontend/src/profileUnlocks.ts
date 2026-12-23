@@ -56,9 +56,12 @@ export const unlockKeys = (unlocks: ShownUnlock[]): CelebrationQueue['seen'] => 
   badges: unlocks.filter((unlock) => unlock.kind === 'badge').map((unlock) => unlock.key),
 });
 
-/** What is said about celebrations that were not shown one by one. */
+/**
+ * What is said about celebrations that were not shown one by one. Its last words stay together,
+ * so on a narrow screen it breaks after "rewards" rather than leaving "Collection" by itself.
+ */
 export const moreRewardsLabel = (count: number): string =>
-  `${count} more ${count === 1 ? 'reward' : 'rewards'} in your Collection`;
+  `${count} more ${count === 1 ? 'reward' : 'rewards'} in\u00a0your\u00a0Collection`;
 
 /** At most this many celebrations in a row; a burst (such as setting your sex) sums up the rest. */
 export const MAX_CELEBRATIONS = 5;

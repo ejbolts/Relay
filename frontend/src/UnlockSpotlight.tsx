@@ -16,7 +16,7 @@ import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
 import { RARITY_LABELS } from './profileBorderLabels';
-import type { CollectionTab } from './ProfileBorderPicker';
+import type { CollectionPlace } from './ProfileBorderPicker';
 import {
   MAX_CELEBRATIONS,
   alsoUnlockedLabel,
@@ -247,10 +247,9 @@ export function UnlockSpotlight({
   );
 }
 
-/** Rewards a celebration ended without showing, and the Collection tab the first of them is on. */
-export interface MoreRewards {
+/** How many rewards a celebration ended without showing, and where the first of them is. */
+export interface MoreRewards extends CollectionPlace {
   count: number;
-  tab: CollectionTab;
 }
 
 /** What one check found for an account, and how far showing it has got. */
@@ -480,9 +479,9 @@ export function UnlockCelebrations({
     setCelebrating(null);
     const { items, more } = current.queue;
     const count = items.length - (current.step + 1) + more;
-    const next = items[current.step + 1] ?? { unlock: rest[0] };
-    if (count > 0)
-      onMoreRewards?.({ count, tab: next.unlock.kind === 'badge' ? 'badges' : 'borders' });
+    if (count <= 0) return;
+    const { kind, key } = items[current.step + 1]?.unlock ?? rest[0];
+    onMoreRewards?.({ count, tab: kind === 'badge' ? 'badges' : 'borders', key });
   }
 
   return (

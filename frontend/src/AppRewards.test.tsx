@@ -273,7 +273,7 @@ it('asks for rewards behind the finish pop-up, and opens the Collection on what 
   await until(() => toastText() !== null);
   expect(reward()).toBeNull();
   expect(api.markUnlocksSeen).toHaveBeenCalledTimes(1);
-  expect(toastText()).toBe('2 more rewards in your Collection');
+  expect(toastText()).toBe('2 more rewards in\u00a0your\u00a0Collection');
 
   await click(toastButton('Open'));
   await until(() => document.querySelector('dialog.border-picker') !== null);

@@ -137,8 +137,8 @@ describe('the celebration queue', () => {
   });
 
   it('says how many rewards went by', () => {
-    expect(moreRewardsLabel(4)).toBe('4 more rewards in your Collection');
-    expect(moreRewardsLabel(1)).toBe('1 more reward in your Collection');
+    expect(moreRewardsLabel(4)).toBe('4 more rewards in\u00a0your\u00a0Collection');
+    expect(moreRewardsLabel(1)).toBe('1 more reward in\u00a0your\u00a0Collection');
   });
 });
 
@@ -575,7 +575,11 @@ describe('UnlockCelebrations', () => {
       await leave();
 
       expect(dialog()).toBeNull();
-      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({ count: 3, tab: 'borders' });
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 3,
+        tab: 'borders',
+        key: 'single-2',
+      });
       // All five count as seen, told in one request.
       expect(markSeen).toHaveBeenCalledTimes(1);
       expect(markSeen.mock.calls[0][0].borders).toHaveLength(4);
@@ -594,7 +598,11 @@ describe('UnlockCelebrations', () => {
       await show(<Harness revision="r1" ready onMoreRewards={onMoreRewards} />);
       await wait(1000);
       await close();
-      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({ count: 1, tab: 'badges' });
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 1,
+        tab: 'badges',
+        key: 'first-pr',
+      });
     });
 
     it('says nothing after the last one', async () => {
@@ -616,7 +624,11 @@ describe('UnlockCelebrations', () => {
       for (let index = 0; index < 4; index += 1) await press(button('Next')!);
       expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('5 of 5');
       await press(button('Done')!);
-      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({ count: 2, tab: 'borders' });
+      expect(onMoreRewards).toHaveBeenCalledExactlyOnceWith({
+        count: 2,
+        tab: 'borders',
+        key: 'single-5',
+      });
       expect(markSeen).toHaveBeenCalledTimes(1);
       expect(markSeen.mock.calls[0][0].borders).toHaveLength(7);
     });

@@ -184,7 +184,7 @@ import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
 import { UnlockCelebrations } from './lazyScreens';
 import type { MoreRewards } from './UnlockSpotlight';
-import type { CollectionTab } from './ProfileBorderPicker';
+import type { CollectionPlace } from './ProfileBorderPicker';
 import { moreRewardsLabel } from './profileUnlocks';
 import { CollectionPrefetch } from './CollectionPrefetch';
 import { TrainingBlockDialog } from './lazyScreens';
@@ -531,8 +531,8 @@ function AppContent() {
   const [unlockSpotlightOpen, setUnlockSpotlightOpen] = useState(false);
   /** Rewards a celebration ended without showing, until a toast has said so. */
   const [moreRewards, setMoreRewards] = useState<MoreRewards | null>(null);
-  /** Opens the Collection at this tab once the profile shows. */
-  const [collectionToOpen, setCollectionToOpen] = useState<CollectionTab | null>(null);
+  /** Where the profile opens the Collection as it shows. */
+  const [collectionToOpen, setCollectionToOpen] = useState<CollectionPlace | null>(null);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
@@ -2344,7 +2344,7 @@ function AppContent() {
         label: 'Open',
         run: () => {
           dismissToast();
-          setCollectionToOpen(moreRewards.tab);
+          setCollectionToOpen(moreRewards);
           setTab('profile');
         },
       },
