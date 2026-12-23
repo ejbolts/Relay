@@ -1,7 +1,18 @@
 name: Dependency security
 
+# A new advisory can fail this audit when no code has changed, so it runs daily on the released
+# code. A PR is audited only when it changes what the audit reads. Do not make this a required
+# check while pull_request has a path filter: a PR it skips would wait for it forever.
 on:
+  schedule:
+    # Daily at 20:23 UTC. GitHub only runs the schedule in main's copy of this file, on main.
+    - cron: "23 20 * * *"
   pull_request:
+    paths:
+      - pyproject.toml
+      - frontend/package.json
+      - frontend/package-lock.json
+      - .github/workflows/security.yml
   push:
     branches: [main]
   workflow_dispatch:
