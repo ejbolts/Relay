@@ -115,7 +115,7 @@ another one to merge first.
 - **Plan:** More room first, then rearranging, then shorter words.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
   width.
-- **Status:** Reviewed; two faults are being fixed.
+- **Status:** Pull request open: [#692](https://github.com/ejbolts/Relay/pull/692).
 
 ### A9. Unsaved changes are never dropped without a word
 
