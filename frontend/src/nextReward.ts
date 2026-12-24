@@ -22,7 +22,11 @@ const WITHIN_DAYS = 91;
 const DAYS_A_MONTH = 365.25 / 12;
 /** Training days that make a month count, as the server counts them. */
 const TRAINED_MONTH_DAYS = 4;
-/** Two rest days a week always stay free: a season that needs more is not named. */
+/**
+ * A season is named only while the usual pace reaches it in this share of the days left, so a week
+ * off does not lose it, and training five days a week would too, so two rest days stay free.
+ */
+const SEASON_ROOM = 0.75;
 const TRAINING_DAYS_A_WEEK = 5;
 /** The finish pop-up names a reward this far along, and at most about a month away. */
 const NEARLY_THERE = 0.8;
@@ -80,7 +84,7 @@ function daysAway(border: ProfileBorder, pace: TrainingPace): number | null {
   if (border.kind === 'event' && border.status === 'active' && border.days_left != null) {
     const days = pace.days > 0 ? left / pace.days : Infinity;
     const free = (border.days_left * TRAINING_DAYS_A_WEEK) / 7;
-    return days <= border.days_left && left <= free ? days : null;
+    return days <= border.days_left * SEASON_ROOM && left <= free ? days : null;
   }
   return null;
 }

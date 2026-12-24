@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinishedWorkoutPopup } from './FinishedWorkoutPopup';
 import { api } from './api';
 import type { FinishSummary } from './finishSummary';
 import { storedWorkoutShareReminder, workoutShareReminderKey } from './workoutShareReminder';
-import type { Routine, TrainingSplit, WeightMapping } from './types';
+import { UserContext } from './userContext';
+import type { Routine, TrainingSplit, User, WeightMapping } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -264,4 +265,51 @@ it('lists the records the workout set once they are known', async () => {
       ),
     ),
   ).toEqual(['Leg Press | All-time Weight PR · 200 kg']);
+});
+
+describe('the next reward', () => {
+  const user = { id: 'sample', username: 'sample', display_name: 'Sample Lifter' } as User;
+  const quiet: FinishSummary = {
+    ...summary,
+    machineChanges: [],
+    plateaus: [],
+    nextReward: {
+      key: 'regular',
+      name: 'Regular',
+      progress: { current: 44, target: 50, unit: 'workouts' },
+    },
+  };
+  const show = (
+    value: FinishSummary,
+    records?: { id: string; exercise: string; detail: string }[],
+  ) =>
+    act(async () =>
+      root.render(
+        <UserContext.Provider value={{ user } as never}>
+          <FinishedWorkoutPopup summary={value} records={records} {...actions} />
+        </UserContext.Provider>,
+      ),
+    );
+  const line = () => popup().querySelector('.next-reward');
+
+  it('is there at once when the workout has no other news', async () => {
+    await show(quiet);
+    expect(line()?.textContent).toContain('Next: Regular');
+    expect(line()?.textContent).toContain('44 / 50 workouts');
+    // Part of the summary, with nothing to press.
+    expect(line()?.querySelector('button')).toBeNull();
+  });
+
+  it('gives way to a record or a tip', async () => {
+    await show(quiet, [{ id: 'pr', exercise: 'Squat', detail: 'All time Weight PR' }]);
+    expect(line()).toBeNull();
+    await show({ ...summary, nextReward: quiet.nextReward });
+    expect(steps()).not.toHaveLength(0);
+    expect(line()).toBeNull();
+  });
+
+  it('is absent from a summary without one, such as an older one kept on the device', async () => {
+    await show({ ...quiet, nextReward: undefined });
+    expect(line()).toBeNull();
+  });
 });

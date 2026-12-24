@@ -275,10 +275,66 @@ describe('ProfileBorderPicker', () => {
     expect(preview().querySelector('[role=progressbar]')).toBeNull();
     await press(
       [...preview().querySelectorAll('button')].find(
-        (item) => item.textContent === 'Set your sex to unlock',
+        (item) => item.textContent === 'Choose a standard',
       )!,
     );
     expect(setSex).toHaveBeenCalledOnce();
+  });
+
+  it('says once, above the strength tiles, that they wait on a standard', async () => {
+    await open();
+    const choices = [...dialog().querySelectorAll('.border-group-choice')];
+    expect(choices.map((item) => item.closest('section')?.getAttribute('aria-label'))).toEqual([
+      'Strength',
+    ]);
+    await press(choices[0]);
+    expect(setSex).toHaveBeenCalledOnce();
+  });
+
+  it('starts a new account on First Steps, not on an event it can miss', async () => {
+    await open({
+      selected: null,
+      sex: null,
+      borders: [
+        border({
+          key: 'christmas-2026',
+          name: 'Christmas 2026',
+          group: 'Events',
+          progress: { current: 0, target: 12, unit: 'days' },
+          kind: 'event',
+          status: 'active',
+          starts_on: '2026-12-01',
+          ends_on: '2026-12-31',
+          days_left: 8,
+        }),
+        border({
+          key: 'first-steps',
+          name: 'First Steps',
+          family: 'workouts',
+          tier: 1,
+          progress: { current: 0, target: 5, unit: 'workouts' },
+        }),
+      ],
+    });
+    expect(preview().querySelector('.border-preview-name strong')?.textContent).toBe('First Steps');
+    expect(preview().textContent).toContain('0 / 5 workouts');
+    expect(dialog().textContent).not.toContain('Out of reach');
+  });
+
+  it('opens at the border it is asked for instead of the worn one', async () => {
+    vi.spyOn(api, 'profileBorders').mockResolvedValue({ ...borders, selected: 'first-steps' });
+    await act(async () =>
+      root.render(
+        <ProfileBorderPicker
+          user={{ ...user, profile_border: 'first-steps' }}
+          onSaved={() => {}}
+          onClose={closed}
+          onSetSex={setSex}
+          initialBorder="centurion"
+        />,
+      ),
+    );
+    expect(preview().querySelector('.border-preview-name strong')?.textContent).toBe('Centurion');
   });
 
   it('opens on the border already worn', async () => {
@@ -392,6 +448,10 @@ describe('tiered borders', () => {
     ]);
     expect(tierButtons()[1].getAttribute('aria-pressed')).toBe('true');
     expect(preview().querySelector('.border-wear')).not.toBeNull();
+    // An earned level names the one after it.
+    expect(preview().querySelector('.border-next-level')?.textContent).toBe(
+      'Next: Deadlift Club III · 185 / 220 kg',
+    );
 
     await press(tierButtons()[2]);
     expect(preview().textContent).toContain('Deadlift Club III');
@@ -400,6 +460,7 @@ describe('tiered borders', () => {
       '185 / 220 kg',
     );
     expect(preview().querySelector('.border-wear')).toBeNull();
+    expect(preview().querySelector('.border-next-level')).toBeNull();
     expect(tile('Deadlift Club II').getAttribute('aria-pressed')).toBe('true');
   });
 });

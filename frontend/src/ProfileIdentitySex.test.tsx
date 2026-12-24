@@ -134,7 +134,7 @@ describe('sex on the profile', () => {
 
     await press(container.querySelector<HTMLButtonElement>('.profile-collection-button')!);
     const picker = document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
-    await press(button('Set your sex to unlock', picker));
+    await press(button('Choose a strength standard to unlock', picker));
     expect(document.querySelector('dialog.border-picker')).toBeNull();
     expect(sexChoices()).toHaveLength(2);
     expect(document.activeElement).toBe(sexChoices()[0]);

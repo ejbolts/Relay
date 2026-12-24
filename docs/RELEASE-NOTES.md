@@ -41,6 +41,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
+- **Next reward:** Your profile counts what you've collected and names the next reward you'll reach by training as you do now. A new Collection opens on First Steps, and each level you have shows the next one.
 - **Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.
 - **Long histories:** With years of training behind you, your collection opens sooner and "Checking awards…" is over faster.
 - **Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.
