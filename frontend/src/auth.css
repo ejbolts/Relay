@@ -426,7 +426,7 @@ html:not([data-colour-mode='light']):has(.auth-screen) {
 
 .profile-button-row > button {
   flex: 1 1 30%;
-  white-space: nowrap;
+  min-width: fit-content;
 }
 
 .profile-button-row > button:last-child {

@@ -181,6 +181,7 @@
 .machine-sheet-add label {
   display: flex;
   flex: 1 1 40%;
+  min-width: fit-content;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
@@ -192,7 +193,6 @@
   color: var(--p-ink);
   font-size: 0.8125rem;
   font-weight: 650;
-  white-space: nowrap;
   cursor: pointer;
 }
 

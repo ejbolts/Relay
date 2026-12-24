@@ -232,9 +232,10 @@
   height: 14px;
 }
 .split-new-type {
-  margin-top: 0.85rem;
+  margin-top: 0;
 }
 .split-new-type summary {
+  padding-block: 0.9rem;
   color: var(--p-accent-text);
   font-size: 0.75rem;
   cursor: pointer;
@@ -243,7 +244,6 @@
 .split-new-type > div {
   display: flex;
   gap: 0.5rem;
-  margin-top: 0.65rem;
 }
 .split-new-type input {
   flex: 1;
@@ -376,12 +376,13 @@
   padding: 1.1rem;
   text-align: left;
 }
+/* The label keeps its line until the split's name would have less than a few words' room. */
 .training-split-setting strong {
-  flex: none;
+  flex-shrink: 0.001;
   font-size: 1rem;
 }
 .training-split-setting > span {
-  min-width: 0;
+  min-width: 6rem;
   margin-left: auto;
   text-align: right;
   text-wrap: balance;
