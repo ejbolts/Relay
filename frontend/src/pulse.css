@@ -958,7 +958,7 @@ button.pulse-card:hover {
 }
 
 .consistency-stats .auth-help-button::after {
-  inset: -0.75rem;
+  inset: calc(-0.75rem - 1px);
 }
 
 .consistency-stats b {
