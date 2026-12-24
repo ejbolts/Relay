@@ -60,6 +60,13 @@ export function CardioGoalCard({
   const tracked = trackedCardioGoals(goals, settings);
   const single = tracked.length === 1 ? tracked[0] : null;
   const title = single ? `Zone ${single.zone} cardio` : 'Cardio zone goals';
+  if (missing && !goals.length)
+    return (
+      <button type="button" className="pulse-card pulse-mini cardio-goal-card" onClick={onOpen}>
+        <span>{title}</span>
+        <p>{missingFigures(missing, 'cardio goals')}</p>
+      </button>
+    );
   return (
     <button
       type="button"
@@ -139,11 +146,7 @@ export function CardioGoalCard({
           </span>
         ))
       )}
-      <p>
-        {missing && !goals.length
-          ? missingFigures(missing, 'cardio goals')
-          : cardioGoalStatus(tracked, daysLeft)}
-      </p>
+      <p>{cardioGoalStatus(tracked, daysLeft)}</p>
     </button>
   );
 }
