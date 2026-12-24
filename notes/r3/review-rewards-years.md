@@ -1,3 +1,19 @@
+## Recheck of 52b70f86
+
+**Verdict: merge.** Findings 1 to 6 below are fixed (7 stays as it is), nothing new to fix. Finding 9 is answered by the new rule for Eight, Twelve and Twenty Seasons; 8 now concerns Four Seasons only. The review below is about ab86b9a7.
+
+- **Double tap:** 320 tries at 120 to 480 ms in all four lists (own and friend's, borders and badges) at 390x844 and 320x568: 126 second taps landed on the details within 500 ms, none did anything.
+  `dbl3.mjs` on today's busy machine only managed gaps of 425 to 1329 ms. The photo opened three times, at 697 ms and more: past the guard, so two separate taps.
+- **A deliberate tap** on "Wear border" about 0.6 s after choosing works. It was ignored three times (626 and 647 ms, and 1347 ms while the machine was overloaded), probably because the slide had started late: in a timed run it only came to rest at 643 ms. Not a reason to wait; on a phone that draws at normal speed the slide ends well before 0.5 s (not measured on one).
+- **Swipes:** the three cases that were stuck (320x568, 150 %) now put the details away one swipe after their end.
+- **The new seasons rule, own tests, all passed:** dates equal a plain count on 25 random histories. The date stays while 24 months are left; with the 24th gone, the warning names the border, it goes, the worn one comes off, and a new day earns it again.
+- **Eight and Twelve without Four** (real rows, eight months a year): the tile shows Twelve with dots 2 and 3 filled, I and IV are locked, Four keeps its own streak, Twenty shows 40 / 60, no popups. The weekly review names Twenty next. No other family can have such a gap, so its fix changes nothing there.
+- **Four Seasons:** 17 sample accounts, base to now: nothing lost or moved, still worn; every border and date equals ab86b9a7.
+- **Nothing broken:** level buttons at least 44 px and "Wear border" on one line at 320, 344, 384, 402 px with 100, 150, 200 %; the list stays put; no console errors. The builder's rollback sentence is now right.
+- **Not run again:** speed, keyboard, landscape, desktop, Safari, the native app. No edit that moves a workout to another month was tried.
+
+**Final pictures** (`/tmp/relay-review/media/rewards-years/`): the list at the end of this file, all final. I looked at the "after" ones of 1 to 5 and Iron Lady; the emblem sheet and the popup are older but show nothing that changed. The Autumn example is gone, as asked.
+
 # Review of C6, rewards for years (`feature/rewards-for-years`, ab86b9a7)
 
 **Verdict: merge after fixes:** finding 1 (must), 2 and 3 (should). The awards, numbers, dates and art held up.

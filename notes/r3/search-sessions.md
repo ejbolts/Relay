@@ -74,7 +74,7 @@ https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
 | --- | --- |
 | Server, processor time, medians per query in the timing lane | 1,652 workouts: 24 to 30 ms (load 23), 26 to 36 ms (last run, load 9), answers up to 7.6 kB. 43 workouts: 3 to 7 and 5 to 11 ms. The first search after a start takes 75 to 150 ms. One run read 43 to 58 ms, an earlier one 20 to 24 ms. The type rule for unnamed imports, added last, costs about 1 ms (old and new code in turns) |
 | `backend/tests/test_workout_search.py` | 15 passed; ruff clean |
-| After the fixes: workoutSearch 14, SessionSearch 12, useSessionSearch 4, AppSessionSearch 6, and the three other files that use the changed Back/Forward test helper | VITESTRESULT |
+| After the fixes: workoutSearch 14, SessionSearch 12, useSessionSearch 4, AppSessionSearch 6, and the three other files that use the changed Back/Forward test helper | 244 passed, with a longer time limit (20 s) because of the load |
 | Before the fixes, related: AppBackNavigation, AppMachinePhotos, AppPastWorkoutEditing, SharedWorkoutHistory, workoutHistory, startupShell, two release files | passed, but **SharedWorkoutHistory "puts reaction and comment buttons…" failed twice at a machine load of about 25** (in the group run and in one of two runs alone). At load 9 it passed 3 of 3 here and 3 of 3 on the untouched build. It waits 1 s for a lazily loaded sheet that this change does not touch, so I take it for the load |
 | `tsc -b`, eslint, prettier, build | passed, again after the fixes |
 | 24-step drive at 390x844 | all ok, before the review's fixes. After them only the two fixes were driven. Console: only the failure and the lost connection that the drive causes itself |

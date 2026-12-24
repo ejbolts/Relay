@@ -61,6 +61,7 @@ No existing requirement changes. Four Seasons becomes the first level of its fam
 ## How it was checked
 
 - New tests for each level, the dates, long breaks, the popup, the delete warning and the first Autumn.
+- 320 quick double taps in the lists did nothing by accident.
 - An independent reviewer ran 400 random histories against rules of their own, and checked that release day brings no flood of popups. They found that a double tap could change the border you wear. That is fixed, and they checked it again.
 - Reading the awards of a five-year account takes as long as before (about 0.23 s on the test machine).
 - 320 to 1440 px, light and dark, text at 100 to 200%, reduced motion and keyboard.

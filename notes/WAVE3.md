@@ -19,6 +19,8 @@ General, on top of BUILDER.md:
 - At 09:33 everything stopped, most likely because an agent ran `kill` on the parent of its own shell, which is the program all agents run in. Stop only process ids you started yourself and have looked at (`ps -o pid,ppid,comm -p <pid>`): never a parent, never `pkill`/`killall`, never a pattern that can match more than your own server. Before a build, a test run or a browser: `free -m` must show at least 3,000 MB available, otherwise wait a minute. One browser per agent, close it after each script; vitest with
   `--maxWorkers=2`. All servers are gone after a restart: start your own again. Commit as soon as something builds; uncommitted work was saved in /tmp/relay-review/wip/<folder>.patch.
 
+- A new server file with an APIRouter must be added to the list in `.github/scripts/select_checks.py` (then `python3 -m unittest discover -s .github/scripts -p 'test_*.py'`), or every check of the pull request fails.
+
 | Change | Branch | Folder | Stacked on | Ports (yours, base) | Proposal section |
 | --- | --- | --- | --- | --- | --- |
 | C13 | feature/weigh-in-check | weigh-in | – | 8371, 8372 | c 14 |
