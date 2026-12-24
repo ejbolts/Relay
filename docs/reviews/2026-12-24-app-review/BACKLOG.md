@@ -25,6 +25,7 @@
 | A weekly goal shared with a friend | New feature with privacy choices |
 | Finish and the "···" menu within reach of the thumb | A new layout for the whole workout screen |
 | Building a split from templates, with pictures | A new workflow, close to the exercise work in #676 |
+| Assisted lifts in the friends' ranking and in volume, where more help still counts as more | Records, the exercise page and suggestions are done; leaving these lifts out of the ranking is the simplest next step |
 | Editing watts, METs and climb of a saved cardio session | They can be logged but not edited; needs fields in the editor |
 | A release that downloads only the files that changed (530 KB today) | Vite 6 has no setting for it; needs a custom build step or a major upgrade |
 | Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |

@@ -233,7 +233,7 @@ another one to merge first.
   "Personal records" fell onto a row of their own.
 - **Plan:** As in A8.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### A18. The split editor and Settings stay in one piece
 
