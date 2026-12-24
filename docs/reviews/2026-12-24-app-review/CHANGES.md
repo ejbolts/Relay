@@ -284,7 +284,7 @@ training, "regular" the one with a year. They show the difference between two ve
   instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
   instead of a bare error.
 - **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
-- **Status:** Built; being reviewed.
+- **Status:** Reviewed; its points are being fixed.
 
 ### B6. Nothing unchanged is downloaded twice, or worked out twice
 
