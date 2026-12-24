@@ -461,7 +461,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The phone app has it and the shared code exists; the web does not.
 - **Plan:** One button on the session, the native app's label and rules, no server work.
 - **Done when:** Exercises come in the same order with weights filled in and nothing ticked.
-- **Status:** Building.
+- **Status:** Built; supersets are being carried over, then review.
 
 ### C10. A warning before an edit costs you a reward
 
