@@ -925,7 +925,11 @@ export function ProgressScreen({
                   </LandscapeChartFrame>
                 </section>
                 <div>
-                  <section className="stat-grid" aria-label="Personal bests">
+                  {block && <p className="stat-grid-scope">In this block</p>}
+                  <section
+                    className="stat-grid"
+                    aria-label={block ? 'Personal bests in this block' : 'Personal bests'}
+                  >
                     <div>
                       <span>Heaviest set</span>
                       <b className="num">

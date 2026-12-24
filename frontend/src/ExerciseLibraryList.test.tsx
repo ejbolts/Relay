@@ -484,12 +484,12 @@ it.each([
     await act(async () => root.render(<ListInBlock selected={id} onSelect={select} />));
     const row = () =>
       host.querySelector('[data-exercise-id="exercise-1"]')!.closest('li')!.textContent;
-    expect(row()).toContain('Not in this block');
+    expect(row()).toContain('Not in this\u00a0block');
     expect(host.textContent).not.toContain('Not trained');
     expect(
       host.querySelector('[data-exercise-id="exercise-0"]')!.closest('li')!.textContent,
-    ).not.toContain('Not in this block');
-    expect(button('Exercise list options, one block only').hasAttribute('data-active')).toBe(true);
+    ).not.toContain('Not in this\u00a0block');
+    expect(button('Exercise list options').hasAttribute('data-active')).toBe(true);
 
     const scope = button(`Showing ${name} only. Show all time.`);
     expect(scope.textContent).toBe(chip);

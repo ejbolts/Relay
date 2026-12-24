@@ -398,6 +398,15 @@
 .exercise-list-detail .exercise-progress-detail .stat-grid {
   margin-top: 0.75rem;
 }
+/* The bests below cover a chosen block only, unlike the friends list after them. */
+.stat-grid-scope {
+  margin: 0.75rem 0.25rem 0;
+  color: var(--p-muted);
+  font-size: 0.8125rem;
+}
+.exercise-list-detail .exercise-progress-detail .stat-grid-scope + .stat-grid {
+  margin-top: 0.375rem;
+}
 .exercise-session-heading {
   display: grid;
   gap: 0.25rem;

@@ -116,7 +116,7 @@ export function ExerciseLibraryList({
       : blocks.block.id
     : 'all';
   // Summaries cover the chosen block only, so an exercise without one may be trained outside it.
-  const untrainedLabel = blocks.block ? 'Not in this block' : 'Not trained';
+  const untrainedLabel = blocks.block ? 'Not in this\u00a0block' : 'Not trained';
   const { summaries, loading, error, retry } = library;
   const input = useRef<HTMLInputElement>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
@@ -281,13 +281,10 @@ export function ExerciseLibraryList({
           ref={optionsButton}
           type="button"
           className="exercise-list-options"
-          aria-label={[
-            'Exercise list options',
-            blocks.block && 'one block only',
-            equipment && 'equipment filtered',
-          ]
-            .filter(Boolean)
-            .join(', ')}
+          // A chosen block is announced by its chip below, so the dot adds no words for it.
+          aria-label={
+            equipment ? 'Exercise list options, equipment filtered' : 'Exercise list options'
+          }
           aria-haspopup="dialog"
           aria-expanded={optionsOpen}
           data-active={equipment || blocks.block ? '' : undefined}
