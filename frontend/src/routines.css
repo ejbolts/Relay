@@ -823,6 +823,10 @@
   font-size: 13px;
   font-weight: 650;
 }
+.routine-editor .routine-day-extra .routine-day-type {
+  min-width: 0;
+  max-width: none;
+}
 /*
  * A planned exercise is a card like the logger's: its icon with the exercise's number, its name in
  * the accent colour (a picker for another exercise), its muscles, and a ⋮ menu to move or remove it.
