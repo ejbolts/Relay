@@ -110,6 +110,16 @@ adds this persistent relationship; run `alembic upgrade head` before serving thi
 Blocks are excluded from account snapshots because they refer to other accounts, and account
 deletion removes blocks in both directions.
 
+**Who sees a comment:** on your own workout you see, are told about and can delete every comment;
+everyone else sees only those by members whose profile they can see. A disabled member's comments,
+and those of a member blocked by or blocking the workout's owner, are hidden from everyone (and
+come back when that ends), so nobody ever sees a comment on your workout that you don't. A reply
+shows only with the comments it answers, and a reaction to a comment by a member blocked by or
+blocking the workout's owner isn't counted. A comment comes with its author's name; their photo and
+border come along only when the viewer can find their profile (`member_cards`). The rule is in one
+place, `CommentAudience` in `backend/app/comments.py`, for the discussion, its count, notices and
+deletion; `backend/tests/test_comment_visibility.py` covers each kind of member.
+
 A reaction to a workout or comment is any single emoji, chosen from a searchable emoji sheet or
 typed into its search from the keyboard. The seven original reactions keep their stored names
 (`like`, `love`, `strong`, `fire`, `clap`, `trophy`, `run`) so older releases still show them;
@@ -377,7 +387,9 @@ python -m app.manage import-legacy-backup --username yourname --source <backup f
 
 `POST /api/account-archive/preview` checks an uploaded archive and returns its workout, cardio, check-in, custom exercise and photo totals beside the account's current ones, changing nothing. `POST /api/account-archive/restore` replaces the signed-in account's training data with the archive's. The upload is treated as untrusted: only the expected file names are unpacked, within size and file-count limits, and every file must match the manifest. The database is opened read-only with SQLite's defensive settings and may contain only plain tables and indexes with names this app knows. An archive from an older release is migrated on a private copy in a separate `alembic` process; one from a newer release is refused. Rows are copied as values under the signed-in account; the account itself, sign-ins, video rows and server tables are left alone, and personal records are rebuilt. Every restored row must fall under its table's ownership rule and every reference must point at the account's own rows, so an archive cannot reach another account; one that collides with another account's rows on this server is refused. Photos are re-encoded under new names. Friends' reactions and comments on workouts the archive still contains survive; those on workouts it removes go. The account's limits apply to the archive (admins are exempt).
 
-A restore runs in one transaction after taking a server-side snapshot labelled **Before restore**; the two newest are kept and appear in `list-backups`. Each account runs one archive operation at a time. The app reloads once after a restore so splits, blocks, layout and preferences are read again. A restore also starts a new tip generation, committed with the restored rows: every device adopts the restored tips, so tip changes a device made offline and had not yet synced are lost. Test with `backend/tests/test_account_archive.py` and `frontend/src/AccountArchivePanel.test.tsx`.
+A restore never makes an account share more than it did just before: each choice in `profile_sharing` ends at the narrower of today's and the archive's (`narrower_sharing`), so a profile made private or friends-only since the backup stays that way. An account without a row counts as private. The narrowed choices are always written, so odd values in a crafted archive are never read back as on. The preview says when the archive shared something that is now kept private (`sharing_kept`) and when the account will share less than now (`sharing_reduced`), and the confirmation then has one line about it. Friendships, blocks, reactions, notices and device registrations are not in an archive and stay as they are. A new sharing column must be a yes or no in `SharingChoices`, which `backend/tests/test_archive_sharing.py` checks.
+
+A restore runs in one transaction after taking a server-side snapshot labelled **Before restore**; the two newest are kept and appear in `list-backups`. Each account runs one archive operation at a time. The app reloads once after a restore so splits, blocks, layout and preferences are read again. A restore also starts a new tip generation, committed with the restored rows: every device adopts the restored tips, so tip changes a device made offline and had not yet synced are lost. Test with `backend/tests/test_account_archive.py`, `backend/tests/test_archive_sharing.py` and `frontend/src/AccountArchivePanel.test.tsx`.
 
 ## Hidden account limits
 

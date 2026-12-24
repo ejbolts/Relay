@@ -915,6 +915,10 @@ export interface ArchivePreview {
   archive: ArchiveCounts;
   current: ArchiveCounts;
   photos_skipped: number;
+  /** The backup shared something the account keeps private now; missing on older servers. */
+  sharing_kept?: boolean;
+  /** The backup shared less than the account does now, and that comes back; missing likewise. */
+  sharing_reduced?: boolean;
 }
 
 export interface ArchiveRestored {
