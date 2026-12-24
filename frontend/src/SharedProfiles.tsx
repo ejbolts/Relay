@@ -1,7 +1,16 @@
 import { useWeightUnit } from './trainingPreferencesContext';
 import { bodyGoalTarget, maintenanceRange } from './bodyMeasurementHistory';
 import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
@@ -253,6 +262,21 @@ function ProfileFriendControl({
     onRestore: () => undefined,
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
+
+  // The menu starts under its button and moves left as far as it must to stay on the screen.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const box = menu.current;
+      if (!box) return;
+      box.style.left = '';
+      const past = box.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
+      if (past > 0) box.style.left = `${-past}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -1755,7 +1779,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl

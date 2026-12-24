@@ -22,11 +22,20 @@
   justify-content: flex-end;
 }
 
+/* Two lines at most; the page's title above has the whole name. */
 .head-to-head-side b {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.head-to-head-side.them b {
+  text-align: right;
 }
 
 .head-to-head-side.ahead {
@@ -63,6 +72,28 @@
   font-size: 1.125rem;
   font-style: normal;
   font-weight: 500;
+}
+
+/* On a phone the name goes under its photo, where "Fairweather" has room. */
+@media (max-width: 30rem) {
+  .head-to-head-score {
+    align-items: start;
+  }
+
+  .head-to-head-score strong {
+    line-height: 2.25rem;
+  }
+
+  .head-to-head-side {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+  }
+
+  .head-to-head-side.them {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
 }
 
 .head-to-head-lifts {

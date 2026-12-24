@@ -197,6 +197,7 @@
   left: 0;
   width: max-content;
   min-width: 100%;
+  max-width: calc(100vw - 1.5rem);
   border: 1px solid var(--p-line-strong);
   border-radius: 14px;
   padding: 0.35rem;
@@ -325,6 +326,51 @@
 
 .shared-card .shared-stat-row {
   margin-bottom: 0.75rem;
+}
+
+/* On a phone the two times stand side by side and their sum is a line of its own, so "208h 45min"
+   stays whole. */
+@media (max-width: 28rem) {
+  .profile-training-time .shared-stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-training-time .shared-stat-row > div:last-child {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+
+  .profile-training-time .shared-stat-row > div:last-child dd {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin: 0;
+  }
+}
+
+@media (max-width: 21.5rem) {
+  .shared-stat-row > div {
+    padding-inline: 0.45rem;
+  }
+
+  .profile-summary-main {
+    gap: 0.5rem;
+  }
+
+  .profile-summary-main .profile-avatar:not(.avatar-bordered) {
+    width: 3.75rem;
+    height: 3.75rem;
+  }
+}
+
+/* Very large text on a phone: one total per line. */
+@media (max-width: 17.5rem) {
+  .shared-stat-row,
+  .profile-training-time .shared-stat-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .shared-goal {
@@ -1715,6 +1761,13 @@
 
   .profile-identity-actions .profile-edit-button span {
     display: none;
+  }
+}
+
+/* On a phone one goes under the other, so the name and the date keep their room beside a border. */
+@media (max-width: 30rem) {
+  .profile-identity-actions {
+    flex-direction: column;
   }
 }
 
