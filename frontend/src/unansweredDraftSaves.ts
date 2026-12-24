@@ -14,8 +14,11 @@ import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 // `storage` is the device storage; left out, the browser's localStorage.
 
 export const UNANSWERED_DRAFT_SAVES_KEY = 'relay.active-workout.unanswered.v1';
-/** Drafts kept; a longer run of unanswered saves keeps the newest. */
-const MAX_KEPT = 10;
+/**
+ * Drafts kept, all of which may go out in one request; a longer run of unanswered saves keeps the
+ * newest. When an older one turns out to be the last that arrived, the app asks.
+ */
+const MAX_KEPT = 4;
 /** Saves whose number is kept, so the server can still tell that an older one arrived. */
 const MAX_NUMBERED = 100;
 
@@ -93,17 +96,22 @@ export function noteUnansweredDraftSave(
   const current = kept?.userId === userId ? kept : null;
   if (put === undefined) return current;
   try {
-    const sessionId = put?.draft?.clientSessionId;
-    if (!put || !sessionId) {
+    if (!put) {
       store.removeItem(UNANSWERED_DRAFT_SAVES_KEY);
       return null;
     }
+    // A discard leaves the notes of its workout until it is accepted.
+    const sessionId = put.draft?.clientSessionId;
+    if (!sessionId) return current;
     const signature = draftSignature(put.draft);
     const same = current?.sessionId === sessionId && current.revision === put.revision;
     const earlier = same ? current.signatures.filter((item) => item !== signature) : [];
     // An older note that can't be numbered stays without, so the next save still asks.
     const unnumbered = current?.sessionId === sessionId && !current.saves;
-    const saves = current?.sessionId === sessionId ? (current.saves ?? []) : [];
+    const numbered = current?.sessionId === sessionId ? (current.saves ?? []) : [];
+    const saves = numbered.filter(
+      ({ device, number }) => device !== put.save?.device || number !== put.save.number,
+    );
     const next: UnansweredDraftSaves = {
       userId,
       sessionId,

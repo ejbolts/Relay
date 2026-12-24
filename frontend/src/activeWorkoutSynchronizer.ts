@@ -35,14 +35,16 @@ export function draftSignature(value: ActiveWorkoutDraft | null): string {
 
 /**
  * A save of the live workout: `draft`, changed from `base`. With `unanswered` the server picks what
- * it was changed from: the last of those saves that arrived, or their `base`. `base` is then null
- * when only the server can tell, which a server from before `unanswered` reports as a conflict.
+ * it was changed from: the last of those saves that arrived, or the version agreed before them.
+ * While the server's copy hasn't moved on, that is `base`, and the saves go without their drafts to
+ * keep a request on a weak connection small. Otherwise only the server can tell: `base` is null,
+ * which a server from before `unanswered` reports as a conflict, and `unanswered` has everything.
  */
 export interface SharedWorkoutChange extends SharedWorkoutSnapshot {
   base: ActiveWorkoutDraft | null;
   replace?: boolean;
   save: DraftSaveId;
-  unanswered?: { base: ActiveWorkoutDraft | null; saves: UnansweredDraftSave[] };
+  unanswered?: { base?: ActiveWorkoutDraft | null; saves: UnansweredDraftSave[] };
 }
 
 export interface SyncDependencies {
@@ -51,6 +53,8 @@ export interface SyncDependencies {
   local: () => ActiveWorkoutDraft | null;
   apply: (draft: ActiveWorkoutDraft | null) => boolean;
   saveBase: (base: SharedWorkoutSnapshot) => void;
+  /** What `saveBase` stored last: another tab, which shares the draft, may have gone further. */
+  savedBase?: () => SharedWorkoutSnapshot | null;
   queued: (sessionId: string | undefined) => boolean;
   changed: (
     status: WorkoutSyncStatus,
@@ -122,10 +126,8 @@ export class ActiveWorkoutSynchronizer {
   /** What this device sent since `base` without hearing back; null when there is nothing. */
   private unansweredSince(base: SharedWorkoutSnapshot): UnansweredDraftSaves | null {
     const kept = this.deps.unanswered?.();
-    const sessions = [this.deps.local()?.clientSessionId, base.draft?.clientSessionId];
-    if (!kept || !sessions.includes(kept.sessionId)) return null;
     // Without numbers (a note from an older release) only those after `base` can matter.
-    return kept.saves || kept.revision >= base.revision ? kept : null;
+    return kept && (kept.saves || kept.revision >= base.revision) ? kept : null;
   }
 
   /**
@@ -165,6 +167,8 @@ export class ActiveWorkoutSynchronizer {
           return;
         }
         this.report('syncing');
+        const saved = this.base && this.deps.savedBase?.();
+        if (saved && saved.revision > this.base!.revision) this.base = saved;
         // A choice already made replaces the other version, even before any base was agreed.
         if (!this.base && !this.replacement) {
           const remote = await this.deps.read();
@@ -208,7 +212,13 @@ export class ActiveWorkoutSynchronizer {
             return;
           }
           if (local && !this.deps.queued(local.clientSessionId)) {
-            // A workout started here since: send it against what the server holds now.
+            // A workout started here since: send it against what the server holds now, unless that
+            // is another device's workout. As the base, it would be ended with this one.
+            if (remote.draft && remote.draft.clientSessionId !== local.clientSessionId) {
+              this.conflict = { local, remote };
+              this.report('conflict');
+              return;
+            }
             this.remember(remote);
             this.again = true;
             continue;
@@ -216,18 +226,26 @@ export class ActiveWorkoutSynchronizer {
           // Nothing new here: take what the server has. Never send a deletion based on the
           // finished workout, which would end another device's new one.
           if (!local) this.accept(remote);
-          else this.remember(remote);
+          else if (!remote.draft) this.remember(remote);
           this.report('synced');
           continue;
         }
         if (sent?.pendingSave) return;
         const inStep = () => draftSignature(sent) === draftSignature(base.draft);
-        const unanswered = this.replacement ? null : this.unansweredSince(base);
+        let unanswered = this.replacement ? null : this.unansweredSince(base);
         // Whether only the server can tell which of them it holds, below others' changes.
         let unclear = false;
         if (!this.replacement && (inStep() || unanswered)) {
           const remote = await this.deps.read();
           if (this.stopped) return;
+          // Saves of another workout say nothing here. The server's counts too: a workout discarded
+          // here before its first save was answered is in neither of this device's copies.
+          const workouts = [sent, base.draft, remote.draft].map((draft) => draft?.clientSessionId);
+          if (
+            unanswered &&
+            (!workouts.includes(unanswered.sessionId) || this.deps.queued(unanswered.sessionId))
+          )
+            unanswered = null;
           if (unanswered && remote.revision > base.revision) {
             if (this.isOwnSave(remote, base, unanswered)) {
               // A save whose answer was lost did arrive: the server's copy is this device's own,
@@ -263,7 +281,14 @@ export class ActiveWorkoutSynchronizer {
         const replacing = this.replacement;
         this.replacement = null;
         const { revision: against, draft: agreed } = replacing ?? base;
-        const save = { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+        // Sent again unchanged, a save keeps its name: if it did arrive, it isn't applied twice.
+        const earlier = [...(unanswered?.saves ?? [])];
+        const last = earlier.at(-1);
+        const resent = last?.draft && draftSignature(last.draft) === draftSignature(sent);
+        const save = resent
+          ? { device: last.device, number: last.number }
+          : { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+        if (resent) earlier.pop();
         this.deps.unanswered?.({ revision: against, draft: sent, save });
         const response = await this.deps.put({
           revision: against,
@@ -271,23 +296,35 @@ export class ActiveWorkoutSynchronizer {
           draft: sent,
           ...(replacing && { replace: true }),
           save,
-          ...(unanswered?.saves && { unanswered: { base: agreed, saves: unanswered.saves } }),
+          ...(unanswered?.saves && unclear && { unanswered: { base: agreed, saves: earlier } }),
+          ...(earlier.length &&
+            !unclear && {
+              unanswered: { saves: earlier.map(({ device, number }) => ({ device, number })) },
+            }),
         });
+        // Stopped meanwhile, by a sign-out: the next start hears nothing of this answer.
+        if (this.stopped) return;
         // A refused save settles nothing: until the choice is made, the app may start again.
         if (!response.conflict) this.deps.unanswered?.(null);
-        if (this.stopped) return;
         if (
           response.conflict &&
           !replacing &&
           sent === null &&
           this.deps.local() === null &&
-          response.draft?.clientSessionId !== base.draft?.clientSessionId
+          response.draft?.clientSessionId !== base.draft?.clientSessionId &&
+          !(response.draft && response.draft.clientSessionId === unanswered?.sessionId)
         ) {
           // The workout ended here is already gone from the server, which now holds another
-          // device's new one (or none): take it rather than ask which to keep.
+          // device's new one (or none): take it rather than ask which to keep. The one discarded
+          // here before its first answer is still there only if another device went on with it.
           this.conflict = null;
           this.accept(response);
           this.report('synced');
+          continue;
+        }
+        if (response.conflict && earlier.length && !unclear && response.revision > against) {
+          // The server moved on after it was read: ask it again with what it needs to tell.
+          this.again = true;
           continue;
         }
         if (response.conflict) {

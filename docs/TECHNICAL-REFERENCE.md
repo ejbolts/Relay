@@ -278,8 +278,10 @@ that is new each time the app starts, and a `number` counting up), the server ke
 applied per device (`recent_saves`), and a device with unanswered saves sends them as `unanswered`:
 the server merges from the last of them that arrived, or from the agreed base. The device then sends
 `base: null`, so a server from before these fields reports a conflict, and the workout is asked
-about instead of losing work; so does the current server when it cannot tell. Both fields are
-optional: without them the merge and the answer are as before. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
+about instead of losing work; so does the current server when it cannot tell. To keep saves small,
+the drafts themselves go along only when the server's revision has moved on since the agreed one,
+and the device keeps the last four. Both fields are optional: without them the merge and the answer
+are as before. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
 Finishing consumes the shared revision in the workout-save transaction. Stale completions remain
 in the device's existing recovery queue, and ended drafts cannot be revived by reconnecting.
 The additive save fields `active_workout_revision` and `active_workout_session_id` are transient

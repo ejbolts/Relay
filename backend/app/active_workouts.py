@@ -130,14 +130,15 @@ class DraftSave(BaseModel):
 
 
 class UnansweredSave(DraftSave):
-    # Left out for the oldest of a long run of them.
+    # Left out for the oldest of a long run, and while the app sees no need for them.
     draft: dict[str, Any] | None = None
 
 
 class UnansweredSaves(BaseModel):
-    """What a device sent, oldest first, since it last agreed ``base`` with the server."""
+    """What a device sent, oldest first, since it last agreed ``base`` with the server. Left out,
+    that is the change's own ``base``."""
 
-    base: dict[str, Any] | None
+    base: dict[str, Any] | None = None
     saves: list[UnansweredSave] = Field(max_length=100)
 
 
@@ -255,7 +256,7 @@ def unanswered_base(change: DraftChange, recent: list) -> dict | None:
     """The version ``change.draft`` started from: the device's last save that arrived since the
     revision it knows, or the one last agreed. MergeConflict when that can't be told."""
     seen = {device: (number, revision) for device, number, revision in recent}
-    base = change.unanswered.base
+    base = change.unanswered.base or change.base
     for sent in reversed(change.unanswered.saves):
         number, revision = seen.get(sent.device, (0, 0))
         if number < sent.number or revision <= change.revision:
@@ -274,6 +275,18 @@ def unanswered_base(change: DraftChange, recent: list) -> dict | None:
         except ValidationError as error:
             raise MergeConflict("unanswered") from error
     return base
+
+
+def forgot_a_save(change: DraftChange, recent: list) -> bool:
+    """Whether a save of this device that arrived after the revision it knows is not on its list:
+    the device lost its note, so what it changed since can't be told."""
+    sent = [*(change.unanswered.saves if change.unanswered else []), change.save]
+    listed = {(item.device, item.number) for item in sent if item}
+    devices = {device for device, _ in listed}
+    return any(
+        device in devices and revision > change.revision and (device, number) not in listed
+        for device, number, revision in recent
+    )
 
 
 def with_save(recent: list, change: DraftChange, revision: int) -> list:
@@ -424,6 +437,8 @@ def change_draft(
             if change.revision != current["revision"]:
                 return {**current, "conflict": True}
             merged = None
+        elif forgot_a_save(change, recent):
+            return {**current, "conflict": True}
         else:
             if change.draft["clientSessionId"] != remote["clientSessionId"]:
                 return {**current, "conflict": True}

@@ -5,7 +5,8 @@ import type {
 } from './activeWorkoutSynchronizer';
 
 // A stand-in for /api/active-workout in tests: the rules of backend/app/active_workouts.py that
-// decide what a save becomes (`merge`, `unanswered_base`, `with_save` and `change_draft`).
+// decide what a save becomes (`merge`, `unanswered_base`, `with_save` and `change_draft`), and
+// whether a finished workout is taken (`finish_shared_draft` and `check_repeated_finish`).
 
 type Value = unknown;
 type Fields = Record<string, Value>;
@@ -73,6 +74,11 @@ export class SharedWorkoutServer {
   /** The last save applied from each device: its number and the revision it made. */
   private recent = new Map<string, { number: number; revision: number }>();
 
+  /** The workout last live here, which an offline device can't bring back once it ended. */
+  private last: string | undefined;
+  /** What was finished, by workout. */
+  private finished = new Map<string, string | undefined>();
+
   constructor(
     public now: SharedWorkoutSnapshot,
     /** A server from before saves were numbered. */
@@ -83,14 +89,24 @@ export class SharedWorkoutServer {
     return structuredClone(this.now);
   }
 
-  private base({ revision, unanswered }: SharedWorkoutChange): Draft {
+  private base({ revision, base, unanswered }: SharedWorkoutChange): Draft {
     for (const sent of [...unanswered!.saves].reverse()) {
       const seen = this.recent.get(sent.device);
       if (!seen || seen.number < sent.number || seen.revision <= revision) continue;
       if (seen.number > sent.number || !sent.draft) throw new MergeConflict('unanswered');
       return sent.draft;
     }
-    return unanswered!.base;
+    return unanswered!.base ?? base;
+  }
+
+  /** Whether this device's newest save here is not on its list (`forgot_a_save`). */
+  private forgotten({ revision, save, unanswered }: SharedWorkoutChange): boolean {
+    const listed = [...(unanswered?.saves ?? []), save];
+    return listed.some(({ device }) => {
+      const seen = this.recent.get(device);
+      if (!seen || seen.revision <= revision) return false;
+      return !listed.some((item) => item.device === device && item.number === seen.number);
+    });
   }
 
   private settle({ save, unanswered }: SharedWorkoutChange) {
@@ -117,19 +133,35 @@ export class SharedWorkoutServer {
       if (!(change.replace && change.revision === revision && same(change.base, remote))) {
         if (!base) {
           if (remote || change.revision !== revision) return answer(true);
+          if (draft?.clientSessionId && draft.clientSessionId === this.last) return answer(true);
         } else {
           if (!remote || remote.clientSessionId !== base.clientSessionId) return answer(true);
           if (!draft && change.revision !== revision) return answer(true);
           if (draft && draft.clientSessionId !== remote.clientSessionId) return answer(true);
+          if (draft && !this.older && this.forgotten(change)) return answer(true);
           if (draft) merged = merge(base, draft, remote) as Draft;
         }
       }
+      const workout = merged?.clientSessionId;
+      if (workout && (this.finished.has(workout) || (!remote && workout === this.last)))
+        return answer(true);
       this.now = { revision: revision + 1, draft: merged };
+      this.last = workout ?? this.last;
       this.settle(change);
       return answer(false);
     } catch (reason) {
       if (reason instanceof MergeConflict) return answer(true);
       throw reason;
     }
+  }
+
+  /** Saves a finished workout, unless another device changed or finished it otherwise. */
+  finish(workout: string, revision: number | undefined, rows: Value): boolean {
+    if (this.finished.has(workout)) return this.finished.get(workout) === text(rows);
+    const live = this.now.draft?.clientSessionId === workout;
+    if (revision !== undefined && (!live || revision !== this.now.revision)) return false;
+    if (live) this.now = { revision: this.now.revision + 1, draft: null };
+    this.finished.set(workout, text(rows));
+    return true;
   }
 }

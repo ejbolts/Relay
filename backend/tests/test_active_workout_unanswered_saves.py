@@ -243,6 +243,59 @@ def test_what_cannot_be_told_is_asked_about(client, started):
     assert client.get(PATH).json() == stored
 
 
+def test_the_drafts_are_only_needed_once_a_save_had_arrived(client, started):
+    """A device that saw nobody else's save leaves the drafts out, to keep the save small."""
+    for arrives in (False, True):
+        phone = Phone(client)
+        phone.show(CURL)
+        phone.save(arrives=arrives, answered=False)
+        phone.show(SQUAT, movement("curl", 12, 11))
+        full = phone.body()
+        saves = [
+            {"device": item["device"], "number": item["number"]}
+            for item in full["unanswered"]["saves"]
+        ]
+        small = {**full, "base": started, "unanswered": {"saves": saves}}
+        logs_a_plank(client)
+        answer = client.put(PATH, json=small).json()
+        assert answer["conflict"] is arrives
+        if arrives:
+            answer = client.put(PATH, json=full).json()
+        assert not answer["conflict"]
+        assert sets(answer["draft"]) == {"squat": [8, 8], "curl": [12, 11], "plank": [1]}
+        phone = Phone(client)
+        phone.show(SQUAT, CURL)
+        assert not phone.save()["conflict"]
+
+
+def test_a_phone_that_lost_its_note_is_asked_only_when_its_save_arrived(client, started):
+    for arrives in (False, True):
+        phone = Phone(client)
+        phone.show(CURL)
+        phone.save(arrives=arrives, answered=False)
+        phone.waiting = []
+        phone.show(SQUAT, CURL, movement("press", 5))
+        answer = phone.save()
+        assert answer["conflict"] is arrives
+        if arrives:
+            # Its own version is still there to choose.
+            keep = {"draft": phone.local, "base": answer["draft"], "revision": answer["revision"]}
+            kept = client.put(PATH, json={**keep, "replace": True, "save": phone.body()["save"]})
+            assert sets(kept.json()["draft"]) == sets(phone.local)
+            assert not kept.json()["conflict"]
+        else:
+            phone.show(SQUAT, CURL)
+            assert not phone.save()["conflict"]
+
+
+def test_a_discard_can_be_repeated_after_its_answer_was_lost(client, started):
+    phone = Phone(client)
+    phone.local = None
+    phone.save(answered=False)
+    phone.waiting = []
+    assert phone.save() == {"revision": 2, "draft": None, "conflict": False}
+
+
 def test_a_save_may_have_been_forgotten_after_many_other_devices(client, started):
     phone = Phone(client)
     phone.show(CURL)
