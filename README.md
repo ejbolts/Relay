@@ -51,7 +51,7 @@ _Home: your next workout and training dashboard. Select the screenshot to view i
 - Resume the same active workout on your desktop or phone, with live edits on both devices. Phone alerts can remind you after 45 minutes without workout activity.
 - Turn on **Auto-save** for unfinished workouts to have a workout you forgot to finish saved automatically after a time you choose, even with the app closed.
 - If a workout was changed on another device after you opened it, saving asks whether to keep your version or load the latest one, so an out-of-date copy never silently replaces newer edits.
-- Keep logging without a connection. After you have signed in once on a device, Relay opens from the data it saved there, shows an offline banner across the app, and syncs finished workouts when the server is reachable again. You can finish and start as many workouts as you like while offline.
+- Keep logging without a connection. After you have signed in once on a device, Relay opens from the data it saved there, shows an offline banner across the app, and syncs finished workouts when the server is reachable again. You can finish and start as many workouts as you like while offline, and log cardio.
 
 Choose kilograms or pounds for weight entry and display.
 

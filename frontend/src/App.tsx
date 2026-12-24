@@ -209,7 +209,7 @@ import {
 import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
-import { upsertWorkoutByRecency } from './workoutHistory';
+import { keepConfirmedSaves, upsertWorkoutByRecency } from './workoutHistory';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
@@ -220,7 +220,12 @@ import {
   withHomeReadsShown,
   type HomeRead,
 } from './homePendingReads';
-import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
+import {
+  checkConnectionNow,
+  isSavedCopy,
+  isUsingSavedData,
+  madeFromAnswer,
+} from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
@@ -477,6 +482,8 @@ function AppContent() {
   const trainingRevisionRef = useRef<string | null>(null);
   /** The last refresh the server did not fully answer, until one is; see `readsToRequest`. */
   const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
+  /** Workouts whose save the server confirmed here, which an older saved copy may not have. */
+  const confirmedSavesRef = useRef(new Set<string>());
   /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
   const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
@@ -707,7 +714,8 @@ function AppContent() {
     showToast({ message: WORKOUT_SYNCING_MESSAGE, variant: 'warning' });
     return true;
   };
-  // After each save, its on-device figures stay until the refreshed dashboard replaces them.
+  // After each save, its on-device figures stay until the server's own dashboard replaces them.
+  // This device's saved copy does not: it can be older than the save.
   const [savedPreviews, setSavedPreviews] = useState<
     Array<{
       finished: FinishedWorkout;
@@ -717,7 +725,8 @@ function AppContent() {
     }>
   >([]);
   const awaitingDashboard = useMemo(
-    () => savedPreviews.filter((preview) => preview.dashboard === dashboard),
+    () =>
+      savedPreviews.filter((preview) => preview.dashboard === dashboard || isSavedCopy(dashboard)),
     [dashboard, savedPreviews],
   );
   // Records from one cardio session are named as they are in the logger, with its share card.
@@ -1317,7 +1326,9 @@ function AppContent() {
             if (!current()) return;
             fromServer('dashboard', nextDashboard);
             dashboardDateRef.current = dashboardRequestDate;
-            startTransition(() =>
+            startTransition(() => {
+              if (!isSavedCopy(nextDashboard))
+                setSavedPreviews((current) => (current.length ? [] : current));
               setDashboard((current) => {
                 const olderDays = keepLoadedBefore(
                   current?.heatmap ?? [],
@@ -1325,10 +1336,13 @@ function AppContent() {
                   historyStartRef.current,
                 );
                 return olderDays.length
-                  ? { ...nextDashboard, heatmap: [...olderDays, ...nextDashboard.heatmap] }
+                  ? madeFromAnswer(nextDashboard, {
+                      ...nextDashboard,
+                      heatmap: [...olderDays, ...nextDashboard.heatmap],
+                    })
                   : nextDashboard;
-              }),
-            );
+              });
+            });
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
               void api
@@ -1379,10 +1393,15 @@ function AppContent() {
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
-              setWorkouts((current) => [
-                ...nextWorkouts,
-                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-              ]);
+              setWorkouts((current) => {
+                const next = [
+                  ...nextWorkouts,
+                  ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+                ];
+                return isSavedCopy(nextWorkouts)
+                  ? keepConfirmedSaves(next, current, confirmedSavesRef.current)
+                  : next;
+              });
               showHomeReads('workouts');
             });
             delivered.add('workouts');
@@ -1812,6 +1831,7 @@ function AppContent() {
     resumedId: string | null,
     queued?: SavedFromQueue,
   ) {
+    confirmedSavesRef.current.add(saved.id);
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));
     // A queued save may finish after the user has opened another workout for editing.
     if (wasEditing) {
@@ -1825,7 +1845,7 @@ function AppContent() {
     if (!wasEditing) {
       if (queued)
         setSavedPreviews((current) => [
-          ...current.filter((preview) => preview.dashboard === dashboard),
+          ...current.filter((preview) => preview.dashboard === dashboard || isSavedCopy(dashboard)),
           { finished: queued.finished, workout: saved, dashboard, isNew: resumedId === null },
         ]);
       const signature = (record: PersonalRecord) =>
@@ -1878,6 +1898,12 @@ function AppContent() {
     try {
       await withBackgroundActivity('Deleting workout…', async () => {
         await api.deleteWorkout(workout.id);
+        confirmedSavesRef.current.delete(workout.id);
+        setSavedPreviews((current) =>
+          current.some((preview) => preview.workout.id === workout.id)
+            ? current.filter((preview) => preview.workout.id !== workout.id)
+            : current,
+        );
         if (workout.id === resumingWorkoutId) {
           clearActiveWorkoutDraft();
           setActiveWorkoutStartedAt(null);
