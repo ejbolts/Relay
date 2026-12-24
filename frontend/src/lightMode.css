@@ -205,7 +205,7 @@
 }
 
 /* Workout logger. */
-/* The lilac bar already says superset; its words need the ink, as pale lilac was 1.7:1 here. */
+/* The lilac bar already says superset; its words need the ink, as pale lilac was 1.6:1 here. */
 :root[data-colour-mode='light'] .superset-ribbon {
   color: var(--p-ink-2);
 }
