@@ -274,7 +274,7 @@ training, "regular" the one with a year. They show the difference between two ve
   instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
   instead of a bare error.
 - **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
-- **Status:** Building.
+- **Status:** Built; waiting for its review.
 
 ### B6. Nothing unchanged is downloaded twice, or worked out twice
 
@@ -287,7 +287,7 @@ training, "regular" the one with a year. They show the difference between two ve
   memory was full, which the debate found. The second asker waits for the first.
 - **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
   once, and a settled opening costs what it costs today.
-- **Status:** Next, after B5.
+- **Status:** Building.
 
 ### B7. Only the exercise that changed is worked out again
 
@@ -330,6 +330,15 @@ training, "regular" the one with a year. They show the difference between two ve
   only opened if old and new are clearly apart.
 - **Done when:** Ticking is measurably faster with old and new taking turns, and no card shows an old value.
 - **Status:** Planned. After A3.
+
+### B11. The list of workouts always answers
+
+- **Change:** Opening the list of workouts no longer fails when another device merges an exercise in the same instant.
+- **Why:** The list is read in several queries, each at its own moment. Forced in a test, it failed three times out of
+  three. The next try worked, and nothing wrong was stored.
+- **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
+- **Done when:** The forced test answers every time, and reading the list costs what it costs today.
+- **Status:** Planned. Found while testing B7; the fix is tried out.
 
 ## C. Features and engagement
 
