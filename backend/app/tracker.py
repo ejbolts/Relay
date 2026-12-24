@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 from bisect import bisect_right
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
 from typing import Annotated, Literal, NamedTuple
@@ -62,7 +62,7 @@ from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
-from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
+from .exercise_merge import exercise_aliases, join_rules, merge_exercise, resolve_exercise_id
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -107,7 +107,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
-from .repeated_exercises import combined_cardio_metrics, with_exercises_once
+from .repeated_exercises import own_cardio_metrics, with_exercises_once
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -847,7 +847,9 @@ def replace_workout_contents(
     workout.superset_groups.extend(groups.values())
     db.flush()
     for movement_index, movement_payload in enumerate(payload.movements):
-        exercise = get_owned(db, Exercise, movement_payload.exercise_id, user_id)
+        exercise = get_owned(
+            db, Exercise, resolve_exercise_id(db, user_id, movement_payload.exercise_id), user_id
+        )
         if not exercise:
             raise HTTPException(
                 status_code=422,
@@ -934,20 +936,7 @@ def sync_workout_cardio_sessions(
         if not has_cardio_movement and not existing:
             return
     imported_indexes: set[int] = set()
-    saved_by_exercise: dict[str | None, list[CardioSession]] = defaultdict(list)
-    for session in existing.values():
-        saved_by_exercise[session.source_exercise_id].append(session)
-    manual_metrics_by_exercise = {
-        exercise_id: combined_cardio_metrics(sessions)
-        for exercise_id, sessions in saved_by_exercise.items()
-    }
-    # An exercise that is in the workout twice keeps what was typed for each of the two.
-    times = Counter(movement.exercise_id for movement in workout.movements)
-    manual_metrics_by_place = {
-        (session.source_exercise_id, index): combined_cardio_metrics([session])
-        for index, session in existing.items()
-        if times[session.source_exercise_id] > 1
-    }
+    saved_metrics = own_cardio_metrics(existing.values(), workout.movements)
     for movement in workout.movements:
         if movement.exercise.kind != ExerciseKind.CARDIO:
             continue
@@ -960,10 +949,7 @@ def sync_workout_cardio_sessions(
         if duration_minutes < 1:
             continue
         imported_indexes.add(movement.order_index)
-        if times[movement.exercise_id] > 1:
-            manual_metrics_by_exercise[movement.exercise_id] = manual_metrics_by_place.get(
-                (movement.exercise_id, movement.order_index), {}
-            )
+        manual_metrics_by_exercise = saved_metrics.get(movement.order_index, {})
         session = existing.get(movement.order_index)
         if session is None:
             session = CardioSession(
@@ -1333,11 +1319,13 @@ def create_exercise(
     dependencies=[Depends(limit_save_rate)],
 )
 def merge_custom_exercise(
-    exercise_id: str, payload: ExerciseMerge, db: DbSession, user: CurrentUser
+    exercise_id: str,
+    payload: ExerciseMerge,
+    db: DbSession,
+    user: CurrentUser,
+    settings: SettingsDependency,
 ) -> ExerciseRead:
-    target = merge_exercise(
-        db, user.id, exercise_id, payload.target_exercise_id, sync_workout_cardio_sessions
-    )
+    target = merge_exercise(db, settings, user.id, exercise_id, payload.target_exercise_id)
     bump_workout_cache_revision(db, user.id)
     db.commit()
     db.refresh(target)
@@ -3307,7 +3295,7 @@ def create_workout(
 
     existing = saved_session()
     if existing is not None:
-        check_repeated_finish(existing, with_exercises_once(payload, exercise_aliases(db, user_id)))
+        check_repeated_finish(existing, exercises_once(db, settings, user_id, payload))
         report_workout_revision(response, db, user_id)
         return repeated_finish(db, user, client_session_id, existing)
     try:
@@ -3316,9 +3304,7 @@ def create_workout(
         db.rollback()
         existing = saved_session()
         if existing is not None:
-            check_repeated_finish(
-                existing, with_exercises_once(payload, exercise_aliases(db, user_id))
-            )
+            check_repeated_finish(existing, exercises_once(db, settings, user_id, payload))
             report_workout_revision(response, db, user_id)
             return repeated_finish(db, user, client_session_id, existing)
         raise
@@ -3327,11 +3313,18 @@ def create_workout(
     return with_trained_with(db, user, saved)
 
 
+def exercises_once(
+    db: Session, settings: Settings, user_id: str, payload: TrainingWorkoutCreate
+) -> TrainingWorkoutCreate:
+    """The workout as it is saved after a merge: no merged exercise, and none twice for nothing."""
+    return with_exercises_once(payload, join_rules(db, settings, user_id, payload))
+
+
 def insert_workout(
     db: Session, user: User, settings: Settings, payload: TrainingWorkoutCreate
 ) -> TrainingWorkout:
     """Save a new workout and end its live draft; shared by the API and auto-save."""
-    payload = with_exercises_once(payload, exercise_aliases(db, user.id))
+    payload = exercises_once(db, settings, user.id, payload)
     client_session_id = str(payload.client_session_id) if payload.client_session_id else None
     limits = load_account_limits(db, settings)
     check_workout_size(payload, limits, user)
@@ -3706,9 +3699,7 @@ def update_workout(
             and payload.active_workout_session_id
             and active.session_id == str(payload.active_workout_session_id)
         ):
-            check_repeated_finish(
-                workout, with_exercises_once(payload, exercise_aliases(db, user.id))
-            )
+            check_repeated_finish(workout, exercises_once(db, settings, user.id, payload))
             report_workout_revision(response, db, user.id)
             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
     try:
@@ -3720,9 +3711,7 @@ def update_workout(
         active = db.get(ActiveWorkoutSync, user.id)
         session = str(payload.active_workout_session_id)
         still_live = active and active.draft is not None and active.session_id == session
-        if still_live or not already_saved(
-            workout, with_exercises_once(payload, exercise_aliases(db, user.id))
-        ):
+        if still_live or not already_saved(workout, exercises_once(db, settings, user.id, payload)):
             raise
         # Refused only because this same save got here first and its answer was lost.
         report_workout_revision(response, db, user.id)
@@ -3745,7 +3734,7 @@ def replace_workout(
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
-    payload = with_exercises_once(payload, exercise_aliases(db, user.id))
+    payload = exercises_once(db, settings, user.id, payload)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
     replace_workout_contents(db, user.id, workout, payload)

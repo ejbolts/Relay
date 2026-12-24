@@ -77,7 +77,6 @@ from .password_reset_requests import admin_request_router, request_router
 from .presence import presence_router
 from .processing import ProcessingValidationError, SessionProcessor, validate_batch_ready
 from .push_security import MAX_PUSH_SUBSCRIPTIONS
-from .repeated_exercise_repair import join_earlier_merges
 from .routines import router as routines_router
 from .schemas import (
     ActiveWorkoutReminderCreate,
@@ -204,7 +203,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.ensure_directories()
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
-            join_earlier_merges(db)
             refresh_derived_data(db)
         removed = clean_abandoned_partials(settings)
         if removed:

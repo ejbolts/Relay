@@ -1,5 +1,6 @@
-"""Two exercises of one workout that became one: their sets are joined and it stays editable."""
+"""Two exercises of one workout that became one: it stays editable and nothing of it is lost."""
 
+from datetime import date, timedelta
 from uuid import uuid4
 
 import pytest
@@ -8,13 +9,11 @@ from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
-from app import repeated_exercise_repair
 from app.database import SessionLocal
-from app.derived_data import FINGERPRINT_KEY
+from app.derived_data import FINGERPRINT_KEY, refresh_derived_data
 from app.models import CardioSession, ServerSetting, WorkoutMovement
-from app.repeated_exercise_repair import join_earlier_merges
-from app.repeated_exercises import MOVEMENT_LIMITS, joined_notes
-from app.tracker import sync_all_workout_cardio_sessions
+from app.repeated_exercises import JoinRules, with_exercises_once
+from app.tracker_schemas import TrainingWorkoutCreate
 
 
 def sets(*weights, **extra):
@@ -76,7 +75,7 @@ def read(client, saved):
 
 
 def doubled(saved, exercise):
-    """Turn every movement into one exercise, as a merge left them before they were joined."""
+    """Turn every movement into one exercise, as a merge in an earlier release left them."""
     with SessionLocal() as db:
         for row in db.query(WorkoutMovement).filter_by(workout_id=saved["id"]):
             row.exercise_id = exercise["id"]
@@ -132,7 +131,7 @@ def test_each_set_keeps_its_machine(client):
             {
                 "machine_photo_ids": [mine["id"]],
                 "machine_settings": [
-                    {"name": "Seat", "value": "5"},
+                    {"name": "Seat", "value": "3"},
                     {"name": "Back", "value": "2"},
                 ],
                 "sets": sets(50),
@@ -185,66 +184,21 @@ def test_a_workout_that_already_has_an_exercise_twice_is_joined_when_it_is_saved
 
 
 def new_release():
+    """The first start of a new release works every record and cardio session out again."""
     with SessionLocal() as db:
         db.query(ServerSetting).filter_by(key=FINGERPRINT_KEY).delete()
         db.commit()
+        refresh_derived_data(db)
 
 
-def test_the_next_start_of_a_new_release_joins_what_was_left_double(client):
+def test_history_an_earlier_release_left_double_stays_until_it_is_edited(client):
     source, target = custom(client), official(client)
     saved = save(client, (target, sets(60)), (source, sets(50)))
     doubled(saved, target)
-    untouched = read(client, save(client, (target, sets(70)), workout_date="2026-11-03"))
-    revision = client.get("/api/workouts/revision").json()
-    with SessionLocal() as db:
-        assert join_earlier_merges(db) == 0
+    before = read(client, saved)
     new_release()
-    with SessionLocal() as db:
-        assert join_earlier_merges(db) == 1
-    after = read(client, saved)
-    assert shape(after) == [(target["name"], [60, 50])]
-    assert after["revision"] == saved["revision"]
-    assert read(client, untouched) == untouched
-    assert client.get("/api/workouts/revision").json() != revision
-
-
-def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch):
-    source, target = custom(client), official(client)
-    days = [
-        save(client, (target, sets(60)), (source, sets(50)), workout_date=f"2026-11-0{day}")
-        for day in range(1, 4)
-    ]
-    for saved in days:
-        doubled(saved, target)
-    monkeypatch.setattr(repeated_exercise_repair, "JOINED_AT_ONCE", 1)
-    join, calls = repeated_exercise_repair.join_repeated_exercises, []
-
-    def stops_in_the_second(*args):
-        calls.append(args)
-        join(*args)
-        if len(calls) == 2:
-            raise RuntimeError("The server was stopped.")
-
-    new_release()
-    monkeypatch.setattr(repeated_exercise_repair, "join_repeated_exercises", stops_in_the_second)
-    with SessionLocal() as db, pytest.raises(RuntimeError):
-        join_earlier_merges(db)
-    assert sorted(len(read(client, saved)["movements"]) for saved in days) == [1, 2, 2]
-
-    monkeypatch.setattr(repeated_exercise_repair, "join_repeated_exercises", join)
-    for left in (2, 0):
-        with SessionLocal() as db:
-            assert join_earlier_merges(db) == left
-    for saved in days:
-        assert shape(read(client, saved)) == [(target["name"], [60, 50])]
-
-
-def test_a_later_merge_joins_what_an_earlier_one_left_double(client):
-    source, target = custom(client), official(client)
-    saved = save(client, (target, sets(60)), (source, sets(50)))
-    doubled(saved, target)
     assert merge(client, source, target).status_code == 200
-    assert shape(read(client, saved)) == [(target["name"], [60, 50])]
+    assert read(client, saved) == before
 
 
 def test_a_workout_in_progress_with_both_exercises_can_be_finished_and_sent_again(client):
@@ -276,69 +230,190 @@ def test_a_superset_needs_two_exercises_after_the_merge(client, third):
         assert response.status_code == 200, response.text
 
 
-def test_two_that_do_not_fit_in_one_exercise_stay_apart_and_editable(client):
-    source, target = custom(client), official(client)
-    saved = save(client, (target, sets(*[60] * 60)), (source, sets(*[50] * 40)))
-    doubled(saved, target)
-    with SessionLocal() as db:
-        movement = db.query(WorkoutMovement).filter_by(workout_id=saved["id"], order_index=1).one()
-        movement.notes = "n" * MOVEMENT_LIMITS["notes"]
-        db.query(WorkoutMovement).filter_by(workout_id=saved["id"], order_index=0).one().notes = "m"
-        db.commit()
-    assert merge(client, source, target).status_code == 200
-    after = read(client, saved)
-    assert [len(movement["sets"]) for movement in after["movements"]] == [60, 40]
-    response = client.put(f"/api/workouts/{saved['id']}", json=edited(after))
-    assert response.status_code == 200, response.text
-    assert [len(movement["sets"]) for movement in response.json()["movements"]] == [60, 40]
+def seat(value, weight):
+    return {"machine_settings": [{"name": "Seat", "value": value}], "sets": sets(weight)}
 
 
-def test_notes_are_joined_once():
-    assert joined_notes("Slow", None, "Slow") == "Slow"
-    assert joined_notes(None, None) is None
+@pytest.mark.parametrize(
+    "entries",
+    [
+        [{"notes": "a" * 600, "sets": sets(60)}, {"notes": "b" * 600, "sets": sets(50)}],
+        [seat("3", 60), seat("5", 50)],
+        [{"superset_key": "a", "sets": sets(60)}, {"superset_key": "b", "sets": sets(50)}],
+    ],
+    ids=["notes", "machine setting", "supersets"],
+)
+def test_two_that_one_entry_cannot_hold_stay_two_and_editable(client, other_client, entries):
+    app = other_client
+    source, target = custom(app), official(app)
+    partners = official(app, "Overhead Press"), official(app, "Lat Pulldown")
+    data = workout(
+        (target, entries[0]),
+        (source, entries[1]),
+        *(
+            (partner, {"superset_key": entry.get("superset_key"), "sets": sets(20)})
+            for partner, entry in zip(partners, entries, strict=True)
+        ),
+    )
+
+    def content(saved):
+        """Everything but ids, with supersets as the places of their exercises."""
+        groups = [movement["superset_group_id"] for movement in saved["movements"]]
+        return [
+            {
+                "superset": [i for i, group in enumerate(groups) if group and group == own],
+                **{key: movement[key] for key in ("notes", "machine_settings")},
+                "sets": [(item["weight_kg"], item["reps"]) for item in movement["sets"]],
+            }
+            for movement, own in zip(saved["movements"], groups, strict=True)
+        ]
+
+    created = app.post("/api/workouts", json=data)
+    assert created.status_code == 201, created.text
+    assert merge(app, source, target).status_code == 200
+    finished = app.post("/api/workouts", json=data)
+    assert finished.status_code == 201, finished.text
+    for saved in (read(app, created.json()), finished.json()):
+        assert content(saved) == content(created.json())
+        assert [m["exercise"]["id"] for m in saved["movements"][:2]] == [target["id"]] * 2
+        response = app.put(f"/api/workouts/{saved['id']}", json=edited(saved))
+        assert response.status_code == 200, response.text
+        assert content(response.json()) == content(saved)
 
 
-def cardio_workout(client):
+def test_no_entry_gets_more_sets_than_it_may_have():
+    exercise = {"id": "bench"}
+    for second, entries in ((40, [100]), (41, [60, 41])):
+        payload = TrainingWorkoutCreate.model_validate(
+            workout((exercise, sets(*[60] * 60)), (exercise, sets(*[50] * second)))
+        )
+        saved = with_exercises_once(payload, JoinRules({}))
+        assert [len(movement.sets) for movement in saved.movements] == entries
+
+
+def cardio(minutes, km=None, **extra):
+    return [{"duration_seconds": minutes * 60, "distance_km": km, "completed": True, **extra}]
+
+
+def cardio_workout(client, *entries):
     source = custom(client, "My run", kind="cardio", category="cardio")
     target = official(client, "Running")
-    run = [{"duration_seconds": 1200, "distance_km": 4, "completed": True}]
-    walk = [{"duration_seconds": 600, "distance_km": 1, "completed": True}]
-    saved = save(client, (target, run), (source, walk), category="cardio")
-    with SessionLocal() as db:
-        for row in db.query(CardioSession).filter_by(source_workout_id=saved["id"]):
-            first = row.source_movement_index == 0
-            row.average_mets, row.elevation_gain_m = (9, 30) if first else (6, 12)
-        db.commit()
-    return source, target, saved
+    pairs = zip((target, source), entries, strict=True)
+    return source, target, save(client, *pairs, category="cardio")
 
 
-def cardio_rows(saved):
+def cardio_rows(saved, *names):
     with SessionLocal() as db:
         return [
-            (row.duration_minutes, row.distance_km, row.average_mets, row.elevation_gain_m)
+            tuple(getattr(row, name) for name in ("duration_minutes", *names))
             for row in db.query(CardioSession)
             .filter_by(source_workout_id=saved["id"])
             .order_by(CardioSession.source_movement_index)
         ]
 
 
-def test_cardio_of_both_exercises_becomes_one_session(client):
-    source, target, saved = cardio_workout(client)
+def type_on_sessions(saved, *values):
+    """What **Edit metrics** or an import leaves on a session and not on the sets."""
+    with SessionLocal() as db:
+        rows = db.query(CardioSession).filter_by(source_workout_id=saved["id"])
+        for row, metrics in zip(
+            rows.order_by(CardioSession.source_movement_index), values, strict=True
+        ):
+            for name, value in metrics.items():
+                setattr(row, name, value)
+        db.commit()
+
+
+def test_two_cardio_sessions_stay_two_with_their_own_numbers(client):
+    source, target, saved = cardio_workout(client, cardio(20, 4), cardio(20, 4))
+    metrics = ("calories_kcal", "average_heart_rate_bpm", "average_mets", "elevation_gain_m")
+    type_on_sessions(
+        saved,
+        {},
+        {"calories_kcal": 300, "average_heart_rate_bpm": 150, "elevation_gain_m": 30},
+    )
+    before = cardio_rows(saved, *metrics)
+    assert before == [(20, None, None, None, None), (20, 300, 150, None, 30)]
+
     assert merge(client, source, target).status_code == 200
-    assert cardio_rows(saved) == [(30, 5, 8, 42)]
 
-
-def test_cardio_that_is_already_double_keeps_its_numbers_until_it_is_joined(client):
-    _, target, saved = cardio_workout(client)
-    doubled(saved, target)
+    # The one without numbers never gets the other's, which would count them twice.
+    assert cardio_rows(saved, *metrics) == before
+    new_release()
+    assert cardio_rows(saved, *metrics) == before
     for _ in range(2):
-        with SessionLocal() as db:
-            sync_all_workout_cardio_sessions(db, client.user["id"])
-            db.commit()
-        assert cardio_rows(saved) == [(20, 4, 9, 30), (10, 1, 6, 12)]
+        response = client.put(f"/api/workouts/{saved['id']}", json=edited(read(client, saved)))
+        assert response.status_code == 200, response.text
+        assert len(response.json()["movements"]) == 2
+        assert cardio_rows(saved, *metrics) == before
+    new_release()
+    assert cardio_rows(saved, *metrics) == before
+
+
+def test_each_session_keeps_its_numbers_when_the_exercises_change_places(client):
+    source, target, saved = cardio_workout(client, cardio(20, 4), cardio(30, 5))
+    type_on_sessions(saved, {"calories_kcal": 200}, {"calories_kcal": 300})
+    assert merge(client, source, target).status_code == 200
+
+    def change(movements):
+        data = edited(read(client, saved))
+        data["movements"] = movements(data["movements"])
+        response = client.put(f"/api/workouts/{saved['id']}", json=data)
+        assert response.status_code == 200, response.text
+        return cardio_rows(saved, "calories_kcal")
+
+    assert change(lambda rows: rows[::-1]) == [(30, 300), (20, 200)]
+    assert change(lambda rows: [rows[0], {**rows[1], "sets": cardio(25, 4)}]) == [
+        (30, 300),
+        (25, 200),
+    ]
+    assert change(lambda rows: rows[1:]) == [(25, 200)]
+
+
+def test_sessions_that_are_too_long_together_can_be_merged_and_edited(client):
+    source, target, saved = cardio_workout(client, cardio(13 * 60, 6000), cardio(12 * 60, 6000))
+    assert merge(client, source, target).status_code == 200
     response = client.put(f"/api/workouts/{saved['id']}", json=edited(read(client, saved)))
     assert response.status_code == 200, response.text
-    assert cardio_rows(saved) == [(30, 5, 8, 42)]
+    assert cardio_rows(saved, "distance_km") == [(780, 6000), (720, 6000)]
+
+
+def test_a_merge_takes_no_border_away_and_gives_none(client):
+    """Climb and "First 10K" count by session: a hill and an easy walk are not one long walk."""
+    source = custom(client, "Hill walk", kind="cardio", category="cardio")
+    target = official(client, "Walking")
+    days = [
+        save(
+            client,
+            (source, cardio(60, km, incline_percent=15)),
+            (target, cardio(90, km - 1, incline_percent=1)),
+            workout_date=(date.today() - timedelta(days=day)).isoformat(),
+        )
+        for day, km in ((3, 5), *((day % 3, 6) for day in range(10)))
+    ]
+
+    def awards():
+        borders = client.get("/api/profile/borders").json()
+        badges = client.get("/api/profile/badges").json()["badges"]
+        return (
+            borders["selected"],
+            {item["key"] for item in borders["borders"] if item["unlocked"]},
+            {item["key"] for item in badges if item["earned_on"]},
+        )
+
+    client.get("/api/profile/borders")
+    worn = client.put("/api/profile/border", json={"border": "everest"})
+    before = awards()
+    assert before[0] == "everest", worn.text
+    assert "everest" in before[1] and "first-10k" not in before[2]
+    assert merge(client, source, target).status_code == 200
+    assert awards() == before
+    for saved in days:
+        response = client.put(f"/api/workouts/{saved['id']}", json=edited(read(client, saved)))
+        assert response.status_code == 200, response.text
+    assert awards() == before
+    new_release()
+    assert awards() == before
 
 
 def test_splits_and_workout_types_plan_the_exercise_once(client):
@@ -369,3 +444,29 @@ def test_splits_and_workout_types_plan_the_exercise_once(client):
         assert movement["exercise_id"] == target["id"]
         assert [item["reps"] for item in movement["sets"]] == [10, 12]
         assert movement["rep_range"] == {"min": 8, "max": 12}
+
+
+@pytest.mark.parametrize("cardio", [False, True])
+def test_a_plan_keeps_two_that_differ(client, cardio):
+    """Heavy and light sets with a rep range each, and two runs, are two on purpose."""
+    if cardio:
+        source, target = custom(client, "My run", kind="cardio"), official(client, "Running")
+        planned = [{"sets": [{"duration_seconds": 600}]}, {"sets": [{"duration_seconds": 1200}]}]
+    else:
+        source, target = custom(client), official(client)
+        planned = [
+            {"sets": [{"weight_kg": 100, "reps": 5}], "rep_range": {"min": 3, "max": 5}},
+            {"sets": [{"weight_kg": 60, "reps": 15}], "rep_range": {"min": 12, "max": 15}},
+        ]
+    movements = [
+        {"exercise_id": exercise["id"], **item}
+        for exercise, item in zip((target, source), planned, strict=True)
+    ]
+    saved = client.put(f"{TYPE_EXERCISES}/upper", json={"movements": movements})
+    assert saved.status_code == 200, saved.text
+    [before] = client.get(TYPE_EXERCISES).json()
+    assert merge(client, source, target).status_code == 200
+    [after] = client.get(TYPE_EXERCISES).json()
+    assert [item["exercise_id"] for item in after["movements"]] == [target["id"]] * 2
+    for old, new in zip(before["movements"], after["movements"], strict=True):
+        assert (new["sets"], new["rep_range"]) == (old["sets"], old["rep_range"])

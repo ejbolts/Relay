@@ -510,15 +510,20 @@ and are included in account backups. The catalogue's `merged_from_ids` restores 
 drafts; workout/cardio saves and stale routine editors also resolve those IDs. Import undo
 keeps destinations referenced by merges.
 
-A workout holds each exercise once (`backend/app/repeated_exercises.py`). A merge joins the two
-entries of a workout that had both, and of a split day or workout type: their sets follow each
-other at the place of the first, with the notes, machines and machine settings of both (the
-first one's value where both have one), and their cardio sessions become one. A superset of only
-those two ends. Saving a workout joins them too, so a draft from before the merge can be saved.
-Workouts an earlier release left with an exercise twice are joined on the first start of a new
-release (`repeated_exercise_repair.py`), a few per commit. Two entries that do not fit in one (over 100
-sets, or notes over 2,000 characters) stay apart. Test with
-`backend/tests/test_exercise_merge.py`, `backend/tests/test_repeated_exercises.py`,
+A merge can bring two entries of one exercise together in a workout, a split day or a workout
+type (`backend/app/repeated_exercises.py`). They become one when one entry can hold everything of
+both: the sets follow each other at the place of the first and keep their ids, with the notes,
+machines and machine settings of both. A superset of only those two ends. Saving a workout does
+the same, so a workout that was open during the merge can be saved. Otherwise the two stay, and
+the workout saves with both: a machine setting with two values, two supersets with other
+exercises, more than 100 sets, notes over the account's limit for one exercise, planned sets with
+different rep ranges, and always cardio. Every cardio entry is a session of its own: climb, the
+longest run, pace and zone are per session, so joining two would change records, borders and
+badges. When the sessions are worked out again (a save, or the first start of a new release),
+each entry goes on with the numbers typed on its own session (`own_cardio_metrics`). A workout
+that an earlier release left with an exercise twice stays as it is until it is edited and saved.
+Test with `backend/tests/test_exercise_merge.py`, `backend/tests/test_repeated_exercises.py`,
+`backend/tests/test_merge_keeps_history.py` (generated histories),
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
 Exercise names map to standard exercises in two tiers. A name that can only mean one standard
