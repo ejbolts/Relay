@@ -7,7 +7,13 @@ import {
 } from './bodyMeasurementHistory';
 import { daysBetween } from './trainingSummary';
 import type { Sex } from './types';
-import { formatWeight, KG_TO_LB, weightUnitName, type WeightUnit } from './weightUnits';
+import {
+  formatWeight,
+  KG_TO_LB,
+  weightDecimals,
+  weightUnitName,
+  type WeightUnit,
+} from './weightUnits';
 
 /** A check-in as both rules read it: its day and its weight. */
 export interface WeighIn {
@@ -95,7 +101,8 @@ export function weighInQuestion(
     ? likelyPair(converted, comparedWith)
     : likelyFirst(converted.weight_kg);
   return {
-    title: `Is ${unbroken(formatWeight(weighIn.weight_kg, unit))} right?`,
+    // One line on every phone. With very large text it may break before the unit, to fit beside ×.
+    title: `Is ${formatWeight(weighIn.weight_kg, unit)} right?`,
     message: [
       comparedWith
         ? `Your check-in on ${unbroken(goalStartLabel(comparedWith.measurement_date))} was ${unbroken(formatWeight(comparedWith.weight_kg, unit))}.`
@@ -110,16 +117,45 @@ export function weighInQuestion(
 }
 
 /**
- * The lowest weight-loss target that is said out loud when it is reached. Relay knows no heights,
- * so these are where a healthy weight ends (a BMI of 18.5) for a man of 1.80 m and a woman of
- * 1.64 m. Without a set sex the higher one counts: saying nothing is the safer mistake.
+ * The lowest weight that is said out loud when a loss goal is reached. Relay knows no heights, so
+ * these are where a healthy weight ends (a BMI of 18.5) for a man of 1.80 m and a woman of 1.64 m.
+ * Without a set sex the higher one counts: saying nothing is the safer mistake.
  */
-const LOWEST_SAID_TARGET_KG: Record<Sex, number> = { male: 60, female: 50 };
+const LOWEST_SAID_KG: Record<Sex, number> = { male: 60, female: 50 };
+/** Further below its target than this, a weight is no longer about the goal. */
+const FAR_PAST_RATIO = 0.03;
+/**
+ * The fastest loss that is said out loud: 1% a week, about where advice on losing weight safely
+ * ends, on top of what water moves within days. Losing 1.5% a week mostly stays unsaid, 2% always.
+ */
+const WATER_RATIO = 0.03;
+const SAID_LOSS_PER_WEEK = 0.01;
+
+/**
+ * Whether a loss goal may be said to be reached at this weight: not when the weight itself, not
+ * only the target, is a low one, when it is far past the target, or when it was lost fast.
+ */
+function safeLoss(
+  goal: BodyHistoryGoal,
+  weighIn: WeighIn,
+  history: readonly WeighIn[],
+  sex: Sex | null | undefined,
+): boolean {
+  const { measurement_date: day, weight_kg: kg } = weighIn;
+  if (Math.min(kg, goal.target_weight_kg) < LOWEST_SAID_KG[sex ?? 'male']) return false;
+  if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
+  const start = { measurement_date: goal.start_date, weight_kg: goal.start_weight_kg };
+  const earlier = history.filter((item) => item.measurement_date < day);
+  return [start, ...earlier].every((item) => {
+    const weeks = daysBetween(item.measurement_date, day) / 7;
+    return 1 - kg / item.weight_kg <= WATER_RATIO + SAID_LOSS_PER_WEEK * weeks;
+  });
+}
 
 /**
  * Whether this check-in is the one that reaches the loss or gain goal: the newest check-in, and
  * the first since the goal began to get there. A maintenance range has no moment of arrival, so it
- * never counts; nor does a likely typing slip, or losing weight to below a healthy one.
+ * never counts; nor does a likely typing slip, or a loss that is not a safe one.
  */
 export function weightGoalJustReached(
   goal: BodyHistoryGoal | null | undefined,
@@ -128,13 +164,8 @@ export function weightGoalJustReached(
   sex: Sex | null | undefined,
 ): boolean {
   if (!goal || !weightGoalReached(goal, weighIn.weight_kg)) return false;
-  if (
-    bodyGoalKind(goal) === 'loss' &&
-    goal.target_weight_kg < LOWEST_SAID_TARGET_KG[sex ?? 'male']
-  ) {
-    return false;
-  }
   if (weighIn.measurement_date < goal.start_date) return false;
+  if (bodyGoalKind(goal) === 'loss' && !safeLoss(goal, weighIn, history, sex)) return false;
   const alreadyThere = history.some(
     (item) =>
       item.measurement_date > weighIn.measurement_date ||
@@ -153,6 +184,6 @@ export function goalReachedMessage(
 ): string | null {
   const goal = goals.find((item) => item.active);
   return goal && weightGoalJustReached(goal, weighIn, history, sex)
-    ? `Goal reached: ${unbroken(bodyGoalTarget(goal, unit))}`
+    ? `Goal reached: ${unbroken(bodyGoalTarget(goal, unit, weightDecimals(unit)))}`
     : null;
 }

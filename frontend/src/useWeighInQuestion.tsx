@@ -5,7 +5,7 @@ import { weighInQuestion, type WeighIn, type WeighInQuestion } from './weighInCh
 import { WeighInQuestionDialog } from './WeighInQuestionDialog';
 
 /**
- * The weights already asked about, on whichever screen, so a number is never questioned twice.
+ * The weights whose question was answered, on whichever screen, so none is questioned twice.
  * Saving a number that raised no question starts again: the same slip another day is a new one.
  */
 const asked = new Set<string>();
@@ -22,6 +22,7 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
   const { user } = useUserSession();
   const [open, setOpen] = useState<{
     question: WeighInQuestion;
+    key: string;
     field: RefObject<HTMLElement | null>;
     save: () => void;
   } | null>(null);
@@ -40,8 +41,7 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
       if (!asked.has(key)) {
         const question = weighInQuestion(weighIn, history, unit);
         if (question) {
-          asked.add(key);
-          setOpen({ question, field, save });
+          setOpen({ question, key, field, save });
           return;
         }
         asked.clear();
@@ -52,10 +52,12 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
       <WeighInQuestionDialog
         question={open.question}
         onChange={() => {
+          asked.add(open.key);
           goBackTo.current = open.field;
           setOpen(null);
         }}
         onSave={() => {
+          asked.add(open.key);
           setOpen(null);
           open.save();
         }}

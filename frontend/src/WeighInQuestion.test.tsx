@@ -9,6 +9,7 @@ import { DashboardQuickBodyweight } from './TodayScreen';
 import { TrainingPreferencesContext } from './trainingPreferencesContext';
 import type { BodyMeasurement, BodyWeightGoal } from './types';
 import { UserContext, type UserSession } from './userContext';
+import { ANSWER_AFTER_MS } from './WeighInQuestionDialog';
 import { addDays } from './trainingSummary';
 import { localDate } from './utils';
 
@@ -40,6 +41,7 @@ const goal: BodyWeightGoal = {
 
 beforeEach(() => {
   account += 1;
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -59,6 +61,7 @@ afterEach(async () => {
   host.remove();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function render(children: ReactNode, unit: 'kg' | 'lb' = 'kg') {
@@ -131,6 +134,12 @@ async function press(text: string, within: ParentNode = document) {
   await act(async () => found.click());
 }
 
+/** Answers the question, once it has been on screen for longer than a double tap. */
+async function answer(text: 'Change it' | 'Yes, save it') {
+  await act(async () => vi.advanceTimersByTime(ANSWER_AFTER_MS));
+  await press(text, question()!);
+}
+
 async function type(target: HTMLInputElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(target, value);
@@ -155,7 +164,7 @@ describe('A weight that looks like a typing slip on Home', () => {
     expect(asked()).toContain('Is 38.1 kg right?');
     expect(asked()).toContain('was 83.3 kg.');
 
-    await press('Change it', question()!);
+    await answer('Change it');
     expect(question()).toBeNull();
     expect(save).not.toHaveBeenCalled();
     expect(homeWeight().value).toBe('38.1');
@@ -170,7 +179,7 @@ describe('A weight that looks like a typing slip on Home', () => {
     const save = await home();
     await logOnHome('38.1');
     await home({ save, history: [check(daysAgo(0), 83.1), ...HISTORY] });
-    await press('Change it', question()!);
+    await answer('Change it');
     expect(homeWeight().value).toBe('38.1');
     expect(save).not.toHaveBeenCalled();
   });
@@ -178,7 +187,7 @@ describe('A weight that looks like a typing slip on Home', () => {
   it('is saved as typed, and says nothing about a goal', async () => {
     const save = await home();
     await logOnHome('38.1');
-    await press('Yes, save it', question()!);
+    await answer('Yes, save it');
     expect(question()).toBeNull();
     expect(save).toHaveBeenCalledExactlyOnceWith(38.1);
     expect(toast()).toContain('Body weight saved');
@@ -187,7 +196,7 @@ describe('A weight that looks like a typing slip on Home', () => {
   it('is never asked about twice', async () => {
     const save = await home({ save: vi.fn().mockRejectedValueOnce(new Error('Try again.')) });
     await logOnHome('38.1');
-    await press('Change it', question()!);
+    await answer('Change it');
     await logOnHome('38.1');
     expect(question()).toBeNull();
     expect(save).toHaveBeenCalledExactlyOnceWith(38.1);
@@ -199,10 +208,65 @@ describe('A weight that looks like a typing slip on Home', () => {
     expect(question()).toBeNull();
   });
 
+  it('is not answered by the second tap of a double tap, nor by a tap beside the question', async () => {
+    const save = await home();
+    await logOnHome('38.1');
+    for (const text of ['Yes, save it', 'Change it']) await press(text, question()!);
+    await act(async () => question()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect(question()).not.toBeNull();
+
+    await act(async () => vi.advanceTimersByTime(ANSWER_AFTER_MS));
+    vi.spyOn(question()!, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 200, 300, 200));
+    await act(async () => {
+      for (const name of ['pointerdown', 'click']) {
+        const outside = { bubbles: true, clientX: 5, clientY: 5 };
+        question()!.dispatchEvent(new MouseEvent(name, outside));
+      }
+    });
+    expect(question()).not.toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => question()!.dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect(question()).toBeNull();
+    expect(homeWeight().value).toBe('38.1');
+  });
+
+  it('is not answered or saved by an Enter that is held down', async () => {
+    await home();
+    const enter = (repeat: boolean) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement!.dispatchEvent(event);
+      return event.defaultPrevented ? 'ignored' : 'used';
+    };
+    await logOnHome('38.1');
+    expect(enter(true)).toBe('ignored');
+    expect(enter(false)).toBe('used');
+    // The Enter that answers may stay down over the field it goes back to.
+    await answer('Change it');
+    expect(document.activeElement).toBe(homeWeight());
+    expect(enter(true)).toBe('ignored');
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    expect(enter(true)).toBe('used');
+  });
+
+  it('is asked about again when the question went away without an answer', async () => {
+    const save = await home();
+    await logOnHome('38.1');
+    await render(null);
+    await home({ save });
+    await logOnHome('38.1');
+    expect(question()).not.toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('is asked about again as another slip, once a usual weight was saved', async () => {
     await home();
     await logOnHome('38.1');
-    await press('Change it', question()!);
+    await answer('Change it');
     await logOnHome('83.1');
     await logOnHome('38.1');
     expect(question()).not.toBeNull();
@@ -213,7 +277,7 @@ describe('A weight that looks like a typing slip on Home', () => {
     await logOnHome('83.3');
     expect(asked()).toContain('Is 83.3 lb right?');
     expect(asked()).toContain('If you typed kilograms, that is 183.6 lb.');
-    await press('Change it', question()!);
+    await answer('Change it');
     await logOnHome('183.4');
     expect(question()).toBeNull();
     expect(save).toHaveBeenCalledOnce();
@@ -237,7 +301,7 @@ describe('A weight that looks like a typing slip on Body', () => {
     await type(form.querySelector<HTMLInputElement>('input[max="70"]')!, '17.5');
     await press('Save check-in');
     expect(save).not.toHaveBeenCalled();
-    await press('Change it', question()!);
+    await answer('Change it');
     expect(document.querySelector('.body-entry-form')).toBe(form);
     expect(weight.value).toBe('38.1');
     expect(document.activeElement).toBe(weight);
@@ -269,7 +333,7 @@ describe('A weight that looks like a typing slip on Body', () => {
     await press('Save changes');
     expect(host.querySelector('.body-edit-form .inline-error')).toBeNull();
     expect(save).not.toHaveBeenCalled();
-    await press('Change it', question()!);
+    await answer('Change it');
     expect(document.activeElement).toBe(inputs()[0]);
 
     await type(inputs()[0], '83.6');

@@ -99,7 +99,6 @@ describe('weighInQuestion', () => {
 
   it('never breaks a line between a number and its unit', () => {
     const question = weighInQuestion(at(TODAY, 183.6), daily, 'kg')!;
-    expect(question.title).toContain('183.6\u00a0kg');
     expect(question.message.match(/83\.3\u00a0kg/g)).toHaveLength(2);
     expect(question.message).not.toMatch(/\d (kg|lb)/);
   });
@@ -136,7 +135,7 @@ describe('goalReachedMessage', () => {
     expect(reached([goal(80, 84.5)], 84.6)).toBe('Goal reached: 84.5 kg');
     expect(reached([goal(80, 84.5)], 84.4)).toBeNull();
     expect(plain(goalReachedMessage([losing], at(TODAY, 81.5), daily, null, 'lb'))).toBe(
-      'Goal reached: 180.78 lb',
+      'Goal reached: 180.8 lb',
     );
   });
 
@@ -162,12 +161,38 @@ describe('goalReachedMessage', () => {
     expect(reached([losing], 38.1)).toBeNull();
   });
 
+  it('never marks a loss that goes far past the goal', () => {
+    const before = [at('2026-12-01', 83)];
+    expect(reached([losing], 79.6, before)).toBe('Goal reached: 82 kg');
+    expect(reached([losing], 79.4, before)).toBeNull();
+  });
+
+  it('never marks a fast loss, which daily swings are not', () => {
+    // Four weeks at 0.5% a week, with a low reading on the day, and at 2% a week.
+    const falling = (...kg: number[]) =>
+      ['2026-11-26', '2026-12-03', '2026-12-10', '2026-12-17'].map((date, i) => at(date, kg[i]!));
+    const lately = { ...goal(83.8, 81.5), start_date: '2026-11-26' };
+    expect(reached([lately], 81.4, falling(83.8, 83.4, 83.7, 82.6))).toBe('Goal reached: 81.5 kg');
+    const fast = { ...goal(88.6, 81.5), start_date: '2026-11-26' };
+    expect(reached([fast], 81.4, falling(88.6, 86.7, 84.9, 83.2))).toBeNull();
+    // The weight the goal began at counts, also when no check-in was made that day.
+    expect(reached([fast], 81.4, [at('2026-12-17', 83.2)])).toBeNull();
+    // Gaining quickly is not a loss.
+    expect(reached([{ ...fast, start_weight_kg: 76 }], 81.6, falling(76, 77, 79, 81))).toBe(
+      'Goal reached: 81.5 kg',
+    );
+  });
+
   it('never marks losing weight to below a healthy one', () => {
     const light = [at('2026-12-23', 52.4)];
     expect(reached([goal(58, 52)], 52, light, 'female')).toBe('Goal reached: 52 kg');
     expect(reached([goal(58, 52)], 52, light, 'male')).toBeNull();
     expect(reached([goal(58, 52)], 52, light)).toBeNull();
     expect(reached([goal(52.5, 49)], 49, light, 'female')).toBeNull();
+    // The target can be healthy while the weight itself is not.
+    expect(reached([goal(66, 62)], 57, [at('2026-12-23', 62.5)], 'male')).toBeNull();
+    expect(reached([goal(62, 60)], 59.9, [at('2026-12-23', 60.4)], 'male')).toBeNull();
+    expect(reached([goal(56, 50)], 47, [at('2026-12-23', 50.4)], 'female')).toBeNull();
     // Gaining towards a healthy weight is.
     expect(reached([goal(44, 48)], 48, [at('2026-12-23', 47.8)])).toBe('Goal reached: 48 kg');
   });
