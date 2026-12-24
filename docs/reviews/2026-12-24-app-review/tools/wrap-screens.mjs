@@ -879,7 +879,7 @@ export const SCREENS = [
         await t.step('picker selected', async () => {
           for (const i of [0, 1]) await t.page.locator('dialog[open] .exercise-row:visible, dialog[open] [class*="picker"] li button:visible').nth(i * 2).evaluate((el) => el.click());
           await t.check('picker selected');
-          await t.press(/^\W*Add selected/, 'dialog[open]');
+          await t.press(/^\W*Add (selected|\d+ exercises?)/, 'dialog[open]');
           await t.rest(600);
         }, { keep: true });
       });
@@ -987,7 +987,7 @@ export const SCREENS = [
       await t.check('picker');
       await t.step('machine', async () => {
         await t.press('.exercise-row, [class*="picker"] li button', 'dialog[open]');
-        const add = t.find(/^\W*Add selected/, 'dialog[open]');
+        const add = t.find(/^\W*Add (selected|\d+ exercises?)/, 'dialog[open]');
         if (await add.count()) await t.press(add);
         await t.rest(600);
         await clearDialogs(t.page, 200);
