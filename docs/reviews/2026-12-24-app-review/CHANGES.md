@@ -12,7 +12,7 @@
 - **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
 - **Plan:** One save for each; files are deleted only after it.
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### D19. The first start on a new device is filled in
 
