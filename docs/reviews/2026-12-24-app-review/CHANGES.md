@@ -50,18 +50,17 @@ another one to merge first.
   "+2.5 kg on the first of three equal sets" still moves all three.
 - **Status:** Pull request open: [#684](https://github.com/ejbolts/Relay/pull/684).
 
-### A3. A set row you can hit, and a heavier weight in one tap
+### A3. A set row you can hit
 
-- **Change:** The tick, weight and reps fill the row, done sets look done, a second tap by accident no longer unticks,
-  and an open set has "− 2.5" and "+ 2.5" buttons.
+- **Change:** The tick, weight and reps fill the row, done sets look done, and a second tap by accident no longer unticks
+  a set or, in a superset, ticks another one.
 - **Why:** On a phone the tick was 36 px and the reps box 47 x 36. Ticking opened a line that moved the next rows by up to
-  26 px under the thumb, and a double tap unticked the set, 5 times out of 5. "Same as last time plus 2.5 kg" cost 15
-  typed characters for five exercises.
+  26 px under the thumb, and a double tap unticked the set, 5 times out of 5.
 - **Plan:** The layout with the drag handle kept (three were compared). The body-weight line moves under the last set and
-  names the set it is about. The steps take the place of the rest select where the same rest time already shows below, so
-  the editor does not grow. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
+  names the set it is about. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
   Names for screen readers use the number you see.
 - **Done when:** Every control is measured at 320 to 440 px, no row moves on a tick, and ticking a set is not slower.
+  "− 2.5" and "+ 2.5" buttons were built too and taken out again: the owner finds them unnecessary.
 - **Status:** Pull request open: [#695](https://github.com/ejbolts/Relay/pull/695).
 
 ### A4. Back closes the open menu first
@@ -348,7 +347,7 @@ training, "regular" the one with a year. They show the difference between two ve
   three. The next try worked, and nothing wrong was stored.
 - **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
 - **Done when:** The forced test answers every time, and reading the list costs what it costs today.
-- **Status:** Built; in review.
+- **Status:** Reviewed; pull request being opened.
 
 ### B12. Undoing an import takes a moment
 
@@ -359,7 +358,7 @@ training, "regular" the one with a year. They show the difference between two ve
   told once. Merged after B5.
 - **Done when:** The same rows are left in every table as with the old way, on every sample account, in under a second
   of processor time.
-- **Status:** Built; in review.
+- **Status:** Reviewed; pull request being opened.
 
 ## C. Features and engagement
 
@@ -461,7 +460,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The phone app has it and the shared code exists; the web does not.
 - **Plan:** One button on the session, the native app's label and rules, no server work.
 - **Done when:** Exercises come in the same order with weights filled in and nothing ticked.
-- **Status:** Reviewed; fixes being made.
+- **Status:** Reviewed and fixed; being checked.
 
 ### C10. A warning before an edit costs you a reward
 
@@ -488,7 +487,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One small read on the server (about 20 ms for 1,650 workouts), opened from the head of the session list, where
   it takes no height.
 - **Done when:** Another person's notes can never appear, `%` and `_` are ordinary characters, and offline says so.
-- **Status:** Building.
+- **Status:** Built; review after the usage limit resets.
 
 ### C13. Check-ins that notice typing slips and reached goals
 
