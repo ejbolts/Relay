@@ -95,7 +95,7 @@ another one to merge first.
 - **Plan:** The theme's own colours, one fix per colour. "Something went wrong on our side" only for the server's own
   faults, with the code still shown. A failed photo keeps its size, so nothing moves while you read.
 - **Done when:** Every changed colour reaches 4.5:1 in light, dark, OLED and tinted looks with all accents.
-- **Status:** Building.
+- **Status:** Built; in review.
 
 ### A7. An exercise list that reads in one glance
 
