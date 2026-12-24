@@ -609,13 +609,13 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Done when:** For the lifts affected, the simple swaps come first.
 - **Status:** Planned.
 
-### D13. Long histories are read once, not three times
+### D13. The exercise list no longer reads a long history set by set
 
-- **Change:** After a saved workout or weigh-in, the server no longer reads every set of a long history three times over.
+- **Change:** After a saved workout, the server reads only the sets the exercise list shows, instead of every set ever logged. (First called "Long histories are read once, not three times"; that is reached only in part.)
 - **Why:** Two thirds of the work of an opening after a change: about 1,600 ms of processor time and 114,000 rows for five years of training. All other changes together hardly helped here.
-- **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). Then answers about blocks and months that ended long ago stay valid until something in them changes.
+- **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). The second step, keeping the answers about old blocks and months, was left out: it would save about 0.6 seconds at most, only for the longest histories, and a mistake would show old records. Personal records and the logger's history summary still read the whole history after a save.
 - **Done when:** Every answer equals a freshly worked-out one after every kind of save, and Home appears no later than before.
-- **Status:** Built; being combined with the change to assisted lifts (#720), then review.
+- **Status:** Built, in review.
 
 ### D14. Nothing unchanged is downloaded again, the workouts included
 
