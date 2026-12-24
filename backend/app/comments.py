@@ -1,11 +1,18 @@
-"""Workout discussion, always checked against current sharing access."""
+"""Workout discussion, always checked against current sharing access.
+
+Who sees a comment: on your own workout you see, are told about and can delete every comment;
+everyone else sees only those by members whose profile they can see. A disabled member's comments,
+and those of a member blocked by or blocking the workout's owner, are hidden from everyone. So
+nobody ever sees a comment on your workout that you don't.
+"""
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from . import friend_activity
@@ -14,6 +21,7 @@ from .errors import api_error
 from .models import (
     CommentNotification,
     CommentReaction,
+    ProfileBlock,
     ProfileSharing,
     TrainingWorkout,
     User,
@@ -82,10 +90,7 @@ def member_visibility_map(
     others = unique_ids - {user.id}
     if not others:
         return visible, users
-    if sharing_choices(db, user.id).visibility == PRIVATE:
-        for member_id in others:
-            visible[member_id] = False
-        return visible, users
+    locked = sharing_choices(db, user.id).visibility == PRIVATE
     blocked = blocked_member_ids(db, user.id)
     friendships = friendships_of(db, user.id)
     rows = db.execute(
@@ -96,7 +101,8 @@ def member_visibility_map(
     for member, sharing in rows:
         users[member.id] = member
         if (
-            member.disabled_at is not None
+            locked
+            or member.disabled_at is not None
             or sharing is None
             or sharing.visibility == PRIVATE
             or member.id in blocked
@@ -112,6 +118,46 @@ def member_visibility_map(
     return visible, users
 
 
+@dataclass(frozen=True)
+class CommentAudience:
+    """The rule at the top of this module, for one viewer and a batch of workouts and authors."""
+
+    viewer_id: str
+    # Whose profile the viewer can see, and the members themselves.
+    visible: dict[str, bool]
+    members: dict[str, User]
+    # (workout owner, author) pairs with a block between them, whoever blocked whom.
+    blocked: set[tuple[str, str]]
+
+    def sees(self, owner_id: str, author_id: str) -> bool:
+        """Whether the viewer sees what ``author_id`` writes on ``owner_id``'s workouts."""
+        author = self.members.get(author_id)
+        if (
+            author is None
+            or author.disabled_at is not None
+            or (owner_id, author_id) in self.blocked
+        ):
+            return False
+        return owner_id == self.viewer_id or self.visible.get(author_id, False)
+
+
+def comment_audience(
+    db, viewer: User, owner_ids: Iterable[str], author_ids: Iterable[str]
+) -> CommentAudience:
+    owners, authors = set(owner_ids), set(author_ids)
+    visible, members = member_visibility_map(db, viewer, owners | authors)
+    blocks = db.execute(
+        select(ProfileBlock.blocker_id, ProfileBlock.blocked_id).where(
+            or_(
+                and_(ProfileBlock.blocker_id.in_(owners), ProfileBlock.blocked_id.in_(authors)),
+                and_(ProfileBlock.blocker_id.in_(authors), ProfileBlock.blocked_id.in_(owners)),
+            )
+        )
+    )
+    blocked = {pair for one, other in blocks for pair in ((one, other), (other, one))}
+    return CommentAudience(viewer.id, visible, members, blocked)
+
+
 def member_visible(db, user, member_id):
     if member_id == user.id:
         return True
@@ -123,15 +169,16 @@ def member_visible(db, user, member_id):
 
 
 def _filter_visible_comments(
-    rows: list[WorkoutComment], visible_members: dict[str, bool]
+    rows: list[WorkoutComment], owner_id: str, audience: CommentAudience
 ) -> list[WorkoutComment]:
+    """One workout's comments the viewer sees; a reply needs the comments it answers."""
     cache: dict[str, bool] = {}
     pending = list(rows)
     while pending:
         remaining = []
         for row in pending:
             targets = {row.parent_id, row.reply_to_id} - {None}
-            if not visible_members.get(row.user_id, False):
+            if not audience.sees(owner_id, row.user_id):
                 cache[row.id] = False
             elif targets.issubset(cache):
                 cache[row.id] = all(cache[target] for target in targets)
@@ -150,17 +197,21 @@ def visible_comments_by_workout(
     grouped: dict[str, list[WorkoutComment]] = {workout_id: [] for workout_id in workout_ids}
     if not workout_ids or user is None:
         return grouped
-    all_rows = list(
-        db.scalars(select(WorkoutComment).where(WorkoutComment.workout_id.in_(workout_ids)))
-    )
-    if not all_rows:
-        return grouped
-    visible_members, _ = member_visibility_map(db, user, {row.user_id for row in all_rows})
+    owners: dict[str, str] = {}
     by_workout: dict[str, list[WorkoutComment]] = defaultdict(list)
-    for row in all_rows:
+    for row, owner_id in db.execute(
+        select(WorkoutComment, TrainingWorkout.user_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutComment.workout_id)
+        .where(WorkoutComment.workout_id.in_(workout_ids), TrainingWorkout.user_id.is_not(None))
+    ):
+        owners[row.workout_id] = owner_id
         by_workout[row.workout_id].append(row)
+    if not by_workout:
+        return grouped
+    authors = {row.user_id for rows in by_workout.values() for row in rows}
+    audience = comment_audience(db, user, owners.values(), authors)
     for workout_id, rows in by_workout.items():
-        grouped[workout_id] = _filter_visible_comments(rows, visible_members)
+        grouped[workout_id] = _filter_visible_comments(rows, owners[workout_id], audience)
     return grouped
 
 
@@ -481,17 +532,17 @@ def comment_notices(db, user):
         if valid_workout_ids
         else []
     )
-    member_ids = (
-        {notice.actor_id for notice in notices}
-        | {workout.user_id for workout in workouts.values() if workout.user_id is not None}
-        | {row.user_id for row in all_workout_comments}
+    audience = comment_audience(
+        db,
+        user,
+        {workout.user_id for workout in workouts.values()},
+        {notice.actor_id for notice in notices} | {row.user_id for row in all_workout_comments},
     )
-    visible_members, users = member_visibility_map(db, user, member_ids)
     comments_by_workout: dict[str, list[WorkoutComment]] = defaultdict(list)
     for row in all_workout_comments:
         comments_by_workout[row.workout_id].append(row)
     visible_ids_by_workout = {
-        wid: {row.id for row in _filter_visible_comments(rows, visible_members)}
+        wid: {row.id for row in _filter_visible_comments(rows, workouts[wid].user_id, audience)}
         for wid, rows in comments_by_workout.items()
     }
     result = []
@@ -500,18 +551,15 @@ def comment_notices(db, user):
         if row is None:
             continue
         workout = workouts.get(row.workout_id)
-        if workout is None or workout.user_id is None:
+        if workout is None:
             continue
-        if workout.user_id != user.id and not visible_members.get(workout.user_id, False):
+        if workout.user_id != user.id and not audience.visible.get(workout.user_id, False):
             continue
         if row.id not in visible_ids_by_workout.get(row.workout_id, ()):
             continue
-        if not visible_members.get(notice.actor_id, False):
+        if not audience.sees(workout.user_id, notice.actor_id):
             continue
-        actor_user = users.get(notice.actor_id)
-        if actor_user is None:
-            continue
-        actor = _friend_from_user(actor_user)
+        actor = _friend_from_user(audience.members[notice.actor_id])
         result.append(
             dict(
                 **actor.model_dump(),

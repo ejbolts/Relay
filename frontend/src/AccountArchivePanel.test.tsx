@@ -155,6 +155,18 @@ describe('full backup', () => {
     );
   });
 
+  it.each([
+    ['says so when the backup is from when more was shared', true, true],
+    ['says nothing about sharing when nothing is held back', false, false],
+    ['says nothing about sharing on a server that does not report it', undefined, false],
+  ])('%s', async (_name, sharing_kept, mentioned) => {
+    vi.mocked(api.previewAccountArchive).mockResolvedValueOnce({ ...preview, sharing_kept });
+    await act(async () => root.render(<AccountArchivePanel onRestore={onRestore} />));
+    await choose();
+    const note = 'What you keep private now stays private.';
+    expect(dialog()?.textContent?.includes(note)).toBe(mentioned);
+  });
+
   it('keeps the preview open with the reason when the restore is refused', async () => {
     vi.mocked(api.previewAccountArchive).mockResolvedValueOnce(preview);
     onRestore.mockRejectedValueOnce(new ApiError('This archive holds another account.'));
