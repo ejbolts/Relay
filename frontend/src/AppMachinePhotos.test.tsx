@@ -1240,7 +1240,12 @@ describe('filtering History by machine', () => {
       '2025-07-01',
       'edited elsewhere',
       '2026-07-01',
+      expect.any(Function),
     );
+    // Only the newest read goes on asking for older months.
+    const wanted = vi.mocked(api.listWorkouts).mock.calls.map((call) => call[3]?.());
+    expect(wanted.pop()).toBe(true);
+    expect(wanted.some(Boolean)).toBe(false);
   });
 
   it('filters from a pinned photo in a workout and explains an unused machine', async () => {

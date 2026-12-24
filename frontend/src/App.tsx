@@ -1353,8 +1353,8 @@ function AppContent() {
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
           (revision
-            ? api.listWorkouts(windowStart, revision.revision, recentHistoryStart)
-            : api.listWorkouts(windowStart, undefined, recentHistoryStart)
+            ? api.listWorkouts(windowStart, revision.revision, recentHistoryStart, current)
+            : api.listWorkouts(windowStart, undefined, recentHistoryStart, current)
           ).then((nextWorkouts) => {
             if (!current()) return;
             fromServer('workouts', nextWorkouts);

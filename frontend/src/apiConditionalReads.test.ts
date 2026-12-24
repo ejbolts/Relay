@@ -401,14 +401,72 @@ describe('workouts read again', () => {
   });
 
   it('keeps no part of a history of which one piece failed', async () => {
-    await api.listWorkouts('2026-03-01', 'one', '2026-09-01');
+    await api.listWorkouts('2025-09-01', 'one', '2026-09-01');
     const answer = fetchMock.getMockImplementation()!;
     windows['2026-09-01'] = [session('newer', '2026-09-21'), recent];
+    fetchMock.mockClear();
     fetchMock.mockImplementation(async (input, init) =>
-      String(input).includes('end=') ? json({}, {}, 500) : answer(input, init),
+      String(input).includes('start=2026-03-01') ? json({}, {}, 500) : answer(input, init),
     );
-    await expect(api.listWorkouts('2026-03-01', 'two', '2026-09-01')).rejects.toThrow();
-    expect((await readWorkoutCache())?.workouts).toEqual([recent, older]);
+    await expect(api.listWorkouts('2025-09-01', 'two', '2026-09-01')).rejects.toThrow();
+    expect((await readWorkoutCache())?.workouts).toEqual([recent, older, oldest]);
+    // The browser has the answers of the others, so the next try only has to confirm them.
+    expect(asked()).toEqual(['2026-09-01', '2026-03-01', '2025-09-01']);
+  });
+
+  /** The first day of each piece asked for so far. */
+  const asked = () =>
+    sent().map(({ url }) => new URL(url, 'http://localhost').searchParams.get('start'));
+
+  /** Five years more, and answers that wait until `answerOne` lets the longest waiting one go. */
+  function longHistory() {
+    const waiting: (() => void)[] = [];
+    let most = 0;
+    fetchMock.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+        most = Math.max(most, waiting.length);
+      });
+      return json({ revision: null, workouts: [] });
+    });
+    return {
+      answerOne: async () => {
+        await vi.waitFor(() => expect(waiting).not.toHaveLength(0));
+        waiting.shift()!();
+      },
+      mostAtOnce: () => most,
+    };
+  }
+
+  it('asks for two pieces at a time, the newest first', async () => {
+    const server = longHistory();
+    const read = api.listWorkouts('2021-03-01', 'two', '2026-09-01');
+    for (let piece = 0; piece < 12; piece++) await server.answerOne();
+    await read;
+    expect(server.mostAtOnce()).toBe(2);
+    expect(asked()).toHaveLength(12);
+    expect(asked()).toEqual(asked().sort().reverse());
+  });
+
+  it('stops asking for older months once a newer read has begun', async () => {
+    await api.listWorkouts('2025-09-01', 'one', '2026-09-01');
+    fetchMock.mockClear();
+    const server = longHistory();
+    let wanted = true;
+    const read = api.listWorkouts('2021-03-01', 'two', '2026-09-01', () => wanted);
+    await server.answerOne();
+    wanted = false;
+    const ended = expect(read).rejects.toThrow('newer read');
+    await server.answerOne();
+    await ended;
+    expect(asked()).toEqual(['2026-09-01', '2026-03-01']);
+    expect((await readWorkoutCache())?.revision).toBe('one');
+  });
+
+  it('stops asking when the connection is lost', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(api.listWorkouts('2021-03-01', 'two', '2026-09-01')).rejects.toThrow();
+    expect(asked()).toHaveLength(2);
   });
 });
 

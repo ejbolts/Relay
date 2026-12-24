@@ -581,6 +581,39 @@ function readWorkoutWindow(window: { start: string; end?: string }): Promise<Wor
   return request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`);
 }
 
+/** Pieces of a long history asked for at once; see `readWorkoutWindows`. */
+const HISTORY_PIECES_AT_ONCE = 2;
+
+/**
+ * The windows' workouts, newest first and two at a time. The server takes as long over an unchanged
+ * piece as over a new one, so asking for ten years at once kept every other member waiting for
+ * seconds. A piece that fails leaves the others asked for: the browser keeps their answers, so the
+ * next try downloads only what is missing. Null when `goOn` ended the read early.
+ */
+async function readWorkoutWindows(
+  windows: { start: string; end?: string }[],
+  goOn: () => boolean,
+): Promise<TrackedWorkout[] | null> {
+  const answers: TrackedWorkout[][] = [];
+  const failures: unknown[] = [];
+  let next = 0;
+  const readInTurn = async () => {
+    while (next < windows.length && goOn()) {
+      const piece = next++;
+      try {
+        answers[piece] = (await readWorkoutWindow(windows[piece])).workouts;
+      } catch (reason) {
+        failures.push(reason);
+        // Without a connection the rest would fail too.
+        if (isConnectionFailure(reason)) return;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: HISTORY_PIECES_AT_ONCE }, readInTurn));
+  if (failures.length) throw failures[0];
+  return next < windows.length ? null : answers.reduce(appendOlderWorkouts);
+}
+
 /**
  * Workouts dated `since` or later, from the device cache while the server revision matches. Offline,
  * the saved snapshot answers whatever its revision, provided it reaches back that far.
@@ -591,6 +624,8 @@ async function listCachedWorkouts(
   knownRevision?: string,
   /** Where the recent months began, when older ones were loaded after them (`historyWindow.ts`). */
   recentSince = since,
+  /** False once a newer read has begun, so that this one stops asking for older months. */
+  wanted: () => boolean = () => true,
 ): Promise<TrackedWorkout[]> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -606,11 +641,13 @@ async function listCachedWorkouts(
       checkAccount();
       if (reusable) return reusable;
 
-      const windows = await Promise.all(
-        loadedHistoryWindows(since, recentSince).map(readWorkoutWindow),
+      const workouts = await readWorkoutWindows(
+        loadedHistoryWindows(since, recentSince),
+        () => scope.isCurrent() && wanted(),
       );
       checkAccount();
-      const workouts = windows.map((window) => window.workouts).reduce(appendOlderWorkouts);
+      // Not a connection failure, so nothing takes the saved copy for it.
+      if (!workouts) throw new Error('A newer read replaced this one.');
       // Every window was read after this revision, so the copy is at least that new.
       await writeWorkoutCache({ revision: current.revision, workouts, since }, scope);
       checkAccount();

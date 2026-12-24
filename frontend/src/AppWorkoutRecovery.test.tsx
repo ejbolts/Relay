@@ -2428,6 +2428,7 @@ describe('phantom workout prevention', () => {
         expect.any(String),
         'after-save',
         expect.any(String),
+        expect.any(Function),
       ),
     );
     expect(api.dashboard).toHaveBeenCalledTimes(2);

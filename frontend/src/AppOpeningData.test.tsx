@@ -248,6 +248,7 @@ it('starts every opening read at once when the session check reported the revisi
     expect.any(String),
     'rev-1',
     expect.any(String),
+    expect.any(Function),
   );
   // The other tabs load beside Home's data rather than after it.
   expect(api.sharing.friends).toHaveBeenCalledOnce();
@@ -271,6 +272,7 @@ it('asks for the revision once when the server did not report it', async () => {
     expect.any(String),
     'asked',
     expect.any(String),
+    expect.any(Function),
   );
   expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('asked', localDate());
 });
@@ -500,6 +502,7 @@ it('shows the saved copies before the revision is known, and starts nothing from
     expect.any(String),
     'rev-1',
     expect.any(String),
+    expect.any(Function),
   );
   expect(api.exerciseLibrary).toHaveBeenCalledOnce();
 
