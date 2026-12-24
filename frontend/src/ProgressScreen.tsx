@@ -302,7 +302,9 @@ export function ProgressScreen({
     if (!browseFirst || !showDetail) return;
     showDetail.current = (id, onScreen) => {
       if (id !== null && isExercise(id)) {
-        if (id !== openId) openDetail(id, onScreen && openId === null);
+        if (id === openId) return;
+        openDetail(id, onScreen && openId === null);
+        if (onScreen) requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       } else if (openId !== null) {
         if (onScreen) return backToExercises();
         setFullProgress(false);

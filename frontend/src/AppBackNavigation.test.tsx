@@ -7,7 +7,7 @@ import { App } from './App';
 import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
 import { browserBack, browserForward } from './historyTestUtils';
-import { writeActiveWorkoutDraft } from './activeWorkoutDraft';
+import { writeActiveWorkoutDraft } from './workoutDraft';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
@@ -156,6 +156,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
+  vi.mocked(api.exerciseProgress).mockReturnValue(new Promise(() => undefined));
   window.localStorage.clear();
   window.history.replaceState(null, '', '#dashboard');
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
@@ -403,9 +404,7 @@ describe('a workout under way', () => {
 describe('editing Home', () => {
   const editing = () => seen('[aria-label="Save Home layout"]').length > 0;
   const escape = () =>
-    act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    });
+    stepping(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
 
   it('ends on Back, and Cancel leaves no entry behind', async () => {
     await mount();
@@ -434,7 +433,7 @@ describe('editing Home', () => {
     await press('dialog[open] button', 'Keep editing');
     expect(editing()).toBe(true);
     await escape();
-    await vi.waitFor(() => expect(question()).toBeDefined());
+    expect(question()).toBeDefined();
     await stepping(() =>
       seen('dialog[open] button')
         .find((item) => item.textContent === 'Discard')!
@@ -458,7 +457,7 @@ describe('Back with a sheet open', () => {
     await browserBack();
     expect(machineFilter()).toBeUndefined();
     expect(window.location.hash).toBe('#training');
-    expect(window.history.state).toEqual(createAppHistoryState('training', 1));
+    expect(window.history.state).toEqual({ ...createAppHistoryState('training', 1), home: 0 });
 
     await browserBack();
     expect(window.location.hash).toBe('#dashboard');

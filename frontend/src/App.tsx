@@ -1161,11 +1161,11 @@ function AppContent() {
     setSettingsGroup(group);
   }, []);
 
-  /** Training at an exercise's page, or at the list of exercises. */
+  /** Training's Exercises at one's page, or at the list of them. */
   const showExercise = useCallback((id: string | null, onScreen: boolean) => {
     viewsRef.current.progress = id ?? undefined;
-    if (showExerciseRef.current) showExerciseRef.current(id, onScreen);
-    else setHistoryExerciseId(id);
+    setHistoryExerciseId(id);
+    showExerciseRef.current?.(id, onScreen);
   }, []);
 
   const noteExerciseShown = useCallback((id: string | null) => {
@@ -2486,19 +2486,19 @@ function AppContent() {
 
   /** Opens Training at a section; a cardio exercise's id opens its page in Exercises, as a lift's. */
   function openHistorySection(section: HistorySection, exerciseId: string | null = null) {
-    setHistoryOpenId(null);
-    setHistoryExerciseId(exerciseId);
-    setHistoryMovementId(null);
-    if (section === 'progress') {
-      // Training is made anew for an exercise from elsewhere, but not for the same one again.
-      if (exerciseId === historyExerciseId) showExerciseRef.current?.(exerciseId, false);
-      // One exercise after another goes back to where the first was opened.
-      if (currentTabRef.current !== 'progress' || viewsRef.current.progress === undefined)
-        setExerciseOpener(currentTabRef.current);
-      if (exerciseId !== null) return openPage('progress', exerciseId);
-      viewsRef.current.progress = undefined;
+    if (section === 'history') {
+      setHistoryOpenId(null);
+      setHistoryMovementId(null);
+      setTab(section);
+      return;
     }
-    setTab(section);
+    const opener = currentTabRef.current;
+    const another = opener === 'progress' && viewsRef.current.progress !== undefined;
+    // One exercise after another still goes back to where the first was opened.
+    if (!another) setExerciseOpener(opener);
+    if (exerciseId !== null) openPage('progress', exerciseId);
+    else setTab(section);
+    showExercise(exerciseId, opener === 'progress');
   }
 
   function openSavedWorkout(
@@ -3254,7 +3254,7 @@ function AppContent() {
               <HistoryScreen
                 exerciseLibrary={exerciseLibrary}
                 dataRevision={dataRevision}
-                key={`${historyOpenId ?? 'history'}-${historyExerciseId ?? 'all'}-${historyMovementId ?? 'any'}-${historyOpenCount}`}
+                key={`${historyOpenId ?? 'history'}-${historyMovementId ?? 'any'}-${historyOpenCount}`}
                 workouts={shownWorkouts}
                 syncingWorkoutIds={syncingWorkoutIds}
                 categoryColors={workoutTypeColors}
