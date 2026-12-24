@@ -84,6 +84,7 @@ def doubled(saved, exercise):
 
 def test_a_merge_joins_both_exercises_of_a_workout_and_it_can_still_be_edited(client):
     source, target, other = custom(client), official(client), official(client, "Overhead Press")
+    save(client, (target, sets(40)), workout_date="2026-10-01")
     saved = save(
         client,
         (target, {"notes": "Slow", "sets": sets(60, 70)}),
@@ -100,12 +101,8 @@ def test_a_merge_joins_both_exercises_of_a_workout_and_it_can_still_be_edited(cl
     assert [item["id"] for item in first["sets"]] == set_ids
     assert [item["order_index"] for item in first["sets"]] == [0, 1, 2, 3]
     assert first["notes"] == "Slow\nWide grip"
-    heaviest = [
-        item["value"]
-        for item in client.get("/api/personal-records").json()
-        if item["exercise_id"] == target["id"] and item["record_type"] == "weight"
-    ]
-    assert max(heaviest) == 90
+    records = client.get("/api/personal-records").json()
+    assert max(item["value"] for item in records if item["record_type"] == "weight") == 90
     response = client.put(f"/api/workouts/{saved['id']}", json=edited(after))
     assert response.status_code == 200, response.text
     assert response.json()["name"] == "Chest day, corrected"

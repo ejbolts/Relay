@@ -62,7 +62,7 @@ from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
-from .exercise_merge import exercise_aliases, exercises_once, merge_exercise, resolve_exercise_id
+from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -107,7 +107,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
-from .repeated_exercises import combined_cardio_metrics
+from .repeated_exercises import combined_cardio_metrics, with_exercises_once
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -3307,7 +3307,7 @@ def create_workout(
 
     existing = saved_session()
     if existing is not None:
-        check_repeated_finish(existing, exercises_once(db, user_id, payload))
+        check_repeated_finish(existing, with_exercises_once(payload, exercise_aliases(db, user_id)))
         report_workout_revision(response, db, user_id)
         return repeated_finish(db, user, client_session_id, existing)
     try:
@@ -3316,7 +3316,9 @@ def create_workout(
         db.rollback()
         existing = saved_session()
         if existing is not None:
-            check_repeated_finish(existing, exercises_once(db, user_id, payload))
+            check_repeated_finish(
+                existing, with_exercises_once(payload, exercise_aliases(db, user_id))
+            )
             report_workout_revision(response, db, user_id)
             return repeated_finish(db, user, client_session_id, existing)
         raise
@@ -3329,7 +3331,7 @@ def insert_workout(
     db: Session, user: User, settings: Settings, payload: TrainingWorkoutCreate
 ) -> TrainingWorkout:
     """Save a new workout and end its live draft; shared by the API and auto-save."""
-    payload = exercises_once(db, user.id, payload)
+    payload = with_exercises_once(payload, exercise_aliases(db, user.id))
     client_session_id = str(payload.client_session_id) if payload.client_session_id else None
     limits = load_account_limits(db, settings)
     check_workout_size(payload, limits, user)
@@ -3704,7 +3706,9 @@ def update_workout(
             and payload.active_workout_session_id
             and active.session_id == str(payload.active_workout_session_id)
         ):
-            check_repeated_finish(workout, exercises_once(db, user.id, payload))
+            check_repeated_finish(
+                workout, with_exercises_once(payload, exercise_aliases(db, user.id))
+            )
             report_workout_revision(response, db, user.id)
             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
     try:
@@ -3716,7 +3720,9 @@ def update_workout(
         active = db.get(ActiveWorkoutSync, user.id)
         session = str(payload.active_workout_session_id)
         still_live = active and active.draft is not None and active.session_id == session
-        if still_live or not already_saved(workout, exercises_once(db, user.id, payload)):
+        if still_live or not already_saved(
+            workout, with_exercises_once(payload, exercise_aliases(db, user.id))
+        ):
             raise
         # Refused only because this same save got here first and its answer was lost.
         report_workout_revision(response, db, user.id)
@@ -3739,7 +3745,7 @@ def replace_workout(
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
-    payload = exercises_once(db, user.id, payload)
+    payload = with_exercises_once(payload, exercise_aliases(db, user.id))
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
     replace_workout_contents(db, user.id, workout, payload)
