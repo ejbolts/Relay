@@ -558,7 +558,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
 - **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
 - **Done when:** Such a workout, old or new, can be edited and saved.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### D5. Restoring a backup never shares more than now
 
