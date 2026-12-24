@@ -157,13 +157,14 @@ export async function clearUserDeviceData(
     }
     if (!keepDraft) clearActiveWorkoutDraft(storage);
     clearActiveWorkoutReminderKey(storage);
+    // First, so another tab ending the same session always finds one of the two.
+    rememberSignedOutAccount(owner, storage);
     try {
       storage.removeItem(LAST_USER_KEY);
       if (!keepDraft) storage.removeItem(ACTIVE_WORKOUT_SYNC_KEY);
     } catch {
       // Ignore unavailable storage.
     }
-    rememberSignedOutAccount(owner, storage);
   }
   await deps.clearCache();
 }
@@ -266,7 +267,6 @@ function forgetAccount(id: string, storage: CleanupStorage | null): void {
     forgetPendingComments(storage, id);
     if (readUnansweredDraftSaves(storage)?.userId === id)
       noteUnansweredDraftSave(id, null, storage);
-    writeStoredRestTimer(null, storage);
     for (const key of Object.keys(storage))
       if (key.split(':').includes(encodeURIComponent(id))) storage.removeItem(key);
   } catch {
@@ -279,11 +279,15 @@ function forgetAccount(id: string, storage: CleanupStorage | null): void {
  * stored for it on this device. Nothing of it can be sent any more.
  */
 export async function clearAfterAccountDeletion(
+  id: string,
   deps: Pick<SignOutDeps, 'releasePush' | 'storage' | 'clearCache'> = browserSignOutDeps(),
 ): Promise<void> {
-  // Read first: the session's end, noticed meanwhile, forgets who was signed in.
-  const account = endedSessionAccount(deps.storage);
+  const known = endedSessionAccount(deps.storage);
+  forgetAccount(id, deps.storage);
+  // Another account may have used this device before the answer arrived.
+  if (!known || known.id === id) {
+    if (deps.storage) writeStoredRestTimer(null, deps.storage);
+    await clearUserDeviceData(deps);
+  }
   await withTimeout(deps.releasePush(), 4000);
-  await clearUserDeviceData(deps);
-  if (account) forgetAccount(account.id, deps.storage);
 }

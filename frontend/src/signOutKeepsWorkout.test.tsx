@@ -8,6 +8,8 @@ import type { SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
 import { endExpiredSession } from './authSession';
 import {
   clearAfterAccountDeletion,
+  clearUserDeviceData,
+  endedSessionAccount,
   hasUnsentChanges,
   reconcileSignedInUser,
   rememberUser,
@@ -225,7 +227,7 @@ describe('deleting the account', () => {
       for (const key of kept) localStorage.setItem(key, 'kept');
 
       if (endedFirst) await endExpiredSession(deps).cleaned;
-      await clearAfterAccountDeletion({ ...deps, releasePush: () => Promise.resolve() });
+      await clearAfterAccountDeletion('a', { ...deps, releasePush: () => Promise.resolve() });
 
       expect(Object.keys(localStorage).sort()).toEqual(
         [...perAccount('b'), ...kept, 'relay.pending-comments.v1'].sort(),
@@ -237,8 +239,68 @@ describe('deleting the account', () => {
 
   it('keeps the notes of another account’s unanswered saves', async () => {
     noteUnansweredDraftSave('b', { revision: 3, draft: workout('row') });
-    await clearAfterAccountDeletion({ ...deps, releasePush: () => Promise.resolve() });
+    await clearAfterAccountDeletion('a', { ...deps, releasePush: () => Promise.resolve() });
     expect(readUnansweredDraftSaves()?.userId).toBe('b');
+  });
+
+  /** Another account signs in here and leaves a workout, a comment and a rest behind, unsent. */
+  const usedByAnother = async () => {
+    await endExpiredSession(deps).cleaned;
+    await reconcileSignedInUser(user('b'), deps);
+    writeActiveWorkoutDraft(workout('plank'), localStorage);
+    addPendingComment(localStorage, comment('b'));
+    localStorage.setItem(LIVE_REST_TIMER_KEY, '{}');
+  };
+  const heldForAnother = () => [
+    readActiveWorkoutDraft(localStorage)?.movements.map(({ exerciseId }) => exerciseId),
+    readPendingComments(localStorage, 'b').length,
+    localStorage.getItem(LIVE_REST_TIMER_KEY),
+  ];
+
+  it('leaves another account’s unsent work alone when the answer comes after its session', async () => {
+    addPendingComment(localStorage, comment('a'));
+    await usedByAnother();
+    await endExpiredSession(deps).cleaned;
+    await clearAfterAccountDeletion('a', { ...deps, releasePush: () => Promise.resolve() });
+    expect(heldForAnother()).toEqual([['plank'], 1, '{}']);
+    expect(readPendingComments(localStorage, 'a')).toEqual([]);
+  });
+
+  it('clears at once, without waiting for the push subscription', async () => {
+    addPendingComment(localStorage, comment('a'));
+    let released!: () => void;
+    const clearing = clearAfterAccountDeletion('a', {
+      ...deps,
+      releasePush: () => new Promise<void>((resolve) => (released = resolve)),
+    });
+    await act(async () => Promise.resolve());
+    expect(readPendingComments(localStorage, 'a')).toEqual([]);
+
+    await usedByAnother();
+    released();
+    await clearing;
+    expect(heldForAnother()).toEqual([['plank'], 1, '{}']);
+  });
+});
+
+describe('two open tabs whose session ends at the same moment', () => {
+  it('always leaves the second one the account, so it keeps the workout', async () => {
+    await undoAfterLostAnswer();
+    const seenByOtherTab: (string | undefined)[] = [];
+    const watched = new Proxy(localStorage, {
+      get: (target, key) => {
+        const value = Reflect.get(target, key) as unknown;
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]) => {
+          const result = (value as (...rest: unknown[]) => unknown).apply(target, args);
+          if (key === 'setItem' || key === 'removeItem')
+            seenByOtherTab.push(endedSessionAccount(localStorage)?.id);
+          return result;
+        };
+      },
+    });
+    await clearUserDeviceData({ ...deps, storage: watched }, { keepUnsyncedWorkout: true });
+    expect(new Set(seenByOtherTab)).toEqual(new Set(['a']));
   });
 });
 
