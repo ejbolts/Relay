@@ -177,6 +177,12 @@ describe('goalReachedMessage', () => {
     expect(reached([fast], 81.4, falling(88.6, 86.7, 84.9, 83.2))).toBeNull();
     // The weight the goal began at counts, also when no check-in was made that day.
     expect(reached([fast], 81.4, [at('2026-12-17', 83.2)])).toBeNull();
+    // So does a loss that turned fast lately, however long ago the goal began.
+    const slowStart = { ...fast, start_date: '2026-06-01' };
+    expect(reached([slowStart], 81.4, falling(88.6, 86.7, 84.9, 83.2))).toBeNull();
+    expect(reached([slowStart], 81.4, falling(83.8, 83.4, 83.7, 82.6))).toBe(
+      'Goal reached: 81.5 kg',
+    );
     // Gaining quickly is not a loss.
     expect(reached([{ ...fast, start_weight_kg: 76 }], 81.6, falling(76, 77, 79, 81))).toBe(
       'Goal reached: 81.5 kg',

@@ -21,26 +21,36 @@ export function WeighInQuestionDialog({
   onSave: () => void;
 }) {
   const messageId = useId();
-  const canAnswer = useRef(false);
+  const shownAt = useRef(Infinity);
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      canAnswer.current = true;
-    }, ANSWER_AFTER_MS);
-    // A key held down repeats; only a new press is an answer.
-    const ignoreRepeat = (event: KeyboardEvent) => {
-      if (event.repeat && (event.key === 'Enter' || event.key === 'Escape')) event.preventDefault();
+    const frame = requestAnimationFrame(() => {
+      shownAt.current = performance.now();
+    });
+    // Judged by when it was pressed: a busy phone can hand over the second tap much later.
+    const tooSoon = (event: Event) => event.timeStamp - shownAt.current < ANSWER_AFTER_MS;
+    const ignore = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
     };
-    window.addEventListener('keydown', ignoreRepeat, true);
+    const checkClick = (event: MouseEvent) => {
+      if (tooSoon(event)) ignore(event);
+    };
+    // A key held down repeats; only a new press is an answer.
+    const checkKey = (event: KeyboardEvent) => {
+      const answers = event.key === 'Enter' || event.key === 'Escape';
+      if (answers && (event.repeat || tooSoon(event))) ignore(event);
+    };
+    window.addEventListener('click', checkClick, true);
+    window.addEventListener('keydown', checkKey, true);
     return () => {
-      window.clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      window.removeEventListener('click', checkClick, true);
       // An Enter that answers and stays down must not save from the field it goes back to.
-      const stop = () => window.removeEventListener('keydown', ignoreRepeat, true);
+      const stop = () => window.removeEventListener('keydown', checkKey, true);
       window.addEventListener('keyup', stop, { once: true, capture: true });
     };
   }, []);
-  const answer = (run: () => void) => () => {
-    if (canAnswer.current) run();
-  };
+
   return (
     <PopupDialog
       title={question.title}
@@ -49,13 +59,16 @@ export function WeighInQuestionDialog({
       className="weigh-in-question-dialog"
       describedBy={messageId}
       dismissOnBackdrop={false}
-      onClose={answer(onChange)}
+      onClose={() => {
+        // The phone's Back arrives here without a click or a key.
+        if (performance.now() - shownAt.current >= ANSWER_AFTER_MS) onChange();
+      }}
       actions={
         <>
-          <button type="button" autoFocus onClick={answer(onChange)}>
+          <button type="button" autoFocus onClick={onChange}>
             Change it
           </button>
-          <button type="button" className="popup-primary-action" onClick={answer(onSave)}>
+          <button type="button" className="popup-primary-action" onClick={onSave}>
             Yes, save it
           </button>
         </>

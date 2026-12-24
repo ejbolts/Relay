@@ -17,6 +17,8 @@ let root: Root;
 let host: HTMLDivElement;
 // Each test is another account, as numbers already asked about are remembered while the app runs.
 let account = 0;
+/** When the next tap was made, if the page only gets to it later. */
+let pressedAt: number | null = null;
 
 const check = (date: string, weight_kg: number): BodyMeasurement => ({
   id: date,
@@ -41,7 +43,19 @@ const goal: BodyWeightGoal = {
 
 beforeEach(() => {
   account += 1;
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({
+    toFake: [
+      'setTimeout',
+      'clearTimeout',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'performance',
+    ],
+  });
+  pressedAt = null;
+  vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(
+    () => pressedAt ?? performance.now(),
+  );
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -134,9 +148,15 @@ async function press(text: string, within: ParentNode = document) {
   await act(async () => found.click());
 }
 
-/** Answers the question, once it has been on screen for longer than a double tap. */
+/** Lets the question be on screen for longer than a double tap; a frame passes before it is. */
+const readTheQuestion = () =>
+  act(async () => {
+    vi.advanceTimersByTime(20);
+    vi.advanceTimersByTime(ANSWER_AFTER_MS);
+  });
+
 async function answer(text: 'Change it' | 'Yes, save it') {
-  await act(async () => vi.advanceTimersByTime(ANSWER_AFTER_MS));
+  await readTheQuestion();
   await press(text, question()!);
 }
 
@@ -215,7 +235,12 @@ describe('A weight that looks like a typing slip on Home', () => {
     await act(async () => question()!.dispatchEvent(new Event('cancel', { cancelable: true })));
     expect(question()).not.toBeNull();
 
-    await act(async () => vi.advanceTimersByTime(ANSWER_AFTER_MS));
+    // Made before the question was there, but a busy phone only gets to it now.
+    pressedAt = performance.now();
+    await readTheQuestion();
+    await press('Yes, save it', question()!);
+    expect(question()).not.toBeNull();
+    pressedAt = null;
     vi.spyOn(question()!, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 200, 300, 200));
     await act(async () => {
       for (const name of ['pointerdown', 'click']) {
@@ -243,6 +268,8 @@ describe('A weight that looks like a typing slip on Home', () => {
       return event.defaultPrevented ? 'ignored' : 'used';
     };
     await logOnHome('38.1');
+    expect(enter(false)).toBe('ignored');
+    await readTheQuestion();
     expect(enter(true)).toBe('ignored');
     expect(enter(false)).toBe('used');
     // The Enter that answers may stay down over the field it goes back to.

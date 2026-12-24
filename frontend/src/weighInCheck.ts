@@ -132,8 +132,8 @@ const WATER_RATIO = 0.03;
 const SAID_LOSS_PER_WEEK = 0.01;
 
 /**
- * Whether a loss goal may be said to be reached at this weight: not when the weight itself, not
- * only the target, is a low one, when it is far past the target, or when it was lost fast.
+ * Whether a loss goal may be said to be reached at this weight: not when the weight is a low one
+ * (whatever the target), when it is far past the target, or when it was lost fast.
  */
 function safeLoss(
   goal: BodyHistoryGoal,
@@ -142,7 +142,7 @@ function safeLoss(
   sex: Sex | null | undefined,
 ): boolean {
   const { measurement_date: day, weight_kg: kg } = weighIn;
-  if (Math.min(kg, goal.target_weight_kg) < LOWEST_SAID_KG[sex ?? 'male']) return false;
+  if (kg < LOWEST_SAID_KG[sex ?? 'male']) return false;
   if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
   const start = { measurement_date: goal.start_date, weight_kg: goal.start_weight_kg };
   const earlier = history.filter((item) => item.measurement_date < day);
