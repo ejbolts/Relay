@@ -297,7 +297,7 @@ training, "regular" the one with a year. They show the difference between two ve
   memory was full, which the debate found. The second asker waits for the first.
 - **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
   once, and a settled opening costs what it costs today.
-- **Status:** Built; being reviewed.
+- **Status:** Pull request open: [#690](https://github.com/ejbolts/Relay/pull/690).
 
 ### B7. Only the exercise that changed is worked out again
 
