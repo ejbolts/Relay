@@ -133,7 +133,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### A11. Popups wait their turn
 
@@ -144,7 +144,7 @@ another one to merge first.
   "already seen" is late. It can come up again on a new day. The bell always has it. What a person opens themselves always
   opens: today the version badge does nothing once a popup has shown in that visit.
 - **Done when:** Tests cover a slow answer, a tab changed while waiting, and a reward and a review due together.
-- **Status:** Planned. After C3.
+- **Status:** Being built.
 
 ### A12. A missed day opens with its plan
 
@@ -155,7 +155,7 @@ another one to merge first.
   belongs to the day it was started, or just after midnight. "Duration not known" is an added mark in the phone's queue,
   so that no older release throws the entry away.
 - **Done when:** Both kinds of split, midnight, an offline finish and an older release's queue are tested.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### A13. Body history that belongs to the app
 
@@ -200,7 +200,7 @@ another one to merge first.
   "Personal records" fell onto a row of their own.
 - **Plan:** As in A8.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### A18. The split editor and Settings stay in one piece
 
@@ -328,7 +328,7 @@ training, "regular" the one with a year. They show the difference between two ve
   notifications need.
 - **Done when:** Faces are sharp at three times density, animated photos still move, a share card works offline, and the
   bytes are measured.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### B10. Ticking a set redraws only its exercise
 
@@ -441,7 +441,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Small rules in the shared set modules. The choice that a first set is a warm-up stays, because it was made on
   purpose, and so does "no default rest"; the setting now says what None means.
 - **Done when:** The beginner run saves its sets, and calf raises ask once instead of every time.
-- **Status:** Planned. After the workout-data fixes (A).
+- **Status:** Being built.
 
 ### C8. One number, one meaning
 
@@ -470,7 +470,7 @@ training, "regular" the one with a year. They show the difference between two ve
   nothing extra.
 - **Done when:** The example asks, cancelling leaves the workout exactly as it was, and adding a set or a note is as fast
   as before.
-- **Status:** Planned. After the award work in B and C2.
+- **Status:** Being built.
 
 ### C11. A weekly review that is fair to lighter weeks
 
@@ -495,4 +495,4 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** 38.1 kg after 83.3 kg is saved without a word, and reaching a weight goal says "Check-in saved".
 - **Plan:** One shared rule each. No confetti, no reward and nothing about speed: body weight never earns anything.
 - **Done when:** Tests cover losing, gaining, keeping a range, pounds and a first check-in.
-- **Status:** Planned.
+- **Status:** Being built.
