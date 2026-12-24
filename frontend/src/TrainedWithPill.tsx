@@ -86,6 +86,7 @@ export function TrainedWithFaces({
         <ProfileAvatar
           key={person.user_id}
           className="tt-with-face"
+          size={1.5}
           user={{
             display_name: person.display_name,
             username: person.username,

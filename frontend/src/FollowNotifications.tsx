@@ -74,7 +74,7 @@ function PersonAvatar({ person, onOpen }: PersonProps) {
       aria-label={`View ${person.display_name}’s profile`}
       onClick={() => onOpen(person)}
     >
-      <ProfileAvatar className="profile-avatar" user={{ ...person, username: '' }} />
+      <ProfileAvatar className="profile-avatar" size={2} user={{ ...person, username: '' }} />
     </button>
   );
 }
