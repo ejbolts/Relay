@@ -53,6 +53,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
+- **Home and small screens:** Up next shows each exercise's whole name, half-width and narrower cards keep their words and buttons whole, This week lists its days one under the other on a narrow card, the calendar's workout types share their rows evenly, and opened comments come into view.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 

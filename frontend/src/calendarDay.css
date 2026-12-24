@@ -23,9 +23,7 @@
   content: '';
 }
 
-/* One column, so the sheet has room for whole exercise names. */
 .planned-day-sheet .planned-day-exercises {
-  grid-template-columns: minmax(0, 1fr);
   margin-top: 0.75rem;
 }
 
