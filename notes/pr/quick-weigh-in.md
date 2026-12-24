@@ -40,7 +40,7 @@ A mistake here would leave a wrong record on somebody's profile, so the short wa
 
 ## Risks
 
-- A record missed by the short way would stay wrong until that exercise is saved again or everything is worked out again (an import, a unit change, or a release that changes the record rules). Today every new server release does that too, but a later change (D16 in the list) ends it for most releases. By hand: delete the server setting `derived_data_fingerprint` and restart. The random comparison is there to catch such a mistake first.
+- A record missed by the short way would stay wrong until that exercise is saved again or everything is worked out again (an import, a unit change, or a release that changes the record rules). Every new server release does that too. The random comparison is there to catch such a mistake first.
 
 ## Android and iOS
 

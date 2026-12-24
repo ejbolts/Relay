@@ -262,3 +262,6 @@ NOTE fix-pr-text.sh needs the RENDERED pr/<change>.body.md (pr.py --dry first), 
 A10 head now contains #726 (merged; both lines kept in App.tsx) -> PR text: merge #698, #699, #726 first
 22:46 #725 green. D16 839dc7cd and D13 00864e8c have newest #720 merged (reviewers: use these heads). Conflicts of waiting branches with open PRs: D13,D16,D19,D21,A5 none; C8: #726,#724,#699,#702?(exercise-list-one-glance); A15: #724,#715,#711; D11: #724,#722; C5: #720,#714,#693,#681; A11: ten (see merge list).
 22:57 #727 = A10 (after #726). D16 in review (a95c). tmp/preview: merge #727 next.
+23:03 D16 DROPPED (review: not worth it), CHANGES/BACKLOG/#725 text updated. D21 builder woken for the last short job.
+23:24 D13 reviewer (ad5a) woken for its LEFT list; #727 green, all 51 green.
+23:28 D21 finished building (59ce5ed4 -> 1bfe24d4), needs a reviewer after the reset

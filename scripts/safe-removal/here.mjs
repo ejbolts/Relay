@@ -1,0 +1,43 @@
+// shots.mjs <port> <out prefix: before|after> <scenarios,…> <full|core>: the question about two devices, driven in the running app.
+import { createRequire } from 'node:module';
+import { api, reset, go, KEY, clearDialogs } from '../rev/lib.mjs';
+import { writeFileSync } from 'node:fs';
+import { measure } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-measure.mjs';
+const [port, state, which, mode = 'core'] = process.argv.slice(2);
+const media = '/tmp/relay-review/media/question-differs', own = '/tmp/relay-review/safe-removal/d21';
+const c = await api(+port);
+const all = await (await c.get('/api/exercises?limit=1000', { timeout: 120000 })).json(); const list = Array.isArray(all) ? all : (all.items ?? all.exercises);
+const id = (name) => { const e = list.find((x) => x.name === name); if (!e) throw new Error(`no ${name}`); return e.id; };
+const LONG = list.filter((x) => /strength/i.test(x.kind) && !/^(Barbell Bench|Triceps Push)/.test(x.name)).sort((a, b) => b.name.length - a.name.length)[0].name;
+let n = 0;
+const set = (weight_kg, reps, more = {}) => ({ key: `set-${++n}`, reps, weight_kg, rpe: null, rest_seconds: 120, duration_seconds: null, distance_km: null, calories_kcal: null, average_heart_rate_bpm: null, incline_percent: null, steps_per_minute: null, speed_kph: null, bodyweight_kg: null, percentile: null, target_reps: null, warmup: false, set_type: 'normal', failed: false, notes: null, completed: true, fromPrevious: false, ...more });
+const move = (name, ...sets) => ({ key: `move-${++n}`, exerciseId: id(name), notes: '', machinePhotoIds: [], supersetKey: null, isComplete: false, sets });
+const workout = (movements, more = {}) => ({ version: 1, clientSessionId: crypto.randomUUID(), startedAt: Date.now() - 35 * 60e3, updatedAt: Date.now(), lastActiveAt: Date.now(), name: 'Push day', workoutDate: new Date().toISOString().slice(0, 10), category: 'push', workoutTypeId: null, workoutTypeExplicit: true, notes: '', movements, ...more });
+const put = async (draft, replace) => { const now = await (await c.get('/api/active-workout')).json(); const r = await c.put('/api/active-workout', { data: { revision: now.revision, base: now.draft, draft, ...(replace && { replace }) } }); const j = await r.json(); if (!r.ok() || j.conflict) throw new Error(`put ${r.status()} ${JSON.stringify(j).slice(0, 200)}`); return j; };
+const finish = async (draft) => { const { revision } = await (await c.get('/api/active-workout')).json(); const r = await c.post('/api/workouts', { data: { client_session_id: draft.clientSessionId, active_workout_session_id: draft.clientSessionId, active_workout_revision: revision, name: draft.name, workout_date: draft.workoutDate, category: draft.category, workout_type_id: null, notes: null, duration_minutes: 35, start_time: null, end_time: null, movements: draft.movements.map((m) => ({ exercise_id: m.exerciseId, notes: null, machine_photo_ids: [], machine_settings: [], superset_key: null, sets: m.sets.map(({ key, fromPrevious, ...s }) => s) })) } }); if (!r.ok()) throw new Error(`finish ${r.status()} ${(await r.text()).slice(0, 300)}`); };
+const START = () => workout([move('Barbell Bench Press', set(80, 8), set(80, 8)), move('Lateral Raise', set(12.5, 12))]);
+const clone = (d) => structuredClone(d);
+const SCENARIOS = {
+  finished: async (d) => { const mine = clone(d); mine.movements[0].sets.push(set(82.5, 6), set(82.5, 6)); mine.movements.push(move('Triceps Pushdown', set(30, 12, { rpe: 8 }))); return { mine, there: () => finish(d) }; },
+  both: async (d) => { const mine = clone(d); mine.movements[0].sets[1].reps = 7; mine.movements[0].sets.push(set(82.5, 6)); const theirs = clone(d); theirs.movements[0].sets[1].reps = 9; theirs.movements.push(move('Triceps Pushdown', set(30, 12))); mine.name = 'Chest day'; return { mine, there: async () => { await put(theirs); await finish(theirs); } }; },
+  long: async (d) => { const mine = clone(d); for (const [name, kg] of [[LONG, 22.5], ['Incline Dumbbell Press', 32.5], ['Triceps Pushdown', 30], ['Cable Lateral Raise', 7.5], ['Machine Lateral Raise', 25], ['Dumbbell Bench Press', 30]]) mine.movements.push(move(name, set(kg, 12, { warmup: true, set_type: 'warmup' }), set(kg + 2.5, 10), set(kg + 2.5, 9, { rpe: 9, failed: true, notes: 'Left elbow felt a little tight, stop earlier next time' }), set(kg + 5, 8))); mine.movements.push(move('Running', { ...set(null, null), duration_seconds: 1500, distance_km: 5.2, calories_kcal: 410, average_heart_rate_bpm: 152, speed_kph: 12.5 })); mine.notes = 'Gym was busy, used the second rack.'; return { mine, there: () => finish(d) }; },
+  ended: async (d) => { const mine = clone(d); mine.movements[0].sets.push(set(82.5, 6)); return { mine, there: () => put(null) }; },
+  here: async (d) => { const theirs = clone(d); theirs.movements[0].sets.push(set(82.5, 6)); theirs.movements.push(move('Triceps Pushdown', set(30, 12))); return { mine: null, there: () => put(theirs) }; },
+  changed: async (d) => { const mine = clone(d); mine.movements[0].sets[1].reps = 7; const theirs = clone(d); theirs.movements[0].sets[1].reps = 9; return { mine, there: () => put(theirs) }; },
+};
+const { chromium } = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs')('playwright');
+const sets = (d) => d && `${d.name}: ` + d.movements.map((m) => m.sets.map((x) => `${x.weight_kg}x${x.reps}`).join(' ')).join(' | ');
+const saved = async () => { const l = await (await c.get('/api/workouts?since=' + new Date().toISOString().slice(0, 10))).json(); return (Array.isArray(l) ? l : l.items ?? l.workouts).filter((w) => w.workout_date === new Date().toISOString().slice(0, 10)).map(sets); };
+{ const name = 'here';
+  await reset(+port); const browser = await chromium.launch(); const r = await go({ port: +port, browser }); const { page } = r; page.setDefaultTimeout(60000);
+  const calls = []; page.on('response', async (x) => { if (/active-workout/.test(x.url())) { let j = null; try { j = await x.json(); } catch {} calls.push(`${x.request().method()} ${x.status()} rev ${j?.revision} ${j?.draft ? 'draft' : 'none'} conflict ${j?.conflict}`); } });
+  const start = START(); await put(start); await page.reload();
+  await page.waitForFunction(([k, s]) => localStorage.getItem(k)?.includes(s), [KEY, start.clientSessionId]); await page.waitForTimeout(3000); await clearDialogs(page, 1200);
+  await page.route(/\/api\/active-workout/, (route) => route.abort('internetdisconnected'));
+  const { mine, there } = await SCENARIOS[name](await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)); await there(); calls.length = 0;
+  await page.addInitScript(([k, d, stamp]) => { if ((sessionStorage.getItem('d21') ?? '') >= stamp) return; sessionStorage.setItem('d21', stamp); localStorage.removeItem(k); }, [KEY, mine, String(Date.now())]);
+  await page.reload(); await page.waitForTimeout(500); await page.unrouteAll();
+  for (const t of [1000, 3000, 6000, 12000]) { await page.waitForTimeout(t); console.log(t, 'question', await page.locator('.workout-sync-dialog[open]').count(), 'dialogs', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText.slice(0, 60)))), 'here', sets(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)), '| server', sets((await (await c.get('/api/active-workout')).json()).draft)); }
+  console.log(calls.join('\n')); console.log(await page.evaluate(() => Object.keys(localStorage).filter((k) => /sync|workout/i.test(k)).map((k) => k + ' ' + localStorage.getItem(k).slice(0, 80)).join('\n')));
+  await r.close(); await browser.close(); }
+await c.dispose();

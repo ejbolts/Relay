@@ -7,3 +7,12 @@ RESULT 2: all 24 accounts with another order have ONE created_at for all workout
 STOPPED 22:21 UTC. Nothing of mine is running; worktrees rv-read-new and rv-read-old are kept for the next part.
 LEFT: (1) can workouts really share a created_at (imports, sample seed)? on the sample accounts the builder found 0 order changes; (2) more seeds, two time zones through the API, merged/archived exercises, rename of a lift to/from "Assisted", delete/edit, Train together; (3) thousands of assisted lifts against SQLite's variable limit; (4) query plan and indexes on sample-heavy; (5) times on the timing lane for heavy/regular/small; (6) mutations: do the new tests fail on the 56-day edge and the first_trained order; (7) diff rules (release bullet, docs).
 No verdict yet.
+
+# Part 2 (from 23:24 UTC, head 00864e8c; since 7508f299 only one import line in tracker.py)
+- ORDER, who uses it: only `spotlightSummary` (frontend/src/homeInsights.ts L77, web and native Home) takes the first of equal lifts (same session_count AND same last_date). Every other reader looks lifts up by id. Last session, best set, up next, history baselines and records don't read this list at all.
+- ORDER, can it differ: needs two workouts on the SAME date with the SAME created_at (first_trained = date + created_at + place in workout). created_at is utc_now per object (models.py L95), never set by CSV import, app import or save; sample data: 0 ties. Backup restore copies the stored time (checking). 
+- SQLite 3.45.1 here: variable limit 250,000 (only assisted lifts use variables, one each).
+RESULT 3: after later changes to my accounts (lifts renamed to and from "Assisted", kind switched, merged, workouts deleted, moved to day 0/55/56/57/112/300, all sets unticked), distinct created_at: seeds 11-13, values AND order equal in every answer (run2.log). Only the member's day matters for time zones; six todays covered it at function level.
+RESULT 4: plan on sample-heavy (no sqlite_stat1 there): every step is an index SEARCH, no scan of a table; 15 variables. No missing index.
+RESULT 5: my times on the timing lane (load 3, 21 readings each, median / lowest, processor ms): heavy 442/312 -> 73/59; casey (4,207 sets) 54/35 -> 23/19; regular (733) 10.7/6.6 -> 11.6/7.6; edge (438) 7.0/5.1 -> 9.7/8.1; no workouts 1.3/1.1 -> 4.0/3.3. Same plan and times after ANALYZE.
+RESULT 6: 5,000 workouts saved in one request got 5,000 different created_at, so a tie needs equal microseconds. Restore copies the stored times. So the order question is settled: no change needed.

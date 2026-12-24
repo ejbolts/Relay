@@ -35,7 +35,7 @@ for (const name of which.split(',')) for (const answer of ['Keep this device', '
   await page.route(/\/api\/active-workout/, (route) => route.abort('internetdisconnected'));
   const { mine, there } = await SCENARIOS[name](await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY)); await there();
   await page.addInitScript(([k, d, stamp]) => { if ((sessionStorage.getItem('d21') ?? '') >= stamp) return; sessionStorage.setItem('d21', stamp); if (d) localStorage.setItem(k, JSON.stringify(d)); else localStorage.removeItem(k); }, [KEY, mine, String(Date.now())]);
-  await page.reload(); await page.waitForTimeout(500); await page.unrouteAll();
+  await page.reload(); await page.waitForTimeout(500); await page.unrouteAll(); await page.waitForTimeout(1500); await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.locator('.workout-sync-dialog[open]').waitFor({ timeout: 90000 }); await page.waitForTimeout(1500);
   await page.evaluate((t) => [...document.querySelectorAll('.workout-sync-dialog button')].find((x) => x.textContent === t).click(), answer); await page.waitForTimeout(9000);
   const local = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY); const server = (await (await c.get('/api/active-workout')).json()).draft; const now = await saved();

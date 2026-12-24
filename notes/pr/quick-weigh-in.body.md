@@ -1,4 +1,4 @@
-**Merge #683 first.** This branch contains its commits. No migration. Planned as [D15 in the review's change list](https://github.com/ejbolts/Relay/blob/f7a12272844fe0bd3a7061ad738917bea6c642d6/docs/reviews/2026-12-24-app-review/CHANGES.md#d15-a-weigh-in-on-a-training-day-holds-nobody-up).
+**Merge #683 first.** This branch contains its commits. No migration. Planned as [D15 in the review's change list](https://github.com/ejbolts/Relay/blob/64eaea590c065390069b7c4ccdb83fe3f63e4ff1/docs/reviews/2026-12-24-app-review/CHANGES.md#d15-a-weigh-in-on-a-training-day-holds-nobody-up).
 
 ## What changed and why
 
@@ -40,7 +40,7 @@ A mistake here would leave a wrong record on somebody's profile, so the short wa
 
 ## Risks
 
-- A record missed by the short way would stay wrong until that exercise is saved again or everything is worked out again (an import, a unit change, or a release that changes the record rules). Today every new server release does that too, but a later change (D16 in the list) ends it for most releases. By hand: delete the server setting `derived_data_fingerprint` and restart. The random comparison is there to catch such a mistake first.
+- A record missed by the short way would stay wrong until that exercise is saved again or everything is worked out again (an import, a unit change, or a release that changes the record rules). Every new server release does that too. The random comparison is there to catch such a mistake first.
 
 ## Android and iOS
 
