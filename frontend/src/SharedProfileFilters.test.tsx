@@ -243,27 +243,27 @@ describe('shared profile friend control', () => {
 
   it('moves the menu left as far as it must to stay on the screen', async () => {
     let start = 271;
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
-      const shift = Number.parseFloat(this.style.left) || 0;
-      return new DOMRect(start + shift, 200, 271, 104);
+      // Like the browser with reduced motion, the menu never reports the place it was just given.
+      return new DOMRect(this.role === 'menu' ? -500 : start, 200, 36, 36);
     });
     const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
-    const menu = () => container.querySelector<HTMLElement>('[role="menu"]')!;
+    const left = () => container.querySelector<HTMLElement>('[role="menu"]')!.style.left;
+    const turn = async (to: number) => {
+      width.mockReturnValue(to);
+      await act(async () => window.dispatchEvent(new Event('resize')));
+    };
     await act(async () => button('Friends').click());
-    expect(menu().getBoundingClientRect().right).toBe(378);
-
-    // Turned on its side, the screen has room for it under its button.
-    width.mockReturnValue(844);
-    await act(async () => window.dispatchEvent(new Event('resize')));
-    expect(menu().style.left).toBe('');
-
-    await act(async () => button('Friends').click());
-    start = 20;
-    width.mockReturnValue(320);
-    await act(async () => button('Friends').click());
-    expect(menu().style.left).toBe('');
+    expect(left()).toBe('-164px');
+    // Turned on its side, the screen has room for the menu under its button.
+    await turn(844);
+    expect(left()).toBe('');
+    start = 252;
+    await turn(320);
+    expect(left()).toBe('-215px');
   });
 
   it('copies the account UUID from the menu, which then closes', async () => {

@@ -269,9 +269,11 @@ function ProfileFriendControl({
     const place = () => {
       const box = menu.current;
       if (!box) return;
-      box.style.left = '';
-      const past = box.getBoundingClientRect().right - (document.documentElement.clientWidth - 12);
-      if (past > 0) box.style.left = `${-past}px`;
+      // Measured from the button: with reduced motion every style has a very short transition, so
+      // the menu itself still reports the place it is about to leave.
+      const start = box.parentElement!.getBoundingClientRect().left;
+      const past = start + box.offsetWidth - (document.documentElement.clientWidth - 12);
+      box.style.left = past > 0 ? `${-past}px` : '';
     };
     place();
     window.addEventListener('resize', place);
