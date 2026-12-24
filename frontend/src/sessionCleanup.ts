@@ -20,6 +20,8 @@ import {
   readActiveWorkoutDraft,
 } from './workoutDraft';
 import { clearWorkoutCache } from './workoutCache';
+import { readUnansweredDraftSaves, savedCopyInDoubt } from './unansweredDraftSaves';
+import { readPendingComments } from './pendingCommentQueue';
 import {
   clearBodyMeasurementQueue,
   hasQueuedBodyMeasurements,
@@ -73,7 +75,8 @@ export function hasLocalWorkout(storage: CleanupStorage | null): boolean {
 
 /**
  * True when this device holds workout changes the server has not confirmed: a finished workout
- * waiting to save, or a live workout that differs from the last copy the server acknowledged.
+ * waiting to save, a live workout that differs from the last copy the server acknowledged, or one
+ * changed back to that copy after a save that got no answer and may have replaced it there.
  */
 export function hasUnsyncedWorkout(
   storage: CleanupStorage | null = browserAccountStorage(),
@@ -89,16 +92,23 @@ export function hasUnsyncedWorkout(
     const acknowledged = saved?.base?.draft;
     return (
       draftSignature(isActiveWorkoutDraft(acknowledged) ? acknowledged : null) !==
-      draftSignature(draft)
+        draftSignature(draft) || savedCopyInDoubt(draft, readUnansweredDraftSaves(storage))
     );
   } catch {
     return true;
   }
 }
 
+/** True when a comment by the account signed in here waits to be sent. */
+function hasPendingComments(storage: CleanupStorage | null): boolean {
+  const account = readLastUser(storage);
+  return Boolean(storage && account && readPendingComments(storage, account.id).length);
+}
+
 /**
  * True when this device holds anything the server has not confirmed: workout changes, body
- * check-ins or reactions. Signing out keeps them for the same account's next sign-in here.
+ * check-ins, reactions or comments. Signing out keeps them for the same account's next sign-in
+ * here.
  */
 export function hasUnsentChanges(
   storage: CleanupStorage | null = browserAccountStorage(),
@@ -106,7 +116,8 @@ export function hasUnsentChanges(
   return (
     hasUnsyncedWorkout(storage) ||
     hasQueuedBodyMeasurements(storage) ||
-    hasPendingReactions(storage)
+    hasPendingReactions(storage) ||
+    hasPendingComments(storage)
   );
 }
 
@@ -120,7 +131,8 @@ export function hasUnsentChanges(
  * have not reached the server yet, and the live workout with the server copy it was last synced
  * against. They sync after the same account signs in again. If a different account signs in
  * first, the finished workouts, check-ins and reactions are set aside for their own account
- * (`reconcileSignedInUser`) and the live workout is discarded.
+ * (`reconcileSignedInUser`) and the live workout is discarded. Waiting comments each carry their
+ * account, so they stay without any of this and send only from it.
  */
 export async function clearUserDeviceData(
   deps: CleanupDeps = browserDeps(),

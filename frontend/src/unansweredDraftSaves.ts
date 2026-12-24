@@ -1,6 +1,6 @@
 import { draftSignature, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
 import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
-import type { DraftStorage } from './workoutDraft';
+import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 
 // A live-workout save whose answer never arrived may still have reached the server. A workout
 // finished after that (offline, say) carries the revision this device last agreed, so the server
@@ -24,6 +24,8 @@ export interface UnansweredDraftSaves {
   revision: number;
   /** What each one sent, as a draft signature, oldest first. */
   signatures: string[];
+  /** The server's copy has been read since the last of them, so what it holds is known. */
+  copyRead?: true;
 }
 
 function target(storage?: DraftStorage | null): DraftStorage | null {
@@ -92,6 +94,32 @@ export function noteUnansweredDraftSave(
     // Without the note a refused finish waits for review, as it did before.
     return current;
   }
+}
+
+/** Notes that the server's copy was read, so signing out needn't wait for the lost answers. */
+export function noteServerCopyRead(storage?: DraftStorage | null): void {
+  const saves = readUnansweredDraftSaves(storage);
+  if (!saves || saves.copyRead) return;
+  try {
+    target(storage)?.setItem(
+      UNANSWERED_DRAFT_SAVES_KEY,
+      JSON.stringify({ ...saves, copyRead: true } satisfies UnansweredDraftSaves),
+    );
+  } catch {
+    // Without the note signing out asks once more than it has to.
+  }
+}
+
+/**
+ * True while the server may hold an older version of `draft` than this device: a save of this
+ * workout got no answer and the server's copy hasn't been read since. The draft can then equal
+ * the last agreed copy, after an Undo for example, and still be the only one of its kind.
+ */
+export function savedCopyInDoubt(
+  draft: Pick<ActiveWorkoutDraft, 'clientSessionId'>,
+  saves: UnansweredDraftSaves | null,
+): boolean {
+  return saves !== null && !saves.copyRead && saves.sessionId === draft.clientSessionId;
 }
 
 /**

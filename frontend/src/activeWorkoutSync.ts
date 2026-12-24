@@ -17,7 +17,7 @@ import {
 import { pollIntervalMs } from './pollCadence';
 import { isPresenceConnected, onPresenceConnectionChange } from './presence';
 import type { WorkoutInput } from './types';
-import { noteUnansweredDraftSave } from './unansweredDraftSaves';
+import { noteServerCopyRead, noteUnansweredDraftSave } from './unansweredDraftSaves';
 import { workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
 import {
   ACTIVE_WORKOUT_CHANGE_EVENT,
@@ -129,6 +129,7 @@ export function useActiveWorkoutSync(userId: string | null) {
         saveBase: (base) => {
           try {
             localStorage.setItem(ACTIVE_WORKOUT_SYNC_KEY, JSON.stringify({ userId, base }));
+            noteServerCopyRead();
           } catch {
             /* A subsequent reload compares with the server before replacing anything. */
           }
