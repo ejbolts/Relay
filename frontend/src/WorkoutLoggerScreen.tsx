@@ -2297,7 +2297,7 @@ export function WorkoutLogger({
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
       {cardioFirst && completedSets.length > 1 && cardioFigures && (
-        <div className="cardio-session-totals panel">{summaryFigures}</div>
+        <div className="cardio-session-totals">{summaryFigures}</div>
       )}
       {readOnly && initialWorkout ? (
         <BrowsedWorkoutDetails
@@ -3339,15 +3339,15 @@ function MovementCard({
 
   function cardioFacts(item: DraftSet) {
     const facts = cardioSetFacts(movement.exercise, item, cardioFields);
+    if (!facts.length) return 'No result entered';
     // Each measurement stays whole; the ones that don't fit go to a second line.
-    return facts.length
-      ? facts.map((fact, index) => (
-          <span key={index}>
-            {fact}
-            {index < facts.length - 1 && ' ·'}
-          </span>
-        ))
-      : 'No result entered';
+    return (
+      <span className="cardio-facts">
+        {facts.map((fact) => (
+          <span key={fact}>{fact} </span>
+        ))}
+      </span>
+    );
   }
 
   function renderEffort(item: DraftSet) {
@@ -4021,8 +4021,14 @@ function MovementCard({
             {cardio ? (
               <>
                 <span>Set</span>
-                <span>Min</span>
-                <span>Km</span>
+                {cardioFields ? (
+                  <span className="cardio-result-head">Result</span>
+                ) : (
+                  <>
+                    <span>Min</span>
+                    <span>Km</span>
+                  </>
+                )}
                 <span>RPE</span>
               </>
             ) : (

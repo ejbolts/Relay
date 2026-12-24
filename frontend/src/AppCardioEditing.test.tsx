@@ -350,7 +350,7 @@ describe('editing a session that is only cardio', () => {
     expect(totals()!.textContent).toBe('Time17:30Distance3.9 kmCalories110 kcal');
     expect(
       [...container.querySelectorAll('.completed-set-cardio')].map((item) => item.textContent),
-    ).toEqual(['10:00 ·2.1 km ·110 kcal', '7:30 ·1.8 km ·158 bpm']);
+    ).toEqual(['10:00 2.1 km 110 kcal ', '7:30 1.8 km 158 bpm ']);
     await act(async () =>
       container.querySelectorAll<HTMLElement>('.completed-set-summary')[1].click(),
     );
