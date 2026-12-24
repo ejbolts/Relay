@@ -228,6 +228,7 @@ from .training_split import (
     validate_split_types,
 )
 from .training_time import is_cardio_only_workout, training_time_totals
+from .week_streak import week_streak
 from .weight_factors import normalising_factors
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,
@@ -4072,7 +4073,7 @@ def dashboard(
             )
         )
 
-    # A streak can run back past the loaded window, so it reads every training date.
+    # Streaks can run back past the loaded window, so they read every training date.
     workout_dates = list(
         db.scalars(
             select(TrainingWorkout.workout_date)
@@ -4140,6 +4141,11 @@ def dashboard(
         sets_this_week=sum(len(completed_working_sets(workout)) for workout in this_week),
         volume_this_week_kg=round(volume_this_week, 1),
         current_streak=streak,
+        week_streak=week_streak(
+            {*workout_dates, *(session.session_date for session in cardio_sessions)},
+            today,
+            preferences.week_start,
+        ),
         total_cardio_sessions=len(cardio_sessions),
         cardio_minutes_this_week=cardio_minutes_this_week,
         cardio_energy_periods=cardio_energy_periods(cardio_sessions, today, preferences.week_start),
