@@ -36,7 +36,7 @@ another one to merge first.
   exercise and keeps everything logged since. A question comes first only when sets were ticked.
 - **Done when:** The saved workout survives removal from pairs and groups of three, a repeated send after a lost answer,
   and an edit of an old workout, online and offline.
-- **Status:** Reviewed; two rare ways in which Undo could still lose a set are being fixed.
+- **Status:** Reviewed and corrected; a second look at the sync is running.
 
 ### A2. Lighter sets keep their own weight
 
