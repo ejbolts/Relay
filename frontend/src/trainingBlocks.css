@@ -263,6 +263,7 @@
 .training-block-cards .training-block-plan {
   color: var(--p-accent-text);
   font-weight: 600;
+  text-wrap: balance;
 }
 .training-block-starts > span {
   grid-column: 1 / -1;
