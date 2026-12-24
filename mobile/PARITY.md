@@ -75,7 +75,8 @@ What the native app covers compared with the web app, which it will replace. Upd
 ## Known gaps
 
 - **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
-- **Assisted lifts:** the rule that less help is better is shared, but four places in the app don't read it yet; the web does. The exercise page's **Top set** chart marks more help as a record and its tile says Heaviest set (`leastHelp` from `exerciseProgressView`, `lowerIsBetter`), a saved workout's **Top** set and × BW column take the most help (`topWorkingSet` and `loadRatio` with `loadKind`), and the logger's rep target can still say "try" with more help (pass the exercise to `progressionTarget`). Planned sets already start with last time's help.
+
+- **Assisted lifts:** the rule that less help is better is shared, but five places in the app don't read it yet; the web does. The exercise page's **Top set** chart marks more help as a record and its tile says Heaviest set (`leastHelp` from `exerciseProgressView`, `lowerIsBetter`), a saved workout's **Top** set and × BW column take the most help (`topWorkingSet` and `loadRatio` with `loadKind`), and in the logger the ratio under a set reads help as weight (pass `loadKind` to `bodyweightContext` and `heaviestLoggedSetKey`) and the rep target can still say "try" with more help (pass the exercise to `progressionTarget`). Planned sets already start with last time's help.
 
 ## Known platform gaps
 
