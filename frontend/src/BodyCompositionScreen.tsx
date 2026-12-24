@@ -352,7 +352,7 @@ export function BodyCompositionScreen({
   async function saveCheckIn(payload: BodyCheckInPayload) {
     const goalReached = goalReachedMessage(goals, payload, measurements, user?.sex, weightUnit);
     await onSave(payload);
-    if (goalReached) showToast(goalReached);
+    if (goalReached) showToast({ message: goalReached, duration: 'important' });
   }
 
   function submitMeasurementEdit() {

@@ -1185,9 +1185,9 @@ export function DashboardQuickBodyweight({
   const [undo, setUndo] = useState<{
     run: UndoBodyweightCheckIn;
     attempt: number;
-    /** What the toast says was saved. */
-    message: string;
-    dismissLabel: string;
+    kind: 'weight' | 'fat' | 'combined';
+    /** What to say instead when this check-in reaches the weight goal. */
+    goalReached: string | null;
     version: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1243,8 +1243,8 @@ export function DashboardQuickBodyweight({
       setUndo({
         run,
         attempt: 0,
-        message: goalReached ?? checkInSavedMessage(singleButton ? 'combined' : 'weight'),
-        dismissLabel: 'Dismiss body weight notification',
+        kind: singleButton ? 'combined' : 'weight',
+        goalReached,
         version: undoVersionRef?.current ?? 0,
       });
     } catch (saveError) {
@@ -1273,8 +1273,8 @@ export function DashboardQuickBodyweight({
       setUndo({
         run,
         attempt: 0,
-        message: checkInSavedMessage('fat'),
-        dismissLabel: 'Dismiss body fat notification',
+        kind: 'fat',
+        goalReached: null,
         version: undoVersionRef?.current ?? 0,
       });
     } catch (reason) {
@@ -1511,10 +1511,17 @@ export function DashboardQuickBodyweight({
       {undo && undo.version === undoVersion && (
         <Toast
           id={undo.attempt}
-          message={saving ? 'Undoing check-in…' : undo.message}
+          message={
+            saving ? 'Undoing check-in…' : (undo.goalReached ?? checkInSavedMessage(undo.kind))
+          }
+          duration={undo.goalReached ? 'important' : undefined}
           action={{ label: 'Undo', run: undoSave }}
           busy={saving || busy}
-          dismissLabel={undo.dismissLabel}
+          dismissLabel={
+            undo.kind === 'fat'
+              ? 'Dismiss body fat notification'
+              : 'Dismiss body weight notification'
+          }
           onDismiss={() => setUndo(null)}
         />
       )}
