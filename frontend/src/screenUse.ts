@@ -106,8 +106,12 @@ export function ignoreAimedTaps(): void {
 export function popupShown(): void {
   if (!opening) return;
   opening = false;
-  const from = (now: number) => (ignoreTapsUntil = now + AIMED_TAP_MS);
-  from(Date.now());
-  // Counted from when it has been drawn, which is when it can be seen.
-  requestAnimationFrame(() => requestAnimationFrame(() => from(Date.now())));
+  // Counted from when it has been drawn: until then nobody can have meant it, however slow the
+  // phone is.
+  ignoreTapsUntil = Infinity;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      ignoreTapsUntil = Date.now() + AIMED_TAP_MS;
+    }),
+  );
 }
