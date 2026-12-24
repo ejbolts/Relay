@@ -21,3 +21,4 @@
 - [injection N=1 done for 12 files] three failing tests looked at: injection artefacts (background sender, call counts, rate limit), not faults.
 - [timing lane, one run, quarter core/1 GB, a year's import by another member] slowest Home 1.0 s, median 0.6 s, import 10.7 s, no read refused, finished workout 503 then 201, stored once each. Headline holds.
 - [live] two undos + a repeated import of a whole history at the same moment: no loss or doubling (2,049 workouts, 1 batch, integrity ok) but all three took over 300 s: the UNDO is very slow and holds the database all that time. Measuring undo alone.
+- [live] undoing a whole-history import: 37 s of processor time against 10 s for the import, with the database held throughout (database.py:80 says "as long as the import did"). Quarter core = roughly 2.5 min in which every save is refused. Base holds it as long (500s).

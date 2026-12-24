@@ -7,7 +7,7 @@ cd /home/user/Relay
 cd $W; git read-tree --empty; find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 S=/tmp/relay-review
 mkdir -p notes scripts patches preview
-cp $S/*.md notes/; cp -r $S/r1 $S/r2 $S/r3 notes/; mkdir -p notes/pr; cp $S/pr/*.md notes/pr/ 
+cp $S/*.md notes/; for d in r1 r2 r3; do mkdir -p notes/$d; find $S/$d -maxdepth 1 -type f -size -400k \( -name '*.md' -o -name '*.patch' -o -name '*.txt' \) -exec cp {} notes/$d/ \;; done; mkdir -p notes/pr; cp $S/pr/*.md notes/pr/ 
 cp $S/*.sh $S/*.py scripts/; sed -i 's/|hotmail//' scripts/open-pr.sh
 cp $S/b-proposer/prototype.patch patches/b-proposer-prototype.patch; cp $S/b-ch2/with-corrections.patch patches/b-with-corrections.patch
 cp $S/b-challenger-1/*.patch patches/ 2>/dev/null || true
