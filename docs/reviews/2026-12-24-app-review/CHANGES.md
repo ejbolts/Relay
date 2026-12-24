@@ -4,7 +4,7 @@
 - **Why:** The save can arrive while its answer is lost. If another device then logs sets in that workout, finishing on the first phone drops them without a question. Confirmed on the real server.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** In review.
+- **Status:** Reviewed, corrections under way.
 
 ### D18. A refused save never stops half-way
 
