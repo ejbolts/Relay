@@ -243,6 +243,10 @@
   margin-top: 1rem;
 }
 
+.settings-hub .training-preferences-grid + .notification-setting-row {
+  margin-top: 0.75rem;
+}
+
 /* A panel's title never sits directly on its first field or button. Vertical margins
    collapse, so content with its own larger top margin keeps it. */
 .settings-hub .settings-panel:not(.is-collapsed) > header,
