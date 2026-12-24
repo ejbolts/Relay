@@ -174,10 +174,6 @@
   min-width: 0;
 }
 
-.settings-section-heading h2 {
-  scroll-margin-top: calc(var(--overlay-header-height) + 1rem);
-}
-
 .settings-hub .settings-panel,
 .settings-hub .youtube-connection {
   border: 1px solid var(--p-line-strong);
@@ -268,15 +264,9 @@
   border-color: var(--p-line-strong);
 }
 
-.settings-hub button:focus-visible,
-.settings-section-heading h2:focus-visible {
+.settings-hub button:focus-visible {
   outline: 2px solid var(--p-accent-text);
   outline-offset: 3px;
-}
-
-/* Opening a section moves focus to its heading for screen readers; a tap shows no ring. */
-.settings-section-heading h2:focus:not(:focus-visible) {
-  outline: none;
 }
 
 .settings-hub .settings-panel.danger-zone {

@@ -383,6 +383,9 @@ describe('an exercise and a settings page', () => {
     expect(header()).toBe('Settings');
     await press('.settings-category-card strong', 'Appearance');
     expect(header()).toBe('Appearance');
+    await vi.waitFor(() =>
+      expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' }),
+    );
     await browserBack();
     expect(header()).toBe('Settings');
     await press('.settings-category-card strong', 'Appearance');

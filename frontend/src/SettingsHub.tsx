@@ -77,7 +77,7 @@ export function SettingsHub({
     // Search handles its own destination focus; category navigation focuses the panel title.
     requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     });
   }
 
