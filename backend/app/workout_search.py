@@ -132,7 +132,7 @@ def matching_workouts(
     """The account's workouts with every word, newest first.
 
     The words belong together: they are in a workout's own name and notes, or in one exercise's
-    name and notes. "Leg press" does not find a day with leg curls and a bench press.
+    name and one of its notes. "Leg press" does not find a day with leg curls and a bench press.
     """
     found: set[str] = set()
     named = [exercise_id for exercise_id, names in exercises.items() if names.found]

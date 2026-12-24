@@ -169,7 +169,7 @@ function sessionMatches(workout: TrackedWorkout, words: string[]): SessionSearch
 
 /**
  * The loaded sessions with every word, newest first. The words belong together, as on the server:
- * they are in a session's own name and notes, or in one exercise's name and notes.
+ * they are in a session's own name and notes, or in one exercise's name and one of its notes.
  */
 export function searchLoadedSessions(
   workouts: TrackedWorkout[],
