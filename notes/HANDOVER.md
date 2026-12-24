@@ -265,3 +265,11 @@ A10 head now contains #726 (merged; both lines kept in App.tsx) -> PR text: merg
 23:03 D16 DROPPED (review: not worth it), CHANGES/BACKLOG/#725 text updated. D21 builder woken for the last short job.
 23:24 D13 reviewer (ad5a) woken for its LEFT list; #727 green, all 51 green.
 23:28 D21 finished building (59ce5ed4 -> 1bfe24d4), needs a reviewer after the reset
+23:31 final speed rehearsal running: r3/final-speed.sh -> r3/final-speed-1.{state,jsonl} (before=develop, after=tmp/preview 663eb5db)
+23:40 #728 = D13 (after #720). preview: merge #728 after the speed run.
+built 663eb5db 23:29:42
+done 23:50:56
+23:52 final speed rehearsal: opening unchanged; first visit on poor link +0.45 s because 23 KB more before Home (281->304 KB): index.js +10.3 KB, index.html +1.2, rest in Home's chunks. Finding out which modules (scratchpad/maps.sh). -> new change D22
+23:55 D22 planned (CHANGES.md). Tools r3/size/: maps.sh builds both with source maps, mods.mjs lists growth per module; first result r3/size/first.txt.
+  Raw growth before Home: index.js +35 KB (appUpdates.ts release text 8.5, workoutFinish 5.3, activeWorkoutSynchronizer 2.8, unansweredDraftSaves 2.5, relativeStrength 2.4, pendingCommentQueue 2.2 ...), App.js +30 KB (cardioWorkout 4.8, App 4.1, cardioForm 2.1, editAwardLoss 1.8, WeighIn* ...).
+AFTER THE RESET (00:20): resume in this order: D21 review (fresh) | C8 a5a7 | D19 a03a | A5 a8f3 | A15 ac95 | D11 a532 | preview aab6 ; then C4, A14, D10+D12, D20, B2, B10, A11, C5, D22 last.

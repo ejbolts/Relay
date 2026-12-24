@@ -16,3 +16,14 @@ RESULT 3: after later changes to my accounts (lifts renamed to and from "Assiste
 RESULT 4: plan on sample-heavy (no sqlite_stat1 there): every step is an index SEARCH, no scan of a table; 15 variables. No missing index.
 RESULT 5: my times on the timing lane (load 3, 21 readings each, median / lowest, processor ms): heavy 442/312 -> 73/59; casey (4,207 sets) 54/35 -> 23/19; regular (733) 10.7/6.6 -> 11.6/7.6; edge (438) 7.0/5.1 -> 9.7/8.1; no workouts 1.3/1.1 -> 4.0/3.3. Same plan and times after ANALYZE.
 RESULT 6: 5,000 workouts saved in one request got 5,000 different created_at, so a tie needs equal microseconds. Restore copies the stored times. So the order question is settled: no change needed.
+RESULT 7, mutations (mut.sh, unchanged code 9 passed): "-55 days" is caught. NOT caught: 31 reps counted as an estimate; a missed rep exactly at its target not counted; place in the workout not padded (10 before 2). So the PR's line "the random histories check that they agree" is not true for those edges.
+RESULT 8, rows on sample-heavy: old 27,761 sets + 629 check-ins; new 632 sets + 100 lifts + 629 check-ins = 1,361. The PR says "only the sets of the eight weeks ... That is 1,470 rows": that number is the whole answer after a save, less than half of it are sets.
+RESULT 9: with "31 reps" my accounts' answers differ in 23 of 1,152 (seed 11), so it is a real fault class that the new tests would let through. Proposed test (5 cases, ruff clean, 14 of 14 pass on 00864e8c, catches 31 reps, exact target, drop sets, missed reps): /tmp/relay-review/review-read-once/proposed-test.diff
+
+## Verdict: MERGE AFTER SMALL FIXES (00864e8c)
+No must-fix: no wrong value found in 7,230 answers of 360 random accounts.
+Should-fix
+1. backend/tests/test_exercise_list_answers.py: `git apply proposed-test.diff` (appends test_a_later_set_without_an_estimate_does_not_shorten_the_chart).
+2. PR text: "That is 1,470 rows" -> "That is 632 of 27,761 sets"; "An account without workouts spends about 2 ms more" -> "Small accounts spend 1 to 3 ms more"; Risks, last sentence -> "A test for each kind of set checks that they agree."
+Optional: no order_by change. If a tie on equal microseconds should be settled anyway, put TrainingWorkout.id between created_at and the place in first_trained (training_metrics.py L423); not tested.
+Not tested: time zones through the API (only the member's day inside the function), Train together, sessions saved during a read, more than 250,000 assisted lifts, Home in the app, the builder's 193 tests, GitHub's checks.
