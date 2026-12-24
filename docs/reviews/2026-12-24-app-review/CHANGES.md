@@ -360,6 +360,15 @@ training, "regular" the one with a year. They show the difference between two ve
   of processor time.
 - **Status:** Pull request open: [#697](https://github.com/ejbolts/Relay/pull/697).
 
+### B13. Measuring tools that count each download once
+
+- **Change:** The browser used for measurements keeps its cache, as a phone does.
+- **Why:** It ignored every certificate error, and Chromium keeps no file from such a connection. A first visit read
+  2,438 KB of files instead of 1,712 KB.
+- **Plan:** Trust the test certificate's key only. Nothing in the app changes.
+- **Done when:** A whole first visit asks for almost no file twice, and the other suites still run.
+- **Status:** Pull request open: [#704](https://github.com/ejbolts/Relay/pull/704).
+
 ## C. Features and engagement
 
 ### C1. A streak that counts weeks
