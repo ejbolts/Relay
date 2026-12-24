@@ -1,0 +1,694 @@
+diff --git a/frontend/src/UnlockSpotlight.tsx b/frontend/src/UnlockSpotlight.tsx
+index cb4c36bf..aa53eca9 100644
+--- a/frontend/src/UnlockSpotlight.tsx
++++ b/frontend/src/UnlockSpotlight.tsx
+@@ -8,7 +8,6 @@ import {
+   type ReactNode,
+ } from 'react';
+ import { api } from './api';
+-import { topOverlay } from './overlayBack';
+ import { PopupDialog } from './PopupDialog';
+ import { ProfileAvatar } from './ProfileAvatar';
+ import { ProfileBadge } from './ProfileBadge';
+@@ -26,8 +25,8 @@ import {
+   type CelebrationGrade,
+   type CelebrationQueue,
+ } from './profileUnlocks';
++import { controlUsed } from './screenUse';
+ import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
+-import { useToast } from './Toast';
+ import type { PinnedBadge, ProfileUnlock, User } from './types';
+ import { useAppInUse } from './useAppInUse';
+ import { useUserSession } from './userContext';
+@@ -35,8 +34,6 @@ import './unlockSpotlight.css';
+ 
+ /** A beat after a save before asking, so one that follows at once is covered by the same check. */
+ const CHECK_DELAY_MS = 700;
+-/** The screen is seen for a moment after what covered it has gone, then the celebration opens. */
+-const OPEN_DELAY_MS = 250;
+ 
+ /** Sparks, embers and confetti: each one's direction, fixed so every render draws the same. */
+ function particles(count: number, className: string, reach: number): ReactNode[] {
+@@ -255,6 +252,8 @@ interface Celebrating {
+   account: string;
+   unlocks: ProfileUnlock[];
+   queue: CelebrationQueue;
++  /** Something was done here to earn them, rather than their having waited for the app to open. */
++  earnedNow: boolean;
+   started: boolean;
+   step: number;
+ }
+@@ -263,8 +262,7 @@ interface Celebrating {
+  * Celebrates new borders and badges. After any save (a workout, cardio, a weigh-in) the data
+  * revision changes; setting your sex can unlock strength borders too. Each change asks the server
+  * what is new once the app `mayAsk` (not mid-workout, no prompt open), so a workout's unlocks are
+- * asked for behind its finish pop-up. They play once the app is `ready` for them and someone is
+- * in front of it.
++ * asked for behind its finish pop-up. They play once it is their turn (`ready`).
+  *
+  * Each unlock is noted on this device as it shows, and the server is told once: when the
+  * celebration ends or the app is hidden. Closing it early counts the rest as seen too, and
+@@ -274,20 +272,23 @@ export function UnlockCelebrations({
+   revision,
+   mayAsk,
+   ready,
++  onWaiting,
+   onOpenChange,
+   onMoreRewards,
+ }: {
+   /** The account's data revision; a new one means something was saved. */
+   revision: string | null;
+   mayAsk: boolean;
++  /** It is their turn on screen (see launchPrompts), which they keep until they are closed. */
+   ready: boolean;
++  /** Told what is waiting for its turn: rewards just earned, or ones from before this visit. */
++  onWaiting?: (waiting: 'earned-reward' | 'reward' | null) => void;
+   /** Told when the celebration opens and closes, so other prompts can wait for it. */
+   onOpenChange?: (open: boolean) => void;
+   /** Told when it ends with rewards it did not show, which wait in the Collection. */
+   onMoreRewards?: (more: MoreRewards) => void;
+ }) {
+   const { user, updateUser } = useUserSession();
+-  const { active: toastActive } = useToast();
+   const [pending, setPending] = useState(false);
+   // Which celebration is showing is kept here, so one hidden for a while (by the live logger,
+   // say) comes back where it was.
+@@ -296,20 +297,22 @@ export function UnlockCelebrations({
+   const sex = user?.sex ?? null;
+   const celebrating = found?.account === account ? found : null;
+   const started = celebrating?.started === true;
+-  // Bumped when a check finishes, and when something in the way may have gone.
++  // Bumped when a check finishes, and when someone comes back to the app.
+   const [looks, lookAgain] = useReducer((count: number) => count + 1, 0);
+-  // When the screen was last free; the celebration opens a beat after that.
+-  const freeSince = useRef(0);
+-  const inUse = useAppInUse(() => {
+-    freeSince.current = Date.now();
+-    lookAgain();
+-  });
++  const inUse = useAppInUse(lookAgain);
+   const inFlight = useRef(false);
+   /** What the server is being told, so hiding and leaving the app at once tells it only once. */
+   const telling = useRef('');
+ 
++  /** The account whose opening check is due or done; a later one follows a change. */
++  const openedFor = useRef<string | null>(null);
++  const earnedNow = useRef(false);
+   useEffect(() => {
+-    if (account && revision) setPending(true);
++    if (!account || !revision) return;
++    // Another device can change the training too, but not after a tap on this one.
++    earnedNow.current = openedFor.current === account && controlUsed();
++    openedFor.current = account;
++    setPending(true);
+   }, [account, revision, sex]);
+ 
+   // The account a reply is for; a reply that comes back after a switch or sign-out is dropped.
+@@ -355,6 +358,7 @@ export function UnlockCelebrations({
+               account,
+               unlocks: fresh,
+               queue,
++              earnedNow: earnedNow.current,
+               started: false,
+               step: 0,
+             });
+@@ -372,29 +376,16 @@ export function UnlockCelebrations({
+     return () => window.clearTimeout(timer);
+   }, [pending, mayAsk, account, started, looks, inUse, tellServer]);
+ 
++  const kind = celebrating && (celebrating.earnedNow ? 'earned-reward' : 'reward');
+   useEffect(() => {
+-    if (ready && !toastActive) freeSince.current = Date.now();
+-  }, [ready, toastActive]);
++    // An answer about to be replaced by a newer one waits, so what a save adds is shown with it.
++    if (!started && (pending || inFlight.current)) onWaiting?.(null);
++    else onWaiting?.(kind);
++  }, [onWaiting, kind, started, pending, looks]);
+ 
+   useEffect(() => {
+-    // Never under a toast, which would cover its title and close button.
+-    if (!celebrating || started || !ready || toastActive || pending || inFlight.current) return;
+-    const open = () => {
+-      if (!inUse()) return;
+-      if (topOverlay()) {
+-        // Never over a sheet or dialog that is in use: look again until it has closed.
+-        freeSince.current = Date.now();
+-        lookAgain();
+-      } else setCelebrating({ ...celebrating, started: true });
+-    };
+-    const wait = freeSince.current + OPEN_DELAY_MS - Date.now();
+-    if (wait <= 0) {
+-      open();
+-      return;
+-    }
+-    const timer = window.setTimeout(open, wait);
+-    return () => window.clearTimeout(timer);
+-  }, [celebrating, started, ready, toastActive, pending, looks, inUse]);
++    if (celebrating && !started && ready) setCelebrating({ ...celebrating, started: true });
++  }, [celebrating, started, ready]);
+ 
+   const shown = started && user !== null && ready;
+   useEffect(() => onOpenChange?.(shown), [onOpenChange, shown]);
+diff --git a/frontend/src/WeeklyReviewPrompt.tsx b/frontend/src/WeeklyReviewPrompt.tsx
+index 069645c0..2dc51077 100644
+--- a/frontend/src/WeeklyReviewPrompt.tsx
++++ b/frontend/src/WeeklyReviewPrompt.tsx
+@@ -21,6 +21,7 @@ export function WeeklyReviewPrompt({
+   userId,
+   enabled,
+   shownElsewhere = null,
++  onWaiting,
+   onShown,
+   onOpenChange,
+   dashboard,
+@@ -36,11 +37,13 @@ export function WeeklyReviewPrompt({
+   userId: string;
+   /** The latest week another of the account's devices has already shown. */
+   shownElsewhere?: string | null;
+-  /** Called when the review opens by itself, with the week it was shown in. */
++  /** Told whether there is a review to open by itself, and that it still is until it is closed. */
++  onWaiting?: (waiting: boolean) => void;
++  /** Called when the review opens for the first time, with the week it was shown in. */
+   onShown?: (weekStart: string) => void;
+   /** Told when the review opens and closes, so other popups can wait for it. */
+   onOpenChange?: (open: boolean) => void;
+-  /** False while another dialog, onboarding step or screen should keep the person's attention. */
++  /** Its turn to open by itself has come (see launchPrompts). */
+   enabled: boolean;
+   dashboard: DashboardData | null;
+   /** Per-muscle sets for the current week followed by earlier weeks, newest first. */
+@@ -92,12 +95,18 @@ export function WeeklyReviewPrompt({
+   );
+   const { currentStart, weekStartDay, review, available } = lastWeek;
+   const shownThisWeek = weeklyReviewShownThisWeek(shownBefore, shownElsewhere, currentStart);
+-  const autoOpen = enabled && available && !shownThisWeek && dismissedWeek !== currentStart;
+-  // Once it has opened by itself it stays until closed: recording that it was shown makes the
+-  // account report this week as seen, which must not shut the review that reported it.
++  // Once it has opened it stays until closed: recording that it was shown makes the account
++  // report this week as seen, which must not shut the review that reported it.
+   const [openedWeek, setOpenedWeek] = useState<string | null>(null);
+-  const stillOpen = openedWeek === currentStart && dismissedWeek !== currentStart;
+-  const open = available && (requested || autoOpen || stillOpen);
++  const waiting =
++    available &&
++    dismissedWeek !== currentStart &&
++    (!shownThisWeek || openedWeek === currentStart);
++  const open = available && (requested || (enabled && waiting));
++
++  const onWaitingRef = useRef(onWaiting);
++  onWaitingRef.current = onWaiting;
++  useEffect(() => onWaitingRef.current?.(waiting), [waiting]);
+ 
+   useEffect(
+     () => setSeenWeek(shownThisWeek ? currentStart : shownBefore),
+@@ -110,11 +119,10 @@ export function WeeklyReviewPrompt({
+     if (!open) return;
+     markWeeklyReviewShown(userId, currentStart);
+     setSeenWeek(currentStart);
+-    if (autoOpen) {
+-      setOpenedWeek(currentStart);
+-      onShownRef.current?.(currentStart);
+-    }
+-    // Only the opening matters: closing it clears `autoOpen` without another report.
++    if (enabled) setOpenedWeek(currentStart);
++    // From the bell too, so another device does not open it by itself afterwards.
++    if (!shownThisWeek) onShownRef.current?.(currentStart);
++    // Only the opening matters: what it records must not report it again.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [open, userId, currentStart]);
+ 
+diff --git a/frontend/src/appNotices.ts b/frontend/src/appNotices.ts
+index 77fff5e5..b449f6e0 100644
+--- a/frontend/src/appNotices.ts
++++ b/frontend/src/appNotices.ts
+@@ -1,18 +1,33 @@
+-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
++import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+ import { api } from './api';
+-import { APP_NOTICES_WAIT_MS, withAppNotices, type AppNotices } from './appNoticeRules';
++import {
++  APP_NOTICES_WAIT_MS,
++  newerAppNotices,
++  withAppNotices,
++  type AppNotices,
++} from './appNoticeRules';
+ 
+ export { APP_NOTICES_WAIT_MS, releaseAtLeast, type AppNotices } from './appNoticeRules';
+ 
+ export interface AppNoticesState {
+   /** True once the account has answered, the request has failed, or the wait has run out. */
+   ready: boolean;
++  /** True only once the account itself has answered, so what its other devices showed is known. */
++  answered: boolean;
+   notices: AppNotices | null;
+   /** Records a notice as seen for the whole account. Failing quietly leaves this device's memory. */
+   record: (change: Partial<AppNotices>) => void;
++  /** Asks the account again, for a visit that begins without opening the app. */
++  askAgain: () => void;
+ }
+ 
+-const NO_NOTICES: AppNoticesState = { ready: true, notices: null, record: () => undefined };
++const NO_NOTICES: AppNoticesState = {
++  ready: true,
++  answered: true,
++  notices: null,
++  record: () => undefined,
++  askAgain: () => undefined,
++};
+ 
+ export const AppNoticesContext = createContext<AppNoticesState>(NO_NOTICES);
+ export const useAppNoticesContext = () => useContext(AppNoticesContext);
+@@ -25,30 +40,48 @@ export function useAppNotices(userId: string | null): AppNoticesState {
+   const [state, setState] = useState<{
+     userId: string | null;
+     ready: boolean;
++    answered: boolean;
+     notices: AppNotices | null;
+-  }>({ userId, ready: userId === null, notices: null });
+-  const current = useRef(userId);
+-  current.current = userId;
++  }>({ userId, ready: userId === null, answered: userId === null, notices: null });
++  const [asked, setAsked] = useState(0);
+ 
+   useEffect(() => {
+     if (userId === null) {
+-      setState({ userId, ready: true, notices: null });
++      setState({ userId, ready: true, answered: true, notices: null });
+       return;
+     }
+-    let settled = false;
+-    setState({ userId, ready: false, notices: null });
+-    const settle = (notices: AppNotices | null) => {
+-      if (settled || current.current !== userId) return;
+-      settled = true;
+-      setState({ userId, ready: true, notices });
++    let stopped = false;
++    const known = (previous: { userId: string | null; notices: AppNotices | null }) =>
++      previous.userId === userId ? previous.notices : null;
++    setState((previous) => ({
++      userId,
++      ready: false,
++      answered: false,
++      notices: known(previous),
++    }));
++    const goOn = () => {
++      if (!stopped) setState((previous) => ({ ...previous, ready: true }));
+     };
+-    const timer = window.setTimeout(() => settle(null), APP_NOTICES_WAIT_MS);
+-    void api.getAppNotices().then(settle, () => settle(null));
++    const timer = window.setTimeout(goOn, APP_NOTICES_WAIT_MS);
++    void api
++      .getAppNotices()
++      .then((notices) => {
++        if (stopped) return;
++        // However late, the answer still tells the bell what has been seen. What was recorded
++        // here while it was on its way stays recorded.
++        setState((previous) => ({
++          userId,
++          ready: true,
++          answered: true,
++          notices: newerAppNotices(known(previous), notices),
++        }));
++      }, goOn)
++      .finally(() => window.clearTimeout(timer));
+     return () => {
+-      settled = true;
++      stopped = true;
+       window.clearTimeout(timer);
+     };
+-  }, [userId]);
++  }, [userId, asked]);
+ 
+   const record = useCallback(
+     (change: Partial<AppNotices>) => {
+@@ -65,11 +98,14 @@ export function useAppNotices(userId: string | null): AppNoticesState {
+     },
+     [userId],
+   );
++  const askAgain = useCallback(() => setAsked((times) => times + 1), []);
+ 
+   const matches = state.userId === userId;
+   return {
+     ready: matches ? state.ready : userId === null,
++    answered: matches ? state.answered : userId === null,
+     notices: matches ? state.notices : null,
+     record,
++    askAgain,
+   };
+ }
+diff --git a/frontend/src/launchPrompts.ts b/frontend/src/launchPrompts.ts
+index e474bede..ca3f929b 100644
+--- a/frontend/src/launchPrompts.ts
++++ b/frontend/src/launchPrompts.ts
+@@ -1,10 +1,91 @@
+ /**
+- * The prompts that can open by themselves when the app is opened. Only one does per visit: the
+- * rest keep their place and open on a later visit, instead of queueing up one after another.
++ * The one rule for everything that opens by itself: whose turn it is, and where, when and after
++ * what it may open. What a person opens themselves never asks here; it always opens.
++ *
++ * A visit runs from opening the app to closing it, or to coming back to it on another day.
+  */
+-export type LaunchPrompt = 'onboarding' | 'release' | 'home-guide' | 'weekly-review';
++export type LaunchPrompt =
++  /** A new account's quick tour, then its import step. */
++  | 'onboarding'
++  /** Borders and badges earned by something done in this visit. */
++  | 'earned-reward'
++  | 'release'
++  | 'home-guide'
++  | 'weekly-review'
++  /** Borders and badges that were already waiting when the app was opened. */
++  | 'reward'
++  /** Asks to turn rest alerts on, just after a workout was started. */
++  | 'rest-alerts';
+ 
+-/** Whether `candidate` may open by itself, given the prompt already opened this visit. */
+-export function launchPromptAllowed(opened: LaunchPrompt | null, candidate: LaunchPrompt): boolean {
+-  return opened === null || opened === candidate;
++interface PromptRule {
++  place: 'home' | 'workout';
++  /** One of these opens per visit, and none once a control has been used: then it is in the way. */
++  oncePerVisit: boolean;
++  /** Needs to know what the account's other devices have shown, so nothing is shown twice. */
++  asksAccount: boolean;
++  /** How long the screen must have been left alone first: no finger on it, no scrolling. */
++  stillMs: number;
++}
++
++const opening: PromptRule = {
++  place: 'home',
++  oncePerVisit: true,
++  asksAccount: false,
++  stillMs: 600,
++};
++
++/** In the order they take their turn. */
++const PROMPT_RULES: Record<LaunchPrompt, PromptRule> = {
++  onboarding: { ...opening, oncePerVisit: false },
++  // The answer to a workout just finished, so it follows the finish pop-up closely.
++  'earned-reward': { ...opening, oncePerVisit: false, stillMs: 250 },
++  release: { ...opening, asksAccount: true },
++  'home-guide': opening,
++  'weekly-review': { ...opening, asksAccount: true },
++  reward: opening,
++  'rest-alerts': { ...opening, place: 'workout' },
++};
++
++/** What the rule goes by: this visit so far, and the screen as it is now. */
++export interface PromptMoment {
++  /** Home with its current figures, not being edited; the live workout; or anywhere else. */
++  place: 'home' | 'workout' | null;
++  /** A message or another popup is already up. */
++  covered: boolean;
++  /** A workout is in progress, on screen or not. */
++  workoutRunning: boolean;
++  /** Whether the account has said, in good time, what its other devices have shown. */
++  account: 'asking' | 'answered' | 'late';
++  /** What has already opened by itself in this visit. */
++  opened: LaunchPrompt | null;
++  /** A control was used since the visit began or, in a workout, since it was started. */
++  used: boolean;
++}
++
++/** Which of the waiting prompts may open now, or null while each has to wait. */
++export function nextLaunchPrompt(
++  waiting: Partial<Record<LaunchPrompt, boolean>>,
++  moment: PromptMoment,
++): LaunchPrompt | null {
++  if (moment.covered) return null;
++  for (const prompt of Object.keys(PROMPT_RULES) as LaunchPrompt[]) {
++    if (!waiting[prompt]) continue;
++    const rule = PROMPT_RULES[prompt];
++    if (rule.place !== moment.place) continue;
++    if (rule.place === 'home' && moment.workoutRunning) continue;
++    if (rule.oncePerVisit) {
++      if (moment.opened || moment.used) continue;
++      // Until the account has answered, nobody knows whose turn it is.
++      if (moment.account === 'asking') return null;
++      // Seen elsewhere or not? Unknown, so it waits for the next visit; the bell has it already.
++      if (rule.asksAccount && moment.account === 'late') continue;
++    }
++    return prompt;
++  }
++  return null;
++}
++
++/** How much longer `prompt` waits, given how long the screen has been left alone. */
++export function promptWaitMs(prompt: LaunchPrompt, stillForMs: number): number {
++  return Math.max(0, PROMPT_RULES[prompt].stillMs - stillForMs);
+ }
+diff --git a/frontend/src/screenUse.ts b/frontend/src/screenUse.ts
+new file mode 100644
+index 00000000..ce22cee1
+--- /dev/null
++++ b/frontend/src/screenUse.ts
+@@ -0,0 +1,95 @@
++/**
++ * How the screen is being used, so nothing opens by itself under a finger, in the middle of a
++ * scroll or after someone has started on something. Kept outside React: a touch or a scroll
++ * notes a time and draws nothing.
++ */
++let fingerDown = false;
++/** The latest scroll, key press or lifted finger. */
++let movedAt = 0;
++let visitStartedAt = 0;
++let controlUsedAt = 0;
++let ignoreTapsUntil = 0;
++/** The press now on the screen began just as something opened under it. */
++let aimedElsewhere = false;
++
++/** How long after something opens by itself a tap is taken to be meant for what was there before. */
++export const AIMED_TAP_MS = 400;
++
++const CONTROL =
++  'button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], ' +
++  '[role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [contenteditable="true"]';
++
++const moved = () => {
++  movedAt = Date.now();
++};
++
++function pressed(event: PointerEvent) {
++  aimedElsewhere = Date.now() < ignoreTapsUntil;
++  // A finger is followed by its touches: the browser ends its pointer when a scroll begins.
++  if (event.pointerType !== 'touch') fingerDown = true;
++}
++
++function released(event?: Event) {
++  if ((event as PointerEvent | undefined)?.pointerType === 'touch' && event?.type !== 'click')
++    return;
++  fingerDown = false;
++  moved();
++}
++
++function touched(event: TouchEvent) {
++  fingerDown = event.touches.length > 0;
++  moved();
++}
++
++function clicked(event: MouseEvent) {
++  released();
++  if (aimedElsewhere) {
++    aimedElsewhere = false;
++    event.preventDefault();
++    event.stopImmediatePropagation();
++    return;
++  }
++  const target = event.target;
++  // A tap inside a popup belongs to the popup; what opened it was a control already.
++  if (target instanceof Element && target.closest(CONTROL) && !target.closest('dialog'))
++    controlUsedAt = Date.now();
++}
++
++let tracking = false;
++function track() {
++  if (tracking || typeof document === 'undefined' || !document.addEventListener) return;
++  tracking = true;
++  const options = { capture: true, passive: true };
++  document.addEventListener('pointerdown', pressed, options);
++  document.addEventListener('pointerup', released, options);
++  document.addEventListener('pointercancel', released, options);
++  document.addEventListener('touchstart', touched, options);
++  document.addEventListener('touchend', touched, options);
++  document.addEventListener('touchcancel', touched, options);
++  document.addEventListener('scroll', moved, options);
++  document.addEventListener('keydown', moved, options);
++  document.addEventListener('visibilitychange', released);
++  document.addEventListener('click', clicked, true);
++}
++track();
++
++/** Starts counting afresh: the app was opened, or came back on another day. */
++export function startVisit(): void {
++  visitStartedAt = Date.now();
++}
++
++/** Whether a control was used since `since`, or since this visit began. */
++export function controlUsed(since = visitStartedAt): boolean {
++  return controlUsedAt > since;
++}
++
++/** How long the screen has been left alone: 0 with a finger on it, and while typing. */
++export function screenStillMs(): number {
++  if (fingerDown || document.activeElement?.matches('input, textarea, select')) return 0;
++  return Date.now() - movedAt;
++}
++
++/** Something has just opened by itself: a tap already on its way must not land in it. */
++export function ignoreAimedTaps(): void {
++  ignoreTapsUntil = Date.now() + AIMED_TAP_MS;
++}
+diff --git a/frontend/src/useLaunchPrompt.ts b/frontend/src/useLaunchPrompt.ts
+new file mode 100644
+index 00000000..4d7a8568
+--- /dev/null
++++ b/frontend/src/useLaunchPrompt.ts
+@@ -0,0 +1,134 @@
++import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
++import type { AppNoticesState } from './appNotices';
++import {
++  nextLaunchPrompt,
++  promptWaitMs,
++  type LaunchPrompt,
++  type PromptMoment,
++} from './launchPrompts';
++import { topOverlay } from './overlayBack';
++import { controlUsed, ignoreAimedTaps, screenStillMs, startVisit } from './screenUse';
++import { useAppInUse } from './useAppInUse';
++import { localDate } from './utils';
++
++/** How soon to look again while a finger, a scroll or another popup is in the way. */
++const LOOK_AGAIN_MS = 200;
++
++interface Visit {
++  userId: string | null;
++  day: string;
++  /** The first prompt that opened by itself in this visit. */
++  opened: LaunchPrompt | null;
++  /** The one that is open now. */
++  open: LaunchPrompt | null;
++}
++
++const newVisit = (userId: string | null): Visit => ({
++  userId,
++  day: localDate(),
++  opened: null,
++  open: null,
++});
++
++/**
++ * Gives each prompt that opens by itself its turn, by the rule in launchPrompts, and returns the
++ * one that may be open. It keeps its turn until it is no longer `waiting`, whatever else changes.
++ */
++export function useLaunchPrompt({
++  userId,
++  waiting,
++  place,
++  covered,
++  workoutRunning,
++  workoutStartedAt,
++  notices,
++}: {
++  userId: string | null;
++  /** What wants to open by itself, including the one that is open until it is closed. */
++  waiting: Partial<Record<LaunchPrompt, boolean>>;
++  /** When the workout was started that `rest-alerts` belongs to. */
++  workoutStartedAt: number | null;
++  notices: Pick<AppNoticesState, 'ready' | 'answered' | 'askAgain'>;
++} & Pick<PromptMoment, 'place' | 'covered' | 'workoutRunning'>): LaunchPrompt | null {
++  const [visit, setVisit] = useState(() => newVisit(userId));
++  const [looks, lookAgain] = useReducer((count: number) => count + 1, 0);
++  const inUse = useAppInUse(lookAgain);
++  const current = visit.userId === userId ? visit : null;
++
++  // An answer still missing once Home is ready stays late for this visit, even if it then comes.
++  const accountLate = useRef(false);
++  useEffect(() => {
++    if (place === 'home' && notices.ready && !notices.answered) accountLate.current = true;
++  }, [place, notices.ready, notices.answered]);
++
++  const next = (used: boolean) =>
++    !current || current.open
++      ? null
++      : nextLaunchPrompt(waiting, {
++          place,
++          covered,
++          workoutRunning,
++          account: !notices.ready
++            ? 'asking'
++            : notices.answered && !accountLate.current
++              ? 'answered'
++              : 'late',
++          opened: current.opened,
++          used,
++        });
++  const latest = useRef({ next, visit, workoutStartedAt, notices });
++  latest.current = { next, visit, workoutStartedAt, notices };
++
++  const begin = useCallback((user: string | null) => {
++    startVisit();
++    accountLate.current = false;
++    setVisit(newVisit(user));
++  }, []);
++  useEffect(() => begin(userId), [begin, userId]);
++  useEffect(() => {
++    // An app left open is a new visit when it is come back to on another day.
++    const returned = () => {
++      const { visit: now, notices: account } = latest.current;
++      if (document.visibilityState === 'hidden' || now.day === localDate()) return;
++      if (now.open || topOverlay()) return;
++      begin(now.userId);
++      account.askAgain();
++    };
++    document.addEventListener('visibilitychange', returned);
++    window.addEventListener('focus', returned);
++    return () => {
++      document.removeEventListener('visibilitychange', returned);
++      window.removeEventListener('focus', returned);
++    };
++  }, [begin]);
++
++  // Whether a control was used is only known outside React, so it is asked for again below.
++  const candidate = next(false);
++  useEffect(() => {
++    if (!candidate) return;
++    const freeSince = Date.now();
++    let timer = 0;
++    const look = () => {
++      const started = candidate === 'rest-alerts' ? latest.current.workoutStartedAt : null;
++      const prompt = latest.current.next(controlUsed(started ?? undefined));
++      // Nobody in front of the app: it goes on when someone is.
++      if (!prompt || !inUse()) return;
++      const wait = promptWaitMs(prompt, Math.min(screenStillMs(), Date.now() - freeSince));
++      if (wait > 0 || topOverlay()) {
++        timer = window.setTimeout(look, wait || LOOK_AGAIN_MS);
++        return;
++      }
++      ignoreAimedTaps();
++      setVisit((now) => ({ ...now, opened: now.opened ?? prompt, open: prompt }));
++    };
++    look();
++    return () => window.clearTimeout(timer);
++  }, [candidate, looks, inUse]);
++
++  const open = current?.open ?? null;
++  const closed = open !== null && !waiting[open];
++  useEffect(() => {
++    if (closed) setVisit((now) => ({ ...now, open: null }));
++  }, [closed]);
++  return closed ? null : open;
++}
+diff --git a/frontend/src/useReleaseAnnouncement.ts b/frontend/src/useReleaseAnnouncement.ts
+index 3d3e58fe..98b478e6 100644
+--- a/frontend/src/useReleaseAnnouncement.ts
++++ b/frontend/src/useReleaseAnnouncement.ts
+@@ -58,6 +58,8 @@ export function useReleaseAnnouncement(
+   return {
+     release: bundledRelease,
+     open: userId !== null && (chosen ?? automatic),
++    /** Asked for from Settings or the version badge, so it opens whatever else has shown. */
++    requested: userId !== null && chosen === true,
+     /** False until the account has said what it has already seen, so nothing opens too early. */
+     checked: notices.ready,
+     noticeUnread: userId !== null && state.noticeUnread,

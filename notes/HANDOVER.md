@@ -62,3 +62,18 @@ A11 also: the weekly review popup opens although seen today when answers are slo
 08:09: #696 (B11), #697 (B12, after #691) open.
 08:13: #698 (A6), # (B1, after #680) open. Next: C9 PR.
 08:15: #699 (B1), #700 (C9) open. 24 PRs open incl. docs.
+08:16: C6 reviewer started (ports 8343-44, r3/review-rewards-years.md). After 09:20 start reviewers for A9 (8345-46) and C12 (8347-48) + new builders.
+08:17: WAVE3.md written: table of branches/folders/ports for all remaining changes. Launch at 09:20.
+08:33: A16 built (feature/profiles-in-one-piece f3b116ba, wt/profile-wraps, r3/profile-wraps.md, media/profile-wraps/). Review 09:23 (ports 8367-68; attack useMenuOnScreen.ts). A17 builder (same agent) starts 09:23; give it also problem 35 (friend requests "Ellis Fa…", "Asked 23 / Dec 2026"). C6 fixes: "Unlocked 21 Dec / 2026" at 320-350 px (problem 34).
+#680 follow-up (optional): "My splits" in the Consistency card at 200 % text runs past the card (base too).
+08:34: A16 reviewer started (8367-68, r3/review-profile-wraps.md)
+08:46: C6 reviewed: fixes in r3/fixes-rewards-years.md (one must: double tap changes the worn border; my rule change: Eight+ Seasons count all months ever). Send to C6 builder a1425f70d556b95a9 at 09:23. Then a short recheck (same reviewer a16b45ebda489f502), then PR (after #686), then REWARDS.md lines 47-70 and 137, then C5.
+08:51: C6 builder on fixes (8327-28); reviewers A9 (8345-46, r3/review-unsaved.md) and C12 (8347-48, r3/review-search-sessions.md) started. So the ports in WAVE3 for C13/A13 become 8371-72 and for A12/C4 8373-74.
+08:58: A16 reviewed (must: menu hook; should: time tiles); fixes sent to its builder. A17 goes to a NEW agent after 09:23 (notes in r3/notes-for-a17.md if written).
+09:08: C12 reviewed; fixes in r3/fixes-search-sessions.md -> send to builder a03a9c89c5cb57353 at 09:23.
+09:14: A9 reviewed; fixes in r3/fixes-unsaved.md sent to its builder (also on A18).
+09:19: C6 fixes done (52b70f86), my diff check ok; recheck by its reviewer, then PR after #686. Target ~8-9 agents (≈20 %/h fills one 5-h window exactly). First group at 09:20: C6 recheck, C12 fixes, A10, A12, A11, C7, C10, B9, C13, A17 + running A16 fixes, A9 fixes/A18. Second group as slots free: A5 (after A9), C5 (after C6), B2, A14, then the stacked followers C4, A15, C8, A13, B10.
+09:22: WAVE RUNNING (internal ids): A10 ac7ef98b71801cd0e (8349-50), A12 a1193291394cc701d (8373-74; then C4), A11 ab4262ea2a46bf76b (8351-52), C7 a5a763f9e84184602 (8355-56; then C8), C10 a970fe995875e255f (8359-60), B9 ae66016da8a676896 (8353-54), C13 ab49df958c8a2a979 (8371-72; then A13), A17 ac954a75986b19f68 (8375-76); C6 recheck a16b45ebda489f502 (8343-44); C12 fixes a03a9c89c5cb57353; A9 fixes + A18 a53293f9c64551476.
+Next: A16 PR (all fixes verified), text from r3/profile-wraps.md.
+09:21: #701 (A16) open.
+09:32: measuring tool fix in wt/measure-bytes (feature/measure-real-bytes, uncommitted; test run mb.sh -> mb.log); then PR (tooling only, no version bump). C6 PR text ready: pr/rewards-years.md (waits for recheck; after #686). A16 = #701.

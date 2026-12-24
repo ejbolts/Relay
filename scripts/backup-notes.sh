@@ -11,6 +11,7 @@ cp $S/*.md notes/; for d in r1 r2 r3; do mkdir -p notes/$d; find $S/$d -maxdepth
 cp $S/*.sh $S/*.py scripts/; sed -i 's/|hotmail//' scripts/open-pr.sh
 cp $S/b-proposer/prototype.patch patches/b-proposer-prototype.patch; cp $S/b-ch2/with-corrections.patch patches/b-with-corrections.patch
 cp $S/b-challenger-1/*.patch patches/ 2>/dev/null || true
+mkdir -p notes/wip; cp $S/wip/*.patch notes/wip/ 2>/dev/null || true
 for d in b-proposer b-ch2 b-browser b-challenger-1 a-nav a-proposer a-ch2 weekly-streak unlock-queue faster-awards build-narrow-records back-menus back-off safe-removal picker live-rings home-wraps unsaved split-wraps no-false-empty rest-rewards; do
   [ -d $S/$d ] || continue; mkdir -p scripts/$d
   find $S/$d -maxdepth 2 -type f \( -name '*.mjs' -o -name '*.py' -o -name '*.sh' -o -name '*.js' \) -size -60k -not -path '*node_modules*' -exec cp {} scripts/$d/ \;

@@ -1,0 +1,899 @@
+diff --git a/backend/app/border_impact.py b/backend/app/border_impact.py
+index b25c3b70..70afcfe0 100644
+--- a/backend/app/border_impact.py
++++ b/backend/app/border_impact.py
+@@ -1,4 +1,4 @@
+-"""What deleting a workout would cost: the borders and badges no longer earned without it.
++"""What deleting or correcting a workout would cost: the borders and badges no longer earned.
+ 
+ Borders and badges are checked against the account's whole history each time they are read, so
+ deleting a workout takes away any its training was holding up: a lift reached only in it, a
+@@ -9,27 +9,35 @@ The account's history is read twice, as it is and as if the workout were gone. D
+ rebuilds the personal records too (a later workout can become a PR, or stop being one), so when
+ a record border is at stake the records of the workout's exercises are worked out again without
+ it. Nothing is written.
++
++An edit is checked inside its own save instead, where the new records are already worked out
++(see tracker.replace_workout). It only asks: an app that can't show the question saves as before.
+ """
+ 
+ from __future__ import annotations
+ 
++from collections.abc import Set
+ from datetime import date
+ 
++from fastapi import HTTPException
+ from pydantic import BaseModel
+ from sqlalchemy import select
+ from sqlalchemy.orm import Session
+ 
++from .errors import api_error
+ from .models import (
+     ExerciseKind,
+     PersonalRecord,
++    ProfileBorderUnlock,
+     TrainingWorkout,
+     User,
+ )
+-from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
++from .profile_badges import BADGES, BadgeKind, earned_days, found_badges, pinned_keys
+ from .profile_borders import (
+     AWARD_RECORDS,
+     BORDERS,
+     Border,
++    BorderHistory,
+     Rarity,
+     RecordRows,
+     Stats,
+@@ -75,6 +83,17 @@ class BorderImpactRead(BaseModel):
+     badges: list[LostBadge] = []
+ 
+ 
++class AwardsAtStake(HTTPException):
++    """Saving an edit would take away borders or badges; nothing was changed."""
++
++    def __init__(self, loss: BorderImpactRead) -> None:
++        refusal = api_error(
++            409, "awards_at_stake", "These changes would take away a border or badge you have."
++        )
++        refusal.detail["error"]["awards"] = loss.model_dump(mode="json")
++        super().__init__(refusal.status_code, refusal.detail)
++
++
+ def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today: date) -> set[str]:
+     """The borders these numbers unlock, as the collection reads them."""
+     return {
+@@ -172,7 +191,15 @@ def border_impact(
+     after = load_border_history(db, user, today, without=workout.id, records=records)
+     kept = held_borders(catalogue, after.stats_on(today), user, today)
+     kept_badges = found_badges(db, user, after, without=workout.id).days
+-    pinned = set(pinned_keys(user, badges))
++    return impact_read(user, today, held - kept, badges.keys() - kept_badges.keys(), badges)
++
++
++def impact_read(
++    user: User, today: date, borders: Set[str], badges: Set[str], earned: dict[str, date]
++) -> BorderImpactRead:
++    """The lost borders and badges as the app shows them; `earned` holds every badge the account
++    has, for the ones it pins."""
++    pinned = set(pinned_keys(user, earned))
+     return BorderImpactRead(
+         borders=[
+             LostBorder(
+@@ -181,8 +208,8 @@ def border_impact(
+                 rarity=border.rarity,
+                 worn=user.profile_border == border.key,
+             )
+-            for border in catalogue
+-            if border.key in held - kept
++            for border in (*limited_borders(today), *BORDERS)
++            if border.key in borders
+         ],
+         badges=[
+             LostBadge(
+@@ -194,6 +221,46 @@ def border_impact(
+                 pinned=badge.key in pinned,
+             )
+             for badge in BADGES
+-            if badge.key in badges and badge.key not in kept_badges
++            if badge.key in badges
+         ],
+     )
++
++
++# The keys of the borders and the badges a check found.
++AwardKeys = tuple[Set[str], Set[str]]
++
++
++def missing_awards(db: Session, user: User, history: BorderHistory, today: date) -> AwardKeys:
++    """The borders and badges stored as earned, so shown to the account, that `history` doesn't
++    earn."""
++    stored = {
++        user.profile_border,
++        *db.scalars(
++            select(ProfileBorderUnlock.border_key).where(ProfileBorderUnlock.user_id == user.id)
++        ),
++    }
++    catalogue = tuple(
++        border for border in (*limited_borders(today), *BORDERS) if border.key in stored
++    )
++    held = held_borders(catalogue, history.stats_on(today), user, today)
++    earned = earned_days(db, [user.id]).get(user.id, {})
++    return (
++        {border.key for border in catalogue} - held,
++        earned.keys() - found_badges(db, user, history).days.keys(),
++    )
++
++
++def edit_impact(db: Session, user: User, missing: AwardKeys, today: date) -> BorderImpactRead:
++    """The awards `missing` after an edit that the workout still holds up without it.
++
++    Read once the edit is undone. An award can have ended earlier, with a deleted weigh-in for
++    example, and stay stored until the collection is next read; this edit doesn't cost it.
++    """
++    borders, badges = missing_awards(db, user, load_border_history(db, user, today), today)
++    return impact_read(
++        user,
++        today,
++        missing[0] - borders,
++        missing[1] - badges,
++        earned_days(db, [user.id]).get(user.id, {}),
++    )
+diff --git a/backend/app/profile_badges.py b/backend/app/profile_badges.py
+index 9a484f45..87a6bf1d 100644
+--- a/backend/app/profile_badges.py
++++ b/backend/app/profile_badges.py
+@@ -622,13 +622,16 @@ class BadgeState:
+     reached: dict[str, int] = field(default_factory=dict)
+ 
+ 
+-def reconcile_profile_awards(db: Session, user: User) -> None:
+-    """Keep public awards current in the same transaction as a training edit or deletion."""
++def reconcile_profile_awards(db: Session, user: User, history: BorderHistory | None = None) -> None:
++    """Keep public awards current in the same transaction as a training edit or deletion.
++
++    A caller that already loaded the account's history to today, after its change, can pass it in.
++    """
+     if not user.profile_border and not user.profile_badges:
+         return
+     db.flush()
+     today = date.today()
+-    history = load_border_history(db, user, today)
++    history = history or load_border_history(db, user, today)
+     reconcile_worn_border(db, user, history)
+     if user.profile_badges:
+         sync_badges(db, user, today, history, commit=False)
+diff --git a/backend/app/tracker.py b/backend/app/tracker.py
+index b5740f7a..dbe6d109 100644
+--- a/backend/app/tracker.py
++++ b/backend/app/tracker.py
+@@ -34,7 +34,13 @@ from .auth import CurrentUser, as_utc, get_current_user
+ from .body_measurement_csv import export_body_measurements, import_body_measurements
+ from .body_sizes import PREFIX as BODY_SIZES_PREFIX
+ from .body_sizes import BodySizeLog
+-from .border_impact import BorderImpactRead, border_impact
++from .border_impact import (
++    AwardsAtStake,
++    BorderImpactRead,
++    border_impact,
++    edit_impact,
++    missing_awards,
++)
+ from .cardio_energy import cardio_energy_periods
+ from .cardio_estimates import attach_body_weights
+ from .cardio_ocr import CardioScreenshotError, scan_cardio_screenshot
+@@ -99,6 +105,7 @@ from .photo_variants import medium_copy
+ from .presence import hub as presence_hub
+ from .processing import backfill_completed_video_links
+ from .profile_badges import reconcile_profile_awards
++from .profile_borders import load_border_history
+ from .read_cache import conditional_read
+ from .relative_strength import (
+     BodyweightHistory,
+@@ -3684,7 +3691,11 @@ def update_workout(
+     settings: SettingsDependency,
+     response: Response,
+     client_version: ClientVersion = None,
++    check_awards: bool = False,
+ ) -> TrainingWorkout:
++    """Replace a saved workout. With ``check_awards``, a save that would take away a border or
++    badge the account has is refused with 409 ``awards_at_stake``, which lists them, and changes
++    nothing; the app asks and saves again without it. Older apps don't send it."""
+     workout = load_workout(db, user.id, workout_id)
+     if payload.active_workout_revision is not None:
+         active = db.get(ActiveWorkoutSync, user.id)
+@@ -3698,7 +3709,9 @@ def update_workout(
+             report_workout_revision(response, db, user.id)
+             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
+     try:
+-        replace_workout(db, user, settings, workout, payload, client_version)
++        replace_workout(
++            db, user, settings, workout, payload, client_version, check_awards=check_awards
++        )
+     except WorkoutConflict:
+         db.rollback()
+         db.expire_all()
+@@ -3723,8 +3736,14 @@ def replace_workout(
+     workout: TrainingWorkout,
+     payload: TrainingWorkoutCreate,
+     client_version: str | None,
++    *,
++    check_awards: bool = False,
+ ) -> None:
+-    """Replace a saved workout, ending a resumed live draft; shared by the API and auto-save."""
++    """Replace a saved workout, ending a resumed live draft; shared by the API and auto-save.
++
++    With ``check_awards`` it raises AwardsAtStake instead of saving an edit that would take away a
++    border or badge.
++    """
+     # Refuse a stale editor before changing anything. Without a base revision (an older app
+     # version) the workout is replaced unconditionally, as it was before revisions existed.
+     advance_workout_revision(db, workout, payload.base_revision)
+@@ -3745,7 +3764,20 @@ def replace_workout(
+     # Train together: a resumed draft saved from a session links the workout too.
+     session = payload.active_workout_session_id
+     trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
+-    reconcile_profile_awards(db, user)
++    history = None
++    if check_awards:
++        db.flush()
++        today = date.today()
++        history = load_border_history(db, user, today)
++        missing = missing_awards(db, user, history, today)
++        if any(missing):
++            # Undone before the second look, so no other save waits for it.
++            db.rollback()
++            loss = edit_impact(db, user, missing, today)
++            if loss.borders or loss.badges:
++                raise AwardsAtStake(loss)
++            return replace_workout(db, user, settings, workout, payload, client_version)
++    reconcile_profile_awards(db, user, history)
+     db.commit()
+     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
+     presence_hub.active_workout_changed(user.id)
+diff --git a/backend/tests/test_edit_impact.py b/backend/tests/test_edit_impact.py
+new file mode 100644
+index 00000000..64109953
+--- /dev/null
++++ b/backend/tests/test_edit_impact.py
+@@ -0,0 +1,257 @@
++"""An edit that would take away a border or badge is refused once, with the list, when the app
++asks for that."""
++
++from __future__ import annotations
++
++import json
++from datetime import date, timedelta
++
++import pytest
++from fastapi.testclient import TestClient
++from sqlalchemy import text
++from test_auth import named
++from test_border_impact import START, week
++from test_profile_badges import listing
++from test_profile_borders import BENCH, SQUAT, borders, set_sex, wear, weigh_in, workout
++
++from app import border_impact, profile_badges, profile_borders, tracker
++from app.database import SessionLocal, engine
++from app.models import BodyMeasurement
++
++
++@pytest.fixture(autouse=True)
++def backdates_allowed(monkeypatch):
++    monkeypatch.setattr(profile_borders, "BACKDATES_PER_WEEK", 10_000)
++
++
++def payload(saved: dict, **changes) -> dict:
++    """What the editor sends for a saved workout, with some of it changed."""
++    return {
++        **{
++            key: saved[key]
++            for key in (
++                "name",
++                "workout_date",
++                "category",
++                "workout_type_id",
++                "notes",
++                "duration_minutes",
++                "start_time",
++                "end_time",
++            )
++        },
++        "base_revision": saved["revision"],
++        "movements": [
++            {
++                "exercise_id": movement["exercise"]["id"],
++                "notes": movement["notes"],
++                "sets": [
++                    {key: item[key] for key in item if key not in ("id", "order_index")}
++                    for item in movement["sets"]
++                ],
++            }
++            for movement in saved["movements"]
++        ],
++        **changes,
++    }
++
++
++def lifting(test_client: TestClient, exercise: str, *sets: tuple[float, int]) -> dict:
++    return {
++        "exercise_id": named(test_client, exercise)["id"],
++        "sets": [{"weight_kg": kg, "reps": reps} for kg, reps in sets],
++    }
++
++
++def save(test_client: TestClient, saved: dict, *, check: bool = True, **changes):
++    return test_client.put(
++        f"/api/workouts/{saved['id']}",
++        params={"check_awards": "true"} if check else None,
++        json=payload(saved, **changes),
++    )
++
++
++def at_stake(response) -> tuple[list[str], list[str]]:
++    assert response.status_code == 409, response.text
++    error = response.json()["error"]
++    assert error["code"] == "awards_at_stake"
++    return tuple([item["key"] for item in error["awards"][kind]] for kind in ("borders", "badges"))
++
++
++def everything_stored() -> str:
++    """Every row of every table, to compare before and after a refused save."""
++    with engine.connect() as connection:
++        tables = connection.scalars(
++            text("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
++        ).all()
++        rows = {
++            table: sorted(
++                json.dumps(list(row), default=str)
++                for row in connection.execute(text(f'SELECT * FROM "{table}"'))
++            )
++            for table in tables
++        }
++    # Reading a page can note when the session was last used.
++    rows.pop("user_sessions", None)
++    return json.dumps(rows)
++
++
++def test_correcting_a_lift_asks_first_and_changes_nothing(client):
++    set_sex(client, "male")
++    workout(client, START, BENCH, [{"weight_kg": 90, "reps": 5}])
++    typo = workout(client, START + timedelta(days=2), BENCH, [{"weight_kg": 145, "reps": 3}])
++    held = {key for key, border in borders(client).items() if border["unlocked"]}
++    assert {"bench-club-3", "bench-club-4"} <= held
++    assert wear(client, "bench-club-4").status_code == 200
++    listing(client)
++    fixed = [lifting(client, BENCH, (90, 3))]
++
++    opened = client.get(f"/api/workouts/{typo['id']}").json()
++    before = everything_stored()
++    refused = save(client, typo, movements=fixed)
++    lost, _ = at_stake(refused)
++    assert {"bench-club-3", "bench-club-4"} <= set(lost)
++    worn = [item["key"] for item in refused.json()["error"]["awards"]["borders"] if item["worn"]]
++    assert worn == ["bench-club-4"]
++    assert everything_stored() == before
++    assert client.get(f"/api/workouts/{typo['id']}").json() == opened
++
++    # Saved without the question, exactly what it listed is gone.
++    assert save(client, typo, check=False, movements=fixed).status_code == 200
++    after = borders(client)
++    assert {key for key in held if not after.get(key, {}).get("unlocked")} == set(lost)
++    assert client.get("/api/profile/borders").json()["selected"] is None
++
++
++def test_a_pinned_badge_is_asked_about_too(client):
++    run = {
++        "exercise_id": named(client, "Running")["id"],
++        "sets": [{"duration_seconds": 1800, "distance_km": 5.2}],
++    }
++    saved = workout(client, START, movements=[run])
++    assert listing(client)["first-5k"]["earned_on"]
++    assert client.put("/api/profile/badges/pins", json={"badges": ["first-5k"]}).status_code == 200
++    shorter = [{**run, "sets": [{"duration_seconds": 1800, "distance_km": 3.2}]}]
++
++    refused = save(client, saved, movements=shorter)
++    _, badges = at_stake(refused)
++    assert badges == ["first-5k"]
++    assert refused.json()["error"]["awards"]["badges"][0]["pinned"]
++    assert listing(client)["first-5k"]["earned_on"]
++
++    assert save(client, saved, check=False, movements=shorter).status_code == 200
++    assert not listing(client)["first-5k"]["earned_on"]
++
++
++def test_an_edit_that_costs_nothing_is_saved(client):
++    set_sex(client, "male")
++    saved = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
++    borders(client)
++    listing(client)
++
++    # Another type, a note, one more set, and lighter without reaching below a standard held.
++    for changes in (
++        {"category": "lower", "workout_type_id": None},
++        {"notes": "Paused reps"},
++        {"movements": [lifting(client, BENCH, (145, 3), (100, 8))]},
++        {"movements": [lifting(client, BENCH, (144, 3))]},
++    ):
++        response = save(client, saved, **changes)
++        assert response.status_code == 200, response.text
++        saved = response.json()
++    assert saved["movements"][0]["sets"][0]["weight_kg"] == 144
++
++
++def test_a_day_an_exercise_or_a_set_taken_away_asks(client):
++    set_sex(client, "male")
++    week(client, 6)
++    saved = workout(
++        client,
++        START + timedelta(days=6),
++        movements=[lifting(client, BENCH, (100, 5), (145, 2)), lifting(client, SQUAT, (100, 5))],
++    )
++    assert borders(client)["seven-straight"]["unlocked"]
++    bench, squat = payload(saved)["movements"]
++
++    moved, _ = at_stake(save(client, saved, workout_date=str(START + timedelta(days=5))))
++    assert "seven-straight" in moved
++    removed, _ = at_stake(save(client, saved, movements=[bench]))
++    assert "squat-club-1" in removed
++    fewer, _ = at_stake(
++        save(client, saved, movements=[{**bench, "sets": bench["sets"][:1]}, squat])
++    )
++    assert "bench-club-4" in fewer
++    # Moved past today, it counts for nothing yet.
++    later, _ = at_stake(save(client, saved, workout_date=str(date.today() + timedelta(days=3))))
++    assert {"seven-straight", "bench-club-4", "squat-club-1"} <= set(later)
++
++
++def test_an_older_app_that_does_not_ask_saves_as_before(client):
++    set_sex(client, "male")
++    saved = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
++    assert borders(client)["bench-club-4"]["unlocked"]
++    older = payload(saved, movements=[lifting(client, BENCH, (90, 3))])
++    del older["base_revision"]
++
++    response = client.put(f"/api/workouts/{saved['id']}", json=older)
++    assert response.status_code == 200, response.text
++    assert not borders(client)["bench-club-4"]["unlocked"]
++
++
++def test_a_change_on_another_device_is_asked_about_before_the_awards(client):
++    set_sex(client, "male")
++    opened = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
++    borders(client)
++    elsewhere = save(client, opened, notes="From the tablet").json()
++    fixed = [lifting(client, BENCH, (90, 3))]
++
++    stale = save(client, opened, movements=fixed)
++    assert stale.status_code == 409
++    assert stale.json()["error"]["code"] == "workout_conflict"
++    assert at_stake(save(client, elsewhere, movements=fixed))
++    # The question changed nothing, so the answer still fits the revision it was asked about.
++    assert save(client, elsewhere, check=False, movements=fixed).status_code == 200
++
++
++def test_an_award_that_ended_earlier_is_not_blamed_on_the_edit(client):
++    set_sex(client, "male")
++    weigh_in(client, START, 100)
++    saved = workout(client, START, BENCH, [{"weight_kg": 100, "reps": 5}])
++    assert listing(client)["bodyweight-bar"]["earned_on"]
++    # Its weigh-in goes, and nothing has read the badges since.
++    with SessionLocal() as db:
++        db.query(BodyMeasurement).delete()
++        db.commit()
++
++    response = save(client, saved, movements=[lifting(client, BENCH, (100, 4))])
++    assert response.status_code == 200, response.text
++    assert response.json()["movements"][0]["sets"][0]["reps"] == 4
++    assert response.json()["revision"] == saved["revision"] + 1
++    assert not listing(client)["bodyweight-bar"]["earned_on"]
++
++
++def test_the_check_reads_the_history_once_even_with_a_border_worn(client, monkeypatch):
++    set_sex(client, "male")
++    saved = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
++    borders(client)
++    assert wear(client, "bench-club-1").status_code == 200
++    reads = []
++    real = profile_borders.load_border_history
++
++    def counted(*args, **kwargs):
++        reads.append(args)
++        return real(*args, **kwargs)
++
++    for module in (tracker, profile_badges, border_impact):
++        monkeypatch.setattr(module, "load_border_history", counted)
++
++    assert save(client, saved, movements=[lifting(client, BENCH, (144, 3))]).status_code == 200
++    assert len(reads) == 1
++
++
++def test_another_accounts_workout_is_not_found(client, other_client):
++    saved = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
++    response = other_client.put(
++        f"/api/workouts/{saved['id']}", params={"check_awards": "true"}, json=payload(saved)
++    )
++    assert response.status_code == 404
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index 3e2c135e..a80d048d 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -177,6 +177,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
+ import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
+ import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
+ import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
++import { WorkoutEditKeptOpen } from './editAwardLoss';
+ import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
+ import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
+ import { multiMachineExerciseId } from './machineUsage';
+@@ -1772,7 +1773,7 @@ function AppContent() {
+         void refreshData({ silent: true });
+         return;
+       }
+-      if (currentTabRef.current !== 'log')
++      if (currentTabRef.current !== 'log' && !(error instanceof WorkoutEditKeptOpen))
+         showToast({
+           message:
+             'Your workout could not be saved. Return to the workout to retry; your entries are still here.',
+diff --git a/frontend/src/BorderLossDialog.tsx b/frontend/src/BorderLossDialog.tsx
+index f346b75d..2591f903 100644
+--- a/frontend/src/BorderLossDialog.tsx
++++ b/frontend/src/BorderLossDialog.tsx
+@@ -19,21 +19,29 @@ const NO_USER: AvatarUser = {
+ 
+ const METALS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold' } as const;
+ 
++const WORDING = {
++  delete: { title: 'Delete this workout?', keep: 'Keep workout', confirm: 'Delete workout' },
++  save: { title: 'Save these changes?', keep: 'Keep editing', confirm: 'Save anyway' },
++} as const;
++
+ /**
+- * Confirms deleting a workout that is holding up borders or badges the account has. Most people
+- * know them by sight rather than by name, so each border is shown around the account's own photo
+- * and each badge as its medal.
++ * Confirms deleting or correcting a workout that is holding up borders or badges the account has.
++ * Most people know them by sight rather than by name, so each border is shown around the account's
++ * own photo and each badge as its medal.
+  */
+ export function BorderLossDialog({
++  action = 'delete',
+   borders,
+   badges = [],
+   returnFocus,
+   onCancel,
+   onConfirm,
+ }: {
+-  /** The borders the delete would take away, in the order the app lists them. */
++  /** What it asks about: deleting the workout, or saving changes to it. */
++  action?: keyof typeof WORDING;
++  /** The borders that would go, in the order the app lists them. */
+   borders: LostBorder[];
+-  /** The badges it would take away, after the borders. */
++  /** The badges that would go, after the borders. */
+   badges?: LostBadge[];
+   /** The control to focus again on closing, when the step this replaced opened from it. */
+   returnFocus?: RefObject<HTMLElement | null>;
+@@ -42,10 +50,11 @@ export function BorderLossDialog({
+ }) {
+   const user = useUserSession().user ?? NO_USER;
+   const messageId = useId();
++  const wording = WORDING[action];
+ 
+   return (
+     <PopupDialog
+-      title="Delete this workout?"
++      title={wording.title}
+       role="alertdialog"
+       className="border-loss-dialog"
+       describedBy={messageId}
+@@ -54,14 +63,14 @@ export function BorderLossDialog({
+       actions={
+         <>
+           <button type="button" className="keep-workout-button" autoFocus onClick={onCancel}>
+-            Keep workout
++            {wording.keep}
+           </button>
+           <button
+             type="button"
+             className="popup-primary-action is-danger delete-workout-button"
+             onClick={onConfirm}
+           >
+-            Delete workout
++            {wording.confirm}
+           </button>
+         </>
+       }
+diff --git a/frontend/src/WorkoutLoggerScreen.tsx b/frontend/src/WorkoutLoggerScreen.tsx
+index ebd910da..dabb398d 100644
+--- a/frontend/src/WorkoutLoggerScreen.tsx
++++ b/frontend/src/WorkoutLoggerScreen.tsx
+@@ -46,6 +46,7 @@ import type {
+ import { workoutTypeColor } from './dayColors';
+ import { BorderLossDialog } from './BorderLossDialog';
+ import { hasLoss } from './borderImpact';
++import { WorkoutEditKeptOpen } from './editAwardLoss';
+ import { useBorderImpact } from './useBorderImpact';
+ import { PopupDialog } from './PopupDialog';
+ import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
+@@ -1661,7 +1662,8 @@ export function WorkoutLogger({
+       return true;
+     } catch (saveError) {
+       savingRef.current = false;
+-      setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
++      if (!(saveError instanceof WorkoutEditKeptOpen))
++        setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
+       setSaving(false);
+       return false;
+     }
+diff --git a/frontend/src/api.ts b/frontend/src/api.ts
+index 2d23d13c..6e38eed5 100644
+--- a/frontend/src/api.ts
++++ b/frontend/src/api.ts
+@@ -170,6 +170,8 @@ export class ApiError extends Error {
+     public readonly code = 'request_failed',
+     public readonly status = 0,
+     public readonly member?: ApiErrorMember,
++    /** The borders and badges a refused edit would take away (see editAwardLoss). */
++    public readonly awards?: WorkoutBorderImpact,
+   ) {
+     super(message);
+   }
+@@ -346,7 +348,7 @@ async function request<T>(
+   }
+   if (!response.ok) {
+     const body = (await response.json().catch(() => null)) as {
+-      error?: { code?: string; message?: string; member?: unknown };
++      error?: { code?: string; message?: string; member?: unknown; awards?: WorkoutBorderImpact };
+     } | null;
+     checkAccount();
+     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
+@@ -373,6 +375,7 @@ async function request<T>(
+       body?.error?.code,
+       response.status,
+       member,
++      body?.error?.awards,
+     );
+   }
+   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+@@ -1752,6 +1755,16 @@ export const api = {
+       headers: { 'Content-Type': 'application/json' },
+       body: JSON.stringify(payload),
+     }),
++  /**
++   * Saves an edit unless it would take away a border or badge: then nothing is saved and the error
++   * lists them (see editAwardLoss). An older server saves it without looking.
++   */
++  updateWorkoutUnlessAwardsLost: (id: string, payload: WorkoutInput) =>
++    saveWorkoutRequest(`/api/workouts/${id}?check_awards=true`, {
++      method: 'PUT',
++      headers: { 'Content-Type': 'application/json' },
++      body: JSON.stringify(payload),
++    }),
+   deleteWorkout: (id: string) => request<void>(`/api/workouts/${id}`, { method: 'DELETE' }),
+   /** The borders deleting this workout would take away, for its delete confirmation. */
+   workoutBorderImpact: (id: string) =>
+diff --git a/frontend/src/editAwardLoss.ts b/frontend/src/editAwardLoss.ts
+new file mode 100644
+index 00000000..f9c7dac9
+--- /dev/null
++++ b/frontend/src/editAwardLoss.ts
+@@ -0,0 +1,104 @@
++import type { TrackedWorkout, WorkoutBorderImpact, WorkoutInput, WorkoutSetInput } from './types';
++
++// Correcting a saved workout can take away a border or badge it was holding up. The app then asks
++// the server to refuse the save once and list them (`awards_at_stake`), and the person decides.
++// Plain functions with no React or browser APIs, so the native app (mobile/) can use them too.
++
++/** What more of only ever adds to an award. */
++const MORE_IS_SAFE = [
++  'reps',
++  'weight_kg',
++  'distance_km',
++  'incline_percent',
++  'speed_kph',
++  'steps_per_minute',
++] as const satisfies readonly (keyof WorkoutSetInput)[];
++
++/** What changes how a set counts, whichever way it goes. */
++const COUNTED_AS = [
++  'set_type',
++  'failed',
++  'target_reps',
++  'bodyweight_kg',
++] as const satisfies readonly (keyof WorkoutSetInput)[];
++
++interface Movement {
++  exercise: string;
++  /** A set without a machine of its own was done on the exercise's only one. */
++  machine: string | null;
++  sets: WorkoutSetInput[];
++}
++
++/** The exercises something was done in: those with a ticked set. */
++function done(movements: Movement[]): Movement[] {
++  return movements.filter((movement) => movement.sets.some((set) => set.completed));
++}
++
++const onlyOne = (machines: string[]) => (machines.length === 1 ? machines[0] : null);
++
++function holds(after: Movement, set: WorkoutSetInput, before: Movement, saved: WorkoutSetInput) {
++  const seconds = set.duration_seconds ?? 0;
++  const savedSeconds = saved.duration_seconds ?? 0;
++  return (
++    set.completed &&
++    MORE_IS_SAFE.every((field) => (set[field] ?? 0) >= (saved[field] ?? 0)) &&
++    COUNTED_AS.every((field) => (set[field] ?? null) === (saved[field] ?? null)) &&
++    (set.machine_photo_id ?? after.machine) === (saved.machine_photo_id ?? before.machine) &&
++    // Longer over the same distance is a slower time.
++    (saved.distance_km ? seconds === savedSeconds : seconds >= savedSeconds)
++  );
++}
++
++/** Whether every ticked set is still there, in order, with nothing in it smaller. */
++function holdsEverySet(after: Movement, before: Movement): boolean {
++  const saved = before.sets.filter((set) => set.completed);
++  let found = 0;
++  for (const set of after.sets)
++    if (found < saved.length && holds(after, set, before, saved[found])) found += 1;
++  return found === saved.length;
++}
++
++/**
++ * Whether saving an edit could cost a border or badge: something in the workout got smaller, went
++ * away or moved to another time. A note, a name, a type, a photo or an added set can't, so those
++ * saves never ask the server to look.
++ */
++export function editCanCostAwards(saved: TrackedWorkout, edited: WorkoutInput): boolean {
++  const before = done(
++    saved.movements.map((movement) => ({
++      exercise: movement.exercise.id,
++      machine: onlyOne(movement.machine_photos.map((photo) => photo.id)),
++      sets: movement.sets,
++    })),
++  );
++  const after = done(
++    edited.movements.map((movement) => ({
++      exercise: movement.exercise_id,
++      machine: onlyOne(movement.machine_photo_ids),
++      sets: movement.sets,
++    })),
++  );
++  return (
++    edited.workout_date !== saved.workout_date ||
++    // Early and late sessions count by their start. The editor has it to the minute.
++    (saved.start_time !== null &&
++      edited.start_time?.slice(0, 5) !== saved.start_time.slice(0, 5)) ||
++    (edited.duration_minutes ?? 0) < (saved.duration_minutes ?? 0) ||
++    // Repeating the same exercises counts too, so one more makes it another session.
++    after.length !== before.length ||
++    before.some((movement) => {
++      const now = after.find((item) => item.exercise === movement.exercise);
++      return !now || !holdsEverySet(now, movement);
++    })
++  );
++}
++
++/** What a refused save would take away, or null when it was refused for another reason. */
++export function awardsAtStake(reason: unknown): WorkoutBorderImpact | null {
++  const error = reason as { code?: unknown; awards?: WorkoutBorderImpact } | null;
++  if (typeof error !== 'object' || error?.code !== 'awards_at_stake') return null;
++  return error.awards ?? { borders: [], badges: [] };
++}
++
++/** The person chose to keep editing instead: nothing was saved, and nothing went wrong. */
++export class WorkoutEditKeptOpen extends Error {}
+diff --git a/frontend/src/useWorkoutConflictPrompt.tsx b/frontend/src/useWorkoutConflictPrompt.tsx
+index 4e69f3cd..42e73137 100644
+--- a/frontend/src/useWorkoutConflictPrompt.tsx
++++ b/frontend/src/useWorkoutConflictPrompt.tsx
+@@ -1,5 +1,8 @@
+ import { useCallback, useState, type ReactNode } from 'react';
+ import { api, isWorkoutConflict } from './api';
++import { workoutLoss, type WorkoutLoss } from './borderImpact';
++import { awardsAtStake, editCanCostAwards, WorkoutEditKeptOpen } from './editAwardLoss';
++import { BorderLossDialog } from './lazyScreens';
+ import type { TrackedWorkout, WorkoutInput } from './types';
+ import { WorkoutConflictDialog } from './WorkoutConflictDialog';
+ import { WORKOUT_CONFLICT_UNSAVED, type WorkoutConflictChoice } from './workoutConflict';
+@@ -9,33 +12,48 @@ export { WORKOUT_CONFLICT_UNSAVED };
+ /** The user chose the other device's version; their own edits are dropped. */
+ export class WorkoutEditDiscarded extends Error {}
+ 
++type Question =
++  | { kind: 'conflict'; name: string; resolve: (choice: WorkoutConflictChoice) => void }
++  | { kind: 'awards'; loss: WorkoutLoss; resolve: (saveAnyway: boolean) => void };
++
+ /**
+- * Saves an edit and, when the server refuses it because the workout changed elsewhere, asks which
+- * version to keep. Render `dialog` while a choice is pending.
++ * Saves an edit and asks when the server refuses it: which version to keep when the workout
++ * changed elsewhere, and whether to go on when the edit would cost a border or badge. Render
++ * `dialog` while a choice is pending.
+  */
+ export function useWorkoutConflictPrompt(): {
+   /**
+    * Resolves with the saved workout. Rejects with `WorkoutEditDiscarded` when the latest version
+-   * is loaded instead, and with an ordinary error when the choice is cancelled.
++   * is loaded instead, with `WorkoutEditKeptOpen` when the edit is not to cost an award, and with
++   * an ordinary error when the choice between versions is cancelled.
+    */
+   saveEdit: (workout: TrackedWorkout, payload: WorkoutInput) => Promise<TrackedWorkout>;
+   dialog: ReactNode;
+ } {
+-  const [pending, setPending] = useState<{
+-    name: string;
+-    resolve: (choice: WorkoutConflictChoice) => void;
+-  } | null>(null);
++  const [question, setQuestion] = useState<Question | null>(null);
+ 
+   const saveEdit = useCallback(async (workout: TrackedWorkout, payload: WorkoutInput) => {
+     let attempt = payload;
++    let mayCostAwards = editCanCostAwards(workout, payload);
+     for (;;) {
+       try {
+-        return await api.updateWorkout(workout.id, attempt);
++        return await (mayCostAwards
++          ? api.updateWorkoutUnlessAwardsLost(workout.id, attempt)
++          : api.updateWorkout(workout.id, attempt));
+       } catch (reason) {
++        const atStake = awardsAtStake(reason);
++        if (atStake) {
++          const saveAnyway = await new Promise<boolean>((resolve) =>
++            setQuestion({ kind: 'awards', loss: workoutLoss(atStake), resolve }),
++          );
++          if (!saveAnyway) throw new WorkoutEditKeptOpen();
++          mayCostAwards = false;
++          continue;
++        }
+         if (!isWorkoutConflict(reason)) throw reason;
+       }
+       const choice = await new Promise<WorkoutConflictChoice>((resolve) =>
+-        setPending({ name: workout.name, resolve }),
++        setQuestion({ kind: 'conflict', name: workout.name, resolve }),
+       );
+       if (choice === 'load-latest') throw new WorkoutEditDiscarded();
+       if (choice === 'cancel') throw new Error(WORKOUT_CONFLICT_UNSAVED);
+@@ -43,18 +61,33 @@ export function useWorkoutConflictPrompt(): {
+       // this read and the save is still caught, and asks again.
+       const latest = await api.getWorkout(workout.id);
+       attempt = { ...payload, base_revision: latest.revision };
++      mayCostAwards = editCanCostAwards(latest, payload);
+     }
+   }, []);
+ 
+-  const dialog = pending ? (
+-    <WorkoutConflictDialog
+-      name={pending.name}
+-      onChoose={(choice) => {
+-        setPending(null);
+-        pending.resolve(choice);
+-      }}
+-    />
+-  ) : null;
++  const answer = <Choice,>(resolve: (choice: Choice) => void, choice: Choice) => {
++    setQuestion(null);
++    resolve(choice);
++  };
++  let dialog: ReactNode = null;
++  if (question?.kind === 'conflict') {
++    dialog = (
++      <WorkoutConflictDialog
++        name={question.name}
++        onChoose={(choice) => answer(question.resolve, choice)}
++      />
++    );
++  } else if (question) {
++    dialog = (
++      <BorderLossDialog
++        action="save"
++        borders={question.loss.borders}
++        badges={question.loss.badges}
++        onCancel={() => answer(question.resolve, false)}
++        onConfirm={() => answer(question.resolve, true)}
++      />
++    );
++  }
+ 
+   return { saveEdit, dialog };
+ }

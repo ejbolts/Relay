@@ -1,6 +1,6 @@
 # C6. An Autumn season and seven levels for long-time members
 
-Branch `feature/rewards-for-years`, folder `/home/user/wt/rewards-years`, head **ab86b9a7**, pushed. Stacked on C2 `feature/rewards-allow-rest` (312e8297 merged in, PR #686). No PR opened.
+Branch `feature/rewards-for-years`, folder `/home/user/wt/rewards-years`, head **52b70f86**, pushed. Stacked on C2 `feature/rewards-allow-rest` (312e8297 merged in, PR #686). No PR opened.
 
 ## What changed
 
@@ -10,7 +10,7 @@ Branch `feature/rewards-for-years`, folder `/home/user/wt/rewards-years`, head *
 | | Living Legend | 1,000 workouts | Legendary |
 | Tonnes (now four) | Moonshot | 3,000 tonnes, about the weight of a moon rocket | Epic |
 | | Iron Lady | 7,300 tonnes, all the iron in the Eiffel Tower | Legendary |
-| Seasons (new family, starts with the existing Four Seasons) | Eight Seasons | 24 months of 4+ training days, up to two missed in any twelve | Epic |
+| Seasons (new family, starts with the existing Four Seasons) | Eight Seasons | 24 months of 4+ training days, all there ever were: breaks never set it back | Epic |
 | | Twelve Seasons | 36 such months | Legendary |
 | | Twenty Seasons | 60 such months | Legendary |
 | Events | Autumn (each year) | **24 training days between 1 March and 31 May** | Common |
@@ -20,9 +20,35 @@ Branch `feature/rewards-for-years`, folder `/home/user/wt/rewards-years`, head *
 - **Art** in the existing system, no new kind of movement. Two to six versions of each were drawn and compared (`/tmp/relay-review/rewards-years/art/o1.png` to `o5.png`):
   Old Guard a castle keep with a white plume, so it does not read as Veteran; Living Legend a star in laurel; Moonshot a rocket with icy sides, so it does not read as Million Kilo Club;
   Iron Lady the Eiffel Tower; the seasons one coloured arc per season trained; Autumn a maple leaf and fallen leaves. Four Seasons gets "I" on its banner and dark lines between its colours.
-- **Level buttons** (web, own and friend's Collection, borders and badges): one row across the top of the details, every button at least 44 x 44 (before 35 x 32, wrapping at 330-375 and 370-410). CSS only.
+- **Level buttons** (web, own and friend's Collection, borders and badges): one row across the top of the details, every button at least 44 x 44, with larger text too (before 35 x 32, wrapping at 330-375 and 370-410). CSS only.
 - **Tile names:** the numeral stays with its name ("Bench / Club III"). "Cardiomaniac" is too long for its tile, so it may break as "Cardio-maniac I"; screen readers still hear the whole word.
 - Release bullet after "Friends' collections" (both files) and a line in `mobile/PARITY.md` after "Christmas border lights".
+
+## After the review (ab86b9a7 to 52b70f86)
+
+1. **Double tap (must).** The details take no tap for half a second after a choice, or while they slide. With the reviewer's double tap at 390x844: the old build opened the profile photo 4 times in 4 (Iron Lady) and put on Balanced Build once;
+   the new build did nothing in 16 tries at real gaps of 117 to 435 ms, 6 of them on the photo or "Wear border". The reviewer's `dbl.mjs` asks for 250 ms, but on this loaded machine its taps land up to 637 ms apart; two of them
+   got through a first 400 ms guard, hence 500. `fix2/dbl3.mjs` prints the real gap. New test.
+2. **Swipes:** the details' height is filled up to a whole pixel. The reviewer's `inner4.mjs`: all six cases now pass the swipe on to the list. New test.
+3. **Eight, Twelve and Twenty Seasons count every month with four training days, ever.** Text: "Train on 4 or more days a month for 24 months. Breaks never set it back." I kept "a month for", as "4 or more days in 24 months" can be read as
+   four days in all. Progress "31 / 36 months", no streak lines. Four Seasons keeps its rule and text. Unlock date: the day the last month needed got its fourth training day.
+   - **Eight without Four** (someone who trains eight months a year): the tile shows Eight Seasons with one dot of four, button I has a lock, II not; Four's details still show its own streak. Looked at with a changed server answer (`fix2/gap.png`).
+     The weekly review's "next level" was stuck on Four Seasons there; it now shows the level above those earned (`profile_collection.py`).
+   - Tests: breaks of up to a year for all three levels, a month of three days, Eight without Four, wearing it, and the delete warning. The five-year simulation gives the same days for all eight people, so `pacing.md` stands.
+4. **Dates (problem 34):** "Unlocked" may stand alone, the date stays whole with its arrow. Own and friend's, borders and badges.
+5. **"Wear border" on one line, level buttons at least 44 px:** checked at 22 combinations, 320 to 440 px, at 100, 150 and 200 %; the one miss (42.3 px at 320 px, 200 %) is fixed, and 9 of the 22 were read again. Its side padding went from 17.6 to 12.8 px, also at normal text.
+6. **Slide:** animates `transform`. Not timed again.
+7. Left as it was: at 320x568 the focused tile lies under its details after Enter, until Tab (optional point 7).
+
+**For REWARDS.md:** Seasons: Four Seasons "Train on 4 or more days a month for 12 months, with up to two missed in any twelve". Eight, Twelve and Twenty Seasons "Train on 4 or more days a month for 24 / 36 / 60 months. Breaks never set it back."
+They count all such months since the first workout, in a row or not. So Eight can come without Four, and the family then goes on from Eight.
+
+| Check after the review | Result |
+| --- | --- |
+| pytest: long-term, time off, collection, profile borders, border impact, unlocks | all pass. `test_profile_borders.py` first failed: it lists the families with more than one measure, and seasons is now one |
+| Vitest: 15 collection and release files | 140 passed. One line of `ProfileUnlockWorkoutLinks.test.tsx` changed, as the arrow now sits in a span with the date |
+| ruff, tsc, eslint, prettier, build | clean |
+| Not repeated | full size sweep, wrap check, 17 accounts (no rule of an existing border changed), timing; mobile files are untouched |
 
 ## The details scroll with the list (added after ee63a576)
 
@@ -95,7 +121,6 @@ three-month account 26 / 27, 10 / 10, 51 / 49. The very first read after the upd
 
 - The scrolling was checked in Chromium only, with taps, wheel and keys. Safari on an iPhone, with its bounce at the ends, was not run.
 - `sample-edge` was checked in the Collection only through the wrap check and the API, as its unfinished workout asks first.
-- The Autumn picture is an example: the border was put into the server's answer, as it does not exist before 2027.
 - Installed native apps show a new border with name, requirement and progress around a plain photo until they are updated. Seen in the old **web** build with the new server's answer, which draws from the same file. The native app was not run.
 
 ## Pictures for the pull request
@@ -107,18 +132,17 @@ In `/tmp/relay-review/media/rewards-years/`, sample data only:
 3. `collection-seasons-after-dark-390x844.png`
 4. `collection-iron-lady-after-390x844.png`
 5. `popup-moonshot-after-390x844.png`
-6. `collection-autumn-example-after-390x844.png` (say that it is an example)
-7. `collection-scrolled-before-320x568.png` and `-after-`: the list on the smallest phone
-8. `collection-far-choice-before-390x844.png` and `-after-`: a border chosen further down (also dark, 360x780, 440x956, 320x568)
-9. `collection-far-choice-text-150-before-360x780.png` and `-after-`; `collection-top-text-150-before-360x780.png` and `-after-`: larger text
+6. `collection-scrolled-before-320x568.png` and `-after-`: the list on the smallest phone
+7. `collection-far-choice-before-390x844.png` and `-after-`: a border chosen further down (also dark, 360x780, 440x956, 320x568)
+8. `collection-far-choice-text-150-before-360x780.png` and `-after-`; `collection-top-text-150-before-360x780.png` and `-after-`: larger text
 
-46 pictures are new (`collection-scrolled-*`, `collection-far-choice-*`, `collection-top-text-150-*`). "Before" is the base, so it shows Four Seasons where "after" shows Twenty. The earlier ones still match: six were taken again and two of them compared by eye.
+"Before" is the base, so it shows Four Seasons where "after" shows Twenty. After the review 39 "after" pictures were taken again (all with "Wear border" or the new text). The Autumn example is out (`rewards-years/dropped/`).
 
 ## Draft PR text
 
 **What changed and why**
 Someone who trains for years ran out of rewards: in a five-year simulation, one person training three times a week waited 423 days for the next. Seven levels now continue three families: Old Guard and Living Legend
-(500 and 1,000 workouts), Moonshot and Iron Lady (3,000 and 7,300 tonnes), Eight, Twelve and Twenty Seasons (two, three and five years). An Autumn border runs from 1 March to 31 May each year, first in 2027.
+(500 and 1,000 workouts), Moonshot and Iron Lady (3,000 and 7,300 tonnes), Eight, Twelve and Twenty Seasons (24, 36 and 60 months with four or more training days, which a break never sets back). An Autumn border runs from 1 March to 31 May each year, first in 2027.
 The level buttons sit on one row that fits six at 320 px, each at least 44 x 44, and a level's numeral no longer stands alone under its name.
 The details above the list now scroll with it, so the list gets at least half the screen on every phone size and at up to 200% text (before, a long requirement left little or nothing). Choosing a border or badge further down
 brings its details down over the list without moving it; scrolling puts them away. With larger text nothing runs off the edge any more.
@@ -130,8 +154,8 @@ brings its details down over the list without moving it; scrolling puts them awa
 six levels, one row. With years of history, Old Guard shows the day of the 500th workout.
 
 **Risks**
-The simulated wait still reaches 224 to 264 days once for four of eight people. The new scrolling was checked in Chromium, not on an iPhone. The first read after the update is a little slower on long histories.
-Rolling the server back hides the new levels; they come back with the next update.
+The simulated wait still reaches 224 to 264 days once for four of eight people. The new scrolling was checked in Chromium, not on an iPhone.
+Rolling the server back hides the new levels. They come back with their dates at the next update, but someone who wore one has to put it on again: the older server takes a border it does not know off the photo.
 
 **Android and iOS**
 The app draws the same art from the shared file, so it needs an app update; until then these borders show around a plain photo (recorded in `mobile/PARITY.md`). Not tested on a device.
@@ -144,4 +168,4 @@ Platforms: both (the level row, tile names and scrolling are web only; the app h
 `CollectionScroll.tsx` and its test (new), `CollectionTiers.tsx`, `ProfileBorderPicker.tsx`, `ProfileBadgeCollection.tsx`, `SharedCollectionDialog.tsx`, `profileBadges.css` and two test files, `frontend/release.json`, `docs/RELEASE-NOTES.md`, `mobile/PARITY.md`.
 
 Scripts in `/tmp/relay-review/rewards-years/`: `look.mjs` (sizes and themes), `layouts.mjs` (room and place, 9 cases), `behave.mjs` (taps, keys), `shots.mjs`, `extras.mjs`, `motion.mjs`, `popup.mjs`, `room.mjs`, `badges.mjs`, `api.py` and `api.log`, `dates.py`, `tonnes.py`, `turns.py` and `turns.log`, `holders/`, `sim/`, `wrap/wrap.md`.
-Servers stopped. Commands are in `handover-rewards-years.md`.
+`fix2/`: the reviewer's scripts and mine for the fixes. Servers stopped. Commands are in `handover-rewards-years.md`.

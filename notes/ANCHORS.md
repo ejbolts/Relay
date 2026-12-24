@@ -18,8 +18,8 @@ docs/RELEASE-NOTES.md 1.5.0). mobile/PARITY.md: in "## Differences by design", d
 | A10 cardio without signal | Weak signal | Cardio screenshots |
 | A11 popups wait for Home | Updates | Phone alerts |
 | A12 missed day | Splits and calendar | Training: Filter by machine |
-| A13 Body history | Exports | Body |
-| A14 menus alike | Rest days | Videos |
+| A13 Body history (stacked on C13) | after C13's | Body |
+| A14 menus alike (stacked on A4) | after A4's | Videos |
 | A15 cardio editing | Stair Climber | Videos uploads |
 | B1 never empty | Offline | none, or Offline notice |
 | B2 taps | Smoother everywhere | |
@@ -42,7 +42,7 @@ docs/RELEASE-NOTES.md 1.5.0). mobile/PARITY.md: in "## Differences by design", d
 | C10 (stacked on B awards) | after B awards' | Social: Profiles |
 | C11 | Weekly review | Popups |
 | C12 | Machine | Edit Home |
-| C13 | Friends' collections if C6 is stacked elsewhere, else ask | Chart zoom |
+| C13 | Exports (A13 stacked: after C13's) | Chart zoom |
 | B10 tick (stacked on A3) | Partial and assisted reps, after A3s | |
 | A16 profile + Collection wraps | Machine | Social: Profiles (only if needed) |
 | A17 exercise page, cardio, Body wraps | Charts, after A6 if stacked, else ask | |

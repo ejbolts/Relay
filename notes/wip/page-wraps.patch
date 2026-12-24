@@ -1,0 +1,443 @@
+diff --git a/frontend/src/HistoryScreen.tsx b/frontend/src/HistoryScreen.tsx
+index 1bc11bd0..b5f02ae5 100644
+--- a/frontend/src/HistoryScreen.tsx
++++ b/frontend/src/HistoryScreen.tsx
+@@ -490,7 +490,7 @@ export function HistoryScreen({
+             exerciseHeader.blockName ? null : exerciseHeader.exercise.equipment,
+             exerciseHeader.sessionCount === null
+               ? null
+-              : `${exerciseHeader.sessionCount} ${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
++              : `${exerciseHeader.sessionCount}\u00a0${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
+           ]
+             .filter(Boolean)
+             .join(' \u00b7 ')}
+diff --git a/frontend/src/ProgressScreen.tsx b/frontend/src/ProgressScreen.tsx
+index 102d3453..3f39386c 100644
+--- a/frontend/src/ProgressScreen.tsx
++++ b/frontend/src/ProgressScreen.tsx
+@@ -970,9 +970,16 @@ export function ProgressScreen({
+                           : '–'}
+                       </b>
+                       <small>
+-                        {relativeBest?.bodyweight_kg != null
+-                          ? `at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · ${shortDate(relativeBest.workout_date)}`
+-                          : 'No bodyweight recorded'}
++                        {relativeBest?.bodyweight_kg != null ? (
++                          <>
++                            {`at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · `}
++                            <time dateTime={relativeBest.workout_date}>
++                              {shortDate(relativeBest.workout_date)}
++                            </time>
++                          </>
++                        ) : (
++                          'No bodyweight recorded'
++                        )}
+                       </small>
+                     </div>
+                   </section>
+diff --git a/frontend/src/SharedProfiles.tsx b/frontend/src/SharedProfiles.tsx
+index 7422e72c..63ee1368 100644
+--- a/frontend/src/SharedProfiles.tsx
++++ b/frontend/src/SharedProfiles.tsx
+@@ -607,7 +607,7 @@ export function PeopleSearch({
+           value={input}
+           maxLength={100}
+           autoComplete="off"
+-          placeholder="Account name or UUID"
++          placeholder="Name or UUID"
+           onChange={(event) => {
+             const next = event.target.value;
+             setInput(next);
+diff --git a/frontend/src/bodyScreen.css b/frontend/src/bodyScreen.css
+index 6572e96a..3fa3e26c 100644
+--- a/frontend/src/bodyScreen.css
++++ b/frontend/src/bodyScreen.css
+@@ -55,3 +55,19 @@
+ :root[data-colour-mode='light'] :is(.body-entry-form, .body-goal-form) ::placeholder {
+   color: var(--p-muted);
+ }
++
++/* A narrow phone has no room beside the buttons for "43 check-ins · latest 21 Dec": it goes above. */
++@media (max-width: 23.4rem) {
++  .body-screen > .page-header {
++    display: grid;
++    grid-template-columns: minmax(0, 1fr) auto;
++    gap: 0.125rem 0.5rem;
++  }
++  .body-screen > .page-header > div:first-child {
++    display: contents;
++  }
++  .body-screen > .page-header .page-eyebrow {
++    grid-column: 1 / -1;
++    margin: 0;
++  }
++}
+diff --git a/frontend/src/cardioPage.css b/frontend/src/cardioPage.css
+index ecf3637e..0f465bbe 100644
+--- a/frontend/src/cardioPage.css
++++ b/frontend/src/cardioPage.css
+@@ -58,6 +58,20 @@
+   font-size: 0.6875rem;
+   font-weight: 500;
+ }
++@media (max-width: 22.4rem) {
++  .cardio-week-stats {
++    gap: 0.375rem;
++  }
++  .cardio-week-stats > div {
++    padding-inline: 0.4rem;
++  }
++  .cardio-week-stats dd {
++    white-space: nowrap;
++  }
++  .cardio-screen .cardio-progress-grid article {
++    padding-inline: 0.45rem;
++  }
++}
+ .cardio-screen .cardio-energy-periods {
+   display: flex;
+   gap: 0.1875rem;
+@@ -217,6 +231,16 @@
+ .cardio-screen .cardio-session-actions .pulse-button {
+   padding-inline: 0.625rem;
+ }
++/* Too narrow for the four of them: two rows of two. */
++@media (max-width: 23.7rem) {
++  .cardio-screen .cardio-session-actions {
++    display: grid;
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++  }
++  .cardio-session-actions .inline-confirmation {
++    grid-column: 1 / -1;
++  }
++}
+ 
+ .cardio-page-actions {
+   display: flex;
+@@ -295,6 +319,13 @@
+   font-size: 0.625rem;
+   line-height: 1.4;
+   text-align: center;
++  white-space: nowrap;
++}
++/* Eight dates do not fit side by side here, so every second week keeps its date, this week's too. */
++@media (max-width: 23.7rem) {
++  .cardio-trend-week:nth-last-child(even of .cardio-trend-week) .cardio-trend-week-label {
++    visibility: hidden;
++  }
+ }
+ .cardio-all-stats {
+   margin-top: 0.85rem;
+@@ -478,7 +509,6 @@
+ }
+ .cardio-minutes-chart .cardio-trend-week-label {
+   overflow: visible;
+-  white-space: nowrap;
+ }
+ 
+ /* Cardio in the exercise library: its rows' tiles are tinted, as on its page. */
+@@ -486,3 +516,14 @@
+   background: var(--p-accent-soft);
+   color: var(--p-accent-text);
+ }
++
++/* Log cardio: the activity's name needs more than half a phone's width. The date takes a row of its
++   own too, so the numbers below stay in pairs. */
++.cardio-fields label:nth-child(2) {
++  grid-column: span 2;
++}
++@media (max-width: 30.5rem) {
++  .cardio-fields label:nth-child(-n + 2) {
++    grid-column: 1 / -1;
++  }
++}
+diff --git a/frontend/src/exerciseList.css b/frontend/src/exerciseList.css
+index 7d7275a1..0c4b5872 100644
+--- a/frontend/src/exerciseList.css
++++ b/frontend/src/exerciseList.css
+@@ -4,6 +4,30 @@
+ .history-screen.exercise-header-view {
+   padding-top: var(--overlay-header-content-offset);
+ }
++/* An exercise's name and the line under it take two lines before "…". The negative margin lets
++   all four fit the header's own height, so nothing below them moves. */
++.exercise-header-view .overlay-header-copy {
++  margin-block: -0.4rem;
++}
++.exercise-header-view .overlay-header-copy > strong,
++.exercise-header-view .overlay-header-copy > span {
++  display: -webkit-box;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 2;
++  overflow-wrap: break-word;
++  text-wrap: balance;
++  white-space: normal;
++}
++/* The smallest phones: "Barbell Bench Press" still fits one line. */
++@media (max-width: 21rem) {
++  .exercise-header-view .overlay-header-copy > strong {
++    font-size: 1rem;
++  }
++  .exercise-header-view .overlay-header-actions {
++    gap: 0;
++    margin-left: -0.5rem;
++  }
++}
+ .exercise-list-library {
+   margin-top: 0.75rem;
+ }
+diff --git a/frontend/src/liftComparison.css b/frontend/src/liftComparison.css
+index 5fcad852..2b32c07f 100644
+--- a/frontend/src/liftComparison.css
++++ b/frontend/src/liftComparison.css
+@@ -298,16 +298,19 @@ html[data-reduce-motion] .head-to-head-lifts li.is-new .head-to-head-bar i {
+ }
+ 
+ .lift-leaderboard-name strong {
++  display: -webkit-box;
+   overflow: hidden;
++  -webkit-box-orient: vertical;
++  -webkit-line-clamp: 2;
+   font-size: 0.875rem;
+   font-weight: 600;
+-  text-overflow: ellipsis;
+-  white-space: nowrap;
++  overflow-wrap: break-word;
+ }
+ 
+ .lift-leaderboard-name small {
+   color: var(--p-muted);
+   font-size: 0.75rem;
++  white-space: nowrap;
+ }
+ 
+ .lift-leaderboard li b {
+@@ -323,6 +326,13 @@ html[data-reduce-motion] .head-to-head-lifts li.is-new .head-to-head-bar i {
+   color: var(--p-muted);
+ }
+ 
++@media (max-width: 23.4rem) {
++  .lift-leaderboard li > button,
++  .lift-leaderboard li > div {
++    column-gap: 0.5rem;
++  }
++}
++
+ /* Lifts to compare: the bottom sheet that chooses which lifts a head to head shows. Its search
+    stays in place and only the list scrolls. */
+ 
+diff --git a/frontend/src/pulse.css b/frontend/src/pulse.css
+index 299dca11..3997363c 100644
+--- a/frontend/src/pulse.css
++++ b/frontend/src/pulse.css
+@@ -2770,9 +2770,11 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+   }
+ 
+   .social-screen .friend-group .shared-connection-copy strong {
++    display: -webkit-box;
+     overflow: hidden;
+-    text-overflow: ellipsis;
+-    white-space: nowrap;
++    -webkit-box-orient: vertical;
++    -webkit-line-clamp: 2;
++    overflow-wrap: break-word;
+   }
+ 
+   .social-screen .friend-group .shared-connection-actions {
+@@ -2785,6 +2787,24 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+     min-height: 2.75rem;
+     padding: 0.5rem 0.6rem;
+   }
++
++  /* A request: Accept and Decline take a row of their own where the name does not fit beside them. */
++  .social-screen .friend-requests li:has(> .shared-connection-actions) {
++    flex-wrap: wrap;
++  }
++
++  .social-screen .friend-requests li:has(> .shared-connection-actions) > .friend-open {
++    flex: 999 1 auto;
++    max-width: 100%;
++  }
++
++  .social-screen .friend-requests .shared-connection-actions {
++    flex-grow: 1;
++  }
++
++  .social-screen .friend-requests .shared-connection-actions > button {
++    flex: 1 0 auto;
++  }
+ }
+ 
+ .progress-screen .progress-exercise-field > label {
+@@ -2955,13 +2975,21 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+ 
+ .stat-grid small {
+   display: block;
+-  overflow: hidden;
+   color: var(--p-muted);
+   font-size: 0.6875rem;
+-  text-overflow: ellipsis;
++}
++
++/* The date goes under its fact whole where the two do not fit on one line. */
++.stat-grid small time {
+   white-space: nowrap;
+ }
+ 
++@media (max-width: 22.9rem) {
++  .stat-grid > div {
++    padding-inline: 0.625rem;
++  }
++}
++
+ .progress-sessions ul {
+   margin: 0;
+   padding: 0;
+@@ -2997,7 +3025,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+ .progress-sessions li button {
+   width: 100%;
+   display: grid;
+-  grid-template-columns: minmax(0, 1fr) auto 3.75rem 1rem;
++  /* The date keeps its width; a long set wraps before its RPE. */
++  grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) 3.75rem 1rem;
+   align-items: center;
+   gap: 0.75rem;
+   border: 0;
+@@ -3037,6 +3066,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+ 
+ .session-set {
+   color: var(--p-ink-2);
++  text-align: right;
+ }
+ 
+ .session-set small {
+@@ -3054,6 +3084,24 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
+   color: var(--p-muted);
+ }
+ 
++/* Too narrow for one line: the set goes under its date. */
++@media (max-width: 22.4rem) {
++  .progress-sessions li button {
++    grid-template-columns: minmax(0, 1fr) auto 1rem;
++    row-gap: 0.125rem;
++    padding-block: 0.5rem;
++  }
++
++  .progress-sessions .session-set {
++    grid-row: 2;
++    text-align: left;
++  }
++
++  .progress-sessions li button :is(b, .pulse-icon) {
++    grid-row: 1 / 3;
++  }
++}
++
+ /* ───────── Trend chart ───────── */
+ 
+ .pulse-chart {
+@@ -3817,6 +3865,16 @@ html.edge-swipe-ready .edge-swipe-indicator {
+   gap: 0.375rem;
+ }
+ 
++@media (max-width: 21.4rem) {
++  .chart-legend {
++    column-gap: 0.5rem;
++  }
++
++  .chart-legend li {
++    gap: 0.25rem;
++  }
++}
++
+ .chart-legend .legend-dot {
+   width: 0.375rem;
+   height: 0.375rem;
+@@ -3849,10 +3907,41 @@ html.edge-swipe-ready .edge-swipe-indicator {
+   border-top: 2px dotted var(--p-ink-2);
+ }
+ 
++/* Three equal tiles while they fit; then each takes what it needs and shares what is left. */
+ .body-screen .body-reference-stats {
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+ }
+ 
++.body-screen .body-reference-stats strong {
++  white-space: nowrap;
++}
++
++@media (max-width: 24.5rem) {
++  .body-screen .body-reference-stats {
++    grid-template-columns: repeat(3, auto);
++  }
++
++  .body-screen .body-reference-stats > div {
++    padding-inline: 0.625rem;
++  }
++}
++
++@media (max-width: 22.4rem) {
++  .body-screen .body-reference-stats > div {
++    padding-inline: 0.5rem;
++  }
++
++  .body-screen .body-reference-stats strong {
++    font-size: 1.125rem;
++  }
++}
++
++@media (max-width: 19rem) {
++  .body-screen .body-reference-stats {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
++
+ .progress-screen .progress-exercise-combobox {
+   display: flex;
+   align-items: center;
+diff --git a/frontend/src/workoutShareCard.css b/frontend/src/workoutShareCard.css
+index a4ed9e4a..eda05374 100644
+--- a/frontend/src/workoutShareCard.css
++++ b/frontend/src/workoutShareCard.css
+@@ -96,18 +96,35 @@
+ 
+   .workout-share-stats {
+     display: grid;
+-    grid-template-columns: repeat(2, minmax(0, 1fr));
+-    column-gap: 16px;
++    grid-template-columns: repeat(2, minmax(max-content, 1fr));
++    column-gap: 10px;
+   }
+ 
++  /* The tick box, then the name with its value below it. */
+   .workout-share-stats label {
+-    flex-wrap: wrap;
+-    gap: 6px;
++    display: grid;
++    grid-template-columns: auto minmax(0, 1fr);
++    align-content: center;
++    gap: 2px 6px;
+     padding-block: 4px;
+   }
+ 
+   .workout-share-stats small {
+-    width: 100%;
+-    padding-left: 23px;
++    grid-column: 2;
++    margin-left: 0;
++  }
++}
++
++@media (max-width: 22rem) {
++  .workout-share-styles label {
++    margin-right: 6px;
++    padding-inline: 10px;
++  }
++}
++
++/* Large text on a phone: one stat to a row. */
++@media (max-width: 19rem) {
++  .workout-share-stats {
++    grid-template-columns: minmax(0, 1fr);
+   }
+ }

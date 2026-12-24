@@ -1,0 +1,989 @@
+diff --git a/backend/app/tracker_schemas.py b/backend/app/tracker_schemas.py
+index 7bb155f7..94b7db18 100644
+--- a/backend/app/tracker_schemas.py
++++ b/backend/app/tracker_schemas.py
+@@ -1063,6 +1063,8 @@ class SplitMissedDay(BaseModel):
+     workout_type_id: str
+     # Every type the missed day planned, ``workout_type_id`` first.
+     workout_type_ids: list[str] = Field(default_factory=list)
++    # The split day it was, so an app can offer that day's own exercises. Added in 1.5.0.
++    step: int | None = None
+ 
+ 
+ class SplitShift(BaseModel):
+diff --git a/backend/app/training_split.py b/backend/app/training_split.py
+index f5c2099b..06dbc14e 100644
+--- a/backend/app/training_split.py
++++ b/backend/app/training_split.py
+@@ -91,8 +91,8 @@ class SplitProgress:
+     step: int
+     # The first day the next step can happen: tomorrow once today's workout is logged.
+     next_date: date
+-    # Past days whose planned workout was not done, with every type the day planned.
+-    missed: tuple[tuple[date, list[str]], ...] = ()
++    # Past days whose planned workout was not done, with the step the split stood on.
++    missed: tuple[tuple[date, int], ...] = ()
+ 
+ 
+ def follow_progress(
+@@ -114,7 +114,7 @@ def follow_progress(
+     steps = [step.type_ids for step in split.steps]
+     size = len(steps)
+     index, rested = 0, False
+-    missed: list[tuple[date, list[str]]] = []
++    missed: list[tuple[date, int]] = []
+     shift_on = {shift.from_date: shift for shift in shifts}
+ 
+     def arrive(position: int) -> int:
+@@ -151,7 +151,7 @@ def follow_progress(
+             if not planned:
+                 index = (index + 1) % size
+             elif rested:
+-                missed.append((day, planned))
++                missed.append((day, index))
+             else:
+                 rested = True
+         day += timedelta(days=1)
+@@ -167,16 +167,17 @@ def calendar_missed_days(
+     start: date,
+     today: date,
+     shifts: Sequence[SplitShift] = (),
+-) -> list[tuple[date, str]]:
++) -> list[tuple[date, int]]:
+     """Days from ``start`` to yesterday that a calendar split planned but none of whose workout
+-    types were logged. A mixed day counts as done by any one of its types."""
++    types were logged, each with its step. A mixed day counts as done by any one of its types."""
+     done = set(logged)
+     missed = []
+     day = max(start, split.start_date)
+     while day < today:
+-        planned = split.steps[calendar_step(split, shifts, day)].type_ids
++        step = calendar_step(split, shifts, day)
++        planned = split.steps[step].type_ids
+         if planned and not any((day, type_id) in done for type_id in planned):
+-            missed.append((day, planned))
++            missed.append((day, step))
+         day += timedelta(days=1)
+     return missed
+ 
+@@ -229,7 +230,7 @@ def split_read(
+     progress = split_progress(db, user_id, split, today, shifts)
+     since = today - MISSED_DAYS_LOOKBACK
+     if not split.enabled:
+-        missed: Sequence[tuple[date, list[str]]] = ()
++        missed: Sequence[tuple[date, int]] = ()
+     elif progress:
+         missed = progress.missed
+     else:
+@@ -243,8 +244,13 @@ def split_read(
+         rest_saved=False,
+         next_date=progress.next_date if progress else None,
+         missed_days=[
+-            SplitMissedDay(workout_date=day, workout_type_id=type_ids[0], workout_type_ids=type_ids)
+-            for day, type_ids in missed
++            SplitMissedDay(
++                workout_date=day,
++                workout_type_id=split.steps[step].type_ids[0],
++                workout_type_ids=split.steps[step].type_ids,
++                step=step,
++            )
++            for day, step in missed
+             if day >= since
+         ],
+         shift=shifts[-1] if shifts else None,
+diff --git a/backend/tests/test_split_mixed_days.py b/backend/tests/test_split_mixed_days.py
+index b385e28c..6a00bda1 100644
+--- a/backend/tests/test_split_mixed_days.py
++++ b/backend/tests/test_split_mixed_days.py
+@@ -76,6 +76,7 @@ def test_mixed_days_are_missed_with_every_type_only_when_none_was_logged(client)
+             "workout_date": "2026-10-27",
+             "workout_type_id": "lower",
+             "workout_type_ids": ["lower", "cardio"],
++            "step": 1,
+         }
+     ]
+     assert missed_days(client, "2026-10-28") == [("2026-10-27", "lower")]
+diff --git a/backend/tests/test_training_split.py b/backend/tests/test_training_split.py
+index 987ac130..ac735734 100644
+--- a/backend/tests/test_training_split.py
++++ b/backend/tests/test_training_split.py
+@@ -452,8 +452,13 @@ def test_a_followed_split_misses_only_the_days_off_after_the_first(client):
+     assert client.get("/api/training-split", params={"on_date": "2026-10-31"}).json()[
+         "missed_days"
+     ] == [
+-        {"workout_date": "2026-10-28", "workout_type_id": "lower", "workout_type_ids": ["lower"]},
+-        {"workout_date": "2026-10-29", "workout_type_id": "lower", "workout_type_ids": ["lower"]},
++        {
++            "workout_date": day,
++            "workout_type_id": "lower",
++            "workout_type_ids": ["lower"],
++            "step": 1,
++        }
++        for day in ("2026-10-28", "2026-10-29")
+     ]
+ 
+ 
+@@ -468,6 +473,24 @@ def test_a_calendar_split_misses_each_dated_workout_not_logged(client):
+     assert missed_days(client, "2027-12-01")[0][0] == "2026-12-01"
+ 
+ 
++@pytest.mark.parametrize("progression", ["workouts", "calendar"])
++def test_a_missed_day_names_which_of_two_days_of_one_type_it_was(client, progression):
++    # Upper A, Lower, Upper B: the type alone would not tell the two Upper days apart.
++    save_split(client, "upper", "lower", "upper", None, progression=progression)
++    log_workout(client, "2026-10-26", "upper")
++    log_workout(client, "2026-10-27", "lower")
++
++    def missed_steps(on_date):
++        split = client.get("/api/training-split", params={"on_date": on_date}).json()
++        return [(day["workout_date"], day["step"]) for day in split["missed_days"]]
++
++    if progression == "calendar":
++        assert missed_steps("2026-10-29") == [("2026-10-28", 2)]
++    else:
++        # The 28th is the first day off, so Upper B is missed on the 29th.
++        assert missed_steps("2026-10-30") == [("2026-10-29", 2)]
++
++
+ def test_a_disabled_or_missing_split_reports_no_missed_days(client):
+     assert (
+         client.get("/api/dashboard", params={"on_date": "2026-10-30"}).json()["training_split"]
+diff --git a/backend/tests/test_training_split_shift.py b/backend/tests/test_training_split_shift.py
+index 9d6af5ab..e5aba727 100644
+--- a/backend/tests/test_training_split_shift.py
++++ b/backend/tests/test_training_split_shift.py
+@@ -52,6 +52,8 @@ def test_a_shift_keeps_earlier_missed_days_where_they_were(client):
+         ("2026-10-28", "lower"),
+         ("2026-10-30", "pull"),
+     ]
++    split = client.get("/api/training-split", params={"on_date": "2026-10-31"}).json()
++    assert [day["step"] for day in split["missed_days"]] == [1, 2, 1]
+ 
+ 
+ def test_skipping_a_followed_split_moves_its_next_workout(client):
+diff --git a/frontend/src/App.tsx b/frontend/src/App.tsx
+index 3e2c135e..cda7dd4f 100644
+--- a/frontend/src/App.tsx
++++ b/frontend/src/App.tsx
+@@ -1935,9 +1935,10 @@ function AppContent() {
+     if (replaceActiveWorkout) clearActiveWorkoutDraft();
+     const storedDraft = replaceActiveWorkout ? null : readActiveWorkoutDraft();
+     const freshStart = !storedDraft && activeWorkoutStartedAt === null;
+-    setWorkoutTemplate(freshStart ? template : null);
+-    setWorkoutStartCategory(freshStart ? category : null);
+-    setWorkoutStartType(freshStart ? startType : null);
++    const usesStart = freshStart || replaceActiveWorkout;
++    setWorkoutTemplate(usesStart ? template : null);
++    setWorkoutStartCategory(usesStart ? category : null);
++    setWorkoutStartType(usesStart ? startType : null);
+     const startedAt = storedDraft?.startedAt ?? Date.now();
+     if (freshStart) rememberFinish(null);
+     setEditingWorkout(null);
+@@ -1994,7 +1995,15 @@ function AppContent() {
+     waiting?.run();
+   }, [homeConfirmed]);
+ 
+-  /** Starts a workout on a calendar day. A day started with the split's plan follows Home. */
++  /** Discards the live workout for one on a calendar day, once the person has confirmed it. */
++  function replaceOnDay(workoutDate: string, start?: PlannedStart) {
++    startWorkout(workoutDate, true, start?.template, start?.category, start?.type);
++  }
++
++  /**
++   * Starts a workout on a calendar day. Today started with the split's plan follows Home; a
++   * missed day's plan is already settled.
++   */
+   function startOnDay(workoutDate = localDate(), start?: PlannedStart) {
+     const run = () =>
+       startWorkoutRef.current(
+@@ -2004,7 +2013,7 @@ function AppContent() {
+         start?.category ?? null,
+         start?.type ?? null,
+       );
+-    if (start) startWhenHomeConfirmed(run);
++    if (start && workoutDate >= localDate()) startWhenHomeConfirmed(run);
+     else run();
+   }
+ 
+@@ -2906,7 +2915,7 @@ function AppContent() {
+                       onEditWorkout={editWorkout}
+                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
+                       onStartWorkout={startOnDay}
+-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
++                      onReplaceActiveWorkout={replaceOnDay}
+                       onEditSplit={editActiveSplit}
+                     />
+                   }
+@@ -2926,7 +2935,7 @@ function AppContent() {
+                       onEditWorkout={editWorkout}
+                       onOpenWorkout={(workout) => openSavedWorkout(workout.id, null)}
+                       onStartWorkout={startOnDay}
+-                      onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
++                      onReplaceActiveWorkout={replaceOnDay}
+                       onEditSplit={editActiveSplit}
+                     />
+                   }
+@@ -3186,7 +3195,7 @@ function AppContent() {
+                 activeWorkoutDate={activeWorkoutDate}
+                 onResumeWorkout={() => setTab('log')}
+                 onStartWorkout={startOnDay}
+-                onReplaceActiveWorkout={(workoutDate) => startWorkout(workoutDate, true)}
++                onReplaceActiveWorkout={replaceOnDay}
+                 onEditSplit={editActiveSplit}
+                 cardioTrendRequest={cardioTrendRequest}
+               />
+diff --git a/frontend/src/HistoryScreen.tsx b/frontend/src/HistoryScreen.tsx
+index 1bc11bd0..2932db09 100644
+--- a/frontend/src/HistoryScreen.tsx
++++ b/frontend/src/HistoryScreen.tsx
+@@ -157,7 +157,7 @@ export function HistoryScreen({
+   activeWorkoutDate: string | null;
+   onResumeWorkout: () => void;
+   onStartWorkout: (workoutDate?: string, start?: PlannedStart) => void;
+-  onReplaceActiveWorkout: (workoutDate: string) => void;
++  onReplaceActiveWorkout: (workoutDate: string, start?: PlannedStart) => void;
+   onEditSplit?: () => void;
+   onOpenSettings: () => void;
+   accountActions?: ReactNode;
+diff --git a/frontend/src/InteractiveWorkoutCalendar.tsx b/frontend/src/InteractiveWorkoutCalendar.tsx
+index 0f7e3597..a26f3484 100644
+--- a/frontend/src/InteractiveWorkoutCalendar.tsx
++++ b/frontend/src/InteractiveWorkoutCalendar.tsx
+@@ -1,12 +1,12 @@
+ import { useMemo, useState } from 'react';
+ import { useWorkoutTypes } from './workoutTypesContext';
+-import { calendarLegendTypes } from './workoutTypes';
++import { calendarDayTypes, calendarLegendTypes } from './workoutTypes';
+ import { entriesInMonths } from './calendarRange';
+ import { splitCalendarDays } from './trainingSplit';
+ import { PlannedDaySheet } from './lazyScreens';
+ import type { PlannedStart } from './PlannedDaySheet';
+ // W3 (mobile Home): the calendar's day rule, shared with the app.
+-import { calendarDayTarget } from './plannedDay';
++import { calendarDayTarget, missedDayOn, type MissedDay } from './plannedDay';
+ import type { DashboardData, TrackedWorkout, TrainingSplit, WorkoutTypeColors } from './types';
+ import {
+   WeekStrip,
+@@ -54,7 +54,7 @@ export function InteractiveWorkoutCalendar({
+   onOpenWorkout?: (workout: TrackedWorkout) => void;
+   /** Starts a workout on the date, pre-filled from a planned split day when given one. */
+   onStartWorkout: (workoutDate: string, start?: PlannedStart) => void;
+-  onReplaceActiveWorkout: (workoutDate: string) => void;
++  onReplaceActiveWorkout: (workoutDate: string, start?: PlannedStart) => void;
+   onEditSplit?: () => void;
+   /** The legend's switched-off types, when the screen also filters its own list by them. */
+   hiddenCategories?: ReadonlySet<string>;
+@@ -62,7 +62,11 @@ export function InteractiveWorkoutCalendar({
+ }) {
+   const [selectedDay, setSelectedDay] = useState<DashboardData['heatmap'][number] | null>(null);
+   const [pendingWorkoutDate, setPendingWorkoutDate] = useState<string | null>(null);
++  /** The missed day's plan to start once replacing the live workout is confirmed. */
++  const [pendingStart, setPendingStart] = useState<PlannedStart | null>(null);
+   const [plannedDate, setPlannedDate] = useState<string | null>(null);
++  /** The workout `plannedDate` missed, when it is a past day. */
++  const [missedDay, setMissedDay] = useState<MissedDay | null>(null);
+   // Every type shows by default; tapping one in the legend greys it out in the calendar.
+   const { types } = useWorkoutTypes();
+   const [ownHiddenCategories, setOwnHiddenCategories] = useState<ReadonlySet<string>>(
+@@ -91,12 +95,26 @@ export function InteractiveWorkoutCalendar({
+   };
+ 
+   // Today with a split, and every later day, show the plan and start it today; a past day
+-  // logs a missed session on that date.
++  // logs a session on that date, from its plan when the split's workout was missed.
+   const openDay = (workoutDate: string, entry: DashboardData['heatmap'][number] | undefined) => {
+     const target = calendarDayTarget(workoutDate, today, !!entry, !!split?.enabled);
+     if (entry) setSelectedDay(entry);
+-    else if (target === 'planned') setPlannedDate(workoutDate);
+-    else setPendingWorkoutDate(workoutDate);
++    else if (target === 'planned') openPlan(workoutDate, null);
++    else createOn(workoutDate);
++  };
++  const openPlan = (workoutDate: string, missed: MissedDay | null) => {
++    setMissedDay(missed);
++    setPlannedDate(workoutDate);
++  };
++  const createOn = (workoutDate: string, logged?: DashboardData['heatmap'][number]) => {
++    const loggedTypeIds = logged ? calendarDayTypes(logged, types).map((type) => type.id) : [];
++    const missed = missedDayOn(split, workoutDate, today, types, loggedTypeIds);
++    if (missed) openPlan(workoutDate, missed);
++    else askToCreate(workoutDate, null);
++  };
++  const askToCreate = (workoutDate: string, start: PlannedStart | null) => {
++    setPendingStart(start);
++    setPendingWorkoutDate(workoutDate);
+   };
+ 
+   return (
+@@ -143,7 +161,7 @@ export function InteractiveWorkoutCalendar({
+           onClose={() => setSelectedDay(null)}
+           onStartWorkout={(workoutDate) => {
+             setSelectedDay(null);
+-            setPendingWorkoutDate(workoutDate);
++            createOn(workoutDate, selectedDay);
+           }}
+           onEditWorkout={(workoutId) => {
+             const workout = workouts.find((item) => item.id === workoutId);
+@@ -167,6 +185,7 @@ export function InteractiveWorkoutCalendar({
+           key={plannedDate}
+           date={plannedDate}
+           today={today}
++          missed={missedDay}
+           split={split}
+           workouts={workouts}
+           categoryColors={categoryColors}
+@@ -174,7 +193,9 @@ export function InteractiveWorkoutCalendar({
+           onClose={() => setPlannedDate(null)}
+           onStart={(start) => {
+             setPlannedDate(null);
+-            onStartWorkout(today, start ?? undefined);
++            // A missed day is logged on its own date; anything else starts today.
++            if (missedDay && activeWorkout) askToCreate(missedDay.date, start);
++            else onStartWorkout(missedDay?.date ?? today, start ?? undefined);
+           }}
+           onResume={() => {
+             setPlannedDate(null);
+@@ -197,8 +218,9 @@ export function InteractiveWorkoutCalendar({
+           onConfirm={() => {
+             const workoutDate = pendingWorkoutDate;
+             setPendingWorkoutDate(null);
+-            if (activeWorkout) onReplaceActiveWorkout(workoutDate);
+-            else onStartWorkout(workoutDate);
++            const start = pendingStart ?? undefined;
++            if (activeWorkout) onReplaceActiveWorkout(workoutDate, start);
++            else onStartWorkout(workoutDate, start);
+           }}
+         />
+       )}
+diff --git a/frontend/src/PendingWorkoutSaveCard.tsx b/frontend/src/PendingWorkoutSaveCard.tsx
+index 3251d3c9..72a24229 100644
+--- a/frontend/src/PendingWorkoutSaveCard.tsx
++++ b/frontend/src/PendingWorkoutSaveCard.tsx
+@@ -32,9 +32,11 @@ export function PendingWorkoutSaveCard({
+       <div className="pending-workout-heading">
+         <Icon name="check" />
+         <strong>Workout finished</strong>
+-        <time className="num" dateTime={`PT${completion.payload.duration_minutes}M`}>
+-          {completion.payload.duration_minutes} min
+-        </time>
++        {completion.payload.duration_minutes !== null && (
++          <time className="num" dateTime={`PT${completion.payload.duration_minutes}M`}>
++            {completion.payload.duration_minutes} min
++          </time>
++        )}
+       </div>
+       <span>{completion.payload.name}</span>
+       <div className="pending-workout-actions">
+diff --git a/frontend/src/PlannedDaySheet.tsx b/frontend/src/PlannedDaySheet.tsx
+index a094622e..c045725d 100644
+--- a/frontend/src/PlannedDaySheet.tsx
++++ b/frontend/src/PlannedDaySheet.tsx
+@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+ import { workoutTypeColor } from './dayColors';
+ import { Icon } from './Icon';
+ import {
++  missedDayButtons,
++  missedDayNote,
+   plannedDayButtons,
+   plannedDayKicker,
+   plannedDayOn,
+   plannedDayStart,
+   plannedDayTitle,
+   plannedStartPlan,
++  trainingDayTitle,
++  type MissedDay,
+   type PlannedStart,
+ } from './plannedDay';
+ import { PopupDialog } from './PopupDialog';
+@@ -22,11 +26,13 @@ export type { PlannedStart } from './plannedDay';
+ 
+ /**
+  * Today or a later day in the calendar: what the split plans there and a way to start it now.
+- * Workouts always start today, so a later day never gets a workout dated ahead.
++ * Workouts always start today, so a later day never gets a workout dated ahead. A missed day
++ * shows what it planned the same way, to log on that day.
+  */
+ export function PlannedDaySheet({
+   date,
+   today,
++  missed = null,
+   split,
+   workouts,
+   categoryColors,
+@@ -38,6 +44,8 @@ export function PlannedDaySheet({
+ }: {
+   date: string;
+   today: string;
++  /** The workout a past `date` missed. */
++  missed?: MissedDay | null;
+   split: TrainingSplit | null | undefined;
+   workouts: TrackedWorkout[];
+   categoryColors: WorkoutTypeColors;
+@@ -53,9 +61,12 @@ export function PlannedDaySheet({
+   const plan = useMemo(() => plannedDayOn(split, date, today, types), [split, date, today, types]);
+   // From today, a rest day can start the next training day early.
+   const startPlan = useMemo(
+-    () => plannedStartPlan(plan, split, today, types),
+-    [plan, split, today, types],
++    () => missed ?? plannedStartPlan(plan, split, today, types),
++    [missed, plan, split, today, types],
+   );
++  const shownDay = missed ?? (plan.kind === 'training' ? plan : null);
++  // A missed day is filled in from what came before it, never from training done since.
++  const workoutDate = missed ? date : today;
+   const needsRoutine = Boolean(startPlan && split?.routine_id);
+   const [routine, setRoutine] = useState<Routine | null | 'loading'>(
+     needsRoutine ? 'loading' : null,
+@@ -78,34 +89,44 @@ export function PlannedDaySheet({
+     () =>
+       !startPlan || routine === 'loading'
+         ? null
+-        : plannedDayStart({ startPlan, routine, workouts, savedExercises, today, weightUnit }),
+-    [routine, savedExercises, startPlan, today, weightUnit, workouts],
++        : plannedDayStart({
++            startPlan,
++            routine,
++            workouts,
++            savedExercises,
++            today: workoutDate,
++            weightUnit,
++          }),
++    [routine, savedExercises, startPlan, workoutDate, weightUnit, workouts],
+   );
+-  const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
++  const latestSets = useMemo(() => latestTopSets(workouts, workoutDate), [workouts, workoutDate]);
+   const loading = needsRoutine && routine === 'loading';
+-  const shownTemplate = plan.kind === 'training' ? start?.template : null;
++  const shownTemplate = shownDay ? start?.template : null;
+ 
+   const kicker = plannedDayKicker(date, today);
+-  const buttons = plannedDayButtons({ plan, startPlan, today, activeWorkout });
++  const buttons = missed
++    ? missedDayButtons(missed)
++    : plannedDayButtons({ plan, startPlan, today, activeWorkout });
+ 
+   return (
+     <PopupDialog
+       variant="sheet"
+-      title={plannedDayTitle(plan)}
++      title={missed ? trainingDayTitle(missed) : plannedDayTitle(plan)}
+       kicker={kicker}
+-      className={`calendar-day-detail planned-day-sheet${plan.kind === 'training' ? ' has-type-dot' : ''}`}
++      className={`calendar-day-detail planned-day-sheet${shownDay ? ' has-type-dot' : ''}`}
+       // The kicker's dot shows the training day's type colour.
+       style={
+-        plan.kind === 'training'
++        shownDay
+           ? ({
+-              '--planned-day-color': workoutTypeColor(plan.type, categoryColors),
++              '--planned-day-color': workoutTypeColor(shownDay.type, categoryColors),
+             } as CSSProperties)
+           : undefined
+       }
+       onClose={onClose}
+     >
+       <div className="calendar-day-body">
+-        {plan.kind === 'training' &&
++        {missed && split && <p className="planned-day-status">{missedDayNote(split)}</p>}
++        {shownDay &&
+           (loading ? (
+             <p className="planned-day-status" role="status">
+               Loading…
+@@ -145,7 +166,7 @@ export function PlannedDaySheet({
+                 aria-label={buttons.start.accessibilityLabel}
+                 onClick={() => start && onStart(start)}
+               >
+-                <Icon name="play" filled />
++                {missed ? <Icon name="plus" /> : <Icon name="play" filled />}
+                 {buttons.start.label}
+               </button>
+             )}
+@@ -153,7 +174,7 @@ export function PlannedDaySheet({
+               <button
+                 className={`pulse-button primary${buttons.empty.compact ? ' next-session-empty' : ''}`}
+                 type="button"
+-                aria-label="Start empty workout"
++                aria-label={buttons.empty.accessibilityLabel}
+                 onClick={() => onStart(null)}
+               >
+                 {buttons.empty.compact ? (
+diff --git a/frontend/src/finishedWorkoutQueue.ts b/frontend/src/finishedWorkoutQueue.ts
+index 02f85535..12b6605f 100644
+--- a/frontend/src/finishedWorkoutQueue.ts
++++ b/frontend/src/finishedWorkoutQueue.ts
+@@ -55,12 +55,40 @@ export function finishedWorkoutKey(item: Pick<FinishedWorkout, 'pendingSave'>):
+   return payload.client_session_id ?? `${workoutId}@${finishedAt}`;
+ }
+ 
++/**
++ * A finished workout as this device stores it. One logged after its day has no known duration
++ * (null), but releases before 1.5.0 take a stored workout without whole minutes for damaged and
++ * drop it the next time they write the queue. So it is stored with one minute and a mark. Such a
++ * release then saves "1 min", as it always did, and no workout is lost.
++ */
++export function storedFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
++  const { payload } = item.pendingSave;
++  if (payload.duration_minutes !== null) return item;
++  return {
++    ...item,
++    pendingSave: {
++      ...item.pendingSave,
++      payload: { ...payload, duration_minutes: 1 },
++      durationUnknown: true,
++    },
++  };
++}
++
++function restoredFinishedWorkout(item: FinishedWorkout): FinishedWorkout {
++  const { durationUnknown, ...pendingSave } = item.pendingSave;
++  if (durationUnknown !== true) return item;
++  return {
++    ...item,
++    pendingSave: { ...pendingSave, payload: { ...pendingSave.payload, duration_minutes: null } },
++  };
++}
++
+ function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): FinishedWorkout[] {
+   try {
+     const parsed = JSON.parse(storage.getItem(key) ?? 'null') as StoredQueue;
+     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.items)) return [];
+     // One damaged entry must not hide the others.
+-    return parsed.items.filter(isFinishedWorkout);
++    return parsed.items.filter(isFinishedWorkout).map(restoredFinishedWorkout);
+   } catch {
+     return [];
+   }
+@@ -68,7 +96,11 @@ function readStored(storage: DraftStorage, key = FINISHED_WORKOUTS_KEY): Finishe
+ 
+ function writeItems(storage: DraftStorage, key: string, items: FinishedWorkout[]): boolean {
+   try {
+-    if (items.length) storage.setItem(key, JSON.stringify({ version: 1, items }));
++    if (items.length)
++      storage.setItem(
++        key,
++        JSON.stringify({ version: 1, items: items.map(storedFinishedWorkout) }),
++      );
+     else storage.removeItem(key);
+   } catch {
+     return false;
+diff --git a/frontend/src/finishedWorkoutSend.ts b/frontend/src/finishedWorkoutSend.ts
+index 7a1581fd..d65618ad 100644
+--- a/frontend/src/finishedWorkoutSend.ts
++++ b/frontend/src/finishedWorkoutSend.ts
+@@ -1,5 +1,9 @@
+ import { inactiveWorkoutFinishAt } from './activeWorkoutTimeout';
+-import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
++import {
++  addFinishedWorkout,
++  storedFinishedWorkout,
++  type FinishedWorkout,
++} from './finishedWorkoutQueue';
+ import type { WorkoutInput } from './types';
+ import {
+   clearActiveWorkoutDraft,
+@@ -41,7 +45,10 @@ export function moveDraftToFinishedQueue(
+   };
+   const finished = { ...draft, pendingSave: completion };
+   // An entry the queue would not read back must never replace the open workout.
+-  if (!isActiveWorkoutDraft(finished) || !addFinishedWorkout(finished, storage)) {
++  if (
++    !isActiveWorkoutDraft(storedFinishedWorkout(finished)) ||
++    !addFinishedWorkout(finished, storage)
++  ) {
+     throw new Error(
+       'Your workout could not be stored on this device. Keep it open and free some storage before trying again.',
+     );
+diff --git a/frontend/src/plannedDay.ts b/frontend/src/plannedDay.ts
+index a6d91cce..7269fc82 100644
+--- a/frontend/src/plannedDay.ts
++++ b/frontend/src/plannedDay.ts
+@@ -1,10 +1,17 @@
+ import { prettyDate } from './appShared';
+-import { splitPreview, type SplitPreviewDay } from './trainingSplit';
++import {
++  followsWorkouts,
++  splitDayTypeIds,
++  splitPreview,
++  splitStepOnDate,
++  type SplitPreviewDay,
++} from './trainingSplit';
+ import { daysBetween, parseLocalDate, type SessionTemplate } from './trainingSummary';
+ import type {
+   Routine,
+   RoutineDay,
+   RoutineMovement,
++  SplitMissedDay,
+   TrackedWorkout,
+   TrainingSplit,
+   WorkoutCategory,
+@@ -23,6 +30,15 @@ export type PlannedDay =
+   /** No split, or a day a workout-following split has not reached yet. */
+   | { kind: 'none'; date: string };
+ 
++/** A past day whose planned workout was not done, for logging it on that day. */
++export interface MissedDay {
++  date: string;
++  /** The split day it was. Null when the type fits several and the server doesn't say which. */
++  step: number | null;
++  type: WorkoutType;
++  extraTypes: WorkoutType[];
++}
++
+ /** How far ahead a rest day looks for the next training day. */
+ const NEXT_TRAINING_LOOKAHEAD = 28;
+ 
+@@ -52,6 +68,49 @@ export function plannedDayOn(
+   return planFor(preview.at(-1) ?? { date, typeId: undefined, typeIds: [] }, types);
+ }
+ 
++/**
++ * The split day a missed day was. Servers before 1.5.0 leave it out: then it is the only day with
++ * those types, or for a By date split the one its date falls on (counted from the latest skip,
++ * the only one the phone knows, so not for days before it).
++ */
++function missedDayStep(split: TrainingSplit, day: SplitMissedDay, typeIds: string[]) {
++  const planned = typeIds.join('|');
++  const matches = split.steps.flatMap((step, index) =>
++    splitDayTypeIds(step).join('|') === planned ? [index] : [],
++  );
++  const dated =
++    followsWorkouts(split) || (split.shift && day.workout_date < split.shift.from_date)
++      ? null
++      : splitStepOnDate(split, day.workout_date);
++  const step = day.step ?? dated;
++  if (step !== null && matches.includes(step)) return step;
++  return matches.length === 1 ? matches[0] : null;
++}
++
++/**
++ * The workout a past day missed, from the days the server marks missed for both kinds of split.
++ * `loggedTypeIds` are the types logged that day, which the marks may not include yet. Null when
++ * nothing was missed or its workout type was removed.
++ */
++export function missedDayOn(
++  split: TrainingSplit | null | undefined,
++  date: string,
++  today: string,
++  types: WorkoutType[],
++  loggedTypeIds: readonly string[] = [],
++): MissedDay | null {
++  if (!split?.enabled || date >= today) return null;
++  const day = split.missed_days?.find((item) => item.workout_date === date);
++  if (!day) return null;
++  const typeIds = day.workout_type_ids?.length ? day.workout_type_ids : [day.workout_type_id];
++  if (typeIds.some((id) => loggedTypeIds.includes(id))) return null;
++  const [type, ...extraTypes] = typeIds.flatMap((id) =>
++    types.filter((item) => item.id === id && !item.archived),
++  );
++  if (!type) return null;
++  return { date, step: missedDayStep(split, day, typeIds), type, extraTypes };
++}
++
+ /** The first training day from `from` on, for starting it early from a rest day. */
+ export function nextTrainingDay(
+   split: TrainingSplit | null | undefined,
+@@ -105,11 +164,25 @@ export function calendarDayTarget(
+   return 'create';
+ }
+ 
++/** A split day by its workout types: "Upper body + Cardio day". */
++export function trainingDayTitle(day: Pick<MissedDay, 'type' | 'extraTypes'>): string {
++  return `${[day.type, ...day.extraTypes].map((type) => type.name).join(' + ')} day`;
++}
++
++/**
++ * What a missed day says above its exercises. A split that follows workouts has no fixed dates:
++ * the same workout can be up next on several missed days.
++ */
++export function missedDayNote(split: TrainingSplit): string {
++  const missed = followsWorkouts(split) ? 'Up next on this day' : 'Planned for this day';
++  return `${missed}, but not logged. It is saved on this day, with no time unless you add one.`;
++}
++
+ /** The planned-day sheet's title. */
+ export function plannedDayTitle(plan: PlannedDay): string {
+   switch (plan.kind) {
+     case 'training':
+-      return `${[plan.type, ...plan.extraTypes].map((type) => type.name).join(' + ')} day`;
++      return trainingDayTitle(plan);
+     case 'rest':
+       return 'Rest day';
+     case 'update':
+@@ -153,10 +226,11 @@ export function plannedDayStart({
+   today,
+   weightUnit,
+ }: {
+-  startPlan: Extract<PlannedDay, { kind: 'training' }>;
++  startPlan: Pick<MissedDay, 'type' | 'step'>;
+   routine: Routine | null | undefined;
+   workouts: TrackedWorkout[];
+   savedExercises: Record<string, RoutineMovement[]>;
++  /** The day the workout is for: a missed day repeats nothing done after it. */
+   today: string;
+   weightUnit: WeightUnit;
+ }): PlannedStart {
+@@ -166,7 +240,7 @@ export function plannedDayStart({
+     category,
+     type,
+     template: splitDayTemplate({
+-      routineDay: routineDayFor(routine, step, type),
++      routineDay: step === null ? null : routineDayFor(routine, step, type),
+       type,
+       category,
+       name: `${type.name} workout`,
+@@ -178,6 +252,12 @@ export function plannedDayStart({
+   };
+ }
+ 
++interface PlannedDayEmptyButton {
++  label: string;
++  accessibilityLabel: string;
++  compact: boolean;
++}
++
+ /**
+  * The sheet's buttons. Workouts always start today, so a later day never gets a workout dated
+  * ahead: a later training day offers Start now, and only today offers an empty workout.
+@@ -195,7 +275,7 @@ export function plannedDayButtons({
+ }): {
+   resume: boolean;
+   start: { label: string; accessibilityLabel: string } | null;
+-  empty: { label: string; compact: boolean } | null;
++  empty: PlannedDayEmptyButton | null;
+ } {
+   if (activeWorkout) return { resume: true, start: null, empty: null };
+   const isToday = plan.date === today;
+@@ -209,11 +289,36 @@ export function plannedDayButtons({
+         }
+       : null;
+   const empty = isToday
+-    ? { label: startPlan ? 'Empty' : 'Start empty workout', compact: !!startPlan }
++    ? {
++        label: startPlan ? 'Empty' : 'Start empty workout',
++        accessibilityLabel: 'Start empty workout',
++        compact: !!startPlan,
++      }
+     : null;
+   return { resume: false, start, empty };
+ }
+ 
++/**
++ * A missed day's buttons: its workout, or an empty one for something else done that day. With a
++ * workout in progress they stay, and the calendar asks before replacing it.
++ */
++export function missedDayButtons(missed: Pick<MissedDay, 'type'>): {
++  resume: false;
++  start: { label: string; accessibilityLabel: string };
++  empty: PlannedDayEmptyButton;
++} {
++  const label = `Log ${missed.type.name}`;
++  return {
++    resume: false,
++    start: { label, accessibilityLabel: label },
++    empty: {
++      label: 'Empty',
++      accessibilityLabel: 'Log an empty workout on this day',
++      compact: true,
++    },
++  };
++}
++
+ /** Asks before starting a workout on an empty day; red when it would discard the live one. */
+ export function calendarCreatePrompt(workoutDate: string, activeWorkout: boolean) {
+   return activeWorkout
+diff --git a/frontend/src/types.ts b/frontend/src/types.ts
+index 2f6020cf..4868eceb 100644
+--- a/frontend/src/types.ts
++++ b/frontend/src/types.ts
+@@ -418,11 +418,19 @@ export interface TrainingSplit {
+   rest_saved?: boolean;
+   next_date?: string | null;
+   /** Past days whose planned workout was not done, from the server's replay (last year only). */
+-  missed_days?: { workout_date: string; workout_type_id: string; workout_type_ids?: string[] }[];
++  missed_days?: SplitMissedDay[];
+   /** The latest skip: from this date the split stands at this step. */
+   shift?: SplitShift | null;
+ }
+ 
++export interface SplitMissedDay {
++  workout_date: string;
++  workout_type_id: string;
++  workout_type_ids?: string[];
++  /** The split day it was; missing from servers before 1.5.0. */
++  step?: number | null;
++}
++
+ export interface SplitShift {
+   from_date: string;
+   step: number;
+diff --git a/frontend/src/workoutDraft.ts b/frontend/src/workoutDraft.ts
+index a280ee38..2a2139fe 100644
+--- a/frontend/src/workoutDraft.ts
++++ b/frontend/src/workoutDraft.ts
+@@ -76,6 +76,11 @@ export interface PendingWorkoutSave {
+   finishedAt: number;
+   workoutId: string | null;
+   payload: WorkoutInput;
++  /**
++   * Only in storage: the payload's minutes are a stand-in and the duration is not known. See
++   * finishedWorkoutQueue.ts, which takes them off again when it reads the entry.
++   */
++  durationUnknown?: true;
+ }
+ 
+ function isPendingSave(value: unknown, draft: Record<string, unknown>): boolean {
+diff --git a/frontend/src/workoutFinish.ts b/frontend/src/workoutFinish.ts
+index 7ce7be94..6eca07d2 100644
+--- a/frontend/src/workoutFinish.ts
++++ b/frontend/src/workoutFinish.ts
+@@ -7,6 +7,7 @@ import type { WorkoutDraftMovement } from './workoutMovements';
+ import { clockOffsetMsAt, type WorkoutPause } from './workoutPause';
+ import {
+   cardioAdjustedEndTime,
++  clockTimedWorkout,
+   completedCardioDurationSeconds,
+   completedWorkoutDurationMinutes,
+   liveWorkoutTimes,
+@@ -56,7 +57,8 @@ export type WorkoutFinishCheck =
+   | {
+       kind: 'ready';
+       movementsToSave: MovementToSave[];
+-      durationMinutes: number;
++      /** Null when nobody timed the workout: it was logged after its day, with no time set. */
++      durationMinutes: number | null;
+       cardioDurationSeconds: number;
+       /** When the workout finished: now, or the last activity of one left running. */
+       finishedAt: number;
+@@ -118,6 +120,24 @@ export function liveWorkoutIdentity(
+   return identity;
+ }
+ 
++/**
++ * Whether a live workout's running clock is its duration. A workout logged after its day has
++ * none until the person sets its time.
++ */
++export function usesLiveClock(
++  state: Pick<
++    WorkoutFinishState,
++    'resumedWorkoutId' | 'startedAt' | 'workoutDate' | 'durationOverrideMinutes' | 'pause'
++  >,
++): boolean {
++  return (
++    state.resumedWorkoutId !== null ||
++    state.durationOverrideMinutes !== null ||
++    state.pause.adjustedMs !== undefined ||
++    clockTimedWorkout(state.startedAt, state.workoutDate)
++  );
++}
++
+ /** Checks set metric bounds against the server's limits so finish errors name the exact field. */
+ function invalidSetFieldMessage(movements: WorkoutDraftMovement[]): string | null {
+   for (const movement of movements) {
+@@ -220,16 +240,20 @@ export function checkWorkoutFinish(
+     hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
+   );
+   if (unassigned) return { kind: 'machines', exercise: unassigned.exercise.name };
++  const cardioMinutes = Math.ceil(cardioDurationSeconds / 60);
++  // No time at all is saved as unknown, never as 0 minutes.
+   const durationMinutes = editing
+-    ? Math.max(state.editedDurationMinutes, Math.ceil(cardioDurationSeconds / 60))
+-    : completedWorkoutDurationMinutes(
+-        state.previousDurationMinutes,
+-        state.startedAt,
+-        finishedAt,
+-        state.durationOverrideMinutes,
+-        clockOffsetMsAt(state.pause, finishedAt),
+-        cardioDurationSeconds,
+-      );
++    ? Math.max(state.editedDurationMinutes, cardioMinutes) || null
++    : usesLiveClock(state)
++      ? completedWorkoutDurationMinutes(
++          state.previousDurationMinutes,
++          state.startedAt,
++          finishedAt,
++          state.durationOverrideMinutes,
++          clockOffsetMsAt(state.pause, finishedAt),
++          cardioDurationSeconds,
++        )
++      : cardioMinutes || null;
+   const completed = movementsToSave
+     .flatMap((movement) => movement.sets)
+     .filter((item) => item.completed);
+@@ -248,7 +272,7 @@ export function checkWorkoutFinish(
+   if (editing && state.startTime && state.endTime && durationMinutes === 1440) {
+     return blocked('Clear the start and end times to save a 24-hour workout.');
+   }
+-  if (durationMinutes > 1440) {
++  if (durationMinutes !== null && durationMinutes > 1440) {
+     return blocked(
+       cardioDurationSeconds > 1440 * 60
+         ? 'Logged cardio exceeds 24 hours. Correct the cardio durations before saving.'
+@@ -271,7 +295,7 @@ export function finishedWorkoutInput(
+   const { editing, resumedWorkoutId, startTime, endTime, baseRevision } = state;
+   const identity = liveWorkoutIdentity(state);
+   const liveTimes =
+-    !editing && !resumedWorkoutId
++    !editing && !resumedWorkoutId && durationMinutes !== null
+       ? liveWorkoutTimes(finishedAt, durationMinutes, state.workoutDate)
+       : null;
+   return {
+@@ -284,7 +308,8 @@ export function finishedWorkoutInput(
+     workout_type_id: state.customTypeId,
+     notes: state.notes.trim() || null,
+     duration_minutes: durationMinutes,
+-    // A new live workout records when it started and ended; edits keep their own times.
++    // A new live workout records when it started and ended, if that was on its own day; edits
++    // keep their own times.
+     start_time: editing && startTime && endTime ? startTime : (liveTimes?.start ?? null),
+     end_time:
+       editing && startTime && endTime
+diff --git a/frontend/src/workoutResume.ts b/frontend/src/workoutResume.ts
+index 8ba9d238..c0d83ad8 100644
+--- a/frontend/src/workoutResume.ts
++++ b/frontend/src/workoutResume.ts
+@@ -34,10 +34,10 @@ export function cardioAdjustedEndTime(start: string, end: string, cardioSeconds:
+  * never the end into the future. The server derives the duration from the two times, so this
+  * keeps it equal to the logged duration. None for a full day, whose times would read as zero.
+  *
+- * The server reads the times as starting on `workoutDate`. A workout dated the day it finished
+- * whose start would fall before that day's midnight (a timer started at 00:10 and corrected to
+- * begin at 23:45) would read as the next night, so it saves no clock times, as a resumed workout
+- * doesn't; its date and duration stay as they are.
++ * The server reads the times as starting on `workoutDate`, so a workout that started on another
++ * day saves none, as a resumed workout doesn't: one dated the day it finished whose corrected
++ * timer began before that midnight, one started at 00:20 for the evening before, or one logged
++ * days after it was trained. Its date and duration stay as they are.
+  */
+ export function liveWorkoutTimes(
+   finishedAt: number,
+@@ -47,8 +47,10 @@ export function liveWorkoutTimes(
+   if (durationMinutes <= 0 || durationMinutes >= 1440) return null;
+   const finished = new Date(finishedAt);
+   const endMinutes = finished.getHours() * 60 + finished.getMinutes();
+-  if (endMinutes < durationMinutes && workoutDate === localDateOf(finished.toISOString()))
+-    return null;
++  if (workoutDate !== undefined) {
++    const started = new Date(finishedAt - durationMinutes * 60_000);
++    if (localDateOf(started.toISOString()) !== workoutDate) return null;
++  }
+   const clock = (minutes: number) =>
+     `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+   return { start: clock((endMinutes - durationMinutes + 1440) % 1440), end: clock(endMinutes) };
+@@ -73,6 +75,17 @@ export function completedWorkoutDurationMinutes(
+ /** How long after midnight a late session can still be resumed. */
+ export const RESUME_LATE_WORKOUT_MS = 6 * 60 * 60 * 1000;
+ 
++/**
++ * Whether the live clock timed the workout: it is dated the day it was started, or the evening
++ * before when it was started within a few hours of midnight. Otherwise it is being logged after
++ * its day, and the time spent typing it in says nothing about how long it took.
++ */
++export function clockTimedWorkout(startedAt: number, workoutDate: string): boolean {
++  return [startedAt, startedAt - RESUME_LATE_WORKOUT_MS].some(
++    (time) => localDateOf(new Date(time).toISOString()) === workoutDate,
++  );
++}
++
+ /**
+  * Resume continues a session, so it is offered for workouts from today, and for a few hours
+  * after a late one that ran past midnight. Older workouts are changed with Edit instead.

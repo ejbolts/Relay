@@ -1,0 +1,1234 @@
+diff --git a/backend/app/active_workouts.py b/backend/app/active_workouts.py
+index b291fb14..400940a5 100644
+--- a/backend/app/active_workouts.py
++++ b/backend/app/active_workouts.py
+@@ -26,7 +26,12 @@ from .auth import as_utc
+ from .errors import api_error, format_validation_errors
+ from .models import ActiveWorkoutSync, TrainingWorkout, UserSetting, utc_now
+ from .presence import hub
+-from .tracker_schemas import RepRange, TrainingWorkoutCreate, WorkoutSetCreate
++from .tracker_schemas import (
++    RepRange,
++    TrainingWorkoutCreate,
++    WorkoutCardioMetrics,
++    WorkoutSetCreate,
++)
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -75,6 +80,8 @@ class DraftMovement(BaseModel):
+     isComplete: bool | None = None
+     swappedFrom: str | None = Field(default=None, max_length=200)
+     repRange: RepRange | None = None
++    # A cardio session the server refused, reopened in the logger for review.
++    cardioMetrics: WorkoutCardioMetrics | None = None
+     sets: list[DraftSet] = Field(max_length=100)
+ 
+     @model_validator(mode="after")
+@@ -485,6 +492,8 @@ def already_saved(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> b
+             movement["superset_key"] = groups.get(group)
+             movement["machine_photo_ids"] = sorted(movement.get("machine_photo_ids", []))
+             movement.setdefault("machine_settings", [])
++            # Kept on the cardio session, not on the workout this is compared with.
++            movement.pop("cardio_metrics", None)
+         return value
+ 
+     # Reconstruct the accepted request from stored performance, leaving out response-only ids.
+diff --git a/backend/app/client_versions.py b/backend/app/client_versions.py
+index 9593b70b..df120006 100644
+--- a/backend/app/client_versions.py
++++ b/backend/app/client_versions.py
+@@ -60,6 +60,9 @@ FIELDS_ADDED_IN: dict[str, dict[str, str]] = {
+     "split_day": {"extra_workout_type_ids": "1.4.0"},
+     # update_cardio_session keeps every optional metric the saving app leaves out.
+     "cardio_session": {"elevation_gain_m": "1.3.0"},
++    # sync_workout_cardio_sessions keeps a saved session's own watts, METs and climb whatever a
++    # workout save sends or leaves out.
++    "workout_cardio": {"cardio_metrics": "1.5.0"},
+ }
+ 
+ # Sign-in and sign-out keep working so an old app can always reach the update.
+diff --git a/backend/app/tracker.py b/backend/app/tracker.py
+index b5740f7a..c8d04735 100644
+--- a/backend/app/tracker.py
++++ b/backend/app/tracker.py
+@@ -182,6 +182,7 @@ from .tracker_schemas import (
+     WeeklySetsRead,
+     WeightRepsRead,
+     WorkoutCacheRevisionRead,
++    WorkoutCardioMetrics,
+     WorkoutHistorySummaryRead,
+     WorkoutPhotoRead,
+     WorkoutRecommendationRead,
+@@ -810,6 +811,15 @@ def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
+     return {movement.exercise_id for movement in workout.movements}
+ 
+ 
++def logged_cardio(payload: TrainingWorkoutCreate) -> dict[int, WorkoutCardioMetrics]:
++    """The metrics of sessions sent by the cardio form, by the exercise's place in the workout."""
++    return {
++        index: movement.cardio_metrics
++        for index, movement in enumerate(payload.movements)
++        if movement.cardio_metrics is not None
++    }
++
++
+ def replace_workout_contents(
+     db: Session,
+     user_id: str,
+@@ -819,8 +829,11 @@ def replace_workout_contents(
+     is_new: bool = False,
+ ) -> None:
+     # New saves already have a reserved ID for retry recovery; that does not
+-    # make them historical workouts eligible to keep an archived type.
+-    assign_workout_type(db, user_id, workout, payload, allow_archived=not is_new)
++    # make them historical workouts eligible to keep an archived type. The cardio form has no
++    # type to choose, so its sessions stay cardio even when that type was removed.
++    assign_workout_type(
++        db, user_id, workout, payload, allow_archived=not is_new or bool(logged_cardio(payload))
++    )
+     workout.name = payload.name
+     workout.workout_date = payload.workout_date
+     workout.category = payload.category
+@@ -916,8 +929,13 @@ def sync_workout_cardio_sessions(
+     *,
+     existing_by_movement: dict[int | None, CardioSession] | None = None,
+     personal_cardio: CardioPreferences | None = None,
++    logged: dict[int, WorkoutCardioMetrics] | None = None,
+ ) -> None:
+-    """Mirror completed cardio movements into the cardio-session ledger."""
++    """Mirror completed cardio movements into the cardio-session ledger.
++
++    ``logged`` holds the watts, METs and climb a new session starts from (see ``logged_cardio``);
++    a session saved before keeps its own.
++    """
+     has_cardio_movement = any(
+         movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
+     )
+@@ -970,7 +988,12 @@ def sync_workout_cardio_sessions(
+         session.duration_minutes = duration_minutes
+         session.source_exercise_id = movement.exercise_id
+         completed_sets = [item for item in movement.sets if item.completed]
+-        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id, {})
++        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id)
++        if manual_metrics is None:
++            logged_metrics = (logged or {}).get(movement.order_index)
++            manual_metrics = logged_metrics.model_dump() if logged_metrics else {}
++            if logged_metrics:
++                session.notes = movement.notes
+         calorie_sets = [item for item in completed_sets if item.calories_kcal is not None]
+         heart_rate_sets = [
+             item for item in completed_sets if item.average_heart_rate_bpm is not None
+@@ -1046,6 +1069,13 @@ def sync_workout_cardio_sessions(
+                 else None
+             )
+         )
++        if len(completed_sets) == 1:
++            # One set needs no average: its numbers stay exactly as logged.
++            only = completed_sets[0]
++            session.distance_km = only.distance_km
++            session.average_speed_kph = only.speed_kph
++            session.average_steps_per_minute = only.steps_per_minute
++            session.incline_percent = only.incline_percent
+         session.intensity = "Imported from workout"
+         classify_session(session, personal_cardio or cardio_preferences(db, workout.user_id))
+         session.notes = movement.notes
+@@ -3331,6 +3361,16 @@ def insert_workout(
+         "workouts_per_account",
+         WORKOUT_NOT_SAVED,
+     )
++    logged = logged_cardio(payload)
++    if logged:
++        check_account_total(
++            db,
++            user,
++            CardioSession,
++            limits.cardio_sessions_per_account,
++            "cardio_sessions_per_account",
++            CARDIO_NOT_SAVED,
++        )
+     workout = TrainingWorkout(
+         user_id=user.id,
+         client_session_id=client_session_id,
+@@ -3349,7 +3389,7 @@ def insert_workout(
+     replace_workout_contents(db, user.id, workout, payload, is_new=True)
+     finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
+     db.flush()
+-    sync_workout_cardio_sessions(db, workout)
++    sync_workout_cardio_sessions(db, workout, logged=logged)
+     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
+     bump_workout_cache_revision(db, user.id)
+     # Train together: remember who it was trained with and leave as finished, in this commit.
+@@ -3739,7 +3779,7 @@ def replace_workout(
+         payload.active_workout_revision,
+     )
+     db.flush()
+-    sync_workout_cardio_sessions(db, workout)
++    sync_workout_cardio_sessions(db, workout, logged=logged_cardio(payload))
+     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
+     bump_workout_cache_revision(db, user.id)
+     # Train together: a resumed draft saved from a session links the workout too.
+diff --git a/backend/app/tracker_schemas.py b/backend/app/tracker_schemas.py
+index 7bb155f7..191bf5bd 100644
+--- a/backend/app/tracker_schemas.py
++++ b/backend/app/tracker_schemas.py
+@@ -287,12 +287,24 @@ class WorkoutSetCreate(BaseModel):
+         return self
+ 
+ 
++class WorkoutCardioMetrics(BaseModel):
++    """What the cardio form logs that no set has a place for."""
++
++    average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
++    average_mets: float | None = Field(default=None, gt=0, le=50)
++    elevation_gain_m: float | None = Field(default=None, ge=0, le=30_000)
++
++
+ class WorkoutMovementCreate(BaseModel):
+     exercise_id: str
+     notes: str | None = Field(default=None, max_length=2_000)
+     machine_photo_ids: list[str] = Field(default_factory=list, max_length=20)
+     machine_settings: list[NumericMachineSetting] = Field(default_factory=list, max_length=20)
+     superset_key: str | None = Field(default=None, max_length=50)
++    # Sent by the cardio form, even with every metric empty: it marks the exercise as a session
++    # logged there. Only a session not saved before starts from it, so an edit that leaves it out
++    # or sends null keeps the saved metrics, whatever release it comes from.
++    cardio_metrics: WorkoutCardioMetrics | None = None
+     sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=100)
+ 
+     @field_validator("notes", mode="before")
+diff --git a/backend/tests/test_cardio_workout_saves.py b/backend/tests/test_cardio_workout_saves.py
+new file mode 100644
+index 00000000..d178eab2
+--- /dev/null
++++ b/backend/tests/test_cardio_workout_saves.py
+@@ -0,0 +1,220 @@
++"""A session from the cardio form is saved as a workout, through the finished-workout queue.
++
++The phone keeps it until the server confirms it, so the same save can arrive more than once. It
++must end as one cardio session holding every number the form took, the ones no set has a place
++for (watts, METs and climb) included.
++"""
++
++from __future__ import annotations
++
++from uuid import uuid4
++
++import pytest
++from test_active_workouts import PATH, draft, put
++
++from app import tracker
++
++METRICS = {"average_power_watts": 182, "average_mets": 7.4, "elevation_gain_m": 96.5}
++SET = {
++    "duration_seconds": 45 * 60,
++    "distance_km": 18.255,
++    "calories_kcal": 410,
++    "average_heart_rate_bpm": 138,
++    "speed_kph": 24.35,
++    "steps_per_minute": None,
++    "incline_percent": 1.25,
++    "completed": True,
++}
++
++
++def cardio_exercise(client, position: int = 0) -> dict:
++    return [item for item in client.get("/api/exercises").json() if item["kind"] == "cardio"][
++        position
++    ]
++
++
++def cardio_save(client, session_id: str | None = None, **changes) -> dict:
++    exercise = cardio_exercise(client)
++    return {
++        "client_session_id": session_id or str(uuid4()),
++        "name": f"{exercise['name']} cardio",
++        "workout_date": "2026-10-20",
++        "category": "cardio",
++        "notes": None,
++        "duration_minutes": 45,
++        "start_time": None,
++        "end_time": None,
++        "movements": [
++            {
++                "exercise_id": exercise["id"],
++                "notes": "Legs felt heavy",
++                "cardio_metrics": METRICS,
++                "sets": [SET],
++            }
++        ],
++        **changes,
++    }
++
++
++def sessions(client) -> list[dict]:
++    return client.get("/api/cardio").json()["sessions"]
++
++
++def metrics_of(session: dict) -> dict:
++    return {key: session[key] for key in METRICS}
++
++
++def test_the_save_holds_every_number_the_cardio_route_saved(client):
++    exercise = cardio_exercise(client)
++    direct = client.post(
++        "/api/cardio",
++        json={
++            "session_date": "2026-10-20",
++            "activity_type": exercise["name"],
++            "exercise_id": exercise["id"],
++            "duration_minutes": 45,
++            "calories_kcal": 410,
++            "average_heart_rate_bpm": 138,
++            "distance_km": 18.255,
++            "average_speed_kph": 24.35,
++            "incline_percent": 1.25,
++            "notes": "Legs felt heavy",
++            **METRICS,
++        },
++    )
++    assert direct.status_code == 201, direct.text
++    saved = client.post("/api/workouts", json=cardio_save(client))
++    assert saved.status_code == 201, saved.text
++
++    both = {item["source_workout_id"]: item for item in sessions(client)}
++    assert len(both) == 2
++    new, old = both.pop(saved.json()["id"]), next(iter(both.values()))
++    assert metrics_of(new) == METRICS
++    # Its label is not shown anywhere; a workout edit has always replaced the old one's too.
++    own = {"id", "source_workout_id", "created_at", "updated_at", "intensity"}
++    assert {key: value for key, value in new.items() if key not in own} == {
++        key: value for key, value in old.items() if key not in own
++    }
++
++    ids = {"id", "client_session_id", "created_at", "updated_at"}
++
++    def contents(workout: dict) -> dict:
++        kept = {key: value for key, value in workout.items() if key not in ids}
++        movements = [
++            {
++                **{key: value for key, value in movement.items() if key != "id"},
++                "sets": [
++                    {key: value for key, value in item.items() if key != "id"}
++                    for item in movement["sets"]
++                ],
++            }
++            for movement in workout["movements"]
++        ]
++        return {**kept, "movements": movements}
++
++    first = client.get(f"/api/workouts/{old['source_workout_id']}").json()
++    second = client.get(f"/api/workouts/{new['source_workout_id']}").json()
++    assert contents(first) == contents(second)
++
++
++def test_the_same_save_twice_is_one_session(client):
++    payload = cardio_save(client)
++    first = client.post("/api/workouts", json=payload)
++    again = client.post("/api/workouts", json=payload)
++    assert (first.status_code, again.status_code) == (201, 201)
++    assert again.json()["id"] == first.json()["id"]
++    assert len(sessions(client)) == 1
++    assert metrics_of(sessions(client)[0]) == METRICS
++
++
++def test_a_reviewed_save_that_repeats_is_not_a_conflict(client):
++    """A refused session reopens as a live draft, so its save is compared with the stored copy."""
++    value = draft()
++    put(client, value)
++    payload = cardio_save(client, value["clientSessionId"], active_workout_revision=1)
++    first = client.post("/api/workouts", json=payload)
++    assert first.status_code == 201, first.text
++    again = client.post("/api/workouts", json=payload)
++    assert again.status_code == 201, again.text
++    assert again.json()["id"] == first.json()["id"]
++    assert len(sessions(client)) == 1
++    # Other numbers are still another version of the workout, kept on its device for review.
++    payload["movements"][0]["sets"][0] = {**SET, "calories_kcal": 90}
++    assert client.post("/api/workouts", json=payload).status_code == 409
++
++
++def test_a_session_reopened_for_review_keeps_its_metrics_in_the_shared_draft(client):
++    value = draft()
++    value["movements"] = [{**value["movements"][0], "cardioMetrics": METRICS}]
++    put(client, value)
++    assert client.get(PATH).json()["draft"]["movements"][0]["cardioMetrics"] == METRICS
++
++
++@pytest.mark.parametrize("sent", [{}, {"cardio_metrics": None}, {"cardio_metrics": {}}])
++def test_an_edit_keeps_the_saved_watts_mets_and_climb(client, sent):
++    payload = cardio_save(client)
++    workout = client.post("/api/workouts", json=payload).json()
++    movement = {
++        key: value for key, value in payload["movements"][0].items() if key != "cardio_metrics"
++    }
++    edit = {
++        **payload,
++        "duration_minutes": 50,
++        "movements": [{**movement, **sent, "sets": [{**SET, "duration_seconds": 3000}]}],
++    }
++    for headers in ({}, {"X-Relay-Version": "1.4.2"}, {"X-Relay-Version": "1.5.0"}):
++        assert (
++            client.put(f"/api/workouts/{workout['id']}", json=edit, headers=headers).status_code
++            == 200
++        )
++        assert len(sessions(client)) == 1
++        assert sessions(client)[0]["duration_minutes"] == 50
++        assert metrics_of(sessions(client)[0]) == METRICS
++
++
++def test_releases_that_do_not_know_the_field_save_as_before(client):
++    payload = cardio_save(client)
++    del payload["movements"][0]["cardio_metrics"]
++    saved = client.post("/api/workouts", json=payload, headers={"X-Relay-Version": "1.4.2"})
++    assert saved.status_code == 201
++    assert metrics_of(sessions(client)[0]) == dict.fromkeys(METRICS)
++
++
++def test_metrics_outside_their_limits_are_refused(client):
++    for metric, value in (
++        ("average_power_watts", 0),
++        ("average_mets", 51),
++        ("elevation_gain_m", -1),
++    ):
++        payload = cardio_save(client)
++        payload["movements"][0]["cardio_metrics"] = {metric: value}
++        assert client.post("/api/workouts", json=payload).status_code == 422
++    assert sessions(client) == []
++
++
++def test_a_removed_cardio_type_does_not_refuse_the_form(client):
++    assert client.patch("/api/workout-types/cardio", json={"archived": True}).status_code == 200
++    saved = client.post("/api/workouts", json=cardio_save(client))
++    assert saved.status_code == 201, saved.text
++    assert saved.json()["category"] == "cardio"
++    # A workout logged live chooses its type, so the removed one is still refused there.
++    live = cardio_save(client)
++    del live["movements"][0]["cardio_metrics"]
++    assert client.post("/api/workouts", json=live).status_code == 422
++
++
++def test_the_cardio_limit_still_holds_but_never_for_a_repeat(other_client, monkeypatch):
++    limits = tracker.load_account_limits
++
++    def one_session(db, settings):
++        return limits(db, settings).model_copy(update={"cardio_sessions_per_account": 1})
++
++    monkeypatch.setattr(tracker, "load_account_limits", one_session)
++    payload = cardio_save(other_client)
++    assert other_client.post("/api/workouts", json=payload).status_code == 201
++    refused = other_client.post("/api/workouts", json=cardio_save(other_client))
++    assert 400 <= refused.status_code < 500
++    assert "cardio session" in refused.json()["error"]["message"]
++    # The first answer was lost, but the session was saved: confirmed, not refused.
++    assert other_client.post("/api/workouts", json=payload).status_code == 201
++    assert len(sessions(other_client)) == 1
+diff --git a/frontend/src/CardioScreen.tsx b/frontend/src/CardioScreen.tsx
+index 89b032c3..cc62d278 100644
+--- a/frontend/src/CardioScreen.tsx
++++ b/frontend/src/CardioScreen.tsx
+@@ -12,17 +12,28 @@ import type {
+   CardioSession,
+   CardioSessionInput,
+   Exercise,
+-  PersonalRecord,
++  TrackedWorkout,
+ } from './types';
+ import {
++  CARDIO_DURATION,
+   cardioExerciseFor,
+   cardioMetricFields,
+   cardioSessionPayload,
+   emptyCardioSession,
+   hasCardioMetrics,
++  type CardioMetricKey,
+ } from './cardioForm';
+ import { cardioSessionUpdateFromScan } from './cardioScreenshot';
+-import { savedCardioRecordsToast } from './cardioRecords';
++import {
++  CARDIO_NOTES_MAX,
++  cardioFormMetricErrors,
++  cardioFormProblem,
++  cardioSessionsOf,
++  isDeviceCardio,
++  withWaitingCardio,
++} from './cardioWorkout';
++import type { FinishedWorkout } from './finishedWorkoutQueue';
++import { pendingWorkoutPreview } from './pendingWorkoutPreview';
+ import { InlineConfirmButton } from './InlineConfirmButton';
+ import { CardioTrendCard } from './CardioTrendCard';
+ import { groupCardioHistory } from './cardioTrend';
+@@ -75,6 +86,29 @@ function ScanningLabel() {
+  */
+ export type CardioView = 'week' | 'log' | 'trend' | 'machine';
+ 
++const NO_WORKOUTS: TrackedWorkout[] = [];
++/** The log form shows none of the account's sessions, so it opens without them, offline too. */
++const NO_CARDIO: CardioOverview = {
++  preferences: {
++    preferred_weight_unit: 'kg',
++    week_start: 'monday',
++    zone2_goal_minutes: 0,
++    weekly_muscle_set_goal: 0,
++  },
++  current_week: {
++    week_start: '',
++    week_end: '',
++    goal_minutes: 0,
++    completed_minutes: 0,
++    remaining_minutes: 0,
++    percentage: 0,
++    complete: false,
++  },
++  previous_weeks: [],
++  sessions: [],
++  energy_periods: [],
++};
++
+ const shortDay = (value: string) =>
+   new Date(`${value}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+ 
+@@ -84,6 +118,8 @@ export function CardioScreen({
+   screenshot,
+   dataRevision,
+   exercises,
++  workouts = NO_WORKOUTS,
++  onSaveSession,
+   onDataChange,
+   onOpenWorkout,
+   onEditWorkout = onOpenWorkout,
+@@ -99,6 +135,13 @@ export function CardioScreen({
+   screenshot?: File | null;
+   dataRevision: string | null;
+   exercises: Exercise[];
++  /** Loaded workouts, with the ones this device has not sent yet: their cardio counts at once. */
++  workouts?: TrackedWorkout[];
++  /**
++   * Stores a new session on this device and sends it from there, however long that takes. The id
++   * tells the server a repeat from another session. Throws when it could not be stored.
++   */
++  onSaveSession?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
+   onDataChange: () => Promise<void>;
+   onOpenWorkout: (workoutId: string) => void;
+   /** Opens the workout a session was logged in, in the workout editor. */
+@@ -120,9 +163,13 @@ export function CardioScreen({
+   const today = localDate();
+   const cardioCacheKey = `cardio-overview:${today}`;
+   const empty = emptyCardioSession(cardioExercises, today);
+-  const [overview, setOverview] = useState<CardioOverview | null>(
++  const [loaded, setOverview] = useState<CardioOverview | null>(
+     () => peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) ?? null,
+   );
++  const overview = useMemo(
++    () => (view === 'log' ? NO_CARDIO : loaded && withWaitingCardio(loaded, workouts, today)),
++    [loaded, today, view, workouts],
++  );
+   const [zoneSettingsOpen, setZoneSettingsOpen] = useState(false);
+   const [draft, setDraft] = useState<CardioSessionInput>(empty);
+   const [metricSession, setMetricSession] = useState<CardioSession | null>(null);
+@@ -137,7 +184,11 @@ export function CardioScreen({
+   const [editingId, setEditingId] = useState<string | null>(null);
+   const [historyPage, setHistoryPage] = useState(1);
+   const [error, setError] = useState<string | null>(null);
++  const [metricErrors, setMetricErrors] = useState<Partial<Record<CardioMetricKey, string>>>({});
+   const formOpen = view === 'log';
++  // One filled-in form is one session, however often Add is tapped or the save is sent.
++  const sessionId = useRef<string>(undefined);
++  const savedDraft = useRef<CardioSessionInput>(undefined);
+   const [range, setRange] = useState<TimeRange>('3m');
+   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
+   const cardioFormRef = useRef<HTMLElement>(null);
+@@ -168,6 +219,7 @@ export function CardioScreen({
+     [cardioCacheKey, dataRevision],
+   );
+   useEffect(() => {
++    if (formOpen) return;
+     let cancelled = false;
+     let networkAnswered = false;
+     if (peekRevisionCached<CardioOverview>(cardioCacheKey, dataRevision) === undefined) {
+@@ -190,7 +242,7 @@ export function CardioScreen({
+       cancelled = true;
+       window.removeEventListener('training-preferences-updated', reloadPreferences);
+     };
+-  }, [cardioCacheKey, dataRevision, load]);
++  }, [cardioCacheKey, dataRevision, formOpen, load]);
+   const allSessions = overview?.sessions;
+   const weekStartDay = weekStartDayFrom(overview?.current_week.week_start);
+   const machineId = view === 'machine' ? machine?.id : undefined;
+@@ -249,49 +301,59 @@ export function CardioScreen({
+       setScanning(false);
+     }
+   }
++  /** Keeps a new session on this device, to be sent now or once Relay can be reached. */
++  function saveNew() {
++    // The form can still take a second tap before it has closed or cleared.
++    if (!onSaveSession || savedDraft.current === draft) return;
++    const problem = cardioFormProblem(draft);
++    const outOfRange = cardioFormMetricErrors(draft);
++    setMetricErrors(outOfRange);
++    if (problem || Object.keys(outOfRange).length) {
++      setError(problem ?? 'Check the marked fields.');
++      return;
++    }
++    sessionId.current ??= crypto.randomUUID();
++    let finished: FinishedWorkout;
++    try {
++      finished = onSaveSession(cardioSessionPayload(draft), sessionId.current);
++    } catch (reason) {
++      setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
++      return;
++    }
++    savedDraft.current = draft;
++    sessionId.current = undefined;
++    if (!scanStatus) tips.event('manual-cardio', 'cardio', 2);
++    const preview = pendingWorkoutPreview(finished.pendingSave, exercises, []);
++    const [session] = preview ? cardioSessionsOf(preview) : [];
++    // Personal records follow in their own toast once the server has worked them out.
++    toast.show({
++      message: navigator.onLine ? 'Cardio saved' : 'Cardio saved on this phone',
++      ...(shareReminder &&
++        session && {
++          action: {
++            label: 'Share card',
++            run: () => {
++              toast.dismiss();
++              shareSession(session);
++            },
++          },
++        }),
++    });
++    setDraft(empty);
++    setScanStatus(null);
++    onClose?.();
++  }
+   async function save() {
+     if (saving) return;
+     setError(null);
++    if (!editingId) {
++      saveNew();
++      return;
++    }
+     try {
+-      if (!editingId && !draft.exercise_id) {
+-        setError('Choose a cardio exercise.');
+-        return;
+-      }
+-      const payload = cardioSessionPayload(draft);
+       setSaving(true);
+-      if (editingId) {
+-        await api.updateCardio(editingId, payload);
+-        toast.show('Cardio saved');
+-      } else {
+-        const saved = await api.createCardio(payload);
+-        if (!scanStatus) tips.event('manual-cardio', 'cardio', 2);
+-        const share = {
+-          label: 'Share card',
+-          run: () => {
+-            toast.dismiss();
+-            shareSession(saved);
+-          },
+-        };
+-        // A session logged with an exercise is saved as a workout, which can set cardio PRs.
+-        const records = saved.source_workout_id
+-          ? await api
+-              .listPersonalRecords({ workoutId: saved.source_workout_id })
+-              .catch(() => [] as PersonalRecord[])
+-          : [];
+-        const celebration = savedCardioRecordsToast(records);
+-        toast.show(
+-          celebration
+-            ? {
+-                ...celebration,
+-                variant: 'celebrate',
+-                dismissLabel: 'Dismiss personal record popup',
+-                action: shareReminder ? share : undefined,
+-              }
+-            : shareReminder
+-              ? { message: 'Workout saved', action: share }
+-              : 'Cardio saved',
+-        );
+-      }
++      await api.updateCardio(editingId, cardioSessionPayload(draft));
++      toast.show('Cardio saved');
+       setDraft(empty);
+       setScanStatus(null);
+       setEditingId(null);
+@@ -470,7 +532,8 @@ export function CardioScreen({
+           Minutes
+           <input
+             type="number"
+-            min="1"
++            min={CARDIO_DURATION.min}
++            max={CARDIO_DURATION.max}
+             inputMode="numeric"
+             value={draft.duration_minutes}
+             onChange={(event) =>
+@@ -489,9 +552,12 @@ export function CardioScreen({
+                 step={step}
+                 inputMode={step === 1 ? 'numeric' : 'decimal'}
+                 value={draft[key] ?? ''}
+-                onChange={(event) =>
+-                  setDraft({ ...draft, [key]: numberOrNull(event.target.value) })
+-                }
++                aria-invalid={Boolean(metricErrors[key]) || undefined}
++                aria-describedby={metricErrors[key] ? `cardio-${key}-error` : undefined}
++                onChange={(event) => {
++                  setDraft({ ...draft, [key]: numberOrNull(event.target.value) });
++                  if (metricErrors[key]) setMetricErrors({ ...metricErrors, [key]: undefined });
++                }}
+                 placeholder={
+                   key === 'calories_kcal'
+                     ? 'e.g. 350'
+@@ -500,6 +566,11 @@ export function CardioScreen({
+                       : (placeholder ?? 'Optional')
+                 }
+               />
++              {metricErrors[key] && (
++                <span id={`cardio-${key}-error`} className="cardio-field-error" role="alert">
++                  {metricErrors[key]}
++                </span>
++              )}
+             </label>
+           ),
+         )}
+@@ -512,6 +583,7 @@ export function CardioScreen({
+         value={draft.notes ?? ''}
+         onChange={(event) => setDraft({ ...draft, notes: event.target.value || null })}
+         placeholder="Notes"
++        maxLength={CARDIO_NOTES_MAX}
+       />
+       <button className="primary-action" disabled={saving} onClick={() => void save()}>
+         {saving ? 'Saving…' : editingId ? 'Save changes' : 'Add cardio session'}
+@@ -525,6 +597,7 @@ export function CardioScreen({
+           setEditingId(null);
+           setDraft(empty);
+           setError(null);
++          setMetricErrors({});
+           setScanStatus(null);
+           if (leaving) onClose?.();
+         }}
+@@ -735,6 +808,8 @@ export function CardioScreen({
+             </h3>
+             {group.sessions.map((session, index) => {
+               const linked = session.source_workout_id;
++              // Like a workout still syncing, it can change once the server has it.
++              const onDevice = isDeviceCardio(session);
+               // A session inside a strength workout, or sharing one, is removed in that workout.
+               const deletion = cardioDeletion(session, sessionsPerWorkout);
+               return (
+@@ -771,7 +846,7 @@ export function CardioScreen({
+                     >
+                       Share card
+                     </button>
+-                    <button
++                    {!onDevice && (<><button
+                       type="button"
+                       className="pulse-button secondary small"
+                       onClick={() => setMetricSession(session)}
+@@ -808,7 +883,7 @@ export function CardioScreen({
+                         confirmLabel="Delete session"
+                         onConfirm={() => remove(deletion)}
+                       />
+-                    )}
++                    )}</>)}
+                   </div>
+                 </details>
+               );
+diff --git a/frontend/src/WorkoutLoggerScreen.tsx b/frontend/src/WorkoutLoggerScreen.tsx
+index ebd910da..7bbeb258 100644
+--- a/frontend/src/WorkoutLoggerScreen.tsx
++++ b/frontend/src/WorkoutLoggerScreen.tsx
+@@ -801,6 +801,7 @@ export function WorkoutLogger({
+           supersetKey: movement.supersetKey,
+           isComplete: movement.isComplete,
+           ...(movement.repRange && { repRange: movement.repRange }),
++          ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
+           sets: movement.sets,
+         })),
+       };
+diff --git a/frontend/src/cardioWorkout.ts b/frontend/src/cardioWorkout.ts
+new file mode 100644
+index 00000000..beda24eb
+--- /dev/null
++++ b/frontend/src/cardioWorkout.ts
+@@ -0,0 +1,272 @@
++import { cardioMetricDraft, cardioMetricErrors, CARDIO_DURATION } from './cardioForm';
++import { withCardioGoalMinutes, zoneForHeartRate } from './cardioZones';
++import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
++import { isPendingWorkoutId } from './pendingWorkoutPreview';
++import type {
++  CardioOverview,
++  CardioPreferences,
++  CardioSession,
++  CardioSessionInput,
++  TrackedMovement,
++  TrackedSet,
++  TrackedWorkout,
++  WorkoutCardioMetrics,
++  WorkoutSetInput,
++} from './types';
++import { isActiveWorkoutDraft, type DraftStorage } from './workoutDraft';
++
++// A session from the cardio form is a finished workout with one exercise and one set. It is saved
++// through the finished-workout queue, so it waits on the device, is sent when Relay can be reached
++// and is recognised when it arrives twice, exactly as a workout is. Plain functions with no React
++// or browser APIs.
++
++export const CARDIO_NOTES_MAX = 2000;
++
++/** Why the form can't be saved yet, or null. The server's limits, checked before it is queued. */
++export function cardioFormProblem(session: CardioSessionInput): string | null {
++  if (!session.exercise_id) return 'Choose a cardio exercise.';
++  if (!/^\d{4}-\d{2}-\d{2}$/.test(session.session_date)) return 'Choose a date.';
++  const { min, max } = CARDIO_DURATION;
++  if (
++    !Number.isInteger(session.duration_minutes) ||
++    session.duration_minutes < min ||
++    session.duration_minutes > max
++  )
++    return `Enter whole minutes from ${min} to ${max.toLocaleString()}.`;
++  if ((session.notes?.length ?? 0) > CARDIO_NOTES_MAX)
++    return `Notes can be up to ${CARDIO_NOTES_MAX.toLocaleString()} characters.`;
++  return null;
++}
++
++/** The metrics that are out of range, by field, for the activity's own fields. */
++export function cardioFormMetricErrors(session: CardioSessionInput) {
++  return cardioMetricErrors(cardioMetricDraft(session), session.activity_type);
++}
++
++/** Watts, METs and climb, which no set has a place for. */
++function cardioMetrics(session: CardioSessionInput): WorkoutCardioMetrics {
++  return {
++    average_power_watts: session.average_power_watts ?? null,
++    average_mets: session.average_mets ?? null,
++    elevation_gain_m: session.elevation_gain_m ?? null,
++  };
++}
++
++/**
++ * The session as the queue stores and sends it. `sessionId` (a UUID) identifies it however often
++ * it is sent, so it must stay the same for one filled-in form.
++ */
++export function finishedCardioSession(
++  session: CardioSessionInput,
++  { userId, sessionId, now }: { userId: string | null; sessionId: string; now: number },
++): FinishedWorkout {
++  const exerciseId = session.exercise_id ?? '';
++  const name = `${session.activity_type} cardio`.slice(0, 200);
++  const notes = session.notes?.trim() || null;
++  const metrics = cardioMetrics(session);
++  const set: WorkoutSetInput = {
++    reps: null,
++    partial_reps: null,
++    assisted_reps: null,
++    machine_photo_id: null,
++    weight_kg: null,
++    rpe: null,
++    rest_seconds: null,
++    duration_seconds: session.duration_minutes * 60,
++    distance_km: session.distance_km ?? null,
++    calories_kcal: session.calories_kcal ?? null,
++    average_heart_rate_bpm: session.average_heart_rate_bpm ?? null,
++    incline_percent: session.incline_percent ?? null,
++    steps_per_minute: session.average_steps_per_minute ?? null,
++    speed_kph: session.average_speed_kph ?? null,
++    warmup: false,
++    set_type: 'normal',
++    failed: false,
++    notes: null,
++    completed: true,
++  };
++  return {
++    version: 1,
++    clientSessionId: sessionId,
++    startedAt: now,
++    updatedAt: now,
++    lastActiveAt: now,
++    durationOverrideMinutes: session.duration_minutes,
++    name,
++    workoutDate: session.session_date,
++    category: 'cardio',
++    workoutTypeId: null,
++    workoutTypeExplicit: true,
++    notes: '',
++    // What the logger opens if the server refuses the session.
++    movements: [
++      {
++        key: `${sessionId}:exercise`,
++        exerciseId,
++        notes: notes ?? '',
++        machinePhotoIds: [],
++        supersetKey: null,
++        isComplete: true,
++        cardioMetrics: metrics,
++        sets: [{ ...set, key: `${sessionId}:set` }],
++      },
++    ],
++    pendingSave: {
++      userId,
++      finishedAt: now,
++      workoutId: null,
++      payload: {
++        client_session_id: sessionId,
++        name,
++        workout_date: session.session_date,
++        category: 'cardio',
++        workout_type_id: null,
++        notes: null,
++        duration_minutes: session.duration_minutes,
++        start_time: null,
++        end_time: null,
++        movements: [
++          {
++            exercise_id: exerciseId,
++            notes,
++            machine_photo_ids: [],
++            machine_settings: [],
++            superset_key: null,
++            cardio_metrics: metrics,
++            sets: [set],
++          },
++        ],
++      },
++    },
++  };
++}
++
++/**
++ * Stores the session on this device, before any network request. Throws with a message for the
++ * person when it cannot be stored.
++ */
++export function queueCardioSession(
++  session: CardioSessionInput,
++  options: { userId: string | null; sessionId: string; now: number },
++  storage?: DraftStorage | null,
++): FinishedWorkout {
++  const finished = finishedCardioSession(session, options);
++  // An entry the queue would not read back must never be confirmed as saved.
++  if (!isActiveWorkoutDraft(finished) || !addFinishedWorkout(finished, storage))
++    throw new Error(
++      'This cardio session could not be stored on this device. Free some storage and try again.',
++    );
++  return finished;
++}
++
++const loggedSets = (movement: TrackedMovement) =>
++  movement.sets.filter((set) => set.completed && (set.duration_seconds ?? 0) > 0);
++
++/** The sets' values added up, or their average by time; null when none was logged. */
++function combined(
++  sets: TrackedSet[],
++  read: (set: TrackedSet) => number | null | undefined,
++  how: 'total' | 'average',
++): number | null {
++  const logged = sets.filter((set) => read(set) != null);
++  if (!logged.length) return null;
++  if (logged.length === 1) return read(logged[0])!;
++  if (how === 'total') return logged.reduce((sum, set) => sum + read(set)!, 0);
++  const seconds = logged.reduce((sum, set) => sum + set.duration_seconds!, 0);
++  return logged.reduce((sum, set) => sum + read(set)! * set.duration_seconds!, 0) / seconds;
++}
++
++const DEVICE_SESSION = ':cardio:';
++
++/** Whether a session is this device's own copy, which the server has not listed yet. */
++export function isDeviceCardio(session: Pick<CardioSession, 'id'>): boolean {
++  return session.id.includes(DEVICE_SESSION);
++}
++
++/** The cardio sessions the server makes from a workout, one for each cardio exercise. */
++export function cardioSessionsOf(
++  workout: TrackedWorkout,
++  preferences?: CardioPreferences | null,
++): CardioSession[] {
++  const strength = workout.movements.some((movement) => movement.exercise.kind !== 'cardio');
++  return workout.movements.flatMap((movement): CardioSession[] => {
++    if (movement.exercise.kind !== 'cardio') return [];
++    const sets = loggedSets(movement);
++    const minutes = Math.floor((combined(sets, (set) => set.duration_seconds, 'total') ?? 0) / 60);
++    if (minutes < 1) return [];
++    const heartRate = combined(sets, (set) => set.average_heart_rate_bpm, 'average');
++    const bpm = heartRate === null ? null : Math.round(heartRate);
++    const zone = zoneForHeartRate(bpm, preferences);
++    return [
++      {
++        id: `${workout.id}${DEVICE_SESSION}${movement.order_index}`,
++        session_date: workout.workout_date,
++        exercise_id: movement.exercise.id,
++        activity_type: movement.exercise.name,
++        duration_minutes: minutes,
++        calories_kcal: combined(sets, (set) => set.calories_kcal, 'total'),
++        average_heart_rate_bpm: bpm,
++        distance_km: combined(sets, (set) => set.distance_km, 'total'),
++        average_steps_per_minute: combined(sets, (set) => set.steps_per_minute, 'average'),
++        average_speed_kph: combined(sets, (set) => set.speed_kph, 'average'),
++        incline_percent: combined(sets, (set) => set.incline_percent, 'average'),
++        average_power_watts: movement.cardio_metrics?.average_power_watts ?? null,
++        average_mets: movement.cardio_metrics?.average_mets ?? null,
++        elevation_gain_m: movement.cardio_metrics?.elevation_gain_m ?? null,
++        intensity: null,
++        zone: zone ? `Zone ${zone}` : null,
++        qualifies_zone2: zone === 2,
++        notes: movement.notes,
++        source_workout_id: workout.id,
++        workout_context: strength ? 'workout_plus_cardio' : 'pure_cardio',
++        source_workout_name: workout.name,
++        created_at: workout.created_at,
++        updated_at: workout.updated_at,
++      },
++    ];
++  });
++}
++
++/**
++ * Cardio logged on this device that `sessions` does not have yet: a workout still waiting to be
++ * sent, or one just saved while the sessions are read again. Imported workouts have no client
++ * session, so an older one without a cardio session is never counted twice.
++ */
++export function cardioNotIn(
++  sessions: readonly CardioSession[],
++  workouts: readonly TrackedWorkout[],
++  preferences?: CardioPreferences | null,
++): CardioSession[] {
++  const known = new Set(sessions.map((session) => session.source_workout_id));
++  return workouts.flatMap((workout) =>
++    (isPendingWorkoutId(workout.id) || workout.client_session_id) && !known.has(workout.id)
++      ? cardioSessionsOf(workout, preferences)
++      : [],
++  );
++}
++
++/**
++ * The cardio overview with this device's own cardio counted straight away: its sessions and the
++ * week's zone minutes. The energy totals stay as the server last calculated them.
++ */
++export function withWaitingCardio(
++  overview: CardioOverview,
++  workouts: readonly TrackedWorkout[],
++  today: string,
++): CardioOverview {
++  const waiting = cardioNotIn(overview.sessions, workouts, overview.cardio_preferences);
++  if (!waiting.length) return overview;
++  const week = overview.current_week;
++  const end = week.week_end < today ? week.week_end : today;
++  const thisWeek = waiting.filter(
++    (session) => week.week_start <= session.session_date && session.session_date <= end,
++  );
++  return {
++    ...overview,
++    sessions: [...waiting, ...overview.sessions],
++    current_week: withCardioGoalMinutes({ ...week, zone: 2 }, thisWeek),
++    ...(overview.goal_weeks && {
++      goal_weeks: overview.goal_weeks.map((goal) => withCardioGoalMinutes(goal, thisWeek)),
++    }),
++  };
++}
+diff --git a/frontend/src/cardioZones.ts b/frontend/src/cardioZones.ts
+index f22dd97d..e4835968 100644
+--- a/frontend/src/cardioZones.ts
++++ b/frontend/src/cardioZones.ts
+@@ -5,6 +5,40 @@ export const DEFAULT_CARDIO_PREFERENCES: CardioPreferences = {
+   goals: [{ zone: 2, minutes: 150 }],
+ };
+ 
++/** The zone a heart rate falls in, or null without one or outside the personal ranges. */
++export function zoneForHeartRate(
++  bpm: number | null | undefined,
++  preferences: CardioPreferences | null | undefined,
++): number | null {
++  if (bpm == null) return null;
++  return (
++    preferences?.heart_rate_zones.find((range) => range.min_bpm <= bpm && bpm <= range.max_bpm)
++      ?.zone ?? null
++  );
++}
++
++/** A week's zone goal with the minutes of `sessions` in that zone added. */
++export function withCardioGoalMinutes<
++  Goal extends Omit<CardioGoalWeek, 'zone'> & { zone: number; percentage?: number },
++>(goal: Goal, sessions: readonly Pick<CardioSession, 'zone' | 'duration_minutes'>[]): Goal {
++  const added = sessions
++    .filter((session) => session.zone === `Zone ${goal.zone}`)
++    .reduce((minutes, session) => minutes + session.duration_minutes, 0);
++  if (!added) return goal;
++  const completed = goal.completed_minutes + added;
++  return {
++    ...goal,
++    completed_minutes: completed,
++    remaining_minutes: Math.max(0, goal.goal_minutes - completed),
++    complete: completed >= goal.goal_minutes,
++    ...(goal.percentage !== undefined && {
++      percentage: goal.goal_minutes
++        ? Math.round(Math.min((completed / goal.goal_minutes) * 100, 100) * 10) / 10
++        : 0,
++    }),
++  };
++}
++
+ export function cardioZoneNotice(
+   session: Pick<CardioSession, 'zone' | 'average_heart_rate_bpm' | 'duration_minutes'>,
+   preferences: CardioPreferences,
+diff --git a/frontend/src/pendingWorkoutPreview.ts b/frontend/src/pendingWorkoutPreview.ts
+index af70dd1c..0e4a5e71 100644
+--- a/frontend/src/pendingWorkoutPreview.ts
++++ b/frontend/src/pendingWorkoutPreview.ts
+@@ -94,6 +94,7 @@ export function pendingWorkoutPreview(
+       machine_settings: movement.machine_settings ?? [],
+       superset_group_id: movement.superset_key ?? null,
+       superset_name: null,
++      ...(movement.cardio_metrics && { cardio_metrics: movement.cardio_metrics }),
+     });
+   }
+   const finishedAt = new Date(completion.finishedAt).toISOString();
+diff --git a/frontend/src/types.ts b/frontend/src/types.ts
+index 2f6020cf..f64bcbea 100644
+--- a/frontend/src/types.ts
++++ b/frontend/src/types.ts
+@@ -226,6 +226,8 @@ export interface TrackedMovement {
+   machine_settings?: MachineSetting[];
+   superset_group_id: string | null;
+   superset_name: string | null;
++  /** Only on this device's copy of a cardio session still waiting to be sent. */
++  cardio_metrics?: WorkoutCardioMetrics | null;
+ }
+ 
+ export interface TrackedWorkout {
+@@ -290,6 +292,13 @@ export interface WorkoutSetInput {
+   completed: boolean;
+ }
+ 
++/** What the cardio form logs that no set has a place for. */
++export interface WorkoutCardioMetrics {
++  average_power_watts: number | null;
++  average_mets: number | null;
++  elevation_gain_m: number | null;
++}
++
+ export interface WorkoutInput {
+   client_session_id?: string;
+   active_workout_revision?: number;
+@@ -308,6 +317,8 @@ export interface WorkoutInput {
+     machine_photo_ids: string[];
+     machine_settings?: MachineSetting[];
+     superset_key?: string | null;
++    /** Sent for a session from the cardio form. Leaving it out keeps a saved session's own. */
++    cardio_metrics?: WorkoutCardioMetrics | null;
+     sets: WorkoutSetInput[];
+   }>;
+   /** Edits: the revision the editor loaded. Omitted, the save replaces the workout regardless. */
+diff --git a/frontend/src/useFinishedWorkoutQueue.ts b/frontend/src/useFinishedWorkoutQueue.ts
+index 73b191c1..0433c669 100644
+--- a/frontend/src/useFinishedWorkoutQueue.ts
++++ b/frontend/src/useFinishedWorkoutQueue.ts
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { api, ApiError, isWorkoutConflict } from './api';
++import { queueCardioSession } from './cardioWorkout';
+ import { isClientOutdated } from './clientVersion';
+ import {
+   finishedSaveFailure,
+@@ -19,7 +20,7 @@ import {
+   removeFinishedWorkout,
+   type FinishedWorkout,
+ } from './finishedWorkoutQueue';
+-import type { TrackedWorkout, WorkoutInput } from './types';
++import type { CardioSessionInput, TrackedWorkout, WorkoutInput } from './types';
+ import { finishAfterOwnLostSave } from './unansweredDraftSaves';
+ import {
+   ACTIVE_WORKOUT_DRAFT_KEY,
+@@ -246,6 +247,17 @@ export function useFinishedWorkoutQueue(
+     return completion;
+   }
+ 
++  /**
++   * Stores a session from the cardio form in the queue before any network request. The active
++   * workout is left alone. `sessionId` stays the same for one filled-in form.
++   */
++  function queueCardio(session: CardioSessionInput, sessionId: string): FinishedWorkout {
++    const finished = queueCardioSession(session, { userId, sessionId, now: Date.now() });
++    reload();
++    wakeRef.current();
++    return finished;
++  }
++
+   /** Reopens a refused workout in the logger. Needs the active workout slot to be free. */
+   function review(key: string): ActiveWorkoutDraft | null {
+     const finished = readFinishedWorkouts().find((item) => finishedWorkoutKey(item) === key);
+@@ -317,6 +329,7 @@ export function useFinishedWorkoutQueue(
+     conflicts,
+     outdated,
+     queue,
++    queueCardio,
+     review,
+     keepMine,
+     discard,
+diff --git a/frontend/src/workoutDraft.ts b/frontend/src/workoutDraft.ts
+index a280ee38..dc191cac 100644
+--- a/frontend/src/workoutDraft.ts
++++ b/frontend/src/workoutDraft.ts
+@@ -5,6 +5,7 @@ import type {
+   MachineSetting,
+   RepRange,
+   TrackedWorkout,
++  WorkoutCardioMetrics,
+   WorkoutCategory,
+   WorkoutInput,
+   WorkoutSetInput,
+@@ -37,6 +38,8 @@ export interface StoredDraftMovement {
+   isComplete?: boolean;
+   /** Target reps from the plan this exercise came from. */
+   repRange?: RepRange;
++  /** Watts, METs and climb of a session from the cardio form, kept while it is reviewed. */
++  cardioMetrics?: WorkoutCardioMetrics;
+   sets: StoredDraftSet[];
+ }
+ 
+diff --git a/frontend/src/workoutFinish.ts b/frontend/src/workoutFinish.ts
+index 7ce7be94..3b7ed5d5 100644
+--- a/frontend/src/workoutFinish.ts
++++ b/frontend/src/workoutFinish.ts
+@@ -324,6 +324,8 @@ export function finishedWorkoutInput(
+         completed: item.completed,
+       })),
+       superset_key: movement.supersetKey,
++      ...(movement.cardioMetrics &&
++        movement.exercise.kind === 'cardio' && { cardio_metrics: movement.cardioMetrics }),
+     })),
+   };
+ }
+diff --git a/frontend/src/workoutMovements.ts b/frontend/src/workoutMovements.ts
+index 03321c12..335405fe 100644
+--- a/frontend/src/workoutMovements.ts
++++ b/frontend/src/workoutMovements.ts
+@@ -1,5 +1,12 @@
+ import { isRepRange } from './repProgression';
+-import type { Exercise, MachineSetting, RepRange, TrackedWorkout, WorkoutSetInput } from './types';
++import type {
++  Exercise,
++  MachineSetting,
++  RepRange,
++  TrackedWorkout,
++  WorkoutCardioMetrics,
++  WorkoutSetInput,
++} from './types';
+ import type { ExerciseMachineChoices } from './exerciseMachineChoices';
+ import type { StoredDraftMovement } from './workoutDraft';
+ import { hasUnassignedMachineSets } from './setMachines';
+@@ -28,6 +35,8 @@ export type WorkoutDraftMovement = {
+   isComplete: boolean;
+   /** Target reps from the plan this exercise came from. */
+   repRange?: RepRange;
++  /** See `StoredDraftMovement`; the logger shows and changes nothing of it. */
++  cardioMetrics?: WorkoutCardioMetrics;
+   sets: WorkoutDraftSet[];
+ };
+ 
+@@ -54,6 +63,7 @@ export function restoreWorkoutDraftMovements(
+       movement.sets.every((set) => set.completed) &&
+       !hasUnassignedMachineSets(movement.machinePhotoIds, movement.sets),
+     ...(isRepRange(movement.repRange) && { repRange: movement.repRange }),
++    ...(movement.cardioMetrics && { cardioMetrics: movement.cardioMetrics }),
+     sets: movement.sets,
+   }));
+ }

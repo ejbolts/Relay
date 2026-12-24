@@ -42,6 +42,8 @@ takes three to seven weeks a year off for holidays and illness. "Before" is `dev
   purpose and are a question for the owner (`BACKLOG.md`), so they are not in this change.
 - One simulated run per person: read the numbers as examples, not promises.
 
+Eight, Twelve and Twenty Seasons count every month with four training days, whatever the breaks. Run again with that rule: the same days for all eight.
+
 Autumn asks for **24 training days from March to May** (13 weeks, so about two a week). It is offered from 2027.
 
 Scripts and data: `/tmp/relay-review/rewards-years/sim/` (`all.sh`, `ev.py`, `base.json`, `c2.json`, `c6.json`, `all.log`), the same simulated histories as the first proposal.
