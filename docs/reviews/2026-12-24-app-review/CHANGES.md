@@ -123,7 +123,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Built; review after the usage limit resets.
+- **Status:** In review.
 
 ### A10. Cardio saves without signal
 
@@ -191,7 +191,7 @@ another one to merge first.
   drawn over the chart's line, and "Block" partly off the screen.
 - **Plan:** As in A8. The number of a border stays with its name.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Built; review after the usage limit resets.
+- **Status:** In review.
 
 ### A17. Exercise pages, cardio and Body stay in one piece
 
@@ -487,7 +487,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One small read on the server (about 20 ms for 1,650 workouts), opened from the head of the session list, where
   it takes no height.
 - **Done when:** Another person's notes can never appear, `%` and `_` are ordinary characters, and offline says so.
-- **Status:** Built; review after the usage limit resets.
+- **Status:** In review.
 
 ### C13. Check-ins that notice typing slips and reached goals
 
