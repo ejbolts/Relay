@@ -5072,7 +5072,7 @@ describe('no working sets warnings', () => {
     expect(saved.movements[0].sets.map((item) => item.set_type)).toEqual(['warmup', 'warmup']);
   });
 
-  it('saves the named warm-ups as working sets, and keeps them so when the save fails', async () => {
+  it('saves the named warm-ups as working sets, and keeps them so when the save is refused', async () => {
     const draft = warmupDraft();
     draft.movements[0].sets.push({ ...draft.movements[0].sets[0], key: 'later', completed: false });
     writeActiveWorkoutDraft(draft);
@@ -5089,8 +5089,7 @@ describe('no working sets warnings', () => {
     await press('Finish workout');
     await press('Finish as working sets');
     expect(document.querySelector('.warmup-only-finish-dialog')).toBeNull();
-    const types = (sets: WorkoutSetInput[]) =>
-      sets.map((item) => [item.set_type, item.warmup]);
+    const types = (sets: WorkoutSetInput[]) => sets.map((item) => [item.set_type, item.warmup]);
     // The set that isn't ticked stays a warm-up; the other exercise is untouched.
     const counted = [
       ['normal', false],
@@ -5100,6 +5099,7 @@ describe('no working sets warnings', () => {
     const sent = vi.mocked(api.createWorkout).mock.calls[0][0];
     expect(types(sent.movements[0].sets)).toEqual(counted);
     expect(types(sent.movements[1].sets)).toEqual([['normal', false]]);
-    expect(types(readActiveWorkoutDraft()!.movements[0].sets)).toEqual(counted);
+    // The draft waiting for Review workout after the refusal holds the same sets.
+    expect(types(readFinishedWorkouts()[0].movements[0].sets)).toEqual(counted);
   });
 });
