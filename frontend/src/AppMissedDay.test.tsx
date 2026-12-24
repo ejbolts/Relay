@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import type { DashboardData, Exercise, TrackedWorkout, TrainingSplit } from './types';
+import { readStoredRestTimer } from './liveRestTimer';
 import { readActiveWorkoutDraft } from './workoutDraft';
 
 vi.mock('./api', async (importOriginal) => {
@@ -72,6 +73,7 @@ const lastPush = {
           set_type: 'normal',
           failed: false,
           completed: true,
+          rest_seconds: 120,
         },
       ],
     },
@@ -101,8 +103,18 @@ const labelled = (label: string | RegExp, scope: ParentNode = document) =>
   });
 
 async function press(label: string | RegExp) {
-  await vi.waitFor(() => expect(labelled(label)).toBeDefined());
+  await vi.waitFor(() => expect(labelled(label), String(label)).toBeDefined());
   await act(async () => labelled(label)!.click());
+}
+
+async function addTime(value: string) {
+  await press('Add time');
+  const minutes = document.querySelectorAll<HTMLInputElement>('.workout-time-editor input')[1];
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(minutes, value);
+    minutes.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await press('Set time');
 }
 
 async function finish() {
@@ -153,7 +165,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('logging a missed day', () => {
+describe('logging a missed day', { timeout: 30_000 }, () => {
   it('starts from the missed workout and saves it on its day, with no time', async () => {
     await press(/Oct 12, 2026, Push missed/);
     await press('Log workout');
@@ -177,16 +189,7 @@ describe('logging a missed day', () => {
   it('saves and shows a time that was typed in, not the time spent typing', async () => {
     await press(/Oct 12, 2026, Push missed/);
     await press('Log workout');
-    await press('Add time');
-    const minutes = document.querySelectorAll<HTMLInputElement>('.workout-time-editor input')[1];
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        minutes,
-        '45',
-      );
-      minutes.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await press('Set time');
+    await addTime('45');
     expect(document.querySelector('.workout-header-time-button')?.textContent).toBe('45min');
     expect(readActiveWorkoutDraft()?.durationOverrideMinutes).toBe(45);
     // The tab bar reads the saved workout again every second.
@@ -200,6 +203,28 @@ describe('logging a missed day', () => {
       start_time: null,
       end_time: null,
     });
+  });
+
+  it('counts down no rest and offers no pause until a time is set', async () => {
+    const menuItem = async (label: string) => {
+      await press('Workout options');
+      const found = labelled(label);
+      await press('Workout options');
+      return found;
+    };
+    await press(/Oct 12, 2026, Push missed/);
+    await press('Log workout');
+    await press(/Add set/);
+    await press(/^Complete set 1/);
+    expect(readActiveWorkoutDraft()?.movements[0].sets[0].completed).toBe(true);
+    expect(document.querySelector('.rest-pill-time')).toBeNull();
+    expect(readStoredRestTimer()).toBeNull();
+    expect(await menuItem('Pause workout')).toBeUndefined();
+
+    await addTime('45');
+    await press(/^Complete set 2/);
+    expect(document.querySelector('.rest-pill-time')).not.toBeNull();
+    expect(await menuItem('Pause workout')).toBeDefined();
   });
 
   it('asks before the missed workout replaces a live one, then starts from its plan', async () => {

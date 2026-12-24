@@ -264,6 +264,10 @@ html[data-reduce-motion] .live-workout-sheet-backdrop {
   content: none;
 }
 
+.live-workout-header .live-workout-meta .workout-header-meta.is-untimed {
+  color: var(--p-muted);
+}
+
 .live-workout-header .live-workout-meta .workout-header-meta.is-paused {
   color: var(--p-gold);
 }
