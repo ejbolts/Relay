@@ -121,10 +121,30 @@ Suggestion, not tested on Android/iOS: the app has no such gap, since it asks wh
 
 Platforms: web (difference recorded in mobile/PARITY.md)
 
-## Outside review, round 2 (PAUSED: usage limit, 24 Dec; not started)
+## Outside review, round 2: fixed
 
-- State: branch head is `86f7e8cb` ("Never clear another account's work when an account is deleted", 07:00 UTC, pushed). That commit is newer than the `6e1eda98` this report ends with, and is not described above; read it before starting. `693.patch` read, not applied or run.
-- Likely cause, from reading: `forgetAccount` in `frontend/src/sessionCleanup.ts` does not touch the held queues, so the deleted account's entry in `relay-body-measurement-queue.held` stays.
-- To do, after #688 is fixed and merged in: remove only that account's entries from `relay-body-measurement-queue.held`, `relay-pending-reactions.held` (`frontend/src/heldAccountData.ts`) and `gym-video-logger.finished-workouts.held.v1` (`frontend/src/finishedWorkoutQueue.ts`); check the live queues and finished workouts of that account too; ordinary expiry still allows recovery; the other account's work stays.
-- `sessionCleanup.test.ts` pins the held measurement queue as staying after a deletion; check that against the new rule.
-- Next: `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal && git apply /tmp/relay-review/codex/round2/693.patch`, then `/tmp/relay-review/sign-out/vt.sh /tmp/relay-review/sign-out/r2.log src/signOutKeepsWorkout.test.tsx src/sessionCleanup.test.ts --testTimeout=60000`.
+**Found:** `693.patch`, "removes the deleted account's held check-ins even after a second sign-in" in `frontend/src/signOutKeepsWorkout.test.tsx`. Before: account a's held check-in was still there (`expected { at: ... } to be undefined`; 1 failed, 14 passed). Now it passes.
+
+**Cause:** when another account signs in, the previous one's check-ins, reactions and finished workouts are set aside in a second store. A confirmed deletion cleared only the live queues. **Reactions and finished workouts had the same fault.**
+
+**What changed:** `forgetAccount` in `frontend/src/sessionCleanup.ts` now also removes the deleted account's check-ins, reactions and finished workouts, live or set aside (`forgetAccountData` in `heldAccountData.ts`, `forgetFinishedWorkouts` in `finishedWorkoutQueue.ts`). Waiting comments were already covered. Only a deletion confirmed on this device does this.
+
+**Tests:** all three kinds of work with one, two and three accounts on a device. After a deletion nothing of the deleted account is left in local storage and every other account gets all of its own back. After sessions that only expired, every account gets everything back. Without the fix, three of these tests fail.
+
+**Also in this round:** #688's fix is merged in. A refused live save now stays noted until the choice is made, so signing out asks then too. The commit `86f7e8cb` from this morning (never clear another account's work) belongs to the earlier review round and is already described in the PR text.
+
+| Check | Result |
+| --- | --- |
+| vitest, 31 related files | 331 of 331 |
+| Generated sequences on this branch, 1,500 per kind of server | passed; the suite now runs 200, see the #688 report |
+| Mobile: typecheck; jest `session/`, `workout/sync`, `omment` | passed; 117 of 117 |
+| GitHub: Frontend, Backend and Mobile checks on `aaa4493b` | all three passed (24 Dec) |
+| `tsc -b`, eslint and prettier on changed files | passed |
+
+Not done: no browser run in this round. The shared helpers are available to the native app, but no `mobile/` source changed, so the app still leaves a deleted account's waiting work on the phone (already in `mobile/PARITY.md`).
+
+**Still open:** if the answer to "Delete account" is lost, or the account is deleted from another device, what was stored here stays. Two open tabs: see the #688 report.
+
+**Commits:** `c9cc8cc4` (merge of #688), `d777347a` (fix and tests), `aaa4493b` (merge of #688's shorter test).
+
+**Sentence for the PR text of #693:** replace "Whatever another account left on the phone stays." with: "This includes its check-ins, reactions and finished workouts that were set aside while another account used the phone. Whatever other accounts left on the phone stays, and a session that only expired still gets everything back."

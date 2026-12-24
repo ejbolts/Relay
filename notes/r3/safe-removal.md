@@ -8,7 +8,7 @@ Branch `feature/safe-exercise-removal` (worktree `/home/user/wt/safe-removal`), 
    - **The disputed test** (`unansweredDraftSaves.test.ts:111`, 3 or 4): 4 is right when the server can be read, because the server accepts only its current revision; 3 costs a refusal and a second send. 3 is right when the phone is offline, which is what that test says it is about, but its `read` still worked. I made the phone in the test really offline and left every assertion as it was. It passes on the old code too. A new test covers the readable case (4).
    - **Thought through and tested:** another phone's edit wins or merges as before; a workout ended elsewhere stays ended; one finished here is left to the queue; discarding works; several lost answers in a row; another account on the phone; a save that never arrived; no server for four attempts (one request each).
    - **Old servers:** nothing new is asked of the server.
-   - **Limit:** if another phone's edit was merged with the lost save, the server's copy is no longer only ours and is taken as before.
+   - The limit that stood here (another phone's edit merged with the lost save) is fixed in round 2, below.
 2. **Race with another phone's edit** (`WorkoutLoggerScreen.tsx`). The logger now keeps one always-current list, and removing, swapping and changing type work from it. I found a second fault here, also on the base: a change made in the same moment as another phone's edit was shown but not stored until the next change. Fixed.
 3. **Undo after adding the exercise again.** The old row comes back when nothing is logged on the new one. If something is, the new row stays and takes over the old row's logged sets with their machines.
 4. **Test that raced the 2.5 s toast:** the swap and removal tests now stop the clock before the toast appears.
@@ -129,25 +129,23 @@ Suggestion, not tested on Android/iOS: the shared fixes for lost answers, finish
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)
 
-## Outside review, round 2 (PAUSED: usage limit, 24 Dec; nothing fixed yet)
+## Outside review, round 2: fixed
 
-**State:** only the reviewer's test is committed and pushed on `feature/safe-exercise-removal` ("Test an undone removal that a second device's save hides"). It fails on purpose, so **Frontend checks on #688 is expected to be red until the fix is pushed**. No fix is written. #693 is unchanged in this round (head `86f7e8cb`); its patch has been read, not applied.
+**Found:** `688.patch`, "keeps an undone removal or asks when a second device adds a set after the lost reply" in `frontend/src/activeWorkoutLostAnswer.test.ts`. Before: `expected [ 'curl 12,10', 'press 5' ] to include 'squat 8,8'` (1 failed, 18 passed). Now it passes.
 
-**Failed before:** `688.patch`, `frontend/src/activeWorkoutLostAnswer.test.ts`, "keeps an undone removal or asks when a second device adds a set after the lost reply": `expected [ 'curl 12,10', 'press 5' ] to include 'squat 8,8'`; 1 failed, 18 passed. Passes now: nothing new.
+**Cause:** the phone merges from the draft it last agreed with the server. If a save arrived without an answer, the right base is that save. The phone noticed this only while the server's copy was exactly its own save. After another device's save it used the older draft, so an undone removal looked unchanged and the server's merge took the removal.
 
-**Cause:** the phone merges from the draft it last agreed with the server (B). If a save D arrived without an answer, the right base is D. `drain()` in `frontend/src/activeWorkoutSynchronizer.ts` notices this only when the server's copy is exactly one of its own saves. After another device's save it is a mix, so the phone uses B: an undone removal looks "unchanged here", and `merge` in `backend/app/active_workouts.py` takes the removal.
+**What changed**
+- Every save carries `save: {device, number}`; `device` is new at each app start. The server keeps the last one applied per device and its revision, up to 40 devices, in a new nullable column `active_workout_sync.recent_saves` (migration 0076 on 0075).
+- A phone with unanswered saves sends them as `unanswered: {base, saves}`. The server merges from the last one that arrived, or from the agreed draft. If it cannot tell, it reports a conflict and the app asks.
+- When the phone cannot tell itself it sends `base: null`. A server from before this change always answers that with a conflict, so an updated native app asks there instead of losing.
+- A save that comes late or twice is not applied again.
+- The note of unanswered saves stays after a refused save. Before, closing the app while the question was open could lose the undone sets at the next start.
+- **Older apps** send neither field and take the old path: same merge, same answers, no new field in any answer (tested). They also keep the old fault until they are updated; recorded in `mobile/PARITY.md`.
+- A training partner's change with the new fields is refused; they would have chosen another merge base than the one checked.
+- No source file under `mobile/` changed.
 
-**Design (decided, not built)**
-1. Why not on the phone alone: the phone cannot tell "arrived" from "never left". A strict phone-only rule would ask in the most common case too (a save that never left while another device saved something).
-2. Every PUT carries `save: {device, number}`. `device` is a new id per synchronizer instance (`deps.newId()`), `number` counts up in memory. No device id kept across app starts, so copied phones and two tabs do not clash.
-3. The server keeps a list `[device, number, revision]`, last applied save per device, newest last, about 40 entries, in a new nullable JSON column of `active_workout_sync` (migration). It is written in the same UPDATE as the draft, also when the sent draft equals the stored one (no new revision then). A refused save is not recorded. A save whose number is not newer than the recorded one is not applied again: answer with the current copy, `conflict: false`.
-4. A phone with unanswered saves U also sends `unanswered: {base: B, saves: [{device, number, draft}]}`. Server picks the base, newest first: recorded and at a revision above `change.revision` -> that draft; recorded at or below it -> B; recorded number higher than the listed one, or no draft kept -> conflict; none recorded -> B, but conflict if the list is full and its oldest entry is newer than `change.revision`. When it applies a save it also marks the listed ones as done, so a late one cannot arrive afterwards. If the sent draft equals the picked base: nothing changed here, answer the current copy without conflict.
-5. When the server has moved on and its copy is not clearly the phone's own, the phone sends `base: null`. An OLDER server always answers that with a conflict, so it asks instead of losing. This also applies when the phone looks "in step" (today it just takes the server's copy; that is the loss).
-6. "Clearly its own": equal to the NEWEST unanswered save, or equal to any of them at exactly one revision above the base. Otherwise the server decides.
-7. Notes (`frontend/src/unansweredDraftSaves.ts`): keep drafts plus ids, not only signatures; read old notes (`signatures`) as drafts without an id. Do not drop repeats (a repeat has its own number). Clear only on an answer WITHOUT a conflict, or when the person takes the other version. Today a conflict answer clears them; if the app then closes before the choice, the next start would lose silently.
-8. No change under `mobile/`: its PUT passes extra fields on (`WorkoutProvider.tsx` ~1337), but `snapshotOf` (line 450) drops extra fields from reads and answers. So the server must decide inside the PUT.
-
-**Neighbouring cases, what must happen** (each to be tested)
+**Cases, each tested through the real endpoints or with the real synchronizer**
 
 | Case | Result |
 | --- | --- |
@@ -163,14 +161,43 @@ Platforms: web (mobile gap recorded in mobile/PARITY.md)
 | Other device removed it on purpose, save here never arrived | stays removed |
 | Older server | ask whenever it is not clear |
 
-Two existing tests in `activeWorkoutLostAnswer.test.ts` pin today's loss and must change with the fix: "takes another device's edit, as without a lost answer" and "leaves a workout ended on another device ended".
+"Edited set, swapped exercise, superset, order" ran as: arrived or not, undone or kept, app reopened or not, always with another device's exercise in between (24 combinations, both ways each).
 
-**Next commands**
-1. `cd /home/user/wt/safe-removal && git status && git log --oneline -3`
-2. Migrations: `ls backend/migrations/versions | tail -4`, and see whether other open branches add one: `for b in $(git branch -r | grep -v HEAD); do git diff --name-only --diff-filter=A 6b2d36a1...$b -- backend/migrations/versions; done` (not checked yet; two heads would clash).
-3. Server: `backend/app/active_workouts.py` (`DraftChange`, `change_draft`), `backend/app/models.py` line 667, migration, tests in `backend/tests/test_active_workouts.py` through the real endpoints; then `ruff check backend`, `ruff format --check backend`, pytest for `test_active_workouts`, `test_workout_save_sessions`, `test_workout_auto_save`, `test_client_versions`, `test_train_together`. Commit, push.
-4. Phone: `activeWorkoutSynchronizer.ts`, `unansweredDraftSaves.ts`, the type in `frontend/src/api.ts` (`syncActiveWorkout`), the cases above and a generated sequence test. Run `/tmp/relay-review/safe-removal/vt.sh /tmp/relay-review/safe-removal/r2.log src/activeWorkoutLostAnswer.test.ts src/unansweredDraftSaves.test.ts --testTimeout=60000`. Commit, push.
-5. One run of the real synchronizer against the real API (port 8277), mobile typecheck and related jest, `docs/TECHNICAL-REFERENCE.md`.
-6. `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal && git apply /tmp/relay-review/codex/round2/693.patch`, then item 2.
+**Two tests that pinned the loss changed**
+- "takes another device's edit, as without a lost answer" expected the undone removal to be dropped. Now both devices' work is kept.
+- "leaves a workout ended on another device ended" expected the exercise brought back here to vanish. Now it asks; a workout with nothing missing still ends without a question.
+- "merges another device's edit with a later one here" and one test in `activeWorkoutSync.test.ts` only expect the new request fields.
 
-**PR text:** the known limit about another phone's edit merged with a lost save still stands and is worse than written there: it can lose sets without a question. Do not merge #688 or #693 before the fix.
+**Checks**
+
+| Check | Result |
+| --- | --- |
+| Generated sequences (`activeWorkoutSequences.test.ts`): 2 or 3 devices, lost answers, lost saves, reopening, undo, sets, exercises, swaps, supersets, order | 0 faults in 12,000; 70 % end without a question. The suite runs 200 (`VITE_SEQUENCES=12000` for a long local run) |
+| Same, server from before the change | 0 faults in 12,000; it asks in 97 % (these sequences lose far more answers than real use) |
+| Same, the code before the fix (`c22f7dec`) | 725 faults in 6,000 |
+| Real synchronizer against the real API (sample data; only the 240-saves-a-minute limit lifted) | 0 faults in 400 sequences, 2,839 saves |
+| pytest: the new file, `test_active_workouts`, `test_workout_save_sessions`, `test_workout_auto_save`, `test_client_versions`, `test_train_together`, `test_account_backups`, related migrations | passed |
+| Migration 0076 on the sample database | up, down, up |
+| vitest, 24 related files | 418 of 418 (207 + 211) |
+| Mobile: typecheck; jest `sync`, `workout`, `savedWorkouts`, `EditWorkoutScreen`, `finished*`, `liveMuscleSets`, `session/` | passed; 169 of 169 |
+| GitHub: Frontend, Backend and Mobile checks on `9ac9cdaa` | all three passed (24 Dec) |
+| `tsc -b`, eslint and prettier on changed files, ruff | passed (`mobile/PARITY.md` was already not prettier-formatted on develop) |
+
+Not done: no browser run in this round; the question's dialog is unchanged.
+
+**Still open**
+- Two tabs of one browser share the note. An answer in one tab clears it for both, so a lost answer in the other tab at that moment could still hide an undone change. Not tested.
+- If the browser's storage is full, the note cannot be kept.
+- After such a case the workout's revision can go up once more, so finishing at that moment on the other device can ask for a review.
+- `reimport-knows-exercises` also has a migration 0076 and must be renumbered.
+
+**GitHub's first run failed on the generated test's time only** (`a23ffbd4`: 463 other files passed). It ran 1,500 sequences, 5.5 s here, over the 5 s limit per test. No sequence hangs: about 4 ms each, 43 ms the slowest, no timers or waits, at most 28 logged steps. The suite now runs 200 sequences (0.7 s and 0.3 s here), and the code from before the fix still fails at the third. The long run was repeated with the final test: 12,000 per kind of server, 0 faults, 39 s and 19 s.
+
+**Commits:** `3c06f086` (reviewer's test), `3021b843` (server), `7f811f9b` (app), `a23ffbd4` (docs, release bullet, parity), `9ac9cdaa` (fewer sequences in the suite).
+
+**Sentences for the PR text of #688**
+- Replace the bullet about 11,400 random runs with: "**Generated sequences** on two or three phones with lost answers, lost saves, reopening and Undo: 12,000 without a silent loss; the code before this fix lost or brought back something in 725 of 6,000. 400 more ran against the real server. The test is part of the change."
+- Add to "A lost answer on a weak connection": "This also holds when another phone saved in between: the server now remembers which saves arrived, and if it can't tell, Relay asks which version to keep."
+- Add to risks: "Adds a nullable database column (migration 0076, reversible). Apps not yet updated sync exactly as before, including the old fault. Two tabs of the same browser are not covered."
+- `Platforms: both` for this part: the native app gets it through the shared code with its next build. _Suggestion, not tested on Android/iOS._
+- After the review (`review-round2-688.md`): fix 1, the discarded workout, pushed as dfd1c119. Next: generator with start/discard/finish/second workout, then fixes 2 and 3, then merge into #693.
