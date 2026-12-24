@@ -208,28 +208,35 @@ def test_a_long_history_is_not_read_set_by_set(monkeypatch):
     monkeypatch.setattr(tracker, "is_pr_eligible", counting)
     with SessionLocal() as db:
         user_id = make_user("regular")
-        lift = Exercise(user_id=user_id, name="Press", category="push", muscle_group="Chest")
+        press, squat = (
+            Exercise(user_id=user_id, name=name, category="push", muscle_group="Chest")
+            for name in ("Press", "Bodyweight squat")
+        )
         for days in range(0, 1200, 4):
-            movement = WorkoutMovement(
-                exercise=lift,
-                order_index=0,
-                sets=[WorkoutSet(order_index=index, weight_kg=60, reps=5) for index in range(3)],
-            )
+            movements = [
+                WorkoutMovement(
+                    exercise=lift,
+                    order_index=place,
+                    sets=[WorkoutSet(order_index=n, weight_kg=weight, reps=5) for n in range(3)],
+                )
+                for place, (lift, weight) in enumerate([(press, 60), (squat, 0)])
+            ]
             db.add(
                 TrainingWorkout(
                     user_id=user_id,
                     name="Regular session",
                     workout_date=date.today() - timedelta(days=days),
                     category="push",
-                    movements=[movement],
+                    movements=movements,
                 )
             )
         db.commit()
-        [summary] = answer(db, user_id)
-    assert summary["session_count"] == 300
-    # Every fourth day of eight weeks, both ends included.
-    assert len(summary["trend"]) == 15
-    assert len(looked_at) == 15 * 3
+        summaries = answer(db, user_id)
+    assert [summary["session_count"] for summary in summaries] == [300, 300]
+    # Every fourth day of eight weeks, both ends included. Without a weight there is no trend, so
+    # only the last day is read.
+    assert [len(summary["trend"]) for summary in summaries] == [15, 0]
+    assert len(looked_at) == (15 + 1) * 3
 
 
 def test_a_session_of_warm_ups_does_not_hide_the_latest_estimate():
