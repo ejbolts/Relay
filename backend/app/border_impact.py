@@ -19,12 +19,10 @@ from __future__ import annotations
 from collections.abc import Set
 from datetime import date
 
-from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .errors import api_error
 from .models import (
     ExerciseKind,
     PersonalRecord,
@@ -81,17 +79,6 @@ class BorderImpactRead(BaseModel):
     # Each in the order the app lists them.
     borders: list[LostBorder]
     badges: list[LostBadge] = []
-
-
-class AwardsAtStake(HTTPException):
-    """Saving an edit would take away borders or badges; nothing was changed."""
-
-    def __init__(self, loss: BorderImpactRead) -> None:
-        refusal = api_error(
-            409, "awards_at_stake", "These changes would take away a border or badge you have."
-        )
-        refusal.detail["error"]["awards"] = loss.model_dump(mode="json")
-        super().__init__(refusal.status_code, refusal.detail)
 
 
 def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today: date) -> set[str]:

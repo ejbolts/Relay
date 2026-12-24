@@ -35,7 +35,6 @@ from .body_measurement_csv import export_body_measurements, import_body_measurem
 from .body_sizes import PREFIX as BODY_SIZES_PREFIX
 from .body_sizes import BodySizeLog
 from .border_impact import (
-    AwardsAtStake,
     BorderImpactRead,
     border_impact,
     edit_impact,
@@ -104,7 +103,7 @@ from .photo_storage import (
 from .photo_variants import medium_copy
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
-from .profile_badges import reconcile_profile_awards
+from .profile_badges import reconcile_awards_with, reconcile_profile_awards
 from .profile_borders import load_border_history
 from .read_cache import conditional_read
 from .relative_strength import (
@@ -3729,6 +3728,15 @@ def update_workout(
     return with_trained_with(db, user, saved)
 
 
+def awards_at_stake(loss: BorderImpactRead) -> HTTPException:
+    """Refuses an edit that would take away borders or badges, and lists them."""
+    refusal = api_error(
+        409, "awards_at_stake", "These changes would take away a border or badge you have."
+    )
+    refusal.detail["error"]["awards"] = loss.model_dump(mode="json")
+    return refusal
+
+
 def replace_workout(
     db: Session,
     user: User,
@@ -3741,8 +3749,8 @@ def replace_workout(
 ) -> None:
     """Replace a saved workout, ending a resumed live draft; shared by the API and auto-save.
 
-    With ``check_awards`` it raises AwardsAtStake instead of saving an edit that would take away a
-    border or badge.
+    With ``check_awards`` it raises ``awards_at_stake`` instead of saving an edit that would take
+    away a border or badge.
     """
     # Refuse a stale editor before changing anything. Without a base revision (an older app
     # version) the workout is replaced unconditionally, as it was before revisions existed.
@@ -3764,7 +3772,6 @@ def replace_workout(
     # Train together: a resumed draft saved from a session links the workout too.
     session = payload.active_workout_session_id
     trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
-    history = None
     if check_awards:
         db.flush()
         today = date.today()
@@ -3775,9 +3782,11 @@ def replace_workout(
             db.rollback()
             loss = edit_impact(db, user, missing, today)
             if loss.borders or loss.badges:
-                raise AwardsAtStake(loss)
+                raise awards_at_stake(loss)
             return replace_workout(db, user, settings, workout, payload, client_version)
-    reconcile_profile_awards(db, user, history)
+        reconcile_awards_with(db, user, history, today)
+    else:
+        reconcile_profile_awards(db, user)
     db.commit()
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
