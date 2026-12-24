@@ -16,6 +16,8 @@ untrusted, so a restore:
 - copies rows across as values, always under the signed-in account, never the account, sign-in
   or server tables, and then proves that every reference points at that account's own rows;
 - re-encodes every photo instead of trusting the stored file;
+- never widens what the account shares: each sharing choice ends at the narrower of today's and
+  the archive's (``narrower_sharing``);
 - runs in one transaction, after taking a server-side snapshot of the account as it was.
 """
 
@@ -40,7 +42,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -72,6 +74,7 @@ from .errors import api_error
 from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
 from .photo_storage import PhotoValidationError, _write_machine_variants
 from .read_cache import note_external_write
+from .sharing import FOLLOWERS, PRIVATE, PUBLIC, SharingChoices
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
 from .training_metrics import rebuild_personal_records, set_setting
 
@@ -96,6 +99,8 @@ CACHE_REVISION_KEY = "workout_cache_revision"
 SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
+# Who can see a profile, from the fewest people to the most.
+VISIBILITIES = (PRIVATE, FOLLOWERS, PUBLIC)
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
 OTHER_VERSION = (
@@ -135,6 +140,8 @@ class ArchivePreview(BaseModel):
     current: ArchiveCounts
     # Photos in the archive whose files are missing or unreadable; they are left out.
     photos_skipped: int = 0
+    # The archive shared something the account keeps private now; a restore keeps it private.
+    sharing_kept: bool = False
 
 
 class ArchiveRestored(BaseModel):
@@ -685,6 +692,44 @@ def clear_orphans(live: sqlite3.Connection, already_broken: set[tuple], tables: 
     raise ArchiveError(DAMAGED)
 
 
+def stored_sharing(connection: sqlite3.Connection, user_id: str | None = None) -> SharingChoices:
+    """The sharing choices in the live database, or without ``user_id`` in an archive's.
+
+    An account that never chose has no row and shares nothing.
+    """
+    names = list(SharingChoices.model_fields)
+    where, parameters = ("", ()) if user_id is None else (" WHERE user_id = ?", (user_id,))
+    try:
+        row = connection.execute(
+            f"SELECT {', '.join(names)} FROM profile_sharing{where}", parameters
+        ).fetchone()
+        return SharingChoices(**dict(zip(names, row, strict=True))) if row else SharingChoices()
+    except (sqlite3.Error, ValidationError) as error:
+        raise ArchiveError(DAMAGED) from error
+
+
+def narrower_sharing(now: SharingChoices, archived: SharingChoices) -> SharingChoices:
+    """What a restored account shares: only what it shares now and also shared then."""
+    return SharingChoices(
+        visibility=min(now.visibility, archived.visibility, key=VISIBILITIES.index),
+        **{
+            name: getattr(now, name) and getattr(archived, name)
+            for name in SharingChoices.model_fields
+            if name != "visibility"
+        },
+    )
+
+
+def store_sharing(live: sqlite3.Connection, user_id: str, choices: SharingChoices) -> None:
+    values = choices.model_dump()
+    live.execute(
+        f"INSERT INTO main.profile_sharing (user_id, {', '.join(values)}) "
+        f"VALUES (?{', ?' * len(values)}) ON CONFLICT (user_id) DO UPDATE SET "
+        + ", ".join(f"{name} = excluded.{name}" for name in values),
+        (user_id, *values.values()),
+    )
+
+
 def check_limits(db: Session, settings: Settings, user: User, counts: ArchiveCounts) -> None:
     """An archive cannot hold more than the account is allowed to. Admins are exempt."""
     if user.is_admin:
@@ -769,6 +814,8 @@ def restore_archive(
                         )
                         for name in row
                     ]
+                    archived_sharing = stored_sharing(archive)
+                    sharing = narrower_sharing(stored_sharing(live, user_id), archived_sharing)
                     parameters = {"user_id": user_id}
                     # Children first: their ownership rules read their parents' rows.
                     for table in reversed([*tables, "personal_records"]):
@@ -793,6 +840,8 @@ def restore_archive(
                         for table in tables
                     }
                     check_references(live, tables, user_id, kept, inserted)
+                    if sharing != archived_sharing:
+                        store_sharing(live, user_id, sharing)
                     # Train together: a partner's attendance outlives this account's workout
                     # (the key is SET NULL), so clear the link before the sweep removes rows.
                     live.execute(
@@ -877,6 +926,7 @@ def preview_archive(
                         for table in PHOTO_TABLES
                         for row in archive.execute(f"SELECT full_filename FROM {table}")
                     ]
+                    archived_sharing = stored_sharing(archive)
                 missing = sum(
                     1
                     for name in photo_names
@@ -888,6 +938,7 @@ def preview_archive(
                     sqlite3.connect(read_only_uri(settings.database_path), uri=True)
                 ) as live:
                     current = count_rows(live, user.id)
+                    sharing = narrower_sharing(stored_sharing(live, user.id), archived_sharing)
             finally:
                 shutil.rmtree(staged.work, ignore_errors=True)
     except ArchiveError as error:
@@ -903,6 +954,7 @@ def preview_archive(
         archive=staged.counts,
         current=current,
         photos_skipped=missing,
+        sharing_kept=archived_sharing.visibility != PRIVATE and sharing != archived_sharing,
     )
 
 
