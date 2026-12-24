@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
+import { useAppGuideOpen } from './useAppGuideOpen';
 import { IMPORT_PROMPT_TEXT } from './workoutImport';
 
 /** The step after a new account's tour: bring existing training in, or carry on. */
@@ -11,6 +12,7 @@ export function ImportHistoryPrompt({
   onSkip: () => void;
   onContinue: () => void;
 }) {
+  useAppGuideOpen();
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {

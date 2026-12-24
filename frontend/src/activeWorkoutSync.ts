@@ -73,11 +73,9 @@ export async function sharedWorkoutFinishFields() {
 }
 
 export function useActiveWorkoutSync(userId: string | null) {
-  const [state, setState] = useState<{
-    status: WorkoutSyncStatus;
-    conflict: WorkoutSyncConflict | null;
-    error: string | null;
-  }>({ status: 'syncing', conflict: null, error: null });
+  // Only what the app shows. Each save also passes through several statuses, and holding those
+  // would redraw the whole app several times for every set.
+  const [conflict, setConflict] = useState<WorkoutSyncConflict | null>(null);
   const controller = useRef<ActiveWorkoutSynchronizer | null>(null);
   useEffect(() => {
     if (!userId) return;
@@ -133,7 +131,7 @@ export function useActiveWorkoutSync(userId: string | null) {
             /* A subsequent reload compares with the server before replacing anything. */
           }
         },
-        changed: (status, conflict, error) => setState({ status, conflict, error }),
+        changed: (_status, conflict) => setConflict(conflict),
         unanswered: (put) => noteUnansweredDraftSave(userId, put),
       },
       savedBase,
@@ -200,7 +198,7 @@ export function useActiveWorkoutSync(userId: string | null) {
     };
   }, [userId]);
   return {
-    ...state,
+    conflict,
     retry: () => void controller.current?.sync(),
     resolve: (useLocal: boolean) => void controller.current?.resolve(useLocal),
   };

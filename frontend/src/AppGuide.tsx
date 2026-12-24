@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { PopupDialog } from './PopupDialog';
 import { HomeScreenGuideContent } from './HomeScreenGuide';
 import { APP_GUIDE_THANKS, appGuideSteps, CONTRIBUTING_URL, PROJECT_URL } from './appGuideSteps';
+import { useAppGuideOpen } from './useAppGuideOpen';
 import type { AppTab } from './appNavigation';
 
 type TargetBox = { top: number; left: number; width: number; height: number };
@@ -18,6 +19,7 @@ export function AppGuide({
   onNavigate: (tab: AppTab) => void;
   onClose: () => void;
 }) {
+  useAppGuideOpen();
   const steps = appGuideSteps(videosAllowed);
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<TargetBox | null>(null);

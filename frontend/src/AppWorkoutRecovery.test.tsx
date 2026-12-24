@@ -468,18 +468,18 @@ describe('workout sync status in the logger', () => {
   afterEach(() => vi.mocked(useActiveWorkoutSync).mockReset());
   const syncState = (state: Partial<ReturnType<typeof useActiveWorkoutSync>>) =>
     vi.mocked(useActiveWorkoutSync).mockReturnValue({
-      status: 'synced',
       conflict: null,
-      error: null,
       retry: vi.fn(),
       resolve: vi.fn(),
       ...state,
     });
 
   it('keeps retrying a failed sync in the background without a pill above the workout', async () => {
-    syncState({ status: 'offline', error: 'Failed to fetch' });
+    vi.mocked(api.activeWorkout).mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.mocked(api.syncActiveWorkout).mockRejectedValue(new TypeError('Failed to fetch'));
     writeActiveWorkoutDraft(storedDraft());
     await mount();
+    expect(api.activeWorkout).toHaveBeenCalled();
     expect(container.querySelector('.movement-card')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Retry sync');
     expect(document.body.textContent).not.toContain('Saved on device');
@@ -489,7 +489,6 @@ describe('workout sync status in the logger', () => {
   it('floats the resolve button over the workout after the conflict dialog is closed', async () => {
     const draft = storedDraft();
     syncState({
-      status: 'conflict',
       conflict: { local: draft, remote: { revision: 2, draft: { ...draft, name: 'Phone edit' } } },
     });
     writeActiveWorkoutDraft(draft);
