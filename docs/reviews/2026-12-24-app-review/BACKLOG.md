@@ -10,6 +10,7 @@
 | **Home cards at a third of the width** still cut off their text (Sets per muscle, Check-in, Friends) | Stop these cards at half width. It would change saved layouts, so it is not changed here |
 | **An email address at sign-up**, so that a forgotten username or password does not need an admin | Worth it once an email service is chosen; it costs money and needs a privacy note |
 | **Registering still tells a person with a valid invite code whether a name is taken, without a limit** (as before) | Limit failed registrations the way the new check is limited |
+| **Weigh-ins alone earn Seven Strong, Locked In and Hundred Days**, as they always did: 100 weigh-ins in 200 days make an Epic border without one workout | Count only training for new holders, and keep every border already earned. It is stricter than today, so it is not changed here |
 
 ## Good ideas left for later
 

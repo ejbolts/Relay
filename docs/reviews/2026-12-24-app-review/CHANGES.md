@@ -366,7 +366,7 @@ training, "regular" the one with a year. They show the difference between two ve
   true: Seven Strong and Monday Club.
 - **Done when:** For every changed border a test shows an old holder with a stored date, an old holder without one, and a
   new holder. Nothing is lost or re-dated.
-- **Status:** In review.
+- **Status:** Reviewed: nobody loses a border; two texts corrected, pull request being prepared.
 
 ### C3. No reward is lost when you close the popup
 
