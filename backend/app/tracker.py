@@ -90,6 +90,7 @@ from .models import (
     WorkoutType,
     movement_machine_photos,
 )
+from .one_moment import one_moment
 from .photo_storage import (
     PhotoValidationError,
     delete_machine_photo_files,
@@ -1507,6 +1508,10 @@ def list_machine_photo_workouts(
     photo_id: str, db: DbSession, user: CurrentUser
 ) -> list[TrainingWorkout]:
     """Saved workouts where this machine was pinned, newest first."""
+    return one_moment(db, lambda: machine_photo_workouts(photo_id, db, user))
+
+
+def machine_photo_workouts(photo_id: str, db: Session, user: User) -> list[TrainingWorkout]:
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -2870,7 +2875,7 @@ def weekly_muscle_volume(
     start_date = start or start_of_week(end_date, training_preferences(db, user.id).week_start)
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
-    workouts = workouts_between(db, user.id, start_date, end_date)
+    workouts = one_moment(db, lambda: workouts_between(db, user.id, start_date, end_date))
     totals = muscle_volume(workouts, start_date, end_date)
     return [
         MuscleVolumeRead(muscle_name=name, set_total=value)
@@ -2937,7 +2942,7 @@ def repeated_finish(
 
 @router.get("/workouts", response_model=list[TrainingWorkoutRead])
 def list_workouts(db: DbSession, user: CurrentUser) -> list[TrainingWorkout]:
-    return with_trained_with(db, user, workouts_between(db, user.id))
+    return one_moment(db, lambda: with_trained_with(db, user, workouts_between(db, user.id)))
 
 
 @router.get("/training-time", response_model=TrainingTimeRead)
@@ -2975,8 +2980,13 @@ def read_workout_snapshot(
 def get_workout_snapshot(
     db: Session, user: User, start: date | None, end: date | None, compact: bool = False
 ) -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
-    revision = workout_cache_revision(db, user.id)
-    workouts = with_trained_with(db, user, workouts_between(db, user.id, start, end))
+    revision, workouts = one_moment(
+        db,
+        lambda: (
+            workout_cache_revision(db, user.id),
+            with_trained_with(db, user, workouts_between(db, user.id, start, end)),
+        ),
+    )
     if compact:
         return CompactWorkoutSnapshotRead(
             revision=revision,
@@ -3369,6 +3379,16 @@ def export_workout_csv(
     end_date: date | None = None,
     workout_id: str | None = None,
 ) -> Response:
+    return one_moment(db, lambda: workout_csv(db, user, start_date, end_date, workout_id))
+
+
+def workout_csv(
+    db: Session,
+    user: User,
+    start_date: date | None,
+    end_date: date | None,
+    workout_id: str | None,
+) -> Response:
     if start_date and end_date and start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
     statement = (
@@ -3672,7 +3692,9 @@ async def import_workout_csv(
 
 @router.get("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
 def get_workout(workout_id: str, db: DbSession, user: CurrentUser) -> TrainingWorkout:
-    return with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(
+        db, lambda: with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    )
 
 
 @router.put("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
@@ -4356,7 +4378,11 @@ def read_exercise_progress(
     block_id: str | None = None,
 ) -> Response:
     return conditional_read(
-        request, response, db, user, lambda: exercise_progress(exercise_id, db, user, block_id)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_progress(exercise_id, db, user, block_id)),
     )
 
 
