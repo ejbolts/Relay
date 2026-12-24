@@ -3,6 +3,11 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 21:30 UTC:** work went on at 19:23 UTC. D17 is open (#719), which makes 43. A rehearsal merged all open pull
+  requests, #676 included, into `develop` one after another: by number, from low to high and #678 last, there is no
+  conflict in any file, as long as each is merged with a merge commit and not squashed. Six other orders that respect
+  "Merge #x first" gave the same files. Reviewed, with corrections being made: A10, A18, C8, D9, D14, D19. In review: A17.
+  Being built: A5, A12, A13, A15, D11, D13, D15, D21. Not started: A14, B2, B10, C4, D10, D12, D16, D20.
 - **24 Dec, 17:45 UTC:** four more pull requests came out of the last quiet minutes: D3 (#715), D1 (#716), C13 (#717) and
   D4 (#718). That makes 42, counting these documents. No work is running until the usage limit renews at 19:20 UTC.
   D17 comes first then.
