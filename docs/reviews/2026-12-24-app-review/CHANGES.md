@@ -623,7 +623,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** 95 KB of identical workouts after each weigh-in, 293 to 486 KB per refresh after looking back, and 44 of the 57 KB of an opening where nothing changed.
 - **Plan:** Three small gaps left by B6 (#690).
 - **Done when:** Byte counts before and after for the same journeys, and an edit on another device in an old month still arrives.
-- **Status:** Built, in review.
+- **Status:** Reviewed, one small change left.
 
 ### D15. A weigh-in on a training day holds nobody up
 
