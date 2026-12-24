@@ -142,6 +142,8 @@ class ArchivePreview(BaseModel):
     photos_skipped: int = 0
     # The archive shared something the account keeps private now; a restore keeps it private.
     sharing_kept: bool = False
+    # The archive shared less than the account shares now; a restore brings that back.
+    sharing_reduced: bool = False
 
 
 class ArchiveRestored(BaseModel):
@@ -814,8 +816,9 @@ def restore_archive(
                         )
                         for name in row
                     ]
-                    archived_sharing = stored_sharing(archive)
-                    sharing = narrower_sharing(stored_sharing(live, user_id), archived_sharing)
+                    sharing = narrower_sharing(
+                        stored_sharing(live, user_id), stored_sharing(archive)
+                    )
                     parameters = {"user_id": user_id}
                     # Children first: their ownership rules read their parents' rows.
                     for table in reversed([*tables, "personal_records"]):
@@ -840,8 +843,9 @@ def restore_archive(
                         for table in tables
                     }
                     check_references(live, tables, user_id, kept, inserted)
-                    if sharing != archived_sharing:
-                        store_sharing(live, user_id, sharing)
+                    # Always: the copied row holds the archive's own values, and text such as 'no'
+                    # would be read back as on.
+                    store_sharing(live, user_id, sharing)
                     # Train together: a partner's attendance outlives this account's workout
                     # (the key is SET NULL), so clear the link before the sweep removes rows.
                     live.execute(
@@ -938,7 +942,8 @@ def preview_archive(
                     sqlite3.connect(read_only_uri(settings.database_path), uri=True)
                 ) as live:
                     current = count_rows(live, user.id)
-                    sharing = narrower_sharing(stored_sharing(live, user.id), archived_sharing)
+                    current_sharing = stored_sharing(live, user.id)
+                sharing = narrower_sharing(current_sharing, archived_sharing)
             finally:
                 shutil.rmtree(staged.work, ignore_errors=True)
     except ArchiveError as error:
@@ -954,7 +959,9 @@ def preview_archive(
         archive=staged.counts,
         current=current,
         photos_skipped=missing,
+        # Choices of a private profile share nothing, so a change to them alone goes unmentioned.
         sharing_kept=archived_sharing.visibility != PRIVATE and sharing != archived_sharing,
+        sharing_reduced=current_sharing.visibility != PRIVATE and sharing != current_sharing,
     )
 
 
