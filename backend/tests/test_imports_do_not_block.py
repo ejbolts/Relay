@@ -599,7 +599,8 @@ def test_refused_sample_seed_leaves_registration_retryable(client, monkeypatch, 
     with another_save_from("INSERT INTO profile_sharing") as other:
         answer = client.post("/api/auth/register", json=NEWCOMER)
         assert answer.status_code == 201, answer.text
-        assert other.in_transaction
+        assert not other.in_transaction
+        other.execute("BEGIN IMMEDIATE")
     assert (count(User), count(TrainingWorkout), count(BodyMeasurement)) == (2, 5, 3)
     assert count(CardioSession) == 1
 
