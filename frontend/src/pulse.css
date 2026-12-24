@@ -3092,6 +3092,14 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   }
 }
 
+/* The badge goes under the date in every row until every row has room for it beside the date. */
+@media (min-width: 22.4rem) and (max-width: 26.5rem) {
+  .progress-sessions .session-date {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* Too narrow for one line: the set goes under its date. */
 @media (max-width: 22.4rem) {
   .progress-sessions li button {

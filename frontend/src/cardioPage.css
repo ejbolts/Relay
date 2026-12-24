@@ -259,9 +259,14 @@
   padding: 0 0.5rem;
   font-size: 0.8125rem;
 }
-/* Log cardio: the activity's name needs more than half of a narrow phone. The date takes a row of
-   its own too, so the numbers below stay in pairs. */
-@media (max-width: 24.95rem) {
+/* Log cardio: the activity's name needs more than half of a phone, so its column stays that wide. */
+@media (min-width: 22.4rem) and (max-width: 25.5rem) {
+  .cardio-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(10.5rem, 1fr);
+  }
+}
+/* On the narrowest phones it takes a row, and so does the date: the numbers below stay in pairs. */
+@media (max-width: 22.4rem) {
   .cardio-fields label:nth-child(-n + 2) {
     grid-column: 1 / -1;
   }
