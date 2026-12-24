@@ -16,7 +16,7 @@ async function render(disabled = false) {
   await act(async () =>
     root.render(
       <SetDragHandle
-        setNumber={1}
+        setName="set 1"
         disabled={disabled}
         onStart={start}
         onPointerMove={move}

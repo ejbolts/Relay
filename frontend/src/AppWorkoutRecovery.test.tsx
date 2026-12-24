@@ -537,19 +537,19 @@ describe('cross-device live workout updates', () => {
     ]);
     await mount();
     // A set still to lift shows no ratio yet.
-    expect(container.querySelector('.completed-set-bodyweight')).toBeNull();
+    expect(container.querySelector('.heaviest-set-line')).toBeNull();
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Complete set 1"]')!.click(),
     );
-    expect(container.querySelector('.completed-set-bodyweight')?.textContent).toBe(
-      '1.25× BW · at 80 kg BW',
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
+      'Heaviest 100 kg · 1.25× BW',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
     await act(async () => root.unmount());
     root = createToastRoot(container);
     await mount();
-    expect(container.querySelector('.completed-set-bodyweight')?.textContent).toBe(
-      '1.25× BW · at 80 kg BW',
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
+      'Heaviest 100 kg · 1.25× BW',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
   });
@@ -774,7 +774,7 @@ describe('RPE and set type presentation', () => {
       expect(row().querySelector<HTMLElement>('[data-set-field="rpe"]')?.dataset.rpe).toBe('10');
       await click('Done editing set 1');
     }
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(row().classList.contains('completed')).toBe(false);
     expect(row().dataset.setType).toBe('normal');
     expect(row().querySelector<HTMLElement>('[data-set-field="rpe"]')?.dataset.rpe).toBe('10');
@@ -1372,7 +1372,7 @@ describe('rest time controls', () => {
     expect(container.querySelector('.weekly-shelf-name')?.textContent).toBe('Chest');
     expect(container.querySelector('.weekly-shelf-gain')?.textContent).toBe('+1');
     expect(container.querySelector('.weekly-shelf-roll')?.textContent).toBe('56');
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(shelf()).toBeNull();
   });
 
@@ -1392,7 +1392,7 @@ describe('rest time controls', () => {
     expect(restControl()?.value).toBe('180');
     expect(restSuggested()).toBe(false);
     expect(container.querySelector('[role="timer"]')).not.toBeNull();
-    await click('Mark set 1 incomplete');
+    await click('Complete set 1');
     expect(restControl()).not.toBeNull();
     await act(async () => root.unmount());
     root = createToastRoot(container);
@@ -1877,9 +1877,9 @@ describe('rest time controls', () => {
     draft.movements[0].sets[0].completed = false;
     writeActiveWorkoutDraft(draft);
     await mount();
-    // An unticked set is open, with Delete set among its own actions.
-    const remove = [...container.querySelectorAll('button')].find((button) =>
-      button.textContent?.includes('Delete set'),
+    // An unticked set is open, with Delete among its own actions.
+    const remove = [...container.querySelectorAll('button')].find(
+      (button) => button.getAttribute('aria-label') === 'Delete set 1',
     )!;
     await act(async () => remove.click());
     const notice = toastElement();
@@ -1930,8 +1930,13 @@ describe('rest time controls', () => {
     await click('Done editing set 1');
     expect(restControl()?.value).toBe('30');
     expect(container.querySelector('[role="timer"]')).toBeNull();
+    // Shown below the set, the rest is changed there: the open set has weight steps in its place.
     await click('Edit weight for set 1');
-    await choose('Rest time for set 1', '0');
+    expect(container.querySelector('[aria-label="Rest time for set 1"]')).toBeNull();
+    expect(container.querySelectorAll('.set-weight-step')).toHaveLength(2);
+    await choose('Rest after set 1', '0');
+    expect(restControl()).toBeNull();
+    expect(container.querySelectorAll('.set-weight-step')).toHaveLength(2);
     await click('Done editing set 1');
     expect(restControl()).toBeNull();
     expect(toastText()).toContain('Rest time removed');
@@ -4728,7 +4733,9 @@ describe('live muscle totals while logging', () => {
     );
     expect(window.location.hash).toBe('#log');
     await act(async () =>
-      container.querySelector<HTMLButtonElement>('[aria-label="Mark set 1 incomplete"]')!.click(),
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Complete set 1"][aria-pressed="true"]')!
+        .click(),
     );
     expect(chestTotals()).toEqual([]);
   });

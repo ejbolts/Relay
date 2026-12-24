@@ -277,21 +277,105 @@ describe('finishing an exercise by ticking its last set', () => {
 });
 
 describe('quieter set rows', () => {
-  it('says the bodyweight ratio once, on the heaviest logged set', async () => {
+  it('says the bodyweight ratio once, under the sets, naming the heaviest logged one', async () => {
     liveDraft([60, 80, 70, 70], bench, false);
     await mount();
     await tick(1);
     expect(
-      [...container.querySelectorAll('.completed-set-bodyweight')].map((item) => item.textContent),
-    ).toEqual(['0.75× BW · at 80 kg BW']);
+      [...container.querySelectorAll('.heaviest-set-line')].map((item) => item.textContent),
+    ).toEqual(['Heaviest 60 kg · 0.75× BW']);
     await tick(2);
     await tick(3);
-    const ratios = [...container.querySelectorAll('.completed-set-bodyweight')];
-    expect(ratios.map((item) => item.textContent)).toEqual(['1.00× BW · at 80 kg BW']);
-    expect(ratios[0].closest('[data-set-key]')?.getAttribute('data-set-key')).toBe('set-1');
+    const ratios = [...container.querySelectorAll('.heaviest-set-line')];
+    expect(ratios.map((item) => item.textContent)).toEqual(['Heaviest 80 kg · 1.00× BW']);
+    // Under the last set, so that no row moves as sets are ticked.
+    expect(ratios[0].closest('[data-set-key]')).toBeNull();
+    expect(ratios[0]).toBe(container.querySelector('.set-grid')!.lastElementChild);
   });
 
-  it('has no menu on a set row: Delete set sits in the open set', async () => {
+  /** A finger's tap, at a moment given in milliseconds; a key press or screen reader has none. */
+  async function tapTick(at: number | null) {
+    const tap = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      detail: at === null ? 0 : 1,
+    });
+    if (at !== null) Object.defineProperty(tap, 'timeStamp', { value: at });
+    await act(async () => labelled('Complete set 1').dispatchEvent(tap));
+    return readActiveWorkoutDraft()!.movements[0].sets[0].completed;
+  }
+
+  it('ignores the second half of a double tap on a tick, and unticks on a later one', async () => {
+    liveDraft([60, 60]);
+    await mount();
+    expect(await tapTick(1000)).toBe(true);
+    expect(await tapTick(1120)).toBe(true);
+    expect(await tapTick(1499)).toBe(true);
+    expect(labelled('Complete set 1').getAttribute('aria-pressed')).toBe('true');
+    expect(await tapTick(1500)).toBe(false);
+    // Ticking again straight after an intended untick is never held back.
+    expect(await tapTick(1600)).toBe(true);
+  });
+
+  it('ignores a second tap after an edit is closed with its tick', async () => {
+    liveDraft([60, 60]);
+    await mount();
+    await tapTick(1000);
+    await click(labelled('Edit weight for set 1'));
+    const done = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    Object.defineProperty(done, 'timeStamp', { value: 9000 });
+    await act(async () => labelled('Done editing set 1').dispatchEvent(done));
+    expect(await tapTick(9150)).toBe(true);
+    expect(await tapTick(9600)).toBe(false);
+  });
+
+  it('never holds back a key press or a screen reader', async () => {
+    liveDraft([60, 60]);
+    await mount();
+    expect(await tapTick(null)).toBe(true);
+    expect(await tapTick(null)).toBe(false);
+    expect(await tapTick(2000)).toBe(true);
+    expect(await tapTick(null)).toBe(false);
+  });
+
+  it('logs last time plus 2.5 kg with two taps and nothing typed', async () => {
+    liveDraft([82.5, 60]);
+    await mount();
+    await click(labelled('Edit weight for set 1'));
+    const weight = container.querySelector<HTMLInputElement>('[data-set-field="weight"]')!;
+    expect(document.activeElement).toBe(weight);
+    await click(labelled('Add 2.5 kg, to 85 kg, set 1'));
+    expect(weight.value).toBe('85');
+    // Still selected, so typing replaces the number rather than adding digits to it.
+    expect(document.activeElement).toBe(weight);
+    expect([weight.selectionStart, weight.selectionEnd]).toEqual([0, 2]);
+    await tick(1);
+    expect(readActiveWorkoutDraft()!.movements[0].sets[0]).toMatchObject({
+      weight_kg: 85,
+      completed: true,
+    });
+  });
+
+  it('names a warm-up by its kind and working sets by the number shown', async () => {
+    liveDraft([40, 60, 60]);
+    await mount();
+    await click(labelled('Type of set 1: Working set'));
+    await click(
+      [...container.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) =>
+        item.textContent?.endsWith('Warm-up'),
+      )!,
+    );
+    expect(
+      [...container.querySelectorAll('.row-complete-button')].map((item) =>
+        item.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Complete warm-up', 'Complete set 1', 'Complete set 2']);
+    expect(container.querySelector('.set-grid')?.getAttribute('aria-label')).toBe(
+      'Bench press sets',
+    );
+  });
+
+  it('has no menu on a set row: Delete sits in the open set', async () => {
     liveDraft([60, 60]);
     await mount();
     expect(container.querySelector('.completed-set-menu')).toBeNull();

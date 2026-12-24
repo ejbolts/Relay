@@ -40,3 +40,23 @@ export function setNumberLabels(sets: SetKindFields[]): string[] {
     return String(working);
   });
 }
+
+const SPOKEN_KINDS: Record<SetKind, string> = {
+  normal: 'set',
+  warmup: 'warm-up',
+  drop: 'drop set',
+  failure: 'attempted set',
+};
+
+/**
+ * What each set is called in a spoken name, by the number its row shows: "set 1", "set 2". A row
+ * that shows a letter goes by its kind, numbered when the exercise has several: "warm-up 2".
+ */
+export function setNames(sets: SetKindFields[]): string[] {
+  const kinds = sets.map(setKindOf);
+  return kinds.map((kind, index) => {
+    const only = kind !== 'normal' && kinds.filter((other) => other === kind).length === 1;
+    const nth = kinds.slice(0, index + 1).filter((other) => other === kind).length;
+    return only ? SPOKEN_KINDS[kind] : `${SPOKEN_KINDS[kind]} ${nth}`;
+  });
+}

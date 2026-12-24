@@ -46,6 +46,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
+- **Set rows:** Every control in a set is bigger and easier to hit, − 2.5 and + 2.5 change its weight in one tap, and an accidental second tap no longer unticks it.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
