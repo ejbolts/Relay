@@ -15,8 +15,8 @@ const layers: BackLayer[] = [];
 const BACK_SWIPE_EDGE_PX = 40;
 /** The phone takes such a touch over from the page; its Back comes once the finger lifts. */
 const BACK_SWIPE_MS = 2000;
-/** Or the browser swipes back itself, just after the page saw the finger lift. */
-const BROWSER_SWIPE_MS = 500;
+/** Or the browser swipes back itself, up to a second after a busy page saw the finger lift. */
+const BROWSER_SWIPE_MS = 1000;
 /** The layer that was open when such a touch began, until the touch ends as something else. */
 let layerAtSwipe: BackLayer | null = null;
 let forgetTimer = 0;

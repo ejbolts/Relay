@@ -258,7 +258,7 @@ describe('Back with a menu open', () => {
       await press(find('main'), 6);
       expect(menuOpen()).toBe(false);
       end.forEach((type) => touch(type));
-      if (end.length > 1) vi.advanceTimersByTime(600);
+      if (end.length > 1) vi.advanceTimersByTime(1100);
       expect(await back(), end.join()).toBe(false);
     }
     vi.useRealTimers();
@@ -270,7 +270,7 @@ describe('Back with a menu open', () => {
     await press(find('main'), 6);
     touch('pointercancel');
     touch('touchend');
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(900);
     expect(await back()).toBe(true);
     expect(await back()).toBe(false);
     vi.useRealTimers();
