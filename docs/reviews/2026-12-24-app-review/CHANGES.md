@@ -134,7 +134,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Built, in review.
+- **Status:** Reviewed, corrections being made.
 
 ### A11. Popups wait their turn
 
