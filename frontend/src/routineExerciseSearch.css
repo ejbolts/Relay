@@ -80,6 +80,7 @@
   color: var(--p-ink);
   font-size: 14px;
   font-weight: 550;
+  overflow-wrap: anywhere;
 }
 .routine-exercise-search-results .exercise-search-match {
   color: var(--p-accent-text);
