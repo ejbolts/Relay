@@ -3757,9 +3757,9 @@ def replace_workout(
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
+    clear_emptied_cardio_metrics(db, workout, payload)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
-    clear_emptied_cardio_metrics(db, workout, payload)
     replace_workout_contents(db, user.id, workout, payload)
     finish_shared_draft(
         db,
