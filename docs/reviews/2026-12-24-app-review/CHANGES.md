@@ -261,7 +261,7 @@ training, "regular" the one with a year. They show the difference between two ve
   focus. The first plan said 971 to about 440 ms for opening. Built, on a phone four times slower than the test machine:
   931 to 693 ms and 1,206 to 710 ms for two accounts, and a letter shows after 148 and 144 ms instead of 356 and 468.
   The price: rows further down the list follow later, up to 1.7 instead of 1.1 seconds after opening.
-- **Status:** Reviewed and corrected; a short second look is running.
+- **Status:** Pull request open: [#689](https://github.com/ejbolts/Relay/pull/689).
 
 ### B4. Rings and dots that stop working when nobody looks
 
@@ -420,7 +420,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** The existing art system with five new emblems, on measures that are already worked out.
 - **Done when:** The simulation shows the wait shrink, the art holds up at 40 px in light and dark, and six level buttons
   fit on one line at 320 px.
-- **Status:** Building.
+- **Status:** Built; the details above the border list are being made to scroll, then review.
 
 ### C7. A first workout that counts
 
