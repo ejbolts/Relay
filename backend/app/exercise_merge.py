@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Callable
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -12,9 +13,11 @@ from .models import (
     Exercise,
     MachinePhoto,
     PersonalRecord,
+    TrainingWorkout,
     UserSetting,
     WorkoutMovement,
 )
+from .repeated_exercises import join_planned_exercise, join_repeated_movements
 from .training_metrics import (
     MUSCLE_GROUP_ALIASES,
     muscle_credits,
@@ -67,7 +70,21 @@ def resolve_exercise_id(db: Session, user_id: str, exercise_id: str) -> str:
     return exercise_aliases(db, user_id).get(exercise_id, exercise_id)
 
 
-def merge_exercise(db: Session, user_id: str, source_id: str, target_id: str) -> Exercise:
+def _move_planned(movements: list[dict], source_id: str, target_id: str) -> bool:
+    """Point a saved plan's entries at the exercise that stays; whether there were any."""
+    moved = [movement for movement in movements if movement["exercise_id"] == source_id]
+    for movement in moved:
+        movement["exercise_id"] = target_id
+    return bool(moved)
+
+
+def merge_exercise(
+    db: Session,
+    user_id: str,
+    source_id: str,
+    target_id: str,
+    on_joined: Callable[[Session, TrainingWorkout], None],
+) -> Exercise:
     # Serialize with imports and other merges before reading either exercise.
     db.connection().exec_driver_sql("BEGIN IMMEDIATE")
     source, target = db.get(Exercise, source_id), db.get(Exercise, target_id)
@@ -86,8 +103,8 @@ def merge_exercise(db: Session, user_id: str, source_id: str, target_id: str) ->
 
     target.is_favorite = target.is_favorite or source.is_favorite
     target.extra_reps_enabled = target.extra_reps_enabled or source.extra_reps_enabled
-    # Keep movement rows (even when both exercises appear in a workout), sets,
-    # supersets, notes, photos and historical machine-setting snapshots intact.
+    # Keep movement rows, sets, supersets, notes, photos and historical machine-setting
+    # snapshots intact. A workout with both exercises gets one entry with all sets below.
     for model in (WorkoutMovement, MachinePhoto):
         db.execute(
             update(model).where(model.exercise_id == source.id).values(exercise_id=target.id)
@@ -103,15 +120,13 @@ def merge_exercise(db: Session, user_id: str, source_id: str, target_id: str) ->
         if row.key.startswith("routine:"):
             content = json.loads(row.value)
             for day in content["days"]:
-                for movement in day["movements"]:
-                    if movement["exercise_id"] == source.id:
-                        movement["exercise_id"] = target.id
+                if _move_planned(day["movements"], source.id, target.id):
+                    day["movements"] = join_planned_exercise(day["movements"], target.id)
             row.value = json.dumps(content)
         elif row.key.startswith("type_exercises:"):
             content = json.loads(row.value)
-            for movement in content["movements"]:
-                if movement["exercise_id"] == source.id:
-                    movement["exercise_id"] = target.id
+            if _move_planned(content["movements"], source.id, target.id):
+                content["movements"] = join_planned_exercise(content["movements"], target.id)
             row.value = json.dumps(content)
         elif row.key.startswith(f"machine_settings:{source.id}"):
             # Photo-specific settings move with their photos. The destination's
@@ -138,5 +153,6 @@ def merge_exercise(db: Session, user_id: str, source_id: str, target_id: str) ->
     db.execute(delete(Exercise).where(Exercise.id == source.id))
     db.flush()
     db.expire_all()
+    join_repeated_movements(db, user_id, target_id, on_joined)
     rebuild_personal_records(db, user_id)
     return db.get(Exercise, target_id)

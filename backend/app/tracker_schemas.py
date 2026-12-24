@@ -378,9 +378,6 @@ class TrainingWorkoutCreate(BaseModel):
             self.duration_minutes = round(elapsed_seconds / 60)
         if not any(item.completed for movement in self.movements for item in movement.sets):
             raise ValueError("A workout must contain at least one completed set.")
-        exercise_ids = [movement.exercise_id for movement in self.movements]
-        if len(exercise_ids) != len(set(exercise_ids)):
-            raise ValueError("An exercise can only be added once per workout.")
         return self
 
 
