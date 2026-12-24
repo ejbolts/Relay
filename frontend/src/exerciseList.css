@@ -288,7 +288,7 @@
 .exercise-list-open:focus-visible::after {
   outline: 2px solid var(--p-accent-text);
 }
-/* Two lines at most; the exercise's own page and its "?" show a longer name in full. */
+/* Two lines at most: the "?" beside it opens the full name. Cardio has no "?", so its name stays whole. */
 .exercise-list-open strong {
   display: -webkit-box;
   overflow: hidden;
@@ -299,6 +299,9 @@
   text-wrap: balance;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+.exercise-list-open:last-child strong {
+  -webkit-line-clamp: none;
 }
 /* Its button is a full touch target from the row's top edge down, without making the row taller. */
 .exercise-list-name .exercise-muscle-help {
