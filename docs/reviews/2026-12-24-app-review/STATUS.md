@@ -3,6 +3,9 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 17:45 UTC:** four more pull requests came out of the last quiet minutes: D3 (#715), D1 (#716), C13 (#717) and
+  D4 (#718). That makes 42, counting these documents. No work is running until the usage limit renews at 19:20 UTC.
+  D17 comes first then.
 - **24 Dec, 17:25 UTC:** 38 pull requests are open, #677 to #714, counting these documents. The outside review is finished:
   all eight faults are fixed and joined in one test, see [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). Stopped safely near the
   5-hour usage limit, which renews at 19:20 UTC; everything is committed and pushed. Ready for a pull request after a
