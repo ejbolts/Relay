@@ -53,10 +53,15 @@ class WeighedAccount(RandomAccount):
             response = self.client.get(f"/api/profile/{kind}")
             assert response.status_code == 200, response.text
             shown += response.text
-        # A twin's workouts have other ids, in the same order.
-        for number, workout_id in enumerate(self.saved(TrainingWorkout)):
-            shown = shown.replace(workout_id, f"workout {number}")
+        # A twin's workouts have ids of their own, which also decide between two of one moment.
+        for workout_id, day in self.training_days().items():
+            shown = shown.replace(workout_id, f"workout of {day}")
         return shown
+
+    def training_days(self) -> dict[str, date]:
+        with SessionLocal() as db:
+            columns = select(TrainingWorkout.id, TrainingWorkout.workout_date)
+            return dict(db.execute(columns.filter_by(user_id=self.user_id)).all())
 
     def dress(self) -> None:
         """Wear one border and pin a badge the account has, which weigh-ins must keep or take."""
@@ -81,7 +86,7 @@ class WeighedAccount(RandomAccount):
                 user.profile_border,
                 user.profile_badges,
                 *(
-                    set(db.execute(select(*columns).filter_by(user_id=self.user_id)).tuples())
+                    set(db.execute(select(*columns).filter_by(user_id=self.user_id)).all())
                     for columns in (
                         (ProfileBorderUnlock.border_key, ProfileBorderUnlock.unlocked_on),
                         (ProfileBadgeUnlock.badge_key, ProfileBadgeUnlock.earned_on),
@@ -113,10 +118,7 @@ class WeighedAccount(RandomAccount):
         elif kind == "changed":
             self.save(rng.choice(weighed).measurement_date)
         elif kind == "on a training day":
-            with SessionLocal() as db:
-                days = select(TrainingWorkout.workout_date).filter_by(user_id=self.user_id)
-                day = rng.choice(sorted(db.scalars(days)))
-            self.save(day)
+            self.save(rng.choice(sorted(self.training_days().values())))
         elif kind == "before the first workout":
             self.save(FIRST_DAY - timedelta(days=rng.randint(1, 9)))
         elif kind == "after the last workout":
