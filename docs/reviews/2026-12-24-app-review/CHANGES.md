@@ -2,6 +2,7 @@
 
 - **Change:** A phone that never heard back about a workout's first save asks before it finishes over another device's sets.
 - **Why:** The save can arrive while its answer is lost. If another device then logs sets in that workout, finishing on the first phone drops them without a question. Confirmed on the real server.
+  Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
 - **Status:** Reviewed, corrections under way.
