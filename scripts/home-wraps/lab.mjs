@@ -18,6 +18,7 @@ if (mode !== 'default') {
 }
 await page.reload(); await page.locator('.app-tab').first().waitFor(); await ready(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await page.waitForTimeout(800); await clearDialogs(page, 500);
 if (css && css!=='-') await page.evaluate((c)=>{const e=document.createElement('style');e.textContent=c;document.body.append(e)}, fs.readFileSync(css,'utf8'));
+if (x.root) { const c = await context.newCDPSession(page); await c.send('Page.setFontSizes',{fontSizes:{standard:16*x.root/100,fixed:13*x.root/100}}); await page.waitForTimeout(600); console.log('root', await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize+' '+matchMedia('(max-width: 17.5rem)').matches)); }
 if (x.text) await page.addStyleTag({ content: `html{font-size:${x.text}%!important}` });
 if (x.click) for (const c of [].concat(x.click)) { await page.locator(c).first().evaluate(e=>e.click()); await page.waitForTimeout(900); }
 if (x.names) await page.evaluate((n)=>{const l=document.querySelector('.next-session-exercises'); while(l.children.length<n.length) l.append(l.children[0].cloneNode(true)); [...l.children].forEach((li,i)=>{li.querySelector('span').textContent=n[i][0]; li.querySelector('b').textContent=n[i][1];});},x.names);

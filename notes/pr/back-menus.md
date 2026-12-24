@@ -1,0 +1,42 @@
+Can be merged on its own, in any order. Planned as {{plan:a4-back-closes-the-open-menu-first|A4 in the review's change list}}.
+
+## What changed and why
+
+With a menu open in a workout, the phone's Back put the whole workout away instead of closing the menu. Escape did the same from three menus.
+
+Back and Escape now close the newest open menu first and return the focus to its button. With nothing open they work as before. A tap outside now also closes the exercise menu.
+
+Menus register themselves while they are open, next to the popups the app already handled (`overlayBack.ts`). A menu inside a popup closes before the popup; one under a popup waits.
+
+## Before and after
+
+| Before: Back at about 4 seconds puts the whole workout away | After: Back at about 5 seconds closes the exercise menu, at 9 seconds the set type menu, and at 10 seconds, with nothing open, the workout |
+| --- | --- |
+| {{gif:/tmp/relay-review/media/back-menus/workout-menus-back-before-360x780.gif|Before: Back with a menu open leaves the workout}} | {{gif:/tmp/relay-review/media/back-menus/workout-menus-back-after-360x780.gif|After: Back closes one menu at a time}} |
+
+After one press of Back, at three sizes. The workout stays where it was:
+
+| The menu is open | 360 x 780 | 390 x 844 | 440 x 956 |
+| --- | --- | --- | --- |
+| {{img:/tmp/relay-review/media/back-menus/workout-exercise-menu-open-390x844.png|The exercise menu open}} | {{img:/tmp/relay-review/media/back-menus/workout-exercise-menu-back-after-360x780.png|The workout after Back at 360 pixels}} | {{img:/tmp/relay-review/media/back-menus/workout-exercise-menu-back-after-390x844.png|The workout after Back at 390 pixels}} | {{img:/tmp/relay-review/media/back-menus/workout-exercise-menu-back-after-440x956.png|The workout after Back at 440 pixels}} |
+
+## How it was checked
+
+- All 16 menus close with Back and with Escape in the running app.
+- Also two menus at once, a popup over a menu, two quick presses, and Back swipes made with simulated touches.
+- An independent review found two faults, both fixed: a Back that did nothing after a drag near the side of the screen, and one used up by details hidden under the workout's header. Each has a test that fails without its fix.
+- 287 related tests, build, lint and types pass. Ticking and adding a set take as long as before.
+
+**To try it:** start a workout, open an exercise's menu and press Back. The menu closes and the workout stays. Press Back again and the workout is put away.
+
+## Risks
+
+- Real Back swipes on a phone were only simulated. Please try one on an Android phone and an iPhone.
+- "Add note" in the workout menu opens the workout details, so leaving from there takes one more Back.
+- A menu opened as the very first thing after launch: Back still closes the app. That is planned as a change of its own.
+
+## Android and iOS
+
+_Suggestion, not tested on Android/iOS:_ the native app's sheets already close on Back, so nothing changes there.
+
+Platforms: web

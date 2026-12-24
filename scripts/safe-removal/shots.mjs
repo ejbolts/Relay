@@ -1,7 +1,13 @@
 // Screens for before/after. node shots.mjs <port> <before|after> <WxH,...> [account] [dark|light] [outDir]
-import { go, logger, cards, draft, brief, menu, tick, group, finish, press, clearDialogs, holdToast } from './lib.mjs';
+import { go, logger, cards, draft, brief, menu, tick, group, finish, press, clearDialogs } from './lib.mjs';
 import { reset } from './reset.mjs';
 const [port, tag, sizes, account = 'sample-regular', scheme = 'light', out = '/tmp/relay-review/media/safe-removal'] = process.argv.slice(2);
+/** Waits for the toast and rests the pointer on its words: that holds it, with no ring on a button. */
+async function holdToast(page) {
+  const t = page.locator('.toast').last(); await t.waitFor({ timeout: 30000 });
+  const b = await t.boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.waitForTimeout(300);
+  return `${(await t.innerText()).replace(/\n+/g, ' | ')} (held ${await t.evaluate((e) => e.hasAttribute('data-paused'))})`;
+}
 const wide = () => document.scrollingElement.scrollWidth - innerWidth;
 for (const device of sizes.split(',')) {
   await reset(+port, account);
@@ -28,7 +34,11 @@ for (const device of sizes.split(',')) {
   if (await undo.count()) {
     await tick(page, 0, 0);
     const still = await undo.count();
-    if (still) await press(page, undo, 1500);
+    const count = await cards(page).count();
+    if (still) await press(page, undo, 0);
+    // The screen says when it is done: a busy machine can take longer than any fixed wait.
+    const t0 = Date.now(); while ((await cards(page).count()) === count && Date.now() - t0 < 30000) await page.waitForTimeout(50);
+    console.log(device, 'back on screen after', Date.now() - t0, 'ms'); await page.waitForTimeout(500);
     console.log(device, 'undone', brief(await draft(page)), 'undo still there', still);
     await shot('logger', 'undone');
   }

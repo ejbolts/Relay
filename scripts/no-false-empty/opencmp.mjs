@@ -12,7 +12,7 @@ for (const port of ports.split(',')) { const o = await open({ port: Number(port)
   if (Number(lat)) await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: Number(lat), downloadThroughput: 9e6 / 8, uploadThroughput: 3e6 / 8 });
   if (Number(cpu) > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(cpu) }); s.push({ port, ...o, rows: [] }); }
 for (let n = 0; n < Number(rounds) + 1; n++) for (const o of s) {
-  await o.page.reload(); await o.page.waitForTimeout(Number(cpu) > 1 ? 7000 : 4500);
+  await o.page.reload(); await o.page.waitForFunction(() => window.__l?.some((x) => /^Up next.*pending 0/.test(x[2])), null, { timeout: 40000, polling: 100 }).catch(() => {}); await o.page.waitForTimeout(1500);
   const [l, cls] = await o.page.evaluate(() => [window.__l, window.__cls ?? 0]);
   if (!n) continue;
   const at = (f) => l.find(f)?.[0];

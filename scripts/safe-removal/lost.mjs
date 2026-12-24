@@ -21,7 +21,7 @@ lose = 1; log.length = 0;
 let how;
 if (what === 'remove') how = await removeFast(page, 0);
 if (what === 'swap') { await menu(page, 0, /Swap/); await page.locator('.exercise-swap-option').first().evaluate((e) => e.click()); }
-if (what === 'set') { await page.evaluate(() => {}); await cards(page).nth(0).locator('button[aria-label^="Delete set"], button[aria-label*="elete set"]').first().evaluate((e) => e.click()); }
+if (what === 'set') { await cards(page).nth(0).locator('button[aria-label="Edit weight for set 1"]').evaluate((e) => e.click()); await page.locator('button[aria-label="Delete set 1"]').first().evaluate((e) => e.click()); }
 const undone = await undoWhen(page, 'window.__lost');
 await page.waitForTimeout(400);
 console.log(how ?? '', '| Undo', undone, '| straight after', brief(await draft(page)));

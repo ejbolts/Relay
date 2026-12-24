@@ -37,3 +37,22 @@ Chromium with sample accounts, develop on one port and this branch on the other,
 - **A read that fails after you moved to a tab that does not use it** gives develop's toast, "Request failed (500)". Unlike develop, Training and Home then show the card.
 - **A brand new account** (real sign-up): every tab is the same as on develop after loading. While loading, the check-in line shows a placeholder until the check-ins arrive, where develop says "Not logged today".
 - Sizes: the problem cards on Home, Training and Body at @SIZES@: no sideways scroll, no console errors. Dark mode at 390x844 for every state.
+
+## Performance
+
+The machine was shared and overloaded, so read these as develop against this branch taking turns, not as phone times.
+
+**The false empty flash and the time to Home's figures.** Timing lane, 4x slower processor, 9 reopenings each. Measured on the build before the last commit, which does not touch Home.
+
+| Account | Flash, develop | Flash, branch | First real figures, develop | First real figures, branch |
+| --- | --- | --- | --- | --- |
+| sample-heavy | 1 of 9 | 0 of 9 | 1,886 ms (1,456-4,638) | 1,715 ms (890-2,638) |
+| sample-regular | 1 of 9 | 0 of 9 | 2,260 ms (948-2,813) | 1,608 ms (862-2,409) |
+
+The ranges overlap: the branch is not slower, and no gain is claimed. Counted again off the lane on the final build: @FLASH@.
+
+**Layout shift on Training**, sample-regular, answers held back 1.5 s, final build at 390x844: develop 0.145 and 0.148, branch 0 and 0. At 440x956, one commit earlier: 0.135 and 0.149 against 0 and 0. At 360x780 neither moved (0.001 at most). Body does not shift on either.
+
+**Opening straight on Training or Body.** An early build of this branch was slower there than develop: from the end of the refresh to real content, a median of 2.7 s against 2.0 s on Body. The cause was ending the opening in a low-priority step, which only Home needs. The last commit limits it to Home. Final build, reopening with saved copies, 6 rounds: Body 11.4 s (6.9-14.3) against develop's 10.4 s (7.6-10.9), Training @TRAINING@. These overlap, at a load of 60 to 75, so a small difference on Body cannot be ruled out. Worth repeating on a quiet machine.
+
+**Section 12** (the phone's own copy sooner), built separately and measured only: @ALT@

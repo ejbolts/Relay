@@ -1,6 +1,6 @@
 # A4 · Back closes the open menu first
 
-Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `origin/develop` 6b2d36a1, head a69ad308, pushed. No PR opened. Evidence and scripts in `/tmp/relay-review/back-menus/`, media in `/tmp/relay-review/media/back-menus/`.
+Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `origin/develop` 6b2d36a1, head 98af1a21, pushed. No PR opened. Evidence and scripts in `/tmp/relay-review/back-menus/`, media in `/tmp/relay-review/media/back-menus/`.
 
 ## What changed
 - `frontend/src/overlayBack.ts`: a list of open layers beside the dialogs. `useBackLayer(open, close, place)` registers a menu while it is open. `closeTopOverlay()` closes a menu inside the top dialog, then the dialog, then the newest menu under it. Focus returns to the button that opened the menu, without a ring after a tap.
@@ -62,12 +62,34 @@ Tick and add set: no difference beyond the noise. Start workout was slower on mi
 - A count of DOM reads, writes and listeners on start found the same work in both builds, apart from background preloading, which varies on both.
 - So I found no slowdown from this change, but these runs are too noisy to rule out a small one.
 
+## After the review (24 Dec)
+Two cases where the first Back did nothing visible, both fixed in `overlayBack.ts`:
+1. **A finished drag at the side used up a later Back.** A touch whose end the page sees is now forgotten as the finger lifts. Only a touch the phone takes over is remembered, for 2 s, because its Back comes when the finger lifts. The app's own edge swipe goes back in the same instant as its touch ends, so it needs no wait.
+2. **Workout details under the workout's header counted as visible.** The measure now starts below that header, except for the header's own menu and for a dialog in front of it. More than 16 px must show: with 2 px or less, closing them changed no pixel, and the last 14 px are empty padding.
+
+Running app at 360x780, new build:
+| Case | Result |
+| --- | --- |
+| Workout menu open, workout pulled down from the side, Back | moves on the first press after 0.3 s and after 3 s |
+| Exercise menu open, drag sideways, down at the top, or scroll, at the side, then Back | first press puts the workout away, after 0.3 s and after 3 s |
+| Simulated phone swipe, Back 0.1 s or 1.5 s after the phone takes the touch | menu closes, workout stays |
+| Same, Back 3.5 s after | puts the workout away |
+| Details showing -26, 1 or 12 px below the header, Back | puts the workout away |
+| Details showing 40 px, Back | closes them |
+| All 16 menus by Back, Escape and tap outside | all ok |
+| Reviewer's edge swipe script | same results as before the fix |
+
+Tests: 5 new or extended cases in `overlayBack.test.tsx` and a new `ExerciseAddMenu.test.tsx`. Each fails when its rule is taken out. 20 related files, 287 tests, pass.
+
 ## Media
-Before and after Back on the exercise menu at 360x780, 390x844 (light and dark) and 440x956, the open menu at the same sizes, and `workout-menus-back-before/after-360x780.gif` (0.9 and 1.3 MB).
+Before and after Back on the exercise menu at 360x780, 390x844 (light and dark) and 440x956, the open menu at the same sizes, and two GIFs. The fixes do not change these screens. Captions for the GIFs, as nothing on screen shows the press:
+- `workout-menus-back-before-360x780.gif`: "Before: the exercise menu opens. Back is pressed at about 4 seconds, and the whole workout is put away."
+- `workout-menus-back-after-360x780.gif`: "After: Back is pressed three times. At about 5 seconds it closes the exercise menu, at about 9 seconds the set type menu, and at about 10 seconds, with nothing open, it puts the workout away."
 
 ## Known gaps
 - Back swipes on a real Android phone or iPhone were never tested, only simulated touches in Chromium.
 - A menu opened as the very first thing after launch, then Back, still leaves the app: there is no history entry to use. That needs A5.
+- If someone holds a phone's Back swipe for more than 2 s after the phone takes the touch, the menu closes and the screen is left too, as before this change.
 - In the instant a chosen item closes the exercise menu, a Back is used up by the closing menu.
 - The set type menu, Start menu and others keep their own Escape code; making the menus alike is A14.
 
@@ -87,7 +109,7 @@ The menus were closed by Back, Escape and a tap outside on the old and new build
 Try it: start a workout, open an exercise's menu and press Back. The menu closes and the workout stays. Press Back again and the workout is put away.
 
 ### Risks
-A menu that forgot to unregister could use up a Back. Registration ends with the menu, and hidden or scrolled-away menus are skipped. Real phone gestures still need a check on Android and iPhone.
+A menu that forgot to unregister could use up a Back. Registration ends with the menu, hidden or covered menus are skipped, and a touch at the side is forgotten when it ends. Real phone gestures still need a check on Android and iPhone.
 
 ### Android and iOS
 Suggestion, not tested on Android/iOS: the native app's sheets already close on Back, so nothing changes there.
