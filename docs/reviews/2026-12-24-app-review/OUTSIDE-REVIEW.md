@@ -1,0 +1,158 @@
+# Report on the outside review
+
+Another reviewer looked at these pull requests twice on 24 December and passed on eight faults. Each one was
+reproduced with a failing test before the fix, fixed in the pull request that owns the code, and then checked by somebody
+who had not built it. Nothing was merged. The release version stays 1.5.0.
+
+## Ready to merge, in this order
+
+| Step | Pull requests                | Why this order                                                                   |
+| ---- | ---------------------------- | -------------------------------------------------------------------------------- |
+| 1    | #696, #684, #695, #700, #703 | #700 and #703 read through #696. #703 contains #684 and #700, for the joint test |
+| 2    | #688, then #693              | #693 contains #688                                                               |
+| 3    | #691, then #697, then #707   | Each contains the one before                                                     |
+
+The three groups do not depend on each other.
+
+## #684 Suggested weights with imported and typed pounds
+
+- **Cause:** the top sets were found by exact equality. 185 lb is 83.915 kg when imported and 83.91458 kg when typed, so
+  the set of 8 did not count and the weight went up too early.
+- **Change:** both count as one weight, with the comparison the app already had. No stored weight is rounded or changed.
+- **Files:** `repProgression.ts`; tests in `repProgression.test.ts` and `backOffSets.test.ts`.
+- **Before and after:** four new cases failed. Now 58 of 58 in those files pass, with 144 related web tests and 35 native
+  ones. 185 lb for 12, 12 and 8 reps stays at 185 lb; all sets at 12 gives 190 lb.
+- **Commit:** `5285018d`, GitHub's checks passed.
+- **Remaining risk:** none found. **Recommendation: merge.**
+
+## #695 Bigger set rows
+
+No finding, and no change for one. It was part of the joint test below. Commit `3dd8d9e9`, GitHub's checks passed.
+**Recommendation: merge.**
+
+## #700 Repeat a past workout
+
+**Round 1: sets of merged exercises were dropped**
+
+- **Cause:** the server's answer for older history kept only the first matching exercise of a workout. The app also
+  started with empty rows while that answer was missing.
+- **Change:** the answer has every completed set of that workout, in order. A repeated workout also carries its own sets,
+  in case the answer is late or fails.
+- **Before and after:** the server gave `[(100, 6)]` for 100 kg x 6 and 80 kg x 8, and 8 web tests failed on the old code.
+  All pass now.
+
+**Round 2: a workout without sets while another device saves**
+
+- **Cause:** workouts, exercises and sets were read one after another, so a save in between showed the old workout with
+  no sets.
+- **Change:** the whole read sees one moment of the database, with #696's helper.
+- **Before and after:** the reviewer's test failed with `('Old day', [])` and passes now. So does a wider test that puts
+  a save before every single query.
+
+**From the joint test**, all with tests that failed before: the button says "Starting…" while it waits; the target line
+names the weight that is filled in; an exercise only ever logged as warm-ups takes about 0.5 seconds of processor time to
+read instead of 4.4.
+
+- **Files:** `tracker.py`, `tracker_schemas.py`, `App.tsx`, `HistoryScreen.tsx`, `HistoryWorkoutCard.tsx`,
+  `RepeatWorkoutButton.tsx`, `WorkoutLoggerScreen.tsx`, `exerciseHistory.ts`, `olderSession.ts`, `trainingSummary.ts`,
+  `types.ts`, `workoutSets.ts`, `workoutStartMovements.ts`. Tests: `test_exercise_merge.py`,
+  `test_conditional_baselines.py`, `repeatWorkout.test.ts`, `AppRepeatWorkout.test.tsx`, `AppRepTarget.test.tsx`,
+  `exerciseHistory.test.ts`.
+- **Local results:** 91 server tests, the related web tests and 44 native ones pass. 968 old and new answers are the same.
+- **Commit:** `bfc7533c`, GitHub's checks passed.
+- **Remaining risk:** editing an old workout that holds a merged exercise twice is refused, on `develop` too. That is
+  change D4 in [`CHANGES.md`](CHANGES.md), not open yet.
+- **Recommendation: merge, after #696 and #684.**
+
+## #703 Search past sessions
+
+**Round 1: a session on the phone could not be opened offline**
+
+- **Cause:** the app asked whether the whole week was on the phone, not whether this session was.
+- **Change:** a session that is there opens at once. The rest of its week is fetched when there is a connection, and the
+  totals of a week that is only partly there are not shown as complete.
+- **Before and after:** 11 tests were added for this, of which 4 failed on the old code. All pass now.
+
+**Round 2: an error while a file was being imported**
+
+- **Cause:** exercise names, workouts and details were read one after another. A workout imported in between held an
+  exercise the search did not know yet, which ended in a `KeyError` and an answer 500.
+- **Change:** the whole search reads one moment of the database, with #696's helper. The import is not held up.
+- **Before and after:** the reviewer's test failed with that error. A second test, with an edit on another phone, showed a
+  match with nothing in it. Both pass now, and so does a test with a save before every query.
+
+**From the joint test:** a new test searches, opens, repeats, ticks every set and finishes. It fails when any one of three
+rules from #684 and #700 is taken out.
+
+- **Files:** `workout_search.py`, `SessionSearch.tsx`, `historyWindow.ts`. Tests:
+  `test_workout_search.py`, `SessionSearch.test.tsx`, `historyWindow.test.ts`, `AppSearchRepeat.test.tsx`.
+- **Local results:** 73 server tests, 34 app tests, 254 for the rules and the search screen, and the joint test pass.
+- **Commit:** `3eacc0f2`, with #684 and #700 merged in. GitHub's checks passed.
+- **Remaining risk:** the search rule exists twice, in Python and in TypeScript for offline use. Both are tested with the
+  same cases.
+- **Recommendation: merge, as the last of its group.**
+
+## The four together
+
+#684, #695, #696, #700 and #703 were merged locally and used in a real browser: find an old session, open it, repeat it,
+log it and finish it. All 10 suggested sets were saved with their own weight and reps, at 360 x 780, 390 x 844 and
+440 x 956, offline, on a slow line, with a failing history answer and from a machine's history. The logging screen has no
+"− 2.5" and "+ 2.5" buttons.
+
+## #688 Removing an exercise never loses training
+
+- **Cause:** a phone removed squats and never got the answer. It then undid the removal offline, while a second device
+  saved. The first phone could no longer tell its own save from the other device's, took the removal for the other
+  device's wish, and dropped the squats without a word.
+- **Change:** saves have a number, and the server remembers which ones arrived. The phone then knows what the other device
+  really changed. If it can't tell, it asks which version to keep.
+- **Files:** `active_workouts.py`, `models.py`, `train_together.py`, migration `0076_active_workout_recent_saves.py`,
+  `activeWorkoutSynchronizer.ts`, `activeWorkoutSync.ts`, `unansweredDraftSaves.ts`, `api.ts`, `TECHNICAL-REFERENCE.md`.
+  Tests: `activeWorkoutLostAnswer.test.ts`, `activeWorkoutSequences.test.ts`, `activeWorkoutSync.test.ts`,
+  `test_active_workout_unanswered_saves.py`, `test_train_together.py`.
+- **Before:** the reviewer's test failed with `expected ['curl 12,10', 'press 5'] to include 'squat 8,8'`. Of 6,000
+  generated sequences, 725 lost something or brought something back.
+- **After:** that test passes. 12,000 sequences against each kind of server, 400 against the real API, 1,728 orders of
+  discarding a workout and 32,000 orders on one phone are without a silent loss. 296 related web tests pass.
+- **Commits:** `3c06f086` to `c13d11c0`, GitHub's checks passed. The migration adds one nullable column and was tested up
+  and down.
+- **Remaining risk:** installed apps keep the old fault until they are updated. If a phone never got any answer during a
+  workout and another device logged into it, finishing on the first phone still drops the other device's sets, as on
+  `develop`. That fix is a change of its own (D17), being reviewed.
+- **Recommendation: merge.**
+
+## #693 Signing out never loses training
+
+- **Cause:** when another account signs in, the first account's unsent check-ins are set aside. Deleting an account
+  cleared only the live queue. The same was true for reactions and finished workouts.
+- **Change:** a confirmed deletion removes that account's entries from all three, live or set aside. Everybody else's
+  stay, and an expired session still gets everything back.
+- **Files:** `sessionCleanup.ts`, `heldAccountData.ts`, `finishedWorkoutQueue.ts`; tests in
+  `signOutKeepsWorkout.test.tsx`.
+- **Before and after:** the reviewer's test failed (1 of 15), and three tests fail when the fix is taken out. Now 350
+  related web tests and 117 native ones pass.
+- **Commit:** the fix is `d777347a`, the head `c5660342` also contains #688's. GitHub's checks passed.
+- **Remaining risk:** if the answer to "Delete account" itself is lost, what was stored for it stays on that phone.
+- **Recommendation: merge, after #688.**
+
+## #691 Imports don't hold everybody up (#697 and #707 follow)
+
+- **Cause:** a sign-up saved the account first and the sample data later. If the database was busy in between, the answer
+  was an error although the account existed, so a second try said the name was taken.
+- **Change:** account, exercises and sample data are one save, and nothing that can fail comes after it.
+- **Files:** `accounts.py`, `tracker.py`, `tracker_seed.py`, `training_metrics.py`, `presence.py`, `friend_activity.py`,
+  `seed.py`; tests in `test_imports_do_not_block.py`, and four existing test files adapted to the one save.
+- **Before and after:** two accounts and a 409 instead of one and a 201. Two newer tests fail on the first version of the
+  fix, which could still fail after its save. All pass now, with 116 related server tests.
+- **Second check:** the reviewer refused the sign-up at every statement, up to and including the last one. Nothing was
+  left behind, and the same sign-up then worked.
+- **Commits:** #691 `916735cc`, #697 `74c3233a`, #707 `8c64bf03`. GitHub's checks passed on all three.
+- **Remaining risk:** a sign-up holds the database for about 35 ms (60 ms with sample data) instead of 10 ms. During a long
+  import, signing in or up can answer "busy" after 8 seconds.
+- **Recommendation: merge #691, then #697, then #707.**
+
+## Also changed by these reviews
+
+Because of these findings, every later change was tested with lost answers, a second device and a save at every point in
+between. That found further faults of the same kind in the released app, which are D4, D17, D18 and D20 in
+[`CHANGES.md`](CHANGES.md).

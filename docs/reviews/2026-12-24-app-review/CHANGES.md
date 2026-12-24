@@ -30,11 +30,12 @@
 - **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
 - **Status:** Planned.
 
- Changes
+Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
 by two others and decided by the lead. Findings are in [`FINDINGS.md`](FINDINGS.md), ideas that were not built in
-[`BACKLOG.md`](BACKLOG.md), and the reward system's design in [`REWARDS.md`](REWARDS.md).
+[`BACKLOG.md`](BACKLOG.md), the reward system's design in [`REWARDS.md`](REWARDS.md), and what an outside reviewer found
+in the pull requests in [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md).
 
 Every pull request goes into `develop` for the pending 1.5.0 release and can be merged on its own unless its entry names
 another one to merge first.
@@ -626,7 +627,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 
 ### D11. Finishing touches
 
-- **Change:** Small things that look unfinished: a nearly black line in opened workouts, "· 23 Dec 2026", a tour that names a tab that does not exist, three names for the profile name, no message after pinning a badge, keyboard focus that gets lost or hides under the tab bar, and the Cardio metrics dialog with black fields and pale labels in the light theme.
+- **Change:** Small things that look unfinished: a nearly black line in opened workouts, "· 23 Dec 2026", a tour that names a tab that does not exist, three names for the profile name, no message after pinning a badge, keyboard focus that gets lost or hides under the tab bar, the Cardio metrics dialog with black fields and pale labels in the light theme, and popups whose title and main button are cut off with text at 200%.
 - **Why:** Found by using the whole app as four different members.
 - **Plan:** Each is a line or two.
 - **Done when:** Each is checked in the running app, light and dark.
