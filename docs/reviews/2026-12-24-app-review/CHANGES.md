@@ -1,4 +1,12 @@
-# Changes
+#### D17. Finishing a workout keeps what the other device logged
+
+- **Change:** A phone that never heard back about a workout's first save asks before it finishes over another device's sets.
+- **Why:** The save can arrive while its answer is lost. If another device then logs sets in that workout, finishing on the first phone drops them without a question. Confirmed on the real server.
+- **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
+- **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
+- **Status:** Being built, after #688.
+
+ Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
 by two others and decided by the lead. Findings are in [`FINDINGS.md`](FINDINGS.md), ideas that were not built in
@@ -208,7 +216,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Built, in review.
+- **Status:** In review.
 
 ### A19. Signing out never drops a workout without a word
 
@@ -450,7 +458,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Small rules in the shared set modules. The choice that a first set is a warm-up stays, because it was made on
   purpose, and so does "no default rest"; the setting now says what None means.
 - **Done when:** The beginner run saves its sets, and calf raises ask once instead of every time.
-- **Status:** Built, waiting for its review.
+- **Status:** In review.
 
 ### C8. One number, one meaning
 
@@ -479,7 +487,7 @@ training, "regular" the one with a year. They show the difference between two ve
   nothing extra.
 - **Done when:** The example asks, cancelling leaves the workout exactly as it was, and adding a set or a note is as fast
   as before.
-- **Status:** Built, waiting for its review.
+- **Status:** In review.
 
 ### C11. A weekly review that is fair to lighter weeks
 
@@ -550,7 +558,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
 - **Plan:** One rule and one line in the preview.
 - **Done when:** No setting that shares something comes back wider than it is.
-- **Status:** Built, waiting for its review.
+- **Status:** In review.
 
 ### D6. Cleared cardio numbers stay cleared
 
@@ -574,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Both badges vanish, also from your profile, with their dates.
 - **Plan:** Keep the reward and its date, and nothing about the person who left.
 - **Done when:** The badge is still pinned after the friend's account is gone, and no trace of them is stored.
-- **Status:** Built, waiting for its review.
+- **Status:** In review.
 
 ### D9. Right records on assisted and bodyweight lifts
 
