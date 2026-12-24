@@ -49,6 +49,7 @@ import {
   weekGroupLabel,
   weekGroupSummary,
   workoutDisplayName,
+  loggedTotals,
 } from './trainingSummary';
 import { localDate } from './utils';
 import type { SharedWorkoutListProps } from './SharedProfiles';
@@ -112,6 +113,7 @@ export function HistoryScreen({
   heatmap,
   trainingSplit,
   historySummary,
+  cardioTotal,
   olderHistory,
   activeWorkout,
   activeWorkoutDate,
@@ -152,6 +154,8 @@ export function HistoryScreen({
   heatmap: DashboardData['heatmap'];
   trainingSplit: TrainingSplit | null;
   historySummary: WorkoutHistorySummary | null;
+  /** Every cardio session logged, as Home counts them. */
+  cardioTotal: number | null;
   olderHistory: OlderHistoryProps;
   activeWorkout: boolean;
   activeWorkoutDate: string | null;
@@ -306,7 +310,6 @@ export function HistoryScreen({
     },
     { label: 'New exercise', icon: 'plus', run: openExerciseCreation },
   ];
-  const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
   // weeks are loaded.
@@ -516,7 +519,7 @@ export function HistoryScreen({
       ) : (
         <>
           <PageHeader
-            eyebrow={`${totalWorkouts} ${totalWorkouts === 1 ? 'workout' : 'workouts'} logged`}
+            eyebrow={loggedTotals(historySummary, cardioTotal, workouts)}
             title="Training"
             onOpenSettings={onOpenSettings}
             accountActions={accountActions}

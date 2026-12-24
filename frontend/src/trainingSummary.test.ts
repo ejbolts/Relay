@@ -4,6 +4,7 @@ import {
   formatListVolume,
   groupByYear,
   groupWorkoutsByWeek,
+  loggedTotals,
   isStrengthWorkout,
   latestTopSets,
   mostTrainedExerciseId,
@@ -512,6 +513,32 @@ describe('PR counts, workout counts and session list totals', () => {
       '2 cardio',
     );
     expect(isStrengthWorkout(workout('empty', '2026-10-05', 'lower', []))).toBe(true);
+  });
+
+  it("heads Training with Home's two totals, not their sum", () => {
+    const history = {
+      total_workouts: 3,
+      strength_workouts: 1,
+      first_workout_date: '2026-10-05',
+      last_workout_date: '2026-10-07',
+      has_sample_workouts: false,
+    };
+    const lift = workout('s1', '2026-10-06', 'lower', [
+      { exercise: squat, sets: [trackedSet(100, 5)] },
+    ]);
+    const walk = workout('c1', '2026-10-07', 'cardio', [
+      { exercise: exercise('treadmill', 'Treadmill', 'cardio'), sets: [] },
+    ]);
+    expect(loggedTotals(history, 2, [walk, lift])).toBe('1 workout · 2 cardio logged');
+    expect(loggedTotals({ ...history, strength_workouts: 0 }, 2, [])).toBe('2 cardio logged');
+    expect(loggedTotals({ ...history, strength_workouts: 3 }, 0, [])).toBe('3 workouts logged');
+    expect(loggedTotals(null, null, [])).toBe('0 workouts logged');
+    // Workouts the summary doesn't include yet.
+    expect(loggedTotals(null, null, [walk, lift])).toBe('1 workout · 1 cardio logged');
+    // A server that only sends the sum.
+    expect(loggedTotals({ ...history, strength_workouts: undefined }, 2, [])).toBe(
+      '3 workouts logged',
+    );
   });
 
   it('formats every session volume in a list in one unit', () => {

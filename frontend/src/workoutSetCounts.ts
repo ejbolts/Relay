@@ -1,0 +1,89 @@
+import type { ExerciseKind, WorkoutSetInput } from './types';
+import { setKindOf } from './setFieldValues';
+import { hasRecordedPerformance, isCompletedWorkingSet } from './workoutSets';
+
+// What a workout in progress has logged, counted as the finish popup, history and the feed count
+// it: working sets of strength exercises. Warm-ups and cardio are named beside them, not added in.
+
+type CountedMovement = { exercise: { kind: ExerciseKind }; sets: WorkoutSetInput[] };
+
+/** Ticked entries, and entered ones left unticked, which finishing leaves out. */
+export interface TickedCount {
+  ticked: number;
+  unticked: number;
+}
+
+export interface WorkoutSetCounts {
+  working: TickedCount;
+  warmups: TickedCount;
+  cardio: TickedCount;
+  /** Reps of the ticked working sets. */
+  reps: number;
+}
+
+export function workoutSetCounts(movements: CountedMovement[]): WorkoutSetCounts {
+  const counts: WorkoutSetCounts = {
+    working: { ticked: 0, unticked: 0 },
+    warmups: { ticked: 0, unticked: 0 },
+    cardio: { ticked: 0, unticked: 0 },
+    reps: 0,
+  };
+  for (const { exercise, sets } of movements)
+    for (const item of sets) {
+      const group =
+        exercise.kind === 'cardio'
+          ? counts.cardio
+          : setKindOf(item) === 'warmup'
+            ? counts.warmups
+            : counts.working;
+      if (!item.completed) {
+        // Rows left empty are not sets.
+        if (hasRecordedPerformance(exercise.kind, item)) group.unticked += 1;
+      } else if (group !== counts.working) {
+        group.ticked += 1;
+      } else if (isCompletedWorkingSet(item)) {
+        group.ticked += 1;
+        counts.reps += item.reps ?? 0;
+      }
+    }
+  return counts;
+}
+
+/** The live header's count: "3 sets", or "1 cardio" while cardio is all that is logged. */
+export function loggedSetsLabel(sets: number, cardio = 0): string {
+  if (!sets && cardio) return `${cardio} cardio`;
+  return `${sets} ${sets === 1 ? 'set' : 'sets'}`;
+}
+
+const total = (count: TickedCount) => count.ticked + count.unticked;
+
+/** "1 warm-up ticked.", or "1 of 2 warm-ups ticked." when some aren't. */
+function tickedNote(count: TickedCount, one: string, many: string): string | null {
+  if (count.unticked) return `${count.ticked} of ${total(count)} ${many} ticked.`;
+  return count.ticked ? `${count.ticked} ${count.ticked === 1 ? one : many} ticked.` : null;
+}
+
+/** Finish's question while entered sets aren't ticked: the working sets, then the rest. */
+export function finishQuestion({ working, warmups, cardio }: WorkoutSetCounts): {
+  headline: string;
+  note: string;
+} {
+  const leftOut = "Unticked sets won't count.";
+  if (!total(working)) {
+    const ticked = warmups.ticked + cardio.ticked;
+    return {
+      headline: `${ticked} of ${total(warmups) + total(cardio)} sets ticked`,
+      note: leftOut,
+    };
+  }
+  return {
+    headline: `${working.ticked} of ${total(working)} working sets ticked`,
+    note: [
+      tickedNote(warmups, 'warm-up', 'warm-ups'),
+      tickedNote(cardio, 'cardio set', 'cardio sets'),
+      leftOut,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  };
+}

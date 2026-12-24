@@ -6,7 +6,8 @@ import { api } from './api';
 import { ExerciseLibraryList } from './ExerciseLibraryList';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
-import type { Exercise } from './types';
+import { TrainingBlocksContext } from './trainingBlocksContext';
+import type { Exercise, ExerciseLibrarySummary, TrainingBlock } from './types';
 
 const bench: Exercise = {
   id: 'bench',
@@ -437,3 +438,69 @@ it('turns + into a menu of add actions', async () => {
   expect(create).not.toHaveBeenCalled();
   expect(host.querySelector('[role="menu"]')).toBeNull();
 });
+
+const twoExercises = exercises.slice(0, 2);
+// One list for every render, as the app keeps it, so the rows must follow the block by themselves.
+const trainedLibrary = {
+  ...emptyLibrary,
+  summaries: [
+    { exercise_id: 'exercise-0', last_date: '2026-09-10', trend: [], minutes_trend: [] },
+  ] as unknown as ExerciseLibrarySummary[],
+};
+
+function ListInBlock({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
+  const [scope, setScope] = useState(selected);
+  const blocks: TrainingBlock[] = [
+    { id: 'old', name: 'Summer', start_date: '2026-01-05', end_date: '2026-09-07' },
+    { id: 'now', name: 'Strength', start_date: '2026-09-07', end_date: null },
+  ];
+  return (
+    <TrainingBlocksContext.Provider
+      value={{
+        config: { blocks },
+        block: blocks.find((item) => item.id === scope) ?? null,
+        select: (id) => {
+          onSelect(id);
+          setScope(id);
+        },
+        changed: () => {},
+        loading: false,
+        error: null,
+        retry: () => {},
+      }}
+    >
+      <ExerciseLibraryList exercises={twoExercises} library={trainedLibrary} onOpen={open} />
+    </TrainingBlocksContext.Provider>
+  );
+}
+
+it.each([
+  ['now', 'This block', 'Strength'],
+  ['old', 'Past block', 'Summer'],
+])(
+  'says the list shows one block only (%s), and shows all time with one tap',
+  async (id, chip, name) => {
+    const select = vi.fn();
+    await act(async () => root.render(<ListInBlock selected={id} onSelect={select} />));
+    const row = () =>
+      host.querySelector('[data-exercise-id="exercise-1"]')!.closest('li')!.textContent;
+    expect(row()).toContain('Not in this block');
+    expect(host.textContent).not.toContain('Not trained');
+    expect(
+      host.querySelector('[data-exercise-id="exercise-0"]')!.closest('li')!.textContent,
+    ).not.toContain('Not in this block');
+    expect(button('Exercise list options, one block only').hasAttribute('data-active')).toBe(true);
+
+    const scope = button(`Showing ${name} only. Show all time.`);
+    expect(scope.textContent).toBe(chip);
+    expect(scope.getAttribute('aria-pressed')).toBe('true');
+    scope.focus();
+    await click(scope);
+    expect(select).toHaveBeenCalledExactlyOnceWith('all');
+    expect(row()).toContain('Not trained');
+    expect(host.textContent).not.toContain(chip);
+    // The chip is gone, so focus stays in its row.
+    expect(document.activeElement?.textContent).toBe('All');
+    expect(button('Exercise list options').hasAttribute('data-active')).toBe(false);
+  },
+);

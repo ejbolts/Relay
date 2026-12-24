@@ -12,6 +12,7 @@ import { WorkoutHeaderMeta, type LiveWorkoutClock } from './WorkoutRestTimer';
 import { useLiveWorkoutSheet } from './liveWorkoutSheetContext';
 import { leavesMenu } from './menuDismiss';
 import { inviteCountdownLabel, trainEntryLabel } from './trainTogether';
+import { loggedSetsLabel } from './workoutSetCounts';
 import './liveWorkout.css';
 
 /** A workout type offered in the menu, with the colour its days are drawn in. */
@@ -29,6 +30,7 @@ export function LiveWorkoutHeader({
   durationLabel,
   liveClock,
   loggedSets,
+  loggedCardio,
   paused,
   menuButtonRef,
   onMinimise,
@@ -57,7 +59,10 @@ export function LiveWorkoutHeader({
   dateLabel?: string | null;
   durationLabel?: string;
   liveClock?: LiveWorkoutClock;
+  /** Ticked working sets, as the finish popup counts them. */
   loggedSets: number;
+  /** Ticked cardio entries, shown instead while there are no sets. */
+  loggedCardio?: number;
   paused: boolean;
   menuButtonRef: RefObject<HTMLButtonElement | null>;
   onMinimise: () => void;
@@ -250,9 +255,7 @@ export function LiveWorkoutHeader({
               onEditTime={onAdjustTime}
             />
             <span aria-hidden="true">·</span>
-            <span>
-              {loggedSets} {loggedSets === 1 ? 'set' : 'sets'}
-            </span>
+            <span>{loggedSetsLabel(loggedSets, loggedCardio)}</span>
           </div>
         </div>
         <button

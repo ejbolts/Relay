@@ -3181,6 +3181,7 @@ function AppContent() {
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}
+                cardioTotal={shownDashboard?.total_cardio_sessions ?? null}
                 olderHistory={olderHistoryProps}
                 activeWorkout={activeWorkoutStartedAt !== null}
                 activeWorkoutDate={activeWorkoutDate}

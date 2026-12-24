@@ -7,6 +7,7 @@ import type {
   TrackedSet,
   TrackedWorkout,
   WorkoutCategory,
+  WorkoutHistorySummary,
 } from './types';
 import { isCompletedWorkingSet } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
@@ -506,6 +507,29 @@ export function groupWorkoutsByWeek(
     group.volumeKg += workoutVolumeKg(workout);
   }
   return groups;
+}
+
+/**
+ * "1 workout · 2 cardio logged": the whole log's two totals, as Home's profile card counts them.
+ * `loaded` covers workouts the summary doesn't include yet.
+ */
+export function loggedTotals(
+  history: WorkoutHistorySummary | null,
+  cardioSessions: number | null,
+  loaded: Pick<TrackedWorkout, 'movements'>[],
+): string {
+  const words = (value: number) => `${value} ${value === 1 ? 'workout' : 'workouts'}`;
+  // Servers before the split count send only the sum of both.
+  if (history && history.strength_workouts == null)
+    return `${words(Math.max(history.total_workouts, loaded.length))} logged`;
+  const loadedCardio = loaded.filter(isCardioOnlyWorkout).length;
+  const strength = Math.max(history?.strength_workouts ?? 0, loaded.length - loadedCardio);
+  const cardio = Math.max(cardioSessions ?? 0, loadedCardio);
+  const parts = [
+    strength || !cardio ? words(strength) : null,
+    cardio ? `${cardio} cardio` : null,
+  ].filter(Boolean);
+  return `${parts.join(' · ')} logged`;
 }
 
 /** "4 workouts · 3 cardio · 66 sets · 24.1 t": a week's strength workouts, cardio and sets. */

@@ -346,7 +346,7 @@ export function CardioScreen({
           <div className="cardio-week-strip-goal">
             <span>Zone 2</span>
             <b className="num">
-              {zonesSet ? goal.completed_minutes : '–'} / {goal.goal_minutes} min
+              {goal.completed_minutes} / {goal.goal_minutes} min
             </b>
             {zonesSet && (
               <span
@@ -587,9 +587,11 @@ export function CardioScreen({
                       </small>
                     </span>
                   ) : (
-                    // Sessions get a zone from heart-rate ranges, so progress waits for them.
+                    // Without heart-rate ranges only zones picked by hand count, as in the review.
                     <span>
-                      <b>– / {goal.goal_minutes} min</b>
+                      <b>
+                        {goal.completed_minutes} / {goal.goal_minutes} min
+                      </b>
                     </span>
                   )}
                 </li>

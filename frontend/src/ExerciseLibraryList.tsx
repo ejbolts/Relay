@@ -115,6 +115,8 @@ export function ExerciseLibraryList({
       ? 'current'
       : blocks.block.id
     : 'all';
+  // Summaries cover the chosen block only, so an exercise without one may be trained outside it.
+  const untrainedLabel = blocks.block ? 'Not in this block' : 'Not trained';
   const { summaries, loading, error, retry } = library;
   const input = useRef<HTMLInputElement>(null);
   const optionsButton = useRef<HTMLButtonElement>(null);
@@ -202,7 +204,7 @@ export function ExerciseLibraryList({
                       })
                     : loading || error
                       ? null
-                      : 'Not trained',
+                      : untrainedLabel,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -243,7 +245,7 @@ export function ExerciseLibraryList({
           </li>
         );
       }),
-    [pageItems, byId, loading, error, weightUnit],
+    [pageItems, byId, loading, error, untrainedLabel, weightUnit],
   );
   return (
     <section className="exercise-list-library" aria-label="Exercise library">
@@ -279,12 +281,16 @@ export function ExerciseLibraryList({
           ref={optionsButton}
           type="button"
           className="exercise-list-options"
-          aria-label={
-            equipment ? 'Exercise list options, equipment filtered' : 'Exercise list options'
-          }
+          aria-label={[
+            'Exercise list options',
+            blocks.block && 'one block only',
+            equipment && 'equipment filtered',
+          ]
+            .filter(Boolean)
+            .join(', ')}
           aria-haspopup="dialog"
           aria-expanded={optionsOpen}
-          data-active={equipment ? '' : undefined}
+          data-active={equipment || blocks.block ? '' : undefined}
           onClick={() => setOptionsOpen(true)}
         >
           <Icon name="filter" />
@@ -329,6 +335,23 @@ export function ExerciseLibraryList({
           </button>
         )}
         <div className="exercise-muscle-filters" role="group" aria-label="Muscle group">
+          {blocks.block && (
+            <button
+              type="button"
+              aria-label={`Showing ${blocks.block.name} only. Show all time.`}
+              aria-pressed="true"
+              disabled={blocks.loading}
+              onClick={(event) => {
+                // The chip goes away, so its place in the row passes to the next one.
+                (event.currentTarget.nextElementSibling as HTMLElement | null)?.focus({
+                  preventScroll: true,
+                });
+                blocks.select('all');
+              }}
+            >
+              {blockScope === 'current' ? 'This block' : 'Past block'}
+            </button>
+          )}
           {['All', ...muscles].map((name) => (
             <button
               type="button"
