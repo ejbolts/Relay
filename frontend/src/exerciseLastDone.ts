@@ -37,3 +37,13 @@ export function formatLastDone(date: string, today: string, locale?: string): st
       : { month: 'short', year: 'numeric' },
   );
 }
+
+/** As above with the day of earlier years too ("18 Mar 2025"), for a list read by date. */
+export function formatLastDoneDay(date: string, today: string, locale?: string): string {
+  if (date.slice(0, 4) === today.slice(0, 4)) return formatLastDone(date, today, locale);
+  return new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}

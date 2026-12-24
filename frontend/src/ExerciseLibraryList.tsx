@@ -8,7 +8,7 @@ import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseAddMenu, type ExerciseAddAction } from './ExerciseAddMenu';
 import { isCardioSummary } from './cardioLibrary';
 import { exerciseInitials } from './exerciseInitials';
-import { formatLastDone } from './exerciseLastDone';
+import { formatLastDoneDay } from './exerciseLastDone';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -209,7 +209,7 @@ export function ExerciseLibraryList({
                 exercise.equipment,
                 summary || loading || error ? null : 'Not trained',
               )}
-              {summary && <span>{formatLastDone(summary.last_date, localDate())}</span>}
+              {summary && <span>{formatLastDoneDay(summary.last_date, localDate())}</span>}
             </small>
             {summary?.latest_estimated_1rm != null && (
               <small className="exercise-list-metric">

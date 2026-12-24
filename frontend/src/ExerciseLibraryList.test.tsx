@@ -6,7 +6,7 @@ import { api } from './api';
 import { ExerciseLibraryList } from './ExerciseLibraryList';
 import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
-import { formatLastDone } from './exerciseLastDone';
+import { formatLastDoneDay } from './exerciseLastDone';
 import type { Exercise } from './types';
 import { localDate } from './utils';
 
@@ -366,7 +366,7 @@ it('keeps each part of the line under the name whole, with the date on a line of
     'Mid\u00a0/\u00a0Upper\u00a0Back\u00a0· Smith\u00a0machine',
   );
   expect(line('row').querySelector('span')!.textContent).toBe(
-    formatLastDone('2026-11-12', localDate()),
+    formatLastDoneDay('2026-11-12', localDate()),
   );
   expect(line('typed').querySelector('span')!.textContent).toContain('2019');
   // A part that may be longer than a narrow line can still break at its spaces.
@@ -412,7 +412,7 @@ it('lists cardio by its minutes under a Cardio chip', async () => {
   ].map((item) => item.textContent);
   expect(chips).toEqual(['All', 'Cardio', 'Pectorals', 'Triceps']);
   const row = host.querySelector('[data-exercise-id="bike"]')!.closest('li')!;
-  const date = formatLastDone('2026-11-12', localDate());
+  const date = formatLastDoneDay('2026-11-12', localDate());
   expect(row.querySelector('.exercise-list-meta span')!.textContent).toBe(date);
   expect(row.querySelector('.exercise-list-meta')!.textContent).toBe(`Cardio\u00a0· Bike${date}`);
   expect(row.querySelector('.exercise-list-value b')!.textContent).toBe('30 min');
