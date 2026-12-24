@@ -214,6 +214,17 @@ describe('rep range target on a planned exercise', () => {
     expect(readActiveWorkoutDraft()?.movements[0].repRange).toEqual({ min: 8, max: 12 });
   });
 
+  it('suggests no weight on an assisted lift, where more help is easier', async () => {
+    liveDraft({ min: 8, max: 12 });
+    const assisted = { ...bench, name: 'Assisted pull-up', equipment: null };
+    const last = lastSession([12, 12, 12]);
+    last.movements[0].exercise = assisted;
+    vi.mocked(api.listExercises).mockResolvedValue([assisted]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([last]);
+    await mount();
+    expect(target()).toBe('Target 8–12 reps');
+  });
+
   it('starts a planned day with its range and the suggested weight in the blank sets', async () => {
     const push = { id: 'push', name: 'Push', color: '#ef476f', is_custom: false, archived: false };
     const planned = {
