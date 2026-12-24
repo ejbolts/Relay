@@ -10,7 +10,7 @@ Use it in your browser or add it to your phone's Home Screen for an app-like exp
 
 ## Your training at a glance
 
-**Home** opens on what matters today: the next workout from your split or previous sessions (or the one in progress), your week with its workouts, cardio and streak (the calendar button turns that card into your full training calendar and back), the running training block, sets per muscle, a quick body-weight check-in and friends' latest workouts. **Add cards** at the end of Home adds more, such as your cardio goal, body-weight trend and recent personal records.
+**Home** opens on what matters today: the next workout from your split or previous sessions (or the one in progress), your week with its workouts, cardio and weekly streak (the calendar button turns that card into your full training calendar and back), the running training block, sets per muscle, a quick body-weight check-in and friends' latest workouts. **Add cards** at the end of Home adds more, such as your cardio goal, body-weight trend and recent personal records.
 
 Opening the app shows at most one prompt: **What's new**, the weekly review and the Home Screen guide take turns on later visits instead of queueing up. What's new is remembered on your account, so a second device does not repeat it, and a new account is not shown release notes for a release it started on.
 
