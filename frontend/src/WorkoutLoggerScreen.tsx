@@ -46,6 +46,7 @@ import type {
 import { workoutTypeColor } from './dayColors';
 import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
@@ -1652,6 +1653,7 @@ export function WorkoutLogger({
       setError(check.message);
       return false;
     }
+    const opener = document.activeElement;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -1661,6 +1663,12 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
+      if (saveError instanceof WorkoutEditKeptOpen) {
+        // Save was off while the question was up, so focus could not go back to it by itself.
+        flushSync(() => setSaving(false));
+        if (opener instanceof HTMLButtonElement) opener.focus({ preventScroll: true });
+        return false;
+      }
       setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;

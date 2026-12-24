@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from test_edit_impact import at_stake, lifting, save
 from test_profile_borders import BENCH, borders, cardio, set_sex, wear, workout
 
 import app
@@ -355,6 +356,30 @@ def test_the_delete_warning_covers_older_training_a_later_award_needs(client, be
     # The warning is right: the delete does take it.
     assert client.delete(path).status_code == 204
     assert client.get("/api/auth/me").json()["profile_border"] is None
+
+
+@pytest.mark.parametrize("behind", [TODAY, None])
+def test_an_edit_that_costs_a_later_award_is_asked_about(client, behind, monkeypatch):
+    """Editing the later day's workout, or an older one the award needs."""
+    monkeypatch.setattr("app.profile_borders.BACKDATES_PER_WEEK", 10_000)
+    set_sex(on(client, TOMORROW), "male")
+    made = [
+        workout(client, TOMORROW - timedelta(days=days), BENCH, None if days else HEAVY)
+        for days in range(6, -1, -1)
+    ]
+    assert {"seven-straight", "bench-club-3"} <= set(borders(client))
+    unlocks(client)
+    before = stored(client)
+
+    on(client, behind)
+    lighter = save(client, made[-1], movements=[lifting(client, BENCH, (30, 5))])
+    assert "bench-club-3" in at_stake(lighter)[0]
+    moved = save(client, made[3], workout_date=str(TOMORROW - timedelta(days=45)))
+    assert "seven-straight" in at_stake(moved)[0]
+    assert stored(client) == before
+    # Nothing at stake, nothing asked.
+    assert save(client, made[-1], notes="Felt good").is_success
+    assert stored(client) == before
 
 
 def test_taking_a_second_look_costs_nothing_until_an_award_would_go(client, monkeypatch):
