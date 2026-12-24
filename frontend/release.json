@@ -18,6 +18,7 @@
     "**Splits:** Edit split opens the split you use, and a new split can be saved and started together.",
     "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
     "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
+    "**Small phones:** Exercise pages, cardio and Body keep names, dates and numbers in one piece, and a friend request shows the whole name.",
     "**Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.",
     "**Borders:** Epic and higher borders glow and sparkle more clearly.",
     "**Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.",
@@ -38,7 +39,6 @@
     "**Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.",
     "**Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.",
     "**Rest days:** A rest day shows Skip again, even if the Other workout type is archived.",
-    "**Small phones:** Exercise pages, cardio and Body keep names, dates and numbers in one piece, and a friend request shows the whole name.",
     "**Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups."
   ],
   "url": "https://github.com/ejbolts/Relay/blob/main/docs/RELEASE-NOTES.md#150",
