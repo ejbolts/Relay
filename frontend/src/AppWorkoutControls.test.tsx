@@ -359,7 +359,7 @@ describe('quieter set rows', () => {
   it('names a warm-up by its kind and working sets by the number shown', async () => {
     liveDraft([40, 60, 60]);
     await mount();
-    await click(labelled('Type of set 1: Working set'));
+    await click(labelled('Set 1 type: Working set'));
     await click(
       [...container.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) =>
         item.textContent?.endsWith('Warm-up'),

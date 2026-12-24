@@ -4002,7 +4002,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .movement-card h2 {
-  font-size: 1.0625rem;
+  font-size: min(1.0625rem, 26px);
   font-weight: 650;
   text-wrap: balance;
 }
@@ -4184,11 +4184,12 @@ html.edge-swipe-ready .edge-swipe-indicator {
 /*
  * A set row has no gaps: each control fills its column and the row's whole height, so a tap that is
  * slightly off still lands on the nearest one. Touch sizes are px, not rem: 44px is the least a
- * thumb hits reliably, and larger text must not push the tick off the card.
+ * thumb hits reliably, and larger text must not push the tick off the card. For the same reason the
+ * row's own text stops growing where two numbers would meet on a narrow phone.
  */
 .logger-screen .set-grid {
   --set-row: 48px;
-  --rest-row: 44px;
+  --rest-row: max(44px, 2.25rem);
   --set-values: minmax(0, 1.5fr) minmax(44px, 0.8fr) minmax(44px, 0.75fr);
   --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
 }
@@ -4215,7 +4216,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 .logger-screen .set-grid-head > span {
   color: var(--p-muted);
-  font-size: 0.6875rem;
+  font-size: min(0.6875rem, 14px);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-align: center;
@@ -4286,7 +4287,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   padding: 0;
   background: transparent;
   color: var(--p-ink);
-  font-size: 0.9375rem;
+  font-size: min(0.9375rem, 22px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -4302,7 +4303,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 .logger-screen .set-grid .completed-set-summary > .completed-set-rpe {
   color: var(--p-ink-2);
-  font-size: 0.875rem;
+  font-size: min(0.875rem, 22px);
 }
 
 /* Set type lives in the set-number square: numbers for working sets, W, D or F otherwise. */
@@ -4312,8 +4313,8 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-number-cell {
-  width: 1.75rem;
-  height: 1.75rem;
+  width: min(1.75rem, 36px);
+  height: min(1.75rem, 36px);
   min-height: 0;
   display: grid;
   place-items: center;

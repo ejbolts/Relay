@@ -3279,7 +3279,7 @@ function MovementCard({
         <button
           type="button"
           className={`set-number-cell set-number-${kind}`}
-          aria-label={`Type of ${names[index]}: ${setTypeTitle(item)}`}
+          aria-label={`${names[index][0].toUpperCase()}${names[index].slice(1)} type: ${setTypeTitle(item)}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setTypeMenuSetKey(menuOpen ? null : item.key)}
