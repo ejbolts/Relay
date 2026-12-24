@@ -118,6 +118,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
+from .relative_strength import carries_bodyweight as carries_bodyweight  # for the catalogue in #676
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
