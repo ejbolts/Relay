@@ -71,7 +71,7 @@ another one to merge first.
 - **Plan:** A small list of open layers next to the one for popups. An open set editor is not a layer: sets without a last
   time are open from the start, and Back would close them one by one.
 - **Done when:** Each menu closes with Back and with Escape, and a workout still minimises when none is open.
-- **Status:** Reviewed and corrected; a short second look is running.
+- **Status:** Pull request open: [#685](https://github.com/ejbolts/Relay/pull/685).
 
 ### A5. Back goes one place back
 
