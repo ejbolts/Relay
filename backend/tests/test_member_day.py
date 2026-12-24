@@ -169,6 +169,24 @@ def test_a_block_begun_on_a_later_day_can_still_be_renamed(client):
     assert moved.status_code == 422
 
 
+def test_a_challenge_runs_from_the_morning_it_is_started(client):
+    path = "/api/profile/badges/there-and-back/run"
+
+    def run(response):
+        assert response.is_success, response.text
+        badges = response.json()["badges"]
+        return next(item["run"] for item in badges if item["key"] == "there-and-back")
+
+    started = run(on(client, TOMORROW).post(path))
+    assert started["started_on"] == str(TOMORROW)
+    assert started["ends_on"] == str(TOMORROW + timedelta(days=6))
+    assert started["days_left"] == 7
+    # A device still in the day before finds the same run, and can't start a second one.
+    on(client, TODAY)
+    assert run(client.get("/api/profile/badges"))["started_on"] == str(TOMORROW)
+    assert client.post(path).status_code == 409
+
+
 def test_cardio_page_and_home_agree(client):
     on(client, TOMORROW)
     zones = [{"zone": z, "min_bpm": 90 + 20 * z, "max_bpm": 109 + 20 * z} for z in range(1, 6)]
