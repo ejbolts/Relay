@@ -305,6 +305,13 @@ def get_owned(db: Session, model, item_id: str, user_id: str):
     return item if item is not None and item.user_id == user_id else None
 
 
+def lock_before_reading(db: Session) -> None:
+    """Take the write lock before the first read, for a change that rebuilds the records of only
+    the exercises it read. Another device could otherwise merge one of them away before this
+    change is saved, and the records of the exercise its sets moved to would stay wrong."""
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
 DEFAULT_EXERCISES = (
     ("Barbell Bench Press", WorkoutCategory.PUSH, "Chest", "Barbell"),
     ("Incline Dumbbell Press", WorkoutCategory.PUSH, "Chest", "Dumbbell"),
@@ -1666,6 +1673,7 @@ async def upload_machine_photo(
 def merge_saved_machine_photos(
     exercise_id: str, payload: MachinePhotoMerge, db: DbSession, user: CurrentUser
 ) -> MachinePhotoUsageRead:
+    lock_before_reading(db)
     if not get_owned(db, Exercise, exercise_id, user.id):
         raise HTTPException(404, "Exercise was not found.")
     normalised = exercise_id in normalising_factors(db, user.id)
@@ -1674,7 +1682,7 @@ def merge_saved_machine_photos(
     )
     # Records compare normalised machines in the reference machine's weights.
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     return machine_photo_usage(db, user.id, [photo])[0]
@@ -1730,6 +1738,7 @@ def delete_machine_photo(
     settings: SettingsDependency,
     detach_from_workouts: bool = False,
 ) -> None:
+    lock_before_reading(db)
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -1756,11 +1765,12 @@ def delete_machine_photo(
             )
         )
     files = [(image.full_filename, image.thumbnail_filename) for image in images]
-    # Records compare normalised machines in the reference machine's weights.
-    normalised = bool(reference) and photo.exercise_id in normalising_factors(db, user.id)
+    # Records compare normalised machines in the reference machine's weights. Deleting the
+    # reference machine ends that for the others, even when no workout uses it itself.
+    normalised = photo.exercise_id in normalising_factors(db, user.id)
     db.delete(photo)
     if normalised:
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {photo.exercise_id})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     for full_filename, thumbnail_filename in files:
@@ -2272,6 +2282,7 @@ def create_cardio_session(
             "workouts_per_account",
             CARDIO_NOT_SAVED,
         )
+        lock_before_reading(db)
         exercise = get_owned(
             db, Exercise, resolve_exercise_id(db, user.id, payload.exercise_id), user.id
         )
@@ -2329,7 +2340,7 @@ def create_cardio_session(
         )
         db.add(session)
         classify_session(session, cardio_preferences(db, user.id))
-        rebuild_personal_records(db, user.id)
+        rebuild_personal_records(db, user.id, {exercise.id})
         bump_workout_cache_revision(db, user.id)
         db.commit()
         db.refresh(session)
@@ -2390,8 +2401,8 @@ def update_cardio_calories(
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
     session.calories_kcal = payload.calories_kcal
-    if sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"}):
-        rebuild_personal_records(db, user.id)
+    # No record reads calories, so there are none to rebuild.
+    sync_cardio_session_metrics_to_workout_sets(db, session, {"calories_kcal"})
     bump_workout_cache_revision(db, user.id)
     db.commit()
     db.refresh(session)
@@ -2401,7 +2412,8 @@ def update_cardio_calories(
 
 def sync_cardio_session_metrics_to_workout_sets(
     db: Session, session: CardioSession, fields: set[str]
-) -> bool:
+) -> str | None:
+    """Returns the exercise whose saved sets changed, or None when none did."""
     workout_set_fields = {
         "calories_kcal",
         "average_heart_rate_bpm",
@@ -2411,19 +2423,19 @@ def sync_cardio_session_metrics_to_workout_sets(
         "incline_percent",
     }
     if not workout_set_fields.intersection(fields):
-        return False
+        return None
     if not session.source_workout_id:
-        return False
+        return None
     workout = load_workout(db, session.user_id, session.source_workout_id)
     movement = next(
         (item for item in workout.movements if item.order_index == session.source_movement_index),
         None,
     )
     if not movement:
-        return False
+        return None
     completed_sets = [item for item in movement.sets if item.completed]
     if not completed_sets:
-        return False
+        return None
     if "calories_kcal" in fields:
         total_duration = sum(item.duration_seconds or 0 for item in completed_sets)
         distributed_calories = 0
@@ -2470,21 +2482,25 @@ def sync_cardio_session_metrics_to_workout_sets(
             workout_set.incline_percent = session.incline_percent
     # The workout's sets changed, so an editor still holding the old ones must not overwrite them.
     advance_workout_revision(db, workout)
-    return True
+    return movement.exercise_id
 
 
 @router.patch("/cardio/{session_id}/metrics", response_model=CardioSessionRead)
 def update_cardio_metrics(
     session_id: str, payload: CardioMetricsUpdate, db: DbSession, user: CurrentUser
 ) -> CardioSession:
+    lock_before_reading(db)
     session = get_owned(db, CardioSession, session_id, user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
     for key in payload.model_fields_set:
         setattr(session, key, getattr(payload, key))
     classify_session(session, cardio_preferences(db, user.id))
-    if sync_cardio_session_metrics_to_workout_sets(db, session, payload.model_fields_set):
-        rebuild_personal_records(db, user.id)
+    changed_exercise_id = sync_cardio_session_metrics_to_workout_sets(
+        db, session, payload.model_fields_set
+    )
+    if changed_exercise_id:
+        rebuild_personal_records(db, user.id, {changed_exercise_id})
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
     db.commit()
@@ -2723,7 +2739,17 @@ def personal_records(
             target_fresh_set = set(target_fresh)
             by_block = defaultdict(list)
             by_fresh_start = defaultdict(list)
-            for workout in replay_workouts(db, user.id, first, upper_date):
+            # An exercise's records follow from its own sets, so replay only those asked for.
+            replayed: set[str] | None = {exercise_id} if exercise_id else None
+            if workout_id and not exercise_id:
+                replayed = set(
+                    db.scalars(
+                        select(WorkoutMovement.exercise_id).where(
+                            WorkoutMovement.workout_id == workout_id
+                        )
+                    )
+                )
+            for workout in replay_workouts(db, user.id, first, upper_date, exercise_ids=replayed):
                 block = block_on(config, workout.workout_date) if target_block_ids else None
                 if block and block.id in target_block_ids:
                     by_block[block.id].append(workout)
@@ -3730,7 +3756,9 @@ def replace_workout(
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
-    replaced = exercise_ids_in(workout)
+    # Another device may have merged an exercise since the workout was loaded.
+    stored = select(WorkoutMovement.exercise_id).where(WorkoutMovement.workout_id == workout.id)
+    replaced = set(db.scalars(stored))
     replace_workout_contents(db, user.id, workout, payload)
     finish_shared_draft(
         db,
@@ -3762,6 +3790,7 @@ def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> 
 def delete_workout(
     workout_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
 ) -> None:
+    lock_before_reading(db)
     workout = load_workout(db, user.id, workout_id)
     photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
     exercise_ids = exercise_ids_in(workout)

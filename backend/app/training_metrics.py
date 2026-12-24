@@ -710,8 +710,9 @@ def rebuild_personal_records(
 ) -> None:
     """Rebuild one user's derived milestone rows after any of their workout mutations.
 
-    A change to workouts alone passes ``exercise_ids``: every exercise in them, before and after.
-    An exercise's records follow from its own sets in order, so no other exercise's can change.
+    A change to workouts or machine photos alone passes ``exercise_ids``: every exercise in them,
+    before and after. An exercise's records follow from its own sets in order, so no other
+    exercise's can change.
 
     The history is replayed as rows (``replay_workouts``) and the records written in one
     statement: building an ORM object for every set and every record was most of the time a
