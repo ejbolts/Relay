@@ -46,6 +46,7 @@ import type {
 import { workoutTypeColor } from './dayColors';
 import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
@@ -1661,7 +1662,8 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
-      setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
+      if (!(saveError instanceof WorkoutEditKeptOpen))
+        setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
     }

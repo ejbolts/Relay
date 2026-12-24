@@ -177,6 +177,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
@@ -1772,7 +1773,7 @@ function AppContent() {
         void refreshData({ silent: true });
         return;
       }
-      if (currentTabRef.current !== 'log')
+      if (currentTabRef.current !== 'log' && !(error instanceof WorkoutEditKeptOpen))
         showToast({
           message:
             'Your workout could not be saved. Return to the workout to retry; your entries are still here.',
