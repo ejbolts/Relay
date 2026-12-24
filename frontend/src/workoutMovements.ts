@@ -2,12 +2,19 @@ import { isRepRange } from './repProgression';
 import type { Exercise, MachineSetting, RepRange, TrackedWorkout, WorkoutSetInput } from './types';
 import type { ExerciseMachineChoices } from './exerciseMachineChoices';
 import type { StoredDraftMovement } from './workoutDraft';
+import type { SuggestedValues } from './workoutSets';
 import { hasUnassignedMachineSets } from './setMachines';
 import { reorder } from './utils';
 
 export type WorkoutDraftSet = WorkoutSetInput & {
   key: string;
   fromPrevious?: boolean;
+  /**
+   * What the row was suggested when it was made. Logging a set changes the next one only when both
+   * were suggested the same (`suggestNextSetFromLoggedSet`). It stays in the draft and is never
+   * saved with the workout; rows from older releases have none.
+   */
+  suggested?: SuggestedValues;
   /**
    * Whether a set still to come shows its rest, for older releases, which hide a suggestion's
    * rest until it is logged. The logger now shows every rest and doesn't read it; it still writes

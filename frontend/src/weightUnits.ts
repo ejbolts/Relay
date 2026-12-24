@@ -14,6 +14,12 @@ export function weightToKg(value: number, unit: WeightUnit): number {
   return unit === 'lb' ? value / KG_TO_LB : value;
 }
 
+/** Whether two stored weights are one: an import rounds pounds to grams, typing them doesn't. */
+export function sameWeightKg(one: number | null | undefined, other: number | null | undefined) {
+  if (one == null || other == null) return (one ?? null) === (other ?? null);
+  return Math.abs(one - other) < 0.01;
+}
+
 export function weightUnitName(unit: WeightUnit): string {
   return unit === 'lb' ? 'pounds' : 'kilograms';
 }

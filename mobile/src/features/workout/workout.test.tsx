@@ -244,7 +244,7 @@ test('logs Up next, starts the rest, and finishes into a saved summary', async (
   expect(saved[0].movements[0].sets.map((set) => [set.weight_kg, set.reps, set.completed])).toEqual(
     [
       [85, 8, true],
-      [85, 8, false],
+      [85, 7, false],
     ],
   );
   expect(readActiveWorkoutDraft(deviceStorage)).toBeNull();
