@@ -648,7 +648,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
   Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Built and reviewed twice, last look at the final fix.
+- **Status:** Pull request open: [#719](https://github.com/ejbolts/Relay/pull/719).
 
 ### D18. A refused save never stops half-way
 
@@ -680,4 +680,4 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It says only "In progress" and "Ended", so choosing the other device drops sets nobody mentioned.
 - **Plan:** The list that already compares two open workouts also compares with the finished one. Builds on D17.
 - **Done when:** With one side ended, every set that would go is named before the choice, readable at every phone size.
-- **Status:** Building, after D17.
+- **Status:** Building.
