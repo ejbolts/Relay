@@ -23,6 +23,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
+- **Quicker cardio saves and weigh-ins:** Saving a cardio session, correcting its distance or calories, or weighing in is much quicker once you have years of training logged.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
 - **Mornings:** Relay goes by the date where you are, so an early workout counts straight away towards awards, cardio minutes and the block you start that day.
