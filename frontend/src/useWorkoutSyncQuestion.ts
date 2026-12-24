@@ -38,7 +38,9 @@ export function useWorkoutSyncQuestion(
       window.clearTimeout(limit);
     };
   }, [ended, opened]);
-  if (!conflict || !local || ended === null) return conflict;
+  // Ended on both, as in the moment after the draft went by itself: nothing left to choose.
+  if (!conflict || (!local && !conflict.remote.draft)) return null;
+  if (!local || ended === null) return conflict;
   if (read !== ended || workouts.some((item) => savedWorkoutMatchesOldDraft(local, item)))
     return null;
   return conflict;
