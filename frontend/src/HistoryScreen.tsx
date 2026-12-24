@@ -74,6 +74,7 @@ import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
 import { HOME_READS_SHOWN, missingRead, SCREEN_READS } from './homePendingReads';
 import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
+import { LoadingState } from './LoadingState';
 import { ProgressScreen } from './lazyScreens';
 
 const categoryNames: Record<WorkoutCategory, string> = {
@@ -318,9 +319,6 @@ export function HistoryScreen({
   // The dashboard has the calendar's days and the total; the sessions are the workouts.
   const dashboardMissing = missingRead(reads, 'dashboard');
   const workoutsMissing = missingRead(reads, 'workouts');
-  const readProblem = homeReads && (
-    <HomeReadProblem view={homeReads} names={SCREEN_READS.history} loadingLine />
-  );
   const totalWorkouts = Math.max(historySummary?.total_workouts ?? 0, workouts.length);
 
   // Jumping to an older page reads earlier months, one chunk per loaded start, until that page's
@@ -721,10 +719,15 @@ export function HistoryScreen({
             </section>
           ) : (
             <>
-              {/* One card stands in for whichever of the calendar and the sessions is missing. */}
-              {dashboardMissing ? (
-                readProblem
-              ) : (
+              {/* One card speaks for whichever of the calendar and the sessions is missing. */}
+              {homeReads && (
+                <HomeReadProblem
+                  view={homeReads}
+                  names={SCREEN_READS.history}
+                  loadingLine={!!dashboardMissing}
+                />
+              )}
+              {!dashboardMissing && (
                 <section
                   className="history-calendar-panel calendar-panel pulse-card"
                   aria-label="Workout calendar"
@@ -763,7 +766,9 @@ export function HistoryScreen({
                   />
                 </section>
               )}
-              {!dashboardMissing && workoutsMissing && readProblem}
+              {!dashboardMissing &&
+                workoutsMissing === 'waiting' &&
+                homeReads?.wait === 'opening' && <LoadingState message="Loading your workouts…" />}
               {!dashboardMissing && !workoutsMissing && !workouts.length && !hasOlder && (
                 <EmptyState
                   title="Your log is empty"
