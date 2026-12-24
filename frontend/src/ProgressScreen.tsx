@@ -881,7 +881,7 @@ export function ProgressScreen({
                         {latestPoint
                           ? `${metricInfo.series}${referenceMachine ? ` in ${referenceMachine.caption} weights` : ''} · latest session ${shortDate(latestPoint.workout_date)}`
                           : leastHelp && metric === 'estimated_1rm' && !allSessions.length
-                            ? 'Needs your bodyweight, from a check-in on Body'
+                            ? 'Needs a bodyweight check-in on Body'
                             : 'No sessions in this range'}
                       </p>
                       {change !== null && firstPoint && (
