@@ -187,10 +187,11 @@ describe('workout import rules', () => {
     expect(importBatchCounts(batch({ body_measurements: 1 }))).toBe('2 sessions · 1 check-in');
     expect(importBatchCounts(batch({ workouts: 0 }))).toBe('');
     expect(importUndoWarning(batch({ body_measurements: 1 }))).toBe(
-      'Sessions are permanently deleted, including later edits. Borders and badges you earned only with these sessions go too. Edited check-ins are kept.',
+      'Sessions are permanently deleted, including later edits. Edited check-ins are kept. Borders and badges that need this import go too.',
     );
     expect(importUndoWarning(batch({ workouts: 0, body_measurements: 1 }))).toBe(
-      'Edited check-ins are kept.',
+      'Edited check-ins are kept. Borders and badges that need this import go too.',
     );
+    expect(importUndoWarning(batch({ workouts: 0 }))).toBe('');
   });
 });

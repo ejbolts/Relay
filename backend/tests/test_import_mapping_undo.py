@@ -7,7 +7,7 @@ from test_active_workouts import put as save_live
 from test_csv_import_safety import csv_file, row, snapshot
 from test_friend_activity import announced  # noqa: F401
 from test_performance_optimizations import SqlCounter
-from test_sharing import befriend, share
+from test_sharing import befriend, profile, share
 from test_tracker import upload_machine_photo
 from test_workout_app_import import HEVY, hevy_row
 from test_workout_app_import import csv_file as app_csv
@@ -332,6 +332,28 @@ def test_measurements_only_import_has_undo_and_advances_revision(client):
     assert client.get("/api/workouts/revision").json() != before
     assert undo(client, result["batch_id"]).json()["body_measurements_removed"] == 1
     assert client.get("/api/body-measurements").json() == []
+
+
+def test_undo_takes_off_a_worn_border_and_a_pinned_badge_at_once(client, other_client):
+    share(client)
+    assert client.patch("/api/profile", json={"sex": "male"}).status_code == 200
+    batch = upload(client, csv_file(row(105, reps=3))).json()["batch_id"]
+    client.get("/api/profile/unlocks")  # The app reads what was earned.
+    worn = client.put("/api/profile/border", json={"border": "bench-club-3"})
+    assert worn.status_code == 200, worn.text
+    badge = next(
+        item["key"]
+        for item in client.get("/api/profile/badges").json()["badges"]
+        if item["earned_on"]
+    )
+    pinned = client.put("/api/profile/badges/pins", json={"badges": [badge]})
+    assert pinned.status_code == 200, pinned.text
+
+    assert undo(client, batch).status_code == 200
+    # Before the member's own app has read anything again.
+    seen = profile(other_client, client).json()
+    assert seen["profile_border"] is None
+    assert seen["profile_badges"] == []
 
 
 def test_undo_failure_rolls_back_batch_and_all_entries(client, monkeypatch):

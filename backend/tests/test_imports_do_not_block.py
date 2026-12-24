@@ -13,8 +13,8 @@ import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing, contextmanager
-from datetime import UTC, datetime, timedelta
+from contextlib import closing, contextmanager, suppress
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -32,11 +32,12 @@ from test_workout_auto_save import enable, prepared, put, save_due, stored
 from test_workout_reactions import log_workout
 from test_workout_save_sessions import payload_for
 
-from app import account_archive, database, tracker
+from app import account_archive, accounts, database, tracker
 from app.auth import LAST_SEEN_WRITE_INTERVAL, as_utc
 from app.config import get_settings
 from app.database import (
     REQUEST_SESSION_LIMIT,
+    Base,
     ImportLane,
     SessionLocal,
     engine,
@@ -44,6 +45,7 @@ from app.database import (
 )
 from app.models import (
     ActiveWorkoutSync,
+    AppSetting,
     BodyMeasurement,
     CardioSession,
     Clip,
@@ -56,6 +58,7 @@ from app.models import (
     WorkoutComment,
     WorkoutReaction,
 )
+from app.presence import hub
 
 IMPORT = "/api/workouts/import"
 PREVIEW = "/api/workouts/import/preview"
@@ -487,23 +490,73 @@ def test_a_clip_refused_at_its_last_step_leaves_no_file(client, fake_upload, mon
     assert upload(client, session, "clip-1", 0).status_code == 200
 
 
-def test_a_refused_sign_up_leaves_nothing_behind(client, monkeypatch):
-    """Or its name would be taken when it is sent again, by an account without exercises."""
+NEWCOMER = {
+    "username": "newcomer",
+    "password": "sample-data-only-1",
+    "display_name": "Newcomer",
+    "invite_code": TEST_INVITE_CODE,
+}
 
-    def busy(*_):
-        raise OperationalError("INSERT", {}, sqlite3.OperationalError("database is locked"))
 
-    account = {
-        "username": "newcomer",
-        "password": "sample-data-only-1",
-        "display_name": "Newcomer",
-        "invite_code": TEST_INVITE_CODE,
-    }
+def rows() -> dict[str, list]:
+    """Everything the database holds."""
+    with engine.connect() as connection:
+        return {
+            table.name: sorted(map(repr, connection.execute(select(table))))
+            for table in Base.metadata.sorted_tables
+        }
+
+
+def busy(*_):
+    raise OperationalError("INSERT", {}, sqlite3.OperationalError("database is locked"))
+
+
+@contextmanager
+def another_save_from(statement: str):
+    """Another process's save, which takes the database at its first chance from `statement` on."""
+    waiting = False
+
+    def try_now(_, __, sql, *___):
+        nonlocal waiting
+        waiting = waiting or sql.startswith(statement)
+        if waiting and not writer.in_transaction:
+            with suppress(sqlite3.OperationalError):
+                writer.execute("BEGIN IMMEDIATE")
+
+    path = get_settings().database_path
+    with closing(
+        sqlite3.connect(path, timeout=0, isolation_level=None, check_same_thread=False)
+    ) as writer:
+        event.listen(engine, "before_cursor_execute", try_now)
+        try:
+            yield writer
+        finally:
+            event.remove(engine, "before_cursor_execute", try_now)
+
+
+@pytest.mark.parametrize(
+    ("module", "step"),
+    [
+        (tracker, "seed_muscle_mappings"),
+        (accounts, "seed_sample_workouts"),
+        (accounts, "seed_sample_body_measurements"),
+        (accounts, "rebuild_personal_records"),
+    ],
+)
+def test_a_refused_sign_up_leaves_nothing_behind(client, monkeypatch, module, step):
+    """Or its name would be taken when it is sent again, by an account that lacks something."""
+
+    monkeypatch.setattr(client.app.state.settings, "seed_sample_data", True)
+    before, told = rows(), []
     with monkeypatch.context() as refused:
-        refused.setattr(tracker, "seed_muscle_mappings", busy)
-        assert_busy(client.post("/api/auth/register", json=account))
-    assert count(User) == 1
-    assert client.post("/api/auth/register", json=account).status_code == 201
+        refused.setattr(module, step, busy)
+        refused.setattr(hub, "friend_activity", told.append)
+        answer = client.post("/api/auth/register", json=NEWCOMER)
+    assert_busy(answer)
+    assert rows() == before
+    assert not answer.cookies
+    assert told == []
+    assert client.post("/api/auth/register", json=NEWCOMER).status_code == 201
     with SessionLocal() as db:
         exercises = (
             select(func.count()).select_from(Exercise).join(User, User.id == Exercise.user_id)
@@ -512,6 +565,45 @@ def test_a_refused_sign_up_leaves_nothing_behind(client, monkeypatch):
             db.scalar(exercises.where(User.username == name)) for name in ("newcomer", "owner")
         )
     assert newcomers == first > 0
+
+
+def test_refused_sample_seed_leaves_registration_retryable(client, monkeypatch, impatient):
+    """Another save finds no gap between the account and its sample data."""
+    monkeypatch.setattr(client.app.state.settings, "seed_sample_data", True)
+    before = rows()
+    with another_save_from("INSERT INTO users") as other:
+        assert_busy(client.post("/api/auth/register", json=NEWCOMER))
+        assert other.in_transaction
+    assert rows() == before
+
+    # From the account's first row on, the other save waits until the sign-up is complete.
+    with another_save_from("INSERT INTO profile_sharing") as other:
+        answer = client.post("/api/auth/register", json=NEWCOMER)
+        assert answer.status_code == 201, answer.text
+        assert other.in_transaction
+    assert (count(User), count(TrainingWorkout), count(BodyMeasurement)) == (2, 5, 3)
+    assert count(CardioSession) == 1
+
+
+def test_a_refused_first_sign_up_claims_nothing(anonymous_client, monkeypatch):
+    """The first account takes over data from before accounts, or leaves all of it as it was."""
+
+    monkeypatch.setattr(anonymous_client.app.state.settings, "seed_sample_data", True)
+    with SessionLocal() as db:
+        db.add(BodyMeasurement(measurement_date=date(2026, 1, 5), weight_kg=80))
+        db.add(AppSetting(key="weekly_goal", value="4"))
+        db.commit()
+    before = rows()
+    with monkeypatch.context() as refused:
+        refused.setattr(accounts, "rebuild_personal_records", busy)
+        assert_busy(anonymous_client.post("/api/auth/register", json=NEWCOMER))
+    assert rows() == before
+    answer = anonymous_client.post("/api/auth/register", json=NEWCOMER)
+    assert answer.status_code == 201, answer.text
+    assert answer.json()["is_admin"] is True
+    with SessionLocal() as db:
+        own = db.scalars(select(BodyMeasurement.user_id).where(BodyMeasurement.weight_kg == 80))
+        assert own.all() == [answer.json()["id"]]
 
 
 def test_a_browser_that_registers_twice_at_once_is_registered_once(one_server, people):

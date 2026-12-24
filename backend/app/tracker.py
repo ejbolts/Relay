@@ -662,6 +662,10 @@ def workout_recommendation(
 
 
 def seed_default_exercises(db: Session, user_id: str) -> None:
+    """Add missing default exercises and bring the others up to date, with their muscles.
+
+    No commit: the caller saves them together with what depends on them.
+    """
     existing = {
         item.name.casefold(): item
         for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
@@ -748,9 +752,7 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
     if renamed_default or equipment_backfilled or promoted_custom:
         bump_workout_cache_revision(db, user_id)
     db.flush()
-    # Commits the exercises together with their muscles, if it changes any.
     seed_muscle_mappings(db, user_id)
-    db.commit()
 
 
 def workout_options():
@@ -3595,6 +3597,7 @@ def undo_import_batch(
     forget_workouts(db, user.id, batch.workout_ids)
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     delete_workout_photo_files(settings, photo_files)
     return ImportUndoRead(
