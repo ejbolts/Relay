@@ -114,11 +114,11 @@ from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
     body_load,
+    carries_bodyweight,  # noqa: F401 (the exercise catalogue in #676 uses it here)
     estimated_max,
     relative_strength,
     strength_for_size,
 )
-from .relative_strength import carries_bodyweight as carries_bodyweight  # for the catalogue in #676
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
