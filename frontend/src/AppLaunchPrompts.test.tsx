@@ -154,3 +154,20 @@ it('skips What’s new for an account created after the release', async () => {
   await mount({ ...lifter, created_at: `${metadata.date}T12:00:00Z` });
   expect(whatsNew()).toBeNull();
 });
+
+it('leaves Data & connections by its arrow while the CSV guide is open there', async () => {
+  window.localStorage.setItem('gym-logger-app-guide:user-1', 'import');
+  await mount();
+  const button = (label: string) =>
+    [...document.querySelectorAll('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label,
+    )!;
+  await act(async () => button('Import or export').click());
+  const title = () => container.querySelector('.overlay-header-copy strong')?.textContent;
+  await vi.waitFor(() => expect(title()).toBe('Data & connections'));
+  await act(async () => button('All settings').click());
+  await vi.waitFor(() => expect(title()).toBe('Settings'));
+  // Whatever the app draws next must not open the page again.
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(title()).toBe('Settings');
+});

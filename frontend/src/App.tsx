@@ -1225,17 +1225,28 @@ function AppContent() {
    * Puts an exercise's or a settings page in the history, so that Back closes it. One opened from
    * another takes its place there: Back goes to the list of them.
    */
-  function openPage(screen: 'progress' | 'settings', view: string, inPlace = false) {
-    const how = inPlace || viewsRef.current[screen] !== undefined ? 'replace' : 'open';
-    if (screen === 'progress') viewsRef.current.progress = view;
-    else selectSettingsGroup(view as SettingsGroupId);
-    if (currentTabRef.current !== screen) {
-      setTab(screen);
-      return;
-    }
-    scrollPositionsRef.current.set(appHistory.entry.index, window.scrollY);
-    appHistory.show({ tab: screen, view }, how);
-  }
+  const openPage = useCallback(
+    (screen: 'progress' | 'settings', view: string, inPlace = false) => {
+      const how = inPlace || viewsRef.current[screen] !== undefined ? 'replace' : 'open';
+      if (screen === 'progress') viewsRef.current.progress = view;
+      else selectSettingsGroup(view as SettingsGroupId);
+      if (currentTabRef.current !== screen) {
+        setTab(screen);
+        return;
+      }
+      scrollPositionsRef.current.set(appHistory.entry.index, window.scrollY);
+      appHistory.show({ tab: screen, view }, how);
+    },
+    [appHistory, selectSettingsGroup, setTab],
+  );
+
+  // Settings asks for a page in effects, so this must not change from render to render.
+  const openSettingsPage = useCallback(
+    (group: SettingsGroupId, inPlace?: boolean) => {
+      if (group !== viewsRef.current.settings) openPage('settings', group, inPlace);
+    },
+    [openPage],
+  );
 
   /** Closes the exercise or settings page now open, back to the list it belongs to. */
   const closePage = useCallback(() => {
@@ -3350,9 +3361,7 @@ function AppContent() {
                 exercises={exercises}
                 active={tab === 'settings'}
                 selectedGroup={settingsGroup}
-                onSelectGroup={(group, inPlace) => {
-                  if (group !== settingsGroup) openPage('settings', group, inPlace);
-                }}
+                onSelectGroup={openSettingsPage}
                 onOpenSplit={openSplitSchedule}
                 splitName={dashboard?.recommendation?.split_name ?? null}
                 guideActive={prompt === 'tour'}
