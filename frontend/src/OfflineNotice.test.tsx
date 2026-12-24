@@ -17,6 +17,7 @@ import {
   type ServerProblem,
 } from './connectionStatus';
 import { OfflineNotice } from './OfflineNotice';
+import { closeTopOverlay } from './overlayBack';
 import { PageHeader } from './TodayScreen';
 import { MINIMISE_AFTER_MS } from './useOfflineNotice';
 
@@ -186,6 +187,10 @@ it('shrinks to an icon after saying it once, and opens the details from there', 
       .querySelector('.page-header')!
       .dispatchEvent(new Event('pointerdown', { bubbles: true })),
   );
+  expect(details()).toBeNull();
+
+  await click(pill());
+  await act(async () => closeTopOverlay());
   expect(details()).toBeNull();
 });
 

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, createRef, Profiler } from 'react';
+import { act, createRef, Profiler, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { LiveWorkoutSheet } from './LiveWorkoutSheet';
 import { LiveWorkoutHeader } from './LiveWorkoutHeader';
+import { useBackLayer } from './overlayBack';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -231,6 +232,36 @@ it('leaves Escape in a nested portal dialog to that dialog', async () => {
   );
   await act(async () => vi.advanceTimersByTime(400));
   expect(minimise).not.toHaveBeenCalled();
+});
+
+it('closes an open menu on Escape before it minimises', async () => {
+  function Fold() {
+    const [open, setOpen] = useState(true);
+    const button = useRef<HTMLButtonElement>(null);
+    useBackLayer(open, () => setOpen(false), button);
+    return <button ref={button} data-test="fold" aria-expanded={open} />;
+  }
+  await act(async () =>
+    root.render(
+      <LiveWorkoutSheet active enabled onMinimise={minimise}>
+        <Fold />
+      </LiveWorkoutSheet>,
+    ),
+  );
+  const fold = container.querySelector('[data-test="fold"]')!;
+  const escape = async () => {
+    await act(async () =>
+      fold.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      ),
+    );
+    await act(async () => vi.advanceTimersByTime(400));
+  };
+  await escape();
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
+  expect(minimise).not.toHaveBeenCalled();
+  await escape();
+  expect(minimise).toHaveBeenCalledOnce();
 });
 
 it('slides up when it opens after the app has loaded, then settles', async () => {
