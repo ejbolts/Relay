@@ -205,6 +205,21 @@ describe('what a planned day starts with', () => {
     expect(inPounds('185x12 185x12 185x12')).toBe('190x8 190x8 190x8');
   });
 
+  it('takes pounds from an import and pounds typed in the app as the same weight', () => {
+    // The import stores 185 lb as 83.915 kg; typed, it is 83.91458 kg.
+    const [first, second, third] = logged('185x12 185x12 185x12', 'lb');
+    const imported = [first, second].map((item) => ({ ...item, weight_kg: 83.915 }));
+    const movement = start(
+      [session('2026-11-24', [[bench, [...imported, third]]])],
+      plan('x8 x8 x8'),
+      { min: 8, max: 12 },
+      'lb',
+    );
+    expect(shown(movement, 'lb')).toBe('190x8 190x8 190x8');
+    const raised = tick(movement, 0, { weight_kg: weightToKg(195, 'lb') });
+    expect(shown(tick(raised, 1), 'lb')).toBe('195x8 195x8 195x8');
+  });
+
   it('follows a deload week as it was done: its heaviest set is that day’s own', () => {
     const afterDeload = (deload: string) =>
       shown(

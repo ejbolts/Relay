@@ -1,6 +1,7 @@
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { setKindOf } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
+import { sameWeightKg } from './weightUnits';
 
 /** `defaultRest` is the user's default rest, for a strength set with no rest to copy. */
 export function createWorkoutSet(
@@ -66,7 +67,9 @@ function suggestedAlike(
   field: keyof SuggestedValues,
 ): boolean {
   if (!a.suggested || !b.suggested) return true;
-  return (a.suggested[field] ?? null) === (b.suggested[field] ?? null);
+  return field === 'weight_kg'
+    ? sameWeightKg(a.suggested.weight_kg, b.suggested.weight_kg)
+    : a.suggested.reps === b.suggested.reps;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { progressionWeightKg, type ProgressionTarget } from './repProgression';
 import { setKindOf } from './setFieldValues';
 import type { WorkoutSetInput } from './types';
+import { sameWeightKg } from './weightUnits';
 
 type KindFields = Pick<WorkoutSetInput, 'set_type' | 'warmup' | 'failed'>;
 
@@ -56,7 +57,8 @@ export function withTargetWeight<
     if (row.weight_kg != null || kindGroup(row) === 'warmup') return row;
     const last = lastSessionSetFor(rows, index, lastSession);
     // No recorded weight, such as a pull-up without a belt, is lighter than any weight.
-    return last && (last.weight_kg ?? 0) < target.weightKg
+    const lastKg = last?.weight_kg ?? 0;
+    return last && lastKg < target.weightKg && !sameWeightKg(lastKg, target.weightKg)
       ? { ...row, weight_kg: last.weight_kg ?? null, reps: last.reps ?? row.reps }
       : { ...row, weight_kg: targetKg };
   });
@@ -76,9 +78,7 @@ export function withLastSessionReps<
   return rows.map((row, index) => {
     if (kindGroup(row) === 'warmup') return row;
     const last = matchingLastSessionSet(rows, index, lastSession);
-    if (!last || last.reps == null || (last.weight_kg ?? null) !== (row.weight_kg ?? null)) {
-      return row;
-    }
+    if (!last || last.reps == null || !sameWeightKg(last.weight_kg, row.weight_kg)) return row;
     return { ...row, reps: last.reps };
   });
 }
