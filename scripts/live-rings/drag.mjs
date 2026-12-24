@@ -1,0 +1,11 @@
+// The rings while the workout is dragged down and held: node drag.mjs port tag
+import { open, dismissPrompts } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, tag] = process.argv.slice(2); const p = await open({ port, account: 'sample-regular', device: '390x844' }); const { page } = p;
+await page.waitForSelector('.week-strip-day', { timeout: 60000 }); await page.waitForTimeout(3000); await dismissPrompts(page, 3000);
+const loops = async (step) => { const read = () => page.evaluate(() => document.getAnimations().filter((a) => a.effect?.getTiming().iterations === Infinity).map((a) => [a.animationName + ' ' + (a.effect.target.closest('.week-strip') ? 'strip' : a.effect.target.closest('.app-tab-bar') ? 'start' : 'other'), a.playState, Math.round(a.currentTime)])); const a = await read(); await page.waitForTimeout(500); const b = await read(); console.log(tag, step, a.map((x, i) => `${x[0]}: ${x[1]} ${x[2] === b[i]?.[2] ? 'still' : 'moves'}`).join(' | '), 'body', await page.evaluate(() => document.body.className)); };
+const cdp = await p.context.newCDPSession(page); const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 150, y }] });
+await page.evaluate(() => (document.querySelector('.app-tab-start.live') ?? [...document.querySelectorAll('.next-session-actions .primary')].find((x) => /Start/.test(x.textContent) && x.checkVisibility()))?.click());
+await page.waitForSelector('.live-workout-sheet:not([hidden]) .workout-sheet-grab', { timeout: 60000 }); await page.waitForTimeout(3000); await loops('open');
+await touch('touchStart', 8); for (let y = 12; y <= 508; y += 16) { await touch('touchMove', y); await page.waitForTimeout(16); } await page.waitForTimeout(300); await loops('held at 500'); await page.screenshot({ path: `r2/drag-${tag}.png` });
+for (let y = 500; y >= 12; y -= 24) { await touch('touchMove', y); await page.waitForTimeout(16); } await touch('touchEnd'); await page.waitForTimeout(700); await loops('let go near the top');
+await touch('touchStart', 8); for (let y = 12; y <= 608; y += 16) { await touch('touchMove', y); await page.waitForTimeout(16); } await touch('touchEnd'); await page.waitForTimeout(1200); await loops('dragged away'); console.log(tag, p.problems.slice(0, 3)); await p.close();

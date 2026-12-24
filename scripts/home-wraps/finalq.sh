@@ -1,0 +1,2 @@
+T=/home/user/Relay/docs/reviews/2026-12-24-app-review/tools; O=/tmp/relay-review/home-wraps/wrap; acc=$1; w=$2
+for s in home blocks home-all; do t=$(date +%s); timeout 1500 taskset -c 2,3 node $T/wrap-check.mjs --port 8282 --jobs 1 --no-crops --out $O/final-$s-$acc --accounts sample-$acc --screens $s --widths $w > $O/final-$s-$acc.log 2>&1; echo "final-$s-$acc $? $(( $(date +%s)-t ))s" >> $O/final.log; done

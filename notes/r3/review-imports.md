@@ -1,0 +1,2 @@
+# Review of B5 (imports do not block) - notes while working (not final)
+- [read] diff read whole. Leads: clip upload leaves its file when `move_if_accepting` is refused (main.py upload_clip has no cleanup for OperationalError); 503 also counts as "server down" in the web (connection notice); lane wait 8 + gate + SQLite 8; saves in flight when an import starts keep turns for 8 s; rest-timer PUT refused though it saves nothing.

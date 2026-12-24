@@ -39,3 +39,20 @@ Not tested: a real phone, Safari, 200% text, rest timer with a menu.
 6. `workout-exercise-menu-open-390x844.png`
 
 They stay valid after the fixes. Scripts and output: `/tmp/relay-review/review-back-menus/`.
+
+## Recheck of 98af1a21 (24 Dec)
+
+**Not yet: one problem left, a one-line fix. Both earlier findings are fixed.** With that fix and its test: merge, no further review needed from me.
+
+**Must-fix: the browser's own swipe-to-go-back closes the menu and leaves the screen again** (`overlayBack.ts:96`, `touchend` forgets at once).
+- When the browser rather than the phone handles the swipe, the page gets `touchend` first and `popstate` after it. By then the touch is forgotten.
+- Seen in full Chromium 1243 with its swipe navigation switched on. Blank page: `touchend`, then `popstate` 8 and 95 ms later. App at 412x915, exercise menu open, one swipe: `WORKOUT+exercise menu -> #dashboard`. With only the `touchend` listener left out: `WORKOUT+exercise menu -> WORKOUT`, then `#dashboard` on the second swipe. The workout menu and the Body row menu also left, but in slower swipes where the 2 s limit may have run out.
+- Who meets it: as far as I know, Chrome on Android has this swipe when the phone uses buttons for Back. Not tested on a phone. Base leaves the screen too, so it is no worse than today, but a69ad308 handled it.
+- Fix: on `touchend`, forget after about 500 ms instead of at once. `click` can stay immediate. The unit test that expects `false` straight after `['pointerup', 'touchend']` and `['pointercancel', 'touchend']` has to change: Back at once closes only the menu, Back after 0.6 s leaves.
+
+**Checked and fine**
+- First finding: long press, sideways drag, pulling the workout down and a downward drag at the side: the first Back now moves.
+- Second finding: details 60 or 20 px from the top (header ends at 86): the first Back minimises. With 14 px showing it does too.
+- Mouse, pen, several fingers, a touch on something removed (read): `pointerup` or `pointercancel` still ends it after 2 s. Left over: Back within 2 s of a mouse drag or right-click at the side that closed a menu; and a second finger landing or lifting during a swipe, which also leaves the screen. Both too rare to act on.
+- Visibility: workout menu, exercise menu, set type menu and details all close by Back and by Escape at 640x320 and at 360x420 with 200% text (header 208 px high). The header is fixed, so it never scrolls away; its own menu and dialogs are measured from the top of the screen (read).
+- Tests of `overlayBack`, `ExerciseAddMenu` and `LiveWorkoutSheet`: 36 of 36 pass. The build in `dist` holds the final code.

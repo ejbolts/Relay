@@ -16,6 +16,7 @@ if (mode !== 'default') {
   const r = await context.request.put(`${base}/api/home-layout`,{data:{...l0,order:mode.startsWith('half:')?l0.order:order,hidden:mode.startsWith('half:')?l0.hidden:l0.hidden.filter(i=>!HOME_CARDS.includes(i)),widths:w}});
   if(!r.ok()) console.log(await r.text());
 }
+if (x.streak) await context.route(/\/api\/dashboard/, async (route) => { const h={...route.request().headers()}; delete h['if-none-match']; const r = await route.fetch({headers:h}); let j; try { j = await r.json(); } catch { return route.fulfill({response:r}); } if (j && 'week_streak' in j) { j.week_streak = {...j.week_streak, ...x.streak}; console.log('streak set', JSON.stringify(j.week_streak)); } await route.fulfill({response:r, json:j}); });
 await page.reload(); await page.locator('.app-tab').first().waitFor(); await ready(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await page.waitForTimeout(800); await clearDialogs(page, 500);
 if (css && css!=='-') await page.evaluate((c)=>{const e=document.createElement('style');e.textContent=c;document.body.append(e)}, fs.readFileSync(css,'utf8'));
 if (x.root) { const c = await context.newCDPSession(page); await c.send('Page.setFontSizes',{fontSizes:{standard:16*x.root/100,fixed:13*x.root/100}}); await page.waitForTimeout(600); console.log('root', await page.evaluate(()=>getComputedStyle(document.documentElement).fontSize+' '+matchMedia('(max-width: 17.5rem)').matches)); }

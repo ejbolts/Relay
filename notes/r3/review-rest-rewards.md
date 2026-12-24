@@ -70,9 +70,9 @@ Seven Strong comes in the second or third week, right for Common. Locked In with
   from 29-92 px of list to 0, and Iron Habit at 320x568 from 102 to 43.
 - Under heavy load the Collection sometimes closed right after opening. In a repeat it failed to open on base and branch alike. Cause not looked into.
 - **Installed apps:** no field is new; only comments change in `types.ts`. Four Seasons now has a run, in "months", which older apps show as sent ("1 months"). No file under `mobile/` changed. Not tested on Android/iOS.
-- **Speed** (processor ms, median of 15, timing lane, `feature/faster-awards` / this): five years: unlock check 305 / 285, collection after it 35 / 44, delete warning 686 / 600, first read ever 1,369 / 1,395, numbers alone 18 / 24.
+- **Speed** (processor ms, median of 15, the first read of 3, timing lane, `feature/faster-awards` / this): five years: unlock check 305 / 285, collection after it 35 / 44, delete warning 686 / 600, first read ever 1,369 / 1,395, numbers alone 18 / 24.
   Three months: 26 / 24, 6 / 5, 53 / 42. Only the numbers and the collection after it are slower; the ranges of the rest overlap.
-- **Checks:** CHECKS_LINE
+- **Checks:** six border and run test files (139 tests), no failure; mobile typecheck clean; my own web build gives the same files as the branch's `dist`. I did not run the web tests or lint; CI must.
 
 ## Pictures for the pull request
 

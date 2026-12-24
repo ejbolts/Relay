@@ -25,3 +25,5 @@ A6 also takes two light-mode faults seen on develop: the red error box is drawn 
 C11/#679 or a later change: the weekly review popup can open although it is marked as seen today when answers are slow (seen by B1's builder on develop; check first).
 Paused at 03:46 because of the 5-hour limit, resume after 04:20: C6 builder a1425f70d556b95a9 (rewards-years), B6 builder a421edc1e712f11db (unchanged).
 03:50: B6 finished as well (feature/unchanged-stays-on-phone 7076c936, r3/unchanged.md); review queue: B5, B6 (privacy: another person's answer must never be reused), B1. Its builder a421edc1e712f11db is free: next B11 (build-imports/one-read.diff).
+A16 also: in the Collection the details above the border list do not scroll; from 150 % text (or 320x568) the list is mostly out of reach, on develop too (r3/review-rest-rewards.md).
+24 Dec 04:05: open and checked: #684 (A2), #685 (A4), #686 (C2, after #682). C6 builder must merge feature/rewards-allow-rest (312e8297) into feature/rewards-for-years: both C2 review fixes are already in it; `holdUnits` now lives in profileBorderLabels.ts.
