@@ -49,6 +49,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
+- **Popups:** What's new, the weekly review and new rewards wait for Home, one per visit, and never open under your finger, while you scroll or during a workout. What you open yourself always opens.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.

@@ -19,6 +19,7 @@ import {
 } from './dialogFocus';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
+import { popupShown } from './screenUse';
 import { useSheetDismiss } from './useSheetDismiss';
 
 // Listen from the start, so the very first dialog knows how it was opened.
@@ -132,6 +133,7 @@ export function PopupDialog({
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
+    popupShown();
     focusDialogStart(dialog);
     return () => {
       if (dialog.open) dialog.close();

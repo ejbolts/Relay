@@ -8,11 +8,13 @@ let fingerDown = false;
 let movedAt = 0;
 /** The latest use of a control in this visit; 0 before the first. */
 let controlUsedAt = 0;
+/** Something is about to open by itself. */
+let opening = false;
 let ignoreTapsUntil = 0;
 /** The press now on the screen began just as something opened under it. */
 let aimedElsewhere = false;
 
-/** How long after something opens by itself a tap is taken to be meant for what was there before. */
+/** How long after something opened by itself a tap is taken to be meant for what was there before. */
 export const AIMED_TAP_MS = 400;
 
 const CONTROL =
@@ -78,6 +80,7 @@ export function startVisit(): void {
   fingerDown = false;
   movedAt = 0;
   controlUsedAt = 0;
+  opening = false;
   ignoreTapsUntil = 0;
 }
 
@@ -94,7 +97,17 @@ export function screenStillMs(): number {
   return still < 0 ? Infinity : still;
 }
 
-/** Something has just opened by itself: a tap already on its way must not land in it. */
+/** Something is about to open by itself: a tap already on its way must not land in it. */
 export function ignoreAimedTaps(): void {
-  ignoreTapsUntil = Date.now() + AIMED_TAP_MS;
+  opening = true;
+}
+
+/** A popup is on screen now. Its code or a slow phone can bring it well after it was called for. */
+export function popupShown(): void {
+  if (!opening) return;
+  opening = false;
+  const from = (now: number) => (ignoreTapsUntil = now + AIMED_TAP_MS);
+  from(Date.now());
+  // Counted from when it has been drawn, which is when it can be seen.
+  requestAnimationFrame(() => requestAnimationFrame(() => from(Date.now())));
 }

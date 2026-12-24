@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchPrompt } from './launchPrompts';
-import { AIMED_TAP_MS } from './screenUse';
+import { AIMED_TAP_MS, popupShown } from './screenUse';
 import { IN_USE_MS } from './useAppInUse';
 import { useLaunchPrompt } from './useLaunchPrompt';
 
@@ -149,7 +149,10 @@ describe('useLaunchPrompt', () => {
     await show();
     await wait(600);
     expect(turn).toBe('weekly-review');
+    // Its code comes in a second later, and only then does it show.
+    await wait(1000);
     page.append(popup);
+    popupShown();
     await wait(AIMED_TAP_MS - 100);
     // Pressed just after it opened, let go later.
     await fire('pointerdown', { pointerType: 'mouse' }, inside);
@@ -158,6 +161,10 @@ describe('useLaunchPrompt', () => {
     expect(pressed).not.toHaveBeenCalled();
     await tap(inside);
     expect(pressed).toHaveBeenCalledOnce();
+    // A popup the person opens themselves takes the next tap at once.
+    popupShown();
+    await tap(inside);
+    expect(pressed).toHaveBeenCalledTimes(2);
   });
 
   it('waits for the account, and leaves out what an answer that is late says nothing about', async () => {
