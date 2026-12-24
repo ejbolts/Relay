@@ -123,7 +123,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Reviewed; fixes being made.
+- **Status:** Pull request open: [#702](https://github.com/ejbolts/Relay/pull/702).
 
 ### A10. Cardio saves without signal
 
