@@ -9,8 +9,8 @@ export async function clearDialogs(page, wait = 700) {
     const dialog = page.locator('dialog[open]').last();
     if (await dialog.count()) {
       const close = dialog.locator('.popup-dialog-close, button[aria-label^="Close"], button[aria-label^="Dismiss"]');
-      // A form with changes asks first; its own Close would only bring the form back.
-      const discard = dialog.locator('button').filter({ hasText: /^Discard( changes)?$/ });
+      // A form with changes asks first; its own Close would only bring the form back. "Discard this workout?" is closed as usual.
+      const discard = dialog.filter({ hasText: 'Discard changes?' }).locator('button').filter({ hasText: /^Discard( changes)?$/ });
       if (await discard.count()) await discard.first().evaluate((el) => el.click()).catch(() => {});
       else if (await close.count()) await close.first().evaluate((el) => el.click()).catch(() => {});
       else await page.keyboard.press('Escape');
