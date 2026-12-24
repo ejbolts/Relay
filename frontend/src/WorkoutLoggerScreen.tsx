@@ -184,6 +184,7 @@ import {
   type WorkoutFinishState,
 } from './workoutFinish';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
+import { refillStart, rememberStart, type StartedExercises } from './startRefill';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -473,7 +474,7 @@ export function WorkoutLogger({
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
       setMovements(
-        templateMovements(
+        startMovements(
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
@@ -515,7 +516,7 @@ export function WorkoutLogger({
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
-    const drafts = templateMovements(typeSwap.swap.added);
+    const drafts = startMovements(typeSwap.swap.added);
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
@@ -566,17 +567,30 @@ export function WorkoutLogger({
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
+  const [started] = useState<StartedExercises>(() => new Map());
+  function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
+    const drafts = templateMovements(items);
+    rememberStart(started, items, drafts);
+    return drafts;
+  }
   const [movements, setMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
-        : templateMovements(template?.exercises ?? []),
+        : startMovements(template?.exercises ?? []),
   );
   const latestMovements = useRef(movements);
   useEffect(() => {
     latestMovements.current = movements;
   }, [movements]);
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  useEffect(() => {
+    setMovements((current) => refillStart(current, started, templateMovements));
+    // Only the history: a change of units or rest time leaves the rows of a started workout alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historicalWorkouts, historyBaselines]);
   const typeSwapRequest = useRef(0);
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */

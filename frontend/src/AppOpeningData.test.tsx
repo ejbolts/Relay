@@ -4,9 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
+import { reportSavedDataUsed } from './connectionStatus';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
 import { defaultHomeLayout } from './homeLayout';
 import { localDate } from './utils';
+import { readActiveWorkoutDraft } from './workoutDraft';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 import {
   readDashboardCache,
@@ -21,6 +23,7 @@ import type {
   PersonalRecord,
   TrackedWorkout,
   User,
+  WorkoutRecommendation,
 } from './types';
 import { UserContext, type UserSession } from './userContext';
 
@@ -433,6 +436,81 @@ it('starts an empty workout without waiting, because it does not follow Home', a
 
   await chooseStart('Empty');
   expect(window.location.hash).toBe('#log');
+});
+
+/** A split day of 8 to 12 reps on Server press, and the 80 kg sessions logged on another device. */
+function plannedPress() {
+  const press = exercise('Server press');
+  const push = DEFAULT_WORKOUT_TYPES.find((type) => type.id === 'push')!;
+  const set = { set_type: 'normal' as const };
+  const recommendation: WorkoutRecommendation = {
+    category: 'push',
+    session_name: 'Push day',
+    rotation_next: 'push',
+    reason: '',
+    muscle_frequency: [],
+    split_name: 'Push only',
+    workout_type: push,
+    routine_day: {
+      workout_type_id: 'push',
+      workout_type: push,
+      movements: [
+        {
+          exercise_id: press.id,
+          exercise: press,
+          sets: [set, set],
+          rep_range: { min: 8, max: 12 },
+        },
+      ],
+    },
+  };
+  const elsewhere = {
+    id: 'elsewhere',
+    name: 'Push day',
+    workout_date: '2026-10-28',
+    category: 'push',
+    movements: [
+      {
+        id: 'logged',
+        order_index: 0,
+        exercise: press,
+        machine_photos: [],
+        sets: [10, 9].map((reps, order_index) => ({
+          id: `logged-${order_index}`,
+          order_index,
+          weight_kg: 80,
+          reps,
+          set_type: 'normal',
+          completed: true,
+        })),
+      },
+    ],
+  } as unknown as TrackedWorkout;
+  vi.mocked(api.dashboard).mockResolvedValue({ ...dashboard, recommendation });
+  return elsewhere;
+}
+
+const loggedSets = () =>
+  readActiveWorkoutDraft()?.movements[0].sets.map((set) => `${set.weight_kg ?? '-'}x${set.reps}`);
+const repTarget = () => host.querySelector('.movement-rep-target')?.textContent;
+
+it('fills in a workout started before a slow server had sent the newest history', async () => {
+  const elsewhere = plannedPress();
+  // The server took too long, so this device's older copy, with no workout, answered the read.
+  const older: TrackedWorkout[] = [];
+  reportSavedDataUsed(older);
+  vi.mocked(api.listWorkouts).mockResolvedValueOnce(older);
+  await open(await signedIn('rev-1'));
+  await chooseStart('Push day');
+  expect(repTarget()).toBe('Target 8\u201312 reps');
+  expect(loggedSets()).toEqual(['-xnull', '-xnull']);
+
+  // The next check brings the workout that another device logged.
+  vi.mocked(api.listWorkouts).mockResolvedValue([elsewhere]);
+  vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'rev-1' });
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  expect(repTarget()).toBe('Target 8\u201312 reps \u00b7 stay at 80 kg');
+  expect(loggedSets()).toEqual(['80x10', '80x9']);
 });
 
 it('keeps an exercise added here when an older read of the list answers afterwards', async () => {
