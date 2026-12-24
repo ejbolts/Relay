@@ -130,6 +130,7 @@
   font-size: 0.8125rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .session-search-status:empty {
