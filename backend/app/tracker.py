@@ -1069,13 +1069,6 @@ def sync_workout_cardio_sessions(
                 else None
             )
         )
-        if len(completed_sets) == 1:
-            # One set needs no average: its numbers stay exactly as logged.
-            only = completed_sets[0]
-            session.distance_km = only.distance_km
-            session.average_speed_kph = only.speed_kph
-            session.average_steps_per_minute = only.steps_per_minute
-            session.incline_percent = only.incline_percent
         session.intensity = "Imported from workout"
         classify_session(session, personal_cardio or cardio_preferences(db, workout.user_id))
         session.notes = movement.notes

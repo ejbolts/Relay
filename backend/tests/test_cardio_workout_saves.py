@@ -10,19 +10,23 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from test_active_workouts import PATH, draft, put
 
 from app import tracker
+from app.database import SessionLocal
+from app.derived_data import FINGERPRINT_KEY, refresh_derived_data
+from app.models import CardioSession, ProfileBadgeUnlock, ServerSetting
 
 METRICS = {"average_power_watts": 182, "average_mets": 7.4, "elevation_gain_m": 96.5}
 SET = {
     "duration_seconds": 45 * 60,
-    "distance_km": 18.255,
+    "distance_km": 18.25,
     "calories_kcal": 410,
     "average_heart_rate_bpm": 138,
-    "speed_kph": 24.35,
+    "speed_kph": 24.3,
     "steps_per_minute": None,
-    "incline_percent": 1.25,
+    "incline_percent": 1.2,
     "completed": True,
 }
 
@@ -75,9 +79,9 @@ def test_the_save_holds_every_number_the_cardio_route_saved(client):
             "duration_minutes": 45,
             "calories_kcal": 410,
             "average_heart_rate_bpm": 138,
-            "distance_km": 18.255,
-            "average_speed_kph": 24.35,
-            "incline_percent": 1.25,
+            "distance_km": 18.25,
+            "average_speed_kph": 24.3,
+            "incline_percent": 1.2,
             "notes": "Legs felt heavy",
             **METRICS,
         },
@@ -267,3 +271,94 @@ def test_a_note_as_long_as_the_form_allows_is_saved(client):
     two = cardio_save(client)
     two["movements"] = [{**two["movements"][0], "notes": "n" * 1001}, two["movements"][0]]
     assert client.post("/api/workouts", json=two).status_code == 422
+
+
+def start_a_new_release() -> None:
+    """A server start with other code works every mirrored cardio session out again."""
+    with SessionLocal() as db:
+        db.delete(db.get(ServerSetting, FINGERPRINT_KEY))
+        db.commit()
+        assert refresh_derived_data(db)
+
+
+def test_a_release_and_an_edit_keep_an_earned_distance_badge_with_its_pin_and_date(client):
+    """21.0975 km, the official half marathon, has always counted as the 21.1 km the badge asks."""
+    run = next(item for item in client.get("/api/exercises").json() if item["name"] == "Running")
+    logged = {"distance_km": 21.0975, "average_speed_kph": 10.55, "incline_percent": 2.36}
+    direct = client.post(
+        "/api/cardio",
+        json={
+            "session_date": "2026-03-10",
+            "activity_type": run["name"],
+            "exercise_id": run["id"],
+            "duration_minutes": 120,
+            **logged,
+        },
+    )
+    assert direct.status_code == 201, direct.text
+    # As releases before this one stored it: rounded each time it was worked out.
+    kept = {"distance_km": 21.1, "average_speed_kph": 10.6, "incline_percent": 2.4}
+    with SessionLocal() as db:
+        session = db.scalar(select(CardioSession))
+        for key, value in kept.items():
+            setattr(session, key, value)
+        db.commit()
+
+    def badge() -> dict:
+        badges = client.get("/api/profile/badges").json()["badges"]
+        item = next(item for item in badges if item["key"] == "first-half")
+        with SessionLocal() as db:
+            unlock = db.scalar(
+                select(ProfileBadgeUnlock).where(ProfileBadgeUnlock.badge_key == "first-half")
+            )
+            assert unlock is not None
+            return {**item, "stored": (unlock.earned_on, unlock.created_at)}
+
+    def climbed() -> float:
+        with SessionLocal() as db:
+            return db.scalar(select(CardioSession)).effective_elevation_gain_m
+
+    assert client.put("/api/profile/badges/pins", json={"badges": ["first-half"]}).is_success
+    before, climb = badge(), climbed()
+    assert (before["earned_on"], before["pinned"]) == ("2026-03-10", True)
+
+    start_a_new_release()
+    assert (badge(), climbed()) == (before, climb)
+    assert {key: sessions(client)[0][key] for key in kept} == kept
+
+    workout = client.get(f"/api/workouts/{sessions(client)[0]['source_workout_id']}").json()
+    movement = workout["movements"][0]
+    assert movement["sets"][0]["distance_km"] == 21.0975
+    edit = {
+        **{key: workout[key] for key in ("name", "workout_date", "category", "duration_minutes")},
+        "notes": "A note added later",
+        "movements": [
+            {
+                "exercise_id": run["id"],
+                "notes": None,
+                "sets": [{key: movement["sets"][0].get(key) for key in SET}],
+            }
+        ],
+    }
+    saved = client.put(f"/api/workouts/{workout['id']}", json=edit)
+    assert saved.status_code == 200, saved.text
+    assert (badge(), climbed()) == (before, climb)
+    assert {key: sessions(client)[0][key] for key in kept} == kept
+
+
+def test_a_half_marathon_from_the_form_earns_its_badge_and_keeps_it(client):
+    run = next(item for item in client.get("/api/exercises").json() if item["name"] == "Running")
+    save = cardio_save(client)
+    save["movements"][0] |= {
+        "exercise_id": run["id"],
+        "sets": [{**SET, "distance_km": 21.0975, "duration_seconds": 7200}],
+    }
+    assert client.post("/api/workouts", json=save).status_code == 201
+
+    def earned_on() -> str | None:
+        badges = client.get("/api/profile/badges").json()["badges"]
+        return next(item["earned_on"] for item in badges if item["key"] == "first-half")
+
+    assert earned_on() == "2026-10-20"
+    start_a_new_release()
+    assert earned_on() == "2026-10-20"
