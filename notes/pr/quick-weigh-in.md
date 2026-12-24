@@ -6,6 +6,8 @@ A weigh-in changes the body weight your lifts are compared with, so saving one w
 
 A weigh-in only counts from its day until the next one. Now only the exercises trained in those days are worked out again. The same goes for changing and deleting a weigh-in. If you did not train in those days, nothing is worked out. A file with many weigh-ins still works out everything.
 
+**Also fixed:** when two devices saved the first weigh-in of a day at the same moment, or one changed a weigh-in the other had just deleted, the second got an error. And when one added a note while the other changed the weight, the weight sent with the note was dropped without a word. Now the second save waits for the first, and the later one counts as it was sent. Sending the same weigh-in again still changes nothing and does not wait.
+
 Nothing on screen changes, so there are no pictures.
 
 ## Measurements
@@ -28,23 +30,20 @@ A mistake here would leave a wrong record on somebody's profile, so the short wa
 
 - **Generated histories:** 400 weigh-ins on 25 random accounts, each saved a second time on a twin account that always works out everything. Records, borders, badges and their days were the same every time. The weigh-ins were on training days, before the first and after the last workout, twice on a day, changed, deleted and imported. 64 more run with every test run.
 - **Sample accounts:** 425 weigh-ins on all 17, no difference.
-- **With the new rules for assisted and bodyweight lifts** (`feature/records-assisted-bodyweight`) merged in: 416 and 425 more weigh-ins, no difference. Both changes can be merged in either order.
+- **With the new rules for assisted and bodyweight lifts** (#720) merged in: 416 and 425 more weigh-ins, no difference. Both changes can be merged in either order.
+- **An independent reviewer** repeated the comparison with 5,674 random weigh-ins of their own, with #720 merged in: no record different, and on 34 accounts no border, badge or date either. A deliberately wrong version was caught in 36 of 81 cases.
 - **Another device merging an exercise at that moment:** tested for saving and deleting a weigh-in.
+- **Two devices on the same day at once:** first weigh-in, changed weight and deleted weigh-in are each tested. All three tests fail without the fix. With it the wait was measured again in 5 rounds, on a slower moment of the machine: 540 before and 113 after on the last training day, 540 and 7 on the morning after.
 - Breaking the rule on purpose in ten ways makes a test fail each time.
 
 **To try it:** weigh in on a day you trained, with a much lower weight. That day's lifts can become records and show as before; delete the weigh-in and they are gone again.
 
 ## Risks
 
-- A record missed by the short way would stay wrong until that exercise is saved again or everything is rebuilt (an import, a unit change, a new release). The random comparison is there to catch that.
-- Not fixed here, also on `develop`: if two devices save the first weigh-in of the same day at the same instant, the second gets an error. Nothing is damaged, and the app sends it again.
+- A record missed by the short way would stay wrong until that exercise is saved again or everything is worked out again (an import, a unit change, or a release that changes the record rules). Today every new server release does that too, but a later change (D16 in the list) ends it for most releases. By hand: delete the server setting `derived_data_fingerprint` and restart. The random comparison is there to catch such a mistake first.
 
 ## Android and iOS
 
 _Suggestion, not tested on Android/iOS:_ the native app uses the same requests, so its weigh-ins gain without an update.
 
 Platforms: both (server only)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W

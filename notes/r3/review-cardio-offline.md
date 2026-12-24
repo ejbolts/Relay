@@ -42,3 +42,39 @@ Tried in a scratch copy.
 **Not tested:** real phones, pounds, keyboard, an older web release, the wrap tool on cardio and sessions (ran out of time).
 
 **Pictures** (`/tmp/relay-review/review-cardio-offline/shots/`): `s2-hidden-8431`, `s9-race`, `s7-refused-home`, `s4-full`, `w1-errors-390-100`.
+
+---
+
+# Second look (6b71cb4d) - finished 22:54 UTC
+
+Read of 5ddcb912/116d056a and both merges:
+- P1 (badge rounding): FIXED in code (one-set branch gone); to confirm with half.py.
+- P6 merges: resolved as I described (one show(), errorRef in problem, test uses onSaveSession).
+- P1 CONFIRMED FIXED running: half.py, 21.0975 km counts 21.1 and earns First Half Marathon on base and on the branch. Account switch: AppContent is keyed by account (TipsProvider key), so confirmed saves in memory cannot pass to another account.
+- P2a (app opened while it waits, lists 15 s late): FIXED running (s9: 2 cardio on Home from +1.2 s to the end; list has it).
+- P2b (answer, signal gone, closed, reopened offline): FIXED running (s2: week stays 67 min, card stays, server 1).
+- P3 (App test for the wiring): FIXED, AppConfirmedSaves.test.tsx (323 lines) + confirmedSaves.test.ts.
+- P4 (watts/METs/climb leave the row): fixed in code (withSentCardioMetrics/keepSentCardioMetrics).
+- P5 optional: duplicate `if logged_metrics` line - see below; deleted workout back with slow lists: open, said openly in the PR text (as on develop).
+- P5 duplicate line: FIXED (one left in tracker.py).
+- Pictures (8): all match their captions; sample data only; before = "Failed to fetch", after = toast + 70 min/2 sessions + zone 47/150; no-minutes pair right.
+- NOTE: at 22:41 the branch moved to 5047aa21: not only the release note (24495217) but a merge of feature/body-history-colors (43 files). My runs are on 6b71cb4d (own worktree /home/user/wt/rv-cardio-2nd, port 8433; dist built from 6b71cb4d).
+- s3 lost answer + closed + opened + lists slow: server 1, week 67 min throughout, one card. PASS.
+- s5 (so far) sign out while waiting: asks; other account sees 20 min/1 session, "1 held", server list of the other has only its own. PASS.
+- s5 complete: owner back, sent once with watts 183, two POST 201 total (one per account). PASS. s4: two tabs, each once; storage full = clear message in view, form kept, then saved once. PASS.
+- Merge 5047aa21 (body history): only two keep-both conflicts in App.tsx (imports, the opening Promise.all). Resolution right by reading; not run by me.
+- Own test s12 (6b71cb4d, port 8433; log /tmp/relay-review/review-cardio-offline/r2-s12.log):
+  - B two sessions wait, only the first gets through, app closed and opened offline: both shown once, 92 min, Home 3 cardio; back online: server each once. PASS.
+  - C device note is encrypted (no readable text); note damaged + opened offline: app opens, the session is missing until signal returns, then there once. No errors. PASS (safe).
+  - A five stored entries, four damaged, the good one without any new field: app opens, one session sent once, no errors; queue text cut off = new save still stored and sent. PASS.
+  - D/F first run: my script did not press the second Discard, and the retry was too quick; repeating.
+  - D refused, Discard, "Discard workout": gone, also after closing and opening; server never had it. PASS.
+  - F answer lost, lists already have it, then confirmed, cut, opened offline: counted once everywhere (Home 2 cardio, week 67). PASS.
+  - G sign out: the device note is gone. PASS.
+- s10b: delete right after saving, Undo works; with slow lists the deleted card shows again (over 26 s here) while the server has 1. Open, as on develop, said in the PR text.
+
+**Verdict: merge after small fixes (PR text only).**
+1. "Home offers **Review**" -> "Home offers **Review workout**" (the button's real name).
+2. The branch is now 5047aa21, not 6b71cb4d: it also merged feature/body-history-colors. Only read by me (two keep-both conflicts in App.tsx, right). frontend/dist there is still the 21:31 build. Run the related tests and one offline save on that head before merging.
+
+Not tested: real phones, native app, an older web release, edit right after a save in the running app (unit test only), a strength workout through the new path in the running app, the 92-award comparison (I repeated only the half marathon).

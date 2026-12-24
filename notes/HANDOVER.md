@@ -254,3 +254,11 @@ NOTE fix-pr-text.sh needs the RENDERED pr/<change>.body.md (pr.py --dry first), 
 22:28 A12 = #724 (any order). Resting until 00:20 except three: a421 (D15 fix), a7e55 (A13 second look c693e643), ac7ef (A10 checks). 
   D19 b204efca: left quick browser checks -> a03a, then acf/a7e55 second look. B2 84cec05a unfinished -> a03a. D11 136b6a96 -> a53293. C4: a1193 (incl. partner's "Live 5:02" on a missed day, TrainTogetherPartnerView.tsx:482).
   /tmp/relay-review: lanes.py 6474, memwatch 6476 keep running.
+22:28 FOUND: #676 x #720 merge clean but crash together (carries_bodyweight import). Fix in wt/records-assisted (uncommitted until scratchpad/pair.log is green), then into tmp/preview, D13, D16.
+22:36 pushed: #720 d3250786 (import kept for #676), #716 0061fca7 (test allows a right 304). D15=#725 (after #683, contains lock fix). A13=#726 (after #679,#698,#699,#717). a421, a7e55 idle. D16 now 15e1f9a7 (contains D15's fix, but not yet #720 d3250786).
+  In tmp/preview still to merge: #716, #720, #725, #726. LESSON: after new PRs always run the FULL merge-order.py (ruff names) and #676's tests on the mix.
+22:35 #720 now 7d83d215 (import inside the list; the own-line version conflicted with repeated_exercises). preview has 720,725,726 merged, still NOT #716 0061fca7? check. merge-order-50 rerunning.
+22:40 A10 second look running (acf7), head has moved note only. #724, #726 green. 88% at 22:38.
+A10 head now contains #726 (merged; both lines kept in App.tsx) -> PR text: merge #698, #699, #726 first
+22:46 #725 green. D16 839dc7cd and D13 00864e8c have newest #720 merged (reviewers: use these heads). Conflicts of waiting branches with open PRs: D13,D16,D19,D21,A5 none; C8: #726,#724,#699,#702?(exercise-list-one-glance); A15: #724,#715,#711; D11: #724,#722; C5: #720,#714,#693,#681; A11: ten (see merge list).
+22:57 #727 = A10 (after #726). D16 in review (a95c). tmp/preview: merge #727 next.

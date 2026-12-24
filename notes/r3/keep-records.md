@@ -1,8 +1,8 @@
 # D16. A new release starts without rebuilding everything
 
-Branch `feature/keep-records-at-release`, worktree `/home/user/wt/keep-records`, on #720 (`feature/records-assisted-bodyweight` 7c331bc5) + `feature/quick-weigh-in` 3c8b82ce (itself on #683). No migration, no PR opened. PR text: `/tmp/relay-review/pr/keep-records.md`.
+Branch `feature/keep-records-at-release`, worktree `/home/user/wt/keep-records`, on #720 (`feature/records-assisted-bodyweight` 7c331bc5) + `feature/quick-weigh-in` ff3ab8a0 (itself on #683). No migration, no PR opened. PR text: `/tmp/relay-review/pr/keep-records.md`.
 
-**Done:** everything: code, tests, docs, timing, PR text, border question answered (left as is, see PR text). Pushed at a5b8b0e5. **Left:** nothing from the builder; a review.
+**Done:** everything: code, tests, docs, timing, PR text, border question answered (left as is, see PR text). Pushed at a5b8b0e5, then D15's small fix merged in. **Left:** nothing from the builder; a review.
 
 ## What changed
 - New `backend/app/rule_fingerprint.py`: from `derived_data.rebuild_derived_data` it follows every name through the app's own imports to functions, classes and constants. No code had to move out of `tracker.py`.
@@ -12,7 +12,7 @@ Branch `feature/keep-records-at-release`, worktree `/home/user/wt/keep-records`,
 ## For the reviewer to attack
 - Can a rule change without the digest moving? Weak points: names reached only through an attribute of an object from another module, top-level `if`/`try` blocks, event listeners (counted as text, but what they call is not followed).
 - Migrations count when their text contains a table name in use, so more than needed.
-- Every release used to repair wrong records; most of that is lost. The PR text of D15 still names "a new release" as a repair and needs a change once this merges.
+- Every release used to repair wrong records; most of that is lost. The PR text of D15 now says so.
 
 ## Known limits
 - 6 of the 9 updates 1.0.0 to 1.4.2 would still rebuild; of 53 merges into develop that changed the server, 10 (before: all).

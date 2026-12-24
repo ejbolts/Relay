@@ -1,8 +1,23 @@
 # Review of A13: Body history that belongs to the app
 
+## Second look at c693e643: **merge** (F6 can go in with one line)
+
+- **F1 fixed.** 87 → 81 and 78 → 84.5 are grey; all 90 pairs of ten weights around 82 to 84 kg are right.
+- **`safeLoss`:** one copy, same answer as #717's in 40,000 random cases.
+- **Too high check-in** (simulated, 0.4 kg lost a week from 86 kg): 3 % too high gives 1 extra grey week, 5 % 5, 10 % 12. #717 asks before saving from about 10 %, so only smaller slips pass unasked. Pounds saved as kilograms: grey for the whole half year simulated. Correcting the check-in ends it. Acceptable: it withholds praise, never gives it wrongly.
+- **Home's speed** (timing lane, by turns, n = 15, `sample-heavy`, 629 check-ins, 4 times slowed processor): median 1.5 s with the extra read (1.0 to 4.0), 1.7 s without (1.1 to 2.9). No delay shown.
+- **First look after a reload:** green on the first frame, 15 of 15.
+- **Goals copy missing, damaged or nonsense, online and offline:** Home opens in under a second, grey. A later opening is green again.
+- **Below 60 kg, slow loss to 58 kg:** grey for a man and without a set sex, **green for a woman**: her limit is 50 kg, as in #717.
+- **Goal changed on another device:** the first opening still changes colour once or twice while the newer goals arrive.
+- **Native tests** on this code: Body, review and Home, 153 of 154; the one Home test that failed under load passes alone (50 of 50).
+- **F6 is still there.** In `monthChangeTowardsGoal` (`homeStats.ts`), after `monthAgoKg !== null &&`, add `Math.abs(latest.weight_kg - monthAgoKg) >= 0.05 &&`. Tried: "−0.0" is grey in kg and lb, 70 related tests pass.
+
+## First look at 5126e230
+
 `feature/body-history-colors` at 5126e230, on top of #679 and #717. Port 8429 ran my own build of that commit (goal checks partly on the builder's build, five CSS lines older).
 
-## Verdict: **merge after fixes** (one must-fix: F1)
+**Verdict then: merge after fixes** (one must-fix: F1)
 
 The table is clean and nothing turns red. But one case is green for the thing a member asked to avoid.
 

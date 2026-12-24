@@ -1,5 +1,7 @@
 # D15. A weigh-in on a training day holds nobody up
 
+**After the review (24 Dec, 22:24 UTC), ff3ab8a0:** `save_body_measurement` takes the lock after the early return for an unchanged weigh-in and reads the day's row again. New test for three cases (first weigh-in twice, changed weight, deleted), all red before and green after. Other member's wait measured again, 5 rounds, old and new in turn: 540 to 113 ms (last training day), 540 to 7 (morning after). Where the text below says this is "not fixed", it is out of date.
+
 Branch `feature/quick-weigh-in`, worktree `/home/user/wt/quick-weigh-in`, stacked on #683 (`feature/narrow-record-rebuilds` ae08719a). Pushed. No migration, no PR opened.
 
 **Done:** everything below. **Left:** review; then CI. **Next:** `git -C /home/user/wt/quick-weigh-in diff origin/feature/narrow-record-rebuilds`.

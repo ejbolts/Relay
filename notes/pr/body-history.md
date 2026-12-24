@@ -1,4 +1,4 @@
-**Merge #679, #698, #699 and #717 first** (#699 contains #680). All five are already merged into this branch, so nothing has to be settled by hand. No server change and no migration. Planned as {{plan:A13|A13 in the review's change list}}.
+**Merge #679, #698, #699 and #717 first** (#699 contains #680). They are already merged into this branch, so nothing has to be settled by hand. No server change and no migration. Planned as {{plan:A13|A13 in the review's change list}}.
 
 ## What changed and why
 Home showed every weight loss in green, also for someone who wants to gain. Now a weight change is green only when it goes towards your goal. Otherwise it is grey, never red. Home, Body's history and the weekly review use the same rule.
@@ -30,7 +30,7 @@ Body's check-in history also has a tidier table, in the app's own colours. This 
 - In the running app: setting, changing and removing a goal changes Home's colour, also after a reload.
 - The table at eight widths and six text sizes, in kilograms and pounds. No values overlap.
 - New tests cover the rule, low, fast and far losses, both sides of a range, Home, the weekly review and the table.
-- An independent reviewer went through the first version. All its must-fix and should-fix points are done.
+- An independent reviewer went through it twice and recommends merging. The faults found are fixed: a loss that fell out of the range on the other side was green, and so was a change shown as "0.0 kg". Home opens as fast as before, and the colour was right on the first picture in 15 of 15 reloads.
 
 **To try it:** with a month of check-ins that show a loss, set a goal to gain on Body and look at the body weight card on Home. The loss is grey. Change the goal to lose: it turns green.
 
