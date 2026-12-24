@@ -6,7 +6,8 @@ While somebody imported a file, Relay stood still for everybody: about 10 second
 
 - **Imports run beside other requests**, one at a time. Everybody else can keep looking and training.
 - **A save that cannot be stored meanwhile is refused after 8 seconds** with "busy, try again". The apps already treat that answer as "server not reached", so finished workouts, live workouts, check-ins and reactions stay on the phone and are sent again. Before, such a save hung until the import was over.
-- **Nothing is left half done.** A refused sign-up no longer leaves an account behind that blocks the name, and a refused video clip no longer leaves its file.
+- **A refused sign-up leaves nothing behind**, also when sample data is on: the account, its exercises and its sample data are one save, and nothing that can fail comes after it. So the same sign-up can always be sent again.
+- **A refused video clip** no longer leaves its file.
 - **Restoring an account archive is safe from imports.** An import that started in the middle of a restore could leave the account without its records. The two now take turns.
 
 ## Measurements
@@ -26,6 +27,7 @@ Looking at things gets much faster. Saving does not: a save still has to wait fo
 
 - An independent reviewer refused 727 saves at their first write in 16 test files and sent them again. Only video clips left something behind, which is fixed.
 - A workout finished during a real import, in web 1.4.2 and in this version, with a reload half way: refused four times, then stored exactly once.
+- A second independent reviewer refused a sign-up at every statement, up to and including the last save, with sample data on and off. Every table was unchanged, and the same sign-up then worked. Six sign-ups with the same name at once gave one account and five clear refusals.
 - The same workout sent twice at once, a double-tapped import, stopping the server in the middle, two undos at once: always consistent.
 - The reviewer's script that lost 99 records in a restore now keeps all 99.
 - 28 new tests hold an import half way with signals instead of timing. Nine deliberate faults were all caught.
@@ -34,6 +36,7 @@ Looking at things gets much faster. Saving does not: a save still has to wait fo
 
 ## Risks
 
+- A sign-up now holds the database for about 35 ms at once (60 ms with sample data on) instead of 10 ms.
 - Signing in, signing up and signing out are saves too. During a long import they can answer "busy" after 8 seconds.
 - Undoing the import of a whole history holds saves longer than the import did, as before. A follow-up (B12) makes that quick.
 - In versions before 1.5.0 a comment must be sent again by hand, and so must a cardio session in every version. The text stays in the form.

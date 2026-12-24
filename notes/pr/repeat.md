@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. Planned as {{plan:c9-repeat-a-past-workout|C9 in the review's change list}}.
+**Merge #696 first:** this uses its way of reading everything from one moment of the database. Planned as {{plan:c9-repeat-a-past-workout|C9 in the review's change list}}.
 
 ## What changed and why
 
@@ -7,7 +7,8 @@ The phone app can repeat a past workout. The web had the rule but no button for 
 - **Repeat workout** in an opened past session starts it again today: the same exercises, order, supersets and workout type, with your latest sets filled in and nothing ticked.
 - **While a workout is running** the button opens that one instead, so nothing is replaced.
 - **Supersets are kept** now also when Up next starts from your last workout. A planned split day still starts as planned.
-- **Merged exercises:** two exercises that were merged into one since then start once, with the sets of both. Before, a workout started from such a session could not be saved. This part is shared code, so Up next and the phone app get it too.
+- **Merged exercises:** two exercises that were merged into one since then start once, with the sets of both. Before, a workout started from such a session could not be saved. This part is shared code, so Up next and the phone app get it too. It also holds for sessions from before the loaded months.
+- **If older history can't be read,** the web waits up to about 5 seconds, then starts with the session's own sets and says that newer ones could not be checked.
 
 The sets come from each exercise's latest session, which can be newer than the one you repeat. The line under the button says so.
 
@@ -48,7 +49,8 @@ The sets come from each exercise's latest session, which can be newer than the o
 
 ## Risks
 
-- No server or stored-data change.
+- The server's answer for older history gains two optional fields and includes every movement of an exercise's latest workout. Nothing is removed, so installed apps keep working. No stored data changes.
+- That answer is read from one moment of the database, so an edit on another device can't leave a workout without sets in it.
 - The workout's name and notes are not carried over, as in the phone app.
 - A session with more exercises than the server allows (20 by default) can be repeated, but not saved until some are removed.
 

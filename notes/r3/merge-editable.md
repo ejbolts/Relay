@@ -1,4 +1,4 @@
-> **State, 24 Dec, third round.** Done and pushed, head HEADSHA. Left: nothing. Servers stopped.
+> **State, 24 Dec, third round.** Done and pushed, head a3db7e70. Left: nothing. Servers stopped.
 
 # D4. A workout stays editable after merging two of its exercises
 
@@ -26,7 +26,7 @@ Merging moved a workout's entries to the exercise that stays. A workout that had
 
 ## The repair on the first start
 - It runs before the rebuild of records that every new release does, and before the server answers anyone. It asks once per account which workouts hold an exercise twice (0.02 s for all 17 sample accounts) and loads only those.
-- **20 workouts per commit.** Worst case, the heavy sample account with all 1,652 workouts doubled by hand (59,904 sets): 3.8 s of processor time in all, the database held 0.25 s at most at a time. Number of sets and total volume unchanged. A normal account has a handful.
+- **20 workouts per commit.** Worst case, the heavy sample account with all 1,652 workouts doubled by hand (59,904 sets): 3.8 s of processor time in all, the database held 0.25 s of processor time at most at a time (1.5 s by the clock while the machine ran 30 to 40 jobs). Number of sets and total volume unchanged. A normal account has a handful.
 - **Safe to interrupt:** a workout is whole before and after its commit. The release's mark is stored only after everything, so the next start goes on with the rest. **Safe to run twice:** the second run finds nothing. Both have a test.
 
 ## Old and new versions
@@ -36,8 +36,9 @@ Old app, new server: opens and saves any of these workouts. The answer shows the
 Joining changes no set, day or exercise, so borders, badges and records stay as they are after the merge. (A merge itself lowers the number of different exercises; that was so before.)
 
 ## Checks
-- `test_repeated_exercises.py` (17 cases, incl. an interrupted and a second repair). The finding's failing test passes. Two existing assertions changed on purpose: `test_exercise_merge.py` expected two entries after such a merge (now one with all sets, same ids); `test_tracker.py` expected 422 for a new workout with one exercise twice (now joined, because a reopened live workout sends exactly that after a merge).
-PYTESTLINE- **Running app** (sample-regular, 390x844): a workout with Lat Pulldown and an own exercise, merged, then Edit and Save. Old build: "An exercise can only be added once per workout." Then the new build was started on a copy of that same broken database: one Lat Pulldown with six sets and both notes, Edit and Save work, the record stays on its set, no page errors.
+- `test_repeated_exercises.py` (15 cases, incl. an interrupted and a second repair). The finding's failing test passes. Two existing assertions changed on purpose: `test_exercise_merge.py` expected two entries after such a merge (now one with all sets, same ids); `test_tracker.py` expected 422 for a new workout with one exercise twice (now joined, because a reopened live workout sends exactly that after a merge).
+- Related files, all pass (221 cases; tracker, workout_revisions, workout_save_sessions, routines and workout_type_exercises ran before the repair moved to its own file, which none of them touches): exercise_merge, tracker, workout_revisions, workout_save_sessions, derived_data, performance_optimizations, routines, workout_type_exercises, active_workouts, client_versions, workout_auto_save, finished_workout_drafts, set_machines, cardio_records, cardio_zones, machine_photo_merge. `npm run build`, release metadata tests, ruff, prettier clean.
+- **Running app** (sample-regular, 390x844): a workout with Lat Pulldown and an own exercise, merged, then Edit and Save. Old build: "An exercise can only be added once per workout." Then the new build was started on a copy of that same broken database: one Lat Pulldown with six sets and both notes, Edit and Save work, the record stays on its set, no page errors.
 - **With D3 in one tree:** `test_import_newer_export.py`, `test_repeated_exercises.py` and `test_import_mapping_undo.py` pass (56).
 - merge-tree: clean with every open branch except the two release-note lines of `search-sessions` (both bullets stay).
 

@@ -72,3 +72,10 @@ The core is right. In the app: 145 to 90 kg asks, "Keep editing" leaves workout 
 Don't use `save-border-saved-before-390x844.png` or `save-border-saved-after-390x844.png`: the card still says 145 kg after the save (an old fault).
 
 Reviewer's test and server fix, not committed: `/tmp/relay-review/review-edit-warning/test_review_probe.py`, `server-fix.patch`.
+
+## Second look (e54f1087, 24 Dec 15:52 UTC on)
+
+- In progress. My throwaway tests on this head: list whole at all 20 places, deleted workout 404, Old Rival refused. `test_edit_impact` (12) passes.
+- Browser, 390x844, server 9 s late: Save, Back, question over Training, "Keep editing": back in the editor, 90 kg and the note still there, focus on Save, server untouched, Back then asks "Discard changes?".
+- Same after Back and then Social. Today's workout, a heavier set (80 to 82.5) and a ticked added set: one plain PUT each, nothing else about awards. Earlier session 95 to 97.5: checked, saved, no question; 95 to 110: asks about Old Rival.
+- Join case TRIED on this head: workout running, saved workout edited 145 to 90, Save (server 9 s late), Train together invite link opened: the running workout opens; the question then comes; "Keep editing" shows the running workout. The typed 90 is gone, the stored workout is untouched (revision 1, 145 kg). Base still to compare.

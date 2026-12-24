@@ -2,7 +2,26 @@
 
 Worktree /home/user/wt/first-workout at a8039ec5, commits after 3dd8d9e9 (#695). Servers 8405 (C7) and 8406 (#695's build).
 
-## Verdict: merge after fixes (three small ones)
+## Second look (24 Dec, 15:53 to 16:05 UTC, head daee38b7, server 8421): **merge**
+All three must-fixes and the older cardio fault hold. Nothing new to fix.
+- **Cardio through the real save.** New account, Running 5 + 1 km, then a second workout with bench and Running 10 + 1.2 km. All four runs saved as normal. Records:
+  distance 10 km, duration 55:00, fastest 5 km 27:30, fastest 1 km 5:30, and the finish popup names the same four. The second workout opened with last time's two runs.
+- **Strength workout and Train together.** The partner's phone showed W and 1 for bench, and "Set 1 55 min 10 km", "Set 2 9 min 1.2 km" for Running (read-only). A set the partner adds has no
+  type, so it is a working set (`trainTogether.ts:341`; read, not tapped).
+- **Side effect: no goal, weekly review or sets-per-muscle number is wrong.** After both workouts sets per muscle held only the one bench set (pectorals 1, front delts and triceps 0.5), the finish popup said
+  1 set, 480 kg. Read in the code: cardio gives no muscle credit (`tracker.py:449`, `training_metrics.py:400`, `liveMuscleSets.ts:152`); weekly review, Training cards and Social use
+  `strengthSets`; block totals count strength only. `sets_this_week` was 5 (1 bench + 4 runs), but neither app shows that field.
+  What does change on screen: the calendar day now lists a live run, "Running 4 sets"; before, it was left out. Naming cardio apart from sets is C8's job.
+- **Dialog at 100, 115, 130, 150, 175 and 200 % text, 320x568 and 360x780:** no button label cut, no sideways overflow, all three choices readable; it scrolls when tall. At 200 % on 320 the unticked line starts
+  below the edge. The shared popup title runs into the close button at 200 % (older, not C7).
+- **Unticked line:** nothing at 0, "1 set isn't ticked and won't count.", "3 sets aren't ticked and won't count." (3 across two exercises). One line at 360 wide.
+- 48 rule tests pass; the two accidental test edits are reverted. The dialog run had no console errors.
+- **Not tested here:** opening the dialog with 200 % text already on (I enlarged it while open; the builder measured opening), and the console of the cardio run: my script stopped after the save, on a badge popup it didn't close.
+
+**Best pictures:** in /tmp/relay-review/media/first-workout/, 390x844: workout-logger-first-exercise-before and -after, finish-popup-first-workout-before and -after, home-after-first-workout-after,
+finish-reminder-only-warm-ups-after (new, with the unticked line); and /tmp/relay-review/review-first-workout/shots/z1-finished.png (360x780, the cardio records).
+
+## First look (a8039ec5): merge after fixes (three small ones)
 The main promise holds: a beginner's Add set gives working sets, and base's 3 warm-ups become 2 sets and 400 kg.
 
 ### Must fix

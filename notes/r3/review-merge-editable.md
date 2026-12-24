@@ -1,0 +1,44 @@
+> **State (reviewer, D4, head a3db7e70):** done. Own worktree `/home/user/wt/rv-merge-editable` (detached, nothing committed or pushed). My tests: `/tmp/relay-review/rv-merge-editable/tests/` (copy into `backend/tests/`); scripts: `/tmp/relay-review/rv-merge-editable/w/`. Servers stopped.
+
+# Review D4: a workout stays editable after merging (feature/merge-stays-editable)
+
+**Verdict: merge after fixes. Do not merge as it is.** The join of sets is right, but take the repair at start out: it can keep the server from starting, takes earned borders away, and nobody needs it. Every save already joins, so old workouts can be edited without it.
+
+## Must fix
+1. **One member's numbers can keep the whole server from starting.** Two cardio entries, each allowed, that together pass a limit of the cardio table (1,440 minutes, 10,000 km, 100,000 kcal; say 13 h + 12 h typed by mistake) make the repair fail in start-up, and every restart fails the same way. Seen with a real server: data made by the released code (`gen_bomb.py`), new release started twice, both "Application startup failed. Exiting."; the released version starts on that data.
+   Without the repair, **merging such a pair still answers 500** (released: 200). `test_rv_join.py::test_big_numbers_*`, `::test_long_durations` (5 fail). Fix: leave the two apart when their sum doesn't fit, as for sets and notes.
+2. **The start takes an earned, worn border away.** Released code: ten workouts with 6 km at 15 % and 5 km at 1 %, Everest earned and worn, then a merge: still 9,400 m. The new release starts: 7,240 m, the unlock row is deleted at the next look and the border comes off. It also gives a badge nobody earned: 6 km + 5 km become one 11 km walk, "First 10K". Against AGENTS.md, and the builder's "borders, badges and records stay". Cause: average incline times the whole distance; or, if one entry has a typed climb, only that one. Leaving the repair out is not enough: on the branch the merge itself takes Everest away too (`gen_award.py` run with the branch: 9,400 -> 7,240 m, not worn), so the join must keep the climb of both.
+   `gen_award.py` (released code), then `ask.py` (branch). Picture: `/tmp/relay-review/media/merge-editable/review-everest-lost-at-start-390x844.png`.
+3. **Two longer notes: a workout that saves today is refused.** `fits` allows 2,000 characters, but an account may save 1,000 per exercise (default limit). A workout in progress with 600 + 600, exercises merged meanwhile: 422 "This workout couldn't be saved."; released: 201. An old double with such notes can't be edited either, which is the fault D4 should end. Seen in the browser too.
+   `test_rv_join.py::test_two_long_notes_*` (2 fail); on the released code `base/backend/tests/test_rv_base.py` passes. Picture: `review-long-notes-refused-360x780.png`.
+
+## Should fix
+4. **Cardio numbers get lost.** One entry with 300 kcal in its sets, the other with 200 kcal on its session: 300 left; heart rate likewise (`::test_calories_typed_on_one_session_only`). Climb in generated histories: 2,100 -> 29 m, 3,589 -> 3,306, 225 -> 691.
+5. **Machine settings and supersets are dropped without a word.** Seat 3 and Seat 5: only 3 stays (37 values in 148 joined workouts). The second entry's superset with ANOTHER exercise ends if the first has its own (14 times). The technical reference states the first; the report's "Nothing is lost" is wrong. Keep the other value in the note, or leave such entries apart.
+
+## Optional
+6. A merge on another device in the moment a finish is being saved: 422 "Exercise ... was not found"; released: saved. `insert_workout` now reads the merged names before it holds the database. Milliseconds wide; `test_rv_live.py::test_merge_between_reading_the_names_and_saving` (forced).
+7. An app older than 1.4.0 with an edit open during the update loses partial and assisted reps and the machine of the second entry's sets. Only because of the repair (`test_rv_flow.py`).
+8. A split day with 3-5 reps heavy and 12-15 reps light becomes one entry with 3-5 for all sets.
+
+## Is the rewrite at start worth its risk? No
+- It is not needed for "can be edited and saved". I ran the branch without it on three of the same databases: nothing in the history changed, the server starts, Everest stays; an old double opened, edited and saved in the browser and became one.
+- What it adds: an old workout shows the exercise once before anybody edits it. #700 already reads both entries as one for "last time".
+- What it risks: everybody's history rewritten unasked, no list of what was joined (only a count). `update.sh` makes a backup first, but going back to that loses all training since.
+- Leave out `repeated_exercise_repair.py`, its call in `main.py`, its tests and the sentence in the technical reference. The release note stays true.
+
+## Can somebody have an exercise twice on purpose?
+Not through the released API: it refuses it. File imports group sets by exercise. In my reading only merges make doubles. In a split it is allowed, see 8.
+
+## Fine
+- Generated histories (160 workouts, 148 joined) and the heavy sample (3,562 joined by hand), made by released code, then the new release started: every set with all columns, order and id, notes, machine photos, records, workout rows, comments the same. The only change to a set: 12 without a machine got their entry's only one.
+- Two starts at once (3 times); killed in the middle (5 times): database whole, end result as after one quiet start. Writes refused halfway: start stops, database whole, the next start finishes.
+- Going back to the released version after the repair: 60 of 60 workouts open and save unchanged.
+- A finish sent again after the join is recognised in 120 of 120 cases by the strict comparison; an edit sent twice too.
+- Import, double, repair, undo of the import: nothing left behind.
+- Time, 3,562 joined: 21.6 s of processor time to the first answer, released 9.2 s.
+- The two changed tests (422 -> joined) are right: that check was the fault.
+- git merge-tree clean with #688, #700, #683, #691, #697, #707, reimport, cardio-without-signal, cleared-cardio; only release-note lines clash with search-sessions. None of them adds a caller that skips the join. #688 also ends one-exercise supersets; the two fit.
+
+## Not tested
+Native app; combined trees run together (only merge-tree and reading); Train together, reactions, video links and photos of a workout with real rows (the join touches none of those tables); a real small server.

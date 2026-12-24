@@ -147,3 +147,27 @@ D5 = #708 open.
 #708 re-run started (the only one).
 15:3x: #693 done, evidence in r3/sign-out.md; D17 first version 7f00ddbe.
 15:3x: A18 reviewed: merge after fixes (overlapping remove/arrow) -> a53293f9c64551476. Slots: a5104 D17, a96c joint, ab49 C13, a87c D7/D6, a20e D3, ac7e A10, a870 D9, a421 D18, a5a7 C7, a970 C10, a532 A18.
+15:35: PR texts of #691, #700, #703 prepared in pr/*.md + .body.md; post when green/reviewed (fix-pr-text.sh).
+15:45: #691 0794def1 green, diff read by me (answer built before the commit; failing live notice only logged), text posted. #697 green. No conflicts between #691/#693/#707/#708/#709 and any open PR. #707 backend check still running.
+15:48: a421 job 1 done (two new tests, both fail on 28ce496c); D18 built on feature/no-half-saves, checks running.
+15:50: joint review: F2 must-fix (#700 quadratic for warm-up-only exercise), F1 (wait not visible in modal), F3 -> a83c80d91d95ed5e4 (8411-12). Joint test patch 703-search-repeat.test.patch belongs on #703 after merging #684+#700. Order: #684 before #700.
+15:55: D7 a4978db6 second look + D6 e2b7278a first review -> a7e55. a87c idle (free for a new build). Order D5 -> D7 -> D6.
+16:00: resumed D1 (aa5f) and A17 (ac95). PR text for D7 ready: pr/own-comments.md, open after a7e55's second look.
+16:05: D3 58e5e292 (no migration any more; on #707) -> new reviewer (8401-02), r3/review-reimport.md. a20e on D4.
+15:32 (clock): C13 4c8ca20e -> new reviewer (8413-14), r3/review-weigh-in.md. ab49 idle, next A13.
+15:36: D4 a3db7e70 -> new reviewer (8415-16), r3/review-merge-editable.md (question: repair at start or only on edit?). a20e idle -> next D15/D16. #703 and D4: two shared release lines, keep both.
+15:38: D7 = #710 (after #708).
+15:43: D9 56bb05c4 -> new reviewer (8417-18), r3/review-records-assisted.md. a870 idle. Owner's/backlog: assisted lifts in suggestions, rankings, charts.
+15:47: JOINT TEST PASSED. Verdicts: #684 merge, #695 merge, #700 after F2 (a83c on it), #703 merge last. Order #696, #684, #695, #700, #703. D19 first-start-filled -> a03a9 (8419-20); then #703 gets #684+#700 merged in + joint test patch.
+Stop-safely moved to 17:12 UTC (pace 33%/h).
+15:49: a421 pushed a test + comment change so #691 fits D18: #691 916735cc, #697 74c3233a, #707 8c64bf03, all green; no app code changed. #700 has 8a15de87 (F1-F3), backend running.
+15:52: D18 f2730e0c -> a2ac reviews (r3/review-no-half-saves.md). #710 green. a421 idle.
+15:54: C10 fixed e54f1087 -> second look a44138. a970 idle.
+15:57: C7 fixed daee38b7 -> second look acf7. C8 on feature/one-number-one-meaning (stacked on C7) by a5a7. C10 PR text ready: pr/edit-warning.md.
+15:59: C13 reviewed: must-fix (low weight announced) + double tap -> ab49; then A13 (stack on C13 + #679).
+16:06: C7 passed second look (daee38b7: merge). Conflict with #684 in workoutSets.ts resolved by me in wt/first-workout (merge not committed until tests pass) -> then PR 'Merge #684 and #695 first' (pr/first-workout.md).
+16:10: D6 = #711 (after #708, #710). D11 also gets: Cardio metrics dialog dark fields in light theme. D6+D4: ship both (merged cardio exercises doubled at rebuild). Machine at load 95: start nothing new.
+16:13: C7 = #712 (after #684, #695; 2c692b5f has #684 merged by me, 353 tests). #700 final bfc7533c green, waiting for a83c's hand-back, then tell a03a9 (#703).
+16:20: D4 reviewed: must-fix x3, repair at start dropped (decision) -> a20e. D3 reviewer still running.
+16:22: D3 reviewed: merge after fixes -> a421 takes over (a20e has D4). #711 green.
+16:26: D17 059dbbd4 -> ad5a reviews (8423-24). a5104 idle.

@@ -1,22 +1,10 @@
 # D9. Right records on assisted and bodyweight lifts
 
-> **PAUSED 24 Dec, about 12:15 UTC, for the usage limit. Work in progress, not ready for review.** All pushed; no server or test of mine is running.
->
-> **Done:** the rule on server and app with shared cases (`recordRuleCases.json`), pounds case, release note, reference, README.
-> Passed at f5fbe8c0 or just before (awards still worked out again on each read): test_record_rule, test_personal_records, test_derived_data, test_border_impact, test_border_unlock_dates, test_profile_borders, test_profile_badges, test_workout_app_import, test_conditional_baselines; 3 vitest files (104 tests), tsc, eslint, prettier, `npm run build`, mobile typecheck; test_record_rule also merged with #682, #683, #684.
-> **Changed after that, no test run yet (only ruff):** `former_records.py`, `derived_data.py`, `profile_borders.py`, `account_archive.py`, all of the award tests in `test_record_rule.py`. The first start now stores the old records of exercises that come out differently (setting `former_records:strength`) and the award dates. Reason: the earlier way cost 0.8 s per award read for five years of imported pounds.
-> Section 3's figures and its "earlier date" sentence were measured with the earlier way. Expected now: no date moves, also for someone who never opened the collection.
->
-> **Left, in this order:**
-> 1. Run test_record_rule, then the eight server files above again, plus test_account_archive.
-> 2. `/tmp/relay-review/records-assisted/run.sh assisted|empty|mixed|pounds`, `cost.py` (needs a small change: `former_records(db, user_id)` now); update section 3 and the text about `former_records.py` in the reference and here.
-> 3. Finding tests: `bash /tmp/relay-review/s2/reliable/run.sh /home/user/wt/records-assisted -s test_assisted.py test_blank.py`.
-> 4. Vitest `AppWorkoutRecovery.test.tsx`; mobile Jest `setDetails`, `training`, `savedWorkouts` (one wide mobile run under load had failures in 4 files, 4 of them time limits; not looked into further, not compared with base).
-> 5. Merge with #682, #683, #684 again and compare results. Conflicts on text only with D8 (`SERVER_MANAGED_SETTINGS`: keep both keys; release notes) and `pages-in-one-piece` (release.json).
-> 6. Pictures: `records-assisted/live.mjs <port> <label>` (never run yet), base on 8388, mine on 8387. Then PR text and hand back.
+> **24 Dec, 15:45 UTC: finished and pushed at 56bb05c4, ready for review.** Nothing is left; no server, browser or test of mine is running.
+> Built as one change: both halves are safe. What changes screens without being a record is left to the owner (section 4).
 
 Branch `feature/records-assisted-bodyweight`, worktree `/home/user/wt/records-assisted`, from develop 6b2d36a1.
-Sections 1 and 2 were written before the code (24 Dec, 11:10); the pounds case was added on request at 11:25.
+Sections 1 and 2 were written before the code; the pounds case was added on request.
 
 ## 1. How a weight on an assisted lift is stored and shown today
 Relay has no assisted exercise of its own and no "assisted" mark: only the name says it.
@@ -67,10 +55,10 @@ So I changed copies of them (`/tmp/relay-review/records-assisted/`, old version 
 | lennox | +2 -0 | +1 -0 | +15 -2 | +0 -0 |
 | regular | +2 -0 | +1 -1 | +8 -0 | +0 -0 |
 
-admin and new have no training. a: the 0 kg typed on pull-ups removed. c: pull-ups renamed "Assisted Pull-up", help falling from 40 to 5 kg over the history, with 15 kg more every fifth day. d: every second day rounded as an import does.
-**In all four, for every account: no border and no badge lost, and every date an account already had stayed.** Someone who had never opened the collection can see an earlier date for Record Breaker or Hat-trick, by 1 to 23 days (heavy, Record Breaker III, 136 days in c), because the added records count from their own day.
+admin and new have no training. "+" and "-" are records added and removed. a: the 0 kg typed on pull-ups removed. c: pull-ups renamed "Assisted Pull-up", help falling from 40 to 5 kg over the history, with 15 kg more every fifth day. d: every second day rounded as an import does.
+**In all four, for every account: no border and no badge lost, and no date moved, also where the collection had never been opened.**
 
-**Borders and badges.** Records can go as well as come, so awards that count them (Record Breaker, Hat-trick, Old Rival, First PR) could be lost. Holders keep them: for awards only, training saved before the server first ran this version also counts the records it held under the old rule (`former_records.py`; the moment is the server setting `record_rule_since`). It is worked out from the history, so deleting that training still loses the award, with the warning first. Everyone else, and all training from then on, follows the new rule.
+**Borders and badges.** Records can go as well as come, so awards that count them (Record Breaker, Hat-trick, Old Rival, First PR) could be lost. The first start with the new version therefore does two things before it works out the records again: it stores every account's awards with their days, as opening the collection does, and it keeps the old records of each exercise that comes out differently (setting `former_records:strength` on the account: exercise id, workout ids). Awards count those beside the present records; nothing else shows them. Deleting that training still loses the award, with the warning first. A first start that is cut short does it all again at the next one. Training from then on follows the new rule alone.
 
 ## 4. What I left for the owner
 Assisted lifts have the same fault where nothing is a record. Changing these changes what people see on screens, so I only list them. My recommendation is the first two.
@@ -88,3 +76,45 @@ Assisted lifts have the same fault where nothing is a record. Changing these cha
 
 The last two are one line each with `sameWeightKg()` once #684 is merged. An import in kg that another app already rounded (83.9) cannot be recognised.
 Body weights imported in pounds are rounded the same way; that can still tip a tie in rare cases.
+
+## 6. Checks (at 56bb05c4)
+- Passed: test_record_rule (23 cases), test_derived_data, test_personal_records, test_border_impact, test_border_unlock_dates, test_profile_borders, test_account_archive, test_profile_badges, test_workout_app_import, test_conditional_baselines, test_border_history_queries, and the finding's test_assisted.py and test_blank.py. ruff.
+- Web: recordRule, relativeStrength and AppPr tests (104), tsc, eslint, prettier, build (nothing in `frontend/` changed since). AppWorkoutRecovery: 175 of 184 passed, 9 hit the 5 s limit on the busy machine; those 9 passed with a longer limit.
+- Mobile: typecheck; setDetails, training and savedWorkouts tests: 96 of 97 passed. "Resume reopens a saved workout, and Finish saves over it with its revision" does not see "Workout complete" within its 5 s here; it fails the same way with develop's rule files, so it is not this change. CI should confirm it.
+- Together with #682, #683, #684, #696, C6 and D8 (temporary merge): test_record_rule, test_personal_records, test_border_impact, test_border_history_queries, test_profile_borders, test_profile_badges and test_derived_data pass. The comparison (variants b, c and d) gives exactly the same records, awards and dates as this branch alone when #682, #683, #684 and #696 are merged.
+- First start: once 4.6 s more processor time for the 17 sample accounts (0.3 s an account), 6.0 s before. Later starts: no difference (0.4 s). Each read of the history for awards: 1 ms for the kept records (sample-heavy, everything in imported pounds).
+- Conflicts: only with D8 (`SERVER_MANAGED_SETTINGS`: keep both keys; release notes) and `pages-in-one-piece` (release.json).
+
+## 7. For the reviewer: what to attack
+- The word rule: "assisted" anywhere in the name, except on free weights. "Unassisted Pull-up" is not matched. "Assisted Dip" with a machine as equipment is help.
+- An old workout edited after the update: the old record it held still counts for awards while the workout exists. I accepted that.
+- Older apps still judge by the old rule while logging; after the save the server's record counts. The baselines they read keep their fields.
+
+## 8. Pictures (`/tmp/relay-review/media/records-assisted/`, 390x844)
+- `assisted-60kg-help-before` / `-after` (30 kg of help yesterday): 60 kg was an All time PR; now it isn't.
+- `assisted-20kg-help-before` / `-after`: 20 kg was nothing; now it is the All time PR ("8 reps with 20 kg help").
+- `assisted-detail-after`: the detail says "78.1 kg body - 20 kg help".
+
+## PR text
+**Right records on assisted and bodyweight lifts**
+
+What changed and why
+- On assisted lifts, the weight you type is help. Relay read it as weight lifted, so more help was a record and less help never was. Now it is the other way round.
+- Pull-ups, dips and push-ups with the weight left empty could never set a record. An empty weight now counts as 0 kg added.
+- The same set in pounds, once imported and once typed, counted as a new record. It is now a tie.
+- Records are worked out again when the server first starts with this version. Every account keeps its borders and badges, with their dates.
+
+How verified and how to try
+- Server and app are checked against the same list of cases.
+- Compared on copies of 17 sample accounts, before and after, in four variants: no border or badge lost, no date moved.
+- To try: add an exercise called "Assisted Pull-up", save 30 kg x 8, then log 60 kg x 8 (no record) and 20 kg x 8 (record). A body weight must be on file.
+
+Risks
+- An assisted lift is recognised by the word "assisted" in its name. With a barbell or dumbbell as equipment, the weight still counts as weight.
+- Without a body weight on file, assisted lifts set no record.
+- The first start after the update takes a little longer, once.
+- Volume, charts and friends' rankings still read help as weight. That is a separate decision.
+
+Android and iOS: Suggestion, not tested on Android/iOS. The rule is in code both apps share.
+
+Platforms: both

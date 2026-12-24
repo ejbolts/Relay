@@ -101,7 +101,12 @@ Platforms: both (server only)
 https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
 
 ## Outside review, round 2
-**State: work in progress, stopped for the usage limit.** The fix is committed and pushed (28ce496c on `feature/imports-do-not-block`). Not finished: the whole related test files, #697 and `feature/undo-keeps-splits`.
+**State: done.** #691 is at 916735cc, #697 (`feature/quick-import-undo`) at 74c3233a, #707 (`feature/undo-keeps-splits`) at 8c64bf03, all pushed. The sign-up fix is in 0794def1 / 7ea05743 / 3dfdf5b9; the commit after it changes only one restore test, one comment and one sentence in the docs, so that they fit D18 as well (`r3/no-half-saves.md`, "Merges"). The review of 28ce496c found one gap (finding A), closed below.
+
+**Finding A: an error after the save.** `register` read the database once more after its only commit, and the live notice sent with the commit could raise. The account then existed, the answer was an error and the same sign-up answered 409.
+- `create_user` now returns the finished answer (`UserRead`), built before the commit. Nothing in it saves. `manage create-user` uses it unchanged; `measure/server/seed.py` needed one line.
+- A notice that fails in the two commit hooks (training revision, friends' activity) is logged and the request succeeds (`after_commit_notice` in `presence.py`). This holds for every save, not only sign-ups. Windows catch up with their next timed read.
+- New tests: a sign-up refused at each statement in turn (19), and one whose notice fails. Both fail on 28ce496c. The contention test now expects that no statement follows the save.
 
 **Cause.** `create_user` relied on its seeding steps to save. `seed_muscle_mappings` and `seed_default_exercises` committed the account with its exercises; the sample workouts, the sample weigh-ins and the records followed in three more commits. If another save took the database in between, the sign-up answered 503 but the account existed. My earlier test refused only the exercise step, so it missed this. Sample data is off on the live server.
 
@@ -129,23 +134,16 @@ With samples on, another save waits up to about 25 ms longer. I kept the single 
 
 **Merges.** `git merge-tree` of 28ce496c is clean with #677, #697, `undo-keeps-splits`, #676 and `members-own-day`. #676's own new seeding test already commits. Nothing merged yet.
 
-**Open**
-1. Not run on the new code: all of `test_imports_do_not_block`, `test_auth`, `test_tracker`, and the tests of `manage.py`. GitHub's checks for 28ce496c not looked at.
-2. #697 (a061f19e) and `undo-keeps-splits` (ffc31e70) do not have the fix yet.
-3. Other places that save before a step that can be refused: only my earlier list above ("Other paths that commit twice") exists. I have not gone through them again.
-4. Start-up now holds one longer save when many accounts get new exercises. Nothing else saves then, but I did not measure it.
+**Test files run after finding A**
+- #691: `test_auth`, `test_manage`, `test_presence`, `test_admin_presence`, `test_friend_activity`, `test_derived_data`: 116 pass.
+- #697 and #707: `test_import_mapping_undo` and `test_friend_activity` pass on each.
+- GitHub: all four checks are green on 0794def1, 7ea05743 and 3dfdf5b9; the backend suite is among them.
+- `git merge-tree` is clean with #677, #676 and `members-own-day`.
 
-**Next commands**
-```
-cd /home/user/wt/imports
-for f in imports_do_not_block auth tracker; do taskset -c 2,3 .venv/bin/python -m pytest backend/tests/test_$f.py -q -p no:cacheprovider; done
-ls backend/tests | grep -i manage     # and run those
-cd /home/user/wt/import-undo && git fetch && git merge origin/feature/imports-do-not-block
-taskset -c 2,3 .venv/bin/python -m pytest backend/tests/test_import_mapping_undo.py -q -p no:cacheprovider     # then test_imports_do_not_block.py
-git push origin feature/quick-import-undo
-cd /home/user/wt/undo-splits && git merge origin/feature/quick-import-undo     # only if clean; its undo tests, push
-```
+**Open**
+- A COMMIT that itself fails leaves its rows in the pooled connection (the review's finding C, older, only without write-ahead logging). Not changed.
+- The other early commits the review found are in their own change, D18 (`r3/no-half-saves.md`).
 
 **Sentences for the PR text (#691)**
-- What changed: "A refused sign-up leaves nothing behind, also when sample data is on: the account, its exercises and its sample data are one save, so the same sign-up can be sent again."
-- Risks: "With sample data on, a sign-up holds the database for about 65 ms at once instead of 39 ms at most. With sample data off nothing changes."
+- What changed: "A refused sign-up leaves nothing behind, also when sample data is on: the account, its exercises and its sample data are one save, so the same sign-up can be sent again. Nothing that can fail comes after that save."
+- Risks: "One sign-up holds the database for 32-36 ms at once (develop: 10 ms), or 57-63 ms with sample data on. Other saves wait that long." (The reviewer's measurement.)

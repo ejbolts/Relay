@@ -1,3 +1,8 @@
+## STATUS (24 Dec, review fixes, started 15:22 UTC)
+- **Done:** all four code fixes committed and pushed, 144 related tests pass.
+- **Left:** build, real taps, rows and heights, wrap check, pictures, PR text, hand back.
+- **Next commands:** `cd /tmp/relay-review/split-wraps && node pill-taps.mjs 8283 new 320,344,360,390,412,440 100,125,150,200` and `node card.mjs 8283 new 320,360,390 100,115,125,150`
+
 # A18 · The split editor and Settings stay in one piece
 
 Branch `feature/split-editor-in-one-piece`, folder `/home/user/wt/split-wraps`, head `7125ef1b`, on develop `6b2d36a1`, with A9 (`acc5b0b0`) merged in. Pushed, clean. No pull request opened. Servers stopped.

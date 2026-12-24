@@ -1,10 +1,6 @@
 # D1 · The day is the member's
 
-**Status, 24 Dec 12:10 UTC: paused for the usage limit. Built, documented and pushed; not ready to merge, because the main award tests have not run on it yet.**
-- **Done:** code, new tests, docs, release note, before and after in the running app, sample accounts compared, 30 related backend files, frontend checks and build.
-- **Left, in this order:** (1) one at a time: `test_profile_borders`, `test_profile_badges`, `test_sharing`, `test_tracker`, `test_read_cache`, `test_workout_reminders`, `test_lift_comparison`, `test_route_startup`, `test_workout_auto_save`; (2) the last deliberate fault, `rename-refused`; (3) tests of the trial merges with C10 and B5; (4) `mt.sh` once more, then update this report.
-- **How to go on:** scripts are in `/tmp/relay-review/own-day/scripts/`. `bash bt.sh <log> <test files without .py>` runs (1) and waits for memory. The other scripts use `<scratchpad>/own-day/` (`mut`, `c10`, `b5`; both merges resolved there, B5's not committed); if it is gone, rebuild from "Merging" below. Use an own folder: the scratchpad is shared by all agents.
-- Nothing of mine is running; ports 8367 and 8368 are free.
+**Status, 24 Dec 15:45 UTC: resumed.** Done: borders, badges, sharing and read cache tests on the final code; merges with all open branches checked. Left: the rest of the nine files, the `rename-refused` fault, trial-merge tests, this report. Everything runs from `<scratchpad>/own-day/` (`g.sh`, `chain.sh`, logs `n*.log`, `fault.log`, `t*.log`).
 
 Branch `feature/members-own-day`, worktree `/home/user/wt/own-day`, base `origin/develop` 6b2d36a1, head fde50f59, pushed. No PR opened. Scripts in `/tmp/relay-review/own-day/`, pictures in `/tmp/relay-review/media/own-day/`.
 
@@ -47,18 +43,21 @@ Every call the app made through its API code carried the date. Profile photos (l
 
 **Tests**
 - `test_member_day.py` is new: 31 pass. `clientVersion.test.ts` is new; with nine related frontend files, 100 pass.
-- Related backend files, one at a time: 30 files pass, among them unlocks, unlock dates, collection, border impact, history cache, conditional reads, training blocks, cardio zones and energy, splits, routines and cardio screenshots. **Not run yet:** the nine files under "Left".
-- The tests notice each fault I put in on purpose: no award rule (6 fail), no day in the cache key (5), header ignored (15), any date believed (3); without a fault all 31 pass. The fifth, refusing to rename a later block, has not finished.
+- Related backend files: 39 pass on the final code, among them borders (38 tests), badges (28), sharing (26), tracker (39), read cache (20), unlocks, border impact, training blocks, cardio and auto-save.
+- The tests notice each fault I put in on purpose: no award rule (6 fail), no day in the cache key (5), header ignored (15), any date believed (3), a later block can't be renamed (1). Without a fault all 31 pass.
 - `ruff`, `eslint`, `prettier` on changed files and `npm run build` (with types) pass. `mobile/PARITY.md` fails prettier on develop too (table padding). No full suite was run.
 - Cost: about 2 microseconds per request (micro-benchmark on the busy machine).
 
-**Changed tests:** `test_read_cache.py` and `test_workout_reminders.py` patched `date.today` in a module; they now patch `member_today` there and check the same things. Their last run started before my final edits, so both are under "Left".
+**Changed tests:** `test_read_cache.py` and `test_workout_reminders.py` patched `date.today` in a module; they now patch `member_today` there and check the same things.
 
 ## Merging
-`git merge-tree` against every open feature branch: one conflict. Three old branches (`lock-body-sex-inline-measurements`, `trash-icon-only-delete`, `workout-save-notes-button`) conflict with develop itself, so I could not check them.
-- **C10 `warn-before-reward-loss`:** in `border_impact.py` keep both import lines. In `reconcile_profile_awards` keep C10's `history = history or …` with `today = member_today()`. Its new `today = date.today()` in `tracker.py` must become `member_today()`, or my "no `date.today()`" test fails. Its warning stays right on a device in the earlier day: an award missing before and after the edit is not counted as lost.
-- **B5 `unchanged-stays-on-phone`:** merges cleanly, but `tomorrow()` in `test_unchanged_answers.py` must patch `member_today` instead of `date`: `monkeypatch.setattr(read_cache, "member_today", Later.today)`.
-- I made both trial merges with exactly these changes. On C10's, `ruff` passes; the tests of both have **not run yet**.
+Checked at @@TIME@@ against origin's heads. `git merge-tree` finds no conflict with any open branch, and `ruff` passes on each merged backend. Three old branches (`lock-body-sex-inline-measurements`, `trash-icon-only-delete`, `workout-save-notes-button`) conflict with develop itself, so I could not check them.
+
+**Server-day uses the other branches add:** one, in C10 (`warn-before-reward-loss`, @@C10@@), `backend/app/tracker.py`, `replace_workout`: `today = date.today()`. Whoever merges second must make it `member_today()`; `test_every_day_on_the_server_goes_through_here` fails until then. #691, #708, #709, `own-comments-visible`, `no-half-saves` and `finish-keeps-other-device` add none. (The old `lock-body-sex-…` adds one in `profile_borders.py`.)
+- **`no-half-saves`:** an auto-save has no request, so it goes by the server's day. The award rule keeps it from taking back what the member earned in a later day.
+- **`unchanged-stays-on-phone` (B5):** its test helper `tomorrow()` must change one line: `monkeypatch.setattr(read_cache, "member_today", Later.today)`.
+- **Threads:** the day follows a request into Starlette's thread pool. No branch answers a request on a thread of its own.
+- **Trial merge** of this branch with C10, #691, #708, #709, `own-comments-visible`, `no-half-saves` and `finish-keeps-other-device` together, with that one line changed: @@TRIAL@@
 
 ## What a reviewer should attack
 1. `still_earned` in `profile_borders.py` and the same rule in `sync_badges`: can an award stay that should go, or go and come back?
@@ -67,7 +66,7 @@ Every call the app made through its API code carried the date. Profile photos (l
 
 ## Known gaps
 - The native app and older releases send no date, so they get the server's day. Until then set `TZ` on the server (`deploy/env.production.example`). The native app needs one header in `mobile/src/data/api.ts`; I left `mobile/` source alone as told and recorded it in `mobile/PARITY.md`.
-- With C10: moving a workout on a device in the earlier day may cost an award without a warning, if the workout is dated the later day. Rare; `max(member_today(), min(workout.workout_date, latest_day()))` would close it.
+- With C10: on a device in the earlier day, editing a workout dated the later day can cost an award without the new question. Rare, and the delete warning does cover this case.
 
 ## PR text
 **Title:** Count days where the member is, not where the server is

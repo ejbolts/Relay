@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. Planned as [C12 in the review's change list](https://github.com/ejbolts/Relay/blob/25643394e27cfc25821b7df31bb6b30833abe8ed/docs/reviews/2026-12-24-app-review/CHANGES.md#c12-search-past-sessions).
+**Merge #696 first:** the search uses its way of reading everything from one moment of the database. Planned as [C12 in the review's change list](https://github.com/ejbolts/Relay/blob/e10bf5b02b0668a7753c4447ecd416d077d79de1/docs/reviews/2026-12-24-app-review/CHANGES.md#c12-search-past-sessions).
 
 ## What changed and why
 
@@ -14,20 +14,21 @@ A session from last spring could only be found by paging through the list. A sea
 
 | Before | After: the button beside the first week |
 | --- | --- |
-| <img width="250" alt="Before: the session list with its pages" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/before-list-390x844-light.jpg"> | <img width="250" alt="After: the same list with a search button" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-1-list-390x844-light.jpg"> |
+| <img width="250" alt="Before: the session list with its pages" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/before-list-390x844-light.jpg"> | <img width="250" alt="After: the same list with a search button" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-1-list-390x844-light.jpg"> |
 
 | Results for "shoulder" | One opened | Without a connection |
 | --- | --- | --- |
-| <img width="250" alt="20 sessions, matching words in bold" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-3-results-390x844-light.jpg"> | <img width="250" alt="The session open in its week" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-4-session-390x844-light.jpg"> | <img width="250" alt="Offline: only sessions saved on this device were searched" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-6-offline-390x844-dark.jpg"> |
+| <img width="250" alt="20 sessions, matching words in bold" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-3-results-390x844-light.jpg"> | <img width="250" alt="The session open in its week" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-4-session-390x844-light.jpg"> | <img width="250" alt="Offline: only sessions saved on this device were searched" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-6-offline-390x844-dark.jpg"> |
 
 | 360 x 780 | 440 x 956 |
 | --- | --- |
-| <img width="250" alt="Results at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-3-results-360x780-dark.jpg"> | <img width="250" alt="Results at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/92638c1c361ea77c6cb79fb81e21c775d9bb019a/app-review-2026-12-24/search-sessions/after-3-results-440x956-dark.jpg"> |
+| <img width="250" alt="Results at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-3-results-360x780-dark.jpg"> | <img width="250" alt="Results at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/7f19ef99d71061e0eb6bd52b47e871076695b051/app-review-2026-12-24/search-sessions/after-3-results-440x956-dark.jpg"> |
 
 ## How it was checked
 
 - An independent reviewer compared 436 searches with a plain search over the raw data: no differences. Words planted in one account were never found by another account or by an administrator.
 - The reviewer found two faults, both fixed with tests: Forward and then Back lost the search, and deleting the only result on the last page left an empty screen.
+- A second review found two more, both fixed with tests that failed before. A search during an import or an edit on another device could end in an error, or show a match with nothing in it; it now reads everything from one moment. And a session from a week that was only partly loaded now opens without a connection too.
 - Tried in the browser: a late answer, a server failure, going offline and coming back, keyboard use, deleting and Undo, light and dark, 320 to 440 pixels and a desktop size, and accounts with no, 43 and 1,652 workouts.
 - 15 new server tests, 36 new web tests, the related existing tests, types, lint and build.
 

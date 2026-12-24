@@ -2,7 +2,7 @@
 
 Reviewed at 61999dca; "Fixed head" at the end says what I looked at afterwards.
 
-**Verdict: merge after fixes (2 small ones).** The promise holds for comments: seen, told, deletable. The two open points: both decided for the new rule.
+**Verdict: merge at a4978db6** (second look at the end; at 61999dca it was "merge after fixes", 2 small ones, both in now). The promise holds for comments: seen, told, deletable. The two open points: both decided for the new rule.
 
 ## Open point 1: comments behind a block with the workout's owner are hidden from everybody. Right.
 - Otherwise others read something under your workout that you can neither see nor delete, and the blocked author can't remove it either (every comment
@@ -53,3 +53,12 @@ Reviewed at 61999dca; "Fixed head" at the end says what I looked at afterwards.
 - Run at 7dd25cc2, exit 0 means passed:
   - test_archive_sharing.py: exit 0
   - test_comment_visibility.py: exit 0
+
+## Second look, a4978db6: merge
+- **Must-fix 1 is in.** After the owner blocks Bob, neither the owner nor Ann sees his reaction to Ann's comment, and Ann has no notice of it: list and
+  notices agree. After the unblock the reaction is back (nothing deleted), and a feed kept with an old ETag is answered 200 both times.
+- **Must-fix 2 is in.** The comment and the notice of a private author carry id and name; photo address and border are empty (checked in the answers).
+- **The three new test cases fail without the fix:** with `comments.py` from 7dd25cc2, exactly those three fail and the other nine pass. At a4978db6 all
+  12 pass, and so do my own tests (block, unblock, private author, private owner, third member).
+- Diff since 7dd25cc2 read in full: `comments.py`, its test and one paragraph of TECHNICAL-REFERENCE. `member_cards` replaces the two old helpers and
+  nothing else used them. Nothing new found. Not rerun: `test_workout_comments.py` and the query-count test (both passed on earlier heads).

@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. Planned as {{plan:c12-search-past-sessions|C12 in the review's change list}}.
+**Merge #696 first:** the search uses its way of reading everything from one moment of the database. Planned as {{plan:c12-search-past-sessions|C12 in the review's change list}}.
 
 ## What changed and why
 
@@ -28,6 +28,7 @@ A session from last spring could only be found by paging through the list. A sea
 
 - An independent reviewer compared 436 searches with a plain search over the raw data: no differences. Words planted in one account were never found by another account or by an administrator.
 - The reviewer found two faults, both fixed with tests: Forward and then Back lost the search, and deleting the only result on the last page left an empty screen.
+- A second review found two more, both fixed with tests that failed before. A search during an import or an edit on another device could end in an error, or show a match with nothing in it; it now reads everything from one moment. And a session from a week that was only partly loaded now opens without a connection too.
 - Tried in the browser: a late answer, a server failure, going offline and coming back, keyboard use, deleting and Undo, light and dark, 320 to 440 pixels and a desktop size, and accounts with no, 43 and 1,652 workouts.
 - 15 new server tests, 36 new web tests, the related existing tests, types, lint and build.
 

@@ -1,5 +1,5 @@
-> **State, 24 Dec, after the second round.** Head c1243a2f. No migration any more (it was 0076): what an import became is kept in the account setting `import_memory:<batch id>`. So this branch does not need #688.
-> Merged in: `origin/feature/undo-keeps-splits` 398f19b2 (#707, with the sign-up fix of #691). Left: nothing.
+> **State, 24 Dec, after the second round.** Head 58e5e292. No migration any more (it was 0076): what an import became is kept in the account setting `import_memory:<batch id>`. So this branch does not need #688.
+> Merged in: `origin/feature/undo-keeps-splits` 3dfdf5b9 (#707, with the sign-up fix of #691 and its corrected test). Left: nothing.
 
 # D3. A newer export of the same app adds only the new workouts
 

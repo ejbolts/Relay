@@ -24,7 +24,7 @@ So nobody ever sees a comment on your workout that you don't.
 ## Checks
 | Check | Result |
 | --- | --- |
-| `test_comment_visibility.py` (new, 12 cases) | pass; 7 of the first 9 fail on develop's `comments.py`, the 3 added after the review cover its two points |
+| `test_comment_visibility.py` (new, 12 cases) | pass; 7 of the first 9 fail on develop's `comments.py`, the 3 added after the review fail on 7dd25cc2 |
 | workout_comments, sharing, conditional_sharing, read_cache, workout_reactions, friend_activity, performance_optimizations, notification_events, custom_reactions, profile_blocks | pass |
 | ruff | clean |
 | Running app, same comment by a member who shares with friends only | develop: author's friend counts 4 comments, the owner 3, the owner's delete answers 404. Branch: both 4, delete 204, then gone for both |
