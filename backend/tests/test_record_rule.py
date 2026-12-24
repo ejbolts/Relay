@@ -4,18 +4,20 @@ earned (see app.former_records)."""
 from __future__ import annotations
 
 import json
+import sqlite3
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, select
-from test_account_archive import download, send
+from test_account_archive import download, rebuild, send
 from test_profile_borders import borders, import_csv, named, stats, wear, weigh_in, workout
 
 from app import derived_data, profile_borders
 from app.database import SessionLocal
 from app.derived_data import FINGERPRINT_KEY, RECORD_RULE_KEY, refresh_derived_data
-from app.former_records import former_records
+from app.former_records import FORMER_RECORDS_KEY, former_records
 from app.models import (
     Exercise,
     PersonalRecord,
@@ -338,6 +340,35 @@ def test_a_backup_from_before_restored_on_the_same_server_keeps_them(client):
     start_server()
     assert send(client, archive).status_code == 200
     assert borders(client)["hat-trick"]["unlocked_on"] == str(START + timedelta(days=2))
+
+
+def test_a_plain_restore_keeps_nothing(client):
+    """Records the present rule gives as well are not kept, or edits could never take them away."""
+    start_server()
+    weigh_in(client, START, 80)
+    for name in THREE:
+        make(client, name)
+    log(client, START, dict.fromkeys(THREE, (40, 8)))
+    log(client, START + timedelta(days=2), dict.fromkeys(THREE, (20, 8)))
+    assert borders(client)["hat-trick"]["unlocked"] is True
+    assert send(client, download(client)).status_code == 200
+    with SessionLocal() as db:
+        assert db.get(UserSetting, (client.user["id"], FORMER_RECORDS_KEY)) is None
+    assert borders(client)["hat-trick"]["unlocked"] is True
+
+
+def test_a_backup_without_its_records_is_still_restored(client, tmp_path):
+    more_help(client)
+    start_server()
+
+    def drop_records(folder: Path) -> None:
+        with closing(sqlite3.connect(next(folder.rglob("*.db")))) as database:
+            database.execute("DROP TABLE personal_records")
+            database.commit()
+
+    archive = rebuild(download(client), tmp_path, drop_records)
+    assert send(client, archive).status_code == 200
+    assert borders(client)["hat-trick"]["unlocked"] is True
 
 
 def test_taking_the_lifts_out_of_the_workout_costs_them_like_deleting_it(client):
