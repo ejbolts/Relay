@@ -525,6 +525,14 @@ describe('A server answer that lands late on Home', () => {
     expect(shown()).toEqual(['83.1', '17.5']);
   });
 
+  it('keeps an entered body fat when only the weight is saved', async () => {
+    await answer(84, 18, 'combined');
+    await enter(fatField(), '18.4');
+    await press('Update weight');
+    await answer(83.1, 17.5, 'combined');
+    expect(shown()).toEqual(['83.1', '18.4']);
+  });
+
   it('counts only the field that was saved, when each has its own button', async () => {
     await answer(84, 18, 'combined');
     await enter(weightField(), '84.6');
