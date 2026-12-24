@@ -2970,26 +2970,22 @@ def read_workout_snapshot(
     for it beforehand leaves it out with include_revision=false, so that the same workouts are
     the same answer and are not sent again.
     """
+
+    def compute() -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
+        snapshot = get_workout_snapshot(db, user, start, end, compact)
+        if not include_revision:
+            snapshot.revision = None
+        return snapshot
+
     # Train together partners' names and photos come from other accounts: the social
     # generation in the key covers them.
-    return conditional_read(
-        request,
-        response,
-        db,
-        user,
-        lambda: get_workout_snapshot(db, user, start, end, compact, include_revision),
-    )
+    return conditional_read(request, response, db, user, compute)
 
 
 def get_workout_snapshot(
-    db: Session,
-    user: User,
-    start: date | None,
-    end: date | None,
-    compact: bool = False,
-    include_revision: bool = True,
+    db: Session, user: User, start: date | None, end: date | None, compact: bool = False
 ) -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
-    revision = workout_cache_revision(db, user.id) if include_revision else None
+    revision = workout_cache_revision(db, user.id)
     workouts = with_trained_with(db, user, workouts_between(db, user.id, start, end))
     if compact:
         return CompactWorkoutSnapshotRead(

@@ -1352,22 +1352,23 @@ function AppContent() {
         ),
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
-          api
-            .listWorkouts(windowStart, revision?.revision, recentHistoryStart)
-            .then((nextWorkouts) => {
-              if (!current()) return;
-              fromServer('workouts', nextWorkouts);
-              answeredRef.current.workouts = true;
-              loadedWorkouts = nextWorkouts;
-              startTransition(() => {
-                setWorkouts((current) => [
-                  ...nextWorkouts,
-                  ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-                ]);
-                showHomeReads('workouts');
-              });
-              delivered.add('workouts');
-            }),
+          (revision
+            ? api.listWorkouts(windowStart, revision.revision, recentHistoryStart)
+            : api.listWorkouts(windowStart, undefined, recentHistoryStart)
+          ).then((nextWorkouts) => {
+            if (!current()) return;
+            fromServer('workouts', nextWorkouts);
+            answeredRef.current.workouts = true;
+            loadedWorkouts = nextWorkouts;
+            startTransition(() => {
+              setWorkouts((current) => [
+                ...nextWorkouts,
+                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+              ]);
+              showHomeReads('workouts');
+            });
+            delivered.add('workouts');
+          }),
         ),
         when('checkIns', () =>
           api.listBodyMeasurements().then((nextMeasurements) => {
