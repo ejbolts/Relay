@@ -218,7 +218,7 @@ another one to merge first.
   weak connection, the check for "not sent yet" says all is well and the only copy is lost.
 - **Plan:** The check also counts saves without an answer. The app's existing question is used, nothing new.
 - **Done when:** Offline, with a lost answer and after a reload, signing out asks; with everything sent it does not.
-- **Status:** Building. Found in the review of A1.
+- **Status:** Built; a small addition for deleted accounts, then review.
 
 ## B. Performance
 
