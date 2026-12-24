@@ -28,13 +28,13 @@ _Relay was called Gym Logger before version 1.0._
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **This week:** One card switches between this week's days and your training calendar.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
-- **Merging exercises:** A workout that had both keeps every set under the one that stays, and workouts that could no longer be saved after a merge can be edited again.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
+- **Merging exercises:** A workout that had both keeps every set under the one that stays, and workouts that could no longer be saved after a merge can be edited again.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.

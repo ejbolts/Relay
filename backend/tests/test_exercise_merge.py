@@ -33,7 +33,7 @@ def merge(client, source, target):
     )
 
 
-def test_merge_preserves_workout_sets_photos_settings_splits_and_old_drafts(client, other_client):
+def test_merge_preserves_workout_rows_photos_settings_splits_and_old_drafts(client, other_client):
     source, target = custom(client), official(client)
     other_before = other_client.get("/api/exercises").json()
     client.patch(f"/api/exercises/{source['id']}/favorite", json={"is_favorite": True})
@@ -67,18 +67,14 @@ def test_merge_preserves_workout_sets_photos_settings_splits_and_old_drafts(clie
     assert source["id"] not in {x["id"] for x in library}
     assert next(x for x in library if x["id"] == target["id"])["merged_from_ids"] == [source["id"]]
     after = client.get(f"/api/workouts/{saved['id']}").json()
-    # One entry of the exercise that stays, with every set of both: test_repeated_exercises.py.
-    [movement] = after["movements"]
-    before = saved["movements"][0]
-    assert movement["exercise"]["id"] == target["id"]
-    assert movement["id"] == before["id"]
-    assert [
-        {**item, "order_index": index}
-        for index, item in enumerate(item for old in saved["movements"] for item in old["sets"])
-    ] == movement["sets"]
-    assert movement["notes"] == before["notes"]
-    assert movement["machine_settings"] == before["machine_settings"]
-    assert movement["machine_photos"][0]["id"] == photo["id"]
+    assert len(after["movements"]) == 2
+    for before, movement in zip(saved["movements"], after["movements"], strict=True):
+        assert movement["exercise"]["id"] == target["id"]
+        assert movement["id"] == before["id"]
+        assert movement["sets"] == before["sets"]
+        assert movement["notes"] == before["notes"]
+        assert movement["machine_settings"] == before["machine_settings"]
+    assert after["movements"][0]["machine_photos"][0]["id"] == photo["id"]
     assert client.get(photo["full_url"]).content == original_image
     assert (
         client.get(

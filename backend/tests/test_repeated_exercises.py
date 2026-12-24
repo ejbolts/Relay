@@ -1,6 +1,7 @@
 """Two exercises of one workout that became one: it stays editable and nothing of it is lost."""
 
 from datetime import date, timedelta
+from itertools import permutations
 from uuid import uuid4
 
 import pytest
@@ -157,17 +158,70 @@ def test_each_set_keeps_its_machine(client):
         ]
 
 
-def test_a_machine_is_not_given_to_the_other_exercises_sets(client):
-    source, target = custom(client), official(client)
-    rack = upload_machine_photo(client, target["id"], "Sample rack", "red")
-    data = workout(
-        (source, sets(50)), (target, {"machine_photo_ids": [rack["id"]], "sets": sets(60)})
+def machines(saved):
+    """What each entry has pinned and what each of its sets was done on."""
+    return [
+        (
+            [photo["id"] for photo in movement["machine_photos"]],
+            [item["machine_photo_id"] for item in movement["sets"]],
+        )
+        for movement in saved["movements"]
+    ]
+
+
+def as_the_app_sends_it(saved, **changes):
+    """An edit saved by the web app, which gives a set the only machine its exercise has."""
+    data = edited(saved, **changes)
+    for movement in data["movements"]:
+        if len(movement["machine_photo_ids"]) == 1:
+            for item in movement["sets"]:
+                item["machine_photo_id"] = (
+                    item["machine_photo_id"] or movement["machine_photo_ids"][0]
+                )
+    return data
+
+
+@pytest.mark.parametrize("order", list(permutations(("rack", "none", "cable"))))
+def test_a_set_done_without_a_machine_never_gets_one(client, order):
+    bench, bare, cable_press = official(client), custom(client, "Press"), custom(client, "Cable")
+    rack = upload_machine_photo(client, bench["id"], "Sample rack", "red")["id"]
+    cable = upload_machine_photo(client, cable_press["id"], "Sample cable", "blue")["id"]
+    entries = {
+        "rack": (bench, {"machine_photo_ids": [rack], "sets": sets(60)}),
+        "none": (bare, sets(50)),
+        "cable": (cable_press, {"machine_photo_ids": [cable], "sets": sets(40)}),
+    }
+    saved = save(client, *(entries[name] for name in order))
+    done_on = [item for _, items in machines(saved) for item in items]
+    # A workout that is still open, sent by an app of today and by one that names no machines.
+    draft = edited(saved, client_session_id=str(uuid4()))
+    older = edited(saved, client_session_id=str(uuid4()))
+    for movement in older["movements"]:
+        for item in movement["sets"]:
+            del item["machine_photo_id"]
+
+    def same(now):
+        assert [item for _, items in machines(now) for item in items] == done_on
+        assert [item["weight_kg"] for m in now["movements"] for item in m["sets"]] == [
+            {"rack": 60, "none": 50, "cable": 40}[name] for name in order
+        ]
+        # The set without a machine is alone, so no app can take the others' for it.
+        assert ([], [None]) in machines(now)
+        assert len(now["movements"]) == (3 if order[1] == "none" else 2)
+
+    assert merge(client, bare, bench).status_code == 200
+    assert machines(read(client, saved)) == machines(saved)
+    assert merge(client, cable_press, bench).status_code == 200
+    same(read(client, saved))
+    response = client.put(
+        f"/api/workouts/{saved['id']}", json=as_the_app_sends_it(read(client, saved))
     )
-    saved = client.post("/api/workouts", json=data).json()
-    assert merge(client, source, target).status_code == 200
-    for joined in (read(client, saved), client.post("/api/workouts", json=data).json()):
-        [movement] = joined["movements"]
-        assert [item["machine_photo_id"] for item in movement["sets"]] == [None, rack["id"]]
+    assert response.status_code == 200, response.text
+    same(response.json())
+    for data in (draft, older):
+        response = client.post("/api/workouts", json=data)
+        assert response.status_code == 201, response.text
+        same(response.json())
 
 
 def test_a_workout_that_already_has_an_exercise_twice_is_joined_when_it_is_saved(client):

@@ -12,7 +12,15 @@ from datetime import date, timedelta
 
 import pytest
 from test_exercise_merge import custom, merge, official
-from test_repeated_exercises import cardio, edited, new_release, read, type_on_sessions, workout
+from test_repeated_exercises import (
+    as_the_app_sends_it,
+    cardio,
+    new_release,
+    read,
+    type_on_sessions,
+    workout,
+)
+from test_tracker import upload_machine_photo
 
 from app import exercise_merge
 from app.database import SessionLocal
@@ -65,6 +73,8 @@ def generated(chance, day):
             "notes": chance.choice((None, "Slow", f"{name} " + "x" * chance.randint(100, 700))),
             "machine_settings": [{"name": "Seat", "value": seat}] if seat else [],
             "superset_key": supersets.get(name),
+            # The machine's name; log() puts its id here.
+            "machine_photo_ids": [name] if name in STRENGTH and chance.random() < 0.6 else [],
         }
         entries.append((name, entry))
     hill = cardio(chance.randint(30, 90), chance.randint(4, 8), incline_percent=15)
@@ -102,7 +112,11 @@ def history(app, saved):
             lines, settings, rows = exercises.setdefault(name, (set(), set(), []))
             lines.update((movement["notes"] or "").splitlines())
             settings.update((item["name"], item["value"]) for item in movement["machine_settings"])
-            rows += [tuple(item[key] for key in SET) for item in movement["sets"]]
+            machines = {photo["id"]: photo["caption"] for photo in movement["machine_photos"]}
+            rows += [
+                (*(item[key] for key in SET), machines.get(item["machine_photo_id"]))
+                for item in movement["sets"]
+            ]
             if movement["superset_group_id"]:
                 supersets.setdefault(movement["superset_group_id"], set()).add(name)
         with SessionLocal() as db:
@@ -145,10 +159,17 @@ def standing(app):
     return result
 
 
-def log(app, exercises, days):
+def log(app, exercises, machines, days):
     saved = []
     for entries, typed, day in days:
-        movements = [(exercises[name], entry) for name, entry in entries]
+        movements = [
+            (
+                exercises[name],
+                entry
+                | {"machine_photo_ids": [machines[i] for i in entry.get("machine_photo_ids", [])]},
+            )
+            for name, entry in entries
+        ]
         response = app.post("/api/workouts", json=workout(*movements, workout_date=day))
         assert response.status_code == 201, response.text
         saved.append(response.json())
@@ -166,17 +187,20 @@ def after_a_merge(app, days, still_open):
     ]
     exercises = {item["name"]: item for item in (*targets, *sources)}
     exercises |= {name: official(app, name) for name in OTHERS}
-    saved = log(app, exercises, days[: len(days) - still_open])
+    machines = {
+        name: upload_machine_photo(app, exercises[name]["id"], name, color)["id"]
+        for name, color in zip(STRENGTH, ("red", "blue"), strict=True)
+    }
+    saved = log(app, exercises, machines, days[: len(days) - still_open])
     before = history(app, saved)
     for source, target in zip(sources, targets, strict=True):
         response = merge(app, source, target)
         assert response.status_code == 200, response.text
-    saved += log(app, exercises, days[len(days) - still_open :])
+    saved += log(app, exercises, machines, days[len(days) - still_open :])
     steps = [(history(app, saved), standing(app))]
     for old in saved:
-        response = app.put(
-            f"/api/workouts/{old['id']}", json=edited(read(app, old), name=old["name"])
-        )
+        data = as_the_app_sends_it(read(app, old), name=old["name"])
+        response = app.put(f"/api/workouts/{old['id']}", json=data)
         assert response.status_code == 200, response.text
     steps.append((history(app, saved), standing(app)))
     new_release()

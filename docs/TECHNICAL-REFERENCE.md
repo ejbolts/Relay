@@ -515,8 +515,8 @@ type (`backend/app/repeated_exercises.py`). They become one when one entry can h
 both: the sets follow each other at the place of the first and keep their ids, with the notes,
 machines and machine settings of both. A superset of only those two ends. Saving a workout does
 the same, so a workout that was open during the merge can be saved. Otherwise the two stay, and
-the workout saves with both: a machine setting with two values, two supersets with other
-exercises, more than 100 sets, notes over the account's limit for one exercise, planned sets with
+the workout saves with both: a set without a machine beside a machine (apps would give it one), a
+machine setting with two values, two supersets with other exercises, more than 100 sets, notes over the account's limit for one exercise, planned sets with
 different rep ranges, and always cardio. Every cardio entry is a session of its own: climb, the
 longest run, pace and zone are per session, so joining two would change records, borders and
 badges. When the sessions are worked out again (a save, or the first start of a new release),

@@ -8,6 +8,8 @@ the workout can be saved like that:
 - cardio, where every entry is a session of its own. Climb is worked out per session, and the
   distance of one run, its pace and its zone count for records, borders and badges, so one longer
   session would take some away and give others that nobody earned;
+- a set without a machine beside a machine: apps give such a set the only one its exercise has,
+  and don't save the workout until every set has one when there are several;
 - a machine setting with two values, or two supersets with other exercises;
 - more sets, or longer notes, than an exercise may have.
 """
@@ -84,6 +86,8 @@ class _Entry(NamedTuple):
     sets: int
     notes: str | None
     machine_photos: list[Any]
+    # Whether a set of it was done without a machine, or doesn't say on which.
+    without_machine: bool
     machine_settings: dict[str, Any]
     superset: Any
 
@@ -95,11 +99,13 @@ def _together(first: _Entry, second: _Entry, note_characters: int) -> _Entry | N
         sets=first.sets + second.sets,
         notes="\n".join(dict.fromkeys(filter(None, (first.notes, second.notes)))) or None,
         machine_photos=list(dict.fromkeys([*first.machine_photos, *second.machine_photos])),
+        without_machine=first.without_machine or second.without_machine,
         machine_settings=settings,
         superset=first.superset or second.superset,
     )
     if (
-        any(settings[name] != value for name, value in first.machine_settings.items())
+        (both.machine_photos and both.without_machine)
+        or any(settings[name] != value for name, value in first.machine_settings.items())
         or (second.superset is not None and second.superset != both.superset)
         or both.sets > SETS
         or len(both.notes or "") > min(note_characters, NOTE_CHARACTERS)
@@ -115,6 +121,7 @@ def _sent(movement: WorkoutMovementCreate) -> _Entry:
         sets=len(movement.sets),
         notes=movement.notes,
         machine_photos=movement.machine_photo_ids,
+        without_machine=any(item.machine_photo_id is None for item in _sets_with_machine(movement)),
         machine_settings={item.name: item for item in movement.machine_settings},
         superset=movement.superset_key,
     )
@@ -125,25 +132,23 @@ def _stored(movement: WorkoutMovement) -> _Entry:
         sets=len(movement.sets),
         notes=movement.notes,
         machine_photos=movement.machine_photos,
+        without_machine=any(item.machine_photo_id is None for item in movement.sets),
         machine_settings={item["name"]: item for item in movement.machine_settings or []},
         superset=movement.superset_group,
     )
 
 
-def _sets_with_machine(
-    movement: WorkoutMovementCreate, machine_photos: list[str]
-) -> list[WorkoutSetCreate]:
-    """The sets with the machine they get from their exercise's only pin written on them.
+def _sets_with_machine(movement: WorkoutMovementCreate) -> list[WorkoutSetCreate]:
+    """The sets, each saying which machine it was done on.
 
-    Beside another exercise's pins it would no longer be clear. With several machines every set
-    names its own.
+    An older app leaves that out, and the save then reads the exercise's only pin. Beside
+    another entry's pins that would no longer be clear. A set sent without a machine has none.
     """
     own = movement.machine_photo_ids[0] if len(movement.machine_photo_ids) == 1 else None
     return [
-        item.model_copy(update={"machine_photo_id": own})
-        if item.machine_photo_id is None
-        and (len(machine_photos) > 1 or "machine_photo_id" not in item.model_fields_set)
-        else item
+        item
+        if "machine_photo_id" in item.model_fields_set
+        else item.model_copy(update={"machine_photo_id": own})
         for item in movement.sets
     ]
 
@@ -157,20 +162,19 @@ def with_exercises_once(payload: TrainingWorkoutCreate, rules: JoinRules) -> Tra
         exercise_id = rules.merged.get(movement.exercise_id, movement.exercise_id)
         if exercise_id != movement.exercise_id:
             movement = movement.model_copy(update={"exercise_id": exercise_id})
-        place = places.setdefault(exercise_id, len(movements))
+        place = places.get(exercise_id)
         both = None
-        if place < len(movements) and exercise_id not in rules.cardio:
+        if place is not None and exercise_id not in rules.cardio:
             first = movements[place]
             both = _together(_sent(first), _sent(movement), rules.note_characters)
         if both is None:
+            # A later entry can only join this one, so the sets stay in their order.
+            places[exercise_id] = len(movements)
             movements.append(movement)
             continue
         movements[place] = first.model_copy(
             update={
-                "sets": [
-                    *_sets_with_machine(first, both.machine_photos),
-                    *_sets_with_machine(movement, both.machine_photos),
-                ],
+                "sets": [*_sets_with_machine(first), *_sets_with_machine(movement)],
                 "notes": both.notes,
                 "machine_photo_ids": both.machine_photos,
                 "machine_settings": list(both.machine_settings.values()),
@@ -247,18 +251,14 @@ def join_in_workouts(
     for first, *others in entries.values():
         for other in others:
             both = _together(_stored(first), _stored(other), note_characters)
-            if both is not None:
+            if both is None:
+                first = other
+            else:
                 _join(db, first, other, both)
     db.flush()
 
 
 def _join(db: Session, first: WorkoutMovement, other: WorkoutMovement, both: _Entry) -> None:
-    if len(both.machine_photos) > 1:
-        # With several machines every set names its own.
-        for movement in (first, other):
-            if len(movement.machine_photos) == 1:
-                for item in movement.sets:
-                    item.machine_photo_id = item.machine_photo_id or movement.machine_photos[0].id
     following = 1 + max((item.order_index for item in first.sets), default=-1)
     for offset, item in enumerate(list(other.sets)):
         item.order_index = following + offset
