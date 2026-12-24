@@ -36,7 +36,8 @@ const PATHS = {
     'M5 6h8a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 13 18H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 6zM15.5 10.5 21 7.5v9l-5.5-3',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   // Three dots, for a menu of further actions.
-  more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
+  // Rings of half the line's width fill in, for dots that are twice as thick as a line.
+  more: 'M6.4 12a.9.9 0 1 1-1.8 0 .9.9 0 0 1 1.8 0M12.9 12a.9.9 0 1 1-1.8 0 .9.9 0 0 1 1.8 0M19.4 12a.9.9 0 1 1-1.8 0 .9.9 0 0 1 1.8 0',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4',
   moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
   // A circle with one half shaded, for following the phone's light or dark setting.
