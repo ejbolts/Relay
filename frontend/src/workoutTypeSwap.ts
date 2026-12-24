@@ -92,7 +92,8 @@ export function loggedExercisesTemplate(
       const group = groups.get(item.exercise.category);
       if (!group || !item.topSet || seen.has(item.exercise.id)) continue;
       seen.add(item.exercise.id);
-      group.push(item);
+      // A pick from several workouts, not a session: none of their supersets.
+      group.push({ ...item, supersetGroup: null });
       source ??= workout;
     }
   }

@@ -8,7 +8,7 @@ import type {
   TrackedWorkout,
   WorkoutCategory,
 } from './types';
-import { isCompletedWorkingSet } from './workoutSets';
+import { isCompletedWorkingSet, latestExerciseSets } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 
 const DAY_MS = 86_400_000;
@@ -388,6 +388,17 @@ export interface SessionTemplateExercise {
   topSet: TrackedSet | null;
   /** “157.5 kg × 5” for strength, “30 min · 4.8 km” for cardio. */
   summary: string;
+  /** Its superset in the saved workout it comes from; exercises with the same one belong together. */
+  supersetGroup?: string | null;
+  /** Its own sets there, for when no newer session of the exercise is known on this device. */
+  saved?: SavedExerciseSession;
+}
+
+/** An exercise's sets in one saved workout. */
+export interface SavedExerciseSession {
+  workoutId: string;
+  workoutDate: string;
+  sets: TrackedSet[];
 }
 
 function cardioSummary(sets: TrackedSet[]): string {
@@ -442,27 +453,46 @@ export function sessionTemplateFor(
   return { ...sessionTemplateFromWorkout(source, unit), category };
 }
 
-/** Pre-fills a workout from one saved workout: its exercises, in order, with their top sets. */
+/**
+ * Pre-fills a workout from one saved workout: its exercises, in order, with top sets and supersets.
+ * Two of its exercises can have been merged into one since. A workout holds an exercise once, so
+ * that one starts where it came first, with the sets of both.
+ */
 export function sessionTemplateFromWorkout(
   source: TrackedWorkout,
   unit: WeightUnit = 'kg',
 ): SessionTemplate {
+  const movements = [...source.movements].sort(
+    (left, right) => left.order_index - right.order_index,
+  );
   return {
     category: source.category,
     sourceWorkout: source,
-    exercises: [...source.movements]
-      .sort((left, right) => left.order_index - right.order_index)
+    exercises: movements
+      .filter(
+        ({ exercise }, index) =>
+          movements.findIndex((item) => item.exercise.id === exercise.id) === index,
+      )
       .map((movement) => {
-        const topSet = topWorkingSet(movement.sets);
+        const sets = movements
+          .filter((item) => item.exercise.id === movement.exercise.id)
+          .flatMap((item) => item.sets);
+        const topSet = topWorkingSet(sets);
         return {
           exercise: movement.exercise,
           topSet,
           summary:
             movement.exercise.kind === 'cardio'
-              ? cardioSummary(movement.sets)
+              ? cardioSummary(sets)
               : topSet
                 ? setLabel(topSet, unit)
                 : '–',
+          supersetGroup: movement.superset_group_id,
+          saved: {
+            workoutId: source.id,
+            workoutDate: source.workout_date,
+            sets: latestExerciseSets([source], movement.exercise.id, source.workout_date),
+          },
         };
       }),
   };

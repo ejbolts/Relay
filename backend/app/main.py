@@ -106,6 +106,7 @@ from .train_together import router as train_together_router
 from .training_blocks import router as training_blocks_router
 from .username_reminder_requests import admin_username_request_router, username_request_router
 from .weight_mapping import router as weight_mapping_router
+from .workout_search import router as workout_search_router
 from .workout_type_exercises import router as workout_type_exercises_router
 from .youtube_connections import (
     OAuthAccessLogFilter,
@@ -795,6 +796,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routines_router)
     app.include_router(account_archive_router)
     app.include_router(workout_type_exercises_router)
+    app.include_router(workout_search_router)
     app.include_router(home_layout_router)
     app.include_router(tip_state_router)
     app.include_router(app_notices_router)

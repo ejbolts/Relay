@@ -662,13 +662,20 @@ export interface ExerciseHistoryBaseline extends CardioBests {
   exercise_id: string;
   best_weight_kg: number | null;
   reps_by_weight: Array<{ weight_kg: number; reps: number }>;
-  latest: {
-    workout_id: string;
-    workout_date: string;
-    workout_name: string;
-    movement_notes: string | null;
-    sets: TrackedSet[];
-  } | null;
+  /** Its last workout, with every set of it: two of that workout's exercises can be merged. */
+  latest: ExerciseLatestSession | null;
+  /** The last one with a working set, when `latest` only has warm-ups. */
+  latest_working?: ExerciseLatestSession | null;
+  /** How many working sets the workout before that one had, when it had more. */
+  working_sets_before?: number | null;
+}
+
+export interface ExerciseLatestSession {
+  workout_id: string;
+  workout_date: string;
+  workout_name: string;
+  movement_notes: string | null;
+  sets: TrackedSet[];
 }
 
 export interface MuscleVolume {

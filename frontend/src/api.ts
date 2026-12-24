@@ -8,6 +8,7 @@ import type {
   TrainPartnerWriteResult,
   TrainTogetherRead,
 } from './trainTogether';
+import type { SessionSearchAnswer } from './workoutSearch';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import type { NotificationReadReference } from './types';
 import type {
@@ -1399,6 +1400,11 @@ export const api = {
   listAllMachinePhotos: () => accountRead<MachinePhotoUsage[]>('/api/machine-photos'),
   machinePhotoWorkouts: (photoId: string) =>
     request<TrackedWorkout[]>(`/api/machine-photos/${photoId}/workouts`),
+  searchWorkouts: (query: string, page: number, signal: AbortSignal) =>
+    request<SessionSearchAnswer>(
+      `/api/workout-search?${new URLSearchParams({ q: query, page: String(page) })}`,
+      { signal },
+    ),
   lastUsedMachinePhotos: (exerciseId: string) =>
     accountRead<MachinePhoto[]>(`/api/exercises/${exerciseId}/machine-photos/last-used`),
   uploadMachinePhoto: (

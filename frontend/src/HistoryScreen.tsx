@@ -32,6 +32,10 @@ import {
 } from './MachineHistoryFilter';
 import { CreateExerciseDialog } from './lazyScreens';
 import { CachedTabPanel } from './CachedTabPanel';
+import { cloneElement, type ComponentProps } from 'react';
+import { SessionSearch } from './lazyScreens';
+import { usePanelShown } from './panelShown';
+import { useSessionSearch } from './useSessionSearch';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { useSlidingIndicator } from './motionHooks';
@@ -46,9 +50,11 @@ import {
   groupWorkoutsByWeek,
   mostTrainedExerciseId,
   recordCountsByWorkout,
+  sessionTemplateFromWorkout,
   weekGroupLabel,
   weekGroupSummary,
   workoutDisplayName,
+  type SessionTemplate,
 } from './trainingSummary';
 import { localDate } from './utils';
 import type { SharedWorkoutListProps } from './SharedProfiles';
@@ -84,16 +90,21 @@ const categoryNames: Record<WorkoutCategory, string> = {
   other: 'Other',
 };
 
+type HistoryWorkoutCardProps = ComponentProps<typeof HistoryWorkoutCard>;
+
 export function HistoryScreen({
   exerciseLibrary,
   dataRevision,
   workouts,
   syncingWorkoutIds = [],
+  deletingWorkoutId = null,
   categoryColors,
   measurements,
   exercises,
   onEdit,
   onResume,
+  onRepeat,
+  startingWorkoutId = null,
   onDelete,
   personalRecords,
   onDataChange,
@@ -129,11 +140,17 @@ export function HistoryScreen({
   workouts: TrackedWorkout[];
   /** Finished workouts still syncing, shown from this device's copy without their actions. */
   syncingWorkoutIds?: string[];
+  /** The workout that goes once its Undo has passed; `workouts` leaves it out already. */
+  deletingWorkoutId?: string | null;
   categoryColors: WorkoutTypeColors;
   measurements: BodyMeasurement[];
   exercises: Exercise[];
   onEdit: (workout: TrackedWorkout) => void;
   onResume: (workout: TrackedWorkout) => void;
+  /** Starts a new workout, today, with a saved one's exercises. */
+  onRepeat: (template: SessionTemplate) => void;
+  /** The workout whose repeat waits for the latest training. */
+  startingWorkoutId?: string | null;
   onDelete: (workout: TrackedWorkout) => void;
   personalRecords: PersonalRecord[];
   onDataChange: () => Promise<void>;
@@ -281,6 +298,10 @@ export function HistoryScreen({
     [hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
   );
   const recordCounts = useMemo(() => recordCountsByWorkout(personalRecords), [personalRecords]);
+  const search = useSessionSearch(
+    usePanelShown() && section === 'history' && !cardioPage && !machineFilter,
+  );
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   const sectionIndicatorRef = useSlidingIndicator<HTMLDivElement>(section);
   // Each section stays mounted once opened, so switching back only reveals it instead of
   // rebuilding the calendar and charts.
@@ -419,6 +440,9 @@ export function HistoryScreen({
         }}
         onOpenExercise={onOpenExercise}
         {...(!syncingWorkoutIds.includes(workout.id) && {
+          onRepeat: () => onRepeat(sessionTemplateFromWorkout(workout, weightUnit)),
+          repeatStarting: startingWorkoutId === workout.id,
+          onOpenCurrentWorkout: onResumeWorkout,
           onResume: () => onResume(workout),
           onEdit: () => onEdit(workout),
           onDelete: () => onDelete(workout),
@@ -426,6 +450,17 @@ export function HistoryScreen({
         })}
       />
     );
+  }
+
+  /** The same card in the session search, which keeps its own open one. */
+  function renderFoundCard(workout: TrackedWorkout, found: Partial<HistoryWorkoutCardProps>) {
+    return cloneElement<HistoryWorkoutCardProps>(renderWorkoutCard(workout), {
+      ...found,
+      onFilterMachine: (photo, exerciseName) => {
+        search.close();
+        filterByMachine({ photo, exerciseName });
+      },
+    });
   }
 
   useEffect(() => {
@@ -743,6 +778,17 @@ export function HistoryScreen({
               )}
               {(workouts.length > 0 || hasOlder) && (
                 <div className="history-session-pages" ref={sessionListRef}>
+                  <button
+                    ref={searchButtonRef}
+                    type="button"
+                    className="session-search-open"
+                    aria-label="Search sessions"
+                    title="Search sessions"
+                    aria-haspopup="dialog"
+                    onClick={search.open}
+                  >
+                    <Icon name="search" />
+                  </button>
                   {pageNeedsOlder ? (
                     <div className="history-page-status" role={olderError ? 'alert' : 'status'}>
                       {olderError ? (
@@ -801,6 +847,22 @@ export function HistoryScreen({
               today={today}
               onSelect={filterByMachine}
               onClose={() => setMachinePickerOpen(false)}
+            />
+          )}
+          {search.view && (
+            <SessionSearch
+              view={search.view}
+              onChange={search.onChange}
+              workouts={workouts}
+              exercises={exercises}
+              loadedFrom={hasOlder ? historyStart : null}
+              deletingWorkoutId={deletingWorkoutId}
+              categoryColors={categoryColors}
+              weekStartDay={weekStartDay}
+              today={today}
+              renderCard={renderFoundCard}
+              returnFocus={searchButtonRef}
+              onClose={search.close}
             />
           )}
         </CachedTabPanel>
