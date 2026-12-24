@@ -156,15 +156,18 @@ describe('full backup', () => {
   });
 
   it.each([
-    ['says so when the backup is from when more was shared', true, true],
-    ['says nothing about sharing when nothing is held back', false, false],
-    ['says nothing about sharing on a server that does not report it', undefined, false],
-  ])('%s', async (_name, sharing_kept, mentioned) => {
-    vi.mocked(api.previewAccountArchive).mockResolvedValueOnce({ ...preview, sharing_kept });
+    ['when more was shared', { sharing_kept: true, sharing_reduced: false }, /shared more\. What/],
+    ['when less was shared', { sharing_kept: false, sharing_reduced: true }, /will share less/],
+    ['when some was more and some less', { sharing_kept: true, sharing_reduced: true }, /then be/],
+    ['when the same was shared', { sharing_kept: false, sharing_reduced: false }, null],
+    ['on a server that does not report it', {}, null],
+  ])('explains what happens to sharing: %s', async (_name, sharing, expected) => {
+    vi.mocked(api.previewAccountArchive).mockResolvedValueOnce({ ...preview, ...sharing });
     await act(async () => root.render(<AccountArchivePanel onRestore={onRestore} />));
     await choose();
-    const note = 'What you keep private now stays private.';
-    expect(dialog()?.textContent?.includes(note)).toBe(mentioned);
+    const text = dialog()?.textContent ?? '';
+    if (expected) expect(text).toMatch(expected);
+    else expect(text).not.toMatch(/shared? (more|less)|private/);
   });
 
   it('keeps the preview open with the reason when the restore is refused', async () => {
