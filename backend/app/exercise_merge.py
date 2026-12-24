@@ -17,7 +17,7 @@ from .models import (
     UserSetting,
     WorkoutMovement,
 )
-from .repeated_exercises import join_planned_exercise, join_repeated_movements
+from .repeated_exercises import join_planned_exercise, join_repeated_exercises, repeated_exercises
 from .training_metrics import (
     MUSCLE_GROUP_ALIASES,
     muscle_credits,
@@ -153,6 +153,6 @@ def merge_exercise(
     db.execute(delete(Exercise).where(Exercise.id == source.id))
     db.flush()
     db.expire_all()
-    join_repeated_movements(db, user_id, on_joined, target_id)
+    join_repeated_exercises(db, repeated_exercises(db, user_id, target_id), on_joined)
     rebuild_personal_records(db, user_id)
     return db.get(Exercise, target_id)

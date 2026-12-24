@@ -8,8 +8,9 @@ from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
+from app import derived_data
 from app.database import SessionLocal
-from app.derived_data import FINGERPRINT_KEY, refresh_derived_data
+from app.derived_data import FINGERPRINT_KEY, join_earlier_merges, refresh_derived_data
 from app.models import CardioSession, ServerSetting, WorkoutMovement
 from app.repeated_exercises import MOVEMENT_LIMITS, joined_notes
 from app.tracker import sync_all_workout_cardio_sessions
@@ -103,7 +104,8 @@ def test_a_merge_joins_both_exercises_of_a_workout_and_it_can_still_be_edited(cl
     assert [item["order_index"] for item in first["sets"]] == [0, 1, 2, 3]
     assert first["notes"] == "Slow\nWide grip"
     records = client.get("/api/personal-records").json()
-    assert max(item["value"] for item in records if item["record_type"] == "weight") == 90
+    # The best set, 90 kg for 10, came from the exercise that is gone.
+    assert max(item["value"] for item in records) == 120
     response = client.put(f"/api/workouts/{saved['id']}", json=edited(after))
     assert response.status_code == 200, response.text
     assert response.json()["name"] == "Chest day, corrected"
@@ -181,21 +183,58 @@ def test_a_workout_that_already_has_an_exercise_twice_is_joined_when_it_is_saved
     assert shape(response.json()) == [(target["name"], [60, 50])]
 
 
+def new_release():
+    with SessionLocal() as db:
+        db.query(ServerSetting).filter_by(key=FINGERPRINT_KEY).delete()
+        db.commit()
+
+
 def test_the_next_start_of_a_new_release_joins_what_was_left_double(client):
     source, target = custom(client), official(client)
     saved = save(client, (target, sets(60)), (source, sets(50)))
     doubled(saved, target)
     untouched = save(client, (target, sets(70)), workout_date="2026-11-03")
     revision = client.get("/api/workouts/revision").json()
+    new_release()
     with SessionLocal() as db:
-        db.delete(db.get(ServerSetting, FINGERPRINT_KEY))
-        db.commit()
         assert refresh_derived_data(db) is True
     after = read(client, saved)
     assert shape(after) == [(target["name"], [60, 50])]
     assert after["revision"] == saved["revision"]
     assert read(client, untouched) == untouched
     assert client.get("/api/workouts/revision").json() != revision
+
+
+def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch):
+    source, target = custom(client), official(client)
+    days = [
+        save(client, (target, sets(60)), (source, sets(50)), workout_date=f"2026-11-0{day}")
+        for day in range(1, 4)
+    ]
+    for saved in days:
+        doubled(saved, target)
+    monkeypatch.setattr(derived_data, "JOINED_AT_ONCE", 1)
+    join, calls = derived_data.join_repeated_exercises, []
+
+    def stops_in_the_second(*args):
+        calls.append(args)
+        join(*args)
+        if len(calls) == 2:
+            raise RuntimeError("The server was stopped.")
+
+    new_release()
+    monkeypatch.setattr(derived_data, "join_repeated_exercises", stops_in_the_second)
+    with SessionLocal() as db, pytest.raises(RuntimeError):
+        refresh_derived_data(db)
+    assert sorted(len(read(client, saved)["movements"]) for saved in days) == [1, 2, 2]
+
+    monkeypatch.setattr(derived_data, "join_repeated_exercises", join)
+    for again in range(2):
+        with SessionLocal() as db:
+            assert refresh_derived_data(db) is not bool(again)
+            assert join_earlier_merges(db, [client.user["id"]]) == 0
+    for saved in days:
+        assert shape(read(client, saved)) == [(target["name"], [60, 50])]
 
 
 def test_a_later_merge_joins_what_an_earlier_one_left_double(client):

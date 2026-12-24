@@ -18,13 +18,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from itertools import batched
 from pathlib import Path
 
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from .models import ServerSetting, User
-from .repeated_exercises import join_repeated_movements
+from .repeated_exercises import join_repeated_exercises, repeated_exercises
 from .tracker import (
     bump_workout_cache_revision,
     seed_default_exercises,
@@ -37,6 +38,7 @@ from .training_metrics import rebuild_personal_records
 logger = logging.getLogger(__name__)
 
 FINGERPRINT_KEY = "derived_data_fingerprint"
+JOINED_AT_ONCE = 20
 APP_DIR = Path(__file__).resolve().parent
 
 
@@ -66,14 +68,31 @@ def derived_data_fingerprint(db: Session) -> str:
 
 
 def rebuild_derived_data(db: Session, user_id: str) -> None:
-    """Re-derives one account's mirrored cardio sessions, then its personal records.
-
-    Workouts that an earlier release left with one exercise twice after a merge are joined first.
-    """
-    if join_repeated_movements(db, user_id, sync_workout_cardio_sessions):
-        bump_workout_cache_revision(db, user_id)
+    """Re-derives one account's mirrored cardio sessions, then its personal records."""
     sync_all_workout_cardio_sessions(db, user_id)
     rebuild_personal_records(db, user_id)
+
+
+def join_earlier_merges(db: Session, user_ids: list[str]) -> int:
+    """Joins the entries of workouts an earlier release left with an exercise twice after a merge.
+
+    Commits a few workouts at a time, so it never holds the database for long and can stop
+    anywhere: each workout is whole before and after, and the next start goes on with the rest,
+    as the fingerprint is only stored once everything is done.
+    """
+    joined = 0
+    for user_id in user_ids:
+        repeated = repeated_exercises(db, user_id)
+        for workout_ids in batched(repeated, JOINED_AT_ONCE):
+            db.commit()
+            db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+            join_repeated_exercises(
+                db, {item: repeated[item] for item in workout_ids}, sync_workout_cardio_sessions
+            )
+            bump_workout_cache_revision(db, user_id)
+            db.commit()
+            joined += len(workout_ids)
+    return joined
 
 
 def refresh_derived_data(db: Session) -> bool:
@@ -90,6 +109,8 @@ def refresh_derived_data(db: Session) -> bool:
     fingerprint = derived_data_fingerprint(db)
     stored = db.get(ServerSetting, FINGERPRINT_KEY)
     full = stored is None or stored.value != fingerprint
+    if full and (joined := join_earlier_merges(db, user_ids)):
+        logger.info("Joined exercises that were in a workout twice", extra={"count": joined})
     # One account at a time, so memory holds one account's history rather than everyone's.
     for user_id in user_ids if full else changed:
         rebuild_derived_data(db, user_id)

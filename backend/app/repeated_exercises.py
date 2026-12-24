@@ -77,7 +77,9 @@ def _sets_with_machine(movement: WorkoutMovementCreate, pins: list[str]) -> list
     ]
 
 
-def _join(first: WorkoutMovementCreate, second: WorkoutMovementCreate) -> WorkoutMovementCreate:
+def _join_payload(
+    first: WorkoutMovementCreate, second: WorkoutMovementCreate
+) -> WorkoutMovementCreate:
     pins = list(dict.fromkeys([*first.machine_photo_ids, *second.machine_photo_ids]))
     return first.model_copy(
         update={
@@ -104,7 +106,7 @@ def with_exercises_once(
         if exercise_id != movement.exercise_id:
             movement = movement.model_copy(update={"exercise_id": exercise_id})
         if (place := places.get(exercise_id)) is not None:
-            both = _join(movements[place], movement)
+            both = _join_payload(movements[place], movement)
             if fits(
                 len(both.sets),
                 both.notes,
@@ -161,18 +163,10 @@ def combined_cardio_metrics(sessions: Collection[CardioSession]) -> dict[str, fl
     return metrics
 
 
-def join_repeated_movements(
-    db: Session,
-    user_id: str,
-    on_joined: Callable[[Session, TrainingWorkout], None],
-    exercise_id: str | None = None,
-) -> bool:
-    """Give the saved workouts of an account one entry per exercise; whether any had two.
-
-    Only looks at `exercise_id` if there is one. The movements that are left keep their order
-    numbers, so cardio sessions stay linked to theirs; `on_joined` works out a joined cardio
-    exercise's session again. Personal records are left to the caller.
-    """
+def repeated_exercises(
+    db: Session, user_id: str, exercise_id: str | None = None
+) -> dict[str, list[str]]:
+    """The exercises an account's workouts have more than once, by workout; or only one of them."""
     statement = (
         select(WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
         .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
@@ -185,62 +179,77 @@ def join_repeated_movements(
     repeated: dict[str, list[str]] = defaultdict(list)
     for workout_id, repeated_id in db.execute(statement):
         repeated[workout_id].append(repeated_id)
-    if not repeated:
-        return False
-    workouts = db.scalars(
-        select(TrainingWorkout)
-        .where(TrainingWorkout.id.in_(repeated))
-        .options(
-            selectinload(TrainingWorkout.movements).options(
-                selectinload(WorkoutMovement.sets),
-                selectinload(WorkoutMovement.machine_photos),
-                selectinload(WorkoutMovement.exercise),
-            ),
-            selectinload(TrainingWorkout.superset_groups).selectinload(SupersetGroup.movements),
+    return repeated
+
+
+def join_repeated_exercises(
+    db: Session,
+    repeated: dict[str, list[str]],
+    on_joined: Callable[[Session, TrainingWorkout], None],
+) -> None:
+    """Give each of these workouts one entry of its repeated exercises.
+
+    The movements that are left keep their order numbers, so cardio sessions stay linked to
+    theirs; `on_joined` works out a joined cardio exercise's session again. Personal records are
+    left to the caller.
+    """
+    entries: dict[tuple[str, str], list[WorkoutMovement]] = defaultdict(list)
+    for movement in db.scalars(
+        select(WorkoutMovement)
+        .where(
+            WorkoutMovement.workout_id.in_(repeated),
+            WorkoutMovement.exercise_id.in_(set().union(*repeated.values())),
         )
+        .options(
+            selectinload(WorkoutMovement.sets),
+            selectinload(WorkoutMovement.machine_photos),
+            selectinload(WorkoutMovement.exercise),
+            selectinload(WorkoutMovement.superset_group).selectinload(SupersetGroup.movements),
+        )
+        .order_by(WorkoutMovement.workout_id, WorkoutMovement.order_index)
         .execution_options(populate_existing=True)
-    ).all()
-    for workout in workouts:
-        cardio = False
-        for repeated_id in repeated[workout.id]:
-            entries = [item for item in workout.movements if item.exercise_id == repeated_id]
-            _join_entries(workout, *entries)
-            cardio = cardio or entries[0].exercise.kind == ExerciseKind.CARDIO
-        for group in list(workout.superset_groups):
+    ):
+        entries[movement.workout_id, movement.exercise_id].append(movement)
+    cardio = {}
+    for (workout_id, _), (first, *others) in entries.items():
+        if not others:
+            continue
+        groups = {item.superset_group for item in (first, *others) if item.superset_group}
+        for other in others:
+            if _join(db, first, other) and first.exercise.kind == ExerciseKind.CARDIO:
+                cardio[workout_id] = first.workout
+        for group in groups:
             if len(group.movements) < 2:
                 group.movements.clear()
-                workout.superset_groups.remove(group)
-        db.flush()
-        if cardio:
-            on_joined(db, workout)
+                db.delete(group)
     db.flush()
+    for workout in cardio.values():
+        db.refresh(workout, ["movements"])
+        on_joined(db, workout)
+    db.flush()
+
+
+def _join(db: Session, first: WorkoutMovement, other: WorkoutMovement) -> bool:
+    """Move everything of the second entry into the first, unless it does not fit."""
+    notes = joined_notes(first.notes, other.notes)
+    settings = joined_settings(
+        first.machine_settings, other.machine_settings, lambda item: item["name"]
+    )
+    photos = list(dict.fromkeys([*first.machine_photos, *other.machine_photos]))
+    if not fits(len(first.sets) + len(other.sets), notes, len(photos), len(settings)):
+        return False
+    if len(photos) > 1:
+        # With several machines every set names its own.
+        for movement in (first, other):
+            if len(movement.machine_photos) == 1:
+                for item in movement.sets:
+                    item.machine_photo_id = item.machine_photo_id or movement.machine_photos[0].id
+    following = 1 + max((item.order_index for item in first.sets), default=-1)
+    for offset, item in enumerate(list(other.sets)):
+        item.order_index = following + offset
+        first.sets.append(item)
+    first.notes, first.machine_settings, first.machine_photos = notes, settings, photos
+    first.superset_group = first.superset_group or other.superset_group
+    other.superset_group = None
+    db.delete(other)
     return True
-
-
-def _join_entries(
-    workout: TrainingWorkout, first: WorkoutMovement, *others: WorkoutMovement
-) -> None:
-    for other in others:
-        notes = joined_notes(first.notes, other.notes)
-        settings = joined_settings(
-            first.machine_settings, other.machine_settings, lambda item: item["name"]
-        )
-        photos = list(dict.fromkeys([*first.machine_photos, *other.machine_photos]))
-        if not fits(len(first.sets) + len(other.sets), notes, len(photos), len(settings)):
-            continue
-        if len(photos) > 1:
-            # With several machines every set names its own.
-            for movement in (first, other):
-                if len(movement.machine_photos) == 1:
-                    for item in movement.sets:
-                        item.machine_photo_id = (
-                            item.machine_photo_id or movement.machine_photos[0].id
-                        )
-        following = 1 + max((item.order_index for item in first.sets), default=-1)
-        for offset, item in enumerate(list(other.sets)):
-            item.order_index = following + offset
-            first.sets.append(item)
-        first.notes, first.machine_settings, first.machine_photos = notes, settings, photos
-        first.superset_group = first.superset_group or other.superset_group
-        other.superset_group = None
-        workout.movements.remove(other)
