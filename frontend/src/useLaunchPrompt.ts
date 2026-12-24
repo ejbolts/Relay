@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { AppNoticesState } from './appNotices';
 import {
   nextLaunchPrompt,
+  promptStays,
   promptWaitMs,
   type LaunchPrompt,
   type PromptMoment,
@@ -10,9 +11,6 @@ import { topOverlay } from './overlayBack';
 import { controlUsed, ignoreAimedTaps, screenStillMs, startVisit } from './screenUse';
 import { useAppInUse } from './useAppInUse';
 import { localDate } from './utils';
-
-/** How soon to look again while a finger, a scroll or another popup is in the way. */
-const LOOK_AGAIN_MS = 200;
 
 interface Visit {
   userId: string | null;
@@ -32,7 +30,7 @@ const newVisit = (userId: string | null): Visit => ({
 
 /**
  * Gives each prompt that opens by itself its turn, by the rule in launchPrompts, and returns the
- * one that may be open. It keeps its turn until it is no longer `waiting`, whatever else changes.
+ * one that may be open. It keeps its turn until it is no longer `waiting`.
  */
 export function useLaunchPrompt({
   userId,
@@ -82,7 +80,7 @@ export function useLaunchPrompt({
   const begin = useCallback((user: string | null) => {
     startVisit();
     accountLate.current = false;
-    setVisit(newVisit(user));
+    setVisit((now) => (now.userId === user && now.day === localDate() ? now : newVisit(user)));
   }, []);
   useEffect(() => begin(userId), [begin, userId]);
   useEffect(() => {
@@ -102,20 +100,27 @@ export function useLaunchPrompt({
     };
   }, [begin]);
 
+  // Since when the screen underneath can be seen, so nothing opens the instant it appears.
+  const freeSince = useRef(0);
+  useEffect(() => {
+    freeSince.current = Date.now();
+  }, [place, covered]);
+
   // Whether a control was used is only known outside React, so it is asked for again below.
   const candidate = next(false);
   useEffect(() => {
     if (!candidate) return;
-    const freeSince = Date.now();
     let timer = 0;
     const look = () => {
       const started = candidate === 'rest-alerts' ? latest.current.workoutStartedAt : null;
       const prompt = latest.current.next(controlUsed(started ?? undefined));
       // Nobody in front of the app: it goes on when someone is.
       if (!prompt || !inUse()) return;
-      const wait = promptWaitMs(prompt, Math.min(screenStillMs(), Date.now() - freeSince));
-      if (wait > 0 || topOverlay()) {
-        timer = window.setTimeout(look, wait || LOOK_AGAIN_MS);
+      if (topOverlay()) freeSince.current = Date.now();
+      const alone = Math.min(screenStillMs(), Date.now() - freeSince.current);
+      const wait = promptWaitMs(prompt, alone);
+      if (wait > 0) {
+        timer = window.setTimeout(look, wait);
         return;
       }
       ignoreAimedTaps();
@@ -130,5 +135,5 @@ export function useLaunchPrompt({
   useEffect(() => {
     if (closed) setVisit((now) => ({ ...now, open: null }));
   }, [closed]);
-  return closed ? null : open;
+  return open && !closed && promptStays(open, place) ? open : null;
 }

@@ -6,7 +6,7 @@
 let fingerDown = false;
 /** The latest scroll, key press or lifted finger. */
 let movedAt = 0;
-let visitStartedAt = 0;
+/** The latest use of a control in this visit; 0 before the first. */
 let controlUsedAt = 0;
 let ignoreTapsUntil = 0;
 /** The press now on the screen began just as something opened under it. */
@@ -75,11 +75,14 @@ track();
 
 /** Starts counting afresh: the app was opened, or came back on another day. */
 export function startVisit(): void {
-  visitStartedAt = Date.now();
+  fingerDown = false;
+  movedAt = 0;
+  controlUsedAt = 0;
+  ignoreTapsUntil = 0;
 }
 
-/** Whether a control was used since `since`, or since this visit began. */
-export function controlUsed(since = visitStartedAt): boolean {
+/** Whether a control was used in this visit, or since `since` in it. */
+export function controlUsed(since = 0): boolean {
   return controlUsedAt > since;
 }
 

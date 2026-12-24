@@ -65,9 +65,15 @@ async function mount(user: User = lifter) {
     ),
   );
   // Let the account's notices and the first data load settle.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 30));
+  await settle(30);
+}
+const settle = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
   });
+/** Waits for a prompt's turn, which comes once Home has been left alone for a moment. */
+async function until(check: () => boolean) {
+  for (let tries = 0; tries < 200 && !check(); tries += 1) await settle(40);
 }
 const whatsNew = () => document.querySelector<HTMLDialogElement>('dialog.release-announcement');
 const homeGuide = () => document.querySelector('.home-guide');
@@ -111,16 +117,18 @@ afterEach(async () => {
 
 it('puts the update arrow beside Close and leaves Got it as the only footer action', async () => {
   await mount();
+  await until(() => whatsNew() !== null);
   const dialog = whatsNew()!;
   const check = dialog.querySelector('header button[aria-label="Check for updates"]')!;
   expect(check.querySelector('svg')).not.toBeNull();
   expect(check.textContent).toBe('');
   expect(check.nextElementSibling).toBe(dialog.querySelector('.popup-dialog-close'));
   expect(dialog.querySelector('footer')?.textContent).toBe('Got it');
-});
+}, 30_000);
 
 it('opens one prompt per visit: What’s new first, the Home Screen guide on a later visit', async () => {
   await mount();
+  await until(() => whatsNew() !== null);
   expect(whatsNew()?.open).toBe(true);
   expect(homeGuide()).toBeNull();
 
@@ -129,6 +137,7 @@ it('opens one prompt per visit: What’s new first, the Home Screen guide on a l
   );
   expect(whatsNew()).toBeNull();
   // Nothing follows it this visit, and the dismissal is recorded for the account.
+  await settle(1000);
   expect(homeGuide()).toBeNull();
   expect(api.saveAppNotices).toHaveBeenCalledWith({ release_seen: announced });
 
@@ -136,9 +145,10 @@ it('opens one prompt per visit: What’s new first, the Home Screen guide on a l
   await act(async () => root.unmount());
   root = createRoot(container);
   await mount();
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
   expect(homeGuide()).not.toBeNull();
-});
+}, 30_000);
 
 it('skips What’s new when the account dismissed it on another device', async () => {
   vi.mocked(api.getAppNotices).mockResolvedValue({
@@ -146,11 +156,13 @@ it('skips What’s new when the account dismissed it on another device', async (
     weekly_review_seen: null,
   });
   await mount();
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
   expect(homeGuide()).not.toBeNull();
-});
+}, 30_000);
 
 it('skips What’s new for an account created after the release', async () => {
   await mount({ ...lifter, created_at: `${metadata.date}T12:00:00Z` });
+  await until(() => homeGuide() !== null);
   expect(whatsNew()).toBeNull();
-});
+}, 30_000);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState, type ReactNode } from 'react';
+import { act, useState, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from './api';
@@ -14,6 +14,7 @@ import { readShownUnlocks, writeShownUnlocks } from './shownUnlocks';
 import { ToastProvider, useToast, type ToastApi } from './Toast';
 import type { ProfileUnlock, User } from './types';
 import { IN_USE_MS } from './useAppInUse';
+import { useLaunchPrompt } from './useLaunchPrompt';
 import { UserContext, type UserSession } from './userContext';
 import { UnlockCelebrations, UnlockSpotlight, type MoreRewards } from './UnlockSpotlight';
 
@@ -313,6 +314,25 @@ describe('UnlockCelebrations', () => {
     return null;
   }
 
+  /** The celebrations with the turn the app gives them; `ready` is Home rather than a workout. */
+  function InTurn({
+    account,
+    ready,
+    ...props
+  }: { account: string } & ComponentProps<typeof UnlockCelebrations>) {
+    const [waiting, setWaiting] = useState<'earned-reward' | 'reward' | null>(null);
+    const turn = useLaunchPrompt({
+      userId: account,
+      waiting: waiting ? { [waiting]: true } : {},
+      place: ready ? 'home' : 'workout',
+      covered: useToast().active,
+      workoutRunning: false,
+      workoutStartedAt: null,
+      notices: { ready: true, answered: true, askAgain: () => undefined },
+    });
+    return <UnlockCelebrations {...props} ready={turn !== null} onWaiting={setWaiting} />;
+  }
+
   function Harness({
     revision,
     ready,
@@ -341,7 +361,8 @@ describe('UnlockCelebrations', () => {
         <ToastProvider>
           <ToastHandle />
           <output data-testid="worn">{current.profile_border ?? 'none'}</output>
-          <UnlockCelebrations
+          <InTurn
+            account={account.id}
             revision={revision}
             mayAsk={mayAsk}
             ready={ready}
@@ -431,25 +452,35 @@ describe('UnlockCelebrations', () => {
   });
 
   it('asks behind the finish pop-up and shows once it has closed', async () => {
-    const { unlocks, markSeen } = serverWith([bench(2, 'rare')]);
+    const earned: ProfileUnlock[] = [];
+    const { unlocks, markSeen } = serverWith(earned);
     const popup = <dialog open />;
+    // Opening the app asked once; then a tap on Finish saves the workout that earns one.
     await show(
-      <Harness revision="r1" mayAsk ready={false}>
+      <Harness revision="r1" ready>
+        <button type="button" className="finish" />
+      </Harness>,
+    );
+    await wait(1000);
+    await press(container.querySelector('.finish')!);
+    earned.push(bench(2, 'rare'));
+    await show(
+      <Harness revision="r2" mayAsk ready={false}>
         {popup}
       </Harness>,
     );
     await wait(5000);
-    expect(unlocks).toHaveBeenCalledTimes(1);
+    expect(unlocks).toHaveBeenCalledTimes(2);
     expect(dialog()).toBeNull();
     expect(readShownUnlocks('sample')).toEqual([]);
     expect(markSeen).not.toHaveBeenCalled();
 
     // The screen behind it shows for a beat first.
-    await show(<Harness revision="r1" ready />);
+    await show(<Harness revision="r2" ready />);
     expect(dialog()).toBeNull();
     await wait(250);
     expect(name()).toBe('Bench Club II');
-    expect(unlocks).toHaveBeenCalledTimes(1);
+    expect(unlocks).toHaveBeenCalledTimes(2);
   });
 
   it('waits for an open dialog to close before it plays', async () => {
@@ -767,8 +798,9 @@ describe('UnlockCelebrations', () => {
     await show(<Harness revision="r1" mayAsk ready={false} />);
     await wait(IN_USE_MS + 15_000);
     await act(async () => document.dispatchEvent(new Event('pointerdown')));
+    await act(async () => document.dispatchEvent(new Event('pointerup')));
     await show(<Harness revision="r1" ready />);
-    await wait(250);
+    await wait(600);
     expect(name()).toBe('Single 0');
     expect(unlocks).toHaveBeenCalledTimes(1);
   });

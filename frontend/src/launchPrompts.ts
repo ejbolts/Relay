@@ -85,12 +85,12 @@ export function nextLaunchPrompt(
   return null;
 }
 
+/** Whether an open prompt stays in view: one that belongs on Home is put aside in a workout. */
+export function promptStays(prompt: LaunchPrompt, place: PromptMoment['place']): boolean {
+  return place !== 'workout' || PROMPT_RULES[prompt].place === 'workout';
+}
+
 /** How much longer `prompt` waits, given how long the screen has been left alone. */
 export function promptWaitMs(prompt: LaunchPrompt, stillForMs: number): number {
   return Math.max(0, PROMPT_RULES[prompt].stillMs - stillForMs);
-}
-
-/** The rule before this one, until the app asks `nextLaunchPrompt` instead. */
-export function launchPromptAllowed(opened: LaunchPrompt | null, candidate: LaunchPrompt): boolean {
-  return opened === null || opened === candidate;
 }

@@ -80,7 +80,6 @@ import { AppUpdateBanner } from './AppUpdateBanner';
 import { OfflineNotice } from './OfflineNotice';
 import { AppUpdateCheck } from './AppUpdateCheck';
 import { CLIENT_VERSION } from './clientVersion';
-import { canShowReleaseAnnouncement } from './releaseAnnouncements';
 import { HomeScreenGuide } from './lazyScreens';
 import { WeeklyReviewPrompt } from './lazyScreens';
 import { useHomeScreenGuide } from './useHomeScreenGuide';
@@ -175,7 +174,7 @@ import {
 } from './homePendingWorkouts';
 import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
-import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
+import { useLaunchPrompt } from './useLaunchPrompt';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
@@ -428,8 +427,6 @@ function AppContent() {
     onCheck: appUpdates.check,
   };
   const appNotices = useAppNoticesContext();
-  /** The prompt that opened by itself this visit. Others then wait for the next app open. */
-  const [launchPrompt, setLaunchPrompt] = useState<LaunchPrompt | null>(null);
   const homeScreenGuide = useHomeScreenGuide(user?.id ?? null, announcement.checked);
   const [guideWaiting, setGuideWaiting] = useState(() => user !== null && appGuideWaiting(user.id));
   const [guideRequested, setGuideRequested] = useState(false);
@@ -437,8 +434,6 @@ function AppContent() {
     () => user !== null && importStepWaiting(user.id),
   );
   const [csvGuideOpen, setCsvGuideOpen] = useState(false);
-  // Choosing to import keeps What's new until the person leaves Settings.
-  const [releaseAfterImport, setReleaseAfterImport] = useState(false);
   const guideReturnTab = useRef<AppTab | null>(null);
   const videosAllowed = canUploadVideos(user);
   const isAdmin = user?.is_admin === true;
@@ -514,8 +509,9 @@ function AppContent() {
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [completionRecords, setCompletionRecords] = useState<PersonalRecord[]>([]);
   const [restTimerEnabled, setRestTimerEnabled] = useState(restTimerPreferenceEnabled);
-  const [restAlertReminderOpen, setRestAlertReminderOpen] = useState(false);
-  const closeRestAlertReminder = useCallback(() => setRestAlertReminderOpen(false), []);
+  /** When the workout was started that wants to ask about rest alerts, until that is closed. */
+  const [restAlertsAskedAt, setRestAlertsAskedAt] = useState<number | null>(null);
+  const closeRestAlertReminder = useCallback(() => setRestAlertsAskedAt(null), []);
   const [showRestTimes, setShowRestTimes] = useState(restTimesPreferenceEnabled);
   // The live workout's rest end, so the tab bar can count it down away from the workout.
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
@@ -535,6 +531,9 @@ function AppContent() {
     if (tab !== 'profile') setCollectionToOpen(null);
   }, [tab]);
   const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
+  /** What wants to open by itself: last week's review, and rewards. */
+  const [weeklyReviewWaiting, setWeeklyReviewWaiting] = useState(false);
+  const [rewardsWaiting, setRewardsWaiting] = useState<'earned-reward' | 'reward' | null>(null);
   const [workoutResumeRequest, setWorkoutResumeRequest] = useState(0);
   const [navDirection, setNavDirection] = useState<'forward' | 'back'>('forward');
   const [bodyTrendPreference, setBodyTrendPreference] = useState(loadBodyTrendPreference);
@@ -2034,8 +2033,10 @@ function AppContent() {
   }
 
   function remindAboutRestAlerts() {
+    const startedAt = Date.now();
+    setRestAlertsAskedAt(null);
     void shouldShowRestAlertReminder().then((show) => {
-      if (show) setRestAlertReminderOpen(true);
+      if (show) setRestAlertsAskedAt(startedAt);
     });
   }
 
@@ -2279,37 +2280,49 @@ function AppContent() {
         finishedQueue.refusals[finishedWorkoutKey(finishedWaiting)] !== undefined)
     ) &&
     !(workoutDeletion.pending && finishSummaryIsFor(finishSummary, workoutDeletion.pending));
-  // The home screen guide follows the release announcement, behind the same interruptions.
-  const canShowPrompts = canShowReleaseAnnouncement({
-    loading,
-    tab,
-    // Onboarding waits until a new member has seen the profile their invite opened.
-    hasOtherDialog:
-      // Let the result of a manual update check appear over the open notes.
-      (toastActive && !(announcement.open && launchPrompt === 'release')) ||
-      unlockSpotlightOpen ||
+  // Everything that opens by itself waits for its turn; what was asked for opens at once.
+  const turn = useLaunchPrompt({
+    userId: user?.id ?? null,
+    waiting: {
+      onboarding: guideWaiting || importStepPending,
+      release: announcement.open && !announcement.requested,
+      'home-guide': homeScreenGuide.open && !homeScreenGuide.requested,
+      'weekly-review': weeklyReviewWaiting,
+      'rest-alerts': restAlertsAskedAt !== null,
+      ...(rewardsWaiting && { [rewardsWaiting]: true }),
+    },
+    place:
+      tab === 'dashboard' &&
+      !home.editing &&
+      !loading &&
+      !signingIn &&
+      sessionConfirmed &&
+      homeConfirmed
+        ? 'home'
+        : tab === 'log' && !editingWorkout
+          ? 'workout'
+          : null,
+    covered:
+      toastActive ||
+      guideRequested ||
+      homeScreenGuide.requested ||
       moreRewards !== null ||
       finishPopupOpen ||
       completionRecords.length > 0 ||
-      (tab === 'shared-profile' && sharedProfile?.invite === true),
-    signingIn,
+      workoutDeletion.pending !== null,
+    workoutRunning: activeWorkoutStartedAt !== null,
+    workoutStartedAt: restAlertsAskedAt,
+    notices: appNotices,
   });
-  const prompt = canShowPrompts
-    ? nextOnboardingPrompt({
-        tour: guideRequested || (guideWaiting && announcement.checked),
-        importStep: importStepPending,
-        release: announcement.open && launchPromptAllowed(launchPrompt, 'release'),
-        releaseHeld: csvGuideOpen || (releaseAfterImport && tab === 'settings'),
-      })
-    : null;
+  const prompt = nextOnboardingPrompt({
+    tour: guideRequested || (turn === 'onboarding' && guideWaiting),
+    importStep: turn === 'onboarding' && importStepPending,
+    release: announcement.requested || (turn === 'release' && announcement.open),
+    releaseHeld: false,
+  });
   const homeGuideShown =
-    homeScreenGuide.open &&
-    (homeScreenGuide.requested || launchPromptAllowed(launchPrompt, 'home-guide')) &&
-    !guideRequested &&
-    !guideWaiting &&
-    !importStepPending &&
-    !announcement.open &&
-    canShowPrompts;
+    prompt === null &&
+    (homeScreenGuide.requested || (turn === 'home-guide' && homeScreenGuide.open));
   // New borders and badges are asked for behind the finish pop-up, and shown once it has closed.
   const rewardsMayAsk =
     !loading &&
@@ -2353,19 +2366,6 @@ function AppContent() {
     dismissToast,
     setTab,
   ]);
-  // The first prompt to open by itself is the only one this visit; the rest wait for the next.
-  const openedPrompt: LaunchPrompt | null =
-    prompt === 'release'
-      ? 'release'
-      : prompt
-        ? 'onboarding'
-        : homeGuideShown && !homeScreenGuide.requested
-          ? 'home-guide'
-          : null;
-  useEffect(() => {
-    if (openedPrompt) setLaunchPrompt((current) => current ?? openedPrompt);
-  }, [openedPrompt]);
-
   useEffect(() => {
     configureTips({
       page: tab,
@@ -2374,13 +2374,12 @@ function AppContent() {
         homeConfirmed &&
         !signingIn &&
         announcement.checked &&
-        !announcement.open &&
         !prompt &&
+        !turn &&
         !guideWaiting &&
         !importStepPending &&
         !csvGuideOpen &&
-        !releaseAfterImport &&
-        !homeScreenGuide.open &&
+        !homeGuideShown &&
         !home.editing &&
         !toastActive &&
         !unlockSpotlightOpen &&
@@ -2399,13 +2398,12 @@ function AppContent() {
     homeConfirmed,
     signingIn,
     announcement.checked,
-    announcement.open,
     prompt,
+    turn,
     guideWaiting,
     importStepPending,
     csvGuideOpen,
-    releaseAfterImport,
-    homeScreenGuide.open,
+    homeGuideShown,
     home.editing,
     toastActive,
     unlockSpotlightOpen,
@@ -2608,7 +2606,6 @@ function AppContent() {
             onContinue={() => {
               if (user) finishAppGuide(user.id);
               setImportStepPending(false);
-              setReleaseAfterImport(true);
               setCsvGuideOpen(true);
               setTab('settings');
             }}
@@ -2618,22 +2615,10 @@ function AppContent() {
         {user && (
           <WeeklyReviewPrompt
             userId={user.id}
-            enabled={
-              // The review is drawn from Home's figures and records that it was shown.
-              homeConfirmed &&
-              canShowPrompts &&
-              prompt === null &&
-              !announcement.open &&
-              !homeScreenGuide.open &&
-              !guideWaiting &&
-              !importStepPending &&
-              launchPromptAllowed(launchPrompt, 'weekly-review')
-            }
+            enabled={turn === 'weekly-review'}
             shownElsewhere={appNotices.notices?.weekly_review_seen ?? null}
-            onShown={(weekStart) => {
-              setLaunchPrompt((current) => current ?? 'weekly-review');
-              appNotices.record({ weekly_review_seen: weekStart });
-            }}
+            onWaiting={setWeeklyReviewWaiting}
+            onShown={(weekStart) => appNotices.record({ weekly_review_seen: weekStart })}
             onOpenChange={setWeeklyReviewOpen}
             dashboard={dashboard}
             muscleWeeks={reviewMuscleWeeks}
@@ -2694,7 +2679,8 @@ function AppContent() {
         <UnlockCelebrations
           revision={dataRevision}
           mayAsk={rewardsMayAsk}
-          ready={rewardsMayAsk && !finishPopupOpen}
+          ready={turn === 'earned-reward' || turn === 'reward'}
+          onWaiting={setRewardsWaiting}
           onOpenChange={setUnlockSpotlightOpen}
           onMoreRewards={setMoreRewards}
         />
@@ -2718,7 +2704,7 @@ function AppContent() {
             onDismiss={() => setCompletionRecords([])}
           />
         )}
-        {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
+        {turn === 'rest-alerts' && <RestAlertReminder onClose={closeRestAlertReminder} />}
         {tipBlocksOpen && (
           <TrainingBlockDialog
             start="new"
