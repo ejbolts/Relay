@@ -104,7 +104,7 @@ another one to merge first.
 - **Plan:** Two layouts were compared and a third is tried first: name on the first line with the full width, the grey line
   below, the number and chart beside it.
 - **Done when:** No date or number breaks at 320 to 440 px, and rows are no taller than today.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A8. Home, the calendar and training blocks stay in one piece
 
@@ -263,7 +263,7 @@ training, "regular" the one with a year. They show the difference between two ve
   on covered screens. The bell after a rest gets the same treatment.
 - **Done when:** Frames look the same side by side at 320, 390 and 690 px, reduced motion stays still, and the time is
   measured again. No claim about heat or battery: nobody measured it.
-- **Status:** Reviewed; reopening a workout started a moment later on the test machine, which is being looked into.
+- **Status:** Pull request open: [#687](https://github.com/ejbolts/Relay/pull/687).
 
 ### B5. An import no longer freezes everybody
 
