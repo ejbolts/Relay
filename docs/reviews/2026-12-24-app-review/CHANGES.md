@@ -124,7 +124,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Building.
+- **Status:** Built; review after the usage limit resets.
 
 ### A10. Cardio saves without signal
 
@@ -209,7 +209,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Paused while building. Final tests and pictures are left (`feature/split-editor-in-one-piece`, on top of A9).
+- **Status:** Building.
 
 ### A19. Signing out never drops a workout without a word
 
