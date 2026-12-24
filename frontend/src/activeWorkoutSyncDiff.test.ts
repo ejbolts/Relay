@@ -58,7 +58,12 @@ describe('workout sync differences', () => {
     ]);
     expect(workoutSyncDifferences(local, null, name, 'kg')).toEqual([
       { key: 'workout', label: 'Workout', local: 'In progress', remote: 'Ended' },
-      { key: 'row', label: 'Barbell Row', local: 'Set 1: 70 kg × 8 reps', remote: '–' },
+      {
+        key: 'row',
+        label: 'Barbell Row',
+        local: 'Set\u00a01: 70\u00a0kg × 8\u00a0reps',
+        remote: '–',
+      },
       { key: 'notes', label: 'Workout notes', local: 'Gym busy', remote: '–' },
     ]);
     expect(workoutSyncDifferences(null, remote, name, 'kg')).toEqual([

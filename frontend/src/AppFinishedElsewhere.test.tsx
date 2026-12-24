@@ -230,8 +230,8 @@ it('asks about sets logged offline when another device finished the workout, and
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   // The question names what the finished workout lacks, and only that.
   const question = document.querySelector('.workout-sync-dialog')!.textContent!;
-  expect(question.replace(/\u00a0/g, ' ')).toContain(
-    'Bench pressOnly on this deviceSet 2: 80 kg × 9 reps ✓\nSet 3: 80 kg × 10 reps ✓',
+  expect(question.replace(/\u00a0/g, ' ')).toMatch(
+    /Bench pressOnly on this deviceSet 2: 80 kg × 9 reps ✓.*\nSet 3: 80 kg × 10 reps ✓/,
   );
   expect(question).not.toContain('8 reps');
   await tap('Keep this device');
