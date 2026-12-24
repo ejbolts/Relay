@@ -30,6 +30,7 @@
 | A release that downloads only the files that changed (530 KB today) | Vite 6 has no setting for it; needs a custom build step or a major upgrade |
 | Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |
 | One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
+| A mobile test that fails now and then: `split.test.tsx`, "picks existing exercises only" | On #720 the exercise picker did not open within its 4 seconds, although no mobile code differed from the run before, which passed. The cause is not known; this review does not change the native app or its tests |
 
 ## Decided against
 
