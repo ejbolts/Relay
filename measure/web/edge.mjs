@@ -3,6 +3,7 @@
 // ready-made Brotli copies through. The browser's own throttling is not used, because it does
 // not cover connection set-up or requests made by the offline worker.
 import { execFileSync } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import http2 from "node:http2";
@@ -152,15 +153,13 @@ const listen = (server) =>
 /** The shaper alone, so its delay and bandwidth can be checked (see edge.test.mjs). */
 export { listen, shaper };
 
-/**
- * `fault(request)` may answer 'reset', 'lost' (the server gets the request and the
- * connection drops before its answer), 'unanswered' (the same, but left hanging) or a stall in milliseconds for an API request. `state.offline` resets everything.
- * `requests` collects what passed through: { at, method, path, status, bytes, ms, encoding }.
- */
-export async function startEdge({ appPort, link, fault = () => undefined }) {
+/** One certificate for every link of a run. */
+function makeCertificate() {
   const folder = mkdtempSync(join(tmpdir(), "relay-edge-"));
-  const key = join(folder, "key.pem");
-  const cert = join(folder, "cert.pem");
+  const files = {
+    key: join(folder, "key.pem"),
+    cert: join(folder, "cert.pem"),
+  };
   execFileSync(
     "openssl",
     [
@@ -170,23 +169,41 @@ export async function startEdge({ appPort, link, fault = () => undefined }) {
       "rsa:2048",
       "-nodes",
       "-keyout",
-      key,
+      files.key,
       "-out",
-      cert,
+      files.cert,
     ].concat(["-days", "2", "-subj", "/CN=localhost"]),
     { stdio: "ignore" },
   );
+  const made = { key: readFileSync(files.key), cert: readFileSync(files.cert) };
+  rmSync(folder, { recursive: true });
+  return made;
+}
+const { key, cert } = makeCertificate();
+
+/**
+ * The certificate's key, for a browser to trust. Ignoring every certificate error instead would
+ * switch its cache off: Chromium keeps no file from such a connection, so each one is downloaded
+ * twice, by the page and by the offline worker.
+ */
+export const CERTIFICATE_KEY = createHash("sha256")
+  .update(
+    new X509Certificate(cert).publicKey.export({ type: "spki", format: "der" }),
+  )
+  .digest("base64");
+
+/**
+ * `fault(request)` may answer 'reset', 'lost' (the server gets the request and the
+ * connection drops before its answer), 'unanswered' (the same, but left hanging) or a stall in milliseconds for an API request. `state.offline` resets everything.
+ * `requests` collects what passed through: { at, method, path, status, bytes, ms, encoding }.
+ */
+export async function startEdge({ appPort, link, fault = () => undefined }) {
   const requests = [];
   let send = (body, response) => body.pipe(response);
   const sockets = new Set();
   const agent = new http.Agent({ keepAlive: true });
   const state = { fault, offline: false };
-  const tls = http2.createSecureServer({
-    key: readFileSync(key),
-    cert: readFileSync(cert),
-    allowHTTP1: true,
-  });
-  rmSync(folder, { recursive: true });
+  const tls = http2.createSecureServer({ key, cert, allowHTTP1: true });
 
   tls.on("request", async (request, response) => {
     const entry = {
