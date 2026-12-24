@@ -166,7 +166,7 @@ another one to merge first.
 - **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
   weekly review.
 - **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
-- **Status:** Built, in review.
+- **Status:** Reviewed; corrections in progress.
 
 ### A14. Menus that look like one app
 
@@ -209,7 +209,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Built and reviewed twice, two small fixes left.
+- **Status:** Pull request open: [#723](https://github.com/ejbolts/Relay/pull/723).
 
 ### A19. Signing out never drops a workout without a word
 
@@ -615,7 +615,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Two thirds of the work of an opening after a change: about 1,600 ms of processor time and 114,000 rows for five years of training. All other changes together hardly helped here.
 - **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). Then answers about blocks and months that ended long ago stay valid until something in them changes.
 - **Done when:** Every answer equals a freshly worked-out one after every kind of save, and Home appears no later than before.
-- **Status:** Building.
+- **Status:** Built; being combined with the change to assisted lifts (#720), then review.
 
 ### D14. Nothing unchanged is downloaded again, the workouts included
 
