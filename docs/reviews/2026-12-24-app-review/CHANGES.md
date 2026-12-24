@@ -84,7 +84,7 @@ another one to merge first.
   changed.
 - **Done when:** The nine places, a reload on each, fast double and triple taps, a popup that opens at that moment and
   browser Forward are scripted before and after.
-- **Status:** Planned. After A4 and A9.
+- **Status:** Being built.
 
 ### A6. Errors and colours you can read in both themes
 
@@ -182,7 +182,7 @@ another one to merge first.
 - **Why:** The strength editor opened for cardio, with calories and heart rate hidden behind a tap.
 - **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
-- **Status:** Planned. After A3.
+- **Status:** Building.
 
 ### A16. Profiles and the Collection stay in one piece
 
@@ -201,7 +201,7 @@ another one to merge first.
   "Personal records" fell onto a row of their own.
 - **Plan:** As in A8.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** In review, two small corrections known.
+- **Status:** Corrected, review going on.
 
 ### A18. The split editor and Settings stay in one piece
 
@@ -615,7 +615,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Two thirds of the work of an opening after a change: about 1,600 ms of processor time and 114,000 rows for five years of training. All other changes together hardly helped here.
 - **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). Then answers about blocks and months that ended long ago stay valid until something in them changes.
 - **Done when:** Every answer equals a freshly worked-out one after every kind of save, and Home appears no later than before.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### D14. Nothing unchanged is downloaded again, the workouts included
 
@@ -631,7 +631,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It blocks every other save for about half a second on a long history; a prototype took 0.11 s with the same records.
 - **Plan:** The same idea as B7 (#683), with the same random-history test.
 - **Done when:** Records are identical to a full rebuild over many random histories.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### D16. A new release starts without rebuilding everything
 
