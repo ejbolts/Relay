@@ -1,6 +1,12 @@
 import { withFullRepsCounted } from './extraReps';
 import { hasUnassignedMachineSets } from './setMachines';
-import type { WorkoutCategory, WorkoutInput, WorkoutSetInput, WorkoutType } from './types';
+import type {
+  ExerciseKind,
+  WorkoutCategory,
+  WorkoutInput,
+  WorkoutSetInput,
+  WorkoutType,
+} from './types';
 import { workoutSetForAutoSave } from './workoutAutoSave';
 import { finalizeWorkoutIdentity, isCardioTypeWithoutCardio } from './workoutCategory';
 import type { WorkoutDraftMovement } from './workoutMovements';
@@ -181,6 +187,22 @@ function invalidSetFieldMessage(movements: WorkoutDraftMovement[]): string | nul
   return null;
 }
 
+/**
+ * A set as finishing a live workout saves it. One left running (`inactive`) also ticks the sets
+ * entered by hand. A ticked set with nothing in it (such as one ticked before this check existed)
+ * is never recorded; it is kept as an unticked set instead.
+ */
+export function finishedSet(
+  kind: ExerciseKind,
+  item: WorkoutSetInput & { fromPrevious?: boolean },
+  inactive = false,
+) {
+  const set = inactive ? workoutSetForAutoSave(kind, item) : item;
+  return set.completed && !hasRecordedPerformance(kind, set)
+    ? { ...set, completed: false }
+    : withFullRepsCounted(kind, set);
+}
+
 /** Checks whether the workout can be saved now, without saving it. */
 export function checkWorkoutFinish(
   state: WorkoutFinishState,
@@ -207,13 +229,9 @@ export function checkWorkoutFinish(
   const movementsToSave: MovementToSave[] = movements.map((movement) => ({
     ...movement,
     sets: movement.sets.map((item) => {
-      const set =
-        inactiveEndAt === undefined ? item : workoutSetForAutoSave(movement.exercise.kind, item);
-      // A live workout never records a ticked set with nothing in it (such as one ticked
-      // before this check existed); it is kept as an unticked set instead.
-      return !editing && set.completed && !hasRecordedPerformance(movement.exercise.kind, set)
-        ? { ...set, completed: false }
-        : withFullRepsCounted(movement.exercise.kind, set);
+      const { kind } = movement.exercise;
+      if (editing) return withFullRepsCounted(kind, item);
+      return finishedSet(kind, item, inactiveEndAt !== undefined);
     }),
   }));
   const cardioDurationSeconds = completedCardioDurationSeconds(movementsToSave);

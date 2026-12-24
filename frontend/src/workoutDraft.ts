@@ -1,7 +1,10 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
+import { finalizeWorkoutIdentity, isAutomaticWorkoutName } from './workoutCategory';
+import { finishedSet } from './workoutFinish';
 import { validStoredPause } from './workoutPause';
 import type {
+  ExerciseKind,
   MachineSetting,
   RepRange,
   TrackedMovement,
@@ -329,6 +332,20 @@ function setSignature(item: WorkoutSetInput): string {
 const keepsText = (written: string, saved: string | null) =>
   !written.trim() || written.trim() === saved;
 
+/** Whether the name typed here, if any, was saved, as finishing writes it: with its cardio. */
+function keepsName({ name, category }: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+  if (isAutomaticWorkoutName(name, category) || name.trim() === workout.name) return true;
+  const exercises = workout.movements.map((movement) => movement.exercise);
+  return finalizeWorkoutIdentity(exercises, category, name, false).name === workout.name;
+}
+
+/** Whether finishing, here or by itself, saves `entered` as `saved`, or it was ticked since. */
+const isSavedSet = (kind: ExerciseKind, entered: StoredDraftSet, saved: WorkoutSetInput) =>
+  [false, true].some((inactive) => {
+    const set = finishedSet(kind, entered, inactive);
+    return (saved.completed || !set.completed) && setSignature(set) === setSignature(saved);
+  });
+
 /** Whether `saved` is `movement`, whose entered sets are `sets`, with no other ticked set. */
 function isSavedMovement(
   movement: StoredDraftMovement,
@@ -340,24 +357,19 @@ function isSavedMovement(
   let next = 0;
   for (const item of saved.sets) {
     const entered = sets[next];
-    if (
-      entered &&
-      (item.completed || !entered.completed) &&
-      setSignature(entered) === setSignature(item)
-    )
-      next += 1;
+    if (entered && isSavedSet(saved.exercise.kind, entered, item)) next += 1;
     else if (item.completed) return false;
   }
   return next === sets.length;
 }
 
 /**
- * Whether `workout` is `draft` as saved: the sets, notes and name entered in the draft, in its
- * order and supersets, and no ticked set the draft doesn't have. Suggested values nobody entered
- * don't count.
+ * Whether `workout` is `draft` as finishing saves it: the sets, notes and name entered in the
+ * draft, in its order and supersets, and no ticked set the draft doesn't have. Suggested values
+ * nobody entered don't count.
  */
 function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
-  if (!keepsText(draft.name, workout.name) || !keepsText(draft.notes, workout.notes)) return false;
+  if (!keepsName(draft, workout) || !keepsText(draft.notes, workout.notes)) return false;
   const isTicked = (saved: TrackedMovement) => saved.sets.some((item) => item.completed);
   const supersets: [string | null, string | null][] = [];
   let next = 0;

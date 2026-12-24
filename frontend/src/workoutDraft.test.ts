@@ -8,7 +8,8 @@ import {
   writeActiveWorkoutDraft,
 } from './workoutDraft';
 import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
-import type { TrackedSet, TrackedWorkout } from './types';
+import { finishedAndSaved } from './sharedWorkoutTestServer';
+import type { Exercise, ExerciseKind, TrackedSet, TrackedWorkout, WorkoutType } from './types';
 
 class MemoryStorage implements DraftStorage {
   values = new Map<string, string>();
@@ -393,6 +394,66 @@ describe('active workout draft persistence', () => {
     expect(savedWorkoutMatchesOldDraft(stored, saved, Date.UTC(2026, 7, 23, 1))).toBe(false);
     saved.movements[0].sets[2].reps = 8;
     expect(savedWorkoutMatchesOldDraft(stored, saved, Date.UTC(2026, 8, 12))).toBe(false);
+  });
+  it('clears every draft that is saved as it is, whatever finishing makes of it', () => {
+    const exerciseOf = (id: string) =>
+      ({ id, name: id, category: id === 'row' ? 'pull' : 'push', kind: kinds[id] }) as Exercise;
+    const kinds: Record<string, ExerciseKind> = {
+      bench: 'strength',
+      row: 'strength',
+      run: 'cardio',
+    };
+    const empty = { reps: null, weight_kg: null, rpe: null, notes: null, completed: true };
+    const sets = [
+      { ...empty, reps: 5, weight_kg: 100 / 2.2046226218 },
+      { ...empty, partial_reps: 4, weight_kg: 60 },
+      { ...empty, assisted_reps: 2, reps: 0 },
+      { ...empty, partial_reps: 3, completed: false },
+      { ...empty, reps: 8, completed: false },
+      { ...empty, weight_kg: 40 },
+      empty,
+      { ...empty, reps: 8, completed: false, fromPrevious: true },
+      { ...empty, reps: 8, completed: false, fromPrevious: true, notes: ' Slow ' },
+      { ...empty, duration_seconds: 600, incline_percent: 1.5, warmup: true, notes: '  ' },
+      { ...empty, reps: 3, set_type: 'drop' as const, failed: true },
+    ];
+    const names = ['', ' Push day ', 'Push workout', 'Run + Cardio', 'Cardio', 'x'.repeat(200)];
+    const arms = { id: 'arms', name: 'Arms', is_custom: true } as WorkoutType;
+    const orders = [['bench'], ['run'], ['bench', 'run'], ['run', 'bench', 'row', 'run']];
+    let checked = 0;
+    for (const name of names)
+      for (const exercises of orders)
+        for (const type of [undefined, arms])
+          for (const workoutTypeExplicit of [false, true])
+            for (const inactive of [false, true]) {
+              const typed = {
+                ...{ ...draft, name, workoutTypeExplicit, clientSessionId: 'one', notes: ' Good ' },
+                ...(type && { category: 'other' as const, workoutTypeId: type.id }),
+                movements: exercises.map((exerciseId, at) => ({
+                  ...{
+                    ...draft.movements[0],
+                    key: `${at}`,
+                    exerciseId,
+                    notes: ' ',
+                    supersetKey: 'a',
+                  },
+                  sets: sets.map((item, index) => ({ ...item, key: `${at}-${index}` })),
+                })),
+              } as ActiveWorkoutDraft;
+              const saved = finishedAndSaved(typed, exerciseOf, { type, inactive })!;
+              expect(savedWorkoutMatchesOldDraft(typed, saved), `${name}: ${saved.name}`).toBe(
+                true,
+              );
+              checked += 1;
+            }
+    expect(checked).toBe(192);
+  });
+  it('keeps a draft whose typed name was not saved, but not one with only a suggested name', () => {
+    const exerciseOf = (id: string) => ({ id, category: 'push', kind: 'strength' }) as Exercise;
+    const mine = { ...draft, clientSessionId: 'one' };
+    const saved = finishedAndSaved({ ...mine, name: 'Push day' }, exerciseOf)!;
+    expect(savedWorkoutMatchesOldDraft(mine, saved)).toBe(true);
+    expect(savedWorkoutMatchesOldDraft({ ...mine, name: 'Heavy day' }, saved)).toBe(false);
   });
   it('preserves a corrected duration when an old active workout is reopened', () => {
     const storage = new MemoryStorage();

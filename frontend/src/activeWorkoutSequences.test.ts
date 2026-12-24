@@ -5,8 +5,8 @@ import {
   type FinishFields,
   type SharedWorkoutSnapshot,
 } from './activeWorkoutSynchronizer';
-import { SharedWorkoutServer } from './sharedWorkoutTestServer';
-import type { TrackedWorkout, WorkoutInput } from './types';
+import { finishedAndSaved, SharedWorkoutServer } from './sharedWorkoutTestServer';
+import type { Exercise, TrackedWorkout, WorkoutInput } from './types';
 import { reviewedFinishedWorkout } from './finishedWorkoutSend';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { noteUnansweredDraftSave, ownLostSaveRevision } from './unansweredDraftSaves';
@@ -26,8 +26,18 @@ type Rows = Movement[];
 
 const START = Date.UTC(2026, 11, 24, 9);
 
+/** Some sets hold only partial reps, and every one a time, so that a cardio exercise counts it. */
 const set = (key: string, reps: number) =>
-  ({ key, weight_kg: 60, reps, completed: true }) as Movement['sets'][number];
+  ({
+    ...{ key, weight_kg: 60, duration_seconds: 60, completed: true },
+    ...(reps % 5 ? { reps } : { reps: null, partial_reps: reps }),
+  }) as Movement['sets'][number];
+/** Some exercises are cardio, which a finished workout names itself after. */
+const exerciseOf = (id: string) =>
+  ({
+    ...{ id, name: id, category: 'lower' },
+    kind: id === 'press' || /[05]$/.test(id) ? 'cardio' : 'strength',
+  }) as Exercise;
 const exercise = (key: string, sets: Movement['sets']): Movement => ({
   key,
   exerciseId: key,
@@ -192,14 +202,13 @@ async function run(seed: number, older: boolean) {
   const agreed = await server.read();
   /** Finished workouts as the app lists them. */
   const saved = new Map<string, TrackedWorkout>();
-  const savedAs = (draft: ActiveWorkoutDraft) =>
-    ({
-      ...{ client_session_id: draft.clientSessionId, name: draft.name, notes: null },
-      movements: draft.movements.map((row) => ({
-        ...{ exercise: { id: row.exerciseId }, notes: null, superset_group_id: row.supersetKey },
-        sets: row.sets,
-      })),
-    }) as unknown as TrackedWorkout;
+  const faults: string[] = [];
+  const save = (draft: ActiveWorkoutDraft) => {
+    const workout = finishedAndSaved(draft, exerciseOf)!;
+    saved.set(draft.clientSessionId!, workout);
+    if (!savedWorkoutMatchesOldDraft(draft, workout))
+      faults.push(`${draft.clientSessionId} stays although it is saved as it is`);
+  };
   const log: string[] = [];
 
   const devices = Array.from({ length: pick([1, 1, 2, 2, 2, 3]) }, (_, id) => {
@@ -389,7 +398,7 @@ async function run(seed: number, older: boolean) {
           return revision !== null && { active_workout_revision: revision };
         };
         if ((await send(item.fields)) || (await send({ ...item.fields, ...(await own()) }))) {
-          if (!saved.has(item.workout)) saved.set(item.workout, savedAs(item.draft));
+          if (!saved.has(item.workout)) save(item.draft);
           // The server announces the end before its answer empties the queue.
           await device.sync.sync();
           device.queue = device.queue.filter((other) => other !== item);
@@ -476,7 +485,8 @@ async function run(seed: number, older: boolean) {
       log.push(`${device.id} starts ${device.local.clientSessionId}`);
     } else if (device.local && chance(0.15)) {
       const { clientSessionId: workout, movements: rows } = device.local;
-      const finished = chance(0.5);
+      // The app finishes no workout without a set.
+      const finished = chance(0.5) && rows.length > 0;
       let unnamed = false;
       if (finished) {
         device.link = pick(LINKS);
@@ -526,10 +536,10 @@ async function run(seed: number, older: boolean) {
   for (const device of devices) device.link = 'ok';
   for (let round = 0; round < 4 && !asked(); round += 1)
     for (const device of devices) await sync(device);
-  if (asked()) return { asked: true, faults: older ? [] : await answer(), log };
+  if (asked()) return { asked: true, faults: faults.concat(older ? [] : await answer()), log };
 
   const { draft } = await server.read();
-  const faults = ledger.faults(draft);
+  faults.push(...ledger.faults(draft));
   for (const device of devices)
     if (JSON.stringify(device.local?.movements) !== JSON.stringify(draft?.movements))
       faults.push(`device ${device.id} shows another workout`);

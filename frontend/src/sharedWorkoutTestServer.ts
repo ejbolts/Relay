@@ -4,6 +4,9 @@ import type {
   SharedWorkoutSnapshot,
   SyncDependencies,
 } from './activeWorkoutSynchronizer';
+import type { Exercise, TrackedWorkout, WorkoutType } from './types';
+import type { ActiveWorkoutDraft } from './workoutDraft';
+import { checkWorkoutFinish, finishedWorkoutInput } from './workoutFinish';
 
 // A stand-in for /api/active-workout in tests: the rules of backend/app/active_workouts.py that
 // decide what a save becomes (`merge`, `unanswered_base`, `with_save` and `change_draft`), and
@@ -169,4 +172,71 @@ export class SharedWorkoutServer {
     this.finished.set(workout, text(rows));
     return true;
   }
+}
+
+/**
+ * `draft` as the app lists it once it is finished here, sent and saved, or null when the app
+ * wouldn't let it finish. `inactive`: it was left running and finished by itself.
+ */
+export function finishedAndSaved(
+  draft: ActiveWorkoutDraft,
+  exerciseOf: (id: string) => Exercise,
+  { type, inactive = false }: { type?: WorkoutType; inactive?: boolean } = {},
+): TrackedWorkout | null {
+  const selectedType = type ?? ({ id: draft.category, name: draft.category } as WorkoutType);
+  const state = {
+    movements: draft.movements.map(({ exerciseId, ...movement }) => ({
+      ...movement,
+      exercise: exerciseOf(exerciseId),
+      machinePhotosInitialized: true,
+      isComplete: false,
+    })),
+    name: draft.name,
+    category: draft.category,
+    customTypeId: type?.id ?? null,
+    workoutTypeExplicit: Boolean(draft.workoutTypeExplicit),
+    selectedType,
+    typeOptions: [selectedType],
+    types: [selectedType],
+    typesLoading: false,
+    editing: false,
+    resumedWorkoutId: null,
+    startedAt: draft.startedAt,
+    previousDurationMinutes: 0,
+    durationOverrideMinutes: null,
+    pause: { pausedMs: 0, pausedAt: null },
+    editedDurationMinutes: 0,
+    startTime: '',
+    endTime: '',
+    clientSessionId: draft.clientSessionId!,
+    baseRevision: undefined,
+    workoutDate: draft.workoutDate,
+    notes: draft.notes,
+  };
+  const now = draft.startedAt + 60 * 60_000;
+  const check = checkWorkoutFinish(state, inactive ? now : undefined, now);
+  if (check.kind !== 'ready') return null;
+  const { movements, ...workout } = finishedWorkoutInput(state, check);
+  // As the server keeps it: trimmed notes and one way to say warm-up (tracker_schemas.py).
+  return JSON.parse(
+    JSON.stringify({
+      ...workout,
+      id: `saved ${draft.clientSessionId}`,
+      movements: movements.map(({ exercise_id, superset_key, sets, ...movement }) => ({
+        ...movement,
+        exercise: exerciseOf(exercise_id),
+        superset_group_id: superset_key ?? null,
+        sets: sets.map((item) => {
+          const warmup = Boolean(item.warmup) || item.set_type === 'warmup';
+          return {
+            ...item,
+            notes: item.notes?.trim() || null,
+            warmup,
+            set_type: warmup ? 'warmup' : (item.set_type ?? 'normal'),
+            failed: item.failed ?? false,
+          };
+        }),
+      })),
+    }),
+  ) as TrackedWorkout;
 }
