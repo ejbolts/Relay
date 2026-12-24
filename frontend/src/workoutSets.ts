@@ -1,6 +1,7 @@
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
 import { setKindOf } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
+import { sameWeightKg } from './weightUnits';
 
 /** `defaultRest` is the user's default rest, for a strength set with no rest to copy. */
 export function createWorkoutSet(
@@ -34,27 +35,53 @@ export function createWorkoutSet(
   };
 }
 
+/** The weight and reps a set was suggested when its row was made. */
+export type SuggestedValues = Pick<WorkoutSetInput, 'weight_kg' | 'reps'>;
+
+/** A strength set that remembers the weight and reps it starts with as its suggestion. */
+export function withSuggestedValues<T extends WorkoutSetInput>(
+  kind: ExerciseKind,
+  item: T,
+): T & { suggested?: SuggestedValues } {
+  return kind === 'strength'
+    ? { ...item, suggested: { weight_kg: item.weight_kg, reps: item.reps } }
+    : item;
+}
+
 export function createSuggestedWorkoutSet(
   kind: ExerciseKind,
   previous: WorkoutSetInput,
-): WorkoutSetInput {
-  return {
+): WorkoutSetInput & { suggested?: SuggestedValues } {
+  return withSuggestedValues(kind, {
     ...createWorkoutSet(kind, previous, false),
     rest_seconds: kind === 'strength' ? previous.rest_seconds : null,
-  };
+  });
 }
 
 const isWorkingKind = (item: WorkoutSetInput) => ['normal', 'failure'].includes(setKindOf(item));
 
+/** Whether two sets started with the same suggestion; a set without one (an older draft) did. */
+function suggestedAlike(
+  a: { suggested?: SuggestedValues },
+  b: { suggested?: SuggestedValues },
+  field: keyof SuggestedValues,
+): boolean {
+  if (!a.suggested || !b.suggested) return true;
+  return field === 'weight_kg'
+    ? sameWeightKg(a.suggested.weight_kg, b.suggested.weight_kg)
+    : a.suggested.reps === b.suggested.reps;
+}
+
 /**
  * After a working set is logged, the next set takes its weight and reps while it is still an
  * untouched suggestion from the last workout, so it suggests repeating what was just lifted.
+ * Only sets suggested the same weight pass it on, and their reps only when those were the same
+ * too: 42.5 kg on the first of three equal sets reaches all three, while a lighter back-off set
+ * keeps its own weight and reps, and planned reps of 10, 6 and 6 stay 10, 6 and 6.
  */
-export function suggestNextSetFromLoggedSet<T extends WorkoutSetInput & { fromPrevious?: boolean }>(
-  kind: ExerciseKind,
-  sets: T[],
-  loggedIndex: number,
-): T[] {
+export function suggestNextSetFromLoggedSet<
+  T extends WorkoutSetInput & { fromPrevious?: boolean; suggested?: SuggestedValues },
+>(kind: ExerciseKind, sets: T[], loggedIndex: number): T[] {
   const logged = sets[loggedIndex];
   const next = sets[loggedIndex + 1];
   if (kind !== 'strength' || !logged?.completed || !next?.fromPrevious || next.completed) {
@@ -62,10 +89,16 @@ export function suggestNextSetFromLoggedSet<T extends WorkoutSetInput & { fromPr
   }
   if (!isWorkingKind(logged) || !isWorkingKind(next)) return sets;
   if (next.machine_photo_id !== logged.machine_photo_id) return sets;
-  if (next.weight_kg === logged.weight_kg && next.reps === logged.reps) return sets;
+  // A load emptied since, as after a change of machine, is no suggestion to keep; a set that was
+  // suggested without one, such as bodyweight after weighted sets, stays without.
+  const emptied = next.weight_kg == null && next.suggested?.weight_kg != null;
+  if (!emptied && !suggestedAlike(logged, next, 'weight_kg')) return sets;
+  const { weight_kg } = logged;
+  const reps = suggestedAlike(logged, next, 'reps') ? logged.reps : next.reps;
+  if (next.weight_kg === weight_kg && next.reps === reps) return sets;
 
   return sets.map((item, index) =>
-    index === loggedIndex + 1 ? { ...item, weight_kg: logged.weight_kg, reps: logged.reps } : item,
+    index === loggedIndex + 1 ? { ...item, weight_kg, reps } : item,
   );
 }
 
