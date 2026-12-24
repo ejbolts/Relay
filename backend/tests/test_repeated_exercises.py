@@ -193,7 +193,7 @@ def test_the_next_start_of_a_new_release_joins_what_was_left_double(client):
     source, target = custom(client), official(client)
     saved = save(client, (target, sets(60)), (source, sets(50)))
     doubled(saved, target)
-    untouched = save(client, (target, sets(70)), workout_date="2026-11-03")
+    untouched = read(client, save(client, (target, sets(70)), workout_date="2026-11-03"))
     revision = client.get("/api/workouts/revision").json()
     new_release()
     with SessionLocal() as db:
