@@ -648,6 +648,8 @@ def archived_records(archive: sqlite3.Connection) -> StrengthRecords:
         "SELECT value FROM user_settings WHERE key = ?", (FORMER_RECORDS_KEY,)
     ).fetchone()
     records = read_records(kept[0]) if kept else {}
+    if not columns_of(archive, "personal_records"):  # check_schema lets it be missing.
+        return records
     for exercise_id, workout_id in archive.execute(
         "SELECT exercise_id, workout_id FROM personal_records WHERE record_type IN (?, ?)",
         (PersonalRecordType.RELATIVE_STRENGTH.name, PersonalRecordType.ESTIMATED_1RM.name),

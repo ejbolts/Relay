@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import date
 from pathlib import Path
 
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from .former_records import StrengthRecords, keep_former_records, stored_strength_records
+from .member_day import member_today
 from .models import ServerSetting, User, utc_now
 from .profile_badges import sync_badges
 from .profile_borders import borders_for, load_border_history
@@ -82,7 +82,7 @@ def records_before_present_rule(db: Session) -> dict[str, StrengthRecords]:
     collection would, since the present rule can also add records from before those days.
     """
     before = {}
-    today = date.today()
+    today = member_today()
     for user in db.scalars(select(User)).all():
         history = load_border_history(db, user, today)
         borders_for(db, user, today, history)
