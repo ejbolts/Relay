@@ -371,7 +371,7 @@ def test_older_history_reads_every_merged_row_of_one_workout_only(client, other_
     )
     mine = custom(other_client, "Press three")
     log_old(other_client, (mine, [a_set(200, 1)]), day="2026-01-11")
-    for source in (one, two):
+    for source in (two, one):
         assert merge(client, source, three).status_code == 200
     baseline = baseline_of(client, three)
     # In the order of the workout; the unticked set and the earlier workout stay out.
