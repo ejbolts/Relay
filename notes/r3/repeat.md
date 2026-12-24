@@ -1,6 +1,28 @@
 # C9 Repeat a past workout: builder's report (24 Dec)
 
-Branch `feature/repeat-workout` (#700), head `ab877d49`, pushed. **Depends on #696: merge #696 first.** The two sections below are the latest; the rest describes the earlier rounds.
+Branch `feature/repeat-workout` (#700), head `bfc7533c`, pushed, final. **Depends on #696: merge #696 first.** The two sections below are the latest; the rest describes the earlier rounds.
+
+## Joint review of #700 with #684, #695, #696, #703 (F1, F2, F3)
+- **F2 (`8a15de87`), slow older-history read:** the reviewer's patch, checked and taken over. Sessions are kept by workout and those with a working set counted once.
+  - Failed before: the new test counts lines and calls in `tracker.py` for 40 and 80 warm-up-only sessions: 4,485 to 15,205 before (3.4 times), 1,247 to 2,327 now (1.9 times).
+  - Same answers: 968 old and new reads are identical (17 sample accounts at 4 dates, 300 random accounts at 3 dates, with mixed rows, warm-ups, cardio and merged exercises).
+  - `time_warm.py`, median CPU time: 4,387 ms before, 579 and 486 ms now.
+- **F1 (`6445a7f5`, `bfc7533c`), nothing shown in the search:** the Repeat button itself says "Starting…" (`aria-busy`) while it waits and keeps the focus; a second tap does nothing. The same button serves the list, a machine's history and the search.
+  - Failed before: three cases in `AppRepeatWorkout.test.tsx` (Home not confirmed yet, older history loading, a second workout taking the first one's place).
+  - Real browser, joint merge: one line, same size as before and nothing sideways at 320, 360, 390 and 440 px; 130 % text at 320 and 390 px. Search at all of them, machine history at 320 px with 130 %.
+- **F3 (`6445a7f5`), the line above the sets:** it now names the weight that is filled in.
+  - **Done differently from the request:** the logger gets `latest` and `latest_working`, not `latest_working ?? latest`. Otherwise the "last done" date and the "Last time" note would have jumped back to the older session.
+  - Also fixed: for merged exercises in loaded workouts the line read only the first one's sets, while the filled-in rows used both. This is in shared code, so the native app gets it too.
+  - Failed before: one case in `AppRepTarget.test.tsx`, two in `exerciseHistory.test.ts`. The native app's remaining difference is in `mobile/PARITY.md`.
+- **Whole way in the running app** (local merge with #684, #695, #703): opened through the search and through a machine's history, all 10 suggested sets shown, logged and saved (201). The reviewer's search and Repeat test passes there. Editing the new workout saves (200).
+- **Old fault, also on `develop`:** editing an old workout that holds a merged exercise twice is refused (422, "An exercise can only be added once per workout."). Not changed here.
+- **Checks:** 6 backend files, 91 passed; native typecheck and 44 related tests pass; repeat, target line and history tests pass. `git merge-tree` of `bfc7533c` is clean against 14 open branches, #681, #684, #693, #695, #696, #699 and #703 among them. GitHub's checks are green on `bfc7533c`. I stopped a local rerun of ten more App and history test files before it gave a result.
+- **Not tested:** the wait in the plain list in a real browser (my script could not hold Home back; the App test covers it). A screen reader. The own branch's local build ran while the last commit was being made, so GitHub's build is the proof for it.
+
+### More sentences for the PR text
+> While Repeat waits for the latest training, the button itself says "Starting…", also in a search result, and a second tap does nothing.
+> The older-history read no longer slows down for an exercise that is only ever logged as warm-ups.
+> The target line above the sets now names the weight that is filled in when the last older session had only warm-ups.
 
 ## Outside review, round 2 (item 5: an empty set list during an edit)
 - **Cause, confirmed:** `GET /api/exercise-history-baselines` read workouts, settings, weigh-ins and sets in separate queries. A second device that replaced the workout between the first and the last left "Old day" without sets.
@@ -25,7 +47,7 @@ Branch `feature/repeat-workout` (#700), head `ab877d49`, pushed. **Depends on #6
 - **With #684, #695 and #703 merged locally (`07286d20` plus those three):** build passes and 7 test files pass (152), including a throw-away test that the 80 kg back-off sets keep their weight when 105 kg is logged on the first ones.
 - **`git merge-tree` at `ab877d49`:** clean against #684, #695, #703, #681, #682, #683, #704, #676, `records-assisted-bodyweight` and `quick-import-undo`.
 
-### Not done (stopped at the usage limit)
+### Not done at that time (since done, see the joint review above)
 - **The drive through the running app** (merge, open, repeat, finish, edit; also through #703's search). The script `/tmp/relay-review/repeat-workout/codex/way.mjs` was stopped before it printed any result. To resume: serve `/home/user/wt/repeat-tmp` (local merge with #684, #695, #703 and `ab877d49`, not pushed, already built) on 8323 and run it.
 - **No automatic test opens the workout through #703's search**; that path was only read in the code.
 - **Branch on its own after `07286d20`:** web build and tests ran only in the local merge, not on `ab877d49` itself. GitHub's checks were not looked at.
@@ -34,7 +56,7 @@ Branch `feature/repeat-workout` (#700), head `ab877d49`, pushed. **Depends on #6
 - Editing an old workout that holds a merged exercise twice may be refused by the existing rule "An exercise can only be added once per workout." Not tried; not changed here.
 - When the loaded months hold exactly one session of an exercise, filling up a short session does not look at the one before it in older history (as before).
 
-**Ready to merge:** not yet. First #696, green GitHub checks on `ab877d49`, and the app drive.
+**Ready to merge:** yes, after #696, and with or after #684.
 
 ### Sentences for the PR text
 > **Merge #696 first:** this uses its `one_moment` helper.

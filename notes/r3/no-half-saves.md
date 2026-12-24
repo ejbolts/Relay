@@ -1,6 +1,6 @@
 # D18. A refused save never stops half-way
 
-Branch `feature/no-half-saves`, worktree `/home/user/wt/no-half-saves`, on `origin/develop` 6b2d36a1. Pushed (f2730e0c). No PR opened; it can go in on its own, in any order.
+Branch `feature/no-half-saves`, worktree `/home/user/wt/no-half-saves`, on `origin/develop` 6b2d36a1, with #691 (916735cc) merged in. Pushed (d76daa4a). No PR opened. Merge #691 first.
 
 **Done / left:** done: code, tests, docs, release bullet, measurement, breakages, combined run. Left: opening the PR, which also starts GitHub's checks. No further commands needed.
 
@@ -8,7 +8,9 @@ Branch `feature/no-half-saves`, worktree `/home/user/wt/no-half-saves`, on `orig
 **Restoring a full backup** (`account_archive.py`)
 - Before: one save replaced the data, a second worked out the records and told other devices to reload. If the second was refused, the answer was an error, but the data was already replaced, the records were missing and other devices were not told.
 - Now: one commit for the rows, the records, the new revision and the end of old safety backups. `restoring_session` gives the plain connection that copies the rows and a normal session on the same transaction.
-- A refused restore also removes its own safety backup. Before, every failed try pushed out an older one: after two failed tries, the copy from before an earlier, wrong restore was gone.
+- The safety backup made before a restore is listed by that same commit. Before, every failed try pushed out an older one: after two failed tries, the copy from before an earlier, wrong restore was gone.
+- Whether a failed commit was stored after all is read from the database: that backup's row is there or it is not. A full disk ends the transaction by itself, so the transaction's state cannot tell (review, H1).
+- A full disk while the rows are copied is no longer answered with "not a Relay archive, or it is damaged".
 
 **Old safety backups** (same file)
 - Before: files deleted first, then the save. If that was refused, the backup stayed listed with nothing behind it.
@@ -22,6 +24,8 @@ Branch `feature/no-half-saves`, worktree `/home/user/wt/no-half-saves`, on `orig
 I read every other place in the server that deletes files the database names (photos, videos, profile photo, account): all delete after the commit already.
 
 ## Tests
+**After the review (H1, H2; d76daa4a).** Four new cases, all failing on f2730e0c with #691: a refusal at the last flush, one at the commit that ends the transaction as a full disk does, three busy tries in a row followed by a good restore, and a full disk during the copy. `test_account_archive`, `test_account_backups` and `test_workout_auto_save`: 62 pass; the restore tests of `test_imports_do_not_block` and `test_workout_reminders`: 8 pass. Not run here: a really full disk (the reviewer's tiny-disk script) and the hold time again. The rest of this section is from before the review.
+
 New: 10 for the restore (`test_account_archive.py`), 6 for auto-save (`test_workout_auto_save.py`).
 - A restore refused at seven steps, the commit included: every row and every file is as before, and the same restore then works.
 - Another process takes the database right after the safety backup: nothing is replaced, and every listed backup has its files.
@@ -32,7 +36,7 @@ New: 10 for the restore (`test_account_archive.py`), 6 for auto-save (`test_work
 - **On develop's code:** 12 of the 16 fail. The other 4 pass on both and guard the new code: the two refused auto-saves, the owner saving at that moment, and the error right after the commit.
 - **Broken on purpose:** 12 single changes to the new code (`build-half/mut-arch.json`, `mut-auto.json`), such as leaving foreign keys off, deleting files before the commit or ending the live workout in a second save. Each makes a test fail.
 - **On the final code (f2730e0c):** `test_account_archive` 35 and `test_workout_auto_save` 14 pass. `test_account_backups`, `test_workout_reminders`, `test_read_cache`, `test_conditional_opening_reads` and `test_presence`: 73 pass.
-- Release notes tests (46) and prettier pass. Ruff check and format: clean. The full suite was not run here; **GitHub has not checked this branch at all**, because its checks run only on pull requests. Opening the PR starts them.
+- Release notes tests (46) and prettier pass. Ruff check and format: clean. The full suite was not run here; **GitHub has not checked this branch at all** (looked up again at 16:49 UTC: no run for f2730e0c or d76daa4a, although the review calls f2730e0c green), because its checks run only on pull requests. Opening the PR starts them.
 - One existing helper changed: `save_due` in `test_workout_auto_save.py` makes a list, because `save_due_workouts` now hands over each workout as it is saved.
 
 ## How long a restore keeps other saves out
@@ -47,11 +51,10 @@ Records and workouts were the same after every restore. The longer single wait i
 
 ## What a reviewer should attack
 - `restoring_session` switches foreign keys off on a connection of the app's pool and on again. If that ever failed, later deletes on that connection would leave rows behind.
-- A restore now waits 8 s for the database, like every other save, instead of 30 s. On develop a refusal is a 500 with nothing changed; with #691 it is "busy, try again".
+- A restore now waits 8 s for the database, like every other save, instead of 30 s, and then answers "busy, try again" (#691).
 
 ## Known gaps
-- If the database is still busy when a refused restore removes its own safety backup, that backup stays, whole and listed. The next restore drops it when it is old enough.
-- If the server is stopped between the commit and deleting files, those files stay on disk unused.
+- If the server is stopped between the commit and deleting files, those files stay on disk unused. Stopped during a restore, its new photos and unlisted safety backup stay, too.
 - Saving a workout by hand links a finished video in a second save. If that is refused, the app sends the workout again and gets the stored one (the review checked this). Not changed.
 
 ## Merges
@@ -65,7 +68,7 @@ Records and workouts were the same after every restore. The longer single wait i
 "**All or nothing:** Restoring a full backup finishes completely or changes nothing, and a workout Relay saves for you stops showing as live to friends at once." It sits after "Smoother everywhere", where no other branch adds one.
 
 ## Draft PR text
-**What changed and why.** Three things were saved in two steps, and a server too busy for the second left them half done. Restoring a full backup could leave the account without its records. Tidying up old safety backups could leave one listed with its files gone. A forgotten workout that Relay saved could stay live for friends, without a notice to its owner. Each is one save now, and files are deleted only after it. A failed restore no longer pushes out an older safety backup.
+**What changed and why.** Three things were saved in two steps, and a server too busy for the second left them half done. Restoring a full backup could leave the account without its records. Tidying up old safety backups could leave one listed with its files gone. A forgotten workout that Relay saved could stay live for friends, without a notice to its owner. Each is one save now, and files are deleted only after it. A failed restore no longer pushes out an older safety backup, even when the database stays busy or the disk is full.
 
 **How it was verified and how to try it.** `python -m pytest backend/tests/test_account_archive.py backend/tests/test_workout_auto_save.py` refuses a restore and an auto-save at each step and compares every row and file. To try it: Settings > Data & connections > Full backup, download one, log a workout, restore the backup. Records, workouts and photos are back.
 
@@ -74,6 +77,8 @@ Records and workouts were the same after every restore. The longer single wait i
 **Android and iOS.** Suggestion, not tested on Android/iOS: restore a backup on the web and check that the phone reloads its workouts.
 
 **No media:** nothing visible changes.
+
+Merge #691 first: it answers a busy database with "try again", tries a refused auto-save again and keeps a failing live notice from failing a stored save.
 
 Platforms: both (server only)
 

@@ -14,7 +14,7 @@ Lowering a squat that had earned a border:
 
 | Before: saved without a word, the border is gone | After: Relay asks | After "Keep editing" |
 | --- | --- | --- |
-| {{img:/tmp/relay-review/media/edit-warning/save-border-saved-before-360x780.png|Before: the workout is saved and the border is gone}} | {{img:/tmp/relay-review/media/edit-warning/save-border-question-after-360x780.png|After: the question names the border}} | {{img:/tmp/relay-review/media/edit-warning/save-border-kept-open-after-390x844.png|After Keep editing: the editor with all entries}} |
+| {{img:/tmp/relay-review/media/edit-warning/save-border-saved-before-360x780.png|Before: the workout is saved and the border is gone}} | {{img:/tmp/relay-review/media/edit-warning/save-border-question-after-360x780.png|After: the question names the border}} | {{img:/tmp/relay-review/media/edit-warning/save-border-kept-open-after-leaving-390x844.png|After Keep editing: the editor with all entries}} |
 
 | A badge, 390 x 844 | Dark | 440 x 956 | A later record |
 | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ No requirement changes. This only adds a question before an edit that costs you 
 - For a very long history, lowering something, or adding to an older workout, takes about 0.2 seconds more work on the server.
 - One rare case is still not asked: raising the first set in the very first session of an exercise can take First PR away.
 - Older apps and the native app save without asking, as today.
+- Found on the way, older and not changed here: joining a Train together session while an edit is being saved can drop the typed corrections. The stored workout stays. This gets a change of its own.
 
 ## Android and iOS
 

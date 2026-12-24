@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. Planned as [A1 in the review's change list](https://github.com/ejbolts/Relay/blob/d7e70dd448ce1d4d4dc4232ad9818d54e6bab5f6/docs/reviews/2026-12-24-app-review/CHANGES.md#a1-removing-an-exercise-never-loses-training).
+Can be merged on its own, in any order. Planned as [A1 in the review's change list](https://github.com/ejbolts/Relay/blob/ab9fcc89e817505fa43b9235202f499bde9a7452/docs/reviews/2026-12-24-app-review/CHANGES.md#a1-removing-an-exercise-never-loses-training).
 
 ## What changed and why
 
@@ -17,13 +17,13 @@ Can be merged on its own, in any order. Planned as [A1 in the review's change li
 
 | Before: a superset of one, which cannot be saved | After: the pair ends, with Undo | After Undo: both exercises and the ticked sets are back |
 | --- | --- | --- |
-| <img width="250" alt="Before: Romanian Deadlift alone in a superset" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-removed-before-390x844.jpg"> | <img width="250" alt="After: the superset has ended and a message offers Undo" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-removed-after-390x844.jpg"> | <img width="250" alt="After Undo: Back Squat is back with its ticked sets" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-undone-after-390x844.jpg"> |
+| <img width="250" alt="Before: Romanian Deadlift alone in a superset" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-removed-before-390x844.jpg"> | <img width="250" alt="After: the superset has ended and a message offers Undo" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-removed-after-390x844.jpg"> | <img width="250" alt="After Undo: Back Squat is back with its ticked sets" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-undone-after-390x844.jpg"> |
 
 The question, only when sets were logged:
 
 | 360 x 780 | 390 x 844 | 440 x 956 |
 | --- | --- | --- |
-| <img width="250" alt="Remove Back Squat? at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-remove-question-after-360x780.jpg"> | <img width="250" alt="Remove Back Squat? at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-remove-question-after-390x844.jpg"> | <img width="250" alt="Remove Back Squat? at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/006ff5d78b639eeb5d05e92df213c3012f0f9015/app-review-2026-12-24/safe-removal/logger-remove-question-after-440x956.jpg"> |
+| <img width="250" alt="Remove Back Squat? at 360 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-remove-question-after-360x780.jpg"> | <img width="250" alt="Remove Back Squat? at 390 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-remove-question-after-390x844.jpg"> | <img width="250" alt="Remove Back Squat? at 440 pixels" src="https://raw.githubusercontent.com/ejbolts/Relay/aabf66bcf4841391de463325666cef6f14c4bc54/app-review-2026-12-24/safe-removal/logger-remove-question-after-440x956.jpg"> |
 
 ## How it was checked
 
@@ -46,7 +46,7 @@ This touches the code that keeps logged training safe, so it was reviewed indepe
 - Undo after you have added the same exercise again keeps the sets of both, but can drop the old row's note.
 - Adds one nullable database column (migration 0076, tested up and down).
 - **Installed apps that are not yet updated** sync exactly as before, including the old fault.
-- **Still open, as before this change:** if a phone never got any answer during a workout and another device logged into it, finishing on the first phone drops the other device's sets. The fix is a change of its own that follows this one.
+- **Still open, as before this change:** two ways in which finishing on one phone can drop sets from another. If a phone never got any answer during a workout and another device logged into it, finishing on the first phone drops the other device's sets. And if a phone logged sets offline while the other one finished the workout, those sets are cleared when it reconnects. One change that follows this one closes both (D17 in the review's change list); best merged right after it.
 - As before: one phone can show a needless "Both devices changed" question when a discard has not got through yet and the next workout is started. Nothing is lost.
 - As before this change: signing out before a pending save has gone through clears the workout from the phone without a warning. #693 changes that.
 

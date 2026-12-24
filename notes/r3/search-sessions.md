@@ -1,7 +1,17 @@
 # C12: search past sessions
 
-Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit 15730ba7). Base `develop` 6b2d36a1 plus #696 (**merge #696 first**). No migration, no new index,
+Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit 3eacc0f2). Base `develop` 6b2d36a1 plus #684, #696 and #700 (**merge these three first**). No migration, no new index,
 no new package, nothing under `mobile/` but one line in PARITY.md.
+
+## Joined with #684 and #700
+- Merged #684 (5285018d) and #700 (bfc7533c) without conflicts; commits b1b164ee, 51b8be9d, 3eacc0f2.
+- **Joint test** `AppSearchRepeat.test.tsx` (the reviewer's, plus one of mine): search, open, repeat, tick, finish; every set as it was, with and without
+  older history. The search's answer holds no sets; the rows come from the workout itself. While older history loads, the button in the search says "Starting…".
+- **It fails without each of the three rules** (`search-sessions/mutate.log`): the repeated session's own sets (#700) 1 of 3, merged rows together (#700) 3 of 3, each set's own weight (#684) 2 of 3.
+- Passed here: joint 3, app 34 (`AppSessionSearch`, `AppRepeatWorkout`, `AppRepTarget`), rules and search screen 254, backend 73 (search, one moment, baselines, merge); `tsc -b`, eslint, ruff.
+  Build passes. GitHub on 3eacc0f2: Frontend, Backend and Mobile checks passed.
+- **Merging later:** `merge-stays-editable` conflicts with this branch in the release notes only (same place for the bullet). `no-half-saves` (release notes) and
+  `one-number-one-meaning` (`HistoryScreen.tsx`) conflict with #700, not with the search.
 
 ## Outside review, round 2 (item 4: 500 during an import)
 - **Cause, confirmed:** the search read the exercise names, the matching workouts and the results' details each at its own moment. An import that

@@ -86,3 +86,50 @@ Not run with it: `test_imports_do_not_block`, archive and export tests.
 ## Not tested
 The native app, older apps against the new server (read only: the new field is optional, old apps call deleted sessions "identical"),
 the full suites, a restore on another server, body-weight files beyond the builder's tests, the speed of fix 1.
+
+# Second look (ff77991f, 24 Dec 16:51-17:10 UTC)
+
+**Verdict: merge after one small fix (S1).** The must-fix is gone: no workout was left out for its numbers alone.
+- S1 (fix first, one character): a double from the **same day** as the last import still comes in without a word.
+- S2 (small): the warnings box cuts the second warning mid-sentence at 320 and needs scrolling.
+- S3, S4 (rare or wording, can wait or be written down as known).
+Undo, the box, the order, another app after a rename and 1.4.2 behave sensibly. Import speed is not worse than #707 in one run each.
+
+## Findings
+**S1. Same day, no warning.** `comparison_warnings` in `backend/app/tracker_csv.py` compares `workout_date < last_import`. Seen (`s6.py`):
+Strength Level file at noon and again in the evening; today's workout imported from Hevy, corrected there, exported again. Both: 1 added,
+the first one still there, no warning. The same correction to yesterday's workout is warned. With `<=` both are warned
+(tried in my worktree). Cost: a workout really done later on the day of the last import is warned once too.
+`last_import` is the UTC day; from reading only, a member far east of UTC can still miss the warning for "today".
+
+**S2. Warnings box.** `.workout-import-warnings ul { max-height: 9rem }` (`frontend/src/styles.css:3626`, older than this branch). At 320 it ends at
+"9 sessions to add are from before your last import from"; at 390 both fit, the other two are below the edge.
+Pictures `/tmp/relay-review/rv-reimport/shots/second-sheet-320.png` and `-390.png`. About 16rem would hold both new ones at 320 (my estimate, not tried).
+
+**S3. Old import, same file now chosen as another app** (import from before this release, workout corrected or deleted since): comes in again without a
+warning, 2 of 5 in `s6.py`, 5 sessions in the random histories. The warning only looks at imports from the same app. On #707 nothing warned at all.
+
+**S4. Wording for apps without the box.** 1.4.2 (and the native app) read "match that exercise or leave them out", but can only match. "match that exercise"
+alone would be true everywhere; the box says the rest.
+
+## Checked
+- Colliding files, `partial.py` seeds 1-25: **0 of 450** left out (was 103 at 58e5e292, 21 with my patch).
+- Random histories, new `fuzz3.py` (whole and partial files, lb/kg, other app, rename, merge, edit, delete, undo, corrected in the source, imports from
+  before this release): 28 histories, 119 imports, **0 faults**. 26 sessions doubled with a known cause and the warning, 2 without (S3).
+  The first version, `fuzz2.py` (60 histories), stopped 9 times; each time the warning was there and my own list of causes was incomplete.
+  These histories are dated in May, so they cannot show S1. The old `fuzz.py`, 15 histories: 0 faults.
+- 115-session file (`s7.py`): 3 new first, then 2 deleted, then the known ones.
+- Same file as another app after a rename, an edit and a delete: 0 added, 1 stays deleted.
+- Older hand match (5 workouts, 1 new day): as it is 6 added, 5 named; box 1 added; matched 1 added. Next review after the box: 0 added.
+- Undo: takes back exactly what the import added, with and without the box, and the new exercise; the five are then named again.
+- Two sessions that fit one workout: both named after an old import, so the box leaves out both, one of them possibly real. The box says how many.
+- 1.4.2's real frontend on this backend (`second-old142-*`): both warnings, new ones first, look-alikes shown as "Add session", deleted ones counted as
+  "identical existing sessions". In light mode its warnings are dark on dark; that is 1.4.2's own fault and cannot be fixed from here.
+- Browser at 320 and 390, light, Strong file with 4 new, 5 corrected, 14 look-alikes, 3 deleted: one tap leaves out all 14, saved 9 (57 to 66), no
+  sideways scrolling, no errors in the page.
+- Heavy, one run each in the lane, processor time, #707 then this: first review 1.50 / 1.24 s, import 10.5 / 9.3 s, review again 2.53 / 2.69 s, own export
+  2.88 / 3.23 s, after a rename 2.52 / 2.57 s, undo 0.58 / 0.50 s. One run at load 55: read as "no clear difference".
+
+## Not checked in this look
+The native app on a device, dark mode and 200% text of the second box, Safari. Of the tests I ran only `test_import_newer_export.py` and
+`test_import_histories.py`, with `<=` in place: 28 pass, so no test covers the day of the last import itself.

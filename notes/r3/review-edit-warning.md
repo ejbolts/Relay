@@ -2,7 +2,7 @@
 
 `feature/warn-before-reward-loss` at `08e83caf`, only the commits after `118d20a2` (#686). 24 Dec, 14:26 to 15:13 UTC.
 
-## Verdict: merge after fixes (2 must-fix, both small)
+## First verdict: merge after fixes (2 must-fix, both small). Final verdict: MERGE, see "Second look" at the end
 
 The core is right. In the app: 145 to 90 kg asks, "Keep editing" leaves workout and awards identical, "Save anyway" saves once.
 
@@ -73,9 +73,27 @@ Don't use `save-border-saved-before-390x844.png` or `save-border-saved-after-390
 
 Reviewer's test and server fix, not committed: `/tmp/relay-review/review-edit-warning/test_review_probe.py`, `server-fix.patch`.
 
-## Second look (e54f1087, 24 Dec 15:52 UTC on)
+## Second look (`e54f1087`, 24 Dec, 15:52 to 16:30 UTC)
 
-- In progress. My throwaway tests on this head: list whole at all 20 places, deleted workout 404, Old Rival refused. `test_edit_impact` (12) passes.
-- Browser, 390x844, server 9 s late: Save, Back, question over Training, "Keep editing": back in the editor, 90 kg and the note still there, focus on Save, server untouched, Back then asks "Discard changes?".
-- Same after Back and then Social. Today's workout, a heavier set (80 to 82.5) and a ticked added set: one plain PUT each, nothing else about awards. Earlier session 95 to 97.5: checked, saved, no question; 95 to 110: asks about Old Rival.
-- Join case TRIED on this head: workout running, saved workout edited 145 to 90, Save (server 9 s late), Train together invite link opened: the running workout opens; the question then comes; "Keep editing" shows the running workout. The typed 90 is gone, the stored workout is untouched (revision 1, 145 kg). Base still to compare.
+**Final verdict: merge**, after #686 and #696. Both must-fixes and the gap are fixed; no new must-fix.
+
+- **Server:** my throwaway tests on the new head: a save by another device at each of 20 places in the second look: Pound for Pound II is listed every
+  time (before: missing at 3). Workout deleted meanwhile: 404 (before: 500). `test_edit_impact.py`: 12 pass. The two changed web test files: 46 pass.
+- **Keep editing, 390x844, server 9 s late:** after Back, and after Back and Social: back in the editor, 90 kg and a typed note still there, focus on
+  Save, stored workout identical. Back then asks "Discard changes?" and returns to the screen you were on.
+- **Old Rival:** earlier session 95 to 110 kg with the exercise done again since: asked, nothing saved. 95 to 97.5 kg: checked, saved, no question.
+- **Today's workout:** a heavier set, and a ticked added set: one plain save each, no check and no other award request.
+- **Not caught, both rare:** First PR in the very first session (builder's note), and a later session logged on another device that this phone has not
+  loaded yet (from the code).
+
+**Own finding, older than this change (should-fix, elsewhere):** opening a Train together invite link while an edit is being saved closes that edit when
+a workout is running (`completeTrainJoin`, `App.tsx`, same code in `develop`; tried on both builds).
+- Base, save fails: the typed numbers are gone without a word. Base, save works: nothing is lost (from the code).
+- This change adds one more way there: the question comes, "Keep editing" shows the running workout, the typed numbers are gone.
+- Only the unsaved corrections are lost; the stored workout is untouched. It needs a running workout, an edit of another one, and a join inside
+  the moment of saving. An edit that is not being saved yet is safe: "Discard changes?" comes first.
+- Not tried: a fix, and joining by scanning a code.
+
+**Pictures** (`/tmp/relay-review/media/edit-warning/`): `save-border-saved-before-360x780.png`, `save-border-question-after-360x780.png`,
+`save-border-kept-open-after-leaving-390x844.png`, `save-badge-question-after-390x844.png`, `save-later-record-question-after-390x844.png`,
+`save-border-question-after-dark-390x844.png`.

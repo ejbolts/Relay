@@ -1,4 +1,4 @@
-**Merge #696 first:** the search uses its way of reading everything from one moment of the database. Planned as {{plan:c12-search-past-sessions|C12 in the review's change list}}.
+**Merge #684, #696 and #700 first.** This branch contains their commits. The search reads everything from one moment of the database (#696), and a found session can be repeated (#700) with each set's own weight (#684). Planned as {{plan:c12-search-past-sessions|C12 in the review's change list}}.
 
 ## What changed and why
 
@@ -6,7 +6,8 @@ A session from last spring could only be found by paging through the list. A sea
 
 - **What is searched:** a workout's name and notes, its exercises (also by other names, so "military press" finds Overhead Press) and their notes. Case and accents do not matter: "ruckentag" finds "Rückentag".
 - **Results:** newest first, ten to a page, with the matching words in bold and the piece of the note around them.
-- **Opening one** shows its week with that session open, with the usual Export, Edit and Delete. Back returns to the results where you left them.
+- **Opening one** shows its week with that session open, with the usual Export, Edit, Delete and Repeat workout. Back returns to the results where you left them.
+- **Repeating a found session** starts it with every set as it was. While your newest training is still loading, its button says **Starting…**.
 - **Typing never waits.** The search asks after a short pause, and a late answer to older words is dropped.
 - **Offline** it searches the sessions saved on the phone and says so, then searches again by itself when the connection returns.
 
@@ -30,7 +31,8 @@ A session from last spring could only be found by paging through the list. A sea
 - The reviewer found two faults, both fixed with tests: Forward and then Back lost the search, and deleting the only result on the last page left an empty screen.
 - A second review found two more, both fixed with tests that failed before. A search during an import or an edit on another device could end in an error, or show a match with nothing in it; it now reads everything from one moment. And a session from a week that was only partly loaded now opens without a connection too.
 - Tried in the browser: a late answer, a server failure, going offline and coming back, keyboard use, deleting and Undo, light and dark, 320 to 440 pixels and a desktop size, and accounts with no, 43 and 1,652 workouts.
-- 15 new server tests, 36 new web tests, the related existing tests, types, lint and build.
+- A joint test searches for an old session, opens it, repeats it, ticks every set and finishes: all sets keep their own weight and reps, also when two of its exercises were merged later. It fails when any one of three rules from #684 and #700 is taken out.
+- 17 new server tests, 50 new web tests, the related existing tests, types, lint and build.
 
 **To try it:** Training > Sessions, scroll to the list, press the magnifier and type `shoulder` or part of a note. Open a result, then an exercise, then press Back twice.
 

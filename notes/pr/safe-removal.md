@@ -46,7 +46,7 @@ This touches the code that keeps logged training safe, so it was reviewed indepe
 - Undo after you have added the same exercise again keeps the sets of both, but can drop the old row's note.
 - Adds one nullable database column (migration 0076, tested up and down).
 - **Installed apps that are not yet updated** sync exactly as before, including the old fault.
-- **Still open, as before this change:** if a phone never got any answer during a workout and another device logged into it, finishing on the first phone drops the other device's sets. The fix is a change of its own that follows this one.
+- **Still open, as before this change:** two ways in which finishing on one phone can drop sets from another. If a phone never got any answer during a workout and another device logged into it, finishing on the first phone drops the other device's sets. And if a phone logged sets offline while the other one finished the workout, those sets are cleared when it reconnects. One change that follows this one closes both (D17 in the review's change list); best merged right after it.
 - As before: one phone can show a needless "Both devices changed" question when a discard has not got through yet and the next workout is started. Nothing is lost.
 - As before this change: signing out before a pending save has gone through clears the workout from the phone without a warning. #693 changes that.
 

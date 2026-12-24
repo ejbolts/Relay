@@ -171,3 +171,31 @@ Stop-safely moved to 17:12 UTC (pace 33%/h).
 16:20: D4 reviewed: must-fix x3, repair at start dropped (decision) -> a20e. D3 reviewer still running.
 16:22: D3 reviewed: merge after fixes -> a421 takes over (a20e has D4). #711 green.
 16:26: D17 059dbbd4 -> ad5a reviews (8423-24). a5104 idle.
+16:32: STATUS.md entry written. #693's fix (d777347a) read by me: correct. 
+16:36: C10 = #713 (after #686, #696). D20 (join during save) added, not started. #712 green.
+16:40: D1 fde50f59 done, to be reviewed by a44138 (ports 8425-26). Merge notes: C10/#713 replace_workout must become member_today() (own-day test fails until then); B5 #691/unchanged-stays-on-phone one line in test helper (r3/own-day.md).
+16:46: D18 reviewed: H1+H2 -> a421 (then back to D3). a2ac idle, D1 with a44138.
+16:55: #700 bfc7533c final, text posted. a03a9 does #703 (merge #684+#700+joint test), then D19. a83c idle.
+17:02: OUTSIDE-REVIEW.md drafted in docs folder (NOT committed; @@703@@ placeholder to be filled when a03a9 reports).
+17:10(16:46 real): D9 reviewed: 3 must-fix -> a870 (8387-88). D4 told of the #683 combination. Stop moved to 17:26 UTC. #713, #712 green; #703 head 51b8be9d green, joint test pending (a03a9).
+16:56: #703 head 3eacc0f2 (joint test in, backend CI running; text prepared, not posted). D3 ff77991f -> aadd recheck; D18 d76daa4a -> a2ac recheck. a421 idle. D19 01651041 (contains #684), a03a9 finishing. Shared popup header at 320/200% cuts title + Save button -> D11.
+16:58: D14 -> a421 (feature/unchanged-never-again on #690, 8401-02)
+17:06: #703 posted; OUTSIDE-REVIEW.md committed. User's full report: deliver in chat now (short table + file).
+17:10: D1 reviewed: 3 small fixes -> aa5f (maybe stack on #713). User got the full outside-review report in chat at 16:54.
+17:14: A17 58205c27 -> ad9fe reviews (8427-28), text in r3/page-wraps.md; #709 release.json conflict only.
+17:18(17:01 real): D17 reviewed: 3 must-fix -> a5104. OLD fault (develop too): phone A logs offline, phone B finishes, A reconnects => A's extra sets gone (savedWorkoutMatchesOldDraft). Put into #688's Risks; tell user.
+17:06: #688 text + OUTSIDE-REVIEW + D17 entry name the second old loss. Stop at 17:16.
+17:08: D19 01651041 done (r3/first-start.md, pr/first-start.md; after #684). REVIEW AFTER 19:20 (idle reviewer a7e55dd36d6e416a0 or acf7e82aeb0a52743; ports 8429-30). Then a03a9 free: B2 (after #695, 8357-58).
+17:14 SAFE STOP announced to a532 (A18), ac7e (A10), ab49 (A13), a2ac (D18 recheck), a5a7 (C8), a870 (D9), a421 (D14), aa5f (D1), ad9fe (A17 review), a5104 (D17), stop by 17:26.
+AFTER 19:20: second looks: D4 0f751d61 -> a21b36ca393fcb445; C13 2d2b41b0 -> its reviewer (see r3/review-weigh-in.md; id in HANDOVER above, else a6caabeb3b5da1bea); D19 01651041 -> a7e55dd36d6e416a0. D3: S1/S2/S4 fixed by me in wt/reimport (uncommitted until tests pass; log scratchpad/d3.log), then PR (text in r3/reimport.md, after #691,#697,#707).
+Merge-notes: D4 x #703: two release lines (keep both).
+17:20 stopped so far: a5104 D17 c1653dc7 (three must-fixes coded with tests; left: sequences through App rule, second tab, mobile jest, docs) | ab49 A13 c79d56a9 (choose layout A/B) | aa5f D1 2b4a2f1e READY: stacked on #713, PR text in r3/own-day.md, recheck of the 3 fixes by a44138 after 19:20 (short), then PR | a532 A18 c8e9af5a (one number open: wrap check reports nothing for "add exercise"; then recheck by ad9fe) | a421 D14 e20c243c (opening 37->7 KB, weigh-in 141->41, after look-back 371->90; left: old-month edit in browser, backend tests, PR text) | ad9fe A17 review paused, two should-fixes known (Log cardio extra row -> second column min 10.25rem; "All time PR" mixed rows 385-410) -> builder ac954a75986b19f68 can start on those.
+Idle builders: a83c (free), a03a9 (free -> B2), a20e (free), ac95 (A17 fixes).
+Merge note: D9 records-assisted adds date.today() in derived_data.py:85 -> member_today() with D1.
+17:20 real: ALL AGENTS STOPPED. D18 = #714 (after #691; note moved to after "Collection", merges clean). D3 a head pushed (S1,S2,S4 fixed by me, field moved so #676 merges; retake the "similar" pictures (text changed: "match that exercise."), then PR from r3/reimport.md text) -> a421.
+D9 7aaeb499 -> second look by a1b5825964c5eae21 (also: with #714 `keep_former_records` must run right after its `rebuild_personal_records`: stack D9 on #714 or note; "back to the release before and forward again" fails in reviewer's attack file: judge).
+A10 a54af907 READY for review (keepConfirmedSaves in App.tsx first; reviewer acf7e82aeb0a52743; conflicts App.tsx #699 + popups-wait, CardioScreen #698: keep both -> maybe stack/merge #698,#699).
+C8 ce8eb2f0: pictures to retake, AppWorkoutRecovery, 6 conflicts -> a5a7.
+note-anchor.py <worktree> "<bullet start>" [branches..] finds a place for a release note that merges with every open PR.
+17:21 real: 85 % used, machine quiet: short second looks D1 -> a44138, D4 -> a21b36.
+17:33: pr/own-day.md + body ready; open after a44138's OK: pr.py own-day feature/members-own-day 'Today is your own day, wherever you train'
