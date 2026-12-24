@@ -524,6 +524,79 @@ describe('a long list', () => {
     expect(onChoose).toHaveBeenCalledWith([many[7]], {});
   });
 
+  describe('a tap while the list changes', () => {
+    const chosen = () =>
+      [...list().querySelectorAll('.exercise-option-select[aria-pressed="true"]')].map(
+        (row) => row.closest<HTMLElement>('[data-exercise-id]')!.dataset.exerciseId,
+      );
+    const send = (id: string, type: string, at = performance.now()) =>
+      act(async () => {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1 });
+        Object.defineProperty(event, 'timeStamp', { value: at });
+        button(id, '.exercise-option-select').dispatchEvent(event);
+      });
+
+    beforeEach(async () => {
+      // A frame every 16 ms, with the message sent in it arriving right after.
+      vi.stubGlobal('requestAnimationFrame', (run: () => void) => window.setTimeout(run, 16));
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id));
+      vi.stubGlobal(
+        'MessageChannel',
+        class {
+          port1 = { onmessage: () => {}, close: () => {} };
+          port2 = { postMessage: () => this.port1.onmessage() };
+        },
+      );
+      await setValue('.exercise-search', 'press');
+      await wait(20);
+    });
+
+    it('chooses the row that was tapped, also when the other rows arrive meanwhile', async () => {
+      await send('lift-2', 'pointerdown');
+      await wait(260);
+      expect(names()).toHaveLength(20);
+      await send('lift-2', 'click');
+      expect(chosen()).toEqual(['lift-2']);
+    });
+
+    it('chooses a row right after the workout behind it was drawn again', async () => {
+      await show({ excludedIds: [], recentExerciseIds: ['lift-35', 'lift-30', 'lift-2'] });
+      await send('lift-2', 'pointerdown');
+      await send('lift-2', 'click');
+      expect(chosen()).toEqual(['lift-2']);
+    });
+
+    it('chooses nothing when another row came under the finger', async () => {
+      await send('lift-2', 'pointerdown');
+      await setValue('.exercise-search', 'row');
+      await send('lift-1', 'click');
+      expect(chosen()).toEqual([]);
+      await wait(20);
+      await send('lift-1', 'pointerdown');
+      await send('lift-1', 'click');
+      expect(chosen()).toEqual(['lift-1']);
+    });
+
+    it('chooses nothing when the finger landed before these rows were shown', async () => {
+      const landed = performance.now();
+      await setValue('.exercise-search', 'row');
+      await wait(20);
+      // A busy phone hands the touch over only now.
+      await send('lift-1', 'pointerdown', landed);
+      await send('lift-1', 'click');
+      expect(chosen()).toEqual([]);
+    });
+
+    it('leaves the keyboard and a screen reader alone, also after scrolling by touch', async () => {
+      await setValue('.exercise-search', 'row');
+      await select('lift-1');
+      await send('lift-3', 'pointerdown');
+      await send('lift-3', 'pointercancel');
+      await send('lift-5', 'click');
+      expect(chosen().sort()).toEqual(['lift-1', 'lift-5']);
+    });
+  });
+
   it('says how many exercises the button adds', async () => {
     const add = () => document.querySelector('.add-selected-button')!.textContent;
     await select('lift-5');

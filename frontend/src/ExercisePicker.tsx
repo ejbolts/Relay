@@ -25,6 +25,7 @@ import { optimisePhoto } from './photoOptimise';
 import { PopupDialog } from './PopupDialog';
 import { CATEGORY_LABELS } from './trainingSummary';
 import type { Exercise, ExerciseCreateInput, MachinePhotoUsage, WorkoutCategory } from './types';
+import { useTapOnShownRow } from './useTapOnShownRow';
 import { itemsInSelectionOrder, localDate } from './utils';
 import { supersetGroupName } from './workoutSupersets';
 import './exercisePicker.css';
@@ -147,6 +148,9 @@ export function ExercisePicker({
     rowsLeft -= drawn.length;
     return { ...section, exercises: drawn };
   });
+  const tapOnShownRow = useTapOnShownRow(
+    sections.flatMap((section) => section.exercises.map((exercise) => exercise.id)).join(),
+  );
   const resolvedMachineChoices = resolveMachineChoices(selectedIds, savedMachines, machineChoices);
 
   // Every row gets the same handlers each time, so only the rows that changed are drawn again.
@@ -373,6 +377,7 @@ export function ExercisePicker({
           onWheel={drawAllRows}
           onScroll={drawAllRows}
           onKeyDown={drawAllRows}
+          {...tapOnShownRow}
         >
           {drawnSections.map(
             (section) =>
