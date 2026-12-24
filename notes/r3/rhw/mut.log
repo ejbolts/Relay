@@ -1,0 +1,94 @@
+
+ RUN  v4.1.12 /tmp/relay-review/r3/rhw/src/frontend
+
+ ❯ src/WorkoutReactionControl.test.tsx (21 tests | 1 failed | 19 skipped) 34433ms
+   × brings the comment field into view when opened by its button, without taking focus 1363ms
+ ❯ src/SharedWorkoutHistory.test.tsx (8 tests | 1 failed | 7 skipped) 3168ms
+   × brings a session you tap back into view when a longer one above it closes 420ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/SharedWorkoutHistory.test.tsx > brings a session you tap back into view when a longer one above it closes
+AssertionError: expected [] to deeply equal [ <button …(2)>…(4)</button> ]
+
+- Expected
++ Received
+
+- [
+-   <button
+-     aria-expanded="true"
+-     class="history-card-summary"
+-   >
+-     <i
+-       aria-hidden="true"
+-       style="background: rgb(245, 158, 11);"
+-     />
+-     <span
+-       class="history-card-copy"
+-     >
+-       <strong>
+-         Workout 2026-10-07
+-       </strong>
+-       <small>
+-         Wed 7 Oct
+-       </small>
+-     </span>
+-     <span
+-       class="history-card-metric num"
+-     >
+-       –
+-     </span>
+-     <span
+-       aria-hidden="true"
+-       class="history-card-chevron"
+-     >
+-       <svg
+-         aria-hidden="true"
+-         class="pulse-icon "
+-         focusable="false"
+-         viewBox="0 0 24 24"
+-       >
+-         <path
+-           d="M6 9l6 6 6-6"
+-         />
+-       </svg>
+-     </span>
+-   </button>,
+- ]
++ []
+
+ ❯ src/SharedWorkoutHistory.test.tsx:266:42
+    264|     await act(async () => summary(cards[1]).click());
+    265|     expect(cards[0].classList.contains('open')).toBe(false);
+    266|     expect(scrollIntoView.mock.contexts).toEqual([summary(cards[1])]);
+       |                                          ^
+    267|     await act(async () => summary(cards[1]).click());
+    268|     expect(scrollIntoView).toHaveBeenCalledTimes(2);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > brings the comment field into view when opened by its button, without taking focus
+AssertionError: expected [ 'comment-composer', …(1) ] to have a length of 1 but got 2
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ src/WorkoutReactionControl.test.tsx:617:22
+    615|     await answered();
+    616|     expect(host.querySelector('.comment-composer')).not.toBeNull();
+    617|     expect(scrolled).toHaveLength(1);
+       |                      ^
+    618|   } finally {
+    619|     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoV…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 2 passed (4)
+      Tests  2 failed | 5 passed | 31 skipped (38)
+   Start at  05:09:05
+   Duration  66.68s (transform 539.40s, setup 1.20s, import 13.87s, tests 38.09s, environment 9.80s)
+

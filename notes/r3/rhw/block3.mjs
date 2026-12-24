@@ -1,0 +1,18 @@
+import { open, dismissPrompts } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+import { clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+const [,, port] = process.argv;
+const s = await open({ port:+port, account:'sample-regular', device:'360x780', context:{deviceScaleFactor:1.5} }); const { page } = s;
+await page.waitForTimeout(3000); await dismissPrompts(page,2000); await clearDialogs(page,900);
+await page.mouse.move(180,400); await page.mouse.wheel(0,300); await page.waitForTimeout(700); console.log('page wheel ->', await page.evaluate(()=>scrollY));
+const cdp=await s.context.newCDPSession(page); await cdp.send('Input.synthesizeScrollGesture',{x:180,y:400,yDistance:-250,speed:900,gestureSourceType:'touch'}); await page.waitForTimeout(700); console.log('page touch ->', await page.evaluate(()=>scrollY));
+await page.evaluate(()=>scrollTo(0,0));
+await page.locator('.training-block-home').first().evaluate(e=>e.click()); await page.waitForTimeout(1200);
+await page.locator('.training-block-new').first().evaluate(e=>e.click()); await page.waitForTimeout(1200);
+console.log(await page.evaluate(()=>{const d=document.querySelector('.training-block-form').closest('dialog');const c=getComputedStyle(d);const a=getComputedStyle(document.querySelector('.training-block-form').closest('dialog').querySelector('.popup-dialog-actions'));const h=getComputedStyle(d.querySelector('header'));return JSON.stringify({oy:c.overflowY,ta:c.touchAction,osb:c.overscrollBehaviorY,pos:a.position,bottom:a.bottom,bg:a.backgroundColor,hpos:h.position,html:getComputedStyle(document.documentElement).overflowY,body:getComputedStyle(document.body).overflowY,sbw:c.scrollbarWidth})}));
+const m=()=>page.evaluate(()=>{const d=document.querySelector('.training-block-form').closest('dialog');const b=[...document.querySelectorAll('.training-block-starts button')].at(-1).getBoundingClientRect();return `top ${d.scrollTop} last ${Math.round(b.bottom)} footer ${Math.round(document.querySelector('.training-block-form').closest('dialog').querySelector('.popup-dialog-actions').getBoundingClientRect().top)}`});
+console.log('at rest',await m()); console.log('open dialogs', await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.className).join(' | '))); await page.screenshot({path:`shots/block3-rest-${port}.png`});
+await page.mouse.wheel(0,200); await page.waitForTimeout(700); console.log('dialog wheel ->', await m());
+await cdp.send('Input.synthesizeScrollGesture',{x:180,y:400,yDistance:-150,speed:600,gestureSourceType:'touch'}); await page.waitForTimeout(700); console.log('dialog touch ->', await m());
+await page.evaluate(()=>{document.querySelector('.training-block-form').closest('dialog').scrollTop=999}); await page.waitForTimeout(300); console.log('scrollTop set ->', await m()); await page.screenshot({path:`shots/block3-${port}.png`});
+await page.evaluate(()=>{document.querySelector('.training-block-form').closest('dialog').scrollTop=0}); await page.keyboard.press('Tab'); for(let i=0;i<60;i++){await page.keyboard.press('Tab'); const t=await page.evaluate(()=>document.activeElement.textContent.slice(0,12)); if(t.startsWith('12 weeks')||t.startsWith('No set')) break;} for(let i=0;i<3;i++) await page.keyboard.press('Tab'); console.log('tab ->',await page.evaluate(()=>document.activeElement.textContent), await m());
+await s.close();

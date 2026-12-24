@@ -1,0 +1,17 @@
+INFO:     Started server process [10640]
+INFO:     Waiting for application startup.
+2026-12-24 05:11:00,143 INFO app.derived_data Rebuilt derived data for every account
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8326 (Press CTRL+C to quit)
+INFO:     127.0.0.1:58366 - "WebSocket /api/presence/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:52578 - "WebSocket /api/presence/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:33450 - "WebSocket /api/presence/ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:33476 - "WebSocket /api/presence/ws" [accepted]
+INFO:     connection open
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [10640]

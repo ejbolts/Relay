@@ -1,0 +1,28 @@
+// stale copies + slow or silent server: which day does Start open, and when? node startslow.mjs port delayMs(0=hang) [account]
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, delay, account = 'sample-regular', tapAt = '0'] = process.argv.slice(2);
+const o = await open({ port: Number(port), account, device: '390x844', context: { serviceWorkers: 'block' } }); const { page, context, base } = o;
+await context.route('**/api/active-workout', (r) => (r.request().method() === 'PUT' ? undefined : r.continue()));
+const day = new Date().toISOString().slice(0, 10); await context.request.put(`${base}/api/training-split/position?on_date=${day}`, { data: { step: 0, rest_saved: false } });
+const flying = new Set(); page.on('request', r => { if (/\/api\//.test(r.url())) flying.add(r); }); for (const e of ['requestfinished', 'requestfailed']) page.on(e, r => flying.delete(r));
+const quiet = async (k = 25) => { for (let q = 0, n = 0; q < k && n < 400; n++) { await page.waitForTimeout(100); q = [...flying].filter(r => r.method() === 'GET').length ? 0 : q + 1; } };
+await quiet(); await page.reload(); await quiet();
+const head = () => page.evaluate(() => document.querySelector('#next-session-title')?.textContent ?? null);
+const before = await head();
+const m = await context.request.put(`${base}/api/training-split/position?on_date=${day}`, { data: { step: 1, rest_saved: false } }); 
+await page.goto('about:blank');
+await context.route('**/api/**', async (r) => { const u = new URL(r.request().url()).pathname; if (r.request().method() === 'PUT' && u.includes('active-workout')) return; if (r.request().method() !== 'GET' || u.startsWith('/api/auth/')) return r.continue().catch(() => {}); if (Number(delay)) { await new Promise(f => setTimeout(f, u.endsWith('/revision') ? Number(delay) : 1500)); return r.continue().catch(() => {}); } });
+const t0 = Date.now(); await page.goto(`${base}/#dashboard`, { waitUntil: 'commit' });
+await page.locator('.next-session-actions button').first().waitFor({ timeout: 40000 });
+if (Number(tapAt)) await page.waitForTimeout(Math.max(0, Number(tapAt) - (Date.now() - t0)));
+const shown = await head(); const tap = Date.now() - t0;
+await page.evaluate(() => document.querySelector('.next-session-actions button').click());
+await page.waitForTimeout(600); const notice = await page.evaluate(() => document.querySelector('.background-activity, [class*="background-activity"]')?.innerText ?? '');
+await page.waitForFunction(() => location.hash.startsWith('#log'), null, { timeout: 45000, polling: 100 }).catch(() => {});
+const at = Date.now() - t0; await page.waitForTimeout(2500);
+const name = await page.evaluate(() => [document.querySelector('.live-workout-sheet input, input[aria-label*="name" i]')?.value, [...document.querySelectorAll('h1,h2')].filter(e => e.checkVisibility()).map(e => e.textContent).slice(0, 4).join('/'), location.hash]);
+await page.screenshot({ path: `startw-${port}-${delay}.png` });
+const d = await (await context.request.get(`${base}/api/dashboard?on_date=${day}&calendar_start=2026-10-01`)).json();
+console.log(port, `delay ${delay} | saved day "${before}" | move ${m.status()} | shown at tap (${tap} ms) "${shown}" | notice "${notice}" | logger at ${at} ms`, JSON.stringify(name), '| server now recommends', d.recommendation?.session_name, d.recommendation?.category, '|', o.problems.filter(p => !/ERR_|Failed to load/.test(p)).join(';'));
+await context.request.put(`${base}/api/training-split/position?on_date=${day}`, { data: { step: 0, rest_saved: false } });
+await o.browser.close();

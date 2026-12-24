@@ -1,0 +1,48 @@
+
+ RUN  v4.1.12 /tmp/relay-review/r3/rhw/src/frontend
+
+stderr | src/WorkoutReactionControl.test.tsx > glides the real layout box when panels open and switch (contents: false)
+A suspended resource finished loading inside a test, but the event was not wrapped in act(...).
+
+When testing, code that resolves suspended data should be wrapped into act(...):
+
+act(() => {
+  /* finish loading suspended data */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+A suspended resource finished loading inside a test, but the event was not wrapped in act(...).
+
+When testing, code that resolves suspended data should be wrapped into act(...):
+
+act(() => {
+  /* finish loading suspended data */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ❯ src/WorkoutReactionControl.test.tsx (21 tests | 1 failed) 78426ms
+   × glides the real layout box when panels open and switch (contents: false) 2092ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > glides the real layout box when panels open and switch (contents: false)
+AssertionError: expected null not to be null
+ ❯ src/WorkoutReactionControl.test.tsx:73:46
+     71| async function openPicker(label = 'React to Upper body') {
+     72|   await act(async () => button(label).click());
+     73|   await vi.waitFor(() => expect(sheet()).not.toBeNull());
+       |                                              ^
+     74| }
+     75|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 20 passed (21)
+   Start at  05:05:13
+   Duration  93.40s (transform 732.87s, setup 641ms, import 10.14s, tests 78.43s, environment 2.79s)
+

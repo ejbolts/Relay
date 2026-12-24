@@ -1,0 +1,16 @@
+// live regions and focus: Home with all reads failing, then Try again hanging. node aria.mjs port
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, tab = 'dashboard'] = process.argv.slice(2); let mode = 'fail';
+const o = await open({ port: Number(port), account: 'sample-regular', device: '390x844', context: { serviceWorkers: 'block', reducedMotion: 'reduce' } }); const { page, context, base } = o;
+await context.addInitScript(() => { window.__say = []; const seen = new WeakMap(); const l = () => { for (const e of document.querySelectorAll('[role=alert],[role=status],[aria-live]')) { if (!e.checkVisibility()) continue; const t = (e.getAttribute('aria-label') || e.innerText).replace(/\s+/g, ' ').trim(); if (t && seen.get(e) !== t) { seen.set(e, t); window.__say.push([Math.round(performance.now()), e.getAttribute('role') ?? 'live', t.slice(0, 90)]); } } setTimeout(l, 60); }; l(); });
+await page.goto('about:blank'); const cdp = await context.newCDPSession(page); await cdp.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,cache_storage' });
+await context.route('**/api/**', async (r) => { const u = r.request().url(); if (r.request().method() === 'PUT' && u.includes('active-workout')) return; if (r.request().method() !== 'GET' || !/dashboard|snapshot|exercises|personal-records|body-measurements|revision/.test(u)) return r.continue().catch(() => {}); if (mode === 'hang') return; return r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); });
+await page.goto(`${base}/#${tab}`); await page.locator('.load-problem button').first().waitFor({ timeout: 40000 }); await page.waitForTimeout(1500);
+console.log('said', JSON.stringify(await page.evaluate(() => window.__say.splice(0)), null, 0));
+console.log('busy', await page.evaluate(() => [...document.querySelectorAll('[aria-busy=true]')].filter(e => e.checkVisibility()).map(e => e.className)), 'animations', await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').map(a => a.animationName ?? a.transitionProperty)));
+mode = 'hang'; await page.locator('.load-problem button').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+console.log('after Try again: focus on', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 90)), '| card', await page.evaluate(() => [...document.querySelectorAll('.load-problem')].filter(e => e.checkVisibility()).map(e => e.innerText.replace(/\s+/g, ' '))));
+console.log('placeholders', await page.evaluate(() => [...document.querySelectorAll('.pending-value')].filter(e => e.checkVisibility()).map(e => getComputedStyle(e).animationName)));
+await page.waitForTimeout(10500); console.log('said', JSON.stringify(await page.evaluate(() => window.__say.splice(0))));
+console.log('focus', await page.evaluate(() => document.activeElement?.tagName + ' ' + document.activeElement?.textContent.slice(0, 20)), await page.evaluate(() => { const b = [...document.querySelectorAll('.load-problem button')].find(e => e.checkVisibility()); const r = b?.getBoundingClientRect(); return r && [r.width, r.height]; }));
+await o.browser.close();

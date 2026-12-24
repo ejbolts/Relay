@@ -1,0 +1,11 @@
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, mode] = process.argv.slice(2);
+const o = await open({ port: Number(port), account: 'sample-regular', device: '390x844', context: { serviceWorkers: 'block' } }); const { page, context, base } = o;
+await page.goto('about:blank'); const cdp = await context.newCDPSession(page); await cdp.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,cache_storage' });
+await context.route('**/api/**', async (r) => { const u = r.request().url(); if (r.request().method() === 'PUT' && u.includes('active-workout')) return; if (mode !== 'ok' && /snapshot/.test(u)) return mode === 'hang' ? undefined : r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); return r.continue().catch(() => {}); });
+await page.goto(`${base}/#dashboard`); await page.waitForTimeout(mode === 'hang' ? 14000 : 9000);
+await page.evaluate(() => document.querySelector('.next-session-actions button')?.click()); await page.waitForTimeout(6000);
+const t = await page.evaluate(() => { document.querySelector('.movement-overflow-menu button')?.click(); return [...document.querySelectorAll('.live-workout-sheet, .tracker-content')].map(e => e.innerText).join('\n').split('\n').filter(s => /ago|stay at|Target|yesterday|today/i.test(s)).slice(0, 8); });
+await page.waitForTimeout(700); console.log(port, mode, await page.evaluate(() => location.hash), JSON.stringify(t), await page.evaluate(() => [...document.querySelectorAll('.movement-history')].map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 200))));
+await page.waitForTimeout(9000); console.log('later', await page.evaluate(() => [...document.querySelectorAll('.live-workout-sheet')].map(e => e.innerText).join('\n').split('\n').filter(s => /ago|stay at|Target/i.test(s)).slice(0, 5)), [...await page.evaluate(() => [...document.querySelectorAll('.movement-history')].map(e => e.innerText.replace(/\s+/g, ' ').slice(0, 60)))]);
+await o.browser.close();

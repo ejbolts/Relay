@@ -1,0 +1,75 @@
+b sample-regular half 320 light 16 {"sw":320,"iw":320,"h":3654,"cards":"next-workout:558 this-week:558 training-block:540 muscle-sets:540 combined-check-in:221 friends:728 profile:277 workouts:277 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:354 body-goal:354 exercise-spotlight:245 muscle-freshness:245 cardio-distance:310 friends-week:310"}
+b sample-regular half 390 light 16 {"sw":390,"iw":390,"h":3329,"cards":"next-workout:507 this-week:507 training-block:506 muscle-sets:506 combined-check-in:221 friends:629 profile:263 workouts:263 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:320 body-goal:320 exercise-spotlight:212 muscle-freshness:212 cardio-distance:291 friends-week:291"}
+b sample-regular half 440 light 16 {"sw":440,"iw":440,"h":3070,"cards":"next-workout:400 this-week:400 training-block:506 muscle-sets:506 combined-check-in:221 friends:530 profile:263 workouts:263 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:297 body-goal:297 exercise-spotlight:212 muscle-freshness:212 cardio-distance:253 friends-week:253"}
+b sample-regular half 690 light 16 {"sw":690,"iw":690,"h":2804,"cards":"next-workout:275 this-week:275 training-block:402 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:173 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:251 body-goal:251 exercise-spotlight:282 muscle-freshness:282 cardio-distance:310 friends-week:310"}
+problems []
+b sample-regular third 320 light 16 {"sw":320,"iw":320,"h":3123,"cards":"next-workout:584 this-week:584 training-block:584 muscle-sets:663 combined-check-in:221 friends:663 profile:341 workouts:341 cardio-sessions:341 weekly-bodyweight:194 zone2:194 bodyweight-trend:194 records:534 body-goal:534 exercise-spotlight:534 muscle-freshness:496 cardio-distance:496 friends-week:496"}
+b sample-regular third 390 light 16 {"sw":390,"iw":390,"h":2883,"cards":"next-workout:584 this-week:584 training-block:584 muscle-sets:767 combined-check-in:221 friends:767 profile:305 workouts:305 cardio-sessions:305 weekly-bodyweight:194 zone2:194 bodyweight-trend:194 records:413 body-goal:413 exercise-spotlight:413 muscle-freshness:351 cardio-distance:351 friends-week:351"}
+b sample-regular third 440 light 16 {"sw":440,"iw":440,"h":2727,"cards":"next-workout:558 this-week:558 training-block:558 muscle-sets:747 combined-check-in:221 friends:747 profile:291 workouts:291 cardio-sessions:291 weekly-bodyweight:179 zone2:179 bodyweight-trend:179 records:373 body-goal:373 exercise-spotlight:373 muscle-freshness:310 cardio-distance:310 friends-week:310"}
+problems []
+b sample-regular full 320 light 16 {"sw":320,"iw":320,"h":3310,"cards":"next-workout:292 this-week:146 training-block:158 muscle-sets:433 combined-check-in:221 friends:81 profile:173 workouts:117 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:344 body-goal:81 exercise-spotlight:191 muscle-freshness:282 cardio-distance:114 friends-week:81"}
+b sample-regular full 390 light 16 {"sw":390,"iw":390,"h":3967,"cards":"next-workout:275 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:117 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+b sample-regular full 440 light 16 {"sw":440,"iw":440,"h":3941,"cards":"next-workout:242 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:125 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+b sample-regular full 690 light 16 {"sw":690,"iw":690,"h":3941,"cards":"next-workout:242 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:125 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+problems []
+b sample-edge full 320 light 16 {"sw":320,"iw":320,"h":1786,"cards":"next-workout:104 this-week:142 training-block:97 muscle-sets:433 combined-check-in:267 friends:395"}
+b sample-edge full 360 light 16 {"sw":360,"iw":360,"h":1714,"cards":"next-workout:104 this-week:142 training-block:97 muscle-sets:402 combined-check-in:267 friends:395"}
+b sample-edge full 390 light 16 {"sw":390,"iw":390,"h":1714,"cards":"next-workout:104 this-week:142 training-block:97 muscle-sets:402 combined-check-in:267 friends:395"}
+b sample-edge full 440 light 16 {"sw":440,"iw":440,"h":1714,"cards":"next-workout:104 this-week:142 training-block:97 muscle-sets:402 combined-check-in:267 friends:395"}
+b sample-edge full 690 light 16 {"sw":690,"iw":690,"h":1714,"cards":"next-workout:104 this-week:142 training-block:97 muscle-sets:402 combined-check-in:267 friends:395"}
+problems [
+  'console: Failed to load resource: the server responded with a status of 404 (Not Found)'
+]
+b sample-edge half 320 light 16 {"sw":320,"iw":320,"h":3088,"cards":"next-workout:137 this-week:137 training-block:540 muscle-sets:540 combined-check-in:221 friends:581 profile:277 workouts:277 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:337 body-goal:337 exercise-spotlight:264 muscle-freshness:264 cardio-distance:310 friends-week:310"}
+b sample-edge half 360 light 16 {"sw":360,"iw":360,"h":2942,"cards":"next-workout:137 this-week:137 training-block:540 muscle-sets:540 combined-check-in:221 friends:561 profile:263 workouts:263 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:320 body-goal:320 exercise-spotlight:229 muscle-freshness:229 cardio-distance:291 friends-week:291"}
+b sample-edge half 390 light 16 {"sw":390,"iw":390,"h":2777,"cards":"next-workout:117 this-week:117 training-block:506 muscle-sets:506 combined-check-in:221 friends:482 profile:263 workouts:263 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:320 body-goal:320 exercise-spotlight:212 muscle-freshness:212 cardio-distance:276 friends-week:276"}
+b sample-edge half 440 light 16 {"sw":440,"iw":440,"h":2640,"cards":"next-workout:117 this-week:117 training-block:506 muscle-sets:506 combined-check-in:221 friends:383 profile:263 workouts:263 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:297 body-goal:297 exercise-spotlight:212 muscle-freshness:212 cardio-distance:253 friends-week:253"}
+b sample-edge half 690 light 16 {"sw":690,"iw":690,"h":2519,"cards":"next-workout:146 this-week:146 training-block:402 muscle-sets:402 combined-check-in:221 friends:395 profile:173 workouts:173 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:251 body-goal:251 exercise-spotlight:282 muscle-freshness:282 cardio-distance:261 friends-week:261"}
+problems [
+  'console: Failed to load resource: the server responded with a status of 404 (Not Found)'
+]
+b sample-edge third 320 light 16 {"sw":320,"iw":320,"h":2792,"cards":"next-workout:183 this-week:183 training-block:183 muscle-sets:779 combined-check-in:221 friends:779 profile:305 workouts:305 cardio-sessions:305 weekly-bodyweight:209 zone2:209 bodyweight-trend:209 records:534 body-goal:534 exercise-spotlight:534 muscle-freshness:472 cardio-distance:472 friends-week:472"}
+b sample-edge third 360 light 16 {"sw":360,"iw":360,"h":2519,"cards":"next-workout:183 this-week:183 training-block:183 muscle-sets:680 combined-check-in:221 friends:680 profile:297 workouts:297 cardio-sessions:297 weekly-bodyweight:194 zone2:194 bodyweight-trend:194 records:443 body-goal:443 exercise-spotlight:443 muscle-freshness:453 cardio-distance:453 friends-week:453"}
+b sample-edge third 390 light 16 {"sw":390,"iw":390,"h":2333,"cards":"next-workout:167 this-week:167 training-block:167 muscle-sets:660 combined-check-in:221 friends:660 profile:297 workouts:297 cardio-sessions:297 weekly-bodyweight:194 zone2:194 bodyweight-trend:194 records:396 body-goal:396 exercise-spotlight:396 muscle-freshness:351 cardio-distance:351 friends-week:351"}
+b sample-edge third 440 light 16 {"sw":440,"iw":440,"h":2168,"cards":"next-workout:157 this-week:157 training-block:157 muscle-sets:620 combined-check-in:221 friends:620 profile:277 workouts:277 cardio-sessions:277 weekly-bodyweight:179 zone2:179 bodyweight-trend:179 records:356 body-goal:356 exercise-spotlight:356 muscle-freshness:310 cardio-distance:310 friends-week:310"}
+problems [
+  'console: Failed to load resource: the server responded with a status of 404 (Not Found)'
+]
+b sample-regular full 320 light 32 {"sw":320,"iw":320,"h":9911,"cards":"next-workout:1112 this-week:271 training-block:285 muscle-sets:1105 combined-check-in:438 friends:1086 profile:544 workouts:230 cardio-sessions:230 weekly-bodyweight:230 zone2:514 bodyweight-trend:514 records:958 body-goal:528 exercise-spotlight:480 muscle-freshness:453 cardio-distance:463 friends-week:607"}
+b sample-regular full 360 light 32 {"sw":360,"iw":360,"h":10052,"cards":"next-workout:719 this-week:289 training-block:285 muscle-sets:961 combined-check-in:438 friends:1111 profile:344 workouts:230 cardio-sessions:230 weekly-bodyweight:230 zone2:456 bodyweight-trend:456 records:1655 body-goal:435 exercise-spotlight:480 muscle-freshness:591 cardio-distance:474 friends-week:646"}
+b sample-regular full 390 light 32 {"sw":390,"iw":390,"h":9835,"cards":"next-workout:719 this-week:289 training-block:254 muscle-sets:961 combined-check-in:438 friends:1110 profile:344 workouts:230 cardio-sessions:230 weekly-bodyweight:230 zone2:427 bodyweight-trend:427 records:1655 body-goal:435 exercise-spotlight:412 muscle-freshness:555 cardio-distance:422 friends-week:646"}
+b sample-regular full 440 light 32 {"sw":440,"iw":440,"h":9376,"cards":"next-workout:665 this-week:289 training-block:254 muscle-sets:895 combined-check-in:438 friends:1071 profile:344 workouts:230 cardio-sessions:230 weekly-bodyweight:230 zone2:373 bodyweight-trend:373 records:1499 body-goal:406 exercise-spotlight:376 muscle-freshness:555 cardio-distance:396 friends-week:646"}
+problems []
+b sample-regular half 360 light 32 {"sw":360,"iw":360,"h":10204,"cards":"next-workout:1274 this-week:1274 training-block:2118 muscle-sets:2118 combined-check-in:438 friends:1659 profile:667 workouts:667 cardio-sessions:230 weekly-bodyweight:230 zone2:456 bodyweight-trend:456 records:1329 body-goal:1329 exercise-spotlight:685 muscle-freshness:685 cardio-distance:991 friends-week:991"}
+b sample-regular half 390 light 32 {"sw":390,"iw":390,"h":9288,"cards":"next-workout:1220 this-week:1220 training-block:1714 muscle-sets:1714 combined-check-in:438 friends:1470 profile:667 workouts:667 cardio-sessions:230 weekly-bodyweight:230 zone2:427 bodyweight-trend:427 records:1147 body-goal:1147 exercise-spotlight:627 muscle-freshness:627 cardio-distance:991 friends-week:991"}
+problems []
+b sample-heavy half 360 dark 16 {"sw":360,"iw":360,"h":3582,"cards":"next-workout:507 this-week:507 training-block:540 muscle-sets:540 combined-check-in:221 friends:832 profile:277 workouts:277 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:320 body-goal:320 exercise-spotlight:229 muscle-freshness:229 cardio-distance:276 friends-week:276"}
+b sample-heavy half 412 dark 16 {"sw":412,"iw":412,"h":3275,"cards":"next-workout:475 this-week:475 training-block:506 muscle-sets:506 combined-check-in:221 friends:614 profile:263 workouts:263 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:320 body-goal:320 exercise-spotlight:212 muscle-freshness:212 cardio-distance:276 friends-week:276"}
+problems []
+b sample-heavy half 1440 dark 16 {"sw":1440,"iw":1440,"h":3367,"cards":"next-workout:275 this-week:275 training-block:402 muscle-sets:402 combined-check-in:221 friends:663 profile:173 workouts:173 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:211 body-goal:211 exercise-spotlight:282 muscle-freshness:282 cardio-distance:751 friends-week:751"}
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+    at /tmp/relay-review/r3/rhw/home.mjs:24:14 {
+  log: [
+    '  - taking page screenshot',
+    '  - waiting for fonts to load...',
+    '  - fonts loaded'
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v22.24.0
+b sample-regular full 360 dark 16 {"sw":360,"iw":360,"h":3944,"cards":"next-workout:275 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:117 cardio-sessions:117 weekly-bodyweight:117 zone2:179 bodyweight-trend:179 records:344 body-goal:81 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+b sample-regular full 440 dark 16 {"sw":440,"iw":440,"h":3941,"cards":"next-workout:242 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:125 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+b sample-regular full 690 dark 16 {"sw":690,"iw":690,"h":3941,"cards":"next-workout:242 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:125 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+b sample-regular full 1440 dark 16 {"sw":1440,"iw":1440,"h":3941,"cards":"next-workout:242 this-week:146 training-block:158 muscle-sets:402 combined-check-in:221 friends:501 profile:173 workouts:125 cardio-sessions:125 weekly-bodyweight:125 zone2:179 bodyweight-trend:179 records:284 body-goal:163 exercise-spotlight:191 muscle-freshness:282 cardio-distance:187 friends-week:310"}
+problems []
+DONE2 b

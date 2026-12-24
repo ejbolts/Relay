@@ -47,3 +47,4 @@ docs/RELEASE-NOTES.md 1.5.0). mobile/PARITY.md: in "## Differences by design", d
 | A16 profile + Collection wraps | Machine | Social: Profiles (only if needed) |
 | A17 exercise page, cardio, Body wraps | Charts, after A6 if stacked, else ask | |
 | A18 split editor + Settings (stacked on A9) | Splits, after A9's | |
+| A19 sign-out keeps the workout | Finished workouts, after A1's (stacked on A1) | |

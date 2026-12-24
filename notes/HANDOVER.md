@@ -30,3 +30,9 @@ A16 also: in the Collection the details above the border list do not scroll; fro
 04:14: A1 second look by a3e028b33a09c7c85 running (c22f7dec)
 04:25: running: A1 second look, A3, A8, B3, B4, B5 review, C6, B11, A9 (then A18), and new: B6 review, B1 review, A6 builder (wt/readable, 8321-22), C9 builder (wt/repeat, 8323-24). Next free ports 8325+. Next builders: A7 then C12; A10; C13 then A13; A12 after B1's review; B2 after A3.
 agents: B5 review ae9839f51918db444, B6 review a358fd7138cbc9094, B1 review ac7c1ccceaf935777, A6 a436515825d1049e3, C9 a83c80d91d95ed5e4, A9/A18 a53293f9c64551476, C6 a1425f70d556b95a9, B11 a421edc1e712f11db, A1 review a3e028b33a09c7c85
+04:30: A8 review started (ports 8325-26).
+04:40: #687 (B4) open. A7 builder started (wt/exercise-list, 8327-28), then C12.
+B6: before its PR, move its TECHNICAL-REFERENCE paragraph so it does not conflict with A1 (#688?)
+04:45: #688 (A1) open. A19 (sign-out) by a5104b5e0e2663c17.
+A11 also: the weekly review popup opens although seen today when answers are slow: frontend/src/appNotices.ts:45 gives up after 4 s and treats 'unknown' as 'not seen'; App.tsx:2640 does not wait for the notices either (r3/review-no-false-empty.md).
+05:16: B1 fixes by a19658259be38279f, A8 fixes by a30a74fcbd9b7d847, B3 second look by ae06cf78e5a1115fb. Usage pace 34 %/h: at about 88-90 % of the 5-hour window have everybody commit, write handover and stop; resume after 09:20 UTC.

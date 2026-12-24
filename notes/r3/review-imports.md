@@ -7,3 +7,17 @@
 - [CONFIRMED on base 8314] same half state on base with a bare 500 (44 -> 43 workouts, records 0). So the damage is old; new is that the answer/doc now says nothing was saved. Fix: give /api/account-archive/restore the import turn with saves=False (one file at a time, ordinary saves go on).
 - [ran] SIGTERM in the middle of an import: the import finishes (201), waiting save gets 503, DB integrity ok, 2,029 stored once.
 - [injection] POST /api/auth/register refused at its second commit: 503 "try again", retry answers 409 username taken, account exists without exercises. ms-wide window; same on base (500).
+- [browser] real web 1.4.2 bundle against the new server: Finish during a real import -> 503, page reloaded mid-way, 503 x3 more, stored 0.4 s after the import, exactly one workout.
+- [browser] web 1.5.0 same journey on 8313: 503 x4 incl. a reload, stored 3.6 s after the import, once.
+- [read] rest-timer PUT/cancel only read the database but wait 8 s and get 503 during an import; web does not retry (WorkoutLoggerScreen.tsx:1258-1277), so the "Rest complete" alert is lost (base: late). To verify by test. Same for POST account-archive/preview ("Changes nothing").
+- [note] I briefly created and removed an empty file backend/tests/none in the builder's worktree by a typo; git status is clean again.
+- [CONFIRMED by test] PUT rest-timer and POST rest-timer/cancel answer 503 during an import (after the import 204). 
+- [CONFIRMED by test] save_push_subscription, now in a thread: the same browser registering twice at once -> UNIQUE constraint -> 500 for one (base ran it alone on the loop). main.py:351-379.
+- [injection N=1] import undo (39), live workout, auth: refused whole, resent once, all those tests still pass.
+- [VERIFIED fix] restore given the import turn with saves=False (two lines in database.py, private copy): the same race now ends 200, 99 records kept, the import waits its turn.
+- [test] five saves already past the lane when an import takes the database hold all 5 turns in SQLite's wait: another member's read took 8.1 s, the five saves 503. Bounded, rare (base: whole import).
+- [injection N=1, so far] archive restore 21, live workout 30, auth 24, expo push 70, undo/import 39, train together 88, comments 88 refusals: database and files unchanged by every refused request.
+- [live] importer hangs up after 3 s: the import finishes on its own, another member's save gets 503, 503, then 200 at 26 s; lane free again. Signing in also needs a write: 503 after 8 s during an import (not in the builder's report).
+- [injection N=1 done for 12 files] three failing tests looked at: injection artefacts (background sender, call counts, rate limit), not faults.
+- [timing lane, one run, quarter core/1 GB, a year's import by another member] slowest Home 1.0 s, median 0.6 s, import 10.7 s, no read refused, finished workout 503 then 201, stored once each. Headline holds.
+- [live] two undos + a repeated import of a whole history at the same moment: no loss or doubling (2,049 workouts, 1 batch, integrity ok) but all three took over 300 s: the UNDO is very slow and holds the database all that time. Measuring undo alone.

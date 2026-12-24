@@ -1,0 +1,11 @@
+// deep link from a notification + double Enter on the comment button
+import { open, dismissPrompts } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+import { clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+const [,, port] = process.argv;
+const s = await open({ port:+port, account:'sample-regular', device:'390x844', context:{deviceScaleFactor:1.5} }); const { page } = s;
+await page.evaluate(()=>{setInterval(()=>{const d=[...document.querySelectorAll('dialog[open]')].find(d=>/unlock-spotlight|weekly/i.test(d.className)||/^Weekly review/.test(d.textContent.trim())); if(d){(d.querySelector('button[aria-label^=Close]')||[...d.querySelectorAll('button')].at(-1))?.click();}},150); window.__l=[]; const o=Element.prototype.scrollIntoView; Element.prototype.scrollIntoView=function(a){window.__l.push(this.className.slice(0,30)+' '+JSON.stringify(a));return o.call(this,a)};});
+await page.waitForTimeout(7000);
+await page.getByRole('button',{name:/notification/i}).first().evaluate(e=>e.click()); await page.waitForTimeout(3000);
+console.log('note',await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(d=>d.className).join()));const items=await page.locator('button:visible, a:visible').evaluateAll(b=>b.map((e,i)=>[i,(e.getAttribute('aria-label')||e.textContent).trim().slice(0,90)]).filter(x=>/^Open .*(comment|repl)/i.test(x[1])).slice(0,6)); console.log(JSON.stringify(items));
+if(items.length){ await page.locator('button:visible, a:visible').nth(items[0][0]).evaluate(e=>e.click()); await page.waitForTimeout(8000); console.log(await page.evaluate(()=>{const r=e=>e&&[Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().bottom)];return JSON.stringify({calls:window.__l,target:r(document.querySelector('.workout-comment.is-highlighted, .workout-comment.is-focused, .workout-comment.highlighted, [data-focused-comment]')),comments:[...document.querySelectorAll('.workout-comment')].filter(e=>e.offsetWidth).map(e=>e.className.slice(0,50)+r(e)).slice(0,5),composer:[...document.querySelectorAll('.comment-composer')].filter(e=>e.offsetWidth).map(r)})})); await page.screenshot({path:`shots/dl-${port}.png`}); }
+console.log(s.problems.slice(0,3)); await s.close();

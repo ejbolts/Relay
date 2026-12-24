@@ -56,3 +56,52 @@ From `/tmp/relay-review/media/safe-removal/`:
 6. `logger-undone-after-390x844`
 
 Scripts and logs: `/tmp/relay-review/review-safe-removal/`.
+
+---
+
+# Second look at `c22f7dec` (24 December)
+
+## Verdict: merge
+
+All six points are fixed. I found nothing that loses more than `develop`. The small points below can wait.
+
+## 1. The sync
+I ran the real sync code of both versions against a copy of the server's merge, with random edits, Undo, reloads, and saves whose answer was lost, that never arrived or that arrived late (`v2/syncfuzz.ts`).
+
+| Random runs | Silent loss, develop | Silent loss, branch | Lost only on the branch |
+| --- | --- | --- | --- |
+| One phone, no late saves, 1,200 | 36 | 0 | 0 |
+| One phone, some saves arrive late, 1,200 | 32 | 2 | 1, where develop asked instead; see "Late saves" |
+| Two phones, reading and sending fail together, 4,000 | 11 | 3 | 0 |
+| Two phones, they fail separately, 2,500 | 8 | 4 | 0 |
+| Finish and discard, 2,500 | 5 | 2 | 0 |
+
+- **Doubled sets or workouts:** none. Half of the two-phone and finish runs had develop's sync code on the second phone; its older screens were not run.
+- **Normal case:** no extra read. In 1,800 runs on a good network, reads and saves were equal in number to develop's.
+- **Late saves:** the trace I read is a save the server handles only after a newer one was answered. Develop has the same kind of fault.
+- **More questions in a few runs:** 4 of 4,000 and 6 of 2,500 ask "which version" where develop did not. In those I read, both phones had changed the same exercise.
+- **If reading fails but sending would work,** the change waits for the next try, on the phone. Finish can wait for a read and a save, 10 s each, instead of one.
+- **Real app, final build:** `lost.mjs remove`, 1 run: the exercise, both sets and the superset stay (`v2/lost-final.log`). `race.mjs`: the other phone's set `*77` is kept.
+- My first simulation also showed cases worse than develop. Those I read came from the script (ticking a set twice, events only one version could meet). With that corrected there were none.
+
+## 2. The edited test
+Honest. With its assertions unchanged it passes on develop's code too, and the phone is now offline as its description says. The behaviour did change when the server can be read (4 instead of 3); the new test states that openly and fails on develop.
+
+## 3. Undo after adding the exercise again
+60,000 random sequences, 7,804 with a takeover: no logged set lost, changed or doubled. Old logged sets come first, then the new row's. No mixing of strength and cardio, no superset of one. The new row keeps its own place and superset.
+- **Optional:** the old row's note is dropped when the new row has a note, or when the old row had no logged set. A note typed on a new row with nothing logged goes with that row.
+
+## 4. Toast
+Nothing hangs or piles up. My six tests pass: ten late presses, a cancelled press, busy, a new id after a pause, an early press (no extra time), five toasts in a row. The Undo hooks have no timer of their own.
+
+## Known limits
+All acceptable:
+- **Another phone's edit merged with the lost save:** as on develop, and it needs two phones in one workout, a lost answer and an Undo together.
+- **The others** (edits to old workouts offline, very long names with large text, the native app's Undo) are older or cosmetic. The native gap is in `mobile/PARITY.md`.
+
+**One limit to add to the list:** signing out after that Undo but before the next successful sync clears the workout from the phone without a warning, because `hasUnsyncedWorkout` (`sessionCleanup.ts:78`) finds it equal to the last confirmed copy. The server may hold the version without the exercise. That file is the same on develop. A good small follow-up: also count saves without an answer. Shown with a unit test, not in the app. An expired session keeps the workout (read, not run).
+
+## Tests
+Seven changed or related files: 102 passed. `AppExerciseSwap`: 20 of 21; "asks every time…" reached its own 30 s limit, which develop has too, and passed alone with 300 s. Load was 40 to 60.
+
+**Not checked:** mobile typecheck and tests, the CSS for large text, an older app version on a real second phone.

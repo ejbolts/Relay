@@ -1,0 +1,90 @@
+
+ RUN  v4.1.12 /tmp/relay-review/r3/rhw/basesrc/frontend
+
+stderr | src/WorkoutReactionControl.test.tsx > glides the real layout box when panels open and switch (contents: false)
+A suspended resource finished loading inside a test, but the event was not wrapped in act(...).
+
+When testing, code that resolves suspended data should be wrapped into act(...):
+
+act(() => {
+  /* finish loading suspended data */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+A suspended resource finished loading inside a test, but the event was not wrapped in act(...).
+
+When testing, code that resolves suspended data should be wrapped into act(...):
+
+act(() => {
+  /* finish loading suspended data */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ❯ src/WorkoutReactionControl.test.tsx (19 tests | 4 failed) 91220ms
+   × glides the real layout box when panels open and switch (contents: false) 2004ms
+   × glides the real layout box when panels open and switch (contents: true) 5360ms
+   × puts your reaction in front of everyone’s, changes it there, and restores the smiley on removal 5375ms
+   × reacts with an emoji typed from the keyboard, such as one with a skin tone 5300ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > glides the real layout box when panels open and switch (contents: false)
+AssertionError: expected null not to be null
+ ❯ src/WorkoutReactionControl.test.tsx:72:46
+     70| async function openPicker(label = 'React to Upper body') {
+     71|   await act(async () => button(label).click());
+     72|   await vi.waitFor(() => expect(sheet()).not.toBeNull());
+       |                                              ^
+     73| }
+     74|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > glides the real layout box when panels open and switch (contents: true)
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/WorkoutReactionControl.test.tsx:107:22
+    105| });
+    106|
+    107| it.each([false, true])(
+       |                      ^
+    108|   'glides the real layout box when panels open and switch (contents: %…
+    109|   async (contents) => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > puts your reaction in front of everyone’s, changes it there, and restores the smiley on removal
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/WorkoutReactionControl.test.tsx:253:1
+    251| });
+    252|
+    253| it('puts your reaction in front of everyone’s, changes it there, and r…
+       | ^
+    254|   const react = vi
+    255|     .spyOn(api.sharing, 'react')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  src/WorkoutReactionControl.test.tsx > reacts with an emoji typed from the keyboard, such as one with a skin tone
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/WorkoutReactionControl.test.tsx:472:1
+    470| });
+    471|
+    472| it('reacts with an emoji typed from the keyboard, such as one with a s…
+       | ^
+    473|   const react = vi
+    474|     .spyOn(api.sharing, 'react')
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 15 passed (19)
+   Start at  05:01:25
+   Duration  122.96s (transform 802.53s, setup 2.29s, import 15.82s, tests 91.22s, environment 11.03s)
+

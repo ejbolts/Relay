@@ -27,6 +27,8 @@ Files: `frontend/src/` OutlineRipple.tsx (+test), endlessMotion.test.ts, Workout
 
 Read this honestly: with a workout open the work is nearly gone (1,590 to 90 ms). **Home itself costs about the same in total on this machine**, which has no GPU and draws every frame on the processor; only the main thread is freed (715 to 122 ms). What a phone with a GPU saves on Home was not measured. No battery or heat claim.
 
+Repeated with the final code on a quieter machine (3 rounds, more frames drawn by both): workout open over Home 3,900 -> 90, Home 4,950 -> 3,680, main thread on Home 899 -> 74.
+
 Pausing a ring that is scrolled away would save another 110 ms per 5 s here. Left out: it needs an observer per ring.
 
 Logger (`bench.mjs --only workout`, `sample-heavy`, processor slowed 4 times, one pass at a time, taking turns, 6 a side, load near 35). Milliseconds, median (range):
@@ -90,6 +92,7 @@ Container units instead of measuring (review, finding 2): not taken. It could no
 - `npm run build` (with `tsc -b`), eslint, prettier on all changed files: clean.
 - vitest: WorkoutCalendar, WorkoutRestTimer, HomeInsightCards, SocialScreen, WeekCard, profileBordersMotion, endlessMotion, OutlineRipple: 67 pass. appStyles, screenStyles, AppStartup: pass.
 - FriendsActivity: 2 of 16 fail **on the base too**, side by side on this loaded machine (reaction picker opens too late).
+- After the review: LiveWorkoutSheet, endlessMotion, OutlineRipple (20 pass), WorkoutRestTimer, WorkoutCalendar, profileBordersMotion, appStyles (36 pass); tsc and the build clean.
 - AppWorkoutRecovery: 7 of 184 failed at a load near 40, six of them on the 5 s limit. Those groups pass with a longer limit (23 pass). CI should confirm both files.
 
 ## Known gaps

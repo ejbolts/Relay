@@ -1,0 +1,95 @@
+diff --git a/frontend/src/ExercisePicker.test.tsx b/frontend/src/ExercisePicker.test.tsx
+index 1e32c1a..d6caba3 100644
+--- a/frontend/src/ExercisePicker.test.tsx
++++ b/frontend/src/ExercisePicker.test.tsx
+@@ -587,6 +587,32 @@ describe('a long list', () => {
+       expect(chosen()).toEqual([]);
+     });
+ 
++    it('chooses both rows when the second finger is reported before the first click', async () => {
++      await send('lift-2', 'pointerdown');
++      await send('lift-4', 'pointerdown');
++      await send('lift-2', 'click');
++      await send('lift-4', 'click');
++      expect(chosen().sort()).toEqual(['lift-2', 'lift-4']);
++    });
++
++    it('chooses neither row when the list changed under two fingers', async () => {
++      await send('lift-2', 'pointerdown');
++      await send('lift-4', 'pointerdown');
++      await setValue('.exercise-search', 'row');
++      await send('lift-1', 'click');
++      await send('lift-3', 'click');
++      expect(chosen()).toEqual([]);
++    });
++
++    it('keeps working when the clock of the touches runs behind that of the page', async () => {
++      const later = performance.now() + 5000;
++      const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
++      onTestFinished(() => clock.mockRestore());
++      await send('lift-2', 'pointerdown', later - 60_000);
++      await send('lift-2', 'click');
++      expect(chosen()).toEqual(['lift-2']);
++    });
++
+     it('leaves the keyboard and a screen reader alone, also after scrolling by touch', async () => {
+       await setValue('.exercise-search', 'row');
+       await select('lift-1');
+diff --git a/frontend/src/useTapOnShownRow.ts b/frontend/src/useTapOnShownRow.ts
+index de81e2a..5eb7e5f 100644
+--- a/frontend/src/useTapOnShownRow.ts
++++ b/frontend/src/useTapOnShownRow.ts
+@@ -1,5 +1,8 @@
+ import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+ 
++/** After this time the rows count as shown, whatever the clock of the touches says. */
++const CHANGE_LASTS_MS = 2000;
++
+ /** The row a touch or click is on, by its `data-exercise-id`. */
+ const rowAt = (target: EventTarget) =>
+   target instanceof Element
+@@ -15,7 +18,9 @@ const rowAt = (target: EventTarget) =>
+  */
+ export function useTapOnShownRow(order: string) {
+   const shownAtRef = useRef(Infinity);
+-  const landedRef = useRef<{ row: string | undefined; shown: boolean } | null>(null);
++  // The rows landed on and not clicked yet, and whether they were shown by then. A busy phone can
++  // report the next finger before the click of the one before it.
++  const landedRef = useRef(new Map<string | undefined, boolean>());
+ 
+   useLayoutEffect(() => {
+     shownAtRef.current = Infinity;
+@@ -33,20 +38,24 @@ export function useTapOnShownRow(order: string) {
+ 
+   return {
+     onPointerDownCapture: (event: PointerEvent) => {
+-      landedRef.current = {
+-        row: rowAt(event.target),
+-        shown: event.timeStamp >= shownAtRef.current,
+-      };
++      const shownAt = shownAtRef.current;
++      landedRef.current.set(
++        rowAt(event.target),
++        event.timeStamp >= shownAt || performance.now() - shownAt > CHANGE_LASTS_MS,
++      );
+     },
+     // The finger scrolled the list: no click follows.
+-    onPointerCancelCapture: () => {
+-      landedRef.current = null;
++    onPointerCancelCapture: (event: PointerEvent) => {
++      landedRef.current.delete(rowAt(event.target));
+     },
+     onClickCapture: (event: MouseEvent) => {
+       const landed = landedRef.current;
+-      landedRef.current = null;
+-      if (!landed || event.detail === 0) return;
+-      if (landed.shown && landed.row === rowAt(event.target)) return;
++      if (event.detail === 0 || landed.size === 0) return;
++      const row = rowAt(event.target);
++      const shown = landed.get(row);
++      // Without a finger on this row, the click belongs to the one that landed first.
++      landed.delete(landed.has(row) ? row : [...landed.keys()][0]);
++      if (shown) return;
+       event.preventDefault();
+       event.stopPropagation();
+     },

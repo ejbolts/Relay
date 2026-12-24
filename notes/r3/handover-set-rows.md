@@ -1,4 +1,4 @@
 # A3 set rows, running notes. Branch feature/bigger-set-rows, /home/user/wt/set-rows, ports 8295 (base) and 8296 (mine). Scripts and logs in /tmp/relay-review/set-rows/.
-DONE: code, new tests, release bullet, parity line, technical reference. Tap targets, double tap (base 0 of 5 kept, mine 5 of 5), no row moves on a tick (base 9 of 9 moved, mine 0 of 9).
-DECIDED: rows still to do are transparent, not a solid card colour (solid shows as grey bands on the frosted card in Stained); solid only while swiped. Shade b (16%), step buttons a (separate, no unit).
-OPEN: two AppWorkoutRecovery tests use old set names; AppExerciseSwap "asks every time" hit its 30 s limit (another agent saw the same under load); tsc, eslint, wrap-check, bench, media, GIF, cardio/superset/lb/200% checks, report.
+DONE and pushed: code, tests, docs, release bullet, parity line. tsc, eslint, prettier, mobile typecheck, related Vitest (308 of 309, the one left also fails on base under load), wrap-check (0 new, 68 fixed), tap areas, double tap, no moves on a tick, pictures, GIF.
+RUNNING: bench-own.sh (8 passes a side, taking turns; results in bench/, "bench/done" when finished; needs both ports).
+LEFT: medians from bench/, final pictures with the last build (media.mjs before/after light/dark), tap-area rerun (measure.mjs 8296 final), report set-rows.md, stop servers, remove worktree /tmp/relay-review/set-rows/basewt (git worktree remove --force).
