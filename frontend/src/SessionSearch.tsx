@@ -45,7 +45,7 @@ import { useWorkoutTypes } from './workoutTypesContext';
 import './sessionSearch.css';
 
 /** How long typing rests before the server is asked. */
-const TYPING_PAUSE_MS = 250;
+const TYPING_PAUSE_MS = 400;
 /** How long an answer may take before the sessions saved here are searched instead. */
 const ANSWER_TIMEOUT_MS = 15_000;
 /** Without a connection, how long until the server is quietly asked again. */

@@ -132,7 +132,7 @@ async function type(value: string) {
     field().dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
-const wait = (ms = 250) => act(async () => vi.advanceTimersByTime(ms));
+const wait = (ms = 400) => act(async () => vi.advanceTimersByTime(ms));
 const search = async (value: string) => {
   await type(value);
   await wait();
@@ -174,12 +174,12 @@ it('searches once typing rests, and shows where the words were found', async () 
   await show();
   expect(document.activeElement).toBe(field());
   await type('pre');
-  await wait(100);
+  await wait(300);
   await type('press');
-  await wait(100);
+  await wait(300);
   expect(asked).not.toHaveBeenCalled();
   expect(said()).toBe('Searching…');
-  await wait(150);
+  await wait(100);
   expect(asked).toHaveBeenCalledTimes(1);
   expect(asked).toHaveBeenCalledWith('press', 1, expect.any(AbortSignal));
 
