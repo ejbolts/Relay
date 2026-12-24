@@ -13,19 +13,30 @@ from typing import Annotated, NamedTuple
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session, load_only, selectinload
+from sqlalchemy.orm import Session, joinedload, load_only, selectinload
 
 from .accounts import no_store
 from .auth import CurrentUser, api_error, get_current_user
 from .database import get_db
 from .exercise_aliases import alternative_exercise_names
-from .models import Exercise, TrainingWorkout, WorkoutCategory, WorkoutMovement, WorkoutSet
+from .models import (
+    Exercise,
+    TrainingWorkout,
+    WorkoutCategory,
+    WorkoutMovement,
+    WorkoutSet,
+    WorkoutType,
+)
+from .workout_types import DEFAULT_NAMES
 
 MIN_SEARCH_LETTERS = 2
 MAX_SEARCH_LENGTH = 100
 RESULTS_PER_PAGE = 10
 # Far more than typing needs, since the app waits for a pause before it asks.
 SEARCHES_PER_MINUTE = 120
+UNNAMED = re.compile(r"\s*(imported workout\b|$)", re.IGNORECASE)
+# Marks that spell the sounds of other scripts, such as Hindi's vowels, are not among them.
+ACCENTS = re.compile("[\u0300-\u036f]")
 
 router = APIRouter(
     prefix="/api/workout-search",
@@ -72,8 +83,7 @@ def folded(text: str) -> str:
     """Text without case or accents, so "ruckentag" finds "Rückentag"."""
     if text.isascii():
         return text.lower()
-    # Marks that spell the sounds of other scripts, such as Hindi's vowels, stay.
-    return re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", text)).casefold()
+    return ACCENTS.sub("", unicodedata.normalize("NFKD", text)).casefold()
 
 
 def search_words(query: str) -> list[str]:
@@ -111,6 +121,11 @@ def has_any(words: Sequence[str], text: str) -> bool:
     return any(word in text for word in words)
 
 
+def shown_name(name: str, category: WorkoutCategory, workout_type: str | None) -> str:
+    """The name the app shows: its type for an unnamed import (``workoutDisplayName``)."""
+    return (workout_type or DEFAULT_NAMES[category.value]) if UNNAMED.match(name) else name
+
+
 def matching_workouts(
     db: Session, user_id: str, words: Sequence[str], exercises: dict[str, ExerciseNames]
 ) -> list[str]:
@@ -144,8 +159,15 @@ def matching_workouts(
                 found.add(workout_id)
     return [
         workout_id
-        for workout_id, name, note in db.execute(
-            select(TrainingWorkout.id, TrainingWorkout.name, TrainingWorkout.notes)
+        for workout_id, name, category, workout_type, note in db.execute(
+            select(
+                TrainingWorkout.id,
+                TrainingWorkout.name,
+                TrainingWorkout.category,
+                WorkoutType.name,
+                TrainingWorkout.notes,
+            )
+            .outerjoin(WorkoutType, WorkoutType.id == TrainingWorkout.workout_type_id)
             .where(TrainingWorkout.user_id == user_id)
             .order_by(
                 TrainingWorkout.workout_date.desc(),
@@ -153,7 +175,8 @@ def matching_workouts(
                 TrainingWorkout.id,
             )
         )
-        if workout_id in found or has_every(words, folded(name), folded(note or ""))
+        if workout_id in found
+        or has_every(words, folded(shown_name(name, category, workout_type)), folded(note or ""))
     ]
 
 
@@ -162,10 +185,13 @@ def search_result(
 ) -> WorkoutSearchResult:
     """A found workout and the places in it that have the words."""
     matches = []
+    name = shown_name(
+        workout.name, workout.category, workout.workout_type and workout.workout_type.name
+    )
     if (
         workout.notes
         and has_any(words, folded(workout.notes))
-        and has_every(words, folded(workout.name), folded(workout.notes))
+        and has_every(words, folded(name), folded(workout.notes))
     ):
         matches.append(WorkoutSearchMatch(note=workout.notes))
     for movement in workout.movements:
@@ -228,6 +254,7 @@ def search_workouts(
             select(TrainingWorkout)
             .where(TrainingWorkout.id.in_(shown))
             .options(
+                joinedload(TrainingWorkout.workout_type),
                 selectinload(TrainingWorkout.movements).options(
                     load_only(
                         WorkoutMovement.workout_id,
@@ -238,7 +265,7 @@ def search_workouts(
                     selectinload(WorkoutMovement.sets).load_only(
                         WorkoutSet.movement_id, WorkoutSet.order_index, WorkoutSet.notes
                     ),
-                )
+                ),
             )
         )
     }

@@ -15,7 +15,14 @@ def exercise(client, name):
     return next(item for item in client.get("/api/exercises").json() if item["name"] == name)
 
 
-def log(client, days_ago=0, name="Session", notes=None, movements=(("Back Squat", None, None),)):
+def log(
+    client,
+    days_ago=0,
+    name="Session",
+    notes=None,
+    movements=(("Back Squat", None, None),),
+    workout_type_id=None,
+):
     """Logs a workout; each movement is an exercise's name, its note and its set's note."""
     response = client.post(
         "/api/workouts",
@@ -23,6 +30,7 @@ def log(client, days_ago=0, name="Session", notes=None, movements=(("Back Squat"
             "name": name,
             "workout_date": (TODAY - timedelta(days=days_ago)).isoformat(),
             "category": "other",
+            "workout_type_id": workout_type_id,
             "notes": notes,
             "movements": [
                 {
@@ -114,6 +122,18 @@ def test_case_and_accents_do_not_matter(client):
     log(client, name="Rückentag", notes="ÉPAULE douloureuse, Straße")
     for words in ("ruckentag", "RÜCKEN", "epaule", "Épaule", "strasse"):
         assert names(client, words) == ["Rückentag"], words
+
+
+def test_an_unnamed_import_is_found_by_the_type_the_app_shows(client):
+    custom = client.post("/api/workout-types", json={"name": "Kettlebells", "color": "#336699"})
+    assert custom.status_code == 201, custom.text
+    log(client, 1, name="Imported workout · 2024-01-01", notes="Hall was cold")
+    log(client, name="Imported workout · 2024-01-02", workout_type_id=custom.json()["id"])
+
+    assert search(client, "other")["total"] == 1
+    assert places(client, "other cold") == [(None, None, "Hall was cold")]
+    assert names(client, "kettle") == ["Imported workout · 2024-01-02"]
+    assert names(client, "imported") == []
 
 
 def test_another_accounts_workouts_never_appear(client, other_client):

@@ -148,6 +148,21 @@ describe('searching the loaded sessions', () => {
     expect(ids('')).toEqual([]);
   });
 
+  it('finds an unnamed import by the type it shows', () => {
+    const imported = [
+      workout('push', { name: 'Imported workout · 2024-01-01' }),
+      workout('custom', {
+        name: 'Imported workout · 2024-01-02',
+        workout_type: { name: 'Kettlebells' } as TrackedWorkout['workout_type'],
+      }),
+    ];
+    const found = (query: string) =>
+      searchLoadedSessions(imported, searchWords(query)).map((result) => result.id);
+    expect(found('push')).toEqual(['push']);
+    expect(found('kettle')).toEqual(['custom']);
+    expect(found('imported')).toEqual([]);
+  });
+
   it('keeps the words of one search together', () => {
     expect(ids('garage slept')).toEqual(['newest']);
     expect(ids('bench elbow')).toEqual(['older']);

@@ -1,3 +1,4 @@
+import { workoutDisplayName } from './trainingSummary';
 import type { TrackedWorkout, WorkoutCategory } from './types';
 
 /**
@@ -131,7 +132,8 @@ export function notePiece(note: string, words: string[]): string {
 
 /** The places in a session that have the words, or null when it does not match. */
 function sessionMatches(workout: TrackedWorkout, words: string[]): SessionSearchMatch[] | null {
-  const name = foldedText(workout.name);
+  // An unnamed import shows its type, so that is its name here too.
+  const name = foldedText(workoutDisplayName({ ...workout, movements: [] }));
   const notes = foldedText(workout.notes ?? '');
   const own = hasEvery(words, name, notes);
   const matches: SessionSearchMatch[] = [];
