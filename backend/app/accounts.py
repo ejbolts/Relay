@@ -356,7 +356,7 @@ def create_user(
     display_name: str,
     password: str,
     force_admin: bool = False,
-) -> User:
+) -> UserRead:
     """Create an account. The first account becomes admin and claims all legacy data."""
     username = normalize_username(username)
     password_hash = hash_password(password)
@@ -389,10 +389,11 @@ def create_user(
             db.rollback()
             raise UsernameTakenError from error
         seed_new_account(db, settings, user)
-        # The only commit: a sign-up the database refuses at any step leaves nothing behind, so
-        # the username is still free when it is sent again.
+        answer = user_to_read(db, user, settings)
+        # The only commit, and the last step that can fail: a refused sign-up leaves nothing
+        # behind, so the username is still free when it is sent again.
         db.commit()
-    return user
+    return answer
 
 
 def delete_account(db: Session, settings: Settings, user: User, app_state=None) -> None:
@@ -577,7 +578,7 @@ def register(
             throttle.record_failure(ip_key)
             raise api_error(403, "invalid_invite_code", "That invite code is not valid.")
     try:
-        user = create_user(
+        return create_user(
             db,
             settings,
             username=payload.username,
@@ -590,7 +591,6 @@ def register(
         ) from error
     except DisplayNameTakenError as error:
         raise display_name_taken() from error
-    return user_to_read(db, user, settings)
 
 
 @auth_router.post("/login", response_model=LoginRead)
