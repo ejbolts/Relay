@@ -3,11 +3,11 @@
 Saves, imports, merges, restores and exercise edits keep an account's personal records and the
 cardio sessions mirrored from its workouts up to date as they happen. Start-up used to redo both
 for every account on every start, which took seconds and grew with every account's history. It
-now redoes them only when they may have been derived differently: when the backend's code or
-the database's migrations differ from those of the last full rebuild, recorded in
-`server_settings`. A restart of the same release (a reboot, a crash, a frontend-only deploy)
-skips it. Deleting the `derived_data_fingerprint` server setting forces a full rebuild on the
-next start.
+now redoes them only when they may have been derived differently: when the code that derives
+them, or a migration of the tables it uses, differs from that of the last full rebuild, recorded
+in `server_settings` (see rule_fingerprint). A restart, and a release that changes anything
+else, skips it. Deleting the `derived_data_fingerprint` server setting forces a full rebuild on
+the next start.
 
 Default exercises are still seeded for every account on each start (it is quick). An account
 whose exercises that changes (a renamed default, filled-in equipment, a promoted custom
@@ -16,11 +16,9 @@ exercise) has its records and cardio sessions rebuilt, as those depend on the ex
 
 from __future__ import annotations
 
-import hashlib
 import logging
-from pathlib import Path
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .former_records import StrengthRecords, keep_former_records, stored_strength_records
@@ -28,6 +26,7 @@ from .member_day import member_today
 from .models import ServerSetting, User, utc_now
 from .profile_badges import sync_badges
 from .profile_borders import borders_for, load_border_history
+from .rule_fingerprint import rule_fingerprint
 from .tracker import (
     seed_default_exercises,
     sync_all_workout_cardio_sessions,
@@ -40,38 +39,16 @@ logger = logging.getLogger(__name__)
 FINGERPRINT_KEY = "derived_data_fingerprint"
 # When this server first ran the present record rule.
 RECORD_RULE_KEY = "record_rule_since"
-APP_DIR = Path(__file__).resolve().parent
-
-
-def code_fingerprint() -> str:
-    """A digest of every backend module, so any code change counts as a possible rule change."""
-    digest = hashlib.sha256()
-    for path in sorted(APP_DIR.glob("*.py")):
-        digest.update(path.name.encode())
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
-
-
-# Read once, when the code is loaded, so it describes the code that is running.
-CODE_FINGERPRINT = code_fingerprint()
-
-
-def migration_version(db: Session) -> str:
-    if not inspect(db.connection()).has_table("alembic_version"):
-        return ""
-    return ",".join(sorted(db.scalars(text("SELECT version_num FROM alembic_version"))))
-
-
-def derived_data_fingerprint(db: Session) -> str:
-    return f"{CODE_FINGERPRINT}:{migration_version(db)}"
 
 
 def rebuild_derived_data(db: Session, user_id: str) -> None:
     """Re-derives one account's mirrored cardio sessions, then its personal records."""
     sync_all_workout_cardio_sessions(db, user_id)
     rebuild_personal_records(db, user_id)
+
+
+# Read once, when the code is loaded, so it describes the code that is running.
+RULE_FINGERPRINT = rule_fingerprint("derived_data.rebuild_derived_data")
 
 
 def records_before_present_rule(db: Session) -> dict[str, StrengthRecords]:
@@ -104,9 +81,8 @@ def refresh_derived_data(db: Session) -> bool:
         seed_default_exercises(db, user_id)
         if workout_cache_revision(db, user_id) != before:
             changed.append(user_id)
-    fingerprint = derived_data_fingerprint(db)
     stored = db.get(ServerSetting, FINGERPRINT_KEY)
-    full = stored is None or stored.value != fingerprint
+    full = stored is None or stored.value != RULE_FINGERPRINT
     # One account at a time, so memory holds one account's history rather than everyone's.
     for user_id in user_ids if full else changed:
         rebuild_derived_data(db, user_id)
@@ -116,9 +92,9 @@ def refresh_derived_data(db: Session) -> bool:
         # With the kept and the rebuilt records, so a start that is cut short does it all again.
         db.add(ServerSetting(key=RECORD_RULE_KEY, value=utc_now().isoformat()))
     if stored is None:
-        db.add(ServerSetting(key=FINGERPRINT_KEY, value=fingerprint))
+        db.add(ServerSetting(key=FINGERPRINT_KEY, value=RULE_FINGERPRINT))
     else:
-        stored.value = fingerprint
+        stored.value = RULE_FINGERPRINT
     db.commit()
     if full:
         logger.info("Rebuilt derived data for every account", extra={"count": len(user_ids)})
