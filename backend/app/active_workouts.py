@@ -276,6 +276,18 @@ def unanswered_base(change: DraftChange, recent: list) -> dict | None:
     return base
 
 
+def forgot_a_save(change: DraftChange, recent: list) -> bool:
+    """Whether a save of this device that arrived after the revision it knows is not on its list:
+    the device lost its note, so what it changed since can't be told."""
+    sent = [*(change.unanswered.saves if change.unanswered else []), change.save]
+    listed = {(item.device, item.number) for item in sent if item}
+    devices = {device for device, _ in listed}
+    return any(
+        device in devices and revision > change.revision and (device, number) not in listed
+        for device, number, revision in recent
+    )
+
+
 def with_save(recent: list, change: DraftChange, revision: int) -> list:
     """``recent`` once ``change`` is in ``revision``. The saves it lists are settled by it, so
     one of them still on its way is not applied afterwards."""
@@ -424,6 +436,8 @@ def change_draft(
             if change.revision != current["revision"]:
                 return {**current, "conflict": True}
             merged = None
+        elif forgot_a_save(change, recent):
+            return {**current, "conflict": True}
         else:
             if change.draft["clientSessionId"] != remote["clientSessionId"]:
                 return {**current, "conflict": True}

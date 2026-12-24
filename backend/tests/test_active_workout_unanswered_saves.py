@@ -243,6 +243,34 @@ def test_what_cannot_be_told_is_asked_about(client, started):
     assert client.get(PATH).json() == stored
 
 
+def test_a_phone_that_lost_its_note_is_asked_only_when_its_save_arrived(client, started):
+    for arrives in (False, True):
+        phone = Phone(client)
+        phone.show(CURL)
+        phone.save(arrives=arrives, answered=False)
+        phone.waiting = []
+        phone.show(SQUAT, CURL, movement("press", 5))
+        answer = phone.save()
+        assert answer["conflict"] is arrives
+        if arrives:
+            # Its own version is still there to choose.
+            keep = {"draft": phone.local, "base": answer["draft"], "revision": answer["revision"]}
+            kept = client.put(PATH, json={**keep, "replace": True, "save": phone.body()["save"]})
+            assert sets(kept.json()["draft"]) == sets(phone.local)
+            assert not kept.json()["conflict"]
+        else:
+            phone.show(SQUAT, CURL)
+            assert not phone.save()["conflict"]
+
+
+def test_a_discard_can_be_repeated_after_its_answer_was_lost(client, started):
+    phone = Phone(client)
+    phone.local = None
+    phone.save(answered=False)
+    phone.waiting = []
+    assert phone.save() == {"revision": 2, "draft": None, "conflict": False}
+
+
 def test_a_save_may_have_been_forgotten_after_many_other_devices(client, started):
     phone = Phone(client)
     phone.show(CURL)

@@ -99,6 +99,16 @@ export class SharedWorkoutServer {
     return unanswered!.base;
   }
 
+  /** Whether this device's newest save here is not on its list (`forgot_a_save`). */
+  private forgotten({ revision, save, unanswered }: SharedWorkoutChange): boolean {
+    const listed = [...(unanswered?.saves ?? []), save];
+    return listed.some(({ device }) => {
+      const seen = this.recent.get(device);
+      if (!seen || seen.revision <= revision) return false;
+      return !listed.some((item) => item.device === device && item.number === seen.number);
+    });
+  }
+
   private settle({ save, unanswered }: SharedWorkoutChange) {
     if (this.older) return;
     for (const { device, number } of [...(unanswered?.saves ?? []), save])
@@ -128,6 +138,7 @@ export class SharedWorkoutServer {
           if (!remote || remote.clientSessionId !== base.clientSessionId) return answer(true);
           if (!draft && change.revision !== revision) return answer(true);
           if (draft && draft.clientSessionId !== remote.clientSessionId) return answer(true);
+          if (draft && !this.older && this.forgotten(change)) return answer(true);
           if (draft) merged = merge(base, draft, remote) as Draft;
         }
       }
