@@ -62,9 +62,48 @@ export function relativeStrength(
   return Math.round((weight / bodyweight) * 10_000) / 10_000;
 }
 
+const equipmentKey = (equipment: string | null | undefined) =>
+  (equipment ?? '').replace(/\s/g, '').toLowerCase();
+
 /** Whether an exercise lifts the body itself (pull-ups, dips), so its sets log added weight. */
 export function carriesBodyweight(equipment: string | null | undefined): boolean {
-  return (equipment ?? '').replace(/\s/g, '').toLowerCase() === 'bodyweight';
+  return equipmentKey(equipment) === 'bodyweight';
+}
+
+// The word an import gives exercises logged with help. On free weights the logged weight is what
+// was lifted, whatever helped: a band-assisted bench press. The server's rule is the same
+// (backend/app/relative_strength.py); recordRuleCases.json checks both.
+const ASSISTED_WORD = /\bassisted\b/i;
+const FREE_WEIGHTS = new Set([
+  'barbell',
+  'dumbbell',
+  'ezbar',
+  'kettlebell',
+  'smithmachine',
+  'trapbar',
+  'weightplate',
+]);
+
+/**
+ * How a strength exercise's logged weights count in a record. `body`: its sets lift the body too,
+ * more by the logged weight. `help`: the body less the logged weight, as on an assisted pull-up.
+ */
+export type LoadKind = 'plain' | 'body' | 'help';
+
+export function loadKind(exercise: { name: string; equipment?: string | null }): LoadKind {
+  if (ASSISTED_WORD.test(exercise.name) && !FREE_WEIGHTS.has(equipmentKey(exercise.equipment)))
+    return 'help';
+  return carriesBodyweight(exercise.equipment) ? 'body' : 'plain';
+}
+
+/**
+ * A set's weight as a record counts it: help is negative, and an empty weight is 0 on a bodyweight
+ * exercise. Null when the set says too little to compare.
+ */
+export function countedWeight(kind: LoadKind, weight: number | null | undefined): number | null {
+  if (weight == null) return kind === 'body' ? 0 : null;
+  if (!Number.isFinite(weight) || weight < 0) return null;
+  return kind === 'help' ? 0 - weight : weight;
 }
 
 /**
@@ -83,7 +122,8 @@ export function estimatedMax(
 /**
  * Estimated 1RM / bodyweight: what relative strength records compare, as the server works it out.
  * Epley for 1-30 reps; other sets have none. A bodyweight exercise lifts the body plus its logged
- * (added) weight, so 9 pull-ups beat 8 at the same bodyweight.
+ * (added) weight, so 9 pull-ups beat 8 at the same bodyweight. Help on an assisted one is a
+ * negative weight (see countedWeight); as much as the body, no ratio.
  */
 export function strengthForSize(
   weight: number | null | undefined,

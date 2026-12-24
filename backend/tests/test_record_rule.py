@@ -1,0 +1,231 @@
+"""Which sets can be a record on assisted and bodyweight lifts, and the awards the former rule
+earned (see app.former_records)."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from test_profile_borders import borders, named, stats, wear, weigh_in, workout
+
+from app import profile_borders
+from app.database import SessionLocal
+from app.derived_data import refresh_derived_data
+from app.former_records import RULE_SINCE_KEY
+from app.models import ServerSetting, TrainingWorkout
+
+CASES = json.loads(
+    (Path(__file__).parents[2] / "frontend" / "src" / "recordRuleCases.json").read_text("utf-8")
+)
+START = date(2026, 1, 5)
+
+
+@pytest.fixture(autouse=True)
+def backdates_allowed(monkeypatch):
+    monkeypatch.setattr(profile_borders, "BACKDATES_PER_WEEK", 10_000)
+
+
+def make(test_client, name: str, equipment: str | None = "Machine") -> str:
+    response = test_client.post(
+        "/api/exercises",
+        json={"name": name, "category": "pull", "muscle_group": "Lats", "equipment": equipment},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def log(test_client, day: date, sets: dict[str, tuple[float | None, int]]) -> str:
+    """One workout with one set of each named exercise."""
+    response = test_client.post(
+        "/api/workouts",
+        json={
+            "name": "Pull",
+            "workout_date": str(day),
+            "category": "pull",
+            "movements": [
+                {
+                    "exercise_id": named(test_client, name)["id"],
+                    "sets": [{"weight_kg": weight, "reps": reps}],
+                }
+                for name, (weight, reps) in sets.items()
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def record_values(test_client) -> dict[str, float]:
+    return {
+        item["workout_id"]: item["value"]
+        for item in test_client.get("/api/personal-records").json()
+    }
+
+
+def rule_since(moment: datetime) -> None:
+    with SessionLocal() as db:
+        row = db.get(ServerSetting, RULE_SINCE_KEY)
+        assert row is not None, "the start of the server should have set it"
+        row.value = moment.isoformat()
+        db.commit()
+
+
+def later() -> datetime:
+    return datetime.now(UTC) + timedelta(minutes=5)
+
+
+def badges(test_client) -> dict[str, str]:
+    listed = test_client.get("/api/profile/badges").json()["badges"]
+    return {item["key"]: item["earned_on"] for item in listed if item["earned_on"]}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_records_match_the_shared_cases(client, case):
+    # The same cases check the live workout's records in frontend/src/recordRule.test.ts.
+    if case["bodyweight_kg"]:
+        weigh_in(client, START, case["bodyweight_kg"])
+    make(client, **case["exercise"])
+    name = case["exercise"]["name"]
+    workouts = [
+        log(client, START + timedelta(days=index), {name: tuple(entry)})
+        for index, entry in enumerate(case["sets"])
+    ]
+    found = record_values(client)
+    assert [found.get(workout_id) for workout_id in workouts] == case["records"]
+
+    # The best a live workout has to beat is the one those records leave.
+    if case["bodyweight_kg"]:
+        baseline = next(
+            item
+            for item in client.get("/api/exercise-history-baselines").json()
+            if item["exercise_id"] == named(client, name)["id"]
+        )
+        assert baseline["strength_best"]["value"] == [v for v in case["records"] if v][-1]
+
+
+def test_a_set_with_less_help_shows_what_it_lifted(client):
+    weigh_in(client, START, 80)
+    make(client, "Assisted Pull-up")
+    log(client, START, {"Assisted Pull-up": (40, 8)})
+    better = log(client, START + timedelta(days=1), {"Assisted Pull-up": (20, 8)})
+    (record,) = client.get("/api/personal-records").json()
+    assert (record["workout_id"], record["record_type"]) == (better, "relative_strength")
+    # Help stays as typed, for apps of any version.
+    assert (record["weight_kg"], record["normalized_weight"], record["unit"]) == (20, 20, "× BW")
+
+
+THREE = ("Assisted Pull-up", "Assisted Dips", "Assisted Chin-up")
+
+
+def more_help(test_client) -> str:
+    """Three assisted lifts in a row with more help each time: three "records" and a Hat-trick
+    before 1.5.0, none since. Returns the workout with them."""
+    weigh_in(test_client, START, 80)
+    for name in THREE:
+        make(test_client, name)
+    log(test_client, START, dict.fromkeys(THREE, (20, 8)))
+    return log(test_client, START + timedelta(days=2), dict.fromkeys(THREE, (60, 8)))
+
+
+def test_awards_earned_under_the_former_rule_are_kept(client):
+    """Holders keep a border worn and a badge pinned, with their dates, while the records behind
+    them are corrected."""
+    rule_since(later())
+    earning = more_help(client)
+    assert record_values(client) == {}
+    day = str(START + timedelta(days=2))
+    held = borders(client)["hat-trick"]
+    assert (held["unlocked"], held["unlocked_on"]) == (True, day)
+    assert held["unlocked_workout_id"] == earning
+    assert badges(client)["first-pr"] == day
+    assert wear(client, "hat-trick").status_code == 200
+    pinned = client.put("/api/profile/badges/pins", json={"keys": ["first-pr"]})
+    assert pinned.status_code == 200
+
+    # The server is updated, restarted, and training goes on.
+    rule_since(datetime.now(UTC))
+    with SessionLocal() as db:
+        refresh_derived_data(db)
+    log(client, START + timedelta(days=4), dict.fromkeys(THREE, (70, 8)))
+    assert borders(client)["hat-trick"]["unlocked_on"] == day
+    assert client.get("/api/profile/borders").json()["selected"] == "hat-trick"
+    collection = client.get("/api/profile/badges").json()
+    assert collection["pinned"] == ["first-pr"]
+    assert badges(client)["first-pr"] == day
+
+    # Deleting the training behind them costs them, and the app says so first.
+    impact = client.get(f"/api/workouts/{earning}/border-impact").json()
+    assert "hat-trick" in [item["key"] for item in impact["borders"]]
+    assert "first-pr" in [item["key"] for item in impact["badges"]]
+    assert client.delete(f"/api/workouts/{earning}").status_code == 204
+    assert borders(client)["hat-trick"]["unlocked"] is False
+    assert "first-pr" not in badges(client)
+
+
+def test_a_holder_who_never_opened_the_collection_keeps_it_too(client):
+    rule_since(later())
+    more_help(client)
+    rule_since(datetime.now(UTC))
+    # First look at the collection only now.
+    assert borders(client)["hat-trick"]["unlocked_on"] == str(START + timedelta(days=2))
+    assert badges(client)["first-pr"] == str(START + timedelta(days=2))
+
+
+def test_everyone_else_earns_them_under_the_present_rule(client):
+    # The server marks the rule at its first start, before any of this was logged.
+    more_help(client)
+    assert borders(client)["hat-trick"]["unlocked"] is False
+    assert "first-pr" not in badges(client)
+    # Less help, on all three.
+    log(client, START + timedelta(days=4), dict.fromkeys(THREE, (10, 8)))
+    assert borders(client)["hat-trick"]["unlocked_on"] == str(START + timedelta(days=4))
+
+
+def test_an_old_rival_that_empty_weights_now_break_up_is_kept(client):
+    weigh_in(client, START, 80)
+    rule_since(later())
+    log(client, START, {"Pull-up": (0, 5)})
+    log(client, START + timedelta(days=1), {"Pull-up": (0, 6)})
+    # Left empty: no record before, the best since. Then a set the empty one stands above.
+    empty = log(client, START + timedelta(days=100), {"Pull-up": (None, 9)})
+    beaten = log(client, START + timedelta(days=200), {"Pull-up": (0, 7)})
+    rule_since(datetime.now(UTC))
+    found = record_values(client)
+    assert empty in found and beaten not in found
+    assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=200))
+    # Each workout's records count once, under either rule.
+    assert stats(client)["records"] == 3
+
+
+def test_samples_never_hold_a_former_record(client):
+    rule_since(later())
+    earning = more_help(client)
+    with SessionLocal() as db:
+        db.get(TrainingWorkout, earning).is_sample = True
+        db.commit()
+    assert borders(client)["hat-trick"]["unlocked"] is False
+
+
+def test_the_start_of_the_rule_is_kept_over_restarts(client):
+    with SessionLocal() as db:
+        first = db.get(ServerSetting, RULE_SINCE_KEY).value
+        refresh_derived_data(db)
+        assert db.get(ServerSetting, RULE_SINCE_KEY).value == first
+
+
+def test_a_warmup_or_missed_empty_set_is_still_no_record(client):
+    weigh_in(client, START, 80)
+    workout(client, START, "Pull-up", [{"weight_kg": None, "reps": 5}])
+    workout(
+        client,
+        START + timedelta(days=1),
+        "Pull-up",
+        [
+            {"weight_kg": None, "reps": 9, "set_type": "warmup"},
+            {"weight_kg": None, "reps": 9, "failed": True, "target_reps": 10},
+            {"weight_kg": None, "reps": 9, "set_type": "drop"},
+        ],
+    )
+    assert record_values(client) == {}

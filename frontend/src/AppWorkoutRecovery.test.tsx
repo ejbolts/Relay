@@ -4369,7 +4369,7 @@ describe('inactive workout suggestions', () => {
     const completed = sets.filter((set) => set.completed);
     expect(completed).toHaveLength(1);
     expect(completed.reduce((volume, set) => volume + set.reps! * set.weight_kg!, 0)).toBe(640);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(sets[1].weight_kg).toBe(160);
     expect(sets[2].weight_kg).toBe(160);
   });
@@ -4467,7 +4467,7 @@ describe('inactive workout suggestions', () => {
     expect(id).toBe(saved.id);
     const sets = payload.movements[0].sets;
     expect(sets.map((set) => set.completed)).toEqual([true, false, false]);
-    expect(sets.filter(isStrengthPrEligible)).toHaveLength(1);
+    expect(sets.filter((item) => isStrengthPrEligible(item, 'plain'))).toHaveLength(1);
     expect(
       sets
         .filter((set) => set.completed)

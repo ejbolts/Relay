@@ -102,7 +102,7 @@ from .profile_badges import reconcile_profile_awards
 from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
-    carries_bodyweight,
+    body_load,
     estimated_max,
     relative_strength,
     strength_for_size,
@@ -3098,9 +3098,8 @@ def exercise_history_baselines(
     estimate_bests: dict[str, BestSet] = {}
     block_estimate_bests: dict[str, dict[str, BestSet]] = defaultdict(dict)
     fresh_estimate_bests: dict[str, dict[date, BestSet]] = defaultdict(dict)
-    # Many sets share a day, and an exercise its equipment: look each up once.
+    # Many sets share a day: look each up once.
     scopes_by_day: dict[date, tuple[date | None, TrainingBlock | None]] = {}
-    carries_by_equipment: dict[str | None, bool] = {}
 
     def scopes_on(day: date) -> tuple[date | None, TrainingBlock | None]:
         scopes = scopes_by_day.get(day)
@@ -3146,26 +3145,24 @@ def exercise_history_baselines(
                     bests.add(row.duration_seconds, row.distance_km, distances)
             continue
         # Mirrors the client's PR-eligibility check for strength sets.
-        if (
-            row.kind != ExerciseKind.STRENGTH
-            or not is_pr_eligible(row)
-            or row.weight_kg is None
-            or row.weight_kg < 0
-            or not row.reps
-        ):
+        if row.kind != ExerciseKind.STRENGTH or not is_pr_eligible(row) or not row.reps:
+            continue
+        load = body_load(row.exercise_name, row.equipment)
+        counted_kg = load.weight(row.weight_kg)
+        if counted_kg is None:
             continue
         exercise_id, workout_date = row.exercise_id, row.workout_date
-        weight_kg, reps = row.weight_kg, row.reps
+        # As logged, so help on an assisted exercise stays positive; an empty weight reads as 0.
+        weight_kg, reps = row.weight_kg or 0, row.reps
         # Four decimals absorb unit-conversion noise, as in the client's comparison.
         weight = round(weight_kg, 4)
         weights[weight] = max(weights.get(weight, 0), reps)
         bodyweight = bodyweights.on(workout_date, row.bodyweight_kg)
         ratio = relative_strength(weight_kg, bodyweight)
-        carries = carries_by_equipment.get(row.equipment)
-        if carries is None:
-            carries = carries_by_equipment[row.equipment] = carries_bodyweight(row.equipment)
-        strength = strength_for_size(weight_kg, reps, bodyweight, bodyweight_exercise=carries)
-        estimate = estimated_max(weight_kg, reps)
+        strength = strength_for_size(
+            counted_kg, reps, bodyweight, bodyweight_exercise=load.carries_body
+        )
+        estimate = estimated_max(counted_kg, reps)
         strength_set = (
             None if strength is None else (strength, weight_kg, reps, bodyweight, workout_date)
         )

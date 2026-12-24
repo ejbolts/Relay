@@ -23,6 +23,7 @@ from pathlib import Path
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
+from .former_records import mark_record_rule
 from .models import ServerSetting, User
 from .tracker import (
     seed_default_exercises,
@@ -72,6 +73,7 @@ def refresh_derived_data(db: Session) -> bool:
     """Seeds every account's default exercises, then rebuilds records and mirrored cardio
     sessions where they may be out of date. Returns whether every account was rebuilt. Commits.
     """
+    mark_record_rule(db)
     user_ids = list(db.scalars(select(User.id)))
     changed = []
     for user_id in user_ids:
