@@ -287,7 +287,7 @@ training, "regular" the one with a year. They show the difference between two ve
   memory was full, which the debate found. The second asker waits for the first.
 - **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
   once, and a settled opening costs what it costs today.
-- **Status:** Building.
+- **Status:** Built; waiting for its review.
 
 ### B7. Only the exercise that changed is worked out again
 
