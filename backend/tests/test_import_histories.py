@@ -36,6 +36,7 @@ class History:
         # What each import remembers: the workout every tag became.
         self.records = {}
         self.created = {}
+        self.corrected = set()
 
     def call(self, method, path, **data):
         response = getattr(self.client, method)(f"/api{path}", **data)
@@ -86,10 +87,11 @@ class History:
             if tag in known:
                 assert row["duplicate"], f"{tag} is doubled"
                 assert row["deleted"] == (known[tag] not in before[tag]), tag
+            elif before[tag].keys() - self.corrected:
+                # An import from before this was remembered leaves doubt about the exercise.
+                assert row["duplicate"] or row["similar"], f"{tag} is doubled without a word"
             elif before[tag]:
-                # Only an import from before this was remembered can leave any doubt.
-                said = row["similar"] or come_again
-                assert row["duplicate"] or said, f"{tag} is doubled without a word"
+                assert row["similar"] or come_again, f"{tag} is doubled without a word"
             else:
                 assert not row["duplicate"], f"{tag} is left out"
 
@@ -145,6 +147,7 @@ class History:
         body["movements"] = [{"exercise_id": exercise_id, "sets": sets}]
         body["base_revision"] = workout["revision"]
         self.call("put", f"/workouts/{workout['id']}", json=body)
+        self.corrected.add(workout["id"])
 
     def undo(self):
         if not self.records:

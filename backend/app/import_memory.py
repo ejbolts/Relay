@@ -58,6 +58,8 @@ class ImportMemory:
     sessions: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     # The workouts that imports added, whichever app they were from.
     imported: set[str] = field(default_factory=set)
+    # Those of them kept without the session they were, by imports from before this was kept.
+    unrecorded: set[str] = field(default_factory=set)
     # Which of all these workouts the account still has.
     present: set[str] = field(default_factory=set)
     # The day of the last import from this app.
@@ -134,6 +136,7 @@ def load_import_memory(
         for fingerprint, workout_id in kept.get("sessions", ()):
             if workout_id not in memory.sessions[fingerprint]:
                 memory.sessions[fingerprint].append(workout_id)
+    memory.unrecorded = memory.imported.difference(*memory.sessions.values())
     if memory.sessions:
         memory.present = set(
             db.scalars(select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id))

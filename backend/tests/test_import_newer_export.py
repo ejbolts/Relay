@@ -283,7 +283,9 @@ def test_a_file_with_another_exercise_is_not_taken_for_an_earlier_one(client, ol
     assert send(client, days("Leg Press"))["workouts_created"] == 4
     if older_batch:
         forget_like_an_older_batch()
-    assert send(client, days("Lat Pulldown"), "/preview")["workouts_similar"] == 0
+    # An older import may have been matched by hand, so its workouts could be any exercise.
+    similar = send(client, days("Lat Pulldown"), "/preview")["workouts_similar"]
+    assert similar == (4 if older_batch else 0)
     assert send(client, days("Lat Pulldown"))["workouts_created"] == 4
     # Under a name nobody knows it could be either, so it is said and still added.
     assert send(client, days(NAME), "/preview")["workouts_similar"] == 4

@@ -21,6 +21,7 @@ from .exercise_aliases import (
     exercise_name_words,
 )
 from .import_memory import (
+    ImportMemory,
     created_key,
     load_import_memory,
     name_key,
@@ -803,20 +804,9 @@ def same_session(
     rows: list[ParsedRow],
     workout: TrainingWorkout,
     cardio: dict[int, CardioSession] | None,
-    exercise_key: Callable[[ParsedRow], str] | None,
+    exercise_key: Callable[[ParsedRow], str],
+    filed_under: Callable[[str], str] = str,
 ) -> bool:
-    """Compare completed sets. Without an exercise key, sets under a name nobody knows may be
-    filed under any exercise the file does not name."""
-    named = {row.exercise_id for row in rows if row.exercise_known}
-
-    def filed_under(exercise_id: str) -> str:
-        return exercise_id if exercise_key or exercise_id in named else ""
-
-    def read_as(row: ParsedRow) -> str:
-        if exercise_key:
-            return exercise_key(row)
-        return row.exercise_id if row.exercise_known and row.exercise_id else ""
-
     if rows[0].workout_type_name:
         if workout.workout_type is None or (
             workout.workout_type.name.casefold() != rows[0].workout_type_name.casefold()
@@ -832,7 +822,7 @@ def same_session(
             for item in completed:
                 cardio_by_set[id(item)] = (cardio or {}).get(movement.order_index)
     for row in rows:
-        incoming[read_as(row)].append(row)
+        incoming[exercise_key(row)].append(row)
     if existing.keys() != incoming.keys():
         return False
     for name, set_rows in incoming.items():
@@ -892,52 +882,54 @@ def recognise_sessions(
 
     Each workout is used once, to keep intentionally separate, identical sessions.
     """
-    return pair_sessions(
-        grouped,
-        existing,
-        taken,
-        lambda rows, workout: matching_session(rows, workout, cardio.get(workout.id)),
-    )
+    found: dict[SessionKey, str] = {}
+    taken = set(taken)
+    for key, rows in grouped.items():
+        for workout in existing.get(key[0], ()):
+            if workout.id not in taken and matching_session(rows, workout, cardio.get(workout.id)):
+                found[key] = workout.id
+                taken.add(workout.id)
+                break
+    return found
 
 
 def similar_sessions(
     grouped: dict[SessionKey, list[ParsedRow]],
     existing: dict[date, list[TrainingWorkout]],
     cardio: dict[str, dict[int, CardioSession]],
+    memory: ImportMemory,
     *,
     taken: set[str],
-    imported: set[str],
 ) -> dict[SessionKey, str]:
-    """The imported workout each session looks like: same day and sets, under another exercise.
+    """An imported workout each session looks like: same day and sets, under another exercise.
 
-    That exercise may have been matched by hand or merged since, or renamed in the other app. It
-    may as well be another workout with the same numbers, so the member decides.
+    That exercise may have been matched by hand or merged before imports remembered it, or renamed
+    in the other app. It may as well be another workout with the same numbers, so the member
+    decides, and every session that fits a workout is named.
     """
-    return pair_sessions(
-        grouped,
-        existing,
-        taken,
-        lambda rows, workout: (
-            workout.id in imported and same_session(rows, workout, cardio.get(workout.id), None)
-        ),
-    )
 
+    def looks_like(rows: list[ParsedRow], workout: TrainingWorkout) -> bool:
+        if workout.id in taken or workout.id not in memory.imported:
+            return False
+        # Where the import kept what its names became, only a new name can be one of the others.
+        known = (
+            set()
+            if workout.id in memory.unrecorded
+            else {row.exercise_id for row in rows if row.exercise_known}
+        )
+        return same_session(
+            rows,
+            workout,
+            cardio.get(workout.id),
+            lambda row: row.exercise_id if row.exercise_id in known else "",
+            lambda exercise_id: exercise_id if exercise_id in known else "",
+        )
 
-def pair_sessions(
-    grouped: dict[SessionKey, list[ParsedRow]],
-    existing: dict[date, list[TrainingWorkout]],
-    taken: set[str],
-    matches: Callable[[list[ParsedRow], TrainingWorkout], bool],
-) -> dict[SessionKey, str]:
-    """The first workout of the same day that matches each session, each workout used once."""
-    found: dict[SessionKey, str] = {}
-    for key, rows in grouped.items():
-        for workout in existing.get(key[0], ()):
-            if workout.id not in taken and matches(rows, workout):
-                found[key] = workout.id
-                taken = taken | {workout.id}
-                break
-    return found
+    return {
+        key: workouts[0].id
+        for key, rows in grouped.items()
+        if (workouts := [item for item in existing.get(key[0], ()) if looks_like(rows, item)])
+    }
 
 
 def comparison_warnings(sessions: list[ImportSession], last_import: date | None) -> list[str]:
@@ -1173,8 +1165,8 @@ def plan_import(
         },
         existing,
         cardio_by_workout,
+        memory,
         taken=set(recognised.values()),
-        imported=memory.imported,
     )
     left_out = similar if leave_out_similar else {}
     sessions: list[ImportSession] = []
