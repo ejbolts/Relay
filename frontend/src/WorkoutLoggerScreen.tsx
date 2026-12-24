@@ -54,7 +54,11 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
-import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements as warmupOnly,
+} from './workingSetCheck';
 import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
@@ -107,15 +111,21 @@ import {
   SET_KINDS,
   setKindOf,
   setKindUpdate,
+  setNames,
   setNumberLabels,
 } from './setFieldValues';
 import { MovementNoteDialog } from './MovementNoteDialog';
+import { isSecondHalf, type Tap } from './setTickGuard';
 import { SwipeToDeleteSetRow } from './SwipeToDeleteSetRow';
 import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
-import { unusualSetEntryWarning, type SetEntryWarning } from './setEntryConfirmation';
+import {
+  unusualSetEntryWarning,
+  usualExerciseReps,
+  type SetEntryWarning,
+} from './setEntryConfirmation';
 import { Icon } from './Icon';
 import { shortDate, type SessionTemplate } from './trainingSummary';
 import {
@@ -213,7 +223,7 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, bodyweightContext, heaviestLoggedSetKey } from './relativeStrength';
+import { bodyweightOn, heaviestSetLine } from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
@@ -1667,6 +1677,19 @@ export function WorkoutLogger({
     }
   }
 
+  const finishWorkoutRef = useRef(finishWorkout);
+  finishWorkoutRef.current = finishWorkout;
+
+  /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
+  function finishAsWorkingSets() {
+    // Rendered first, so the save, and the draft kept if it fails, hold the working sets.
+    flushSync(() => {
+      setWarmupReviewOpen(false);
+      setMovements(countWarmupsAsWorking);
+    });
+    void finishWorkoutRef.current();
+  }
+
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
   function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {
     return finishedWorkoutInputRule(finishState(), check);
@@ -1883,6 +1906,18 @@ export function WorkoutLogger({
         });
       }),
     );
+  }
+
+  const lastTick = useRef<Tap | null>(null);
+  /** Keys and screen readers send a click without a tap count, and are never held back. */
+  function dropSecondHalf(event: React.MouseEvent) {
+    if (event.detail === 0) return;
+    const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+    if (isSecondHalf(lastTick.current, tap)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.target instanceof Element && event.target.closest('.row-complete-button'))
+      lastTick.current = tap;
   }
 
   // A live workout shows its type beside Workout details, so changing it takes no digging.
@@ -2270,7 +2305,7 @@ export function WorkoutLogger({
           categoryColor={categoryColors[initialWorkout.category]}
         />
       ) : (
-        <div className="movement-stack" ref={movementStackRef}>
+        <div className="movement-stack" ref={movementStackRef} onClickCapture={dropSecondHalf}>
           {movements.map((movement, movementIndex) => (
             <MovementCard
               skipHighRepWarning={skipHighRepWarning}
@@ -2555,13 +2590,15 @@ export function WorkoutLogger({
       {inForeground && warmupReviewOpen && warmupOnlyMovements.length > 0 && (
         <WarmupOnlyFinishDialog
           movements={warmupOnlyMovements}
+          untickedSets={untickedSetCount}
           weightUnit={weightUnit}
           saving={saving}
           onKeepWorkingOut={() => setWarmupReviewOpen(false)}
-          onFinishAnyway={() => {
+          onFinishAsWarmups={() => {
             setWarmupReviewOpen(false);
             void finishWorkout();
           }}
+          onFinishAsWorkingSets={finishAsWorkingSets}
         />
       )}
 
@@ -2979,8 +3016,11 @@ function MovementCard({
   const setGridRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLElement>(null);
   const setNumbers = setNumberLabels(movement.sets);
-  // The bodyweight ratio is said once per exercise, on its heaviest logged set.
-  const ratioSetKey = cardio ? null : heaviestLoggedSetKey(movement.sets);
+  // Spoken names go by the number a row shows, not by its place in the list.
+  const names = setNames(movement.sets);
+  // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
+  // so ticking never moves a row, here or in the next exercise.
+  const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
@@ -3086,7 +3126,9 @@ function MovementCard({
     onRemoveRestTime(item);
   }
 
-  /** The tick logs an open set and folds it away; on a folded logged set it unticks and opens it. */
+  /**
+   * The tick logs an open set and folds it away; on a folded logged set it unticks and opens it.
+   */
   function checkSet(item: DraftSet, index: number) {
     const finishingEdit = item.completed && isSetOpen(item);
     if (item.completed) setOpenOverride(item.key, null);
@@ -3130,7 +3172,13 @@ function MovementCard({
       otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
       null;
     const warning = unusualSetEntryWarning(
-      { reps: item.reps, weightKg: item.weight_kg, referenceWeightKg, skipHighRepWarning },
+      {
+        reps: item.reps,
+        weightKg: item.weight_kg,
+        referenceWeightKg,
+        skipHighRepWarning,
+        usualReps: usualExerciseReps(movement.sets, exerciseHistory),
+      },
       weightUnit,
     );
     if (warning) {
@@ -3187,7 +3235,7 @@ function MovementCard({
   function renderSetDragHandle(item: DraftSet, index: number) {
     return (
       <SetDragHandle
-        setNumber={index + 1}
+        setName={names[index]}
         disabled={movement.sets.length < 2}
         onStart={(handle, pointerId) => beginSetDrag(handle, pointerId, item.key)}
         onPointerMove={moveSetDrag}
@@ -3205,11 +3253,9 @@ function MovementCard({
 
   function renderRowCompleteButton(item: DraftSet, index: number) {
     const open = isSetOpen(item);
-    const label = !item.completed
-      ? `Complete set ${index + 1}`
-      : open
-        ? `Done editing set ${index + 1}`
-        : `Mark set ${index + 1} incomplete`;
+    // The name stays when a set is ticked: `aria-pressed` says whether it is.
+    const label =
+      item.completed && open ? `Done editing ${names[index]}` : `Complete ${names[index]}`;
     return (
       <button
         type="button"
@@ -3256,7 +3302,7 @@ function MovementCard({
         <button
           type="button"
           className={`set-number-cell set-number-${kind}`}
-          aria-label={`Set ${index + 1} type: ${setTypeTitle(item)}`}
+          aria-label={`${names[index][0].toUpperCase()}${names[index].slice(1)} type: ${setTypeTitle(item)}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setTypeMenuSetKey(menuOpen ? null : item.key)}
@@ -3264,7 +3310,7 @@ function MovementCard({
           {setNumbers[index]}
         </button>
         {menuOpen && (
-          <span className="set-type-menu" role="menu" aria-label={`Type for set ${index + 1}`}>
+          <span className="set-type-menu" role="menu" aria-label={`Type for ${names[index]}`}>
             {SET_KINDS.map((option) => (
               <button
                 key={option.kind}
@@ -3303,7 +3349,7 @@ function MovementCard({
         type="button"
         className={`completed-set-value ${className}`}
         data-rpe={field === 'rpe' ? (item.rpe ?? undefined) : undefined}
-        aria-label={`${label} for set ${index + 1}`}
+        aria-label={`${label} for ${names[index]}`}
         onClick={(event) => {
           event.stopPropagation();
           openSet(item.key, field);
@@ -3331,7 +3377,7 @@ function MovementCard({
                   <button
                     type="button"
                     className="completed-set-weight-edit"
-                    aria-label={`Edit weight for set ${index + 1}`}
+                    aria-label={`Edit weight for ${names[index]}`}
                     onClick={(event) => {
                       event.stopPropagation();
                       openSet(item.key, 'weight');
@@ -3345,7 +3391,7 @@ function MovementCard({
                     type="button"
                     className={`pr-badge${isAllTimePr(prBadges.get(item.key)!) ? ' is-all-time' : ''}`}
                     aria-haspopup="dialog"
-                    aria-label={`${prBadgeLabel(prBadges.get(item.key)!)} details for set ${index + 1}`}
+                    aria-label={`${prBadgeLabel(prBadges.get(item.key)!)} details for ${names[index]}`}
                     onClick={(event) => {
                       event.stopPropagation();
                       onShowPr(item.key);
@@ -3376,16 +3422,11 @@ function MovementCard({
           {renderRowCompleteButton(item, index)}
           {renderCompletedSetActions(item, index)}
         </div>
-        {item.key === ratioSetKey && (item.bodyweight_kg ?? bodyweight) != null && (
-          <small className="completed-set-bodyweight num">
-            {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
-          </small>
-        )}
         {!cardio && hasExtraReps(item) && (
           <button
             type="button"
             className="completed-set-extra-reps num"
-            aria-label={`Edit ${extraRepsLabel(item)} for set ${index + 1}`}
+            aria-label={`Edit ${extraRepsLabel(item)} for ${names[index]}`}
             onClick={() =>
               openSet(item.key, EXTRA_REP_KINDS.find(({ field }) => (item[field] ?? 0) > 0)?.field)
             }
@@ -3397,7 +3438,7 @@ function MovementCard({
           <button
             type="button"
             className="completed-set-note"
-            aria-label={`Edit note for set ${index + 1}`}
+            aria-label={`Edit note for ${names[index]}`}
             onClick={() => openSet(item.key, 'notes')}
           >
             {item.notes}
@@ -3519,7 +3560,7 @@ function MovementCard({
                     onChange={(event) =>
                       onUpdateSet(item.key, { [field]: wholeNumberOrNull(event.target.value) })
                     }
-                    aria-label={`${label} reps for set ${index + 1}`}
+                    aria-label={`${label} reps for ${names[index]}`}
                   />
                 </label>
               ))}
@@ -3528,10 +3569,10 @@ function MovementCard({
           <div className="set-editor-tools">
             {!cardio && (
               <label className="set-editor-rest">
-                Rest after set
+                Rest after
                 <RestTimeSelect
                   seconds={restEdits[item.key] ?? item.rest_seconds ?? 0}
-                  label={`Rest time for set ${index + 1}`}
+                  label={`Rest time for ${names[index]}`}
                   onChange={(seconds) =>
                     setRestEdits((current) => ({ ...current, [item.key]: seconds }))
                   }
@@ -3541,14 +3582,14 @@ function MovementCard({
             <button
               type="button"
               className="set-editor-delete"
-              aria-label={`Delete set ${index + 1}`}
+              aria-label={`Delete ${names[index]}`}
               onClick={() => {
                 if (movement.sets.length > 1) tips.event('menu-delete', 'swipe', 3);
                 onDeleteSet(index);
               }}
             >
               <Icon name="trash" />
-              Delete set
+              Delete
             </button>
           </div>
           {cardio && (
@@ -3627,7 +3668,7 @@ function MovementCard({
             value={item.notes ?? ''}
             onChange={(event) => onUpdateSet(item.key, { notes: event.target.value || null })}
             placeholder="Add a note"
-            aria-label={`Note for set ${index + 1}`}
+            aria-label={`Note for ${names[index]}`}
           />
           {cardio && (
             <CardioSetScreenshotUpload
@@ -3687,7 +3728,7 @@ function MovementCard({
                   event.stopPropagation();
                   onExerciseHistory();
                 }}
-                aria-label={`View full history for ${movement.exercise.name}`}
+                title="View full history"
               >
                 {movement.exercise.name}
               </button>
@@ -3725,34 +3766,6 @@ function MovementCard({
               <path d="m4 7 6 6 6-6" />
             </svg>
           </button>
-          {barType && (
-            <TipSlot id="plates" eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}>
-              <button
-                type="button"
-                className="plate-calculator-button"
-                aria-label={`Plate calculator for ${movement.exercise.name}`}
-                disabled={movement.sets.length === 0}
-                onClick={() => {
-                  closeMovementMenu();
-                  // The next set to lift, or the last one once every set is ticked.
-                  const next =
-                    movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
-                  if (next) {
-                    tips.learn('plates');
-                    setPlateSetKey(next.key);
-                  }
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
-                  <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
-                  <rect x="6" y="5" width="2.5" height="14" rx="1" />
-                  <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
-                  <rect x="18" y="8" width="2.5" height="8" rx="1" />
-                </svg>
-              </button>
-            </TipSlot>
-          )}
           <button
             type="button"
             className={`exercise-complete-button ${movement.isComplete ? 'active' : ''}`}
@@ -4005,7 +4018,12 @@ function MovementCard({
         </TipSlot>
       )}
 
-      <div className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`} ref={setGridRef}>
+      <div
+        className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`}
+        ref={setGridRef}
+        role="group"
+        aria-label={`${movement.exercise.name} sets`}
+      >
         <div className="set-grid-head">
           {cardio ? (
             <>
@@ -4013,8 +4031,6 @@ function MovementCard({
               <span>Min</span>
               <span>Km</span>
               <span>RPE</span>
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
             </>
           ) : (
             <>
@@ -4022,18 +4038,50 @@ function MovementCard({
               <span>Weight ({weightUnit})</span>
               <span>Reps</span>
               <span>RPE</span>
-              <span aria-hidden="true" />
-              <span aria-hidden="true" />
+              {barType && (
+                <div className="set-grid-plates">
+                  <TipSlot
+                    id="plates"
+                    eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}
+                  >
+                    <button
+                      type="button"
+                      className="plate-calculator-button"
+                      aria-label={`Plate calculator for ${movement.exercise.name}`}
+                      disabled={movement.sets.length === 0}
+                      onClick={() => {
+                        closeMovementMenu();
+                        // The next set to lift, or the last one once every set is ticked.
+                        const next =
+                          movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
+                        if (next) {
+                          tips.learn('plates');
+                          setPlateSetKey(next.key);
+                        }
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
+                        <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
+                        <rect x="6" y="5" width="2.5" height="14" rx="1" />
+                        <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
+                        <rect x="18" y="8" width="2.5" height="8" rx="1" />
+                      </svg>
+                      <span aria-hidden="true">Plates</span>
+                    </button>
+                  </TipSlot>
+                </div>
+              )}
             </>
           )}
         </div>
-        {movement.sets.length > 0 && <SetInsertRow beforeSet={1} onInsert={() => onInsertSet(0)} />}
+        {movement.sets.length > 0 && <SetInsertRow onInsert={() => onInsertSet(0)} />}
         {movement.sets.map((item, index) => {
           const open = isSetOpen(item);
           const restShown = restRowShown(item, cardio, showRestTimes);
           // Between two sets; after the last set, Add set below does the same job.
           const insertAfter = index < movement.sets.length - 1 && (
-            <SetInsertButton beforeSet={index + 2} onInsert={() => onInsertSet(index + 1)} />
+            <SetInsertButton beforeSet={names[index + 1]} onInsert={() => onInsertSet(index + 1)} />
           );
           const restHistory = item.machine_photo_id
             ? historyOnMachine(exerciseHistory, item.machine_photo_id, savedMachineAliases)
@@ -4042,7 +4090,7 @@ function MovementCard({
             <Fragment key={item.key}>
               <SwipeToDeleteSetRow
                 flipKey={item.key}
-                label={`set ${index + 1}`}
+                label={names[index]}
                 disabled={movement.sets.length < 2}
                 overlayOpen={typeMenuSetKey === item.key}
                 onDelete={() => {
@@ -4063,7 +4111,7 @@ function MovementCard({
                       <span>Machine</span>
                       <select
                         className="set-machine-select"
-                        aria-label={`Machine for set ${index + 1}`}
+                        aria-label={`Machine for ${names[index]}`}
                         data-unassigned={
                           !movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
                         }
@@ -4093,12 +4141,12 @@ function MovementCard({
               {restShown ? (
                 <SwipeToDeleteSetRow
                   flipKey={`${item.key}:rest`}
-                  label={`rest after set ${index + 1}`}
+                  label={`rest after ${names[index]}`}
                   onDelete={() => removeRest(item)}
                 >
                   <SetRestControl
                     seconds={item.rest_seconds!}
-                    setIndex={index}
+                    setName={names[index]}
                     suggested={restIsSuggestion(item)}
                     onChange={(seconds) => {
                       clearRestEdit(item.key);
@@ -4111,7 +4159,8 @@ function MovementCard({
               ) : (
                 insertAfter && (
                   <SetInsertRow
-                    beforeSet={index + 2}
+                    afterSet={names[index]}
+                    beforeSet={names[index + 1]}
                     onInsert={() => onInsertSet(index + 1)}
                     onAddRest={
                       !cardio && showRestTimes
@@ -4126,6 +4175,9 @@ function MovementCard({
             </Fragment>
           );
         })}
+        {!cardio && (heaviestLine || bodyweight != null) && (
+          <p className="heaviest-set-line num">{heaviestLine}</p>
+        )}
       </div>
       {pendingSetCompletion && (
         <SetEntryConfirmationDialog

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { isUnusuallyHighWeight, unusualSetEntryWarning } from './setEntryConfirmation';
+import {
+  isUnusuallyHighWeight,
+  unusualSetEntryWarning,
+  usualExerciseReps,
+} from './setEntryConfirmation';
 
 describe('set entry confirmation', () => {
   it('suppresses rep warnings only, retaining an independent high-weight warning', () => {
@@ -38,6 +42,36 @@ describe('set entry confirmation', () => {
     expect(unusualSetEntryWarning({ reps: 21, weightKg: 80, referenceWeightKg: 80 })?.title).toBe(
       'Add high rep set?',
     );
+  });
+
+  it('asks about high reps only when they are well above what is usual for the exercise', () => {
+    const asks = (reps: number, usualReps: number | null) =>
+      unusualSetEntryWarning({ reps, usualReps, weightKg: 80, referenceWeightKg: 80 }) !== null;
+    // Calf raises: 25 is usual, and so is a good day.
+    expect(asks(25, 25)).toBe(false);
+    expect(asks(37, 25)).toBe(false);
+    expect(asks(38, 25)).toBe(true);
+    // A typing slip: 100 for 10, 250 for 25, 55 for 5.
+    expect(asks(100, 10)).toBe(true);
+    expect(asks(250, 25)).toBe(true);
+    expect(asks(55, 5)).toBe(true);
+    // Never logged before, and never below the limit however few are usual.
+    expect(asks(21, null)).toBe(true);
+    expect(asks(20, 3)).toBe(false);
+    // The weight is still checked.
+    expect(
+      unusualSetEntryWarning({ reps: 25, usualReps: 25, weightKg: 300, referenceWeightKg: 80 }),
+    ).toMatchObject({ title: 'Is 300 kg intended?', highReps: false });
+  });
+
+  it('takes the usual reps from the ticked sets of this workout and the last three sessions', () => {
+    const set = (reps: number | null, completed = true) => ({ reps, completed });
+    const session = (...reps: number[]) => ({ sets: reps.map((value) => set(value)) });
+    expect(usualExerciseReps([set(25, false), set(null)], [])).toBeNull();
+    expect(usualExerciseReps([set(25), set(40, false)], [session(12)])).toBe(25);
+    // A heavy day last time doesn't hide the light day before it.
+    expect(usualExerciseReps([], [session(12, 10), session(30, 25)])).toBe(30);
+    expect(usualExerciseReps([], [session(12), session(10), session(11), session(100)])).toBe(12);
   });
 
   it('does not warn when editing another field on an existing high-rep set', () => {
