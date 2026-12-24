@@ -45,3 +45,20 @@ A11 also: the weekly review popup opens although seen today when answers are slo
 06:17: A3 built (aa2ce80d), review started (ports 8331-32). Notes for A15/B10/C7/C8 in r3/set-rows.md.
 06:25: C9 built (c60223db), builder adds supersets, then review. Follow-up candidate: reloading before the server answered a NEW workout can show a false "Workout sync conflict" (on base too; /tmp/relay-review/repeat-workout/lost-answer.mjs). #688 (A1) may fix it already: check there first.
 06:22: A7 built (4df92243), review (ports 8335-36). C12 started by a03a9c89c5cb57353. patch-pr.sh changes a sentence of an open PR safely. #688 also fixes the false sync conflict.
+06:31: A6 built (653e27d5), review (ports 8337-38).
+06:48: #692 (A8) open.
+06:48: A16 then A17 by a30a74fcbd9b7d847.
+06:55: #692 frontend check red: old race in CardioScreen.tsx:149 (scrollIntoView in jsdom, on develop too); fix '?.(' pushed to #692. If another PR shows the same error, port the same line. B11 (212dd7f5) and B12 (a061f19e) need reviewers.
+07:03: A19 fix by me 86f7e8cb pushed, app check running on 8333 (del.mjs slowpush-B), then PR (media/sign-out). A7 review: merge after fixes; I do the 3 fixes myself in wt/exercise-list.
+07:11: C6 built (ab86b9a7), reviewer to start after 09:20 (report r3/rewards-years.md, PR after #686).
+07:13: #693 (A19) open, after #688. C9 built (00b8d8ba), reviewer started (8341-42).
+07:18: A6 review: fixes with builder a436515825d1049e3. A7: my 3 fixes uncommitted in wt/exercise-list (tests ok, January ok, checks on 8334).
+07:20: #694 (A7) open.
+07:33: A9 built (5c6ad0d5, r3/unsaved.md), reviewer after 09:20. A18 continued by a53293f9c64551476. #692-#694 green.
+07:52: A3 review fixes by me (wt/set-rows, place guard etc.), app check on 8333 then PR; A6 fixed aef41afb -> read diff, PR, then B1's PR; C9 fixes with builder a83c80d91d95ed5e4 (review r3/review-repeat.md).
+08:00: #695 (A3) open.
+08:04: USER (08:0x): 'Remove the plus and minus 2.5kg on the live logging screen. That's completely unnecessary' -> removed from A3/#695 (code, tests, notes, docs). Never bring back weight step buttons in any change (C8 too).
+08:09: #695 updated without step buttons. Next PRs: B11 (r3/list-reads.md), B12 after #691 (r3/import-undo.md), A6 (r3/readable.md, aef41afb), B1 after A6, C9 (09a54547, r3/repeat.md). Reviews to start after 09:20: C6, A9, C12.
+08:09: #696 (B11), #697 (B12, after #691) open.
+08:13: #698 (A6), # (B1, after #680) open. Next: C9 PR.
+08:15: #699 (B1), #700 (C9) open. 24 PRs open incl. docs.

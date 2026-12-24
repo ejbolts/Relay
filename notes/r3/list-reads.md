@@ -65,7 +65,7 @@ Develop also gave wrong answers without an error: with a workout saved again in 
 - `backend/tests/test_one_moment_reads.py`: 21 pass. The merge lands before every query of the list, the snapshot and Home. One new test in `test_user_settings_reads.py`.
 - One existing expectation changed there: opening Home reads the settings twice, not once (for the account's revision, then at the moment of the answer). It still fails if each setting becomes a query again.
 - Broken on purpose: 19 of 19 changes caught (no `BEGIN`, never ending, no check for saves, taking the write lock, the revision read outside, each read left out, a settings copy kept from before or after the moment).
-- Related backend tests: 457 pass on the first commit; 294 in 17 files (Home, records, borders, badges, splits, blocks, sharing) on the second. The second commit merges without conflicts with develop, B5, B6 and #683. The new tests of all four passed together on the first commit (77).
+- Related backend tests: 457 pass on the first commit; 294 in 17 files (Home, records, borders, badges, splits, blocks, sharing) on the second. The second commit merges without conflicts with develop, B5, B6 and #683. Merged with those three and B12, the new tests of all five pass together (105).
 - `ruff check`, `ruff format --check`: clean. The full suite was not run (AGENTS.md). No browser check: nothing on a screen changes.
 
 ## What a reviewer should attack

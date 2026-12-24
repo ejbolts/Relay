@@ -1,4 +1,4 @@
-**Merge #680 first:** this builds on it, and until then its changes show up here too. Best merged after #A6NUMBER, which makes the red error text readable in the light theme; the "after" pictures show both together. Planned as {{plan:b1-the-app-never-says-you-are-empty-before-it-knows|B1 in the review's change list}}.
+**Merge #680 first:** this builds on it, and until then its changes show up here too. Best merged after #698, which makes the red error text readable in the light theme; the "after" pictures show both together. Planned as {{plan:b1-the-app-never-says-you-are-empty-before-it-knows|B1 in the review's change list}}.
 
 ## What changed and why
 
@@ -30,7 +30,7 @@ When Relay opened on a slow or failing connection, it could tell somebody with y
 ## Risks
 
 - A planned start waits as long as the dashboard and workouts take, as it does today. "Empty" is the way around it.
-- If Relay is served over plain `http://` (not the documented set-up) and requests hang without failing, "Try again" can stay stuck behind them. Over HTTPS it recovers.
+- If Relay is served without HTTPS (not the documented set-up) and requests hang without failing, "Try again" can stay stuck behind them. Over HTTPS it recovers.
 
 ## Android and iOS
 

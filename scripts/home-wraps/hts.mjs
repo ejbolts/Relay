@@ -1,0 +1,6 @@
+import { open, dismissPrompts } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+import { clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-screens.mjs';
+const s=await open({port:8282,account:'sample-regular',device:'390x844',context:{deviceScaleFactor:1}}); const {page,context,base}=s; const l0=await (await context.request.get(`${base}/api/home-layout`)).json(); const ids=['next-workout','this-week','training-block','friends'];
+for (const m of ['full','half']) { const r=await context.request.put(`${base}/api/home-layout`,{data:{...l0,widths:m==='full'?{}:Object.fromEntries(l0.order.map(i=>[i,'compact']))}}); if(!r.ok()) console.log(r.status()); await page.reload(); await page.locator('.home-section').nth(3).waitFor(); await page.waitForTimeout(2500); await dismissPrompts(page,1500); await clearDialogs(page,1000);
+ for (const w of [360,390,440,690]) { await page.setViewportSize({width:w,height:844}); await page.waitForTimeout(500); console.log(m,w,await page.evaluate(ids=>ids.map(i=>{const e=document.querySelector(`[data-home-section="${i}"]`); return i+' '+(e?Math.round(e.getBoundingClientRect().height):'-')}).join(', '),ids)); } }
+await context.request.put(`${base}/api/home-layout`,{data:l0}); await s.close();

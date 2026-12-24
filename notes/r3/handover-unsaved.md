@@ -1,5 +1,6 @@
 # Handover: A9 and A18 (paused 23 Dec, both trees clean, servers and browsers stopped)
-- A9: `feature/keep-unsaved-split`, `/home/user/wt/unsaved`, head de18e443. A18: `feature/split-editor-in-one-piece`, `/home/user/wt/split-wraps`, head 9cc9d3a1, stacked on A9.
+- UPDATE 24 Dec: A9 is finished, head 5c6ad0d5, see r3/unsaved.md. A18 must be brought onto it (release bullet conflict).
+- A9: `feature/keep-unsaved-split`, `/home/user/wt/unsaved`. A18: `feature/split-editor-in-one-piece`, `/home/user/wt/split-wraps`, head 9cc9d3a1, stacked on A9.
 **Done, A9.** Built; asked for merge fix in App.tsx is in; merge-check.sh gave no conflict over 17 branches (before A18 had commits). Related tests pass (time-outs under load needed `--testTimeout=60000`); lint, prettier, `tsc -b` clean.
 Browser, sample-regular: all four ways out right at 360, 390, 440 and 1440; sharing line right at 360, 390, 440 and 390 dark. Pictures in `media/unsaved/`.
 **Done, A18.** Built; wrapping check BEFORE commit 9cc9d3a1: settings 0 new, 7 fixed; split 0 new, 44 fixed, 3 wider ("Mid / Upper Back" 320-344), since then changed. 77 related tests passed on the first version.

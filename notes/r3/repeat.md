@@ -1,9 +1,53 @@
 # C9 Repeat a past workout: builder's report (24 Dec)
 
-Branch `feature/repeat-workout`, head `c60223db`, pushed, 4 commits on `origin/develop` 6b2d36a1. No pull request opened.
+Branch `feature/repeat-workout`, head `09a54547`, pushed, 7 commits on `origin/develop` 6b2d36a1. No pull request opened.
+
+## After the review (`09a54547`)
+1. **Type kept.** `startTemplate` passes the saved type through a new pure function, `startUnderSavedType` (`workoutTypes.ts`). An archived or removed type, built-in or your own, is dropped and the logger names the workout from its exercises, so Finish no longer asks for another type. Until the account's types have loaded, the workout's own copy decides. The native app does not use it yet; recorded in `PARITY.md`.
+2. **Merged exercises start once**, where the first one was, in `sessionTemplateFromWorkout`, so also for Up next and in the native app.
+   - **Sets of both are kept**, in order. `latestExerciseSets` (shared) now reads every row of the exercise instead of the first, so adding such an exercise from the picker fills in both too. Only sessions with merged exercises are affected.
+   - A superset that loses its partner this way is no superset.
+3. **The line** is now "Same exercises, with your latest sets", also in the release bullet, README and `PARITY.md`. Retaken: `training-sessions-repeat-after-` 360x780, 390x844, 440x956, dark-390x844, and the GIF (the line can be read in it). The other pictures do not show the line.
+
+| Check | Result |
+| --- | --- |
+| Build with type check, eslint, prettier | pass |
+| Related web tests, 9 files | 131: 126 passed at first; the 5 new type tests looked for the title in the wrong element, fixed, then `AppRepeatWorkout` + `repeatWorkout` 29 passed |
+| 2 mutations (type not passed, second row's sets dropped) | each caught |
+| Native typecheck; training, home, workout and loggerState tests | exit 0; 91 passed |
+| `git merge-tree` with #684 and #688 | no conflict (tests not run merged again) |
+| In the app, repeated and finished: push exercises saved as Upper, own type, archived built-in, archived own type, merged pair | all saved (201); types Upper, Arms day, Push (guessed), Push (guessed), Other |
+
+Not driven: Up next with merged exercises (unit test only), a type missing from the account's list (App test only; the server archives a removed type).
+
+## Added after the first hand-back: supersets are kept
+- **Repeat workout** starts the session's supersets again, each under a new group id. `sessionTemplateFromWorkout` names each exercise's group (optional field `supersetGroup`); the logger's `templateMovements` groups the rows through a new pure function, `withTemplateSupersets` in `workoutSupersets.ts`.
+- **Up next** keeps them too when it starts from the last workout: it is the same line of code. A planned split day, or exercises saved to the type, name no groups, so the plan wins.
+- **Also reached by the same code:** a cardio start from the last cardio workout, and switching a live workout's type to that type's last session. The stand-in list picked from several workouts gets no groups.
+- **Never a group of one.** An archived exercise (`hidden` in the code) starts on its own and the rest of its group stays together if two or more are left. It is still started, as before; only its group ends.
+- **The app drive caught a bug the tests had missed.** The first version read "archived" from the workout's own copy of the exercise, which still said "not archived" after archiving, so that pair stayed grouped. It now reads the exercise list, and the App test uses the stale copy.
+- **Native ignores the field:** it starts every exercise on its own. Recorded in the Repeat line of `mobile/PARITY.md`, the only file changed there. Calling `withTemplateSupersets` in its `loggerState.ts` would close the gap.
+
+| Check for this addition (final code unless said) | Result |
+| --- | --- |
+| `npm run build` (with `tsc -b`), eslint, prettier | pass |
+| AppRepeatWorkout (10), repeatWorkout (7), workoutTypeSwap (11) | 28 passed |
+| 13 more related web test files | 130 passed |
+| 4 mutations (archived ignored, group of one, mixed pick grouped, no groups named) | each caught |
+| Native typecheck | exit 0 |
+| Native tests, 8 related files (run while the web build was running) | **250 passed, 2 failed**; see below |
+| `AppExerciseSwap`, "asks every time, from every type to every other" | **times out at its own 30 s limit**, on `develop` too; passed run alone in the merged tree |
+| Merge with #684 and #688, each and both together | no conflict; 119 of 120 tests in 8 files (the one is that timeout), type check exit 0 |
+
+- **Native failure 1:** `swapMachine.test.tsx` (`toastShowing is not a function`) fails the same way on `develop`, 2 of 2.
+- **Native failure 2:** `exercises.test.tsx`, "a toast sits above the weekly sets shelf", failed once, then passed 3 of 3 on my branch and 2 of 2 on `develop`. It checks a toast's position, which this change does not touch.
+- **Not run:** the full native suite (too slow at this load, stopped), the logger bench (the logger file changed, but only what runs once at a start, not ticking or adding a set), the wrap check again (the grouped card is the existing design).
+- **Driven in the app** at 390x844: a pair, a group of three and a pair with an archived exercise. Right groups, same after a reload, "Up next" moves to the partner after the first tick, and the server saved the same groups at Finish. Up next kept a pair on two accounts without a plan, and left a planned day as planned.
+- **Pictures:** `logger-repeat-superset-before-390x844.png` (this branch before the addition) and `logger-repeat-superset-after-390x844.png`.
+- **Seen, not changed:** the superset label is pale purple on pale lavender in light mode and hard to read. Existing design.
 
 ## What changed
-- An open session card in Training has **Repeat workout** on its own full-width row under the exercises, above Export / Resume / Edit / Delete. Under it: "Same exercises, with your latest weights".
+- An open session card in Training has **Repeat workout** on its own full-width row under the exercises, above Export / Resume / Edit / Delete. Under it: "Same exercises, with your latest sets".
 - It starts a new workout today: same exercises, same order, nothing ticked, not linked to the old session.
 - While a workout is live the same button reads **Open current workout** and opens that one. Nothing is ever replaced.
 - Also in the "All workouts on this machine" list (same card; native has it there too). Not on friends' sessions (native has none there), nor on a session still being sent.
@@ -12,9 +56,9 @@ Branch `feature/repeat-workout`, head `c60223db`, pushed, 4 commits on `origin/d
 **Which weights:** the newest ones, by the native rule. Each exercise takes the sets of its own latest session, not those of the session repeated. That is why the line under the button is there.
 
 ## Files
-`frontend/src/RepeatWorkoutButton.tsx`, `repeatWorkout.css` (new), `HistoryWorkoutCard.tsx`, `HistoryScreen.tsx`, `App.tsx` (`startTemplate`, now also used by Home's identical inline code), `appStyles.ts`; tests `AppRepeatWorkout.test.tsx`, `repeatWorkout.test.ts` (new), `SharedWorkoutHistory.test.tsx` (one test added); `frontend/release.json`, `docs/RELEASE-NOTES.md`, `README.md`, `mobile/PARITY.md` (one line after "Training: Sessions"). The rule itself was already shared (`sessionTemplateFromWorkout`, `templateDraftMovements`); nothing was copied or extracted.
+`frontend/src/RepeatWorkoutButton.tsx`, `repeatWorkout.css` (new), `HistoryWorkoutCard.tsx`, `HistoryScreen.tsx`, `App.tsx` (`startTemplate`, now also used by Home's identical inline code), `appStyles.ts`, `WorkoutLoggerScreen.tsx`, `trainingSummary.ts`, `workoutSupersets.ts`, `workoutTypeSwap.ts`; tests `AppRepeatWorkout.test.tsx`, `repeatWorkout.test.ts` (new), `SharedWorkoutHistory.test.tsx`, `workoutTypeSwap.test.ts` (one test added to each); `frontend/release.json`, `docs/RELEASE-NOTES.md`, `README.md`, `mobile/PARITY.md` (one line after "Training: Sessions"). The rule for exercises and weights was already shared; nothing was copied or extracted.
 
-## Checks
+## Checks (first hand-back, at `c60223db`)
 | Check | Result |
 | --- | --- |
 | `npm run build` (includes `tsc -b`) at the final code | exit 0 |
@@ -28,7 +72,7 @@ Branch `feature/repeat-workout`, head `c60223db`, pushed, 4 commits on `origin/d
 | `git merge-tree` with `no-false-empty`, `home-text-in-one-piece` | no conflict (tests not run merged) |
 
 - **The failing test** is an existing one ("puts reaction and comment buttons on each profile workout"). It waits 1 s for a lazily loaded sheet. It failed twice out of twice on untouched `develop` here too, and passed on my branch with a 20 s wait in a throw-away copy. I did not change it. CI should settle it.
-- Not run: mobile typecheck and Jest (no module the app imports changed), backend tests (no backend change), the logger bench (the logger is untouched), full suites (AGENTS.md).
+- Not run then: mobile typecheck and Jest (now run, see above), backend tests (no backend change), full suites (AGENTS.md).
 
 ## In the running app (own copies of the sample data)
 - **Placement at 360 px:** inside the action row it wraps to two lines beside Edit and drops to 36 px high; at the top of the card it sits right under the tap that opens the card. Own row under the exercises: one line, 44 px. Chosen.
@@ -42,12 +86,12 @@ Branch `feature/repeat-workout`, head `c60223db`, pushed, 4 commits on `origin/d
 
 **Not tried in the app:** a real Train together session (from the code it is an ordinary saved workout plus "trained with"; Repeat starts a solo one), a friend's profile (unit test only), a session with no exercises (the server refuses to save one), a merged build with the back-off branch in a browser. The catalogue has no assisted-lift exercise; only assisted reps were tried. No real phone, no screen reader.
 
-## Known gaps (all native behaviour too, from its code)
+## Known gaps (native behaves the same, from its code)
 1. **Name not kept.** The new workout is named after its type ("Pull A" becomes "Pull workout"). CHANGES' challenge 1 says native keeps it: its button passes the name, but `WorkoutProvider.start` never reads it.
-2. **Supersets, exercise and set notes, RPE, partial and assisted reps are not carried.**
+2. **Exercise and set notes, RPE, partial and assisted reps are not carried.** Supersets now are, on the web only.
 3. **Set count can differ from the session repeated.** It follows each exercise's latest session, and `latestExerciseSets` adds sets when that one had fewer working sets than the one before.
-4. **More than 20 exercises:** the server's default limit (`exercises_per_workout`) refuses the new workout at Finish with "This workout couldn't be saved." and no reason. Nothing is lost (Review workout), but Repeat makes it easier to reach. I raised the limit on my copy to create the 25-exercise session, then put it back.
-5. **Removed custom workout type:** Finish asks for another type first.
+4. **More than 20 exercises:** nothing special is done, as you asked. The server's default limit (`exercises_per_workout`) refuses the new workout at Finish with "This workout couldn't be saved." and no reason. Nothing is lost (Review workout), but Repeat makes it easier to reach. I raised the limit on my copy to create the 25-exercise session, then put it back.
+5. **Native only: type.** It works out every built-in type from the exercises, and starts an archived custom type, which Finish then refuses (from its code).
 
 ## Found, not caused by this change (reproduced on the base)
 - **False "Workout sync conflict"** when the page reloads before the server's answer to a new workout arrives. Same on the base with Up next. Hold back the answer to `PUT /api/active-workout`, then reload: `/tmp/relay-review/repeat-workout/lost-answer.mjs`. Worth its own task.
@@ -55,30 +99,34 @@ Branch `feature/repeat-workout`, head `c60223db`, pushed, 4 commits on `origin/d
 
 ## For the lead
 - PR #676 (`epic-bell-gy9gat`) conflicts in `docs/RELEASE-NOTES.md`: its picture and this first bullet are added at the same spot. Keep both, picture first.
-- Commit 2ac3fcea alone fails the type check (test files); c60223db fixes it.
+- Commit 2ac3fcea alone fails the type check (test files); c60223db fixes it. In 392ed332 an archived partner stays grouped; 00b8d8ba fixes it.
 
 ## What a reviewer should attack
 - Any way to lose or replace a live workout: two tabs, two devices at the same second, sign-out in between.
-- Whether "Same exercises, with your latest weights" is clear enough given gap 3.
 - Waiting for fresh training: the exercise list is fixed at the tap, so an exercise merged elsewhere during the wait would start blank (reasoned, not tested).
 - Repeat beside Resume on today's session: are the two clear?
+- An archived exercise is still started, but alone. Is that what people expect?
 
 ## Pictures (`/tmp/relay-review/media/repeat/`)
-Recommended: `training-sessions-repeat-before-390x844.png`, `training-sessions-repeat-after-390x844.png`, `logger-repeat-started-after-390x844.png`, `training-repeat-workout-330x715.gif` (1.77 MB, real recording). Also 360 and 440, dark at 390, and `training-sessions-repeat-live-after-*`. Before and after are from the same day and data.
+Recommended: `training-sessions-repeat-before-390x844.png`, `training-sessions-repeat-after-390x844.png`, `logger-repeat-started-after-390x844.png`, `training-repeat-workout-330x715.gif` (1.9 MB, real recording), and the pair `logger-repeat-superset-before/after-390x844.png`. Also 360 and 440, dark at 390, and `training-sessions-repeat-live-after-*`. Before and after are from the same day and data.
 
 ## Draft PR text
-**Title:** Repeat a past workout
+**Title:** Repeat a past workout, supersets included
 
 ### What changed and why
-Open a past session in Training and choose **Repeat workout** to start it again today: same exercises, same order, your latest weights filled in, nothing ticked. The phone app already has this and the rule was already shared; the web had no button for it. While a workout is running the button opens that one instead, so nothing is replaced. Weights come from each exercise's latest session, which can be newer than the one repeated, so the line under the button says so.
+Open a past session in Training and choose **Repeat workout** to start it again today: same exercises, order, supersets and workout type, your latest sets filled in, nothing ticked. The phone app already has the button and the rule was already shared; the web had no button for it. While a workout is running the button opens that one instead, so nothing is replaced. Sets come from each exercise's latest session, which can be newer than the one repeated, so the line under the button says so.
+
+Supersets are now also kept when Up next, a cardio start or a workout type change starts from your last workout. A planned split day still starts as planned. An archived exercise starts on its own, and a superset is never left with one exercise. If the saved type has since been archived, the type is worked out from the exercises. Two exercises merged into one since then start once, with the sets of both; before, that workout could not be saved. The merged-exercise fix is in shared code, so it also reaches Up next and the phone app.
 
 ### How it was verified and how to try it
-Unit and app tests cover order, latest weights, nothing ticked, a live workout here or from another device, one left running, double tap, Back, and waiting for the latest training. Tried in the running app with isolated sample accounts at 24 sizes from 320 to 1440 px, light and dark, offline and on a slow connection. The wrapping check found nothing new. To try it: Training > Sessions, open a session, Repeat workout.
+Unit and app tests cover order, latest sets, nothing ticked, the workout type (kept, archived, removed), merged exercises, supersets (pair, group of three, archived partner, planned day), a live workout here or from another device, one left running, double tap, Back, and waiting for the latest training. Tried in the running app with isolated sample accounts: the button at 24 sizes from 320 to 1440 px, light and dark, offline and on a slow connection; supersets at 390x844 through to the saved workout. The wrapping check of Sessions found nothing new. The native typecheck passes.
+
+To try it: Training > Sessions, open a session with a superset, Repeat workout.
 
 ### Risks
-Low: no server or stored-data change. As in the phone app, the workout's name, supersets and notes are not carried over. A session with more exercises than the server's limit (20 by default) can be repeated but not saved until some are removed.
+Low: no server or stored-data change. Up next now starts grouped where it used to start ungrouped. The workout's name and notes are not carried over, as in the phone app. A session with more exercises than the server's limit (20 by default) can be repeated but not saved until some are removed.
 
 ### Android and iOS
-Suggestion, not tested on Android/iOS: the app could show the same line under its button, and keep the session's name, which its button already passes on.
+The merged-exercise fix reaches the app through shared code; its typecheck and related tests pass, but it was not tried on a device. Suggestion, not tested on Android/iOS: the app could keep supersets and the workout type with the same shared functions, show the same line under its button, and keep the session's name, which its button already passes on.
 
-Platforms: web (difference recorded in mobile/PARITY.md)
+Platforms: web (mobile gap recorded in mobile/PARITY.md)
