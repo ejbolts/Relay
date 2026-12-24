@@ -8,6 +8,8 @@ from test_tracker import upload_machine_photo, workout_payload
 from app.database import SessionLocal
 from app.models import CardioSession, UserSetting
 
+BASELINES = "/api/exercise-history-baselines?before=2026-06-01"
+
 
 def custom(client, name="My cable press", **changes):
     template = official(
@@ -299,3 +301,110 @@ def test_source_defaults_move_when_destination_has_none(client):
             db.get(UserSetting, (client.user["id"], f"weight_mapping:{target['id']}")).value
             == mapping
         )
+
+
+def a_set(weight_kg, reps=5, **changes):
+    return {"weight_kg": weight_kg, "reps": reps, "completed": True, **changes}
+
+
+def log_old(client, *movements, day="2026-01-10", **changes):
+    """A workout from before the window: (exercise, sets) or (exercise, sets, movement fields)."""
+    rows = [
+        {"exercise_id": exercise["id"], "sets": sets, **(more[0] if more else {})}
+        for exercise, sets, *more in movements
+    ]
+    payload = {"name": "Old day", "workout_date": day, "category": "push", "movements": rows}
+    response = client.post("/api/workouts", json=payload | changes)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def baseline_of(client, exercise):
+    return next(x for x in client.get(BASELINES).json() if x["exercise_id"] == exercise["id"])
+
+
+def loads(sets):
+    return [(x["weight_kg"], x["reps"]) for x in sets]
+
+
+def test_older_history_keeps_the_sets_of_both_merged_exercises(client):
+    first, second = custom(client, "Machine press one"), custom(client, "Machine press two")
+    photo = upload_machine_photo(client, first["id"], "Sample press machine", "blue")
+    log_old(
+        client,
+        (first, [a_set(100, 6)], {"machine_photo_ids": [photo["id"]]}),
+        (second, [a_set(80, 8)]),
+    )
+    assert merge(client, first, second).status_code == 200
+    # The machine's history has the whole workout, however old it is; the summary must agree.
+    [opened] = client.get(f"/api/machine-photos/{photo['id']}/workouts").json()
+    assert loads([x for movement in opened["movements"] for x in movement["sets"]]) == [
+        (100, 6),
+        (80, 8),
+    ]
+    latest = baseline_of(client, second)["latest"]
+    assert latest["workout_id"] == opened["id"]
+    assert loads(latest["sets"]) == [(100, 6), (80, 8)]
+    assert [x["machine_photo_id"] for x in latest["sets"]] == [photo["id"], None]
+
+
+def test_older_history_reads_every_merged_row_of_one_workout_only(client, other_client):
+    one, two, three = (custom(client, f"Press {name}") for name in ("one", "two", "three"))
+    other = official(client, "Barbell Row")
+    log_old(client, (one, [a_set(60)] * 4), day="2026-01-03")
+    log_old(
+        client,
+        (one, [a_set(20, 12, set_type="warmup"), a_set(100, 6)], {"notes": "Slow"}),
+        (other, [a_set(70, 10)]),
+        (two, [a_set(90, 7), a_set(95, 1, completed=False)], {"notes": "Seat 4"}),
+        (three, [a_set(80, 8), a_set(75, 9)]),
+    )
+    mine = custom(other_client, "Press three")
+    log_old(other_client, (mine, [a_set(200, 1)]), day="2026-01-11")
+    for source in (one, two):
+        assert merge(client, source, three).status_code == 200
+    baseline = baseline_of(client, three)
+    # In the order of the workout; the unticked set and the earlier workout stay out.
+    assert loads(baseline["latest"]["sets"]) == [(20, 12), (100, 6), (90, 7), (80, 8), (75, 9)]
+    assert baseline["latest"]["movement_notes"] == "Slow\nSeat 4"
+    assert baseline["best_weight_kg"] == 100
+    assert loads(baseline_of(client, other)["latest"]["sets"]) == [(70, 10)]
+    assert loads(baseline_of(other_client, mine)["latest"]["sets"]) == [(200, 1)]
+    # A newer session comes first, also when only one of the exercises was in it.
+    log_old(client, (three, [a_set(85, 8)]), day="2026-02-01")
+    assert loads(baseline_of(client, three)["latest"]["sets"]) == [(85, 8)]
+
+
+def test_older_history_joins_merged_cardio(client):
+    first, second = custom(client, "My run", kind="cardio"), official(client, "Running")
+    log_old(
+        client,
+        (first, [{"duration_seconds": 600, "distance_km": 2}]),
+        (second, [{"duration_seconds": 1200, "distance_km": 4}]),
+        category="cardio",
+    )
+    assert merge(client, first, second).status_code == 200
+    baseline = baseline_of(client, second)
+    assert [x["distance_km"] for x in baseline["latest"]["sets"]] == [2, 4]
+    assert baseline["best_distance_km"] == 4
+
+
+def test_older_history_says_what_a_short_or_warm_up_session_leaves_out(client):
+    bench, row = official(client), official(client, "Barbell Row")
+    warm_up = a_set(20, 10, set_type="warmup")
+    log_old(client, (bench, [a_set(90)] * 5), day="2026-01-02")
+    log_old(client, (bench, [warm_up, a_set(95), a_set(95), a_set(95)]), day="2026-01-05")
+    log_old(client, (bench, [warm_up, a_set(100)]), (row, [a_set(60)]), day="2026-01-08")
+    baseline = baseline_of(client, bench)
+    assert loads(baseline["latest"]["sets"]) == [(20, 10), (100, 5)]
+    assert baseline["working_sets_before"] == 3
+    assert baseline["latest_working"] is None
+    only_one = baseline_of(client, row)
+    assert (only_one["working_sets_before"], only_one["latest_working"]) == (None, None)
+    # The last session is still the last one, but it has no working weights to suggest.
+    warmed_up = log_old(client, (bench, [warm_up]), day="2026-01-20")
+    baseline = baseline_of(client, bench)
+    assert baseline["latest"]["workout_id"] == warmed_up["id"]
+    assert baseline["latest_working"]["workout_date"] == "2026-01-08"
+    assert loads(baseline["latest_working"]["sets"]) == [(20, 10), (100, 5)]
+    assert baseline["working_sets_before"] == 3

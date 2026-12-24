@@ -586,7 +586,12 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
     exercise_id: str
     best_weight_kg: float | None
     reps_by_weight: list[WeightRepsRead]
+    # Its last workout, with every set of it: two of that workout's exercises can have been merged.
     latest: ExerciseLatestSessionRead | None
+    # The last one with a working set, when ``latest`` only has warm-ups.
+    latest_working: ExerciseLatestSessionRead | None = None
+    # How many working sets the workout before that one had, when it had more.
+    working_sets_before: int | None = None
 
 
 class CalendarExerciseRead(BaseModel):
