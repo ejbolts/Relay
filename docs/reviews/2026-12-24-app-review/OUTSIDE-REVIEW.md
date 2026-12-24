@@ -119,8 +119,9 @@ log it and finish it. All 10 suggested sets were saved with their own weight and
 - **Remaining risk:** installed apps keep the old fault until they are updated. Two older ways to lose sets stay, both on
   `develop` too: a phone that never got an answer finishes and drops the other device's sets; and a phone that logged
   sets offline loses them when the other device finished the workout meanwhile. The second was found after this
-  report was first written. Both are fixed by a change of its own (D17), which is being corrected after its review.
-- **Recommendation: merge,** and D17 right after it.
+  report was first written. Both are fixed by
+  a change of its own, [#719](https://github.com/ejbolts/Relay/pull/719).
+- **Recommendation: merge,** and #719 right after it.
 
 ## #693 Signing out never loses training
 
