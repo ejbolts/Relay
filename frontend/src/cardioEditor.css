@@ -1,0 +1,91 @@
+/* A cardio session in the workout editor: its measurements as labelled fields, the largest first. */
+.logger-screen .cardio-entry-row {
+  padding: 0.25rem 0.75rem 0.75rem;
+}
+
+.logger-screen .cardio-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+.logger-screen .cardio-set-fields {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(5.5rem, 100%), 1fr));
+  gap: 0.625rem 0.5rem;
+}
+
+.logger-screen .cardio-set-fields label,
+.logger-screen .cardio-entry-set-note {
+  min-width: 0;
+  display: grid;
+  align-content: end;
+  gap: 0.25rem;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.logger-screen .cardio-set-fields input,
+.logger-screen .cardio-set-fields select {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 10px;
+  padding: 0 0.375rem;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.logger-screen .cardio-set-fields select.is-empty {
+  color: var(--p-muted);
+}
+
+.logger-screen .cardio-set-fields input:focus,
+.logger-screen .cardio-set-fields select:focus {
+  border-color: var(--p-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-accent) 28%, transparent);
+}
+
+.logger-screen .cardio-set-fields input[aria-invalid='true'] {
+  border-color: var(--p-danger);
+  box-shadow: 0 0 0 1px var(--p-danger);
+}
+
+/* The session's totals, above exercises or sets that each show their own part. */
+.logger-screen .cardio-session-totals {
+  padding: 0.75rem 0;
+}
+
+/* An open set shows its measurements as fields below, so its row repeats them in words. */
+.logger-screen .set-grid .set-editor > .cardio-set-result {
+  grid-column: 2 / 5;
+  align-self: center;
+}
+
+/* Measurements stay whole and go on to a second line, instead of running under the RPE and tick. */
+.logger-screen .set-grid .completed-set-summary > .completed-set-cardio,
+.logger-screen .set-grid .set-editor > .cardio-set-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3125rem;
+  white-space: normal;
+}
+
+.logger-screen .completed-set-cardio > span,
+.logger-screen .cardio-set-result > span {
+  white-space: nowrap;
+}

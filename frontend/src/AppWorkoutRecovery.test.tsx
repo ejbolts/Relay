@@ -3869,9 +3869,6 @@ describe('cardio set editing defaults', () => {
         ...container.querySelectorAll<HTMLButtonElement>('.workout-actions button'),
       ].find((button) => button.textContent === 'Edit')!;
       await act(async () => edit.click());
-      await act(async () =>
-        container.querySelector<HTMLElement>('.completed-set-summary')!.click(),
-      );
       const duration = container.querySelector<HTMLInputElement>(
         '[aria-label="Duration minutes"]',
       )!;

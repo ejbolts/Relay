@@ -1,4 +1,3 @@
-import { isStairClimber } from './cardioForm';
 import { TipSlot, useTips } from './Tips';
 import { prepareWorkoutAutoSave, sharedWorkoutFinishFields } from './activeWorkoutSync';
 import { useWorkoutAutoSaveMinutes, workoutAutoSaveMinutes } from './workoutAutoSaveChoice';
@@ -29,6 +28,7 @@ import { formatWeight, formatWeightNumber, weightUnitName } from './weightUnits'
 import type { WeightUnit } from './weightUnits';
 import type {
   BodyMeasurement,
+  CardioScreenshotScan,
   Exercise,
   ExerciseCreateInput,
   ExerciseHistoryBaseline,
@@ -80,6 +80,15 @@ import { lastDoneShort } from './machineHistory';
 import { BEFORE_APP_REFRESH_EVENT } from './appUpdates';
 import { cardioSetUpdateFromScan } from './cardioScreenshot';
 import { CardioSetScreenshotUpload } from './CardioSetScreenshotUpload';
+import {
+  cardioMinutes,
+  cardioSetFacts,
+  cardioTotals,
+  isCardioOnly,
+  isSingleCardioEntry,
+  lengthIsCardioTime,
+} from './cardioEditor';
+import { CardioEntryForm, CardioSetFields, CardioTimeInput } from './CardioSetFields';
 import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
@@ -238,34 +247,6 @@ export type HistoryBaselines = {
 
 function setTypeTitle(item: Pick<DraftSet, 'set_type' | 'warmup' | 'failed'>): string {
   return SET_KINDS.find((option) => option.kind === setKindOf(item))?.label ?? 'Working set';
-}
-
-/** Sets pre-filled from the exercise's most recent session, marked as suggestions. */
-function completedSetPerformance(
-  item: DraftSet,
-  cardio: boolean,
-  stairs: boolean,
-  weightUnit: WeightUnit = 'kg',
-): string {
-  if (cardio) {
-    const values = [
-      item.duration_seconds !== null ? formatSeconds(item.duration_seconds) : null,
-      item.distance_km !== null ? `${item.distance_km} km` : null,
-      item.incline_percent != null ? `${item.incline_percent}% incline` : null,
-      stairs && item.steps_per_minute != null
-        ? `${item.steps_per_minute} spm`
-        : !stairs && item.speed_kph != null
-          ? `${item.speed_kph} km/h`
-          : null,
-    ].filter((value): value is string => value !== null);
-    return values.join(' · ') || 'No result entered';
-  }
-
-  const values = [
-    item.weight_kg !== null ? formatWeight(item.weight_kg, weightUnit) : null,
-    item.reps !== null ? `${item.reps} reps` : null,
-  ].filter((value): value is string => value !== null);
-  return values.join(' × ') || 'No result entered';
 }
 
 function moveItem<T>(items: T[], from: number, to: number): T[] {
@@ -558,7 +539,7 @@ export function WorkoutLogger({
   const [durationOverrideMinutes, setDurationOverrideMinutes] = useState<number | null>(
     restoredDraft?.durationOverrideMinutes ?? null,
   );
-  const [editedDurationMinutes, setEditedDurationMinutes] = useState(
+  const [chosenDurationMinutes, setChosenDurationMinutes] = useState(
     initialWorkout?.duration_minutes ?? 0,
   );
   const [startTime, setStartTime] = useState(
@@ -620,6 +601,19 @@ export function WorkoutLogger({
   const [nameEditorOpen, setNameEditorOpen] = useState(false);
   const [nameDraft, setNameDraft] = useState(name);
   const [saving, setSaving] = useState(false);
+  // Decided as the editor opens, so nothing moves when an exercise is added or removed.
+  const cardioFirst =
+    useState(() => Boolean(initialWorkout) && isCardioOnly(movements))[0] && !readOnly;
+  // While a cardio session's length is only its cardio time, correcting that time corrects both.
+  const [lengthFollowsCardio, setLengthFollowsCardio] = useState(
+    () => initialWorkout !== null && lengthIsCardioTime(initialWorkout, movements),
+  );
+  const editedDurationMinutes =
+    (lengthFollowsCardio && cardioMinutes(movements)) || chosenDurationMinutes;
+  function changeEditedDuration(minutes: number) {
+    setLengthFollowsCardio(false);
+    setChosenDurationMinutes(minutes);
+  }
   const unsavedChanges = useUnsavedWorkoutChanges(Boolean(initialWorkout) && !readOnly, {
     name,
     workoutDate,
@@ -1743,12 +1737,13 @@ export function WorkoutLogger({
     setStartTime(nextStart);
     setEndTime(nextEnd);
     const duration = workoutDurationMinutes(nextStart, nextEnd);
-    if (duration !== null) setEditedDurationMinutes(duration);
+    if (duration !== null) changeEditedDuration(duration);
   };
   const completedSets = movements.flatMap((movement) =>
     movement.sets.filter((item) => item.completed),
   );
   const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
+  const cardioFigures = initialWorkout && isCardioOnly(movements) ? cardioTotals(movements) : null;
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
       initialWorkout
@@ -1934,6 +1929,206 @@ export function WorkoutLogger({
       {!initialWorkout && <Icon name="chevron-down" />}
     </label>
   );
+  const summaryFigures = (
+    <div className="workout-summary-metrics" aria-label="Workout totals">
+      <span>
+        <small>Time</small>
+        <strong>
+          {liveClock ? (
+            <LiveWorkoutDuration clock={liveClock} />
+          ) : (
+            formatSeconds(cardioFigures?.seconds ?? editedDurationMinutes * 60)
+          )}
+        </strong>
+      </span>
+      {cardioFigures ? (
+        <>
+          {cardioFigures.distanceKm !== null && (
+            <span>
+              <small>Distance</small>
+              <strong>{cardioFigures.distanceKm} km</strong>
+            </span>
+          )}
+          {cardioFigures.calories !== null && (
+            <span>
+              <small>Calories</small>
+              <strong>{cardioFigures.calories} kcal</strong>
+            </span>
+          )}
+        </>
+      ) : (
+        <>
+          {workoutBodyweight !== null && (
+            <span>
+              <small>BW {weightUnit}</small>
+              <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
+            </span>
+          )}
+          <span>
+            <small>Sets</small>
+            <strong>{completedSets.length}</strong>
+          </span>
+          <span>
+            <small>Reps</small>
+            <strong>{completedReps}</strong>
+          </span>
+        </>
+      )}
+    </div>
+  );
+  // A section rather than <details>: a closing <details> hides its content at once, so it could not
+  // slide shut like the exercise cards.
+  const workoutDetails = (
+    <section
+      ref={detailsRef}
+      className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
+    >
+      <header>
+        <button
+          type="button"
+          className="workout-details-toggle"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsBodyId}
+          onClick={() => setDetailsOpen((open) => !open)}
+        >
+          Workout details <Icon name="chevron-down" />
+        </button>
+        {!initialWorkout && typeSelect}
+      </header>
+      <section
+        id={detailsBodyId}
+        className="workout-details workout-combined-summary panel"
+        aria-label="Workout summary and notes"
+      >
+        <div className="workout-summary-fields">
+          <div className="details-row">
+            <label>
+              Date
+              <input
+                type="date"
+                value={workoutDate}
+                disabled={readOnly}
+                onChange={(event) => setWorkoutDate(event.target.value)}
+              />
+            </label>
+            {initialWorkout && typeSelect}
+            {initialWorkout && !readOnly && (
+              <fieldset
+                className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
+                aria-label={initialWorkout ? undefined : 'Workout duration'}
+              >
+                {initialWorkout && <legend>Workout timing</legend>}
+                {initialWorkout && !readOnly && (
+                  <>
+                    <label>
+                      Start time
+                      <input
+                        type="time"
+                        value={startTime}
+                        onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
+                        aria-label="Workout start time"
+                      />
+                    </label>
+                    <label>
+                      End time
+                      <input
+                        type="time"
+                        value={endTime}
+                        onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
+                        aria-label="Workout end time"
+                      />
+                    </label>
+                  </>
+                )}
+                <label>
+                  Duration hours
+                  <input
+                    type="number"
+                    min="0"
+                    max="24"
+                    inputMode="numeric"
+                    disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                    value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
+                    placeholder="0"
+                    onChange={(event) => {
+                      if (!initialWorkout) {
+                        updateDurationOverride(
+                          event.target.value,
+                          String(overrideDurationRemainder),
+                        );
+                        return;
+                      }
+                      const hours = Number.isNaN(event.target.valueAsNumber)
+                        ? 0
+                        : event.target.valueAsNumber;
+                      changeEditedDuration(
+                        Math.min(
+                          1440,
+                          Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
+                        ),
+                      );
+                    }}
+                    aria-label="Workout duration hours"
+                  />
+                </label>
+                <label>
+                  Duration minutes
+                  <input
+                    type="number"
+                    min="0"
+                    max="59"
+                    inputMode="numeric"
+                    disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
+                    value={
+                      initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
+                    }
+                    placeholder="0"
+                    onChange={(event) => {
+                      if (!initialWorkout) {
+                        updateDurationOverride(String(overrideDurationHours), event.target.value);
+                        return;
+                      }
+                      const minutes = Number.isNaN(event.target.valueAsNumber)
+                        ? 0
+                        : event.target.valueAsNumber;
+                      changeEditedDuration(
+                        Math.min(
+                          1440,
+                          editedDurationHours * 60 + Math.min(59, Math.max(0, Math.floor(minutes))),
+                        ),
+                      );
+                    }}
+                    aria-label="Workout duration minutes"
+                  />
+                </label>
+                {(!initialWorkout || hasCompleteTimeRange) && (
+                  <small className="workout-timing-help">
+                    {initialWorkout
+                      ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
+                      : resumedWorkoutId
+                        ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
+                        : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
+                  </small>
+                )}
+              </fieldset>
+            )}
+          </div>
+          {!(cardioFirst && cardioFigures) && summaryFigures}
+          <label className="workout-notes">
+            Workout notes
+            <textarea
+              readOnly={readOnly}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Workout notes…"
+              rows={3}
+            />
+          </label>
+        </div>
+        <WorkoutNavigationArrows navigation={navigation} />
+      </section>
+    </section>
+  );
   return (
     <section
       className={`logger-screen content-page${!initialWorkout ? ' is-live-workout' : ''} ${dockSpacing}`}
@@ -2097,186 +2292,13 @@ export function WorkoutLogger({
           </section>
         )}
 
-      {/* A section rather than <details>: a closing <details> hides its content at once, so it
-          could not slide shut like the exercise cards. */}
-      <section
-        ref={detailsRef}
-        className={`workout-details-disclosure${detailsOpen ? '' : ' is-collapsed'}`}
-      >
-        <header>
-          <button
-            type="button"
-            className="workout-details-toggle"
-            aria-expanded={detailsOpen}
-            aria-controls={detailsBodyId}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            Workout details <Icon name="chevron-down" />
-          </button>
-          {!initialWorkout && typeSelect}
-        </header>
-        <section
-          id={detailsBodyId}
-          className="workout-details workout-combined-summary panel"
-          aria-label="Workout summary and notes"
-        >
-          <div className="workout-summary-fields">
-            <div className="details-row">
-              <label>
-                Date
-                <input
-                  type="date"
-                  value={workoutDate}
-                  disabled={readOnly}
-                  onChange={(event) => setWorkoutDate(event.target.value)}
-                />
-              </label>
-              {initialWorkout && typeSelect}
-              {initialWorkout && !readOnly && (
-                <fieldset
-                  className={`workout-duration-editor${initialWorkout ? '' : ' live-workout-duration-editor'}`}
-                  aria-label={initialWorkout ? undefined : 'Workout duration'}
-                >
-                  {initialWorkout && <legend>Workout timing</legend>}
-                  {initialWorkout && !readOnly && (
-                    <>
-                      <label>
-                        Start time
-                        <input
-                          type="time"
-                          value={startTime}
-                          onChange={(event) => updateWorkoutTimes(event.target.value, endTime)}
-                          aria-label="Workout start time"
-                        />
-                      </label>
-                      <label>
-                        End time
-                        <input
-                          type="time"
-                          value={endTime}
-                          onChange={(event) => updateWorkoutTimes(startTime, event.target.value)}
-                          aria-label="Workout end time"
-                        />
-                      </label>
-                    </>
-                  )}
-                  <label>
-                    Duration hours
-                    <input
-                      type="number"
-                      min="0"
-                      max="24"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={initialWorkout ? editedDurationHours || '' : overrideDurationHours}
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(
-                            event.target.value,
-                            String(overrideDurationRemainder),
-                          );
-                          return;
-                        }
-                        const hours = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            Math.max(0, Math.floor(hours)) * 60 + editedDurationRemainder,
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration hours"
-                    />
-                  </label>
-                  <label>
-                    Duration minutes
-                    <input
-                      type="number"
-                      min="0"
-                      max="59"
-                      inputMode="numeric"
-                      disabled={Boolean(initialWorkout && hasCompleteTimeRange)}
-                      value={
-                        initialWorkout ? editedDurationRemainder || '' : overrideDurationRemainder
-                      }
-                      placeholder="0"
-                      onChange={(event) => {
-                        if (!initialWorkout) {
-                          updateDurationOverride(String(overrideDurationHours), event.target.value);
-                          return;
-                        }
-                        const minutes = Number.isNaN(event.target.valueAsNumber)
-                          ? 0
-                          : event.target.valueAsNumber;
-                        setEditedDurationMinutes(
-                          Math.min(
-                            1440,
-                            editedDurationHours * 60 +
-                              Math.min(59, Math.max(0, Math.floor(minutes))),
-                          ),
-                        );
-                      }}
-                      aria-label="Workout duration minutes"
-                    />
-                  </label>
-                  {(!initialWorkout || hasCompleteTimeRange) && (
-                    <small className="workout-timing-help">
-                      {initialWorkout
-                        ? `${formatWorkoutTimeRange(startTime, endTime)} · duration calculated automatically`
-                        : resumedWorkoutId
-                          ? `${previousDurationMinutes} min already logged. The live timer started when you resumed; the gap is excluded. Change these fields only to correct the total duration.`
-                          : 'Leave both blank to use the live timer. Change them only if the timer is wrong.'}
-                    </small>
-                  )}
-                </fieldset>
-              )}
-            </div>
-            <div className="workout-summary-metrics" aria-label="Workout totals">
-              <span>
-                <small>Time</small>
-                <strong>
-                  {liveClock ? (
-                    <LiveWorkoutDuration clock={liveClock} />
-                  ) : (
-                    formatSeconds(editedDurationMinutes * 60)
-                  )}
-                </strong>
-              </span>
-              {workoutBodyweight !== null && (
-                <span>
-                  <small>BW {weightUnit}</small>
-                  <strong>{formatWeightNumber(workoutBodyweight, weightUnit)}</strong>
-                </span>
-              )}
-              <span>
-                <small>Sets</small>
-                <strong>{completedSets.length}</strong>
-              </span>
-              <span>
-                <small>Reps</small>
-                <strong>{completedReps}</strong>
-              </span>
-            </div>
-            <label className="workout-notes">
-              Workout notes
-              <textarea
-                readOnly={readOnly}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder="Workout notes…"
-                rows={3}
-              />
-            </label>
-          </div>
-          <WorkoutNavigationArrows navigation={navigation} />
-        </section>
-      </section>
+      {!cardioFirst && workoutDetails}
 
       {error && <DismissibleInlineError message={error} onDismiss={() => setError(null)} />}
 
+      {cardioFirst && completedSets.length > 1 && cardioFigures && (
+        <div className="cardio-session-totals panel">{summaryFigures}</div>
+      )}
       {readOnly && initialWorkout ? (
         <BrowsedWorkoutDetails
           workout={initialWorkout}
@@ -2292,6 +2314,7 @@ export function WorkoutLogger({
               key={movement.key}
               movement={movement}
               showRestTimes={showRestTimes}
+              cardioFirst={cardioFirst}
               bodyweight={workoutBodyweight}
               number={movementIndex + 1}
               prBadges={prBadges.get(movement.key) ?? new Map()}
@@ -2378,6 +2401,7 @@ export function WorkoutLogger({
           ))}
         </div>
       )}
+      {cardioFirst && workoutDetails}
 
       {visibleInForeground && prToastEntries.length > 0 && (
         <Toast
@@ -2841,6 +2865,7 @@ function MovementCard({
   movement,
   bodyweight = null,
   showRestTimes,
+  cardioFirst = false,
   number,
   history: exerciseHistory,
   onExerciseHistory,
@@ -2873,6 +2898,8 @@ function MovementCard({
   onSkipHighRepWarning: () => void;
   movement: DraftMovement;
   bodyweight?: number | null;
+  /** In the editor of a cardio session, whose exercises show their measurements first. */
+  cardioFirst?: boolean;
   showRestTimes: boolean;
   number: number;
   history: ExerciseHistoryEntry[];
@@ -2915,9 +2942,10 @@ function MovementCard({
     if (hasRepRange) learnTip('repRange');
   }, [hasRepRange, learnTip]);
   const cardio = movement.exercise.kind === 'cardio';
-  const stairs = isStairClimber(movement.exercise.name);
-  const treadmill =
-    cardio && /treadmill/i.test(movement.exercise.name + ' ' + movement.exercise.equipment);
+  const cardioFields = cardioFirst && cardio;
+  // One logged entry stands as a form. With two machines pinned it keeps the row that chooses one.
+  const singleEntry =
+    cardioFields && movement.machinePhotoIds.length < 2 && isSingleCardioEntry(movement.sets);
   const weightUnit = useWeightUnit();
   const defaultRest = useDefaultRest();
   const extraRepsTracked = tracksExtraReps(movement.exercise, useExtraRepsEnabled());
@@ -3309,6 +3337,45 @@ function MovementCard({
     );
   }
 
+  function cardioFacts(item: DraftSet) {
+    const facts = cardioSetFacts(movement.exercise, item, cardioFields);
+    // Each measurement stays whole; the ones that don't fit go to a second line.
+    return facts.length
+      ? facts.map((fact, index) => (
+          <span key={index}>
+            {fact}
+            {index < facts.length - 1 && ' ·'}
+          </span>
+        ))
+      : 'No result entered';
+  }
+
+  function renderEffort(item: DraftSet) {
+    return (
+      <select
+        data-set-field="rpe"
+        data-rpe={item.rpe ?? undefined}
+        className={item.rpe === null ? 'is-empty' : ''}
+        value={item.rpe ?? ''}
+        onChange={(event) => onUpdateSet(item.key, { rpe: numberOrNull(event.target.value) })}
+        aria-label="RPE"
+      >
+        <option value="">–</option>
+        {RPE_OPTIONS.map((rpe) => (
+          <option key={rpe} value={rpe}>
+            {rpe}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  /** A scanned screenshot is the finished set, so it is logged and folds away. */
+  function logScan(item: DraftSet, scan: CardioScreenshotScan) {
+    onUpdateSet(item.key, { ...cardioSetUpdateFromScan(scan), completed: true });
+    setOpenOverride(item.key, null);
+  }
+
   function renderSetSummary(item: DraftSet, index: number) {
     // An unticked row without an RPE shows last time's, faintly, as a guide.
     const lastRpe =
@@ -3338,7 +3405,7 @@ function MovementCard({
               'duration',
               'Edit time and distance',
               'completed-set-cardio',
-              completedSetPerformance(item, true, stairs),
+              cardioFacts(item),
             )
           ) : (
             <>
@@ -3430,23 +3497,13 @@ function MovementCard({
     return (
       <div className={`set-editor ${item.completed ? 'completed' : ''}`}>
         {renderSetTypeButton(item, index)}
-        {cardio ? (
+        {cardioFields ? (
+          <span className="cardio-set-result num">{cardioFacts(item)}</span>
+        ) : cardio ? (
           <>
-            <input
-              data-set-field="duration"
-              inputMode="numeric"
-              type="number"
-              min="0"
-              value={item.duration_seconds === null ? '' : Math.round(item.duration_seconds / 60)}
-              onChange={(event) =>
-                onUpdateSet(item.key, {
-                  duration_seconds:
-                    numberOrNull(event.target.value) === null
-                      ? null
-                      : Number(event.target.value) * 60,
-                })
-              }
-              aria-label="Duration minutes"
+            <CardioTimeInput
+              seconds={item.duration_seconds}
+              onSecondsChange={(duration_seconds) => onUpdateSet(item.key, { duration_seconds })}
               {...entryInvalid}
             />
             <input
@@ -3490,21 +3547,7 @@ function MovementCard({
             />
           </>
         )}
-        <select
-          data-set-field="rpe"
-          data-rpe={item.rpe ?? undefined}
-          className={item.rpe === null ? 'is-empty' : ''}
-          value={item.rpe ?? ''}
-          onChange={(event) => onUpdateSet(item.key, { rpe: numberOrNull(event.target.value) })}
-          aria-label="RPE"
-        >
-          <option value="">–</option>
-          {RPE_OPTIONS.map((rpe) => (
-            <option key={rpe} value={rpe}>
-              {rpe}
-            </option>
-          ))}
-        </select>
+        {!cardioFields && renderEffort(item)}
         {renderRowCompleteButton(item, index)}
         {renderCompletedSetActions(item, index)}
         <div className="set-editor-extras">
@@ -3537,6 +3580,15 @@ function MovementCard({
               ))}
             </div>
           )}
+          {cardioFields && (
+            <CardioSetFields
+              exercise={movement.exercise}
+              item={item}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
+              timeProps={entryInvalid}
+              effort={renderEffort(item)}
+            />
+          )}
           <div className="set-editor-tools">
             {!cardio && (
               <label className="set-editor-rest">
@@ -3563,74 +3615,13 @@ function MovementCard({
               Delete
             </button>
           </div>
-          {cardio && (
-            <div className="set-editor-metrics">
-              <label>
-                kcal
-                <input
-                  inputMode="numeric"
-                  type="number"
-                  min="0"
-                  value={item.calories_kcal ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, { calories_kcal: numberOrNull(event.target.value) })
-                  }
-                  aria-label="Active calories"
-                />
-              </label>
-              <label>
-                Avg bpm
-                <input
-                  inputMode="numeric"
-                  type="number"
-                  min="20"
-                  max="250"
-                  value={item.average_heart_rate_bpm ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, {
-                      average_heart_rate_bpm: numberOrNull(event.target.value),
-                    })
-                  }
-                  aria-label="Average heart rate"
-                />
-              </label>
-              <label>
-                {stairs ? 'spm' : 'km/h'}
-                <input
-                  inputMode="decimal"
-                  type="number"
-                  min="0"
-                  max={stairs ? 500 : 100}
-                  step="0.1"
-                  value={(stairs ? item.steps_per_minute : item.speed_kph) ?? ''}
-                  onChange={(event) =>
-                    onUpdateSet(item.key, {
-                      [stairs ? 'steps_per_minute' : 'speed_kph']: numberOrNull(event.target.value),
-                    })
-                  }
-                  aria-label={
-                    stairs ? 'Average steps per minute' : 'Average speed kilometres per hour'
-                  }
-                />
-              </label>
-              {treadmill && (
-                <label>
-                  Incline %
-                  <input
-                    inputMode="decimal"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    value={item.incline_percent ?? ''}
-                    onChange={(event) =>
-                      onUpdateSet(item.key, { incline_percent: numberOrNull(event.target.value) })
-                    }
-                    aria-label="Treadmill incline percentage"
-                  />
-                </label>
-              )}
-            </div>
+          {cardio && !cardioFields && (
+            <CardioSetFields
+              besideRow
+              exercise={movement.exercise}
+              item={item}
+              onUpdate={(update) => onUpdateSet(item.key, update)}
+            />
           )}
           <textarea
             data-set-field="notes"
@@ -3641,28 +3632,43 @@ function MovementCard({
             placeholder="Add a note"
             aria-label={`Note for ${names[index]}`}
           />
-          {cardio && (
-            <CardioSetScreenshotUpload
-              onScan={(scan) => {
-                // A scanned screenshot is the finished set, so log it and fold it away.
-                onUpdateSet(item.key, { ...cardioSetUpdateFromScan(scan), completed: true });
-                setOpenOverride(item.key, null);
-              }}
-            />
-          )}
+          {cardio && <CardioSetScreenshotUpload onScan={(scan) => logScan(item, scan)} />}
         </div>
-        {prBadges.has(item.key) && (
-          <div className="pr-callout" role="status">
-            <button
-              type="button"
-              className="pr-callout-button"
-              aria-haspopup="dialog"
-              onClick={() => onShowPr(item.key)}
-            >
-              🏆 {prBadgeLabel(prBadges.get(item.key)!)}
-            </button>
-          </div>
-        )}
+        {renderPrCallout(item)}
+      </div>
+    );
+  }
+
+  function renderPrCallout(item: DraftSet) {
+    return (
+      prBadges.has(item.key) && (
+        <div className="pr-callout" role="status">
+          <button
+            type="button"
+            className="pr-callout-button"
+            aria-haspopup="dialog"
+            onClick={() => onShowPr(item.key)}
+          >
+            🏆 {prBadgeLabel(prBadges.get(item.key)!)}
+          </button>
+        </div>
+      )
+    );
+  }
+
+  function renderCardioEntry(item: DraftSet) {
+    return (
+      <div className="cardio-entry-row" data-set-key={item.key}>
+        <CardioEntryForm
+          exercise={movement.exercise}
+          item={item}
+          onUpdate={(update) => onUpdateSet(item.key, update)}
+          effort={renderEffort(item)}
+          notes={movement.notes}
+          onNotesChange={onNotesChange}
+          onScan={(scan) => logScan(item, scan)}
+        />
+        {renderPrCallout(item)}
       </div>
     );
   }
@@ -3769,7 +3775,21 @@ function MovementCard({
                 </span>
                 {historyOpen ? 'Hide recent history' : 'Recent history'}
               </button>
-              {onNotesChange && (
+              {singleEntry && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddSet();
+                    closeMovementMenu();
+                  }}
+                >
+                  <span aria-hidden="true">
+                    <Icon name="plus" />
+                  </span>
+                  Add set
+                </button>
+              )}
+              {onNotesChange && !singleEntry && (
                 <button
                   type="button"
                   aria-haspopup="dialog"
@@ -3868,7 +3888,7 @@ function MovementCard({
         </div>
       </header>
       {expanded && paceStrip}
-      {onNotesChange && (movement.notes.trim() || history[0]?.movementNotes) && (
+      {onNotesChange && !singleEntry && (movement.notes.trim() || history[0]?.movementNotes) && (
         // This workout's note, or last time's (faint) until one is written.
         <button
           type="button"
@@ -3989,167 +4009,173 @@ function MovementCard({
         </TipSlot>
       )}
 
-      <div
-        className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`}
-        ref={setGridRef}
-        role="group"
-        aria-label={`${movement.exercise.name} sets`}
-      >
-        <div className="set-grid-head">
-          {cardio ? (
-            <>
-              <span>Set</span>
-              <span>Min</span>
-              <span>Km</span>
-              <span>RPE</span>
-            </>
-          ) : (
-            <>
-              <span>Set</span>
-              <span>Weight ({weightUnit})</span>
-              <span>Reps</span>
-              <span>RPE</span>
-              {barType && (
-                <div className="set-grid-plates">
-                  <TipSlot
-                    id="plates"
-                    eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}
-                  >
-                    <button
-                      type="button"
-                      className="plate-calculator-button"
-                      aria-label={`Plate calculator for ${movement.exercise.name}`}
-                      disabled={movement.sets.length === 0}
-                      onClick={() => {
-                        closeMovementMenu();
-                        // The next set to lift, or the last one once every set is ticked.
-                        const next =
-                          movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
-                        if (next) {
-                          tips.learn('plates');
-                          setPlateSetKey(next.key);
-                        }
-                      }}
+      {singleEntry && renderCardioEntry(movement.sets[0])}
+      {!singleEntry && (
+        <div
+          className={`set-grid set-grid-${cardio ? 'cardio' : 'strength'}`}
+          ref={setGridRef}
+          role="group"
+          aria-label={`${movement.exercise.name} sets`}
+        >
+          <div className="set-grid-head">
+            {cardio ? (
+              <>
+                <span>Set</span>
+                <span>Min</span>
+                <span>Km</span>
+                <span>RPE</span>
+              </>
+            ) : (
+              <>
+                <span>Set</span>
+                <span>Weight ({weightUnit})</span>
+                <span>Reps</span>
+                <span>RPE</span>
+                {barType && (
+                  <div className="set-grid-plates">
+                    <TipSlot
+                      id="plates"
+                      eligible={movement.sets.some((set) => (set.weight_kg ?? 0) >= 60)}
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
-                        <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
-                        <rect x="6" y="5" width="2.5" height="14" rx="1" />
-                        <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
-                        <rect x="18" y="8" width="2.5" height="8" rx="1" />
-                      </svg>
-                      <span aria-hidden="true">Plates</span>
-                    </button>
-                  </TipSlot>
-                </div>
-              )}
-            </>
+                      <button
+                        type="button"
+                        className="plate-calculator-button"
+                        aria-label={`Plate calculator for ${movement.exercise.name}`}
+                        disabled={movement.sets.length === 0}
+                        onClick={() => {
+                          closeMovementMenu();
+                          // The next set to lift, or the last one once every set is ticked.
+                          const next =
+                            movement.sets.find((item) => !item.completed) ?? movement.sets.at(-1);
+                          if (next) {
+                            tips.learn('plates');
+                            setPlateSetKey(next.key);
+                          }
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M1.5 12h2M20.5 12h2M8.5 12h7" />
+                          <rect x="3.5" y="8" width="2.5" height="8" rx="1" />
+                          <rect x="6" y="5" width="2.5" height="14" rx="1" />
+                          <rect x="15.5" y="5" width="2.5" height="14" rx="1" />
+                          <rect x="18" y="8" width="2.5" height="8" rx="1" />
+                        </svg>
+                        <span aria-hidden="true">Plates</span>
+                      </button>
+                    </TipSlot>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          {movement.sets.length > 0 && <SetInsertRow onInsert={() => onInsertSet(0)} />}
+          {movement.sets.map((item, index) => {
+            const open = isSetOpen(item);
+            const restShown = restRowShown(item, cardio, showRestTimes);
+            // Between two sets; after the last set, Add set below does the same job.
+            const insertAfter = index < movement.sets.length - 1 && (
+              <SetInsertButton
+                beforeSet={names[index + 1]}
+                onInsert={() => onInsertSet(index + 1)}
+              />
+            );
+            const restHistory = item.machine_photo_id
+              ? historyOnMachine(exerciseHistory, item.machine_photo_id, savedMachineAliases)
+              : history;
+            return (
+              <Fragment key={item.key}>
+                <SwipeToDeleteSetRow
+                  flipKey={item.key}
+                  label={names[index]}
+                  disabled={movement.sets.length < 2}
+                  overlayOpen={typeMenuSetKey === item.key}
+                  onDelete={() => {
+                    tips.learn('swipe');
+                    onDeleteSet(index);
+                  }}
+                >
+                  <div
+                    className={`set-details ${item.completed ? 'completed' : ''} ${item.fromPrevious ? 'previous-set-details' : ''} ${open ? 'is-open' : ''} ${draggingSetKey === item.key ? 'set-dragging' : ''} ${dragTargetSetKey === item.key && draggingSetKey !== item.key ? 'set-drop-target' : ''}`}
+                    data-set-key={item.key}
+                    data-set-type={cardio ? 'normal' : setKindOf(item)}
+                    data-expand-key={item.key}
+                    data-expanded={open}
+                  >
+                    {open ? renderSetEditor(item, index) : renderSetSummary(item, index)}
+                    {movement.machinePhotoIds.length > 1 && (
+                      <label className="set-machine-assignment">
+                        <span>Machine</span>
+                        <select
+                          className="set-machine-select"
+                          aria-label={`Machine for ${names[index]}`}
+                          data-unassigned={
+                            !movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
+                          }
+                          value={
+                            movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
+                              ? (item.machine_photo_id ?? '')
+                              : ''
+                          }
+                          onChange={(event) =>
+                            onUpdateSet(item.key, {
+                              machine_photo_id: event.target.value || null,
+                            })
+                          }
+                        >
+                          <option value="">Choose machine</option>
+                          {movement.machinePhotoIds.map((id, photoIndex) => (
+                            <option key={id} value={id}>
+                              {savedMachinePhotos.find((photo) => photo.id === id)?.caption ||
+                                `Machine ${photoIndex + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                </SwipeToDeleteSetRow>
+                {restShown ? (
+                  <SwipeToDeleteSetRow
+                    flipKey={`${item.key}:rest`}
+                    label={`rest after ${names[index]}`}
+                    onDelete={() => removeRest(item)}
+                  >
+                    <SetRestControl
+                      seconds={item.rest_seconds!}
+                      setName={names[index]}
+                      suggested={restIsSuggestion(item)}
+                      onChange={(seconds) => {
+                        clearRestEdit(item.key);
+                        if (seconds === 0) removeRest(item);
+                        else onUpdateSet(item.key, { rest_seconds: seconds });
+                      }}
+                      leading={insertAfter}
+                    />
+                  </SwipeToDeleteSetRow>
+                ) : (
+                  insertAfter && (
+                    <SetInsertRow
+                      afterSet={names[index]}
+                      beforeSet={names[index + 1]}
+                      onInsert={() => onInsertSet(index + 1)}
+                      onAddRest={
+                        !cardio && showRestTimes
+                          ? (seconds) =>
+                              onUpdateSet(item.key, { rest_seconds: seconds, restRevealed: true })
+                          : undefined
+                      }
+                      suggestedRest={restToAdd(movement.sets, index, restHistory, defaultRest)}
+                    />
+                  )
+                )}
+              </Fragment>
+            );
+          })}
+          {!cardio && (heaviestLine || bodyweight != null) && (
+            <p className="heaviest-set-line num">{heaviestLine}</p>
           )}
         </div>
-        {movement.sets.length > 0 && <SetInsertRow onInsert={() => onInsertSet(0)} />}
-        {movement.sets.map((item, index) => {
-          const open = isSetOpen(item);
-          const restShown = restRowShown(item, cardio, showRestTimes);
-          // Between two sets; after the last set, Add set below does the same job.
-          const insertAfter = index < movement.sets.length - 1 && (
-            <SetInsertButton beforeSet={names[index + 1]} onInsert={() => onInsertSet(index + 1)} />
-          );
-          const restHistory = item.machine_photo_id
-            ? historyOnMachine(exerciseHistory, item.machine_photo_id, savedMachineAliases)
-            : history;
-          return (
-            <Fragment key={item.key}>
-              <SwipeToDeleteSetRow
-                flipKey={item.key}
-                label={names[index]}
-                disabled={movement.sets.length < 2}
-                overlayOpen={typeMenuSetKey === item.key}
-                onDelete={() => {
-                  tips.learn('swipe');
-                  onDeleteSet(index);
-                }}
-              >
-                <div
-                  className={`set-details ${item.completed ? 'completed' : ''} ${item.fromPrevious ? 'previous-set-details' : ''} ${open ? 'is-open' : ''} ${draggingSetKey === item.key ? 'set-dragging' : ''} ${dragTargetSetKey === item.key && draggingSetKey !== item.key ? 'set-drop-target' : ''}`}
-                  data-set-key={item.key}
-                  data-set-type={cardio ? 'normal' : setKindOf(item)}
-                  data-expand-key={item.key}
-                  data-expanded={open}
-                >
-                  {open ? renderSetEditor(item, index) : renderSetSummary(item, index)}
-                  {movement.machinePhotoIds.length > 1 && (
-                    <label className="set-machine-assignment">
-                      <span>Machine</span>
-                      <select
-                        className="set-machine-select"
-                        aria-label={`Machine for ${names[index]}`}
-                        data-unassigned={
-                          !movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
-                        }
-                        value={
-                          movement.machinePhotoIds.includes(item.machine_photo_id ?? '')
-                            ? (item.machine_photo_id ?? '')
-                            : ''
-                        }
-                        onChange={(event) =>
-                          onUpdateSet(item.key, {
-                            machine_photo_id: event.target.value || null,
-                          })
-                        }
-                      >
-                        <option value="">Choose machine</option>
-                        {movement.machinePhotoIds.map((id, photoIndex) => (
-                          <option key={id} value={id}>
-                            {savedMachinePhotos.find((photo) => photo.id === id)?.caption ||
-                              `Machine ${photoIndex + 1}`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-              </SwipeToDeleteSetRow>
-              {restShown ? (
-                <SwipeToDeleteSetRow
-                  flipKey={`${item.key}:rest`}
-                  label={`rest after ${names[index]}`}
-                  onDelete={() => removeRest(item)}
-                >
-                  <SetRestControl
-                    seconds={item.rest_seconds!}
-                    setName={names[index]}
-                    suggested={restIsSuggestion(item)}
-                    onChange={(seconds) => {
-                      clearRestEdit(item.key);
-                      if (seconds === 0) removeRest(item);
-                      else onUpdateSet(item.key, { rest_seconds: seconds });
-                    }}
-                    leading={insertAfter}
-                  />
-                </SwipeToDeleteSetRow>
-              ) : (
-                insertAfter && (
-                  <SetInsertRow
-                    afterSet={names[index]}
-                    beforeSet={names[index + 1]}
-                    onInsert={() => onInsertSet(index + 1)}
-                    onAddRest={
-                      !cardio && showRestTimes
-                        ? (seconds) =>
-                            onUpdateSet(item.key, { rest_seconds: seconds, restRevealed: true })
-                        : undefined
-                    }
-                    suggestedRest={restToAdd(movement.sets, index, restHistory, defaultRest)}
-                  />
-                )
-              )}
-            </Fragment>
-          );
-        })}
-        {!cardio && (heaviestLine || bodyweight != null) && (
-          <p className="heaviest-set-line num">{heaviestLine}</p>
-        )}
-      </div>
+      )}
       {pendingSetCompletion && (
         <SetEntryConfirmationDialog
           warning={pendingSetCompletion.warning}
@@ -4162,21 +4188,23 @@ function MovementCard({
           }}
         />
       )}
-      <div className="movement-card-footer">
-        <button type="button" className="add-set-button pulse-button tonal" onClick={onAddSet}>
-          ＋ Add set
-        </button>
-        <button
-          type="button"
-          className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
-          aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
-          onClick={collapseFromFooter}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="m4 13 6-6 6 6" />
-          </svg>
-        </button>
-      </div>
+      {!singleEntry && (
+        <div className="movement-card-footer">
+          <button type="button" className="add-set-button pulse-button tonal" onClick={onAddSet}>
+            ＋ Add set
+          </button>
+          <button
+            type="button"
+            className={`movement-collapse-button pulse-button${allWorkingSetsDone ? ' is-done' : ''}`}
+            aria-label={`${footerFinishes ? 'Finish and collapse' : 'Collapse'} ${movement.exercise.name}`}
+            onClick={collapseFromFooter}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m4 13 6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+      )}
       {plateSet && barType && (
         <PlateCalculatorDialog
           exercise={movement.exercise}
