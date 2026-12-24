@@ -274,42 +274,35 @@ def test_generations_move_before_and_after_the_commit():
     assert seen == [{owner}, {owner}]
 
 
-def test_etag_comparison_is_weak_and_accepts_lists():
-    etag = 'W/"abc"'
-    assert read_cache.etag_matches('W/"abc"', etag)
-    assert read_cache.etag_matches('"abc"', etag)
-    assert read_cache.etag_matches('"x", W/"abc"', etag)
-    assert read_cache.etag_matches("*", etag)
-    assert not read_cache.etag_matches('W/"abd"', etag)
-    assert not read_cache.etag_matches("", etag)
-    assert not read_cache.etag_matches(None, etag)
+def answer(body: bytes) -> read_cache.Answer:
+    return read_cache.Answer(body, f"about {body[:8]!r}")
 
 
 def test_cache_is_bounded_and_keeps_one_body_per_slot():
     cache = read_cache.ResponseCache(budget=4000, max_entry=3000)
-    noisy = random.Random(1).randbytes(2000)  # doesn't compress: about 2 KB
-    cache.put(("a",), "1", noisy)
-    assert cache.get(("a",), "1") == noisy
-    assert cache.get(("a",), "2") is None
-    cache.put(("a",), "2", b"newer")
-    assert cache.get(("a",), "1") is None
-    assert cache.get(("a",), "2") == b"newer"
-    cache.put(("b",), "1", noisy)
-    cache.put(("c",), "1", noisy)
+    noisy = answer(random.Random(1).randbytes(2000))  # doesn't compress: about 2 KB
+    cache.put(b"a", "1", noisy)
+    assert cache.get(b"a", "1") == noisy
+    assert cache.get(b"a", "2") is None
+    cache.put(b"a", "2", answer(b"newer"))
+    assert cache.get(b"a", "1") is None
+    assert cache.get(b"a", "2") == answer(b"newer")
+    cache.put(b"b", "1", noisy)
+    cache.put(b"c", "1", noisy)
     assert cache.size <= 4000
-    assert cache.get(("a",), "2") is None or cache.get(("b",), "1") is None
-    assert cache.get(("c",), "1") == noisy
-    cache.put(("huge",), "1", random.Random(2).randbytes(4000))
-    assert cache.get(("huge",), "1") is None
+    assert cache.get(b"a", "2") is None or cache.get(b"b", "1") is None
+    assert cache.get(b"c", "1") == noisy
+    cache.put(b"huge", "1", answer(random.Random(2).randbytes(4000)))
+    assert cache.get(b"huge", "1") is None
 
 
 def test_bodies_too_large_to_compress_are_not_kept():
     cache = read_cache.ResponseCache(budget=10_000, max_entry=5_000, max_body=1_000)
-    cache.put(("long",), "1", b"x" * 1_001)
-    assert cache.get(("long",), "1") is None
+    cache.put(b"long", "1", answer(b"x" * 1_001))
+    assert cache.get(b"long", "1") is None
     assert len(cache) == 0
-    cache.put(("short",), "1", b"x" * 1_000)
-    assert cache.get(("short",), "1") == b"x" * 1_000
+    cache.put(b"short", "1", answer(b"x" * 1_000))
+    assert cache.get(b"short", "1") == answer(b"x" * 1_000)
 
 
 @pytest.fixture
@@ -379,6 +372,21 @@ def test_a_read_answers_304_until_its_data_changes(client, cleared_cache):
     assert changed.status_code == 200
     assert changed.headers["etag"] != etag
     assert {row["value"] for row in changed.json()} > {row["value"] for row in first.json()}
+
+
+def test_if_none_match_is_compared_weakly_and_accepts_lists(client, cleared_cache):
+    etag = fresh_etag(client, PERSONAL_RECORDS)
+    strong = etag.removeprefix("W/")
+
+    def status(condition: str) -> int:
+        return client.get(PERSONAL_RECORDS, headers={"If-None-Match": condition}).status_code
+
+    for condition in (etag, strong, f'"x", {etag}', f'{strong}, "x"', "*"):
+        assert status(condition) == 304, condition
+    # Anything else, including the shape an earlier release sent, is answered in full.
+    key, _, mark = strong.strip('"').partition("-")
+    for condition in ("", "x", strong.strip('"'), f'"{key}"', f'"{mark}-{key}"', '"*"'):
+        assert status(condition) == 200, condition
 
 
 def test_personal_records_etag_follows_every_input(client, cleared_cache):
