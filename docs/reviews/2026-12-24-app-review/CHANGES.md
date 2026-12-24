@@ -94,7 +94,7 @@ another one to merge first.
 - **Plan:** The theme's own colours, one fix per colour. "Something went wrong on our side" only for the server's own
   faults, with the code still shown. A failed photo keeps its size, so nothing moves while you read.
 - **Done when:** Every changed colour reaches 4.5:1 in light, dark, OLED and tinted looks with all accents.
-- **Status:** Fixes made; being checked.
+- **Status:** Pull request open: [#698](https://github.com/ejbolts/Relay/pull/698).
 
 ### A7. An exercise list that reads in one glance
 
@@ -235,7 +235,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Reviewed and corrected; its pull request opens right after A6's.
+- **Status:** pr:
 
 ### B2. Quicker answers in a live workout
 
