@@ -62,6 +62,20 @@ export function calendarExerciseLabel({ kind, set_count }: CalendarExercise): st
   return kind === 'cardio' ? 'Cardio' : loggedSetsLabel(set_count);
 }
 
+/** "2 workouts", "1 workout and 1 cardio": what a calendar day opens. A cardio-only workout is cardio. */
+export function calendarDayLabel(day: Pick<HeatmapDay, 'workout_count' | 'workouts'>): string {
+  const cardio = (day.workouts ?? []).filter(
+    ({ exercises }) => exercises?.length && exercises.every(({ kind }) => kind === 'cardio'),
+  ).length;
+  const workouts = Math.max(0, day.workout_count - cardio);
+  return [
+    workouts || !cardio ? `${workouts} ${workouts === 1 ? 'workout' : 'workouts'}` : null,
+    cardio ? `${cardio} cardio` : null,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
+
 /** A calendar day's working sets, without the cardio entries its `set_count` includes. */
 export function calendarDaySets(day: Pick<HeatmapDay, 'set_count' | 'workouts'>): number {
   const cardio = (day.workouts ?? [])

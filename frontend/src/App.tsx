@@ -163,6 +163,7 @@ import {
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
+  dashboardWithoutWorkout,
   queuedWorkoutIds,
   WORKOUT_SYNCING_MESSAGE,
   workoutBlockedWhileSyncing,
@@ -714,7 +715,8 @@ function AppContent() {
   );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
-  const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
+  const deletingWorkout = workoutDeletion.pending;
+  const deletingWorkoutId = deletingWorkout?.id ?? null;
   const shownWorkouts = useMemo(
     () =>
       workoutsWithPreviews(workouts, finishedPreviews).filter(
@@ -724,13 +726,14 @@ function AppContent() {
   );
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
-    return dashboardWithPreviews(
+    const shown = dashboardWithPreviews(
       dashboard,
       [...awaitingDashboard, ...finishedPreviews],
       workoutTypes.types,
       localDate(),
     );
-  }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
+    return deletingWorkout ? dashboardWithoutWorkout(shown, deletingWorkout) : shown;
+  }, [awaitingDashboard, dashboard, deletingWorkout, finishedPreviews, workoutTypes.types]);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(

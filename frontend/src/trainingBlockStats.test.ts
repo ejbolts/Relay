@@ -45,6 +45,16 @@ describe('a block summary', () => {
     });
   });
 
+  it('counts workouts without cardio-only ones, as Training does', () => {
+    const tile = (now: BlockStats, before: BlockStats | null) => summaryTiles(now, before, 'kg')[2];
+    const now = { ...stats(900, 1, 5), strength_workout_count: 3 };
+    expect(tile(now, { ...stats(900, 1, 4), strength_workout_count: 4 })).toEqual({
+      label: 'Workouts',
+      value: '3',
+      change: { direction: 'down', text: '1 less' },
+    });
+  });
+
   it('describes its dates and whether it is over', () => {
     const planned = block('b', '2026-09-07', { planned_end_date: '2026-11-01' });
     expect(summaryRange(planned, '2026-10-20')).toBe('7 Sep – 1 Nov 2026 · 8 weeks');

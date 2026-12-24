@@ -21,8 +21,11 @@ export function summaryTiles(stats: BlockStats, previous: BlockStats | null, uni
     },
     {
       label: 'Workouts',
-      value: stats.workout_count.toLocaleString(),
-      change: blockChange(stats.workout_count, previous?.workout_count),
+      value: (stats.strength_workout_count ?? stats.workout_count).toLocaleString(),
+      change: blockChange(
+        stats.strength_workout_count ?? stats.workout_count,
+        previous?.strength_workout_count ?? previous?.workout_count,
+      ),
     },
     {
       label: 'Sets',

@@ -37,7 +37,7 @@ import {
 } from './cardioHistory';
 import { CardioMetricsEditor } from './CardioMetricsEditor';
 import { CardioZoneSettings } from './CardioZoneSettings';
-import { DEFAULT_CARDIO_PREFERENCES } from './cardioZones';
+import { DEFAULT_CARDIO_PREFERENCES, zoneMinutes } from './cardioZones';
 import { PaginationControls } from './PaginationControls';
 import { Icon } from './Icon';
 import { WorkoutShareCard } from './lazyScreens';
@@ -321,6 +321,17 @@ export function CardioScreen({
   const week = overview.current_week;
   const zonesSet = Boolean(overview.cardio_preferences?.heart_rate_zones.length);
 
+  const zoneSettings = zoneSettingsOpen && (
+    <CardioZoneSettings
+      preferences={overview.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
+      onClose={() => setZoneSettingsOpen(false)}
+      onSaved={async () => {
+        await onDataChange();
+        await load();
+      }}
+    />
+  );
+
   if (view === 'week') {
     const strip = cardioWeekStrip(overview, today);
     if (!strip) return null;
@@ -346,9 +357,9 @@ export function CardioScreen({
           <div className="cardio-week-strip-goal">
             <span>Zone 2</span>
             <b className="num">
-              {goal.completed_minutes} / {goal.goal_minutes} min
+              {zoneMinutes({ ...goal, zones_set: zonesSet })} / {goal.goal_minutes} min
             </b>
-            {zonesSet && (
+            {zonesSet ? (
               <span
                 className={`cardio-week-strip-meter${goal.complete ? ' complete' : ''}`}
                 role="meter"
@@ -363,6 +374,15 @@ export function CardioScreen({
                   }}
                 />
               </span>
+            ) : (
+              <button
+                type="button"
+                className="pulse-button link small"
+                aria-label="Set heart-rate zones"
+                onClick={() => setZoneSettingsOpen(true)}
+              >
+                Set zones
+              </button>
             )}
           </div>
         )}
@@ -370,6 +390,7 @@ export function CardioScreen({
           Cardio trend
           <Icon name="chevron-right" />
         </button>
+        {zoneSettings}
       </section>
     );
   }
@@ -379,16 +400,6 @@ export function CardioScreen({
       workout={cardioWorkoutForSharing(cardioSharing)}
       records={0}
       onClose={() => setCardioSharing(null)}
-    />
-  );
-  const zoneSettings = zoneSettingsOpen && (
-    <CardioZoneSettings
-      preferences={overview.cardio_preferences ?? DEFAULT_CARDIO_PREFERENCES}
-      onClose={() => setZoneSettingsOpen(false)}
-      onSaved={async () => {
-        await onDataChange();
-        await load();
-      }}
     />
   );
   const metricsEditor = metricSession && (
@@ -587,10 +598,10 @@ export function CardioScreen({
                       </small>
                     </span>
                   ) : (
-                    // Without heart-rate ranges only zones picked by hand count, as in the review.
+                    // Without heart-rate ranges only zones picked by hand count.
                     <span>
                       <b>
-                        {goal.completed_minutes} / {goal.goal_minutes} min
+                        {zoneMinutes({ ...goal, zones_set: zonesSet })} / {goal.goal_minutes} min
                       </b>
                     </span>
                   )}

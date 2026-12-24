@@ -155,6 +155,14 @@ describe('weeklyReview', () => {
     });
   });
 
+  it('says zone minutes are not known while no heart-rate zones are set', () => {
+    const cardioWeek = reviewCardioWeek('2026-11-02', 75, { 2: [0, 150] });
+    cardioWeek.goals[0].zones_set = false;
+    expect(weeklyReview({ ...base, cardioWeeks: [cardioWeek] }).cardio?.zones).toEqual([
+      { zone: 2, minutes: 0, previousMinutes: null, goalMinutes: 150, unknown: true },
+    ]);
+  });
+
   it('follows the selected week through the cardio weeks, with no comparison past the data', () => {
     const cardioWeeks = [
       reviewCardioWeek('2026-11-02', 110, { 2: [70, 150] }),

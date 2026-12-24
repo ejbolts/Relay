@@ -346,6 +346,28 @@ describe('cardio this week, in Sessions', () => {
     expect(goal.textContent).toContain('60 / 150 min');
     expect(goal.querySelector('[role="meter"]')).toBeNull();
   });
+  it('says zone minutes are not known, not none, and offers the zones that decide them', async () => {
+    vi.mocked(api.cardioOverview).mockResolvedValue({
+      ...overview,
+      cardio_preferences: { heart_rate_zones: [], goals: [{ zone: 2, minutes: 150 }] },
+      goal_weeks: [
+        {
+          zone: 2,
+          goal_minutes: 150,
+          completed_minutes: 0,
+          remaining_minutes: 150,
+          complete: false,
+        },
+      ],
+    });
+    await show({ view: 'week', dataRevision: 'unknown-minutes' });
+    const goal = container.querySelector('.cardio-week-strip-goal')!;
+    expect(goal.querySelector('b')!.textContent).toBe('– / 150 min');
+    await click(named('Set zones'));
+    expect(document.querySelector('dialog')).not.toBeNull();
+    await show({ view: 'trend', dataRevision: 'unknown-minutes-trend' });
+    expect(container.querySelector('.cardio-goal-list')!.textContent).toContain('– / 150 min');
+  });
   it('stays hidden for an account with no cardio and no zones', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
     await show({ view: 'week', dataRevision: 'none' });

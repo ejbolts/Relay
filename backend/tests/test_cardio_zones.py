@@ -71,9 +71,14 @@ def test_unconfigured_sessions_have_no_zone_and_settings_reclassify_existing_ses
     # Without heart-rate ranges, a session is not counted as Zone 2 by default.
     session = log_session(client, average_heart_rate_bpm=165, zone=None, qualifies_zone2=False)
     assert (session["zone"], session["qualifies_zone2"]) == (None, False)
-    assert client.get("/api/dashboard").json()["zone2"]["completed_minutes"] == 0
+    dashboard = client.get("/api/dashboard").json()
+    assert dashboard["zone2"]["completed_minutes"] == 0
+    # So apps can tell "not known" from none.
+    assert dashboard["cardio_goals"][0]["zones_set"] is False
+    assert dashboard["cardio_weeks"][0]["goals"][0]["zones_set"] is False
     save_preferences(client)
-    assert client.get("/api/cardio").json()["goal_weeks"][0]["completed_minutes"] == 0
+    goal = client.get("/api/cardio").json()["goal_weeks"][0]
+    assert (goal["completed_minutes"], goal["zones_set"]) == (0, True)
     client.patch(f"/api/cardio/{session['id']}/metrics", json={"average_heart_rate_bpm": 130})
     assert client.get("/api/cardio").json()["goal_weeks"][0]["completed_minutes"] == 30
     changed = personal_preferences()

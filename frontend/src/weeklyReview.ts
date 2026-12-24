@@ -1,3 +1,4 @@
+import { zoneMinutesUnknown } from './cardioZones';
 import { muscleSetGoal, type MuscleSetGoals } from './muscleSetGoals';
 import type { MuscleSetsWeek } from './liveMuscleSets';
 import type { BodyMeasurement, CardioWeek, PersonalRecord, TrackedWorkout } from './types';
@@ -44,6 +45,8 @@ export interface WeeklyZoneReview {
   /** Null when the week before is not in the data. */
   previousMinutes: number | null;
   goalMinutes: number;
+  /** Without heart-rate zones no minutes means "not known"; see `zoneMinutesUnknown`. */
+  unknown?: boolean;
 }
 
 export interface WeeklyCardioReview {
@@ -125,6 +128,7 @@ function cardioReview(
           ? (previous.goals.find((item) => item.zone === goal.zone)?.completed_minutes ?? 0)
           : null,
         goalMinutes: goal.goal_minutes,
+        ...(zoneMinutesUnknown(goal) && { unknown: true }),
       })),
   };
 }

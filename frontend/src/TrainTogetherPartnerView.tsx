@@ -10,6 +10,7 @@ import {
   loggingForLabel,
   memberName,
   memberShortName,
+  partnerSetsLabel,
   removePartnerMovement,
   removePartnerSet,
   updatePartnerSet,
@@ -485,10 +486,7 @@ export function TrainTogetherPartnerView({
     : draft.durationOverrideMinutes != null
       ? draft.durationOverrideMinutes * 60
       : (draft.previousDurationMinutes ?? 0) * 60 + sessionElapsed;
-  const totalDoneSets = (savedDraft?.movements ?? []).reduce(
-    (sum, movement) => sum + movement.sets.filter((s) => s.completed === true).length,
-    0,
-  );
+  const setsLabel = partnerSetsLabel(savedDraft, (id) => exerciseLookup.get(id));
   const workoutTitle = draft ? partnerWorkoutName({ draft }) : 'workout';
   const showOfflineBar = syncState?.status === 'failed' && !isPartnerWriteRefusal(syncState.error);
   const conflictResetKey: number | string =
@@ -558,9 +556,7 @@ export function TrainTogetherPartnerView({
                 : `Live ${formatElapsed(elapsedSeconds)}`}
             </span>
             <span aria-hidden="true">·</span>
-            <span>
-              {totalDoneSets} {totalDoneSets === 1 ? 'set' : 'sets'}
-            </span>
+            <span>{setsLabel}</span>
           </div>
         </header>
       </div>

@@ -38,9 +38,24 @@ export function trackedCardioGoals<Settings extends { zone: number | null }>(
   return chosen.length ? chosen : goals;
 }
 
+/**
+ * Whether a goal's minutes are unknown rather than none: without heart-rate zones no session gets
+ * a zone by itself, so only minutes from zones picked by hand can count.
+ */
+export function zoneMinutesUnknown(
+  goal: Pick<CardioGoalWeek, 'completed_minutes' | 'zones_set'>,
+): boolean {
+  return goal.zones_set === false && !goal.completed_minutes;
+}
+
+/** A goal's minutes this week, or "–" while they are unknown. */
+export const zoneMinutes = (goal: Pick<CardioGoalWeek, 'completed_minutes' | 'zones_set'>) =>
+  zoneMinutesUnknown(goal) ? '–' : String(goal.completed_minutes);
+
 /** The line under Home's cardio goal card. */
 export function cardioGoalStatus(goals: CardioGoalWeek[], daysLeft: number | null): string {
   if (!goals.length) return 'Set a weekly goal in Cardio';
+  if (goals.every(zoneMinutesUnknown)) return 'Set heart-rate zones';
   if (goals.every((goal) => goal.complete))
     return goals.length === 1 ? 'Weekly goal reached' : 'All goals reached';
   if (goals.length > 1)

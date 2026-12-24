@@ -514,6 +514,8 @@ class BlockStatsRead(BaseModel):
     start_date: date
     deload: bool = False
     workout_count: int
+    # Without cardio-only workouts, as every count shown as "Workouts".
+    strength_workout_count: int | None = None
     set_count: int
     volume_kg: float
     # Weight and volume PRs dated inside the block, as listed when browsing it.
@@ -1162,6 +1164,8 @@ class CardioWeekRead(BaseModel):
 class DashboardRead(BaseModel):
     cardio_goals: list[CardioGoalWeek]
     workouts_this_week: int
+    # Without cardio-only workouts, whose sessions are counted as cardio.
+    strength_workouts_this_week: int | None = None
     sets_this_week: int
     volume_this_week_kg: float
     current_streak: int

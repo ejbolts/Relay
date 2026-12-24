@@ -103,7 +103,7 @@ export function workoutVolumeKg(workout: TrackedWorkout): number {
  * time, mirroring how the backend writes the cardio-session ledger (so cardio done after
  * strength counts too).
  */
-export function cardioSessionCount(workout: TrackedWorkout): number {
+export function cardioSessionCount(workout: Pick<TrackedWorkout, 'movements'>): number {
   return workout.movements.filter(
     (movement) =>
       movement.exercise.kind === 'cardio' &&
@@ -144,7 +144,7 @@ export function weeklyTrainingTotals(
     if (!bucket) continue;
     if (isStrengthWorkout(workout)) bucket.workouts += 1;
     bucket.cardioSessions += cardioSessionCount(workout);
-    bucket.sets += workingSets(workout).length;
+    bucket.sets += strengthSets(workout).length;
     bucket.volumeKg += workoutVolumeKg(workout);
   }
   return buckets;
@@ -474,8 +474,8 @@ export interface WorkoutWeekGroup {
   workouts: TrackedWorkout[];
   /** Workouts other than cardio-only ones. */
   strengthWorkouts: number;
-  /** Workouts that only logged cardio. */
-  cardioWorkouts: number;
+  /** Cardio sessions, in workouts too, as Home and the weekly review count them. */
+  cardioSessions: number;
   /** Working sets of strength exercises. */
   sets: number;
   volumeKg: number;
@@ -494,15 +494,15 @@ export function groupWorkoutsByWeek(
         weekStart,
         workouts: [],
         strengthWorkouts: 0,
-        cardioWorkouts: 0,
+        cardioSessions: 0,
         sets: 0,
         volumeKg: 0,
       };
       groups.push(group);
     }
     group.workouts.push(workout);
-    if (isCardioOnlyWorkout(workout)) group.cardioWorkouts += 1;
-    else group.strengthWorkouts += 1;
+    if (isStrengthWorkout(workout)) group.strengthWorkouts += 1;
+    group.cardioSessions += cardioSessionCount(workout);
     group.sets += strengthSets(workout).length;
     group.volumeKg += workoutVolumeKg(workout);
   }
@@ -518,28 +518,34 @@ export function loggedTotals(
   cardioSessions: number | null,
   loaded: Pick<TrackedWorkout, 'movements'>[],
 ): string {
-  const words = (value: number) => `${value} ${value === 1 ? 'workout' : 'workouts'}`;
+  const words = (value: number) =>
+    `${value.toLocaleString('en-GB')} ${value === 1 ? 'workout' : 'workouts'}`;
   // Servers before the split count send only the sum of both.
   if (history && history.strength_workouts == null)
     return `${words(Math.max(history.total_workouts, loaded.length))} logged`;
-  const loadedCardio = loaded.filter(isCardioOnlyWorkout).length;
-  const strength = Math.max(history?.strength_workouts ?? 0, loaded.length - loadedCardio);
-  const cardio = Math.max(cardioSessions ?? 0, loadedCardio);
+  const strength = Math.max(
+    history?.strength_workouts ?? 0,
+    loaded.filter(isStrengthWorkout).length,
+  );
+  const cardio = Math.max(
+    cardioSessions ?? 0,
+    loaded.reduce((total, workout) => total + cardioSessionCount(workout), 0),
+  );
   const parts = [
     strength || !cardio ? words(strength) : null,
-    cardio ? `${cardio} cardio` : null,
+    cardio ? `${cardio.toLocaleString('en-GB')} cardio` : null,
   ].filter(Boolean);
   return `${parts.join(' · ')} logged`;
 }
 
-/** "4 workouts · 3 cardio · 66 sets · 24.1 t": a week's strength workouts, cardio and sets. */
+/** "4 workouts · 3 cardio · 66 sets · 24.1 t": a week's workouts, cardio sessions and sets. */
 export function weekGroupSummary(group: WorkoutWeekGroup, unit: WeightUnit = 'kg'): string {
   const count = (value: number, word: string) => `${value} ${word}${value === 1 ? '' : 's'}`;
   return [
-    group.strengthWorkouts || !group.cardioWorkouts
+    group.strengthWorkouts || !group.cardioSessions
       ? count(group.strengthWorkouts, 'workout')
       : null,
-    group.cardioWorkouts ? `${group.cardioWorkouts} cardio` : null,
+    group.cardioSessions ? `${group.cardioSessions} cardio` : null,
     group.sets ? count(group.sets, 'set') : null,
     group.volumeKg > 0 ? formatListVolume(group.volumeKg, unit) : null,
   ]

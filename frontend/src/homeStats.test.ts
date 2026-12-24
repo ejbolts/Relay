@@ -68,6 +68,16 @@ describe('Home activity stats', () => {
     });
     expect(empty.workoutsThisWeek).toBe(2);
     expect(empty.cardioSessionsThisWeek).toBe(0);
+    // Without cardio-only workouts where the server says so, as once the workouts have loaded.
+    expect(
+      homeActivityStats({
+        weeks: [],
+        haveWorkouts: false,
+        data: { ...data, strength_workouts_this_week: 1 },
+        workoutWeeks: 8,
+        cardioWeeks: 8,
+      }).workoutsThisWeek,
+    ).toBe(1);
     expect(
       homeActivityStats({
         weeks: [],

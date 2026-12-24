@@ -196,10 +196,12 @@ export function WeeklyReviewSummary({
                   <i style={{ width: `${reviewZoneShare(zone)}%` }} />
                 </span>
                 <b className="num">
-                  {trim(zone.minutes)} / {trim(zone.goalMinutes)} min
+                  {zone.unknown ? '–' : trim(zone.minutes)} / {trim(zone.goalMinutes)} min
                   <Delta
                     change={
-                      zone.previousMinutes === null ? null : zone.minutes - zone.previousMinutes
+                      zone.unknown || zone.previousMinutes === null
+                        ? null
+                        : zone.minutes - zone.previousMinutes
                     }
                   />
                 </b>

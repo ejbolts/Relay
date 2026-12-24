@@ -421,6 +421,13 @@
   color: var(--p-ink);
   font-weight: 650;
 }
+/* "Set zones" keeps to the text's edge, under the goal it explains. */
+.cardio-week-strip-goal .pulse-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 2.75rem;
+  padding-inline: 0;
+}
 .cardio-week-strip-meter {
   grid-column: 1 / -1;
   height: 0.4rem;

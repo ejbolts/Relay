@@ -19,7 +19,8 @@ export function homeActivityStats({
   /** Weekly totals, oldest first, ending with the current week. */
   weeks: WeeklyTotals[];
   haveWorkouts: boolean;
-  data: Pick<DashboardData, 'workouts_this_week'> | null | undefined;
+  data:
+    Pick<DashboardData, 'workouts_this_week' | 'strength_workouts_this_week'> | null | undefined;
   workoutWeeks: number;
   cardioWeeks: number;
 }) {
@@ -29,7 +30,7 @@ export function homeActivityStats({
   return {
     workoutsThisWeek: haveWorkouts
       ? (currentWeek?.workouts ?? 0)
-      : (data?.workouts_this_week ?? null),
+      : (data?.strength_workouts_this_week ?? data?.workouts_this_week ?? null),
     // Cardio sessions are mirrored from workouts' cardio movements, so no workouts means none.
     cardioSessionsThisWeek: haveWorkouts ? (currentWeek?.cardioSessions ?? 0) : data ? 0 : null,
     workoutHistory,

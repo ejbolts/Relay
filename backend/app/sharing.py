@@ -190,6 +190,9 @@ class SharedProfileSummary(BaseModel):
     # How many of ``strength_workout_count`` and ``recent_workout_count`` came from a CSV import.
     imported_workout_count: int | None = None
     imported_recent_workout_count: int | None = None
+    # The last 30 days without cardio-only workouts, as ``strength_workout_count`` counts them.
+    recent_strength_workout_count: int | None = None
+    imported_recent_strength_workout_count: int | None = None
     shares: SharedContent | None = None
     # Badges pinned under the name, on a single profile only; dated for those who can view it.
     profile_badges: list[PinnedBadge] | None = None
@@ -419,6 +422,7 @@ class FriendActivity(ConnectionRead):
 
     latest: FriendLatest | None = None
     recent_workout_count: int = 0
+    recent_strength_workout_count: int = 0
     # Days with a shared workout in the last week or so, for a compact activity strip.
     training_dates: list[date] = []
     presence: FriendPresence | None = None
@@ -598,6 +602,8 @@ class ActivityStats(NamedTuple):
     strength_workouts: int = 0
     imported_workouts: int = 0
     imported_recent_workouts: int = 0
+    recent_strength_workouts: int = 0
+    imported_recent_strength_workouts: int = 0
 
 
 def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
@@ -614,14 +620,22 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
             func.sum(case((TrainingWorkout.workout_date >= cutoff, 1), else_=0)),
             func.max(TrainingWorkout.workout_date),
             func.sum(case((is_cardio_only_workout(), 0), else_=1)),
+            func.sum(
+                case(
+                    (is_cardio_only_workout(), 0),
+                    (TrainingWorkout.workout_date >= cutoff, 1),
+                    else_=0,
+                )
+            ),
         )
         .where(TrainingWorkout.user_id.in_(user_ids), TrainingWorkout.is_sample.is_(False))
         .group_by(TrainingWorkout.user_id)
     )
-    workouts, strength = {}, {}
-    for user_id, count, recent, latest, strength_count in rows:
+    workouts, strength, recent_strength = {}, {}, {}
+    for user_id, count, recent, latest, strength_count, recent_strength_count in rows:
         workouts[user_id] = (count, recent or 0, latest)
         strength[user_id] = strength_count or 0
+        recent_strength[user_id] = recent_strength_count or 0
     cardio = dict(
         db.execute(
             select(CardioSession.user_id, func.count(CardioSession.id))
@@ -672,6 +686,10 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
             strength_workouts=strength.get(user_id, 0),
             imported_workouts=sum(strength for _, strength in imported[user_id]),
             imported_recent_workouts=sum(day >= cutoff for day, _ in imported[user_id]),
+            recent_strength_workouts=recent_strength.get(user_id, 0),
+            imported_recent_strength_workouts=sum(
+                strength and day >= cutoff for day, strength in imported[user_id]
+            ),
         )
         for user_id in user_ids
     }
@@ -726,6 +744,10 @@ def profile_summary(
         strength_workout_count=stats.strength_workouts if viewable else None,
         imported_workout_count=stats.imported_workouts if viewable else None,
         imported_recent_workout_count=stats.imported_recent_workouts if viewable else None,
+        recent_strength_workout_count=stats.recent_strength_workouts if viewable else None,
+        imported_recent_strength_workout_count=(
+            stats.imported_recent_strength_workouts if viewable else None
+        ),
         shares=(
             SharedContent(
                 notes=sharing.share_notes,
@@ -2203,6 +2225,7 @@ def friends_data(user: User, db: Session, *, presence: PresenceSnapshot) -> Frie
                     else None
                 ),
                 recent_workout_count=stats[member.id].recent_workouts,
+                recent_strength_workout_count=stats[member.id].recent_strength_workouts,
                 training_dates=dates[member.id],
                 presence=presence.get(member.id),
             )

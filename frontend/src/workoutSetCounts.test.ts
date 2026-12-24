@@ -5,6 +5,7 @@ import { feedStats, friendSession } from './friendFeedData';
 import { groupWorkoutsByWeek, strengthSets } from './trainingSummary';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
 import {
+  calendarDayLabel,
   calendarDaySets,
   calendarExerciseLabel,
   finishQuestion,
@@ -107,6 +108,22 @@ describe('a calendar day', () => {
     expect(calendarExerciseLabel(line('cardio', 4))).toBe('Cardio');
     expect(calendarDaySets(day(line('strength', 3), line('cardio', 4)))).toBe(3);
     expect(calendarDaySets(day(line('cardio', 4)))).toBe(0);
+  });
+
+  it('says what it opens: workouts, and cardio-only ones as cardio', () => {
+    const entry = (...exercises: ReturnType<typeof line>[]) => ({
+      ...day(...exercises).workouts[0],
+    });
+    const label = (...workouts: ReturnType<typeof entry>[]) =>
+      calendarDayLabel({ workout_count: workouts.length, workouts });
+    const lift = entry(line('strength', 3), line('cardio', 1));
+    const run = entry(line('cardio', 1));
+    expect(label(lift)).toBe('1 workout');
+    expect(label(lift, lift)).toBe('2 workouts');
+    expect(label(lift, run)).toBe('1 workout and 1 cardio');
+    expect(label(run)).toBe('1 cardio');
+    expect(label(entry(line(undefined, 1)))).toBe('1 workout');
+    expect(calendarDayLabel({ workout_count: 2, workouts: [] })).toBe('2 workouts');
   });
 
   it("keeps the count of an older server, and of a friend's day without its workouts", () => {

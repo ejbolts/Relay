@@ -536,6 +536,8 @@ export interface DashboardData {
   /** The current week then earlier weeks, newest first; absent from dashboards cached by earlier releases. */
   cardio_weeks?: CardioWeek[];
   workouts_this_week: number;
+  /** Without cardio-only workouts; missing from older servers. */
+  strength_workouts_this_week?: number | null;
   sets_this_week: number;
   volume_this_week_kg: number;
   current_streak: number;
@@ -579,6 +581,8 @@ export interface TrainingBlock {
   color?: string | null;
   /** Derived by the server on read. */
   workout_count?: number;
+  /** Without cardio-only workouts; missing from older servers. */
+  strength_workout_count?: number;
 }
 
 export interface TrainingBlockInput {
@@ -597,6 +601,8 @@ export interface BlockStats {
   start_date: string;
   deload?: boolean;
   workout_count: number;
+  /** Without cardio-only workouts; missing from older servers. */
+  strength_workout_count?: number | null;
   set_count: number;
   volume_kg: number;
   /** Weight and volume PRs dated inside the block. */
@@ -613,6 +619,7 @@ export interface TrainingBlocks {
   blocks: TrainingBlock[];
   /** Workouts dated before the first block. */
   earlier_workout_count?: number;
+  earlier_strength_workout_count?: number;
   /** Date of the earliest logged workout. */
   history_start?: string | null;
   /**
@@ -735,6 +742,8 @@ export interface CardioGoalWeek {
   completed_minutes: number;
   remaining_minutes: number;
   complete: boolean;
+  /** Whether the account has heart-rate zones; missing from older servers. */
+  zones_set?: boolean;
 }
 
 export interface Zone2Week {
@@ -1435,6 +1444,9 @@ export interface SharedProfileSummary {
   /** How many of the strength workouts, and of the workouts in the last 30 days, came from a CSV import. */
   imported_workout_count?: number | null;
   imported_recent_workout_count?: number | null;
+  /** The last 30 days without cardio-only sessions; missing from older servers. */
+  recent_strength_workout_count?: number | null;
+  imported_recent_strength_workout_count?: number | null;
   /** Badges pinned under the name; on a single profile from newer servers only. */
   profile_badges?: PinnedBadge[] | null;
   shares: {
@@ -1486,6 +1498,8 @@ export interface FriendActivity extends SharingConnection {
   latest: { workout: TrackedWorkout; reactions: WorkoutReactions } | null;
   /** Workouts in the last 30 days. */
   recent_workout_count: number;
+  /** The same without cardio-only sessions; missing from older servers. */
+  recent_strength_workout_count?: number;
   /** Dates with a workout in roughly the last week, oldest first. */
   training_dates: string[];
   /** Absent when the friend shares no live activity. */
