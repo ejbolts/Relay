@@ -254,13 +254,13 @@ it('searches the sessions saved here without a connection, and asks again when i
   await show();
   await search('slept');
   expect(said()).toBe(
-    'Search needs a connection. Only the sessions saved on this device since Tue 1 Sep 2026 were searched: 1 session.',
+    'Search needs a connection. Only sessions saved on this device since Tue 1 Sep 2026 were searched: 1 found.',
   );
   expect(listed()).toEqual(['Garage day']);
   await search('military');
   expect(listed()).toEqual(['Garage day', 'Push day']);
   await search('squat');
-  expect(said()).toContain('were searched: no matches.');
+  expect(said()).toContain('were searched: none found.');
 
   // Quietly, now and then, and at once when the device is online again.
   let before = asked.mock.calls.length;

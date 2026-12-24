@@ -260,9 +260,9 @@ export function SessionSearch({
     const count = total ? searchCount(total) : `No sessions match “${asked.query.trim()}”.`;
     if (!offline) return count;
     const scope = loadedFrom
-      ? `the sessions saved on this device since ${dateWithYear(loadedFrom)}`
-      : 'the sessions saved on this device';
-    return `Search needs a connection. Only ${scope} were searched: ${total ? searchCount(total) : 'no matches'}.`;
+      ? `sessions saved on this device since ${dateWithYear(loadedFrom)}`
+      : 'sessions saved on this device';
+    return `Search needs a connection. Only ${scope} were searched: ${total ? total.toLocaleString('en-GB') : 'none'} found.`;
   }
 
   return (
