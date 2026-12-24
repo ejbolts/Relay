@@ -199,22 +199,6 @@ describe('rep range target on a planned exercise', () => {
     expect(target()).toBe('Target 8–12 reps');
   });
 
-  it('keeps the weight while the last session fell short of the top of the range', async () => {
-    liveDraft({ min: 8, max: 12 });
-    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 10, 9])]);
-    await mount();
-    expect(target()).toBe('Target 8–12 reps · stay at 80 kg');
-  });
-
-  it('suggests more weight once every set reached the top of the range', async () => {
-    liveDraft({ min: 8, max: 12 });
-    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 12, 12])]);
-    await mount();
-    expect(target()).toBe('Target 8–12 reps · try 82.5 kg');
-    // The range stays with the workout in progress.
-    expect(readActiveWorkoutDraft()?.movements[0].repRange).toEqual({ min: 8, max: 12 });
-  });
-
   it('goes by the last working sets when an older last session had only warm-ups', async () => {
     liveDraft({ min: 8, max: 12 });
     const [{ sets }] = lastSession([12, 12, 12]).movements;
@@ -250,6 +234,22 @@ describe('rep range target on a planned exercise', () => {
     // The date and the notes stay those of the last session.
     expect(container.querySelector('time[datetime="2025-06-10"]')).not.toBeNull();
     expect(container.textContent).toContain('Last time: Notes of warm-ups');
+  });
+
+  it('keeps the weight while the last session fell short of the top of the range', async () => {
+    liveDraft({ min: 8, max: 12 });
+    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 10, 9])]);
+    await mount();
+    expect(target()).toBe('Target 8–12 reps · stay at 80 kg');
+  });
+
+  it('suggests more weight once every set reached the top of the range', async () => {
+    liveDraft({ min: 8, max: 12 });
+    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 12, 12])]);
+    await mount();
+    expect(target()).toBe('Target 8–12 reps · try 82.5 kg');
+    // The range stays with the workout in progress.
+    expect(readActiveWorkoutDraft()?.movements[0].repRange).toEqual({ min: 8, max: 12 });
   });
 
   it('starts a planned day with its range and the suggested weight in the blank sets', async () => {

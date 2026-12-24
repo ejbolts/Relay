@@ -277,7 +277,7 @@ export { BodyCompositionScreen, CardioScreen, ProgressScreen, SharedWorkoutHisto
 
 type BackgroundActivity = { id: number; label: string };
 /** A start on hold, and the saved workout it repeats, if it does. */
-type WaitingStart = { run: () => void; finish: () => void; workoutId: string | null };
+type WaitingStart = { run: () => void; finish: () => void; workoutId?: string };
 
 /** Set just before the reload that follows a backup restore, so it can be confirmed. */
 const BACKUP_RESTORED_KEY = 'relay-backup-restored';
@@ -1991,15 +1991,20 @@ function AppContent() {
   startMenuUpNextRef.current = startMenuUpNext;
 
   /** Puts a start on hold, in place of an earlier one, and shows that it waits. */
-  function holdStart(run: () => void, workoutId: string | null): WaitingStart {
+  function holdStart(run: () => void): WaitingStart {
     waitingStartRef.current?.finish();
     const endActivity = beginBackgroundActivity('Getting your latest training…');
-    setStartingWorkoutId(workoutId);
     const finish = () => {
       endActivity();
       setStartingWorkoutId(null);
     };
-    return (waitingStartRef.current = { run, finish, workoutId });
+    return (waitingStartRef.current = { run, finish });
+  }
+
+  /** Shows the hold on the Repeat button of the saved workout too. */
+  function showStarting(waiting: WaitingStart, workoutId: string) {
+    waiting.workoutId = workoutId;
+    setStartingWorkoutId(workoutId);
   }
 
   /**
@@ -2007,9 +2012,12 @@ function AppContent() {
    * Before those are confirmed current, Home may show an older copy, so the start waits and
    * then uses the confirmed figures rather than what was on screen when it was chosen.
    */
-  function startWhenHomeConfirmed(run: () => void, workoutId: string | null = null) {
-    if (homeConfirmedRef.current) run();
-    else holdStart(run, workoutId);
+  function startWhenHomeConfirmed(run: () => void) {
+    if (homeConfirmedRef.current) {
+      run();
+      return;
+    }
+    holdStart(run);
   }
   useEffect(() => {
     if (!homeConfirmed) return;
@@ -2039,7 +2047,8 @@ function AppContent() {
    * again when it failed. Without it the workout starts with its own sets, and says so.
    */
   async function startWithOlderHistory(run: () => void, workoutId: string) {
-    const waiting = holdStart(run, workoutId);
+    const waiting = holdStart(run);
+    showStarting(waiting, workoutId);
     const read = async () =>
       (await baselinesReadRef.current) ||
       (baselinesReadRef.current ?? loadHistoryBaselines(historyStartRef.current));
@@ -2076,7 +2085,7 @@ function AppContent() {
     const { id, workout_date: savedOn } = saved.sourceWorkout;
     // A second tap while it waits.
     if (waitingStartRef.current?.workoutId === id) return;
-    startWhenHomeConfirmed(() => {
+    const begin = () => {
       const start = () => {
         const { types, loading, error } = workoutTypesRef.current;
         const { template, category } = startUnderSavedType(saved, types, !loading && !error);
@@ -2085,7 +2094,10 @@ function AppContent() {
       const older = savedOn < historyStartRef.current;
       if (older && !historyBaselinesRef.current) void startWithOlderHistory(start, id);
       else start();
-    }, id);
+    };
+    startWhenHomeConfirmed(begin);
+    const waiting = waitingStartRef.current;
+    if (waiting?.run === begin) showStarting(waiting, id);
   }
 
   /** Starts the recommended day as it stands once Home's figures are confirmed. */
