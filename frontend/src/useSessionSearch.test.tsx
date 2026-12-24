@@ -55,6 +55,23 @@ it('is as it was on the way back to the same entry, once', async () => {
   expect(search.view).toBeNull();
 });
 
+it('is there again after Forward, which leaves from another entry', async () => {
+  // The entries as the browser keeps them; the exercise was opened before the search.
+  await show(true);
+  await act(async () => search.open());
+  search.onChange(squats);
+  const list = window.history.state as unknown;
+  const exercise = { index: 4 };
+  for (let times = 0; times < 2; times += 1) {
+    window.history.replaceState(exercise, '');
+    await show(false);
+    expect(window.history.state).toEqual(exercise);
+    window.history.replaceState(list, '');
+    await show(true);
+    expect(search.view).toEqual(squats);
+  }
+});
+
 it('is closed when the list is opened as a new screen', async () => {
   await searchAndLeave();
   await show(true);

@@ -30,17 +30,25 @@ const NEW_SEARCH: SessionSearchView = { query: '', outcome: null, found: null, s
 
 /**
  * The search that was open when a result led to another screen, such as its editor or an exercise.
- * The browser's history entry carries its number, so only Back to that entry opens it again:
+ * The list's history entry carries its number, so only going back to that entry opens it again:
  * coming back to Sessions from the tab bar replaces the entry. Kept outside the screen, which is
  * made anew when an exercise opens, and only for the account that searched.
  */
-let left: { entry: number; view: SessionSearchView; scope: AccountCacheScope } | null = null;
-let entries = 0;
+let left: { search: number; view: SessionSearchView; scope: AccountCacheScope } | null = null;
+let searches = 0;
+
+/** The browser's current history entry: its place among the app's own, and a search's number. */
+const historyEntry = () =>
+  (window.history.state ?? {}) as { index?: unknown; sessionSearch?: unknown };
+const numberEntry = (sessionSearch: number) =>
+  window.history.replaceState({ ...historyEntry(), sessionSearch }, '');
 
 /** Whether the session search is open over the list, and what it shows. `shown`: the list is. */
 export function useSessionSearch(shown: boolean) {
   const [view, setView] = useState<SessionSearchView | null>(null);
   const latest = useRef<SessionSearchView | null>(null);
+  /** The open search's number, and the place of the list's history entry. */
+  const current = useRef<{ search: number; index: unknown }>({ search: 0, index: null });
   const change = useCallback((next: SessionSearchView | null) => {
     latest.current = next;
   }, []);
@@ -51,17 +59,21 @@ export function useSessionSearch(shown: boolean) {
 
   useLayoutEffect(() => {
     if (!shown) return;
-    const entry = (window.history.state as { sessionSearch?: unknown } | null)?.sessionSearch;
-    if (left && entry === left.entry) {
-      if (left.scope.isCurrent()) show(left.view);
+    const { index, sessionSearch } = historyEntry();
+    if (left && sessionSearch === left.search) {
+      if (left.scope.isCurrent()) {
+        current.current = { search: left.search, index };
+        show(left.view);
+      }
       left = null;
     }
-    // Runs before the app adds the next screen's entry, so this one is still the list's.
     return () => {
       if (!latest.current) return;
-      entries += 1;
-      left = { entry: entries, view: latest.current, scope: captureAccountCacheScope() };
-      window.history.replaceState({ ...window.history.state, sessionSearch: entries }, '');
+      const { search, index: listIndex } = current.current;
+      left = { search, view: latest.current, scope: captureAccountCacheScope() };
+      // Back within the search gave the list a new entry, still without the number. The app adds
+      // the next screen's entry after this, but Forward has already gone to another one.
+      if (historyEntry().index === listIndex) numberEntry(search);
       show(null);
     };
   }, [show, shown]);
@@ -69,7 +81,12 @@ export function useSessionSearch(shown: boolean) {
   return {
     /** What to open the search with, or null while it is closed. */
     view: shown ? view : null,
-    open: useCallback(() => show(NEW_SEARCH), [show]),
+    open: useCallback(() => {
+      searches += 1;
+      current.current = { search: searches, index: historyEntry().index };
+      numberEntry(searches);
+      show(NEW_SEARCH);
+    }, [show]),
     close: useCallback(() => show(null), [show]),
     /** Called as the search changes, to have it when the screen is left. */
     onChange: change,

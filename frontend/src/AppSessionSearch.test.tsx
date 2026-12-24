@@ -4,7 +4,7 @@ import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
-import { browserBack } from './historyTestUtils';
+import { browserBack, browserForward } from './historyTestUtils';
 import { createToastRoot, toastButton } from './toastTestUtils';
 import { localDate } from './utils';
 import { readDashboardCache } from './workoutCache';
@@ -199,6 +199,22 @@ it.each([
   expect(field()!.value).toBe('elbow');
   await click(named(dialog()!, 'Back'));
   expect(document.activeElement).toBe(named(container, 'Search sessions'));
+});
+
+it('is still there after Forward and Back', async () => {
+  await findSession();
+  // Back within the search gives the list a new history entry.
+  await browserBack();
+  await click(dialog()!.querySelector('ul[aria-label="Sessions found"] button'));
+  await click(named(openCard(), 'Bench press'));
+  await browserBack();
+  expect(openCard().textContent).toContain('Elbow pain');
+  await browserForward();
+  expect(window.location.hash).toBe('#progress');
+  expect(dialog()).toBeNull();
+  await browserBack();
+  expect(window.location.hash).toBe('#training');
+  expect(openCard().textContent).toContain('Elbow pain');
 });
 
 it('stays closed when Sessions is opened from the tab bar', async () => {
