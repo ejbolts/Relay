@@ -1,6 +1,16 @@
 # C13 Check-ins that notice typing slips and reached goals: builder's report (24 Dec)
 
-Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed. No pull request opened.
+Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed at `2ccdd3e6`. No pull request opened.
+
+## PAUSED (24 Dec, usage limit). Not ready for review yet
+**Done:** the feature, its tests, release note and docs. App runs on `a1473462` (table below).
+**Last fix, `2ccdd3e6`, not proven in the app:** when a server answer landed while the question was open, Home's field went back to 83.3, so **Change it** did not show the typed 38.1. Now it puts the number back. 53 related tests and lint pass; the new test fails without the fix. **The build and type check were stopped halfway: this commit has never been built.**
+**Left, in this order:**
+1. `bash /tmp/relay-review/weigh-in/final.sh`: builds, then runs `enter.mjs` (late answer) and Home at three sizes. It waits for 3,000 MB itself. `dist` still holds `a1473462`.
+2. Look at `body-body-goal-after-390x844` and `-440x956`: retaken because the toast was missing, not looked at since.
+3. Correct the table and the test count in the PR text, remove this part, stop the server (`mine.pid`), hand back.
+
+**For the lead, not changed:** a server answer that lands while someone types a weight on Home replaces the typed number. If they then save, the old number is saved. I saw it once in five tries, with a check-in deleted on the server just before a reload. The code is the same on `develop` and a test in `WeightInput.test.tsx` wants it, so it needs its own decision.
 
 ## What changed
 - A body weight that is unlikely beside the check-in nearest to its day opens the app's own popup before it is saved: **"Is 38.1 kg right?"**, "Your check-in on Dec 21 was 83.3 kg.", **Change it** / **Yes, save it**.
@@ -38,16 +48,19 @@ Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed. No pull r
 ## Checks
 | Check | Result |
 | --- | --- |
-| `npm run build` (with `tsc -b`), eslint, prettier on changed files | pass |
-| `weighInCheck` (18), `WeighInQuestion` (10, new, Home and Body mounted) | pass on the final code |
-| 28 related files, 241 tests, machine load 40, before the last commit (it only changes the spaces in the words) | 238 passed; 3 in `AppLaunchPrompts` failed there (one is its 5 s limit), all 4 pass when run alone |
-| 12 mutations of the rules (before the last commit) | each caught |
+| `npm run build` (with `tsc -b`) | passed on `a1473462`; **not run to the end on `2ccdd3e6`** |
+| eslint, prettier on changed files | pass; `mobile/PARITY.md` fails prettier on `develop` too |
+| `weighInCheck` (18), `WeighInQuestion` (11), both new, and 3 related files: 53 tests | pass on `2ccdd3e6` |
+| 28 related files, 241 tests, machine load 40, before the last two commits | 238 passed; 3 in `AppLaunchPrompts` failed there (one is its 5 s limit), all 4 pass when run alone |
+| 12 mutations of the rules (before the last two commits) | each caught |
 | Rule run over the 2,498 check-ins of the sample accounts | 0 questions; made-up slips asked: pounds and lost point 100%, first digits swapped 99%, first digit one off 99% |
-| `merge-tree` with C11 (#679), B1 (#699), A6 (#698), A1, A19 and every other open review branch | no conflict |
-| Driven in the app, 390x844, `drive.mjs` | losing (Home, Body, old check-in), gaining, a range, pounds, a first check-in, offline and sent once back online, Enter, Escape, tap outside, Undo: all ok |
+| `merge-tree` with the 40 newest `origin/feature` branches | clean, except `app-review-working-notes` in `README.md` (keep both sides) |
+| Driven, `a1473462`: Home at 360 and 440, Home dark at 390, Body and old check-in at 360, 390, 440, gaining and a range at 390 | all ok |
+| Driven, `a1473462`: Home at 390 | **failed three times.** Once blocked by a late reward popup; twice at "Enter asks too", after all earlier steps passed. `enter.mjs` showed the late answer described above |
+| Driven on an earlier build, 390: offline and sent once back online, a first check-in, pounds | all ok; not repeated since |
 | Popup at 320 to 440 in steps of 10, 344, 375, 384, 393, 402, 412, 466, 669, 690, 1440 and 568x320, kilos and pounds | one-line title and buttons, 48 px high (47 at 1440), no number split from its unit, no sideways scroll |
 | Goal right after opening, with the server's answer held up | said, from the phone's copy. A browser that never read the goals says "Check-in saved" |
-@@REST@@
+| `wrap-check.mjs`, Body, regular account, six widths | 0 new. 9 "at more widths" (344 px): the same two places wrap on the base at 344 too |
 
 ## Pictures (`media/weigh-in/`, 360x780, 390x844, 440x956)
 1. `body-home-slip-before-` / `-after-`: 38.1 kg on Home. Best pair.
@@ -90,8 +103,8 @@ Best pairs, each at 360 x 780, 390 x 844 and 440 x 956: `body-home-slip-before` 
 ### How it was checked
 
 - In the running app, from Home, Body and an old check-in: losing, gaining, keeping a range, kilograms, pounds, a first check-in and offline.
-- The popup at every width from 320 to 440 pixels, on folding phones, sideways, on a desktop, and in light and dark.
-- 28 new tests. Twelve deliberate mistakes in the rules were each caught by a test.
+- The popup at 25 sizes from 320 to 1440 pixels wide: phones, folding phones, sideways and desktop. Dark mode at three phone sizes.
+- 29 new tests. Twelve deliberate mistakes in the rules were each caught by a test.
 - None of the 2,498 check-ins in the made-up accounts would have been questioned. Real accounts can differ.
 
 **To try it:** on Home, type half your weight and save it. Choose **Change it**: your number is still there.

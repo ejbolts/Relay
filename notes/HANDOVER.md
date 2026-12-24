@@ -91,3 +91,29 @@ Next: A16 PR (all fixes verified), text from r3/profile-wraps.md.
 11:25: OWNER sent an outside review of #684, #695, #700, #703 (codex/findings.md): FIRST PRIORITY. #700 -> a83c80d91d95ed5e4, #703 -> a03a9c89c5cb57353, #684 -> me.
 11:24: D2 built (c9046cd2), in review (8393-94). #684 fix: tests+fix in wt/back-off, tsc running, then commit+push+PR text.
 11:28: #684 fix pushed (5285018d), PR text updated; tsc result pending.
+11:52: B9 reviewed (merge after fix): blob: preview fixed by me; NEXT: build, picture 412x915@2.625 with review-small-faces/pick.mjs, PR text from r3/small-faces.md, pr.py. #703 fixed (b7e0fd54, CI green), report pending. C10's report nearly done.
+11:55: C7 built (a8039ec5) -> needs reviewer (after the limit), then C8 by a5a763f9e84184602. D2 reviewed: merge after 2 fixes, I do them (wt/undo-splits): wording + reconcile_profile_awards in undo_import_batch.
+11:58: speed sweep done: D13-D16 planned (WAVE4.md, CHANGES.md). D2 fixes in progress by me.
+12:01: D5 ready (c6f76604, r3/restore-privacy.md) -> needs reviewer; D7 stacked on it. For the owner: accounts already widened by an old restore are not changed; read-only query in the report.
+12:08: D2 fixed (pushed), PR text next. B9: preview picture running, pr/small-faces.md written; then pr.py small-faces.
+12:10: OWNER sent ROUND 2 of the outside review (highest priority): #688 lost sets, #693 leftover check-ins, #691 registration retry, #703 and #700 read races. Full text: codex/round2.md; patches in codex/round2/. Others: stop and save.
+12:12: round 2 of the outside review handed out: #688+#693 to A1's builder, #691+#697 to B5's builder, #700 and #703 (now stacked on #696, one_moment) to theirs. All other builders told to save and pause (88 %).
+C10 finished (08e83caf, r3/edit-warning.md): needs reviewer; the D1 line is in its report. It found: list shows old numbers 5-26 s after a save on a slow line (also on base; related to A10's keepConfirmedSaves).
+12:14: B9 = #706 open. D2 PR text ready but its dialog pictures show the old sentence: retake first.
+12:16: D5 (c6f76604) needs reviewer; D7 (61999dca) left: before pictures + PR text; D6 (9b003f1a) WIP, clean-up may wipe imported totals; D1 (fde50f59) nine test files + trial merges left. All pushed, notes in r3/.
+09:33 stop: cause was most likely C10's builder killing the parent (claude) process, not memory.
+12:20 PAUSED STATE (all pushed; how to go on is at the top of each r3 report; resume the same builder):
+- D3 4ab7ae49 READY FOR REVIEW (first merge ffc31e70 from D2, rerun two test files). D4 e1ecce61 WIP (merge-editable.md).
+- C10 08e83caf READY FOR REVIEW. D5 c6f76604 READY FOR REVIEW. C7 a8039ec5 READY FOR REVIEW.
+- A18 review paused, leaning "merge after fixes" (review-split-wraps.md): browser page crash once on sample-edge must be cleared up; 125 % text at 320 px.
+- A10 37cf4d62: left related mobile tests, wider backend tests, pictures, wrap check, PR text. Its App.tsx fix (confirmed workouts vanished 17 s) needs careful review.
+- A5 1ab95d56: one AppWorkoutRecovery test fails (cause unknown), typecheck, browser Back, pictures.
+- A11 a18ef6d7: two app cases, time from Done to reward, tests, pictures.
+- C5 d0353900: timing, 320-370 px row, pictures, PR text.
+- C13 2ccdd3e6: run weigh-in/final.sh, two pictures. DECISION for me: Home check-in field is replaced by a late server answer while typing (base too; a test wants it) -> a typed number must never be replaced: fix it, change that test with reason.
+- D1 fde50f59: nine test files, trial merges with C10 and B5. D6 9b003f1a WIP, D7 61999dca pictures + text.
+- Still running at 12:20: A1 builder (#688/#693), B5 builder (#691/#697), #700, #703, A12, A17, D9.
+12:23: A12 paused 5943b4b4 (409 from an older app to prove first; missed-day.md). D8 cb464b70 READY FOR REVIEW (stacked on C6, buddy-badges.md). D9 paused d56db755 WIP (records-assisted.md).
+12:28 SAFE STOP (owner reminded, 92 %). #706 (B9) and #707 (D2, after #697) open, both need CI watched; #707 not subscribed yet.
+Round 2: #703 fixed 7e43b291+15730ba7, #700 fixed ab877d49 (both now after #696; I read both diffs, right). #688/#693 and #691/#697 in progress when stopped.
+NEXT after reset, in this order: (1) resume builders of #688/#693 and #691/#697; (2) fresh independent reviewers for the round-2 fixes, #688 first, and for #700's 581 lines; (3) PR texts of #700/#703 (+"Merge #696 first"), #688, #693, #691, #697, #684 done; (4) joint test #684+#695+#696+#700+#703 (search old workout, repeat, log its sets) in wt/preview; (5) check GitHub checks; (6) ONE report to the owner for round 1 + 2 per PR; (7) reviewers for C7, C10, D3, D5, D8; (8) resume paused builders.

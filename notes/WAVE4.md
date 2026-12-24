@@ -44,3 +44,13 @@ Entries: section D of docs/reviews/2026-12-24-app-review/CHANGES.md.
 - **D10.** Smallest honest version: if a waiting workout was started from today's split day, Home shows it as done instead of offering Start. One line says why Share and Resume are grey.
 - **D11.** Focus under the tab bar, focus after swap/superset/delete, the dark line, "· 23 Dec 2026", "Find" in the tour, one name for the profile name everywhere (choose the word members meet most), a toast after pinning. S1 (#677) uses "Profile name": if that is the word to change, stack on it. A8 (#692) and A6 (#698) touch neighbours.
 - **D12.** Only the order among equal matches changes. Test with today's library; try it with #676's library in a temporary merge.
+
+## Speed (from s2/speed.md; prototype code in s2/speed/app2, finished code needs tests)
+| Change | Branch | Folder | Stacked on | Ports |
+| --- | --- | --- | --- | --- |
+| D13 Long histories read once (findings 2, then 1) | feature/long-history-reads | long-history | B8 origin/feature/faster-awards if it touches the same code, else none | 8367, 8368 (after D1) |
+| D14 Workouts not downloaded again (findings 3, 4, 6) | feature/no-repeat-downloads | no-repeat | B6 (#690) | 8379, 8380 (after D5-D7) |
+| D15 Weigh-in on a training day (finding 5) | feature/quick-weigh-in-records | weigh-in-records | B7 origin/feature/narrow-record-rebuilds | 8387, 8388 (after D9, D8) |
+| D16 Release start without a rebuild (finding 7) | feature/release-start | release-start | – | 8387, 8388 |
+- **D13.** Build finding 2 alone first and hand it back as its own pull request if finding 1 turns out risky. Home got slower (0.5 to 1.1 s) in the prototype's rough run: find out why first. "Same as fresh" test for every kind of save.
+- **D16.** Only if the set of files can be found by the code itself; otherwise write why not and leave it in the backlog.

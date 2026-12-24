@@ -1,6 +1,6 @@
 # C12: search past sessions
 
-Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit ff969525). Base `develop` 6b2d36a1. No migration, no new index,
+Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit 52628c23). Base `develop` 6b2d36a1. No migration, no new index,
 no new package, nothing under `mobile/` but one line in PARITY.md.
 
 ## Outside review (findings, number 3: #703)
@@ -24,7 +24,22 @@ no new package, nothing under `mobile/` but one line in PARITY.md.
   reconnected and taken back to the results; opened before the rest with a server fault, Try again and a delete; a week that starts with the first saved day; a session that is
   missing while another one of its week is saved. `historyWindow` 5.
 - **Proof:** on the old code 4 of the 6 failed (the other two guard what already worked): no week was drawn, only the message that the session is not saved. All pass now.
-RESULTS
+- **In the running app, 390x844, sample-regular** (saved from Thu 1 Oct; the week is 28 Sep to 4 Oct): loaded, offline, searched "garage", opened at once with two saved
+  sessions and no totals; reconnected, the week filled itself to four sessions with "4 workouts · 27 sets · 11.8 t", the session still open and focused; Back to the
+  results with the word still there. Then online with a slow and failing server, and Try again. Then a session from 2024 that is not on the phone: the message offline, and it opened by itself once online.
+- **Together with #700** (temporary local merge with ae55b35b, not pushed): the same drive passes, and the 2024 session found by search was repeated: Push workout, both exercises in their
+  order, with the latest sets as #700 means it. I did not log the sets, and #700's own fix for finding 2 was not in it yet, so merged exercises were not tried.
+- **Together with `feature/back-one-place`** (it changes how Back works): both changed neighbouring import lines in `HistoryScreen.tsx`, so I moved mine (b7e0fd54). The whole-app search tests failed there twice, only because my
+  test had no real Home entry below the list. The test now has one (52628c23); in that merge all 6 pass, and the search screen, history entry and #700's repeat tests passed too (37).
+- **Merge check:** clean with develop and 95 open branch refs, except the three old branches that already conflict with develop.
+- **Local results:** SessionSearch 18, historyWindow 13, AppSessionSearch 6, useSessionSearch 4 pass (41); before the import change also workoutSearch 14. `tsc -b`, the build, eslint and prettier pass.
+  Full suites were not run here. GitHub on 52628c23: Frontend checks and Mobile checks passed; Backend checks: in_progress when I handed back.
+- **Decided differently from the finding:** nothing. Of the two honest choices for a partial week I took "no totals" plus one line that says why.
+- **Remaining risks:** if a session reached the phone by itself from before the saved days (opened from an award or a record), the rest of its week can also arrive above it; a browser without
+  scroll anchoring then moves the page. I did not try that case, nor a real phone. The three-branch mix of #684, #700 and #703 was not tried here.
+- **Commits:** cd6547c9 (fix and tests), b7e0fd54 (imports only), 52628c23 (test setup only). **Ready to merge:** yes, once CI is green.
+- **For the PR text**, after "Offline": "A session saved on the phone opens at once without a connection, also when only part of its week is saved; that week shows no totals until the rest has been
+  read." And under tests: 42 new tests in four files, plus 5 in `historyWindow`.
 
 ## After the review
 | Point | Now |
@@ -62,7 +77,7 @@ A session from last spring could only be found by paging through the list. A sea
 - **Opening one** shows its week with that session open. After a delete the results stay, and the page before replaces an emptied last page. Back returns to the results; Back from the editor or an exercise page opened there returns to the session, also after Forward.
 - **Typing never waits.** The search asks after a pause of 400 ms, and the answer to older words is dropped.
 - **Offline:** "Search needs a connection. Only sessions saved on this device since Thu 1 Oct 2026 were searched: 18 found." It searches again by
-  itself when the connection returns. A failed search says so and offers **Try again**.
+  itself when the connection returns. A session saved on the phone opens at once, also when only part of its week is saved; that week shows no totals until the rest has been read. A failed search says so and offers **Try again**.
 - **Server:** one new read, `GET /api/workout-search?q=…&page=…`, for the signed-in account only, at most 120 searches a minute.
 - The matching rule for the app is in `frontend/src/workoutSearch.ts`, a pure module the native app can use.
 
@@ -71,7 +86,7 @@ Try it with a sample account: Training > Sessions, scroll to the list, press the
 exercise, then Back twice.
 
 - Backend: 15 new tests (another account's names and notes never appear, `%` `_` `\`, accents, paging, limits, sign-in needed, unnamed imports).
-- Frontend: 36 new tests in four files (rule, screen, history entry, whole app with editor, exercise page, Forward, delete and Undo).
+- Frontend: 42 new tests in four files (rule, screen, history entry, whole app with editor, exercise page, Forward, delete and Undo, partly saved weeks), and 5 for the shared history window.
 - Related existing tests, `tsc -b`, eslint, prettier, ruff and the production build pass. The full suites are left to CI.
 - Driven in Chromium on isolated sample data: a late answer, a server failure, offline and back, keyboard focus, Forward and Back, and deleting the last page's only result.
 

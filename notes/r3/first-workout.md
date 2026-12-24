@@ -14,8 +14,8 @@ Branch `feature/first-workout-counts`, folder `/home/user/wt/first-workout`, sta
 ## Where I differ from the proposal, and why
 - **Three sessions, not one.** With one, somebody who does calf raises heavy on Monday and light on Thursday is still asked every Thursday.
 - **"Finish as working sets", not "Count as working sets".** Beside "Finish as warm-ups" the other wording did not say that it finishes too.
-- **"New exercise" means: the card holds one warm-up and nothing else.** An exercise with working sets in its history never opens like that. One only ever logged as
-  warm-ups does, and gets the same rule: so a beginner who already saved such a session is not stuck in it.
+- **"New exercise" means: the card holds one warm-up and nothing else.** An exercise with working sets in its history opens with those sets. One only ever logged as
+  warm-ups opens with one warm-up, and gets the same rule: so a beginner who already saved such a session is not stuck in it.
 - The reminder's buttons are stacked on wide screens too: three long labels do not fit on one line.
 
 ## Results
@@ -26,7 +26,7 @@ First workout on `sample-new`, three new exercises, three sets each: type, tick,
 | Finish popup | Sets –, Volume – | **6 sets, 2,440 kg** |
 | Home, sets per muscle | "No working sets logged yet this week." | Glutes, lats, chest and quads 2 each |
 | Training | 1 workout, no sets | 1 workout · 6 sets · 2.4 t |
-| Profile | 1 workout, last workout listed without sets | 1 workout, 6 sets, 2.4 t |
+| Profile | 1 workout | 1 workout; its row says 6 sets, 2.4 t |
 | One set per exercise, main button of the reminder | WWW saved, Sets – | **3 sets, 1,220 kg** |
 
 Calf raises on `sample-regular` (usually 9 to 12 reps), two workouts with four sets of 25, then 100 typed on a bench press set of 6:
@@ -45,14 +45,16 @@ No `mobile/` source or test changed. Rule 1 reaches it at once. Rules 2 to 4 nee
 Jest: loggerState, exercises, finishReview (38 of 38), and the 8 tests of the editor, logger tools, sync and Train together that add sets: all pass. Typecheck: fine.
 
 ## Commands
-- `npx tsc -b`, `npx eslint`, `npx prettier --check` on the changed files, `npm run build`: see "Last run" below.
-- Vitest, 12 files (the four rule modules, Default rest, dialogs, logger controls, recovery, rep target, machine photos, Train together, finish summary): 330 tests. All pass;
-  the one that failed first was my new test looking in the wrong place, fixed and run again.
-- merge-tree against every open branch: no new conflict. (A1 and #693 had one in WorkoutLoggerScreen.tsx; I moved my line.)
+- `npx tsc -b` and `npm run build`, `npx eslint` and `npx prettier --check` on the changed files: fine, on the final code.
+- Vitest, 12 files (the four rule modules, Default rest, dialogs, logger controls, recovery, rep target, machine photos, Train together, finish summary): 329 of 330 passed;
+  the last was my own new test looking in the wrong place. Fixed; recovery and the rule tests then ran again on the final code: 212 of 212.
+- merge-tree against every open branch at 11:05 UTC: no conflict that A3 does not have already. (A1 and #693 had one in WorkoutLoggerScreen.tsx; I moved my line.)
 - Not run: full suites (CI's job), wrap-check (no text of a listed screen changed except the reminder and the setting, measured by hand at 320 to 440, 690 and 1440),
-  the tick bench: the machine had a load of 30 to 55 all day. The only added work on a tick is reading the sets of at most three sessions.
+  the tick bench: the machine had a load of 30 to 60 whenever I looked. The only added work on a tick is reading the sets of at most three sessions.
 
-@@LAST@@
+No console errors in any of the runs above (three core sizes, both sides). A few runs stopped because a screenshot timed out under load; those were run again, except the
+last one (390 px on the final build, after the same run at 360 px was fine). Light and dark looked at for the setting; the other pictures are dark.
+Scripts: `/tmp/relay-review/first-workout/` (`run.mjs`, `reps.mjs`, `settings.mjs`, `servers.sh`).
 
 ## Known gaps
 - The first set of a new exercise stays a warm-up, so a beginner's three sets count as two. The tip "Warm-up or working set?" says how to change it.
@@ -65,7 +67,7 @@ Jest: loggerState, exercises, finishReview (38 of 38), and the 8 tests of the ed
 - The save after "Finish as working sets": it first draws the changed sets (`flushSync`), then finishes through a ref. Check a refused save, Train together, and a resumed workout.
 - Somebody who wants two warm-ups on a new exercise has to change the second one; the third then copies it.
 - Is 1.5 times right? 22 reps after 15 is not asked, 23 is.
-- The rule also applies to a new cardio exercise with several rows.
+- The rule also applies to a new cardio exercise with several rows. Read in the code, not tried in the app.
 
 ## Best pictures (`/tmp/relay-review/media/first-workout/`, each `-before-` and `-after-` at 360x780, 390x844, 440x956)
 1. `workout-logger-first-exercise-…`  2. `finish-popup-first-workout-…`  3. `home-after-first-workout-…`  4. `training-after-first-workout-…`
