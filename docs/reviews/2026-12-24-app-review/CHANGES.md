@@ -681,3 +681,11 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Plan:** The list that already compares two open workouts also compares with the finished one. Builds on D17.
 - **Done when:** With one side ended, every set that would go is named before the choice, readable at every phone size.
 - **Status:** Building.
+
+### D22. All changes together open as fast as before
+
+- **Change:** What Home does not need yet is loaded after Home, not before it.
+- **Why:** A first rehearsal with 51 pull requests together: opening Home takes as long as before, but a first visit on a poor connection takes 7.6 s instead of 7.2, because 304 KB instead of 281 arrive before Home. No single pull request shows it.
+- **Plan:** The text of "What's new" (8.5 KB more in the first file), the rules for finishing a workout and for logging cardio, and the questions about lost rewards and unusual weigh-ins move into parts that load later. Each fix goes into the pull request it belongs to.
+- **Done when:** With everything together, no more arrives before Home than today, give or take 5 KB, and the first visit on a poor connection is no slower.
+- **Status:** Planned, after the changes still being built.
