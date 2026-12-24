@@ -115,7 +115,7 @@ another one to merge first.
 - **Plan:** More room first, then rearranging, then shorter words.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
   width.
-- **Status:** Paused while building. The wrapping check, sizes and pictures are left (`feature/home-text-in-one-piece`).
+- **Status:** Being finished: checks, sizes and pictures.
 
 ### A9. Unsaved changes are never dropped without a word
 
@@ -227,7 +227,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Paused while building. Two small commits, the failure sweep and timings are left (`feature/no-false-empty`).
+- **Status:** Being finished: the failure sweep, timings and pictures.
 
 ### B2. Quicker answers in a live workout
 
