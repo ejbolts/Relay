@@ -37,6 +37,7 @@ import type {
 } from './types';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
+import { localDateOf } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -105,7 +106,8 @@ function storedDraft(overrides: Partial<ActiveWorkoutDraft> = {}): ActiveWorkout
     lastActiveAt: startedAt,
     inactiveFinishAt: startedAt + 3 * 60 * 60 * 1000,
     name: 'Recovery workout',
-    workoutDate: '2026-10-13',
+    // Its own day: a workout dated before it was started has no running clock.
+    workoutDate: localDateOf(new Date(overrides.startedAt ?? startedAt).toISOString()),
     category: 'upper',
     notes: 'Workout notes survive',
     movements: [bench, row].map((exercise, index) => ({
@@ -509,7 +511,7 @@ describe('workout sync status in the logger', () => {
 
 describe('cross-device live workout updates', () => {
   it('records the dated bodyweight when logging and retains it through recovery', async () => {
-    const draft = storedDraft();
+    const draft = storedDraft({ workoutDate: '2026-10-13' });
     draft.movements = [draft.movements[0]];
     draft.movements[0].sets[0].completed = false;
     draft.movements[0].sets[0].weight_kg = 100;
@@ -1349,7 +1351,7 @@ describe('rest time controls', () => {
         muscle_groups: [{ muscle_group: 'Chest', raw_sets: 4, contributions: [] }],
       },
     } as unknown as DashboardData);
-    const draft = storedDraft();
+    const draft = storedDraft({ workoutDate: '2026-10-13' });
     draft.movements[0].sets[0].completed = false;
     draft.movements[0].sets[0].rest_seconds = 90;
     draft.movements[0].sets.push({
@@ -3117,7 +3119,7 @@ describe('durable workout completion', () => {
       is_sample: false,
     };
     vi.mocked(api.listWorkouts).mockResolvedValue([earlier]);
-    writeActiveWorkoutDraft(storedDraft());
+    writeActiveWorkoutDraft(storedDraft({ workoutDate: '2026-10-13' }));
     let finish!: (workout: TrackedWorkout) => void;
     vi.mocked(api.createWorkout).mockReturnValueOnce(
       new Promise((resolve) => {
