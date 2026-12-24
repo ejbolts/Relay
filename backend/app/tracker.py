@@ -806,10 +806,6 @@ def advance_workout_revision(
     db.expire(workout, ["revision"])
 
 
-def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
-    return {movement.exercise_id for movement in workout.movements}
-
-
 def clear_emptied_cardio_metrics(
     db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
 ) -> None:
@@ -836,6 +832,10 @@ def clear_emptied_cardio_metrics(
         for metric in metrics if movement else ():
             if any(item.completed and getattr(item, metric) is not None for item in movement.sets):
                 setattr(session, metric, None)
+
+
+def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
+    return {movement.exercise_id for movement in workout.movements}
 
 
 def replace_workout_contents(
