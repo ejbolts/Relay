@@ -127,7 +127,7 @@ def test_a_match_chosen_before_matches_were_remembered_gives_no_doubles(client):
     assert (preview["workouts_to_create"], preview["workouts_similar"]) == (11, 10)
     assert preview["warnings"][0] == (
         "10 sessions look like ones you already have: same day and sets, under another exercise. "
-        "If they are the same, match that exercise or leave them out."
+        "If they are the same, match that exercise."
     )
     left_out = send(client, [*FIRST, NEW], "/preview", leave_out_similar="true")
     assert (left_out["workouts_to_create"], left_out["workouts_similar"]) == (1, 10)
@@ -318,9 +318,19 @@ def test_the_review_says_what_an_older_import_cannot_tell(client):
     preview = send(client, [*FIRST, line(400, 60)], "/preview")
     assert (preview["workouts_to_create"], preview["workouts_deleted"]) == (2, 0)
     assert said(preview) == [
-        "1 session to add is from before your last import from this app. If you corrected or "
-        "deleted it since, it comes in again."
+        "1 session to add is from before or around your last import from this app. If you "
+        "corrected or deleted it since, it comes in again."
     ]
+
+
+@pytest.mark.parametrize("ahead", [0, 1])
+def test_a_workout_corrected_after_an_import_the_same_day_is_named(client, ahead):
+    """Where the member's day is already the next one, today's workout is dated a day ahead."""
+    today = (date.today() - DAY).days + ahead
+    send(client, [*FIRST, line(today, 60)])
+    preview = send(client, [*FIRST, line(today, 62.5)], "/preview")
+    assert preview["workouts_to_create"] == 1
+    assert any("before or around your last import" in item for item in preview["warnings"])
 
 
 def test_the_review_starts_with_what_is_new(client):

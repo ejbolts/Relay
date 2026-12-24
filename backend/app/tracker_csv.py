@@ -7,7 +7,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 from statistics import median
 
 from sqlalchemy import select
@@ -935,9 +935,11 @@ def similar_sessions(
 def comparison_warnings(sessions: list[ImportSession], last_import: date | None) -> list[str]:
     """What the member should know about sessions that may be in Relay already."""
     similar = sum(session.similar and not session.duplicate for session in sessions)
+    # Its time is in UTC, and the member's own day may already be the next one.
+    known_until = None if last_import is None else last_import + timedelta(days=1)
     earlier = sum(
-        last_import is not None
-        and session.workout_date < last_import
+        known_until is not None
+        and session.workout_date <= known_until
         and not (session.duplicate or session.deleted or session.similar)
         for session in sessions
     )
@@ -946,15 +948,14 @@ def comparison_warnings(sessions: list[ImportSession], last_import: date | None)
         look, are = ("looks like one", "it is") if similar == 1 else ("look like ones", "they are")
         warnings.append(
             f"{plural(similar, 'session')} {look} you already have: same day and sets, under "
-            f"another exercise. If {are} the same, match that exercise or leave "
-            f"{'it' if similar == 1 else 'them'} out."
+            f"another exercise. If {are} the same, match that exercise."
         )
     if earlier:
         them, come = ("it", "it comes") if earlier == 1 else ("them", "they come")
         warnings.append(
             f"{plural(earlier, 'session')} to add {'is' if earlier == 1 else 'are'} from before "
-            f"your last import from this app. If you corrected or deleted {them} since, {come} "
-            "in again."
+            f"or around your last import from this app. If you corrected or deleted {them} since, "
+            f"{come} in again."
         )
     return warnings
 

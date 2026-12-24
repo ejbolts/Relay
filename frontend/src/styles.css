@@ -3624,7 +3624,7 @@ body:has(.popup-dialog[open]) {
 }
 
 .workout-import-warnings ul {
-  max-height: 9rem;
+  max-height: 18rem;
   overflow-y: auto;
   padding-left: 1.25rem;
 }
