@@ -17,7 +17,8 @@ from .models import (
     UserSetting,
     WorkoutMovement,
 )
-from .repeated_exercises import join_planned_exercise, join_repeated_movements
+from .repeated_exercises import join_planned_exercise, join_repeated_movements, with_exercises_once
+from .tracker_schemas import TrainingWorkoutCreate
 from .training_metrics import (
     MUSCLE_GROUP_ALIASES,
     muscle_credits,
@@ -68,6 +69,13 @@ def exercise_aliases(db: Session, user_id: str) -> dict[str, str]:
 
 def resolve_exercise_id(db: Session, user_id: str, exercise_id: str) -> str:
     return exercise_aliases(db, user_id).get(exercise_id, exercise_id)
+
+
+def exercises_once(
+    db: Session, user_id: str, payload: TrainingWorkoutCreate
+) -> TrainingWorkoutCreate:
+    """A workout to save as it is kept: exercises merged since, and each of them once."""
+    return with_exercises_once(payload, exercise_aliases(db, user_id))
 
 
 def _move_planned(movements: list[dict], source_id: str, target_id: str) -> bool:

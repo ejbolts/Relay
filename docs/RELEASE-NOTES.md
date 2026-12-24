@@ -22,6 +22,7 @@ _Relay was called Gym Logger before version 1.0._
 
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
+- **Merging exercises:** A workout that had both keeps every set under the one that stays, and workouts that could no longer be saved after a merge can be edited again.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
@@ -51,7 +52,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
-- **Merging exercises:** A workout that had both keeps every set under the one that stays, and workouts that could no longer be saved after a merge can be edited again.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.

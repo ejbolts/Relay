@@ -62,7 +62,7 @@ from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
-from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
+from .exercise_merge import exercise_aliases, exercises_once, merge_exercise, resolve_exercise_id
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -107,7 +107,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
-from .repeated_exercises import combined_cardio_metrics, with_exercises_once
+from .repeated_exercises import combined_cardio_metrics
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -811,13 +811,6 @@ def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
     return {movement.exercise_id for movement in workout.movements}
 
 
-def exercises_once(
-    db: Session, user_id: str, payload: TrainingWorkoutCreate
-) -> TrainingWorkoutCreate:
-    """A workout to save as it is kept: exercises merged since, and each of them once."""
-    return with_exercises_once(payload, exercise_aliases(db, user_id))
-
-
 def replace_workout_contents(
     db: Session,
     user_id: str,
@@ -967,6 +960,10 @@ def sync_workout_cardio_sessions(
         if duration_minutes < 1:
             continue
         imported_indexes.add(movement.order_index)
+        if times[movement.exercise_id] > 1:
+            manual_metrics_by_exercise[movement.exercise_id] = manual_metrics_by_place.get(
+                (movement.exercise_id, movement.order_index), {}
+            )
         session = existing.get(movement.order_index)
         if session is None:
             session = CardioSession(
@@ -980,11 +977,7 @@ def sync_workout_cardio_sessions(
         session.duration_minutes = duration_minutes
         session.source_exercise_id = movement.exercise_id
         completed_sets = [item for item in movement.sets if item.completed]
-        manual_metrics = (
-            manual_metrics_by_place.get((movement.exercise_id, movement.order_index), {})
-            if times[movement.exercise_id] > 1
-            else manual_metrics_by_exercise.get(movement.exercise_id, {})
-        )
+        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id, {})
         calorie_sets = [item for item in completed_sets if item.calories_kcal is not None]
         heart_rate_sets = [
             item for item in completed_sets if item.average_heart_rate_bpm is not None
