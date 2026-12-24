@@ -13,7 +13,7 @@
 - **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
 - **Plan:** One save for each; files are deleted only after it.
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Corrected, second look under way.
+- **Status:** Pull request open: [#714](https://github.com/ejbolts/Relay/pull/714).
 
 ### D19. The first start on a new device is filled in
 
@@ -167,7 +167,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Being built.
+- **Status:** Built, waiting for a review.
 
 ### A11. Popups wait their turn
 
@@ -495,7 +495,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Use the existing working-set rule everywhere, name cardio and warm-ups separately, and add a chip that shows
   the list is limited to a block and clears it with one tap.
 - **Done when:** One test per pair: same data, same number.
-- **Status:** Being built.
+- **Status:** Built, last checks open.
 
 ### C9. Repeat a past workout
 
@@ -568,7 +568,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Second look done, last line being corrected.
+- **Status:** Reviewed, new pictures before its pull request.
 
 ### D4. A workout stays editable after merging exercises
 
@@ -616,7 +616,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Going from 20 to 60 kg of help counts as a new record, while 6, 8 and 12 pull-ups with the weight left empty never do.
 - **Plan:** One shared rule for app and server; earned borders and badges stay.
 - **Done when:** Both sides give the same records for the same cases, and no sample account loses a reward.
-- **Status:** Reviewed, corrections under way.
+- **Status:** Corrected, waiting for a second look.
 
 ### D10. After finishing without signal, Home moves on
 
