@@ -315,7 +315,11 @@ async function changeAllowed(path: string): Promise<void> {
     throw new ApiError('Sign in again to continue.', NOT_AUTHENTICATED_CODE, 401);
 }
 
-async function request<T>(
+function request<T>(path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+  return plainly(requestJson<T>(path, init, options));
+}
+
+async function requestJson<T>(
   path: string,
   init?: RequestInit,
   { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
@@ -355,7 +359,7 @@ async function request<T>(
     response = await (changes ? trackWrite(sent) : sent);
   } catch (reason) {
     if (isUnreachable(reason)) reportConnectionFailure('unreachable');
-    throw plainFailure(reason);
+    throw reason;
   }
   // The proxy answered, but Relay behind it did not.
   const serverDown = GATEWAY_FAILURES.has(response.status);
@@ -397,8 +401,7 @@ async function request<T>(
       member,
     );
   }
-  const value =
-    response.status === 204 ? (undefined as T) : ((await plainly(response.json())) as T);
+  const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
   checkAccount();
   onHeaders?.(response.headers);
   return value;
