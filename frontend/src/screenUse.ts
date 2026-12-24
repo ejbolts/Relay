@@ -89,7 +89,9 @@ export function controlUsed(since = 0): boolean {
 /** How long the screen has been left alone: 0 with a finger on it, and while typing. */
 export function screenStillMs(): number {
   if (fingerDown || document.activeElement?.matches('input, textarea, select')) return 0;
-  return Date.now() - movedAt;
+  const still = Date.now() - movedAt;
+  // A clock that was set back says nothing about the screen.
+  return still < 0 ? Infinity : still;
 }
 
 /** Something has just opened by itself: a tap already on its way must not land in it. */
