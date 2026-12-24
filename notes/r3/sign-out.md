@@ -120,3 +120,11 @@ Remove an exercise with logged sets while the answer to `/api/active-workout` is
 Suggestion, not tested on Android/iOS: the app has no such gap, since it asks whenever a workout is on the phone. It could also mention waiting check-ins, reactions and comments, and clear what is left on the phone after an account is deleted.
 
 Platforms: web (difference recorded in mobile/PARITY.md)
+
+## Outside review, round 2 (PAUSED: usage limit, 24 Dec; not started)
+
+- State: branch head is `86f7e8cb` ("Never clear another account's work when an account is deleted", 07:00 UTC, pushed). That commit is newer than the `6e1eda98` this report ends with, and is not described above; read it before starting. `693.patch` read, not applied or run.
+- Likely cause, from reading: `forgetAccount` in `frontend/src/sessionCleanup.ts` does not touch the held queues, so the deleted account's entry in `relay-body-measurement-queue.held` stays.
+- To do, after #688 is fixed and merged in: remove only that account's entries from `relay-body-measurement-queue.held`, `relay-pending-reactions.held` (`frontend/src/heldAccountData.ts`) and `gym-video-logger.finished-workouts.held.v1` (`frontend/src/finishedWorkoutQueue.ts`); check the live queues and finished workouts of that account too; ordinary expiry still allows recovery; the other account's work stays.
+- `sessionCleanup.test.ts` pins the held measurement queue as staying after a deletion; check that against the new rule.
+- Next: `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal && git apply /tmp/relay-review/codex/round2/693.patch`, then `/tmp/relay-review/sign-out/vt.sh /tmp/relay-review/sign-out/r2.log src/signOutKeepsWorkout.test.tsx src/sessionCleanup.test.ts --testTimeout=60000`.

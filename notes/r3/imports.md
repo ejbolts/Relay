@@ -99,3 +99,53 @@ Platforms: both (server only)
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
+
+## Outside review, round 2
+**State: work in progress, stopped for the usage limit.** The fix is committed and pushed (28ce496c on `feature/imports-do-not-block`). Not finished: the whole related test files, #697 and `feature/undo-keeps-splits`.
+
+**Cause.** `create_user` relied on its seeding steps to save. `seed_muscle_mappings` and `seed_default_exercises` committed the account with its exercises; the sample workouts, the sample weigh-ins and the records followed in three more commits. If another save took the database in between, the sign-up answered 503 but the account existed. My earlier test refused only the exercise step, so it missed this. Sample data is off on the live server.
+
+**Transaction boundary: one commit, at the end of `create_user`.** The four seeding functions (`tracker.py`, `training_metrics.py`, `tracker_seed.py`) no longer commit; they say so in their docstrings.
+- **First administrator:** same function, so taking over the data from before accounts is in the same save.
+- **Command line (`manage create-user`):** same function.
+- **Start-up seeding (`refresh_derived_data`):** no line changed. It already ends with one commit, which now also covers the exercises. Before, a start refused between exercises and records could keep the new exercises with old records.
+
+**How long the lock is held** (`build-signup/hold.py`, 15 sign-ups in one process, median, fastest in brackets):
+
+| | before | after |
+| --- | --- | --- |
+| Samples off (live server) | 1 hold, 35 ms (30) | 1 hold, 37 ms (31); same code, so noise |
+| Samples on | 4 holds, longest 39 ms (32), together 53 ms (44) | 1 hold, 65 ms (54) |
+
+With samples on, another save waits up to about 25 ms longer. I kept the single save for that.
+
+**Tests**
+- The reviewer's test as delivered failed on the old code: `(2, 409) == (1, 201)`.
+- It cannot stay as it was: during the seeding the sign-up now holds the lock, so the other writer could not start there. Under the same name, the other writer now tries before every statement. If it is there before the account's first row, the sign-up is refused and every table is unchanged. If it comes later, it gets the lock only once the account, 5 workouts and 3 weigh-ins are stored, and the sign-up answers 201.
+- `test_a_refused_sign_up_leaves_nothing_behind` now refuses at four steps and compares every table, cookies and messages to friends. New: `test_a_refused_first_sign_up_claims_nothing`.
+- On the old code 5 of these 6 fail (the exercise step passed already); on the new code all 6 pass.
+- Also pass on the new code: `test_exercise_catalogue`, `test_training_time`, `test_muscle_credit_audit`, `test_derived_data`, and 3 seeding tests of `test_tracker`. Tests that call a seeding function directly and then read through the app got a `db.commit()` (8 places); no assertion changed.
+- Ruff check and format: clean.
+
+**Merges.** `git merge-tree` of 28ce496c is clean with #677, #697, `undo-keeps-splits`, #676 and `members-own-day`. #676's own new seeding test already commits. Nothing merged yet.
+
+**Open**
+1. Not run on the new code: all of `test_imports_do_not_block`, `test_auth`, `test_tracker`, and the tests of `manage.py`. GitHub's checks for 28ce496c not looked at.
+2. #697 (a061f19e) and `undo-keeps-splits` (ffc31e70) do not have the fix yet.
+3. Other places that save before a step that can be refused: only my earlier list above ("Other paths that commit twice") exists. I have not gone through them again.
+4. Start-up now holds one longer save when many accounts get new exercises. Nothing else saves then, but I did not measure it.
+
+**Next commands**
+```
+cd /home/user/wt/imports
+for f in imports_do_not_block auth tracker; do taskset -c 2,3 .venv/bin/python -m pytest backend/tests/test_$f.py -q -p no:cacheprovider; done
+ls backend/tests | grep -i manage     # and run those
+cd /home/user/wt/import-undo && git fetch && git merge origin/feature/imports-do-not-block
+taskset -c 2,3 .venv/bin/python -m pytest backend/tests/test_import_mapping_undo.py -q -p no:cacheprovider     # then test_imports_do_not_block.py
+git push origin feature/quick-import-undo
+cd /home/user/wt/undo-splits && git merge origin/feature/quick-import-undo     # only if clean; its undo tests, push
+```
+
+**Sentences for the PR text (#691)**
+- What changed: "A refused sign-up leaves nothing behind, also when sample data is on: the account, its exercises and its sample data are one save, so the same sign-up can be sent again."
+- Risks: "With sample data on, a sign-up holds the database for about 65 ms at once instead of 39 ms at most. With sample data off nothing changes."

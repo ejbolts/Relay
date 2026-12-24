@@ -1,7 +1,25 @@
 # C12: search past sessions
 
-Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit 52628c23). Base `develop` 6b2d36a1. No migration, no new index,
+Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit 15730ba7). Base `develop` 6b2d36a1 plus #696 (**merge #696 first**). No migration, no new index,
 no new package, nothing under `mobile/` but one line in PARITY.md.
+
+## Outside review, round 2 (item 4: 500 during an import)
+- **Cause, confirmed:** the search read the exercise names, the matching workouts and the results' details each at its own moment. An import that
+  committed after the names were read added a workout whose new exercise the search did not know: `KeyError` in `search_result`, answer 500.
+- **Failed before:** the reviewer's `test_search_during_an_import_with_a_new_exercise` failed with that `KeyError`. My second test,
+  `test_search_answers_from_one_moment` (another phone replaces the session before each query in turn), also failed on the old code and showed a
+  quieter fault: 200 with nothing found, although there was a match before and after the save.
+- **Changed:** `workout_search.py` does all its queries, and builds the answer, in one `one_moment` (#696). The limit of searches per minute stays outside.
+  Nothing in it saves (`one_moment` refuses that). The import does not wait: in the test it commits (201) while the search reads.
+  The search keeps no dictionary or cache between requests; only the fixed list of alternative names is shared. One sentence in `docs/TECHNICAL-REFERENCE.md`.
+- **Results after:** 64 passed (search 17, `test_one_moment_reads`, `test_user_settings_reads`, `test_csv_import_safety`); ruff check and format clean;
+  session search screen and history window, with the partly loaded week: 31 passed. No frontend change.
+- **Speed, old and new code measured in turn twice:** the same. 1,652 workouts: `press` 30.2/29.7 ms before, 27.1/29.9 ms after; no match 25.7/25.6 before, 23.2/23.2 after.
+- **Not done because of the stop:** the merge check against the other open branches, `test_exercise_aliases`, `test_history_windows`,
+  `test_workout_app_import`, and GitHub's checks on 15730ba7 were not looked at.
+- **Risks:** #703 now depends on #696. While a search reads (about 30 ms, up to 70), SQLite cannot reuse its `-wal` file, as with #696's other reads.
+- **Commits:** 6259c743 (merge of #696), 7e43b291 (fix and the reviewer's test), 15730ba7 (second test).
+  **Ready to merge:** after #696, once GitHub's checks on 15730ba7 and the merge check are clean.
 
 ## Outside review (findings, number 3: #703)
 **Confirmed.** Offline, a session that is on the phone could not be opened when its week starts before the first saved day.
@@ -64,6 +82,8 @@ busy machine). The list itself does the same on `develop`, as the reviewer found
 
 ## Final PR text
 
+**Merge #696 first:** this branch contains it and uses its `one_moment`.
+
 **Title:** Search past sessions by name, exercise or note
 
 ### What changed and why
@@ -79,13 +99,14 @@ A session from last spring could only be found by paging through the list. A sea
 - **Offline:** "Search needs a connection. Only sessions saved on this device since Thu 1 Oct 2026 were searched: 18 found." It searches again by
   itself when the connection returns. A session saved on the phone opens at once, also when only part of its week is saved; that week shows no totals until the rest has been read. A failed search says so and offers **Try again**.
 - **Server:** one new read, `GET /api/workout-search?q=…&page=…`, for the signed-in account only, at most 120 searches a minute.
+  All its queries see the database at one moment (`one_moment` from #696), so a search during an import answers as before or after it, and the import does not wait.
 - The matching rule for the app is in `frontend/src/workoutSearch.ts`, a pure module the native app can use.
 
 ### How it was verified, and how to try it
 Try it with a sample account: Training > Sessions, scroll to the list, press the magnifier, type `shoulder` or part of a note. Open a result, press an
 exercise, then Back twice.
 
-- Backend: 15 new tests (another account's names and notes never appear, `%` `_` `\`, accents, paging, limits, sign-in needed, unnamed imports).
+- Backend: 17 new tests (a save by another phone between any two of the search's queries, an import with a new exercise during a search, another account's names and notes never appear, `%` `_` `\`, accents, paging, limits, sign-in needed, unnamed imports).
 - Frontend: 42 new tests in four files (rule, screen, history entry, whole app with editor, exercise page, Forward, delete and Undo, partly saved weeks), and 5 for the shared history window.
 - Related existing tests, `tsc -b`, eslint, prettier, ruff and the production build pass. The full suites are left to CI.
 - Driven in Chromium on isolated sample data: a late answer, a server failure, offline and back, keyboard focus, Forward and Back, and deleting the last page's only result.

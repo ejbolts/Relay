@@ -39,7 +39,7 @@ On a real server (timing lane, one run each, load about 35), a member undid the 
 What is left is mostly working out the records of the remaining history again, as before.
 
 ## Other places that delete many workouts one by one
-Only one: **Remove sample data** in Settings (`delete_sample_data`). It deletes the 4 sample workouts, so I did not change it. Deleting an account and restoring an archive already use single statements.
+Only one: **Remove sample data** in Settings (`delete_sample_data`). It deletes the 5 sample workouts, so I did not change it. Deleting an account and restoring an archive already use single statements.
 
 ## Tests
 - `test_import_mapping_undo.py`: 19 pass, 4 of them new.

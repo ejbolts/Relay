@@ -128,3 +128,49 @@ Two existing test helpers changed. The phone in `unansweredDraftSaves.test.ts` i
 Suggestion, not tested on Android/iOS: the shared fixes for lost answers, finishing, reopening and training together reach the app. Its Undo still restores the whole list and could use `undoMovementChange`.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)
+
+## Outside review, round 2 (PAUSED: usage limit, 24 Dec; nothing fixed yet)
+
+**State:** only the reviewer's test is committed and pushed on `feature/safe-exercise-removal` ("Test an undone removal that a second device's save hides"). It fails on purpose, so **Frontend checks on #688 is expected to be red until the fix is pushed**. No fix is written. #693 is unchanged in this round (head `86f7e8cb`); its patch has been read, not applied.
+
+**Failed before:** `688.patch`, `frontend/src/activeWorkoutLostAnswer.test.ts`, "keeps an undone removal or asks when a second device adds a set after the lost reply": `expected [ 'curl 12,10', 'press 5' ] to include 'squat 8,8'`; 1 failed, 18 passed. Passes now: nothing new.
+
+**Cause:** the phone merges from the draft it last agreed with the server (B). If a save D arrived without an answer, the right base is D. `drain()` in `frontend/src/activeWorkoutSynchronizer.ts` notices this only when the server's copy is exactly one of its own saves. After another device's save it is a mix, so the phone uses B: an undone removal looks "unchanged here", and `merge` in `backend/app/active_workouts.py` takes the removal.
+
+**Design (decided, not built)**
+1. Why not on the phone alone: the phone cannot tell "arrived" from "never left". A strict phone-only rule would ask in the most common case too (a save that never left while another device saved something).
+2. Every PUT carries `save: {device, number}`. `device` is a new id per synchronizer instance (`deps.newId()`), `number` counts up in memory. No device id kept across app starts, so copied phones and two tabs do not clash.
+3. The server keeps a list `[device, number, revision]`, last applied save per device, newest last, about 40 entries, in a new nullable JSON column of `active_workout_sync` (migration). It is written in the same UPDATE as the draft, also when the sent draft equals the stored one (no new revision then). A refused save is not recorded. A save whose number is not newer than the recorded one is not applied again: answer with the current copy, `conflict: false`.
+4. A phone with unanswered saves U also sends `unanswered: {base: B, saves: [{device, number, draft}]}`. Server picks the base, newest first: recorded and at a revision above `change.revision` -> that draft; recorded at or below it -> B; recorded number higher than the listed one, or no draft kept -> conflict; none recorded -> B, but conflict if the list is full and its oldest entry is newer than `change.revision`. When it applies a save it also marks the listed ones as done, so a late one cannot arrive afterwards. If the sent draft equals the picked base: nothing changed here, answer the current copy without conflict.
+5. When the server has moved on and its copy is not clearly the phone's own, the phone sends `base: null`. An OLDER server always answers that with a conflict, so it asks instead of losing. This also applies when the phone looks "in step" (today it just takes the server's copy; that is the loss).
+6. "Clearly its own": equal to the NEWEST unanswered save, or equal to any of them at exactly one revision above the base. Otherwise the server decides.
+7. Notes (`frontend/src/unansweredDraftSaves.ts`): keep drafts plus ids, not only signatures; read old notes (`signatures`) as drafts without an id. Do not drop repeats (a repeat has its own number). Clear only on an answer WITHOUT a conflict, or when the person takes the other version. Today a conflict answer clears them; if the app then closes before the choice, the next start would lose silently.
+8. No change under `mobile/`: its PUT passes extra fields on (`WorkoutProvider.tsx` ~1337), but `snapshotOf` (line 450) drops extra fields from reads and answers. So the server must decide inside the PUT.
+
+**Neighbouring cases, what must happen** (each to be tested)
+
+| Case | Result |
+| --- | --- |
+| Save arrived, change undone, others saved since | keep both |
+| Save arrived, change kept, others saved since | take theirs too, no question |
+| Save never arrived, undone or kept, others saved | ordinary merge from B, no question |
+| Several unanswered saves, any of them arrived | base is the newest that arrived |
+| App closed and opened in between | same, from the stored notes |
+| Edited set, swapped exercise, superset, order undone | as with a removal |
+| Same field changed on both devices | ask |
+| Other device ended the workout; undone change here arrived before | ask |
+| Same, but the save never arrived and nothing else changed here | ended, no question |
+| Other device removed it on purpose, save here never arrived | stays removed |
+| Older server | ask whenever it is not clear |
+
+Two existing tests in `activeWorkoutLostAnswer.test.ts` pin today's loss and must change with the fix: "takes another device's edit, as without a lost answer" and "leaves a workout ended on another device ended".
+
+**Next commands**
+1. `cd /home/user/wt/safe-removal && git status && git log --oneline -3`
+2. Migrations: `ls backend/migrations/versions | tail -4`, and see whether other open branches add one: `for b in $(git branch -r | grep -v HEAD); do git diff --name-only --diff-filter=A 6b2d36a1...$b -- backend/migrations/versions; done` (not checked yet; two heads would clash).
+3. Server: `backend/app/active_workouts.py` (`DraftChange`, `change_draft`), `backend/app/models.py` line 667, migration, tests in `backend/tests/test_active_workouts.py` through the real endpoints; then `ruff check backend`, `ruff format --check backend`, pytest for `test_active_workouts`, `test_workout_save_sessions`, `test_workout_auto_save`, `test_client_versions`, `test_train_together`. Commit, push.
+4. Phone: `activeWorkoutSynchronizer.ts`, `unansweredDraftSaves.ts`, the type in `frontend/src/api.ts` (`syncActiveWorkout`), the cases above and a generated sequence test. Run `/tmp/relay-review/safe-removal/vt.sh /tmp/relay-review/safe-removal/r2.log src/activeWorkoutLostAnswer.test.ts src/unansweredDraftSaves.test.ts --testTimeout=60000`. Commit, push.
+5. One run of the real synchronizer against the real API (port 8277), mobile typecheck and related jest, `docs/TECHNICAL-REFERENCE.md`.
+6. `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal && git apply /tmp/relay-review/codex/round2/693.patch`, then item 2.
+
+**PR text:** the known limit about another phone's edit merged with a lost save still stands and is worse than written there: it can lose sets without a question. Do not merge #688 or #693 before the fix.

@@ -1,6 +1,46 @@
 # C9 Repeat a past workout: builder's report (24 Dec)
 
-Branch `feature/repeat-workout`, head `09a54547`, pushed, 7 commits on `origin/develop` 6b2d36a1. No pull request opened.
+Branch `feature/repeat-workout` (#700), head `ab877d49`, pushed. **Depends on #696: merge #696 first.** The two sections below are the latest; the rest describes the earlier rounds.
+
+## Outside review, round 2 (item 5: an empty set list during an edit)
+- **Cause, confirmed:** `GET /api/exercise-history-baselines` read workouts, settings, weigh-ins and sets in separate queries. A second device that replaced the workout between the first and the last left "Old day" without sets.
+- **Failed before:** on `f3479971` (with #696 merged, before the fix) the reviewer's `test_old_session_keeps_sets_while_another_device_edits_it` failed with `('Old day', [])`. My wider test in `test_conditional_baselines.py` puts a save before every query in turn. Without the fix its workout case fails at query 4; its training block, fresh start and weigh-in cases also pass without the fix, so they only guard.
+- **Fix (`ab877d49`):** the whole baseline read runs inside #696's `one_moment`. That helper fails a read that saves anything, and none of the tests hit it. The other device's save is neither refused nor held up in the tests. #700 changes no other read that takes several queries.
+- **Results:** both tests pass. 8 backend files (merge, baselines, history windows, one-moment reads, settings, blocks, cardio, personal records): 144 passed, exit 0. Ruff clean.
+- **Speed (Heavy, best CPU time on a busy machine):** 302 ms on the base, 294 ms now: not slower.
+
+## Outside review (round 1, finding 2: sets of merged exercises dropped)
+- **Cause, confirmed:** `exercise_history_baselines()` kept only the first matching movement of an exercise's latest workout. A second cause in the web app: while that older history was missing (loading or failed), the repeated workout started with blank sets although it was on screen.
+- **Failed before:**
+  - Server: 100 kg x 6 and 80 kg x 8 gave only `[(100, 6)]`; three merged rows gave 2 of 5 sets; merged cardio gave `[2]` instead of `[2, 4]`.
+  - Web: today's tests on the old sources (`ae55b35b`): 8 failed, 31 passed (`/tmp/relay-review/repeat-workout/codex/before-web.txt`). The machine-history test with a complete server answer passes on both; the one with an answer saved before the fix failed.
+- **Changed:**
+  - `4a4648de` server: `latest` has the completed sets of every movement of that one workout, in order. Two optional fields added: `latest_working` and `working_sets_before`. Nothing removed; older apps simply get all the sets.
+  - `3966a799` web and shared: a repeated workout carries its own sets. Condensed older history now follows the same rules as loaded history (warm-up-only sessions skipped, short sessions filled up).
+  - `07286d20`: that rule moved to `frontend/src/olderSession.ts`, which leaves the import line as on `develop` and removes the conflict with #684.
+- **Files:** `tracker.py`, `tracker_schemas.py`, `App.tsx`, `olderSession.ts`, `workoutStartMovements.ts`, `workoutSets.ts`, `trainingSummary.ts`, `types.ts`, `TECHNICAL-REFERENCE.md`, `PARITY.md`. Tests: `test_exercise_merge.py`, `test_conditional_baselines.py`, `repeatWorkout.test.ts`, `AppRepeatWorkout.test.tsx`.
+- **Baseline not loaded yet, or failed (web):** Repeat waits, asks once more after a failure, and after about 5 s at most starts with the session's own sets and says newer ones could not be checked. The native app starts at once with those sets (recorded in `PARITY.md`).
+- **Download (Heavy):** 16,701 to 16,782 bytes compressed (+81).
+- **Results at `3966a799`:** build passes; 18 related web test files, 326 passed; the two repeat files passed just before that commit (38). Native typecheck and 65 related tests pass, but that run overlapped the move in `07286d20`.
+- **With #684, #695 and #703 merged locally (`07286d20` plus those three):** build passes and 7 test files pass (152), including a throw-away test that the 80 kg back-off sets keep their weight when 105 kg is logged on the first ones.
+- **`git merge-tree` at `ab877d49`:** clean against #684, #695, #703, #681, #682, #683, #704, #676, `records-assisted-bodyweight` and `quick-import-undo`.
+
+### Not done (stopped at the usage limit)
+- **The drive through the running app** (merge, open, repeat, finish, edit; also through #703's search). The script `/tmp/relay-review/repeat-workout/codex/way.mjs` was stopped before it printed any result. To resume: serve `/home/user/wt/repeat-tmp` (local merge with #684, #695, #703 and `ab877d49`, not pushed, already built) on 8323 and run it.
+- **No automatic test opens the workout through #703's search**; that path was only read in the code.
+- **Branch on its own after `07286d20`:** web build and tests ran only in the local merge, not on `ab877d49` itself. GitHub's checks were not looked at.
+
+### Risks
+- Editing an old workout that holds a merged exercise twice may be refused by the existing rule "An exercise can only be added once per workout." Not tried; not changed here.
+- When the loaded months hold exactly one session of an exercise, filling up a short session does not look at the one before it in older history (as before).
+
+**Ready to merge:** not yet. First #696, green GitHub checks on `ab877d49`, and the app drive.
+
+### Sentences for the PR text
+> **Merge #696 first:** this uses its `one_moment` helper.
+> Repeating a workout from before the loaded months now brings back the sets of all merged exercises, in order. The older-history answer includes every movement of the latest workout and gains two optional fields; nothing is removed, so installed apps keep working.
+> That answer is now read from one moment of the database, so an edit on another device can no longer leave a workout without sets in it.
+> If older history is still loading or cannot be read, the web waits up to about 5 seconds, then starts with the session's own sets and says that newer ones could not be checked.
 
 ## After the review (`09a54547`)
 1. **Type kept.** `startTemplate` passes the saved type through a new pure function, `startUnderSavedType` (`workoutTypes.ts`). An archived or removed type, built-in or your own, is dropped and the logger names the workout from its exercises, so Finish no longer asks for another type. Until the account's types have loaded, the workout's own copy decides. The native app does not use it yet; recorded in `PARITY.md`.
