@@ -1,0 +1,17 @@
+Document when a save carries its earlier drafts | docs/RELEASE-NOTES.md
+Document when a save carries its earlier drafts | frontend/release.json
+Document when a save carries its earlier drafts | frontend/src/unansweredDraftSaves.ts
+Document when a save carries its earlier drafts | mobile/PARITY.md
+Let the restore test hold where a restore keeps no lock | docs/TECHNICAL-REFERENCE.md
+Merge feature/safe-exercise-removal into feature/sign-out-ke | docs/RELEASE-NOTES.md
+Merge feature/safe-exercise-removal into feature/sign-out-ke | frontend/release.json
+Merge feature/safe-exercise-removal into feature/sign-out-ke | mobile/PARITY.md
+Bring the restore test (#691) into the quicker import undo | docs/TECHNICAL-REFERENCE.md
+Bring the restore test (#691) into the import undo | docs/RELEASE-NOTES.md
+Bring the restore test (#691) into the import undo | docs/TECHNICAL-REFERENCE.md
+Bring the restore test (#691) into the import undo | frontend/release.json
+Let the crafted backups in the tests break their own rules | docs/RELEASE-NOTES.md
+Let the crafted backups in the tests break their own rules | docs/TECHNICAL-REFERENCE.md
+Let the crafted backups in the tests break their own rules | frontend/release.json
+Hide a blocked member's reactions and a private author's pho | docs/RELEASE-NOTES.md
+Hide a blocked member's reactions and a private author's pho | frontend/release.json

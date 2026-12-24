@@ -1,32 +1,36 @@
-## STATUS (stopped 24 Dec 17:15 UTC for the usage limit)
-**Done**, committed and pushed as `c8e9af5a`, worktree clean, both servers stopped. A9 (`acc5b0b0`) and develop (`6b2d36a1`) have not moved.
+## STATUS (24 Dec, 22:00 UTC): Weekly volume is back to the base layout, head `9c739617`
+Committed and pushed. The PR text is `/tmp/relay-review/pr/split-wraps.md`. Where the older sections below speak of three muscles across, this one counts.
+
+**Weekly volume**, by the coordinator's decision: two columns, mark, name and number on one line, the bar over the full width below. `splitVolume.css` differs from the base only in the gap in that line (4 instead of 6 px), the name (a second line instead of "…") and the touch area of the "?".
+| | 320 | 344 | 360 | 390 | 440 |
+| --- | --- | --- | --- | --- | --- |
+| Bar, base and new | 122 px | 134 | 142 | 157 | 182 |
+| First day against the base | +17 px | +5 | +5 | +5 | +5 |
+| The same at 200 % text | +27 px | +15 | +15 | +15 | -35 |
+
+- At 200 % text the bars are 16 px longer than on the base; the base cut or touched 6 names or numbers there at 320, 2 at 344 and 1 at 360, now 0.
+- Rows are 38 px high, as on the base. "Mid / Upper Back" takes two lines at 320 px only.
+- The first day was 22 px lower with this card. 17 of them are won back: the name field and "Use this split" with its date stay 44 px to press but reach into the blank space around them (`routines.css`).
+- `bars.mjs` (three accounts with a split, five widths, 100 and 200 %, light and dark): no name or number cut or touching, more sets never a shorter bar. A bar shows the share of the muscle's own goal, as on the base.
+- `stress.mjs` puts the longest names and "100.5" into the rows: nothing touches; "Lateral neck flexors" beside "100.5" takes three lines at 320.
+- Wrapping check, both accounts, six widths: 17 places with wrapped or cut text (13 before this change; the 4 new ones are "Mid / Upper Back" on two lines at 320, once per screen) and 7 touch targets under 44 px (5 are the Weekly volume rows, 2 the shared header buttons of 40 px).
+- **Release bullet** follows "Splits and calendar" and no longer mentions Weekly volume. No conflict with the 44 open pull requests, with D11, or after a squash merge of #702.
+
+**What the review asked for**
 1. **Remove button and pill:** no longer overlap, 4 px between them, both 44 px high. 240 real taps (middle and edges of both, 320, 344, 360, 390, 412 and 440 px at 100, 125, 150 and 200 % text): the pill never removes, the cross always does.
 2. **Set stepper:** stays on its row from 320 px up to 200 % text, and so do "?" and the menu.
-3. **First day:** starts 12 px higher than on the base (534 against 546 px at 320, 360 and 390); it was 76 lower, 84 at 320. Weekly volume now stands three across. Nothing is left of the 76 px, but the bars are shorter.
+3. **First day:** starts 12 px higher than on the base (534 against 546 px); it was 76 lower, 84 at 320. (Superseded: Weekly volume then stood three across, see the status.)
 4. **Muscles:** at least 8 px above the divider in every state measured.
-5. **Extra:** "Your split" in Settings keeps its label on one line at 320 px (point 6). Point 7's comment is corrected. Point 5 (three types put the move buttons on a row of their own) remains, except where the last row has room.
+5. **Text:** wrapping and touch targets are counted separately: 57 to 13 and 67 to 2.
+6. **Also:** "Your split" in Settings keeps its label on one line at 320 px, and the wrong comment about "…" is corrected. Three types still put the move buttons on a row of their own, unless the last row has room.
 
-**Left**
-- Find out why the wrapping check reports nothing for "add exercise" (see below), then put the final split number in the pull request text.
-- Optional: repeat the size sweep at 150 and 200 % text.
+**Why the wrapping check missed "add exercise".** It is the check, not the app. The "own rep range" step changes the split, so closing the editor now asks "Discard changes?" (A9). The check answers with the Close button, which keeps the editor, and goes round for 50 seconds. After that either the editor or the question was on top, by chance. **Any wrapping check of the split screens on a branch with A9 has this fault.** The fix is in my copy, `/tmp/relay-review/split-wraps/tools/wrap-screens.mjs`: `clearDialogs` presses Discard, and "add exercise" waits for the search list. I did not touch the shared tool.
 
-**Do not trust**
-- **"127 to 11" for the split screens.** Two runs today gave 11 (9 without touch targets), but both report nothing for the "add exercise" state, where the earlier run had 5 findings. Only one of those 5 is fixed. I opened that state by hand: the long names in the list still take two or three lines. So expect about 15 (13 without touch targets).
-- **The size sweep table below** is from before `c8e9af5a` and was not repeated.
-- No automated test guards the tap areas; jsdom has no layout. Only the browser script does.
-- The build was started just before the last edit, which changed comments and the release note's wording only.
-
-**Next commands**
-```
-bash /tmp/claude-0/s/417721185367/scratchpad/restart83.sh
-cd /tmp/relay-review/split-wraps
-taskset -c 2,3 node /home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-check.mjs --port 8283 --jobs 1 --accounts sample-edge --screens split --widths 320 --shots 320 --out /tmp/relay-review/split-wraps/w14
-```
-Then look at the "add exercise" picture in `w14/shots` (I have not run this; check the `--shots` option first).
+**Good to know:** no automated test guards the tap areas, because jsdom has no layout. Only the browser script `pill-taps.mjs` does.
 
 # A18 · The split editor and Settings stay in one piece
 
-Branch `feature/split-editor-in-one-piece`, folder `/home/user/wt/split-wraps`, head `c8e9af5a`, on develop `6b2d36a1`, with A9 (`acc5b0b0`) merged in. Pushed, clean. No pull request opened. Servers stopped.
+Branch `feature/split-editor-in-one-piece`, folder `/home/user/wt/split-wraps`, head `9c739617`, on develop `6b2d36a1`, with A9 (`acc5b0b0`) merged in. Pushed, clean. No pull request opened. Servers stopped.
 
 ## What changed
 **Split editor**
@@ -75,25 +79,27 @@ So below 388 px each card is about 11 to 16 px taller, from the larger buttons a
 | Types, eslint, prettier, build | Clean |
 | Conflicts | 109 local and remote branches: `feature/app-review-working-notes`, and three old ones without a pull request that conflict with develop just the same. A9 and A18 merge cleanly in both orders, also as squashes |
 
-**Wrapping check**, fresh copies, two accounts, six widths from 320 to 440. New build `c8e9af5a` for split and Settings; pop-ups and exercise page from `75f1b578`.
+**Wrapping check**, fresh copies, two accounts, six widths from 320 to 440. New build `c8e9af5a` for split and Settings; pop-ups and exercise page from `75f1b578`. Split: both builds today with the corrected check, all 16 states reached.
 | Screens | Base | New | Only on the new build |
 | --- | --- | --- | --- |
-| Split, wrapped or cut text | 60 | 9 reported, about 13 expected | 1: the blank edge of a week button over the dates, on purpose |
+| Split, wrapped or cut text | 57 | 13 | 3, see below |
 | Split, small touch targets | 67 | 2 | 0 |
 | Settings, wrapped or cut text | 37 | 28 | 0 |
 | Settings pop-ups | 15 | 14 | 0 |
 | Exercise page | 38 | 37 | 0 |
 
-**Size sweep**, 15 widths from 320 to 440 at 100, 150 and 200 % text. `sample-edge` light and `sample-regular` dark. Faults at all widths, `sample-edge`:
+The 3: two for the longest sample names in the add-exercise list, which now wrap (on the base they ran out of view); and the blank edge of a week button over the dates, on purpose. Of the 13, 11 come from `sample-edge`'s very long names. The other two are "Upper body" on two lines in the volume sheet at 320 px, and that week button. This morning the base gave 60, because the editor then opened another training day.
+
+**Size sweep**, 15 widths from 320 to 440 at 100, 150 and 200 % text. `sample-edge` light and `sample-regular` dark. Faults at all widths, `sample-edge`, repeated on `c8e9af5a` for the new build:
 | Screen | Text | Cut off, base / new | Too small to press, base / new | Cut text, base / new |
 | --- | --- | --- | --- | --- |
 | Editor | 100 % | 259 / 0 | 780 / 0 (1) | 3 / 0 |
 | Editor | 200 % | 295 / 0 | 600 / 0 | 80 / 0 |
 | Volume sheet | 200 % | 21 / 0 | 0 / 0 | 0 / 0 |
-| Settings, Training | 200 % | 19 / 4 | 15 / 5 | 15 / 15 |
+| Settings, Training | 200 % | 19 / 4 | 15 / 3 | 15 / 15 |
 
 (1) The sweep counts the "?" 15 times, because its touch area is not centred on it. Measured point by point it is 44 x 44 px, and the rows below keep theirs.
-Settings, Data: button labels on two lines 13 / 0 at 100 %, 74 / 1 at 150 %, 80 / 43 at 200 %. No count is higher than on the base in either account. The split library, plan, calendar and "Use split" were swept with `sample-edge` in light only: also nothing higher.
+Settings, Data: button labels on two lines 13 / 0 at 100 %, 74 / 1 at 150 %, 80 / 43 at 200 %. No count is higher than on the base in either account (`sample-regular` dark was not repeated on `c8e9af5a`). The split library, plan, calendar and "Use split" were swept with `sample-edge` in light only: also nothing higher.
 
 **In the browser:** every moved button was pressed at 360, 390 and 440 with both accounts, in dark, at 320x568 and 1440x900, and does what it did. No sideways scroll there. The type exercises editor has nothing cut off at 320 to 1440, also at 200 % text, where the base scrolled sideways by up to 65 px.
 
@@ -123,34 +129,7 @@ All after pictures of the editor, volume sheet and Settings were retaken on `c8e
 - No real phone was used.
 
 ## For the coordinator
-- The release bullet now follows **"Imported training"**. After "Rest days" it touched A17's bullet. ANCHORS.md reserves that place for **C4**, which has no worktree yet, so C4 needs another one.
+- The release bullet now follows **"Splits and calendar"**.
 
-## Draft PR text
-**Title:** Keep the split editor and Settings in one piece on every phone
-
-### What changed and why
-With a long workout type, the split editor's day grew wider than the phone. The buttons for more sets, moving a day and an exercise's menu were cut off at the edge. Exercise names broke onto two lines and their muscles ended in "…". In Settings, "Choose CSV file" and "Download backup" broke onto two lines.
-
-- In the split editor nothing is cut off any more, and names and muscles show in full.
-- In the weekly volume sheet the exercise name has its own row on phones up to 390 px wide.
-- Template names in Your splits stay on one line.
-- Buttons in Settings take a row of their own when two do not fit side by side.
-- Weekly volume shows three muscles across instead of two, with each name above its bar. Rows are taller to tap and the days still start slightly higher than before.
-- Small buttons in the split editor and Your splits are easier to hit: 44 px, where some were 25 to 40 px.
-
-The exercises of a workout type in Settings use the same cards and change with them.
-
-### How it was verified and how to try it
-Old and new build were compared on the same day at 15 widths from 320 to 440 px, with normal, 150 % and 200 % text, in light and dark, and with an account full of long names. On the split screens the wrapping check went from 60 places with wrapped or cut text to [FINAL NUMBER, see status], and from 67 small touch targets to 2. On a day with two workout types, 240 taps on the second type and its remove button all did the right thing, at six widths and four text sizes. Every button that moved was pressed on three phone sizes and on a desktop size. Related tests, types, lint and build pass.
-
-Try it: open Edit split, give a day a long workout type and look at the set buttons. Then open Settings > Data & connections on a narrow phone.
-
-### Risks
-On phones 320 to 387 px wide it is a trade: each exercise card is about 11 to 16 px taller, because its buttons are larger and all its muscles show. From 388 px the height is about the same as before. The bars in Weekly volume are shorter than before, most of all at 320 px. With 200 % text a few Settings labels still wrap, fewer than before.
-
-### Android and iOS
-Suggestion, not tested on Android/iOS: check the app's split editor with a long workout type and with large text. No shared rule changed, so `mobile/PARITY.md` needs no entry.
-
-Platforms: web
-
-(Add the usual attribution lines when opening.)
+## PR text
+See `/tmp/relay-review/pr/split-wraps.md`.

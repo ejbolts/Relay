@@ -7,7 +7,8 @@ On a slow connection, a planned workout could start with empty rows under a line
 - **Cause:** when the server needs more than 4 seconds, Relay shows the copy saved on the device. After training on another device, that copy lacks the newest workout. The rows were filled once from it, but the line above them followed the newer history a few seconds later.
 - **Now** the rows follow too. When the newer history arrives, every exercise you have not touched yet gets last time's weights, reps and number of sets.
 - **What you changed stays:** an exercise with a typed, ticked, added or removed set is left alone. So is one you swapped or added yourself.
-- The rule is in `frontend/src/startRefill.ts`, without browser code, so the native app can use it later.
+- **Nothing changes under your finger:** while a field of an exercise is in use, that exercise waits, its rows and the line above them alike. When you leave it without typing, both fill in together. A tap that leaves the field is finished first, so ticking a set logs the numbers you saw.
+- The rule is in `frontend/src/startRefill.ts`, without browser code, so the native app can use it later. The waiting is in `frontend/src/useExerciseInHand.ts`.
 
 ## Before and after
 
@@ -19,15 +20,24 @@ The suggested weight differs because #684, which is included here, corrects it f
 
 ## How it was checked
 
-- In the browser, with the list held back 4.5 seconds: empty rows before, 185 lb for 12, 12 and 8 after. A weight typed before the list arrived stayed. An ordinary start, ticking all sets and finishing still work.
-- 7 new tests. The one that opens the whole app failed before the fix with exactly this fault.
-- Types, lint, build and the related existing tests pass, also together with #684, #695, #696, #700 and #703. One existing test has a limit of 30 seconds and ran out of time on the busy test machine. With a longer limit it passes, and takes as long as without this change (182 and 194 seconds there).
+An independent review of the first version found one serious fault, which is fixed here. It did not re-check the fix.
+
+| Field tapped, then the late list arrives | Typed | First version | Now |
+| --- | --- | --- | --- |
+| Weight, empty | 70 | 6170 | 70 |
+| Weight, 50 filled in | 70 | 6170 | 70 |
+| Reps, empty | 12 | 912 | 12 (app test; not yet repeated in the browser) |
+
+- **By the reviewer, on the first version:** on five sample accounts the first start ended equal to a second one (rows, line and the whole saved draft). A typed weight stayed while the other exercises filled in. After 20 seconds without an answer, after offline and online again, and with the logger minimised, the rows filled in later. Two quick taps on Start gave one workout.
+- **Speed, by the reviewer:** no difference shown. Starting with the list held back took 1.5 s before and 1.4 s with this change (medians of 7, ranges 0.9–3.6 and 0.9–4.6 s). Filling in again costs about 1 ms with 2,000 workouts.
+- **In the browser, on the fixed version:** with the list held back at 390x844, a tapped weight kept its value and its line while the next exercise filled in; typing 70 gave 70 (from an empty and a filled row). Left without typing, rows and line changed together. Ticking set 1 straight from the weight field logged the 50 x 9 that was on the screen.
+- **Tests:** 22 new ones, among them weight and reps, empty and filled in, left alone and typed. They also run in React's strict mode, where every update runs twice. 288 related tests pass, one of them only with a longer time limit on the busy test machine, as do types, lint and the build.
 
 **To try it:** log a workout on one device. On a second device where you were signed in before, slow the connection down in the browser's developer tools, open Relay and press Start workout.
 
 ## Risks
 
-- Rows can change a few seconds after the start, but only while nobody has touched that exercise.
+- Rows can change a few seconds after the start, but only in an exercise nobody has touched or is using.
 - An exercise where you typed one value keeps its other empty rows.
 - If the page is reloaded before the newer history arrives, the rows stay as they were.
 - On a slow connection the suggested day itself can still come from the older copy. This was so before and is not changed here.

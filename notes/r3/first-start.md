@@ -1,3 +1,13 @@
+> **Safe stop, 22:20 UTC.** Head **b204efca**, pushed, working tree clean. Nothing of mine is running.
+> **Done:** must-fix (an exercise waits, rows and line together, while one of its fields has the focus; it follows once left; a tap is finished first) and should-fix
+> (`refillStart` no longer changes an entry; a StrictMode test runs every update twice). New: `useExerciseInHand.ts`. 22 new tests in the branch; 288 related tests pass
+> (`AppExerciseSwap` "asks every time" only with a longer limit, as before). Types, lint, build pass. No conflict with any open branch except the three old ones.
+> Browser, 390x844, list held until released: old build 70 -> 6170; new build weight empty -> 70, weight 50 -> 70, left alone -> 61x9 61x8 61x7 with "stay at 61 kg", tick from the field logs 50x9.
+> **Left:** in the browser: reps typed, reps left alone, on to the other field; then plan swapped and removed elsewhere, saved machine, deload, 360 and 440 px, dark. Then the ordinary start, discard and finish again.
+> The checks script is written but has never run. In several runs the app waited for the held list before opening the logger (known, not D19's code); `again.sh` retries.
+> **Next command:** `bash /tmp/relay-review/first-start/serve.sh 8419 /home/user/wt/first-start; touch /tmp/relay-review/first-start/new.done; nohup bash /tmp/relay-review/first-start/new2.sh &`
+> (results in `first-start/m?.log`, `c-*.log`). The built app in `frontend/dist` is ecb344f7 or b204efca; they differ only in the place of one line.
+
 # D19: the first start on a new device is filled in
 
 Branch `feature/first-start-filled`, folder `/home/user/wt/first-start`, pushed (last commit 01651041). Contains #684 (**merge #684 first**; both release bullets need the same place).

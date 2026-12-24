@@ -1,3 +1,17 @@
+# FINAL VERDICT (24 Dec, 21:47 UTC), head f6398399: MERGE
+
+Both should-fixes of round 1 are fixed. No must-fix or should-fix is left. The text below is the working record; where round 1 says "none yet" or lists findings 1 and 2 as open, this block replaces it.
+
+- Finding 1 (Log cardio too long, activity name cut): fixed. 390 and 412 px: name whole in the picture, "Add cardio session" 685-733, tab bar from 776.
+- Finding 2 (PR badge uneven): fixed. Two exercises on sample-regular, 25 widths 320-440: never mixed. sample-heavy sweep not done (no badge on its first page of sessions, my script timed out).
+- Longer pages: worth it. +18 px per badge at 360-424 buys even rows; +60 px on Log cardio only at 344-358 buys the whole activity name; +57 px per friend request buys the whole name.
+- Optional, none blocks: (a) "Edit metrics" can be hit over 42 px instead of 44, 6 px between the button rows, 8 would do; (b) share sheet at 320: "Personal records" ends 6 px right of the buttons; (c) 200 % text, 360: exercise title still "Bar…", friend's arrow touches the set line; (d) 130 % text, 360: Running's subtitle loses "82 sessions" (shown in the tiles).
+- Old faults seen, not from this branch: at 200 % range buttons on top of each other, best tiles cut, Cardio trend wider than the screen, Suggested friends' names one or two letters wide, tab bar labels touching.
+- Not done: CI has not run (no pull request open for the branch when I looked); the two test files were rerun at 58205c27, not at f6398399 (only styles and the release note changed since); dark only on sample-edge 100 % and sample-heavy 130 % (there without Body and trend); 200 % only light, sample-regular; no real screen reader, no real phone.
+- Shared tool: since c3d97854 clearDialogs in wrap-screens.mjs presses any "Discard", so on sample-edge it opens "Discard this workout?" again and again. It should press it only in "Discard changes?".
+
+---
+
 # Review of A17 "Pages in one piece" (`feature/pages-in-one-piece`, 58205c27)
 
 **Verdict: none yet.** Stopped at 17:14 UTC for the usage limit. No must-fix found so far; two should-fix, both measured.
@@ -56,3 +70,23 @@ On what is checked so far it would be "merge after fixes".
   out-before-edge-100-light.txt first); `touch STOP` ends it after the current line. `node trial.mjs <port> regular [log|sess]`.
 - Results out-<before|after>-<account>-<text>-<theme>.txt and pics/; sheets with crop.py.
 - 17:14 UTC: servers 8427 and 8428, the walk and its queue stopped by pid; ports closed. No source file changed.
+
+---
+# Round 2 (24 Dec, from 20:37 UTC), head f6398399 (styles = e8dac8aa, build of 19:52 holds them)
+Servers 8427 new, 8428 base; queue q3.txt, log q3.log, results out-*.txt (round 1's are in old/). Findings below as they come.
+- Merge: clean with the 44 open pull request branches, split-editor-in-one-piece and cardio-without-signal (f6398399).
+- Throwaway merged copy (detached, no branch): /home/user/wt/a17-merged-review = f6398399 + #692, #698, #702, #706, A18, C13, cardio-without-signal; build log build-merged.log. Remove with `git worktree remove --force` when done.
+- SHARED TOOL FAULT (not A17): `clearDialogs` in tools/wrap-screens.mjs since c3d97854 presses every button named "Discard". On sample-edge's "Unfinished workout" pop-up that opens "Discard this workout?", then closes it, again and again (picture review-page-wraps/r1.png). It never deleted the workout here, but pages are slow and pictures covered. It should press Discard only in the "Discard changes?" question. My scripts use the version before it.
+- Queues now: q5.sh/q5.log (200 % both builds, tap areas, dark, sessions sweep, 130 %, 690/1440), then q6.sh (exercise pages at 200 %). Merged build is ready: serve /home/user/wt/a17-merged-review.
+- 200 % text, sample-regular, new build (r2, r3, r4.png): Body's title, check-in line above it and the three figures are whole; the figure sits beside its name in some rows and under it in others (optional). To compare with develop: request's Decline and "Fairweather" past the card's edge at 320/360; check-in line ends in "…".
+- 200 % text compared (dif.py, r5, r7.png), sample-regular, 320/360/390: no fault that develop did not have. Much better: Body's figures whole ("B… 83.3 / kg" before), request with name and both buttons (Accept ran off the card before), friends' names on two lines. Cardio trend one row shorter. Left, old: Suggested friends' names squeezed to one or two letters beside "Add friend"; range buttons; trend card wider than the screen; Search field too narrow.
+- Tap areas, own point-by-point measurement (tap.mjs), sample-regular, after at 320/360/390, before at 360: nothing covered, everything on the screen, visual order = focus order in every changed group. Log cardio, requests, search, share sheet, sessions with a badge, Edit weigh-in: 44 px or more. Same as before: header buttons 40, session rows without a badge 38 high, trend chips 32. Two pixels less: "Edit metrics" 42 high instead of 44, because "Delete" now stands below it (6 px between the rows; 8 would do) [optional].
+- No information lost (all visible text compared at 360): only four of the eight week dates of Cardio trend, and a tap on a bar still names its week.
+- Dark, sample-edge, 320/350/390/412 (d1-d3.png): right everywhere. Finding 1 of round 1 FIXED: at 390 and 412 the activity's name is whole in the picture and "Add cardio session" (685-733) stands above the tab bar (776); page 902 px. 350 px: 980 (+60 on develop's 920?/see builder: +61). Only typed names on two lines and "vs previous week" on two lines at 320-350 remain. Share sheet at 320: "Personal records" still ends 6 px right of the buttons' edge [optional]. My "Edit weigh-in" picture of sample-edge was covered by the Weekly review.
+- Finding 2 of round 1 FIXED: badge sweep, every 5 px 320-440, sample-regular, Romanian Deadlift: under the date in every row 360-420, beside it 320-355 and 425-440, never mixed (develop mixed at 395-410).
+- 130 % dark, sample-heavy, 360/390 (e1, e2.png): exercise page, Log cardio, open cardio session, Friends, share sheet right. Running at 360: line under the title loses "82 sessions" to "…" (three facts, two lines); shown again in the tiles [optional].
+- 200 % text, exercise and Running pages (g1.png), 360/390, against develop: better, nothing newly broken. Title "B" -> "Bar…" (name still not readable: optional, two header buttons take the room), friends' names and dates whole, tiles' figures cut as before, range buttons on top of each other as before. A friend's arrow touches the set line at 360 [optional].
+- 690 and 1440 px against develop, sample-edge light, pixel compare: Body the same; heights all the same; three intended changes: Log cardio's activity field is wider with the name whole (h1.png; develop cut "Incline Treadmill W…"), search hint "Name or UUID" for "Account name or UUID", long exercise title on two lines (h2.png).
+- Second badge sweep (Barbell Bench Press, regular): same, never mixed.
+- Merged build (seven branches, 75368b60) on 8428, sample-edge light 360/390: Log cardio and Cardio trend right and the same size as A17 alone (m1.png); Body pictures covered by start-up pop-ups, being repeated.
+- Merged build, Body repeated (m2, m4.png): same as A17 alone, sample-edge 360/390 and sample-regular 390. The "Edit weigh-in" timeout on sample-edge was the Weekly review pop-up over the page, not a fault; it opens on sample-regular.

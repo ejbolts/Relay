@@ -1,52 +1,29 @@
 # A10: Cardio saves without signal
 
-**Done:** the change, both additions, every case in the app, pictures, wrap check, PR text. Branch `feature/cardio-without-signal` (worktree `/home/user/wt/cardio-offline`), from `origin/develop` 6b2d36a1, all pushed at `a54af907` (9 commits), nothing uncommitted. No PR opened. Version stays 1.5.0, no migration. Servers stopped.
-**Left:** a reviewer.
-**Do not trust:** test failures from this machine while it is full. At load 40 to 80 several tests failed here on develop and on my branch alike; they pass once it is free.
-**Next commands**, in `/tmp/relay-review/cardio-offline/`: `up.sh 8349 /home/user/wt/cardio-offline`, then `mem.sh node trace5.mjs 8349` (answer lost), `refused.mjs`, `accounts.mjs`, `drive.mjs`. Stop by the pid in `s8349.pid`. `net.mjs` is the proxy that really cuts the line; the browser's offline switch alone lets a last save out as the page closes.
+**Done (22:20 UTC, safe stop):** every point of the review is built; #698 and #699 are merged in; all pushed at `6b71cb4d`, nothing uncommitted. Type check, eslint and build clean before the last two commits, which only move text in the docs. Web tests, 61 related files: **804 of 805**. The one failure is `AppExerciseSwap` "asks every time, from every type to every other", which hit its own 30 s limit at load 60, as it did before. Both ways a session could vanish are gone in the running app. Merge check: all 44 open PRs clean.
+**Left:** (1) the server's related tests (only the 16 in `test_cardio_workout_saves.py` have run on the new code, all pass; the big run was stopped after a few tests); (2) wrap check of cardio and sessions; (3) native type check and the 28 native files; (4) new "after" pictures, because the errors look different since #698; (5) `AppExerciseSwap` once more when the machine is freer; (6) hand back for the second look.
+**Do not trust yet:** the line "Related web, server and native tests pass" in the PR text, until (1) and (3) have run. The "after" pictures are from a54af907.
+**Next commands** in `/tmp/relay-review/cardio-offline/`: `after.sh` (server tests, then fresh 8349 and the wrap check; logs `py-all.log`, `wrap3.log`; then `cmp.py wrap3/wrap.json`) and `after2.sh` (native, starts when the wrap check has ended; delete an old `wrap3.log` first). Then `mem.sh node shots.mjs 8349 after 360x780 390x844 440x956 390x844:dark` and `mem.sh node minutes.mjs 8349 after`. Server alone: `up.sh 8349 /home/user/wt/cardio-offline`. All my servers, browsers and jobs are stopped.
 
-## PR text (final)
+Branch `feature/cardio-without-signal` (worktree `/home/user/wt/cardio-offline`), from `origin/develop` 6b2d36a1, with #698 (c9accebd) and #699 (ac184235, contains #680) merged in. PR text: `/tmp/relay-review/pr/cardio-offline.md`. Version stays 1.5.0, no migration. No PR opened.
 
-**Title:** Save cardio without signal
+## The review's points (a54af907), point by point
+| Point | What was done |
+| --- | --- |
+| Must-fix: distance no longer rounded, First Half Marathon goes at the next deploy | `5ddcb912`. The whole block for one set is gone, not only the distance: climb awards are estimated from incline, distance and speed, so those must be rounded too. Two tests start from what develop stored, go through the release start and an edit; both fail on the old code. |
+| The same kind of fault elsewhere | `awards.py`, `gen.py`, `compare.sh`, `recount.sh`: develop's server and mine on the same data, all 17 sample accounts plus 157 made-up sessions around 5, 10, 21.1, 42.2, 50 and 100 km with up to four decimals. After a release start all 92 awards, their dates, pins, progress and every cardio row are equal. Logged through the new form route instead of the old one: equal too, apart from the random workout ids. The same script on a54af907 finds the fault (four accounts, one badge date moved). |
+| Should-fix: a confirmed session vanishes | `116d056a`. Each confirmed save is noted (`confirmedSaves.ts`, `useConfirmedSaves.ts`), on screen and as one encrypted copy on the phone, until the server's own list and dashboard have it. Only a refresh that began after the save can end the note, so an older answer still on its way cannot. |
+| A test that guards `keepConfirmedSaves` | `AppConfirmedSaves.test.tsx`, three cases; all three fail when the function gives the list back unchanged. |
+| Watts, METs and climb leave the row | Copied from what was sent, kept through the server's list until the cardio sessions are read again. Seen in the app: "183 W avg · 96.5 m elevation · 7.4 MET avg", also without signal. |
+| Waiting row had more decimals than the saved one | Rounded as the server does. |
+| #698 | `07cfbe3d`. Its `{problem}` with `ref={errorRef}` on the `<p>`. Its test uses `onSaveSession`. One thing changed: its early return for "the overview could not be loaded" would have replaced the open form with the error, so without signal nobody could log. The form now stays (new test). |
+| #699 | `9ee24654`. One `show()` ends the confirmed saves' own figures and marks the read. `madeFromAnswer` is no longer needed: the note, not the mark on a copy, now decides. |
+| Optional: a deleted workout shows again while lists are slow | Not changed; the same on develop. With no signal after the delete it stays away (tested, and seen in the app). |
 
-### What changed and why
-A cardio session logged without signal was lost: the form said "Failed to fetch", and closing the app threw the numbers away. If the server saved it but the answer got lost, a second tap saved it twice.
-
-Now the session is stored on the phone first and sent afterwards.
-- It uses the queue finished workouts already have. There is no second queue.
-- Each filled-in form has one id, so sending it again never makes a second session, and never undoes a change made on another device since.
-- It counts at once: in the cardio week, its zone goal, the exercise's page and on Home.
-- Signing out asks first, as for a waiting workout. Another account on the phone neither sees nor sends it.
-- If the server refuses it, Home offers **Review**, and it opens with the numbers you logged.
-- Numbers the server would refuse are marked at their field before anything is stored. If the minutes are missing, or the phone has no room left, the form goes to the message. Before, it stayed out of sight above the form.
-
-One fault fixed along the way, for strength workouts too: after a lost answer, a workout the server had already saved could vanish from the screen for about 17 seconds. Someone who sees that logs it again.
-
-**API:** `POST` and `PUT /api/workouts` accept one new optional field per exercise, `cardio_metrics` (watts, METs, climb). It is registered in `FIELDS_ADDED_IN`, so an older app cannot wipe the saved numbers. `POST /api/cardio` stays as it is; the native app uses it. No migration.
-
-### How it was verified and how to try it
-In the running app with sample data, on a phone-sized screen, with a proxy that really cuts the line. The server was asked after each case. Always exactly one session with all its numbers: saved without signal, closed, opened and reconnected; answer lost; double tap; two accounts; signing out; refused by the server and saved again.
-
-Try it: turn on flight mode, open **Training**, tap **Log cardio**, save. Close the app, open it again, turn flight mode off. The session is there once.
-
-New tests cover the server, the shared rules, the queue and the form.
-
-### Risks
-- `App.tsx` keeps a confirmed workout on screen when a refresh is answered from the phone's older copy. That path is shared by all workouts.
-- A waiting session has no Edit or Delete until it is sent, as for a waiting workout.
-- An older web release that opens a **refused** session for review drops its watts, METs and climb. Sending it is fine.
-- Deleting a session on another device while this phone still waits for its answer brings it back when the phone sends it. Workouts do the same today.
-
-### Android and iOS
-Suggestion, not tested on Android/iOS: the native app still needs a connection for cardio. The rules are in a shared module (`frontend/src/cardioWorkout.ts`), so its form can use them with the queue it already has.
-
-Platforms: web (mobile gap recorded in mobile/PARITY.md)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
-
----
+## For A11 (`feature/popups-wait-for-home`, a18ef6d7)
+Merging it after this branch conflicts in `App.tsx` at two places only:
+1. **Share card and rest alerts:** keep both lines: this branch's `{cardioShare && <WorkoutShareCard {...cardioShare} onClose={() => setCardioShare(null)} />}` and A11's `{turn === 'rest-alerts' && <RestAlertReminder onClose={closeRestAlertReminder} />}`. The old line with `restAlertReminderOpen` goes.
+2. **Weekly review:** take A11's `enabled={turn === 'weekly-review'}`, and put `homeConfirmed && homeKnown` (from #699) into the condition that gives the review its turn. Otherwise it can open on figures that are not there yet. This one is between A11 and #699, not mine.
 
 ## Next to #688 (lost answers)
 **Both treat a lost answer the same way:** a save has a name, a repeat is recognised by it, it is never applied twice, and it never undoes what another device did since.
@@ -63,7 +40,7 @@ They meet nowhere: a cardio session is sent without a live-workout revision, so 
 1. **Several queries:** my change adds no read of a workout and its parts. Merges cleanly with `feature/workout-list-reads-once` (`one_moment`).
 2. **Refused after writing:** size, account and cardio limits are checked before the first write; everything else is one commit, so a later refusal leaves nothing.
 3. **Another device in between:** new backend test: the session is edited and its watts changed elsewhere, then the phone repeats its save. The answer is the same session and nothing is changed back.
-4. **Shared stores:** no new key on the phone. Entries lie in the finished-workout queue and its held copy, so the existing sign-out, other-account and account-deletion rules apply. New account deletion rules of #693 merge cleanly.
+4. **Shared stores:** waiting sessions lie in the finished-workout queue and its held copy, so the existing sign-out, other-account and account-deletion rules apply. One new key, `confirmed-saves-v1`, lies in the encrypted store of saved copies: it is bound to its account and goes whenever that store is cleared (tested). #693 clears that store in the same places.
 5. **The plain case:** new backend test: logging cardio, twice, leaves a live workout and its revision alone. In the app: start, log cardio beside it, discard (gone, also after reopening), start again, log, finish: one workout, 44 to 45.
 
 ## Proven in the running app (final build; the server asked directly)
@@ -74,10 +51,13 @@ They meet nowhere: a cardio session is sent without a live-workout revision, so 
 | Two taps in one frame with a lost answer; two touches 60 ms apart | 1 each |
 | Server refuses it (real 422 at the admin's cardio limit) | 0; Review, also after a restart, with every number; saved again: 1. Run one commit earlier; the last commit only adds the scroll |
 | Sign out while it waits; another account; owner back | asks and keeps it; nothing seen or sent; 1 |
+| **New:** opened while it waits, lists held back 20 s | 1; one card in Sessions and 70 min in the week from the first look to the last |
+| **New:** answer arrives, signal goes, closed, opened without signal | 1; card, week (117 min), Home (2 cardio) and the row with watts, climb and METs all there; the same with signal back |
+| **New:** deleted right after the answer, opened without signal | 0; stays away. While the lists were still slow the deleted card showed again, as on develop |
 | Edit while it waits | no Edit or Delete until it is sent |
 | Figures while it waits | week 70 to 117 min, zone 2 47 to 94 of 150; Home's zone card 282 to 329; distance card 117 to 136.7 km. The same after sending |
 
-## Checks
+## Checks (those below were made on a54af907, before the review's points)
 - **Backend:** all cardio, active-workout, client-version, account-limit, save-session, auto-save and workout-type files pass; ruff clean.
 - **Web:** form 30 of 30; 230 of 230 in the last related run; 561 of 561 in 41 files before the last two commits. `tsc`, eslint, build clean.
 - **The `scrollIntoView` crash:** the test file now has the stub others use; the app's line is unchanged from develop.
@@ -87,7 +67,7 @@ They meet nowhere: a cardio session is sent without a live-workout revision, so 
 - **Wrap check, 320 to 440 in steps of 10:** cardio and sessions (edge, regular), home (edge, regular, heavy). Nothing from this change. New entries are longer values in the sample data on lines I did not touch, for example "Cardio" and "Lower" cut in Home's week at 320. All field errors at once fit at every width.
 
 ## What a reviewer should attack
-1. `App.tsx`, refresh after a lost answer (`keepConfirmedSaves`, `confirmedSavesRef`, `savedPreviews`): it affects every workout. Try delete and edit right after a save, with signal coming and going.
+1. `useConfirmedSaves` and its four uses in `App.tsx`: it affects every workout. Try edit right after a save, two phones, and two sessions waiting when only the first gets through.
 2. `account_limits.py`: a payload whose only exercise has `cardio_metrics` may have a 2,000-character note instead of 1,000.
 3. `tracker.py` `sync_workout_cardio_sessions`: metrics are read only when the cardio session is first made.
 4. A refused session reopened in the logger keeps watts, METs and climb but does not show them.
@@ -98,7 +78,7 @@ They meet nowhere: a cardio session is sent without a live-workout revision, so 
 - `sample-new` on Home and `sample-heavy` on the other screens in the wrap check.
 
 ## Merge order
-Clean with develop, #688, #693, #680, #682, bigger-set-rows and `feature/workout-list-reads-once`. Conflicts, keep both sides: `App.tsx` with #699 and `feature/popups-wait-for-home`; `CardioScreen.tsx` with #698 (keep `metricErrors`, `errorRef` and `showProblem` next to its `actionError`, `loadError`, `retrying`).
+#698, #680, #699, then this. `merges.sh` tried all 44 open PRs, develop and seven branches without a PR: every open PR is clean. Conflicts: A11 as above, and `feature/one-number-one-meaning` (afb35e11), which conflicts with #699 itself in the same files.
 
 ## Best pictures (`/tmp/relay-review/media/cardio-offline/`)
 Same names with `before` and `after`, at 360x780, 390x844, 440x956, dark 390x844 and 1440x900:

@@ -208,3 +208,49 @@ note-anchor.py <worktree> "<bullet start>" [branches..] finds a place for a rele
   pr.py now escapes quotes in picture descriptions. No agent is running.
   Resume order at 19:23: D17 (a5104) first; then reviews A10, D19; second looks D9, A18; A17 fixes (ac954); D14 (a421); C8; A13; A12; A11; A5; C5; new: D20, D15, D16, D10-12, D13 (aa5f, stack on #716), B2, A14, A15.
   For the final list to the owner: Home shows every weight loss in green whatever the goal.
+18:26: machine slept 17:45-18:19 while idle and booted again; disk intact; lanes.py + memwatch.sh restarted. D17's builder a5104 runs alone until 19:05.
+18:41: D17 done 0387affd; second look ad5a939 running (alone). Then pr.py finish-keeps feature/finish-keeps-other-device; pictures in media/finish-keeps.
+19:01: D17 second look: merge after one fix (isSavedDraft vs. converted payload) -> a5104; then D21 (new, stacked on D17: question says what differs). 92 %.
+19:24 UTC RESUMED after the reset. Running: ad5a (D17 last fix), a5104 (D21), acf7 (review A10), a7e55 (review D19), a1b58 (second look D9), a53293 (A18), ac954 (A17 fixes), a421 (D14), a5a76 (C8), ab49d (A13), a1193 (A12), a8f3d (A5). Next free slots: ab426 (A11), a5aec (C5), then new: D20, D15, D16, D10+D12, D13 (aa5f), B2 (a03a), A14, A15, C4 (after A12), B10 (after B2).
+19:50: D14 b57f048e ready -> review a96c. Load 62: start nothing new until it drops. Next builder job for a421: D16 or D15.
+19:58: A18 c8e9af5a -> second look ad9fe. D11 -> a53293 (finishing-touches from develop, 8389/90). wrap-screens fix in docs tools.
+20:06: D17 = #719 (after #688). ad5a free. D21 also holds the question until the list is back.
+20:08: D9 second look: merge -> a8704 does logger fix + merges #714,#716 in + PR text. a1b58 free, ad5a free.
+20:15: started an integration agent (merge-order.py + merge all open PRs into tmp/preview; notes r3/preview-merges.md). Load 70, usage 21 %.
+20:16: #719 green. C8 a80a8ebd ready -> review a6caa. a5a76 free (builder).
+20:27: A10 review: must-fix (badge lost through unrounded distance) -> ac7e, also merges #698/#699 in. Reviewer acf7 free (second look later).
+20:35: A17 f6398399 -> ad9fe after A18. New builders: aa5f D13 (read-once, 8391/2), a421 D15 (quick-weigh-in on #683, 8393/4; then D16 after D9's PR), ac954 A15 (cardio-editor on #695, 8395/6).
+  Next when slots free: a5a76 D10+D12; a5104 D20 after D21; a03a B2 (then B10); a970 A14; ab426 A11; a5aec C5; C4 after A12.
+20:41: A18 second look: merge after two small fixes (volume bars one scale; bullet vs #718) -> a53293, then I open. ad9fe on A17.
+20:45: C8 review: merge after fixes (3 must, 5 should) -> a5a76. a6caa free (second look).
+20:49: D9 final head 7c331bc5 (contains #714,#716,#695) -> a1b58 last comparison, then pr.py records-assisted. a8704 free. LEFT for later: Home's 'Up next' shows the set with the MOST help when repeating (one line in trainingSummary.ts, after #700/#703) -> put into D10.
+20:53: D14 review: merge after S1 (two pieces at a time) -> a421, then I open (pr/unchanged-again.md). a96c free.
+21:22 D19 review: merge after one must-fix (late answer into the focused field) -> a03a, then B2. a7e55 free.
+21:24 applying 690.patch / 700.patch (tests only) from the merge rehearsal to #690 and #700; then push both
+21:25 A18 a712eefd: I rejected the three-column Weekly volume (bars tiny); a53293 puts back two columns, then hand-back -> PR.
+21:31 pushed test-only edits: #690 cc1ef5bb (rerun of its test file running: scratchpad/t690.log), #700 (test_exercise_merge passes)
+21:35 A12 c4075ecb -> review aadd. A13 5126e230 -> review a7e55; ab49 merges #698/#699 in. QUIET-MACHINE JOBS for after the stop: A12's tick bench (531 vs 274 ms under load), D13/D15 timings, final measurements.
+21:46 D9 = #720 (after #695,#714,#716; contains all). a1b58, a8704 free. D16 (a421) may start after D15 (stack on #720).
+21:50 A17=#721 (any order). D14=#722 (after #690). D15 3c8b82ce -> review a1b58. D16 -> a421 on #720+D15. #714 f6519ed1 doc sentence. ad9fe idle.
+21:53 D13 709dd060 done (step 2 left out); aa5f stacks it on #720, then review. #720 red: race in CardioScreen.test (scrollIntoView stub missing; on develop too), I fix the test in wt/records-assisted
+21:58 #720 now 5af75e6d (cardio test race fixed)
+22:00 A18=#723 (after #702). #722 green. A13: must-fix (range overshoot)+4 -> ab49, then a7e55 second look. D11 ab3dc2d3 a53293 continues.
+22:04 A12: 2 fixes -> a1193, then PR from pr/missed-day.md (speed settled). #720 mobile check failed by chance (split.test.tsx:402 picker sheet, 4 s): ONE re-run allowed when backend finishes; note for owner (mobile test, not ours).
+22:14 D13 7508f299 on #720 -> review ad5a9. BACKLOG: mobile test note.
+22:18 all 47 PRs green (#720 after one re-run). SAFE STOP begun.
+22:28 SAFE STOP hand-backs (details at the top of each r3 report):
+- D16 a5b8b0e5 done -> needs reviewer; D15's PR text must stop naming "a new release" as a repair. pr/keep-records.md
+- D15 3c8b82ce: merge after one small fix (lock + re-read in save_body_measurement, 2 tests; review-weigh/fix-tested.diff) -> a421
+- A10 6b71cb4d: left server tests, wrap, native tests, pictures -> ac7ef; then second look acf7e
+- A15 ad3fb284: left typecheck/build, save proof, wraps, pictures (CardioScreen unhandled error = the race fixed on #720) -> ac954
+- D21 ab76c940: left build+look, both answers, tsc/eslint -> a5104
+- C8 fbb6603f: left rerun 8 test files, small texts -> a5a76; then second look a6caa
+- A5: left Back from split editor (fault or script?), rebuild, cases -> a8f3d
+- Preview tmp/preview 363a95bc holds all open PRs except #678 -> aab63: test, stand-in for #703/#713
+- Test misfit #701 x #713: r3/merge-edits/713.patch; conflicts #677x#722, #721x#723: 722.patch, 723.patch
+NOTE fix-pr-text.sh needs the RENDERED pr/<change>.body.md (pr.py --dry first), not pr/<change>.md
+22:23 pushed: #713 (space in test), #722 3d53ea01, #723 9a825a27 (moved lines); merged into tmp/preview
+22:21 D13 review interim: values equal, order differs only when workouts share created_at (open: can imports?) -> ad5a9 after reset
+22:28 A12 = #724 (any order). Resting until 00:20 except three: a421 (D15 fix), a7e55 (A13 second look c693e643), ac7ef (A10 checks). 
+  D19 b204efca: left quick browser checks -> a03a, then acf/a7e55 second look. B2 84cec05a unfinished -> a03a. D11 136b6a96 -> a53293. C4: a1193 (incl. partner's "Live 5:02" on a missed day, TrainTogetherPartnerView.tsx:482).
+  /tmp/relay-review: lanes.py 6474, memwatch 6476 keep running.

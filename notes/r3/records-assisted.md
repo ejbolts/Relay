@@ -1,8 +1,19 @@
 # D9. Right records on assisted and bodyweight lifts
 
-> **24 Dec, 17:18 UTC: all six review points are done and pushed at 7aaeb499.** Worktree clean; no server, browser or test of mine is running.
-> **Left:** nothing in the code. **Not repeated after the review round, so don't take it from the older results:** the before/after comparison on the 17 sample accounts (section 3) and the tests together with #682, #683, #684 and #696; both were done at 56bb05c4.
-> Next, if wanted: `cd /tmp/relay-review/records-assisted && ./run.sh mixed`, then `assisted` and `pounds` (needs `/home/user/relay-base`).
+> **24 Dec, 20:40 UTC: third round done and pushed at 7c331bc5.** PR text: `/tmp/relay-review/pr/records-assisted.md` (it replaces the one at the end of this file).
+> **Contains #714, #716 (with #713, #696, #686, #682, #691) and #695.** Merges without a conflict into every one of the 44 open PRs' branches (`git merge-tree`).
+> Nothing left. Sections 1 to 8 describe the branch at 7aaeb499 and are still true, apart from the conflicts in section 6.
+
+## 0. Third round (7aaeb499 to 7c331bc5)
+- **Logger:** `heaviestLoggedSetKey`, `heaviestSetLine` and `bodyweightContext` take the load kind and use the saved workout's `loadRatio`. Also in last time's sets, shared workouts and the record toast. Tests first, with added weight (unchanged) and pounds. #695 rewrites the same line, so I merged it in: "Least help 20 kg · 0.76x BW (83.3 kg)", one line from 320 wide.
+- **#714, #716:** settled as the reviewer describes. `test_a_plain_restore_keeps_nothing` is in and fails when the two lines change places. Four keys are in `SERVER_MANAGED_SETTINGS` once #709 is merged too (three here).
+- **Found on the way:** #713's check called more weight safe, so correcting 20 kg of help to 60 kg could have cost a record award without a question. Any other weight on an assisted lift now asks; test first.
+- The reviewer's optional points: a backup without a `personal_records` table is restored again. Home's "Up next" follows the rule for planned days (`latestTopSets`), but not yet for a repeated workout: #700 and #703 rewrite that line. After them it is `topWorkingSet(sets, loadKind(movement.exercise))` in `trainingSummary.ts`.
+- **Migrations:** this branch has none, so #688's 0076 can come before or after.
+- **Not repeated:** the comparison on the 17 accounts (last done by the reviewer at 7aaeb499).
+- **Checks:** server tests for records, member day, archive, derived data, border and edit impact, unlock dates, history queries, borders, badges, merges, exercise edits, exercise list, weight mapping and the tracker; 497 web tests in 18 files (App tests of the logger, recovery and editing among them); tsc, eslint, prettier, ruff, build. Mobile typecheck; 404 of 407 tests. The 3 others fail the same way on develop on this machine: two in savedWorkouts.test.tsx, one in swapMachine.test.tsx (its Toast mock lacks `toastShowing`).
+- **Browser:** the logger at 390x844, light and dark, before and after; the line stays in one row from 320 to 440. For the longest text in pounds at 320 I gave the row 10 px more and calculated the fit (238 of 242 px), not looked at it.
+- Another branch without a PR, `popups-wait-for-home`, conflicts with #716 itself in `UnlockSpotlight.tsx`, not with this change.
 
 Branch `feature/records-assisted-bodyweight`, worktree `/home/user/wt/records-assisted`, from develop 6b2d36a1.
 
@@ -90,28 +101,6 @@ Body weights imported in pounds are rounded the same way; that can still tip a t
 - `assisted-60kg-help-before` / `-after` (30 kg of help yesterday): 60 kg was an All time PR; now it isn't.
 - `assisted-20kg-help-before` / `-after`: 20 kg was nothing; now it is the All time PR ("8 reps with 20 kg help").
 - `page-bests-before-390x844-light` / `-after-`: Heaviest set 55 kg and PRs beside the most help; now Least help 20 kg.
+- `logger-ratio-60-before-390x844-light` / `-after-`: 0.72x BW and a record at 60 kg of help; now 0.28x and none. `logger-ratio-after-`: 20 kg (also dark).
 - `page-top-before-390x844-light` / `-after-`: the chart of the same sets. After: all core sizes, light and dark; before: 390 light and 360.
 - `card-after-390x844-light` (Top 20 kg, x BW), `page-no-bodyweight-after-390x844-light` (still with the longer hint).
-
-## PR text
-**Right records on assisted and bodyweight lifts**
-What changed and why
-- On assisted lifts, the weight you type is help. Relay read it as weight lifted, so more help was a record and less help never was. Now it is the other way round.
-- Pull-ups, dips and push-ups with the weight left empty could never set a record. An empty weight now counts as 0 kg added.
-- The same set in pounds, once imported and once typed, counted as a new record. It is now a tie.
-- On the page of an assisted lift, the best set, the chart and the estimated 1RM now follow the same rule, and Relay no longer suggests more help.
-- Records are worked out again when the server first starts with this version. Every account keeps its borders and badges, with their dates, also when a backup is restored on another server.
-How verified and how to try
-- Server and app are checked against the same list of cases.
-- Compared on copies of 17 sample accounts, before and after, in four variants: no border or badge lost, no date moved (done before the last fixes, which add tests of their own).
-- To try: add an exercise called "Assisted Pull-up", save 30 kg x 8, then log 60 kg x 8 (no record) and 20 kg x 8 (record). A body weight must be on file.
-Risks
-- An assisted lift is recognised by the word "assisted" in its name. With a barbell or dumbbell as equipment, the weight still counts as weight.
-- Without a body weight on file, assisted lifts set no record.
-- The first start after the update takes a little longer, once.
-- Volume and friends' rankings still read help as weight. That is a separate decision.
-- The app still says "Heaviest set" and can suggest more help; its screens need four small changes, listed in `mobile/PARITY.md`.
-
-Android and iOS: Suggestion, not tested on Android/iOS. The rule is in code both apps share.
-
-Platforms: both (mobile gap recorded in mobile/PARITY.md)

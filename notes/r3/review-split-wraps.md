@@ -45,3 +45,38 @@ Clearly better from 390 px, in Settings, and wherever a type is long. At 320 to 
 
 ## Not tested
 A real phone or Safari. Without `field-sizing` (simulated) nothing is cut, but one long type makes every picker wide. The exercise page and Settings pop-ups were not compared by me.
+
+---
+# Second look (24 Dec, from 19:57 UTC), head c8e9af5a
+
+**Verdict: merge after two small fixes** (both new since the first review). All four points of the first review are fixed.
+1. **[should fix] Weekly volume: a smaller number can have the longer bar** (details and trial below). From 380 px a number column of
+   fixed width makes all bars equal. Below 380, tried: number beside the mark, bar on a line of its own: 9 sets 57 px, 10.5 sets 66 px in the first
+   column; the first day then starts at 570 px instead of 534 (base 546). Bars of the third column are still shorter than those of the first (61 against
+   101 px at 320). Picture: review-split-wraps/l2/s7.png, third and fourth phone.
+2. **[should fix] Release bullet:** conflicts with #718, same place in both files. One of the two has to move.
+3. **[optional] PR text:** base "57" swings between 57 and 68 from run to run; "from about 60 to 13" is safe. 67 to 2 targets, 13 and the card heights are right;
+   the taller cards end just below 387 px, not at 387.
+4. **Old, not from this change:** at 200 % text and 320 or 360 px the title "Edit split" runs under "Save"; after a move by button the focus falls to the page.
+   "Your split" is on one line at 320 px, on two at 320 px with 125 % text.
+
+Not tested in this look: a real phone or Safari; the Settings pop-ups and the exercise page; drag (the split editor has none).
+
+## Notes from the run
+Work folder /tmp/relay-review/review-split-wraps/ (look2-*.mjs, l2/ pictures); servers 8283 = new build, 8284 = base. Findings below as they come.
+- Point 1 (remove/arrow), sample-regular light 100 %, 320/360/390: FIXED. 4 px gap, both 44 high, not one point of the pill hits the cross.
+- Moves at 320 with taps: exercise "Move later" and day later/earlier do the right thing; menu on screen, rows 46 px. Drag does not exist in the split editor (neither build). After a day move the focus falls to BODY: compare with base.
+- NEW in c8e9af5a [should fix] Weekly volume, three across: number and bar now share a line, so a bar's length depends on the number's width. sample-regular, 320 px: 9 sets (Mid / Upper Back) = 38 px, 10.5 sets (Triceps, same column) = 32 px, 9 sets in the third column = 15 px. At 390: 41 against 35; at 440: 50 against 46. On the base every bar has one length and 9 sets is 69 px everywhere (320), 10.5 is 80. Less looks like more, at every width. `splitVolume.css` .split-volume-row (areas "mark track value"). Pictures l2/z1.png. Trial of a fixed number column next.
+- Cards, 5 on the open day, sample-regular: 320 px 691 new / 690 base in total; 390: 595 / 621; no name on two lines (base 4 at 320, 1 at 390); stepper never drops; muscles 8 px or more above the divider (320, 360, 390, 440, dark). First day starts at 534 / 546 px: as the builder says.
+- Focus falls to BODY after a move on the base too: old.
+- Merge check of c8e9af5a with the 44 open pull request branches: one conflict, #718 `feature/merge-stays-editable` (8384bc13): its release bullet moved at 17:31 to the same place, after "Imported training" (release.json and RELEASE-NOTES.md, nothing else). Whoever merges second moves its bullet. A9 and A17 are clean with #718.
+- Trial for the bars: number column of fixed width (`min-width: 4ch`): from 380 px all bars equal (50 px at 390, 66 at 440), 10.5 longer than 9 again. Below 380 it does not work: third column's bar 4 px at 320, 18 at 360. There the bar needs its own line, or two columns.
+- sample-edge 100 % dark (320/360/390/440) and 200 % light (same widths): pill and cross apart, stepper stays, muscles 8 px or more above the divider, nothing off the screen or cut. Vitest, normal limit, load 74: 5 files, 65 tests pass (RoutinePanel, RoutineExerciseSearch, SplitVolumeChart, TrainingSplitEditor, WorkoutTypeExercisesEditor).
+- Next: q3.log (long types and names with real taps, 200 % dark, moves; card heights over all days), then the wrap check in q-look2.log.
+- Point 2 FIXED: 125 % at 320/330/390 and 200 % at 320/360/390 (dark) no stepper drops, "?" and menu stay beside the muscles (l2/s3.png). Point 4 FIXED (8 px or more everywhere).
+- 200 % text, 320 and 360: the title "Edit split" runs under "Save" (l2/s3.png). Old or new: q4.log, base run.
+- Wrap check, own run, new build, both accounts, six widths, all 8 split states each, nothing missed (tool c3d97854): 13 wrapped or cut + 2 small targets = the PR text. 11 of the 13 are sample-edge's long names. l2/wrap-new/wrap.json. Base run under way (l2/wrap-base).
+- Points already in: Prettier clean, release bullet the same in both files.
+- Base run: 67 small targets (as claimed) and 68 wrapped or cut (claimed 57; 60 this morning). Compared entry by entry with the builder's w15 files: on the base the "own rep range" state scrolls sideways, and the check reports that either as one scroll or as each cut button; plus one name on three lines. So the base number swings between 57 and 68; the new build gives the same 13 both times. [optional] PR text: "from about 60 to 13".
+- Longest workout type ("Posterior chain & accessories, slow day") + second type + 92-letter exercise, sample-edge, 100 % light and 200 % dark: real taps 12, 8, 4 and 1 px inside the second pill never remove, a tap 3 px inside the cross removes, at 320/360/390 (and 440 at 100 %). Nothing off the screen, no stepper dropped. Move by menu and by day arrows right at 320, also at 200 % dark.
+- Card heights over all 24 cards (sample-regular), new against base, each: 320 +11.8, 360 +14.0, 380 +16.0, 387 and 390 +0.3 px; names on two lines 0 against 13/7/3/1/1. Claim "11 to 16 px at 320 to 387" right, except that 387 already has the lower card.

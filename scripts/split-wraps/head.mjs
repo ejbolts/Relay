@@ -1,0 +1,7 @@
+// node head.mjs <port> <tag> <widths> [css] [text] : where every block above day 1 starts and ends
+import { readFileSync } from 'node:fs';
+import { start, editor } from '/tmp/relay-review/review-split-wraps/lib.mjs';
+const [port, tag, widths = '320,390', css = '', text = '100'] = process.argv.slice(2); const s = await start(port, 'sample-regular', 'light', '390x844', text, 7000); const { page } = s; await editor(page); await page.waitForTimeout(2500); if (css) await page.addStyleTag({ content: readFileSync(css, 'utf8') });
+for (const w of widths.split(',')) { await page.setViewportSize({ width: Number(w), height: 844 }); await page.waitForTimeout(400);
+  console.log(tag, w, await page.evaluate(() => { const ed = document.querySelector('dialog.routine-editor-screen'); const o = ed.getBoundingClientRect().top - ed.scrollTop; const q = { header: 'header', name: '.routine-name-input', toggle: '.routine-active-toggle', date: '.split-editor-schedule input[type=date]', card: '.split-volume', cardhead: '.split-volume > header', ul: '.split-volume ul', cycle: '.routine-days-heading, .routine-day-list-heading, .routine-cycle', list: '.routine-day-list' }; return Object.entries(q).map(([k, c]) => { const e = ed.querySelector(c); if (!e) return `${k} -`; const r = e.getBoundingClientRect(); return `${k} ${Math.round(r.top - o)}-${Math.round(r.bottom - o)}`; }).join(' | '); })); }
+await s.close();

@@ -1,0 +1,4 @@
+import { start, editor } from '/tmp/relay-review/review-split-wraps/lib.mjs';
+const s = await start(8283, 'sample-regular', 'light', '390x844', '100', 6000); const { page } = s; await editor(page);
+console.log(await page.evaluate(() => { const v = document.querySelector('.split-volume-value'); const n = document.querySelector('.split-volume-name'); const w = (host, tag, t) => { const e = document.createElement(tag); e.textContent = t; e.style.cssText = 'position:absolute;white-space:nowrap;width:auto'; host.append(e); const r = e.getBoundingClientRect().width; e.remove(); return `${t}=${r.toFixed(1)}`; };
+  return [...['9', '10.5', '28.5', '88.5', '100', '100.5'].map((t) => w(v, 'b', t)), '1ch: ' + w(v, 'span', '0'), ...['Mid / Upper Back', 'Spinal erectors', 'Lateral neck flexors', 'Neck extensors', 'Rear deltoids', 'Hamstrings', 'Hip flexors', 'Adductors', 'Upper traps'].map((t) => w(n, 'span', t))].join(' | '); })); await s.close();

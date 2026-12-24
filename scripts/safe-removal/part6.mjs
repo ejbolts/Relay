@@ -50,4 +50,9 @@ await step('two', async () => {
   await click(a.page, '.pending-workout-save button', 'Review'); await a.page.waitForTimeout(4000); await show('14 A reviews'); console.log('same', await same()); await a.page.screenshot({ path: `${out}/p6-reviewed.png` });
   await logger(a.page).catch(() => {}); await finish(a.page); console.log('none', await none()); await a.page.waitForTimeout(2500); await show('15 A finished again'); console.log('saved', (await mine()).map(sets)); await a.page.screenshot({ path: `${out}/p6-end.png` });
 });
+await step('elsewhere', async () => {
+  await logger(a.page); await tick(a.page, 0, 0); console.log('same', await same()); await off(a, true); await tick(a.page, 0, 1); await tick(a.page, 1, 0); await show('20 both in step, then A logs two more offline');
+  await logger(b.page); await finish(b.page); await until(async () => (await server()).endsWith('none')); await show('21 B finished'); await off(a, false); await until(async () => (await dlg(a.page)).includes('sync conflict')); await a.page.waitForTimeout(8000); await show('22 A online, 8 s later'); await a.page.screenshot({ path: `${out}/p6-elsewhere.png` });
+  await click(a.page, 'dialog[open] button', 'Keep this device'); await a.page.waitForTimeout(4000); await show('23 A keeps its own'); await finish(a.page); await until(async () => (await server()).endsWith('none')); await a.page.waitForTimeout(2000); console.log('saved', (await mine()).map((w) => w.movements.map((m) => m.sets.filter((x) => x.completed).length).join('+')));
+});
 await a.close(); await b.close(); console.log('problems', a.problems, b.problems);

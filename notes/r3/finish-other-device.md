@@ -1,32 +1,36 @@
 # D17: finishing a workout keeps what another device logged in it
 
-## Second round, after the review ("merge after fixes"): STOPPED 17:15 UTC, NOT FINISHED
-Head `c1653dc7`, pushed, worktree clean, my servers stopped. Three commits since the reviewed `059dbbd4`.
+## Third round, after the second look: DONE at `7052b5f4` (24 Dec, 19:09 UTC)
+- The clearing rule compares with what the finish saves, through the same functions: `finishedSet` (new, taken out of `checkWorkoutFinish`) and `finalizeWorkoutIdentity`. A name the app gave itself doesn't count as typed.
+- Failing first, now fine: 192 finished workouts of every kind go through `checkWorkoutFinish` and `finishedWorkoutInput` and are recognised as saved; the generated sequences now hold cardio and partial-only sets, use the real payload and check that a draft equal to the saved one always goes. 12,000 per server kind: 0 faults (old rule, same generator: 363 and 234).
+- PARITY.md line moved: no conflict with any of the 43 open PRs (merged one by one with `git merge-tree`).
+- Checks: web 415 of 415 in 20 files, `tsc -b`, eslint, build, mobile typecheck, mobile jest 352 of 352 (`savedWorkouts.test.tsx` failed once in a first cold run and passed in the next three).
+- Not changed, as before D17: a change here to the type, date, machine settings or machine photo alone goes without a question. In the PR text.
 
-**Done, each with tests that fail on `059dbbd4`**
-1. **Sets logged here when another device finished (must fix 1, G3/G4), also without a finish of its own.** `savedWorkoutMatchesOldDraft` (`frontend/src/workoutDraft.ts`) now clears a draft only when the saved workout holds every entered set and note, and no ticked set that the draft lacks. New `frontend/src/AppFinishedElsewhere.test.tsx` runs the whole App with the real sync against the stand-in server: 4 of 4 pass, 3 fail with the old rule. "Keep this device" keeps the sets, and "Use other device" drops them.
-2. **Failed look after a refused finish (G1).** `finishAfterOwnLostSave` (shared, so the native sender gets it without a `mobile/` change) looks again until the server answers, or until the finish is thrown away. New `useFinishedWorkoutQueue.test.tsx`.
-3. **Refused discard (G2).** 500, 422 and 429 no longer stop the next workout from being finished.
-4. Small: the question goes away by itself when both devices have ended the workout.
 
-Results: 89 of 89 in the four related files, and 8 of those fail on `059dbbd4`.
+## Second round, after the review: DONE at `0387affd` (24 Dec, 18:40 UTC)
+Pushed, worktree clean, servers stopped. PR text: `/tmp/relay-review/pr/finish-keeps.md`; pictures: `/tmp/relay-review/media/finish-keeps/`.
 
-**Left, in this order**
-1. Extend the generated sequences and orders so they go through the App's own clearing rule (point 5). Not started.
-2. App tests for a second tab. An app restart is only covered by the App tests starting from a stored draft.
-3. Native app: read only so far. It has no such clearing rule (`restoreDraft` in `WorkoutProvider.tsx` drops only another account's, a queued or an expired empty draft). Rerun mobile typecheck and jest, above all the `finishedQueueSender` tests, because the shared look now waits and repeats.
-4. "Keep this device" still leaves the sets both phones had in two workouts (point 4). Looks not small: the sync does not know the saved workout. Name it in the PR text.
-5. `tsc -b`, eslint, related web tests, the long orders and sequences, the real API, two phones in the running app, docs (TECHNICAL-REFERENCE, PARITY), PR text with "Merge #688 first".
+| Point | Result |
+| --- | --- |
+| 1. Sets logged here when another device finished, with or without a finish here | Fixed in `savedWorkoutMatchesOldDraft`: the draft goes by itself only when the saved workout is the same (entered sets, notes, name, order, supersets). `AppFinishedElsewhere.test.tsx` runs the whole App: 5 pass; of the first 4, 3 fail with the old rule |
+| 2. Failed look after a refused finish | Repeated until the server answers; in the shared function, so the native sender has it too |
+| 3. Discard refused with 500, 422, 429 | No longer blocks finishing the next workout |
+| 4. "Keep this device" leaves shared sets in two workouts | Not changed (the sync does not know the saved workout). Named in the PR text and the technical reference |
+| 5. Generated sequences through the App's rule | Done, also with second tabs and with the question answered. 12,000: 0 faults; 366 with the old rule. Older server, 12,000: 0 |
+| Second tab | In the sequences, and one App test: the answer in one tab settles the other |
 
-**Do not trust yet**
-- Everything below this section describes `059dbbd4`. Its numbers (32,000 orders, 24,000 sequences, real API, running app, mobile jest) were NOT repeated on the new code.
-- `tsc -b` last passed before the newest tests and the last synchronizer change; eslint was not run on this round.
-- `workoutDraft.test.ts`: the saved workout in the old test had no notes although its draft had some. I gave it the notes, because the new rule counts them.
-- The PR text below is out of date.
+**Found by the new sequences and fixed:** while a refused finish waited for its review, "Keep this device" on the next workout did nothing and the question came back every time (named test added).
 
-**Next commands:** `L=/tmp/relay-review/safe-removal; bash $L/vt17.sh $L/x.log src/AppFinishedElsewhere.test.tsx --testTimeout=60000`; order test `$L/d17/orders.test.ts` (copy to `src/tmpOrders.test.ts`, `ORDERS_OUT`, `DEPTH=3`, remove afterwards); running app `$L/two/part6.mjs 8278 two unsent alone`; the reviewer's `node two/mine.mjs <port> live|extra|both`.
+**Checks on this code:** orders 64,000 one phone (0 asked, 0 lost), 3,200 two phones (964 asked, 0 lost); 656 sequences on the real API, 0 faults; running app, two phones, finished elsewhere and waiting finish; vitest 430 of 430 in 25 files; mobile typecheck, jest 352 of 352 (the two `savedWorkouts.test.tsx` failures are gone on the quiet machine); `tsc -b`, eslint, prettier, build. No backend file changed since `059dbbd4`, so pytest was not repeated. Merges without conflict with `feature/sign-out-keeps-workout` and `feature/no-half-saves`. Release note placed with note-anchor.py.
+
+**Left:** open the PR (GitHub's checks start with it) and an independent look at `059dbbd4..0387affd`.
+
+**Known gap, small:** a refused finish that is opened for review closes by itself when three things meet: its last save had arrived without an answer, the person had typed the duration by hand before that save, and another device ended the workout after seeing it. The other device had every set, so nothing unseen is lost. Read in the code, not reproduced in the app.
 
 ---
+
+First round, as reported on `059dbbd4` (its PR text is replaced by the file above):
 
 Branch `feature/finish-keeps-other-device` (worktree `/home/user/wt/finish-other-device`), stacked on #688 (`c13d11c0`), pushed. No PR opened. Version stays 1.5.0. No migration. No `mobile/` source file changed.
 
@@ -82,23 +86,4 @@ Two expected values in `activeWorkoutSynchronizer.test.ts` gained the new field.
 - If the phone's storage lost its notes of the unanswered saves, one phone alone is asked to review instead of finishing by itself. Nothing is lost.
 - Two phones ask in 482 of 1,600 bad-signal orders. All of these have another phone's sets in a workout that this phone discarded or finished without having seen them.
 - Not changed, as decided: a training partner's correction after a lost answer.
-
-## PR text
-Title: **Finishing a workout keeps the sets another device logged**
-
-> **Stacked on #688; merge that first.**
->
-> If a phone lost its connection right after starting a workout, it could finish that workout later and silently end the copy another device had gone on logging in. Those sets were gone.
->
-> - The app now says when no save of the workout was ever answered (`active_workout_unanswered`, optional). If the server still has a live copy, it refuses the finish. When that copy is just the phone's own save, the phone finishes again by itself. Otherwise the workout waits for review, and opening it brings both devices' sets together.
-> - One phone alone no longer gets "Both devices changed" when it starts a new workout before the discard or finish of the last one got through.
-> - Throwing away a workout that waits for review no longer ends the live workout on the other device.
->
-> **Compatibility:** no migration. An older app sends no such field and is answered as before, so it can still end the other device's sets until it is updated. An older server ignores the field.
->
-> **Tested:** every short order of logging, undoing, discarding and finishing on good, slow and lost connections, with one and two phones: nothing lost, nothing back; before, 101 of 1,600 two-phone orders lost sets. One phone is never asked. Also with the real API, and with two phones in the running app.
->
-> Platforms: both (the rule is shared; no `mobile/` source changed)
-
-Add the usual attribution lines.
 
