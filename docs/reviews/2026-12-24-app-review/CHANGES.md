@@ -431,7 +431,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** The existing art system with five new emblems, on measures that are already worked out.
 - **Done when:** The simulation shows the wait shrink, the art holds up at 40 px in light and dark, and six level buttons
   fit on one line at 320 px.
-- **Status:** Built; the details above the border list are being made to scroll, then review.
+- **Status:** Built; review after the usage limit resets.
 
 ### C7. A first workout that counts
 
