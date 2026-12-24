@@ -36,6 +36,7 @@
 
 | Idea | Why |
 | --- | --- |
+| Working out all records after an update only when their rules changed (D16) | Built (branch `feature/keep-records-at-release`) and dropped after its review: about 4 s less server start in three of the last nine updates, but a rule change it missed would leave wrong records, and updates also repair records today |
 | Keeping an account's numbers on the server across days and friends' actions | A hidden use of today's date could show old numbers; about a second of server work a day for the longest histories |
 | Showing the phone's own copy even sooner | No gain could be measured on its own |
 | Popups and toasts that fade out | Every close would take about 0.18 s longer, and a quick next tap would be lost |

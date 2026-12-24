@@ -639,7 +639,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Every release makes the server work out everybody's records before it answers: 8 s of processor time for 17 sample accounts, and it grows with everyone's history.
 - **Plan:** Look at the files that hold the rules, found by following the code's own imports so none can be forgotten.
 - **Done when:** A changed rule still rebuilds; a changed text does not.
-- **Status:** In review.
+- **Status:** Dropped after its review: it would have saved about 4 s of server start in three of the last nine updates, and a rule change it missed would leave wrong records without anybody noticing. See `BACKLOG.md`.
 
 ### D17. Finishing a workout keeps what the other device logged
 

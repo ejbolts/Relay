@@ -3,6 +3,9 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 23:05 UTC:** 51 pull requests are open, #677 to #727. New: D15 (#725), A13 (#726) and A10 (#727). The rehearsal
+  with all of them found no conflict, but one crash that git does not see: #676 uses a name #720 no longer brought along.
+  Fixed in #720. D16 was built, reviewed and dropped (see `BACKLOG.md`). One agent works until the limit renews at 00:20 UTC.
 - **24 Dec, 22:30 UTC:** 48 pull requests are open, #677 to #724, counting these documents. New: D9 (#720), A17 (#721),
   D14 (#722), A18 (#723) and A12 (#724). Most work rests until the 5-hour usage limit renews on 25 Dec at 00:20 UTC;
   everything is committed and pushed. Three short checks go on: A10, A13 and D15. Built, waiting for a review: D16. Review
