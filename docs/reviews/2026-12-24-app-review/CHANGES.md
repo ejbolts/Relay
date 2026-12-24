@@ -538,7 +538,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** 38.1 kg after 83.3 kg is saved without a word, and reaching a weight goal says "Check-in saved".
 - **Plan:** One shared rule each. No confetti, no reward and nothing about speed: body weight never earns anything.
 - **Done when:** Tests cover losing, gaining, keeping a range, pounds and a first check-in.
-- **Status:** Corrected, waiting for a second look.
+- **Status:** Pull request open: [#717](https://github.com/ejbolts/Relay/pull/717).
 
 ## D. Found in a second sweep
 
