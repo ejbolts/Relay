@@ -1513,6 +1513,19 @@
   text-align: left;
 }
 
+/* Where opened comments, and their button once they close, come to rest: above the tab bar and
+   below the status bar, or below a profile's fixed header. */
+.workout-comments,
+.discussion-comments-button {
+  scroll-margin-block: calc(env(safe-area-inset-top) + 0.5rem) 1rem;
+}
+.tracker-app.has-tab-bar :is(.workout-comments, .discussion-comments-button) {
+  scroll-margin-bottom: calc(var(--p-tab-bar-height) + 1rem);
+}
+.shared-profile-screen :is(.workout-comments, .discussion-comments-button) {
+  scroll-margin-top: var(--overlay-header-content-offset);
+}
+
 .comment-delete-dialog > p {
   margin: 0;
   padding: 1rem;
@@ -1680,11 +1693,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-  scroll-margin-bottom: 1rem;
-}
-/* Comes to rest above the tab bar when its comments open. */
-.tracker-app.has-tab-bar .comment-composer {
-  scroll-margin-bottom: calc(var(--p-tab-bar-height) + 1rem);
 }
 .comment-composer textarea {
   flex: 1;

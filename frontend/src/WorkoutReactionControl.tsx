@@ -140,6 +140,14 @@ export function WorkoutReactionControl({
     onOpenChange(next !== null);
   }
 
+  const lastPanel = useRef(panel);
+  useLayoutEffect(() => {
+    // Closing a thread longer than the screen would leave its button far above.
+    if (lastPanel.current === 'comments' && !panel)
+      commentTrigger.current?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    lastPanel.current = panel;
+  }, [panel]);
+
   const focusKey = focus?.key;
   useEffect(() => {
     if (!focus) return;

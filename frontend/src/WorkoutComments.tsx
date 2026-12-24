@@ -51,7 +51,7 @@ export function WorkoutComments({
   onOpenMember?: (person: WorkoutComment['author']) => void;
   onCountChange: (count: number, summary?: WorkoutReactions) => void;
   active?: boolean;
-  /** Brings the last comments and the field into view once open, without taking focus. */
+  /** Brings the comments and the field into view once open, from the first one, without taking focus. */
   revealWhenOpened?: boolean;
   /** Let an enclosing card own the height glide, including asynchronous comment loads. */
   onLayoutChange?: (key: string) => void;
@@ -88,7 +88,6 @@ export function WorkoutComments({
   const input = useRef<HTMLTextAreaElement>(null);
   const focused = useRef<HTMLElement>(null);
   const section = useRef<HTMLElement>(null);
-  const composer = useRef<HTMLFormElement>(null);
   const scrolledAway = useRef(false);
   const layoutKey = JSON.stringify([
     active,
@@ -191,13 +190,15 @@ export function WorkoutComments({
     };
   }, [revealing]);
   useEffect(() => {
-    if (!revealing || loading || !composer.current) return;
+    const thread = section.current;
+    if (!revealing || loading || !thread) return;
     // The field may have opened below the screen. Only as far as needed, and never focused: that
-    // would open the keyboard.
-    return afterHeightGlide(composer.current, () => {
+    // would open the keyboard. "nearest" shows the end of a thread that fits on the screen and the
+    // start of a longer one, whose first comment is where reading begins.
+    return afterHeightGlide(thread, () => {
       if (scrolledAway.current) return;
-      composer.current?.scrollIntoView?.({
-        block: 'nearest',
+      thread.scrollIntoView?.({
+        block: thread.getBoundingClientRect().top < 0 ? 'start' : 'nearest',
         behavior: motionReduced() ? 'auto' : 'smooth',
       });
     });
@@ -501,7 +502,6 @@ export function WorkoutComments({
         </div>
       )}
       <form
-        ref={composer}
         className="comment-composer"
         onSubmit={(event) => {
           event.preventDefault();

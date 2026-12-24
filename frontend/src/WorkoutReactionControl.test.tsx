@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { LAST_USER_KEY } from './deviceAccount';
 import { clearPendingReactions, PENDING_REACTIONS_KEY } from './pendingReactions';
-import type { CommentPage, WorkoutReactions } from './types';
+import type { CommentPage, WorkoutComment, WorkoutReactions } from './types';
 import type { WorkoutFocus } from './workoutFocus';
 import { WorkoutReactionControl } from './WorkoutReactionControl';
 
@@ -599,26 +599,106 @@ it('brings the comment field into view when opened by its button, without taking
     // Nothing moves while the comments are on their way.
     expect(scrolled).toEqual([]);
     await answered();
-    expect(scrolled).toEqual(['comment-composer']);
+    expect(scrolled).toEqual(['workout-comments']);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
     expect(document.activeElement?.tagName).not.toBe('TEXTAREA');
 
-    // Closing them moves nothing.
+    // Closing them keeps their button on the screen.
     await toggle();
     await settle();
-    expect(scrolled).toHaveLength(1);
+    expect(scrolled).toHaveLength(2);
+    expect(scrolled[1]).toContain('discussion-comments-button');
 
-    // Nor does anything move for someone who scrolled on while they loaded.
+    // Nothing moves for someone who scrolled on while they loaded.
     await act(async () => root.render(<Harness key="again" />));
     await toggle();
     document.dispatchEvent(new Event('touchmove'));
     await answered();
     expect(host.querySelector('.comment-composer')).not.toBeNull();
-    expect(scrolled).toHaveLength(1);
+    expect(scrolled).toHaveLength(2);
   } finally {
     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
   }
 });
+
+it.each([1, 8, 24])(
+  'opens %i comments at the first one or whole, and closes with their button in view',
+  async (count) => {
+    // A stand-in for the layout: the button low on an 800px screen, 100px a comment, 100px the field.
+    const screen = 800;
+    let scrollY = 0;
+    const box = (element: Element) => {
+      if (element.matches('.discussion-comments-button')) return [650, 700];
+      const start = 700 + 100 * [...host.querySelectorAll('.workout-comment')].indexOf(element);
+      if (element.matches('.workout-comment')) return [start, start + 100];
+      const end = 700 + 100 * count;
+      if (element.matches('.comment-composer')) return [end, end + 100];
+      return element.matches('.workout-comments') ? [700, end + 100] : [0, 0];
+    };
+    const place = (element: Element) => box(element).map((edge) => edge - scrollY);
+    const at = (selector: string) => place(host.querySelector(selector)!);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const [top, bottom] = place(this);
+      return { top, bottom, height: bottom - top } as DOMRect;
+    });
+    Object.assign(HTMLElement.prototype, {
+      // "nearest" as browsers define it: https://drafts.csswg.org/cssom-view/#determine-the-scroll-into-view-position
+      scrollIntoView(this: HTMLElement, { block }: ScrollIntoViewOptions) {
+        const [top, bottom] = place(this);
+        const taller = bottom - top > screen;
+        if (block === 'start') scrollY += top;
+        else if (top < 0 && bottom > screen) return;
+        else if (taller ? bottom > screen : top < 0) scrollY += top;
+        else if (taller ? top < 0 : bottom > screen) scrollY += bottom - screen;
+      },
+    });
+    const comment = (index: number): WorkoutComment => ({
+      id: `c${index}`,
+      author: {
+        id: 'u1',
+        username: 'taylor',
+        display_name: 'Taylor Sample',
+        profile_photo_url: null,
+      },
+      body: `Comment ${index}`,
+      parent_id: null,
+      reply_to: null,
+      created_at: '2026-07-01T10:00:00Z',
+      edited_at: null,
+      can_edit: false,
+      can_delete: false,
+      reactions: { counts: [], yours: null },
+    });
+    vi.spyOn(api.sharing, 'comments').mockResolvedValue({
+      items: Array.from({ length: count }, (_, index) => comment(index)),
+      total: count,
+      next_offset: null,
+    });
+    const commentsButton = () =>
+      host.querySelector<HTMLButtonElement>('.discussion-comments-button')!;
+    const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    try {
+      await act(async () => root.render(<Harness />));
+      await act(async () => commentsButton().click());
+      await settle();
+      expect(host.querySelectorAll('.workout-comment')).toHaveLength(count);
+      expect(at('.workout-comment')[0]).toBeGreaterThanOrEqual(0);
+      expect(at('.workout-comment')[1]).toBeLessThanOrEqual(screen);
+      if (count === 1) expect(at('.comment-composer')[1]).toBe(screen);
+
+      // Read to the end, then close them there.
+      scrollY = 100 * count;
+      await act(async () => commentsButton().click());
+      expect(at('.discussion-comments-button')[0]).toBeGreaterThanOrEqual(0);
+      expect(at('.discussion-comments-button')[1]).toBeLessThanOrEqual(screen);
+    } finally {
+      vi.restoreAllMocks();
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  },
+);
 
 it('leaves the scrolling to the highlighted comment when a notification opened it', async () => {
   const scrolled: string[] = [];
