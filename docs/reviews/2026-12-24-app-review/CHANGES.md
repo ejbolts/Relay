@@ -296,8 +296,7 @@ training, "regular" the one with a year. They show the difference between two ve
   imports, weigh-ins and archiving still rebuild everything.
 - **Done when:** A test with random histories gives exactly the same records both ways (11,800 comparisons, no
   difference), and a cardio save costs about 20 instead of 500 ms.
-- **Status:** In review. One fix needed so far: correcting cardio while another device merges that exercise
-  (`feature/narrow-record-rebuilds`).
+- **Status:** Reviewed; the fix is being checked again.
 
 ### B8. A long history is read once for all awards
 
@@ -308,8 +307,7 @@ training, "regular" the one with a year. They show the difference between two ve
   needs.
 - **Done when:** The same people hold the same rewards with the same dates, including somebody exactly on a target;
   collection about 350 to 56 ms.
-- **Status:** In review. One fix needed so far: a delete warning can fail if a save lands at the same moment
-  (`feature/faster-awards`).
+- **Status:** Pull request open: [#682](https://github.com/ejbolts/Relay/pull/682).
 
 ### B9. Small photos for small faces, and a lighter first visit
 
