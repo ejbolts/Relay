@@ -140,6 +140,9 @@ export function authErrorText(error: ServerError): string {
       return 'This account has been disabled. Contact the person who runs this server.';
     case 'not_authenticated':
       return 'Your session has ended. Sign in again to continue.';
+    // Not a fault: the server says it is busy saving, and that trying again soon helps.
+    case 'database_busy':
+      return error.message;
   }
   if (error.status === 422) return 'Check your details and try again.';
   if (error.status === 429) return 'Too many attempts. Wait a few minutes before trying again.';
