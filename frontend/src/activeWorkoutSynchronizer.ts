@@ -122,10 +122,8 @@ export class ActiveWorkoutSynchronizer {
   /** What this device sent since `base` without hearing back; null when there is nothing. */
   private unansweredSince(base: SharedWorkoutSnapshot): UnansweredDraftSaves | null {
     const kept = this.deps.unanswered?.();
-    const sessions = [this.deps.local()?.clientSessionId, base.draft?.clientSessionId];
-    if (!kept || !sessions.includes(kept.sessionId)) return null;
     // Without numbers (a note from an older release) only those after `base` can matter.
-    return kept.saves || kept.revision >= base.revision ? kept : null;
+    return kept && (kept.saves || kept.revision >= base.revision) ? kept : null;
   }
 
   /**
@@ -222,12 +220,20 @@ export class ActiveWorkoutSynchronizer {
         }
         if (sent?.pendingSave) return;
         const inStep = () => draftSignature(sent) === draftSignature(base.draft);
-        const unanswered = this.replacement ? null : this.unansweredSince(base);
+        let unanswered = this.replacement ? null : this.unansweredSince(base);
         // Whether only the server can tell which of them it holds, below others' changes.
         let unclear = false;
         if (!this.replacement && (inStep() || unanswered)) {
           const remote = await this.deps.read();
           if (this.stopped) return;
+          // Saves of another workout say nothing here. The server's counts too: a workout discarded
+          // here before its first save was answered is in neither of this device's copies.
+          const workouts = [sent, base.draft, remote.draft].map((draft) => draft?.clientSessionId);
+          if (
+            unanswered &&
+            (!workouts.includes(unanswered.sessionId) || this.deps.queued(unanswered.sessionId))
+          )
+            unanswered = null;
           if (unanswered && remote.revision > base.revision) {
             if (this.isOwnSave(remote, base, unanswered)) {
               // A save whose answer was lost did arrive: the server's copy is this device's own,
@@ -281,10 +287,12 @@ export class ActiveWorkoutSynchronizer {
           !replacing &&
           sent === null &&
           this.deps.local() === null &&
-          response.draft?.clientSessionId !== base.draft?.clientSessionId
+          response.draft?.clientSessionId !== base.draft?.clientSessionId &&
+          !(response.draft && response.draft.clientSessionId === unanswered?.sessionId)
         ) {
           // The workout ended here is already gone from the server, which now holds another
-          // device's new one (or none): take it rather than ask which to keep.
+          // device's new one (or none): take it rather than ask which to keep. The one discarded
+          // here before its first answer is still there only if another device went on with it.
           this.conflict = null;
           this.accept(response);
           this.report('synced');

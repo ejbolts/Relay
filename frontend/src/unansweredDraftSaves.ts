@@ -91,11 +91,13 @@ export function noteUnansweredDraftSave(
   const current = kept?.userId === userId ? kept : null;
   if (put === undefined) return current;
   try {
-    const sessionId = put?.draft?.clientSessionId;
-    if (!put || !sessionId) {
+    if (!put) {
       store.removeItem(UNANSWERED_DRAFT_SAVES_KEY);
       return null;
     }
+    // A discard leaves the notes of its workout until it is accepted.
+    const sessionId = put.draft?.clientSessionId;
+    if (!sessionId) return current;
     const signature = draftSignature(put.draft);
     const same = current?.sessionId === sessionId && current.revision === put.revision;
     const earlier = same ? current.signatures.filter((item) => item !== signature) : [];

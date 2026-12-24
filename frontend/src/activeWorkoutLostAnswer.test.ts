@@ -369,6 +369,71 @@ describe('a lost answer when something else happened too', () => {
   });
 });
 
+describe('discarding a workout whose first save lost its answer', () => {
+  async function startedAndDiscarded() {
+    const phone = device();
+    phone.server.now = { revision: 5, draft: null };
+    phone.box.base = structuredClone(phone.server.now);
+    phone.box.link = ['lost'];
+    phone.box.local = started;
+    const sync = phone.open();
+    await sync.sync();
+    expect(phone.server.now.draft).not.toBeNull();
+    phone.box.local = null;
+    return { ...phone, sync };
+  }
+
+  it.each([
+    ['at once', ['ok'], false],
+    ['when that is not sent at first', ['unsent', 'ok'], false],
+    ['when that loses its answer too', ['lost', 'ok'], false],
+    ['after the app reopened', ['unsent', 'ok'], true],
+  ])('ends it on the server %s', async (_, link, reopened) => {
+    const phone = await startedAndDiscarded();
+    phone.box.link = link.filter((fate) => fate !== 'ok') as typeof phone.box.link;
+    let sync = phone.sync;
+    for (let attempt = 0; attempt < link.length; attempt += 1) {
+      await sync.sync();
+      if (reopened) sync = phone.open();
+    }
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(phone.box.local).toBeNull();
+    expect(phone.server.now.draft).toBeNull();
+  });
+
+  it('asks when another device went on with it, also after the app reopened', async () => {
+    const { box, server, open, sync } = await startedAndDiscarded();
+    const theirs = { revision: 7, draft: workout([squat, row('curl', [12, 10])]) };
+    server.now = theirs;
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    const again = open();
+    await again.sync();
+    expect(again.status).toBe('conflict');
+    expect(box.local).toBeNull();
+    expect(server.now).toEqual(theirs);
+  });
+
+  it("takes another device's new workout", async () => {
+    const { box, server, sync } = await startedAndDiscarded();
+    server.now = { revision: 7, draft: workout([curl], 'another-session') };
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(box.local).toEqual(server.now.draft);
+  });
+
+  it('leaves it to the queue when it was finished instead', async () => {
+    const { box, server, put, sync } = await startedAndDiscarded();
+    box.queued = SESSION;
+    put.mockClear();
+    await sync.sync();
+    expect(put).not.toHaveBeenCalled();
+    expect(box.local).toBeNull();
+    expect(server.now.draft).not.toBeNull();
+  });
+});
+
 it('keeps an undone removal or asks when a second device adds a set after the lost reply', async () => {
   const { box, server, open } = device();
   const sync = open();
