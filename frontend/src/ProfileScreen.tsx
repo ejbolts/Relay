@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react';
 import { SharedProfileScreen, type SharedWorkoutListProps } from './SharedProfiles';
 import { useSettingsPageJump } from './settingsNavigationContext';
+import type { TrackedWorkout } from './types';
 import { useUserSession } from './userContext';
 
 export function ProfileScreen({
   onOpenSplits,
   dataRevision = null,
+  workouts,
   active,
   preloadReady = true,
   renderWorkouts,
@@ -13,6 +15,8 @@ export function ProfileScreen({
 }: {
   onOpenSplits?: (routineId?: string) => void;
   dataRevision?: string | null;
+  /** The account's loaded workouts, or null until they are. */
+  workouts: TrackedWorkout[] | null;
   active: boolean;
   /** False while Home's own data is still loading, so the hidden profile waits its turn. */
   preloadReady?: boolean;
@@ -31,7 +35,7 @@ export function ProfileScreen({
         active={active}
         preloadReady={preloadReady}
         profileId={user.id}
-        ownProfile={{ user, onSaved: updateUser }}
+        ownProfile={{ user, workouts, onSaved: updateUser }}
         onChooseSharing={onChooseSharing}
         renderWorkouts={renderWorkouts}
       />

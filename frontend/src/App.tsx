@@ -184,9 +184,11 @@ import { onTipTarget, type TipAction } from './tipActions';
 import { Toast, useToast } from './Toast';
 import { UnlockCelebrations } from './lazyScreens';
 import { CollectionPrefetch } from './CollectionPrefetch';
+import { cachedCollection } from './collectionStore';
 import { TrainingBlockDialog } from './lazyScreens';
 import {
   buildFinishSummary,
+  finishReward,
   finishSummaryIsFor,
   finishSummaryTimeLeft,
   finishSummaryWorkoutGone,
@@ -1736,12 +1738,23 @@ function AppContent() {
     return () => window.removeEventListener('popstate', restoreNavigation);
   }, []);
 
-  async function saveWorkout(payload: WorkoutInput) {
+  async function saveWorkout(payload: WorkoutInput, hasRecord: boolean) {
     const wasEditing = editingWorkout !== null;
     const resumedId = resumingWorkoutId;
     if (!wasEditing) {
+      const summary = buildFinishSummary(payload, exercises, workouts, Date.now(), resumedId);
+      // Worked out here, so the pop-up opens with it. The kept Collection does not know of workouts
+      // still waiting to send, so it says nothing then.
+      const collection = hasRecord || finishedQueue.items.length ? null : cachedCollection();
+      if (collection)
+        summary.nextReward = finishReward(
+          summary,
+          collection.borders.borders,
+          workouts,
+          localDate(),
+        );
       finishedQueue.queue(payload);
-      rememberFinish(buildFinishSummary(payload, exercises, workouts, Date.now(), resumedId));
+      rememberFinish(summary);
       setActiveWorkoutStartedAt(null);
       setActivePartnerId(null);
       setResumingWorkoutId(null);
@@ -3268,6 +3281,7 @@ function AppContent() {
                 key={user.id}
                 onOpenSplits={openSplits}
                 dataRevision={dataRevision}
+                workouts={homeReadsShown.workouts ? workouts : null}
                 active={tab === 'profile'}
                 preloadReady={startupRefreshed}
                 onChooseSharing={openSharingSettings}

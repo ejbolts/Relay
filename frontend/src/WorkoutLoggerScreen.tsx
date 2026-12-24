@@ -378,7 +378,8 @@ export function WorkoutLogger({
   onEditSplit?: () => void;
   onExerciseFavorite: (exerciseId: string, isFavorite: boolean) => Promise<void>;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
-  onSave: (payload: WorkoutInput) => Promise<void>;
+  /** `hasRecord` is whether a set in it is shown as a PR. */
+  onSave: (payload: WorkoutInput, hasRecord: boolean) => Promise<void>;
   /** Opens the workout screen from wherever the app is. */
   onShow: () => void;
   activeStartedAt: number | null;
@@ -1657,7 +1658,10 @@ export function WorkoutLogger({
     setError(null);
     try {
       cancelRestTimer();
-      await onSave({ ...sharedFields, ...finishedWorkoutInput(check) });
+      await onSave(
+        { ...sharedFields, ...finishedWorkoutInput(check) },
+        [...prBadges.values()].some((badges) => badges.size > 0),
+      );
       return true;
     } catch (saveError) {
       savingRef.current = false;

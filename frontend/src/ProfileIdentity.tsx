@@ -18,6 +18,7 @@ import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { ProfileBorderPicker, type CollectionTab } from './ProfileBorderPicker';
+import { ProfileNextReward } from './ProfileNextReward';
 import { ProfilePhotoCrop } from './ProfilePhotoCrop';
 import { DEFAULT_PHOTO_CROP, type PhotoCrop } from './profilePhotoGeometry';
 import { useToast } from './Toast';
@@ -25,17 +26,20 @@ import { motionReduced } from './motion';
 import { usePanelShown } from './panelShown';
 import { formatMemberSince, SEX_LABELS } from './profileDisplay';
 import { SexMark } from './SexMark';
-import type { Sex, User } from './types';
+import type { Sex, TrackedWorkout, User } from './types';
 import { SettingsNavigationContext } from './settingsNavigationContext';
 
 /** Identity is read-only until Edit profile; photo and text drafts share Save and Cancel. */
 export function ProfileIdentity({
   user,
+  workouts = null,
   onSaved,
   onChooseSharing,
   children,
 }: {
   user: User;
+  /** The account's loaded workouts, whose pace picks the next reward; null until they are. */
+  workouts?: TrackedWorkout[] | null;
   onSaved: (user: User) => void;
   /** Shows the friend QR code button, which can lead to the sharing choices. */
   onChooseSharing?: () => void;
@@ -53,9 +57,10 @@ export function ProfileIdentity({
   const [sex, setSex] = useState<Sex | null>(null);
   const [confirmingSex, setConfirmingSex] = useState(false);
   const sexConfirmed = useRef(false);
-  // The collection dialog, the tab and badge it opened at, and the control to refocus after it.
+  // The collection dialog, what it opened at, and the control to refocus after it.
   const [collection, setCollection] = useState<{
     tab: CollectionTab;
+    border?: string | null;
     badge: string | null;
     opener: HTMLElement | null;
   } | null>(null);
@@ -288,10 +293,19 @@ export function ProfileIdentity({
         )}
       </div>
       {!editing && (
-        <ProfileBadgeRow
-          badges={user.profile_badges ?? []}
-          onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
-        />
+        <>
+          <ProfileBadgeRow
+            badges={user.profile_badges ?? []}
+            onOpen={(opener) => setCollection({ tab: 'borders', badge: null, opener })}
+          />
+          <ProfileNextReward
+            user={user}
+            workouts={workouts}
+            onOpen={(border, opener) =>
+              setCollection({ tab: 'borders', border, badge: null, opener })
+            }
+          />
+        </>
       )}
       {editing && (
         <>
@@ -394,7 +408,8 @@ export function ProfileIdentity({
                     ))}
                   </div>
                   <small id={`${id}-sex-hint`} className="auth-hint">
-                    Only an administrator can change this once saved.
+                    Also sets your strength standard. Only an administrator can change this once
+                    saved.
                   </small>
                 </>
               )}
@@ -452,6 +467,7 @@ export function ProfileIdentity({
           user={user}
           onSaved={onSaved}
           initialTab={collection.tab}
+          initialBorder={collection.border}
           initialBadge={collection.badge}
           onClose={() => {
             const opener = collection.opener;

@@ -1305,7 +1305,11 @@ export function SharedProfileScreen({
   active?: boolean;
   /** Your own profile loads while hidden, but only once this is true. */
   preloadReady?: boolean;
-  ownProfile?: { user: User; onSaved: (user: User) => void };
+  ownProfile?: {
+    user: User;
+    workouts?: TrackedWorkout[] | null;
+    onSaved: (user: User) => void;
+  };
   /** Opened from a friend QR code or invite link. */
   invite?: boolean;
   onLoaded?: (profile: SharedProfile) => void;
@@ -1640,6 +1644,7 @@ export function SharedProfileScreen({
     ownProfile?.user.id === profileId ? (
       <ProfileIdentity
         user={ownProfile.user}
+        workouts={ownProfile.workouts}
         onSaved={ownProfile.onSaved}
         onChooseSharing={onChooseSharing}
       >
