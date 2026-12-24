@@ -39,4 +39,7 @@ final scores with the work lane idle.
 - **Links** (`web/edge.mjs`): `poor` is 400 kbps with a 400 ms round trip, `4g` 9 Mbps with 170 ms.
   Connection set-up is included, so a first visit reads about 1 s slower here than in the tables of
   the round 1 and 2 pull requests.
+- **Downloads:** the browser trusts the link's test certificate, so its cache works as on a phone.
+  Results from before that counted most files twice, once for the page and once for the offline
+  worker: compare downloads only between runs of the same version of these tools.
 - **Not covered:** the native app, which needs an emulator or a phone.
