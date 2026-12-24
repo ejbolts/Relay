@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 16:25 UTC:** 36 pull requests are open, #677 to #712. All five cases of the outside review's second round are
+  fixed and checked by reviewers who did not build them, and #684, #695, #696, #700 and #703 passed a joint test in a
+  browser. The last step is adding that joint test to #703. In review: D9, D17, D18. Being corrected after a review: A18,
+  C10, C13, D3, D4. Being built: A10, A17, C8, D1, D19. Paused: A5, A11, A12, C5. Not started: A13 to A15, B2, B10, C4,
+  D10 to D16. D4 no longer rewrites old workouts when the server starts: its review showed that this could take an earned
+  border away.
 - **24 Dec, 12:30 UTC:** 31 pull requests are open, #677 to #707. Stopped safely at the 5-hour usage limit, which renews
   at 14:20 UTC; everything is committed and pushed. An outside review of nine pull requests found eight faults. Fixed: one
   in #684, two in #700 and two in #703 (#700 and #703 now need #696 first). Under way when work stopped: sets lost after
