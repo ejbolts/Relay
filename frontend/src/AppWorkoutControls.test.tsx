@@ -294,14 +294,14 @@ describe('quieter set rows', () => {
   });
 
   it('names the least help on an assisted lift, and how much of the body it lifted', async () => {
-    liveDraft([60, 20, 40], { ...bench, name: 'Assisted pull-up', equipment: null }, false);
+    liveDraft([60, 40, 50], { ...bench, name: 'Assisted pull-up', equipment: null }, false);
     const line = () => container.querySelector('.heaviest-set-line')?.textContent;
     await mount();
     await tick(1);
     expect(line()).toBe('Least help 60 kg · 0.25× BW (80 kg)');
     await tick(2);
     await tick(3);
-    expect(line()).toBe('Least help 20 kg · 0.75× BW (80 kg)');
+    expect(line()).toBe('Least help 40 kg · 0.50× BW (80 kg)');
   });
 
   /** A finger's tap, at a moment given in milliseconds; a key press or screen reader has none. */
