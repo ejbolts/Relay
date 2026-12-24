@@ -4,6 +4,7 @@ import { validStoredPause } from './workoutPause';
 import type {
   MachineSetting,
   RepRange,
+  TrackedMovement,
   TrackedWorkout,
   WorkoutCategory,
   WorkoutInput,
@@ -315,9 +316,8 @@ const SET_VALUES = [
   'speed_kph',
 ] as const satisfies readonly (keyof WorkoutSetInput)[];
 
-function setSignature(exerciseId: string, item: WorkoutSetInput): string {
+function setSignature(item: WorkoutSetInput): string {
   return JSON.stringify([
-    exerciseId,
     ...SET_VALUES.map((field) => item[field] ?? null),
     item.set_type === 'warmup' || item.warmup === true ? 'warmup' : (item.set_type ?? 'normal'),
     item.failed ?? false,
@@ -325,43 +325,61 @@ function setSignature(exerciseId: string, item: WorkoutSetInput): string {
   ]);
 }
 
+/** Whether something written here, if anything, was saved as it is. */
+const keepsText = (written: string, saved: string | null) =>
+  !written.trim() || written.trim() === saved;
+
+/** Whether `saved` is `movement`, whose entered sets are `sets`, with no other ticked set. */
+function isSavedMovement(
+  movement: StoredDraftMovement,
+  sets: StoredDraftSet[],
+  saved: TrackedMovement,
+): boolean {
+  if (saved.exercise.id !== movement.exerciseId || !keepsText(movement.notes, saved.notes))
+    return false;
+  let next = 0;
+  for (const item of saved.sets) {
+    const entered = sets[next];
+    if (
+      entered &&
+      (item.completed || !entered.completed) &&
+      setSignature(entered) === setSignature(item)
+    )
+      next += 1;
+    else if (item.completed) return false;
+  }
+  return next === sets.length;
+}
+
 /**
- * Whether `workout` is `draft` as saved: every set and note entered in the draft is in it, and no
- * ticked set that the draft doesn't have. Suggested values nobody entered don't count.
+ * Whether `workout` is `draft` as saved: the sets, notes and name entered in the draft, in its
+ * order and supersets, and no ticked set the draft doesn't have. Suggested values nobody entered
+ * don't count.
  */
 function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
-  const saved = workout.movements.flatMap((movement) =>
-    movement.sets.map((item) => ({
-      signature: setSignature(movement.exercise.id, item),
-      completed: item.completed,
-    })),
-  );
-  const entered = draft.movements.flatMap((movement) =>
-    movement.sets
-      .filter((item) => isStoredSetLogged(item) || item.notes?.trim())
-      .map((item) => ({
-        signature: setSignature(movement.exerciseId, item),
-        completed: item.completed,
-      })),
-  );
-  // Ticked sets first, so that an entered one can't use up the ticked set they need.
-  for (const item of entered.sort((a, b) => Number(b.completed) - Number(a.completed))) {
-    const at = saved.findIndex(
-      (other) => other.signature === item.signature && (other.completed || !item.completed),
-    );
-    if (at < 0) return false;
-    saved.splice(at, 1);
+  if (!keepsText(draft.name, workout.name) || !keepsText(draft.notes, workout.notes)) return false;
+  const isTicked = (saved: TrackedMovement) => saved.sets.some((item) => item.completed);
+  const supersets: [string | null, string | null][] = [];
+  let next = 0;
+  for (const movement of draft.movements) {
+    const sets = movement.sets.filter((item) => isStoredSetLogged(item) || item.notes?.trim());
+    if (!sets.length && !movement.notes.trim()) continue;
+    let saved = workout.movements[next];
+    while (saved && !isSavedMovement(movement, sets, saved)) {
+      if (isTicked(saved)) return false;
+      saved = workout.movements[(next += 1)];
+    }
+    if (!saved) return false;
+    supersets.push([movement.supersetKey, saved.superset_group_id]);
+    next += 1;
   }
-  const hasNotes = (notes: string, kept: string | null) => !notes.trim() || kept === notes.trim();
+  const together = (a: string | null, b: string | null) => a !== null && a === b;
   return (
-    !saved.some((item) => item.completed) &&
-    hasNotes(draft.notes, workout.notes) &&
-    draft.movements.every(
-      (movement) =>
-        workout.movements.some(
-          (other) =>
-            other.exercise.id === movement.exerciseId && hasNotes(movement.notes, other.notes),
-        ) || !movement.notes.trim(),
+    !workout.movements.slice(next).some(isTicked) &&
+    supersets.every(([here, there], index) =>
+      supersets
+        .slice(index + 1)
+        .every(([other, saved]) => together(here, other) === together(there, saved)),
     )
   );
 }

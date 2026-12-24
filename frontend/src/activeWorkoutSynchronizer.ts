@@ -230,9 +230,10 @@ export class ActiveWorkoutSynchronizer {
         // The completion queue owns a finished draft until the save succeeds or needs review:
         // it is never sent again, which would make the server hold it as live beside its save,
         // and never brought back from the server. This includes the moment the queue announces
-        // it, before the same finish has cleared it from the active draft.
+        // it, before the same finish has cleared it from the active draft. A choice already made
+        // names the version it replaces itself, whatever still waits in the queue.
         if (
-          this.deps.queued(base.draft?.clientSessionId) ||
+          (!this.replacement && this.deps.queued(base.draft?.clientSessionId)) ||
           this.deps.queued(sent?.clientSessionId)
         ) {
           const remote = await this.deps.read();

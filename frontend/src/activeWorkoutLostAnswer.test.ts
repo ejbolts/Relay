@@ -603,6 +603,20 @@ describe('finishing a workout whose first save lost its answer', () => {
 });
 
 describe('a question', () => {
+  it('is settled by the choice while a refused finish still waits for its review', async () => {
+    const { box, server, open } = device();
+    box.queued = SESSION;
+    box.local = workout([row('press', [5])], 'next-session');
+    server.now = { revision: 8, draft: workout([row('plank', [1])], 'their-session') };
+    const sync = open();
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    await sync.resolve(true);
+    expect(sync.status).toBe('synced');
+    expect(exercises(server.now.draft)).toEqual(['press 5']);
+    expect(exercises(box.local)).toEqual(['press 5']);
+  });
+
   it('goes away when both devices have ended the workout meanwhile', async () => {
     const { box, server, open } = device();
     const sync = open();
