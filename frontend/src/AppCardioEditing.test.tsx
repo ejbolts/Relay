@@ -73,6 +73,8 @@ const set = (id: string, values: Partial<TrackedSet> = {}): TrackedSet => ({
   order_index: 0,
   reps: null,
   weight_kg: null,
+  incline_percent: null,
+  speed_kph: null,
   bodyweight_kg: null,
   percentile: null,
   warmup: false,
