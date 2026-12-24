@@ -174,10 +174,12 @@ async function editSavedWorkout() {
   await act(async () => button('Edit', container.querySelector('.workout-actions')!).click());
 }
 
+const saveButton = () => container.querySelector<HTMLButtonElement>('.finish-workout-bottom')!;
+
 async function saveEdit() {
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('.finish-workout-bottom')!.click(),
-  );
+  // A tap or Enter on a button focuses it first, unlike click() here.
+  saveButton().focus();
+  await act(async () => saveButton().click());
 }
 
 async function finishResumedWorkout() {
@@ -401,6 +403,7 @@ describe('correcting a saved workout that holds up a border or badge', () => {
     expect(window.location.hash).toBe('#log');
     expect(repsField().value).toBe('3');
     expect(container.querySelector('.logger-screen [role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(saveButton());
 
     vi.mocked(api.updateWorkoutUnlessAwardsLost).mockRejectedValueOnce(atStake());
     await saveEdit();
