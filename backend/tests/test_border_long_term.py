@@ -4,17 +4,16 @@ from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
+from test_border_impact import impact
 from test_border_time_off import LATER, MONDAY, days_from, log_days, months, read
-from test_profile_borders import borders
+from test_profile_borders import borders, wear
 
 from app import profile_borders
 from app.database import SessionLocal
 from app.models import Exercise, TrainingWorkout, User, WorkoutMovement, WorkoutSet
 from app.profile_borders import FIRST_RULE_BORDERS, borders_for, find_border
+from app.profile_collection import collection_progress
 from app.profile_unlocks import CELEBRATE_DAYS, new_unlocks
-
-# Months trained from January 2024, with two missed in 2025 and one in 2027.
-MONTHS = [number for number in range(63) if number not in (14, 19, 40)]
 
 
 @pytest.fixture(autouse=True)
@@ -79,8 +78,12 @@ def test_the_levels_continue_their_families(client):
                 "seasons",
                 tier,
                 rarity,
-                f"Train on 4 or more days a month for {months} months, "
-                "with up to two missed in any twelve",
+                f"Train on 4 or more days a month for {months} months"
+                + (
+                    ", with up to two missed in any twelve"
+                    if key == "four-seasons"
+                    else ". Breaks never set it back."
+                ),
             )
             for tier, (key, name, rarity, months) in enumerate(
                 (
@@ -119,27 +122,67 @@ def test_a_long_time_member_gets_every_level_with_the_day_it_was_reached(client)
     assert not found["twelve-seasons"].unlocked
 
 
-@pytest.mark.parametrize(
-    ("key", "counted"),
-    [("four-seasons", 12), ("eight-seasons", 24), ("twelve-seasons", 36), ("twenty-seasons", 60)],
-)
-def test_the_seasons_allow_two_months_off_in_any_twelve(client, key, counted):
-    log_days(client.user["id"], months(MONTHS))
-    month = MONTHS[counted - 1]
+SEASONS = [("eight-seasons", 24), ("twelve-seasons", 36), ("twenty-seasons", 60)]
+
+
+@pytest.mark.parametrize(("key", "target"), SEASONS)
+def test_the_higher_seasons_count_every_month_whatever_the_breaks(client, key, target):
+    """Up to a year off at a time: an operation, a baby, a move abroad."""
+    numbers = [number for number in range(100) if number % 30 < 10 or number % 30 > 21]
+    log_days(client.user["id"], months(numbers))
+    month = numbers[target - 1]
+    # The day the last month needed reached its fourth training day.
     reached = date(MONDAY.year + month // 12, month % 12 + 1, 6)
-    assert not read(client, reached - timedelta(days=1))[key].unlocked
-    found = read(client, date(2029, 6, 30))[key]
+    before = read(client, reached - timedelta(days=1))[key]
+    assert not before.unlocked
+    assert (before.progress.current, before.progress.target) == (target - 1, target)
+    found = read(client, date(2033, 6, 30))[key]
     assert found.unlocked and found.unlocked_on == reached
+    # Nothing to break, so no run to show.
+    assert found.streak is None
 
 
-def test_a_third_month_off_starts_the_seasons_again(client):
-    log_days(client.user["id"], months([*range(20), 22, *range(24, 40)]))
-    found = read(client, date(2027, 5, 1))
-    assert found["four-seasons"].unlocked
-    # 21 months with two missed; the third ends that run, and the next starts after the two.
+def test_a_month_of_three_days_counts_for_no_season(client):
+    three_days = [day for day in months([23]) if day.day <= 5]
+    log_days(client.user["id"], [*months([*range(23)]), *three_days])
+    found = read(client, date(2026, 6, 1))
     assert not found["eight-seasons"].unlocked
-    streak = found["eight-seasons"].streak
-    assert (streak.best, streak.current, streak.current_start) == (21, 17, date(2025, 11, 1))
+    assert found["eight-seasons"].progress.current == 23
+
+
+def test_a_higher_season_can_come_without_four_seasons(client):
+    """Someone who trains eight months and takes four off, each year."""
+    numbers = [number for number in range(60) if number % 12 < 8]
+    log_days(client.user["id"], months(numbers))
+    today = date(2028, 8, 31)
+    found = read(client, today)
+    seasons = [found[key].unlocked for key in ("four-seasons", *(key for key, _ in SEASONS))]
+    assert seasons == [False, True, True, False]
+    assert found["four-seasons"].progress.current == 8
+    assert wear(client, "eight-seasons").status_code == 200
+    # The next level is the one above those earned, not the first one, which they passed by.
+    with SessionLocal() as db:
+        user = db.get(User, client.user["id"])
+        progress = collection_progress(db, user, date(2028, 8, 1), today, today)
+    assert [
+        (item.key, item.before, item.current)
+        for item in progress.progressed
+        if item.family == "seasons"
+    ] == [("twenty-seasons", 39, 40)]
+
+
+def test_deleting_a_day_of_the_last_month_needed_warns_and_costs_the_season(client):
+    log_days(client.user["id"], months([number for number in range(28) if number % 7]))
+    assert borders(client)["eight-seasons"]["unlocked_on"] == "2026-04-06"
+    assert wear(client, "eight-seasons").status_code == 200
+    with SessionLocal() as db:
+        needed = db.scalar(
+            select(TrainingWorkout.id).where(TrainingWorkout.workout_date == date(2024, 3, 4))
+        )
+    assert "eight-seasons" in impact(client, needed)
+    assert client.delete(f"/api/workouts/{needed}").status_code == 204
+    after = borders(client)["eight-seasons"]
+    assert not after["unlocked"] and after["progress"]["current"] == 23
 
 
 def test_only_a_level_reached_lately_is_celebrated(client):

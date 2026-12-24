@@ -73,7 +73,7 @@ Status = Literal["active", "upcoming", "ended"]
 
 # Workouts that start from 4 am up to 7 am are early; from 9 pm until 4 am they are late.
 EARLY_FROM, EARLY_UNTIL, LATE_FROM = time(4), time(7), time(21)
-# Four Seasons counts months with at least this many training days.
+# The seasons family counts months with at least this many training days.
 DAYS_IN_A_TRAINED_MONTH = 4
 # The Specialist counts workouts of at least this many exercises ("three or more").
 SPECIALIST_EXERCISES = 3
@@ -244,6 +244,12 @@ METRICS = {
         "Consistency",
         f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months, "
         "with up to two missed in any twelve",
+        "months",
+    ),
+    "months_in_all": Metric(
+        "Consistency",
+        f"Train on {DAYS_IN_A_TRAINED_MONTH} or more days a month for {{target}} months. "
+        "Breaks never set it back.",
         "months",
     ),
     "same_workout": Metric(
@@ -430,13 +436,27 @@ BORDERS: tuple[Border, ...] = (
     # One family on two measures: four training days a week, then five for longer.
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
     Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
-    *tiers(
-        "seasons",
-        "months_trained",
-        ("four-seasons", "Four Seasons", "epic", 12),
-        ("eight-seasons", "Eight Seasons", "epic", 24),
-        ("twelve-seasons", "Twelve Seasons", "legendary", 36),
-        ("twenty-seasons", "Twenty Seasons", "legendary", 60),
+    # One family on two measures: a year of months in a row, then every such month there is. Years
+    # of training don't start again because of an operation or a baby.
+    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12, family="seasons", tier=1),
+    Border("eight-seasons", "Eight Seasons", "epic", "months_in_all", 24, family="seasons", tier=2),
+    Border(
+        "twelve-seasons",
+        "Twelve Seasons",
+        "legendary",
+        "months_in_all",
+        36,
+        family="seasons",
+        tier=3,
+    ),
+    Border(
+        "twenty-seasons",
+        "Twenty Seasons",
+        "legendary",
+        "months_in_all",
+        60,
+        family="seasons",
+        tier=4,
     ),
     *tiers(
         "tonnes",
@@ -1601,21 +1621,24 @@ def compute_border_stats(history: BorderHistory, through: date) -> Stats:
             regions_per_week[week_of(day)] |= regions
 
     logged = sorted({*training_days, *(session.session_date for session in cardio), *weigh_in_days})
+    counted = {
+        metric: list(counted_days(training_days, rule, week_of))
+        for metric, rule in RUN_RULES.items()
+    }
     streaks = {
         **{
             metric: window_details(logged, days, through)
             for metric, (days, _) in LOG_WINDOWS.items()
         },
         **{
-            metric: run_details(
-                list(counted_days(training_days, rule, week_of)), rule, through, week_of
-            )
+            metric: run_details(counted[metric], rule, through, week_of)
             for metric, rule in RUN_RULES.items()
         },
     }
     values = {
         "workouts": len(workouts),
         **{metric: streak.best for metric, streak in streaks.items()},
+        "months_in_all": len(counted["months_trained"]),
         "early_starts": sum(EARLY_FROM <= start < EARLY_UNTIL for start in starts),
         "late_starts": sum(start >= LATE_FROM or start < EARLY_FROM for start in starts),
         "same_workout": max(routines.values(), default=0),
