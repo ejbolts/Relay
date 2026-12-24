@@ -3,6 +3,7 @@ import { SetupGuideHost } from './SetupGuide';
 import { captureAccountCacheScope } from './accountCacheScope';
 import { useActiveWorkoutReminder } from './activeWorkoutReminder';
 import { useActiveWorkoutSync } from './activeWorkoutSync';
+import { useWorkoutSyncQuestion } from './useWorkoutSyncQuestion';
 import { useWorkoutAutoSaveAccount } from './workoutAutoSaveChoice';
 import { REMOTE_WORKOUT_APPLIED } from './activeWorkoutEvents';
 import {
@@ -846,6 +847,13 @@ function AppContent() {
   useEffect(() => {
     if (!workoutSync.conflict) setSyncConflictDismissed(false);
   }, [workoutSync.conflict]);
+  const syncQuestion = useWorkoutSyncQuestion(workoutSync.conflict, workouts, async () => {
+    const accountScope = captureAccountCacheScope();
+    const windowStart = historyStartRef.current;
+    const { revision } = await api.workoutRevision();
+    const answer = await api.listWorkouts(windowStart, revision);
+    if (accountScope.isCurrent() && !isSavedCopy(answer)) showWorkouts(answer, windowStart);
+  });
   useEffect(() => {
     // A URL (including an old phone notification) is navigation, never a Start action.
     if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null) return;
@@ -1216,6 +1224,14 @@ function AppContent() {
     }
   }
 
+  /** Shows the workouts read from `windowStart` on, with the older ones already loaded. */
+  function showWorkouts(read: TrackedWorkout[], windowStart: string) {
+    setWorkouts((current) => [
+      ...read,
+      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+    ]);
+  }
+
   async function refreshData({
     silent = false,
     manual = false,
@@ -1359,10 +1375,7 @@ function AppContent() {
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
-              setWorkouts((current) => [
-                ...nextWorkouts,
-                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-              ]);
+              showWorkouts(nextWorkouts, windowStart);
               showHomeReads('workouts');
             });
             delivered.add('workouts');
@@ -3421,9 +3434,9 @@ function AppContent() {
               />
             );
           })()}
-        {activePartnerId === null && workoutSync.conflict && !syncConflictDismissed && (
+        {activePartnerId === null && syncQuestion && !syncConflictDismissed && (
           <ActiveWorkoutSyncDialog
-            conflict={workoutSync.conflict}
+            conflict={syncQuestion}
             exercises={exercises}
             workouts={workouts}
             onResolve={workoutSync.resolve}
@@ -3432,7 +3445,7 @@ function AppContent() {
         )}
         {/* Failed syncs retry in the background; only a conflict needs the user. This floats
             over the screen, so it never pushes the workout down. */}
-        {activePartnerId === null && workoutSync.conflict && syncConflictDismissed && (
+        {activePartnerId === null && syncQuestion && syncConflictDismissed && (
           <button
             type="button"
             className="workout-sync-reopen primary-action"

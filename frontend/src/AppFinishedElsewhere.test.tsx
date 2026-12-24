@@ -259,6 +259,62 @@ it('ends the workout here without asking when the saved one holds everything', a
   expect(button('Keep this device')).toBeUndefined();
 });
 
+/** The question comes up at any moment from now on, if only for one. */
+function watchForQuestion() {
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    const text = document.querySelector('.workout-sync-dialog, .workout-sync-reopen')?.textContent;
+    if (text) seen.push(text);
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  return seen;
+}
+
+/** Holds back the list of workouts until `deliver`, as on a slow connection. */
+function slowWorkouts() {
+  let deliver = () => undefined as void;
+  const ready = new Promise<void>((resolve) => (deliver = resolve));
+  vi.mocked(api.listWorkouts).mockImplementation(async () => {
+    await ready;
+    return [...saved];
+  });
+  return () => deliver();
+}
+
+it('waits for the finished workout and never asks when it holds everything', async () => {
+  const seen = watchForQuestion();
+  writeActiveWorkoutDraft(workout([8, 9]));
+  const deliver = slowWorkouts();
+  finishedElsewhere([8, 9]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={{ user } as unknown as UserSession}>
+        <App />
+      </UserContext.Provider>,
+    ),
+  );
+  await settle(3000);
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
+  deliver();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(seen).toEqual([]);
+});
+
+it('asks without the finished workout when that takes too long', async () => {
+  writeActiveWorkoutDraft(workout([8, 9]));
+  const deliver = slowWorkouts();
+  finishedElsewhere([8]);
+  await open();
+  await settle(6000);
+  expect(document.querySelector('.workout-sync-dialog')?.textContent).toContain('ended elsewhere');
+  deliver();
+  await settle();
+  expect(document.querySelector('.workout-sync-dialog')?.textContent).toContain(
+    'finished elsewhere',
+  );
+});
+
 it('opens a different finished version for review with its own sets', async () => {
   finishedElsewhere([8]);
   const draft = workout([8, 9, 10]);
