@@ -14,6 +14,14 @@
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
 - **Status:** Being built.
 
+### D19. The first start on a new device is filled in
+
+- **Change:** A planned workout started for the first time on another phone or browser has its weights and repetitions filled in.
+- **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
+- **Plan:** Rows and line read the same history.
+- **Done when:** The first start equals the second, online and with a slow server.
+- **Status:** Being built.
+
  Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
