@@ -16,8 +16,14 @@ import {
   signOutAndClear,
 } from './sessionCleanup';
 import { BODY_MEASUREMENT_QUEUE_KEY } from './bodyMeasurementQueue';
+import {
+  addFinishedWorkout,
+  readFinishedWorkouts,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
 import { LIVE_REST_TIMER_KEY } from './liveRestTimer';
 import { addPendingComment, pendingComment, readPendingComments } from './pendingCommentQueue';
+import { PENDING_REACTIONS_KEY } from './pendingReactionQueue';
 import type { User } from './types';
 import { noteUnansweredDraftSave, readUnansweredDraftSaves } from './unansweredDraftSaves';
 import {
@@ -342,5 +348,95 @@ describe('signing out with everything sent', () => {
     await change(null);
     expect(server.draft).toBeNull();
     expect(hasUnsentChanges()).toBe(false);
+  });
+});
+
+it('removes the deleted account’s held check-ins even after a second sign-in', async () => {
+  await closeApp();
+  const key = BODY_MEASUREMENT_QUEUE_KEY;
+  const queue = (owner: string, weight: number) => {
+    const date = '2026-12-24';
+    const payload = { measurement_date: date, weight_kg: weight, body_fat_pct: null, notes: null };
+    const change = { token: owner, date, createdAt: new Date(startedAt).toISOString(), payload };
+    return JSON.stringify({ owner, changes: [change] });
+  };
+  localStorage.setItem(key, queue('a', 80));
+  await endExpiredSession(deps).cleaned;
+  await reconcileSignedInUser(user('b'), deps);
+  const held = () => JSON.parse(localStorage.getItem(key + '.held') ?? '{}');
+  expect(held().a).toBeDefined();
+  const waiting = queue('b', 65);
+  localStorage.setItem(key, waiting);
+  await endExpiredSession(deps).cleaned;
+  await clearAfterAccountDeletion('a', { ...deps, releasePush: () => Promise.resolve() });
+  expect(localStorage.getItem(key)).toBe(waiting);
+  expect(held().a).toBeUndefined();
+});
+
+describe('unsent work of several accounts on one device', () => {
+  /** Leaves a check-in, a reaction and a finished workout of the account signed in here unsent. */
+  const leavesWork = (owner: string) => {
+    localStorage.setItem(BODY_MEASUREMENT_QUEUE_KEY, JSON.stringify({ owner, changes: [owner] }));
+    localStorage.setItem(PENDING_REACTIONS_KEY, JSON.stringify({ owner, items: { [owner]: {} } }));
+    const finished = { ...workout('squat'), clientSessionId: crypto.randomUUID() };
+    const payload = {
+      client_session_id: finished.clientSessionId,
+      name: finished.name,
+      workout_date: finished.workoutDate,
+      category: finished.category,
+      notes: null,
+      duration_minutes: 15,
+      start_time: null,
+      end_time: null,
+      movements: [
+        {
+          exercise_id: 'squat',
+          notes: null,
+          machine_photo_ids: [],
+          sets: [{ reps: 8, weight_kg: 80, completed: true }],
+        },
+      ],
+    };
+    const pendingSave = { userId: owner, finishedAt: startedAt, workoutId: null, payload };
+    addFinishedWorkout({ ...finished, pendingSave } as unknown as FinishedWorkout, localStorage);
+  };
+  /** Whose check-ins, reactions and finished workouts the account signed in here has. */
+  const work = () => [
+    ...[BODY_MEASUREMENT_QUEUE_KEY, PENDING_REACTIONS_KEY].map(
+      (key) => JSON.parse(localStorage.getItem(key) ?? 'null')?.owner,
+    ),
+    ...readFinishedWorkouts(localStorage).map((item) => item.pendingSave.userId),
+  ];
+  /** Each account signs in, leaves work unsent and has its session end. */
+  const useDevice = async (...accounts: string[]) => {
+    await closeApp();
+    for (const account of accounts) {
+      await reconcileSignedInUser(user(account), deps);
+      leavesWork(account);
+      await endExpiredSession(deps).cleaned;
+    }
+  };
+  const signsIn = async (account: string) => {
+    await reconcileSignedInUser(user(account), deps);
+    return work();
+  };
+
+  it.each([
+    ['the last one here', ['b', 'a']],
+    ['followed by another', ['a', 'b']],
+    ['followed by two others', ['a', 'b', 'c']],
+  ])('removes only the deleted account’s, %s', async (_, accounts) => {
+    await useDevice(...accounts);
+    await clearAfterAccountDeletion('a', { ...deps, releasePush: () => Promise.resolve() });
+    const left = Object.keys(localStorage).map((key) => localStorage.getItem(key));
+    expect(left.join()).not.toMatch(/"a"/);
+    for (const other of accounts.filter((account) => account !== 'a'))
+      expect(await signsIn(other)).toEqual([other, other, other]);
+  });
+
+  it('gives every account its own back after its session only expired', async () => {
+    await useDevice('a', 'b', 'c');
+    for (const account of ['a', 'b', 'c'])
+      expect(await signsIn(account)).toEqual([account, account, account]);
   });
 });
