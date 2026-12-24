@@ -7,16 +7,20 @@ import { parseWeekCardView, WEEK_CARD_VIEW_KEY } from './weekCard';
 
 let root: Root;
 let host: HTMLDivElement;
-const render = () =>
+const render = (counts: string | null = '2 workouts · 1 cardio', streak = true) =>
   act(async () =>
     root.render(
       <WeekCard
-        summary="2 workouts · 5-day streak"
+        counts={counts}
+        streak={streak ? '9-week streak' : null}
         week={<button type="button">Wednesday</button>}
         calendar={<button type="button">December</button>}
       />,
     ),
   );
+/** The lines beside the title. */
+const note = () =>
+  [...host.querySelectorAll('.week-card-note > *')].map((line) => line.textContent);
 const title = () => host.querySelector('h2')!.textContent;
 const toggle = () => host.querySelector<HTMLButtonElement>('.week-card-switch')!;
 /** What can be reached: a folded view stays drawn but out of the way. */
@@ -41,7 +45,8 @@ afterEach(async () => {
 it('turns the one card between this week and the calendar, and back', async () => {
   await render();
   expect(title()).toBe('This week');
-  expect(host.textContent).toContain('2 workouts · 5-day streak');
+  // A line each, so neither pushes the title onto a second one.
+  expect(note()).toEqual(['2 workouts · 1 cardio', '9-week streak']);
   expect(reachable()).toEqual(['Wednesday']);
   // The calendar isn't drawn until it is first opened.
   expect(host.textContent).not.toContain('December');
@@ -50,7 +55,7 @@ it('turns the one card between this week and the calendar, and back', async () =
   await act(async () => toggle().click());
   expect(title()).toBe('Calendar');
   expect(reachable()).toEqual(['December']);
-  expect(host.textContent).not.toContain('5-day streak');
+  expect(note()).toEqual(['Last 12 weeks']);
   // The same button turns it back, so focus never moves.
   expect(document.activeElement).toBe(toggle());
   expect(toggle().getAttribute('aria-label')).toBe('Show this week');
@@ -60,6 +65,15 @@ it('turns the one card between this week and the calendar, and back', async () =
   expect(reachable()).toEqual(['Wednesday']);
   expect(toggle().getAttribute('aria-label')).toBe('Show calendar');
   expect(host.querySelectorAll('section')).toHaveLength(1);
+});
+
+it('keeps to the title when there is nothing to say', async () => {
+  await render(null);
+  expect(note()).toEqual(['9-week streak']);
+  await render('0 workouts', false);
+  expect(note()).toEqual(['0 workouts']);
+  await render(null, false);
+  expect(host.querySelector('.week-card-note')).toBeNull();
 });
 
 it('opens on the view last chosen on this device', async () => {

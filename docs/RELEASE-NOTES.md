@@ -27,6 +27,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **This week:** One card switches between this week's days and your training calendar.
+- **Weekly streak:** On the web, your streak on Home and profiles now counts weeks instead of days. One workout or cardio session keeps a week, and a streak allows two weeks off in any eight.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
 - **Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
