@@ -174,6 +174,34 @@ describe('logging a missed day', () => {
     });
   });
 
+  it('saves and shows a time that was typed in, not the time spent typing', async () => {
+    await press(/Oct 12, 2026, Push missed/);
+    await press('Log workout');
+    await press('Add time');
+    const minutes = document.querySelectorAll<HTMLInputElement>('.workout-time-editor input')[1];
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        minutes,
+        '45',
+      );
+      minutes.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('Set time');
+    expect(document.querySelector('.workout-header-time-button')?.textContent).toBe('45min');
+    expect(readActiveWorkoutDraft()?.durationOverrideMinutes).toBe(45);
+    // The tab bar reads the saved workout again every second.
+    vi.setSystemTime(new Date('2026-10-14T17:20:00'));
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 1100)));
+    expect(document.querySelector('.app-tab-navigation')?.textContent).toContain('45:00');
+    await finish();
+    expect(vi.mocked(api.createWorkout).mock.calls[0][0]).toMatchObject({
+      workout_date: '2026-10-12',
+      duration_minutes: 45,
+      start_time: null,
+      end_time: null,
+    });
+  });
+
   it('asks before the missed workout replaces a live one, then starts from its plan', async () => {
     await press('Start workout');
     await press(/Empty/);
