@@ -148,10 +148,11 @@ describe('a workout the live clock did not time', () => {
   const at = (day: number, hour: number, minute = 0) =>
     new Date(2026, 10, day, hour, minute).getTime();
 
-  it('is one dated another day than it was started, except just after midnight', () => {
+  it('is one dated before the day it was started, except just after midnight', () => {
     expect(clockTimedWorkout(at(25, 17), '2026-11-25')).toBe(true);
     expect(clockTimedWorkout(at(25, 17), '2026-11-23')).toBe(false);
-    expect(clockTimedWorkout(at(25, 17), '2026-11-26')).toBe(false);
+    // A coming day's workout done today was still timed as it was trained.
+    expect(clockTimedWorkout(at(25, 17), '2026-11-26')).toBe(true);
     // Started a few hours after midnight, it can belong to the evening before.
     expect(clockTimedWorkout(at(25, 0, 20), '2026-11-24')).toBe(true);
     expect(clockTimedWorkout(at(25, 5, 59), '2026-11-24')).toBe(true);

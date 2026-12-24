@@ -77,14 +77,12 @@ export function completedWorkoutDurationMinutes(
 export const RESUME_LATE_WORKOUT_MS = 6 * 60 * 60 * 1000;
 
 /**
- * Whether the live clock timed the workout: it is dated the day it was started, or the evening
- * before when it was started within a few hours of midnight. Otherwise it is being logged after
- * its day, and the time spent typing it in says nothing about how long it took.
+ * Whether the live clock timed the workout. One started after its day is only being logged, and
+ * the time spent typing it in says nothing about how long it took. A few hours past midnight
+ * still belong to the evening before.
  */
 export function clockTimedWorkout(startedAt: number, workoutDate: string): boolean {
-  return [startedAt, startedAt - RESUME_LATE_WORKOUT_MS].some(
-    (time) => localDateOf(new Date(time).toISOString()) === workoutDate,
-  );
+  return workoutDate >= localDateOf(new Date(startedAt - RESUME_LATE_WORKOUT_MS).toISOString());
 }
 
 /**
