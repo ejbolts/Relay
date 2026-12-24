@@ -11,11 +11,11 @@ import { api } from './api';
 import { topOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar } from './ProfileAvatar';
+import type { CollectionPlace } from './ProfileBorderPicker';
 import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { MAX_PINNED_BADGES, badgeKindLabel } from './profileBadges';
 import { RARITY_LABELS } from './profileBorderLabels';
-import type { CollectionPlace } from './ProfileBorderPicker';
 import {
   alsoUnlockedLabel,
   celebrationQueue,
