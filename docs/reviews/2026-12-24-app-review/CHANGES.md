@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Cleared in the workout, they come back on the Cardio tab: 3,000 kcal and 240 bpm in the test.
 - **Plan:** Find why the old value is kept and stop it in both directions.
 - **Done when:** Workout, session and totals agree after clearing.
-- **Status:** In review.
+- **Status:** Pull request open: [#711](https://github.com/ejbolts/Relay/pull/711).
 
 ### D7. You see every comment on your own workouts
 
@@ -618,7 +618,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 
 ### D11. Finishing touches
 
-- **Change:** Small things that look unfinished: a nearly black line in opened workouts, "· 23 Dec 2026", a tour that names a tab that does not exist, three names for the profile name, no message after pinning a badge, and keyboard focus that gets lost or hides under the tab bar.
+- **Change:** Small things that look unfinished: a nearly black line in opened workouts, "· 23 Dec 2026", a tour that names a tab that does not exist, three names for the profile name, no message after pinning a badge, keyboard focus that gets lost or hides under the tab bar, and the Cardio metrics dialog with black fields and pale labels in the light theme.
 - **Why:** Found by using the whole app as four different members.
 - **Plan:** Each is a line or two.
 - **Done when:** Each is checked in the running app, light and dark.
