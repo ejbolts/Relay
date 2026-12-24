@@ -65,6 +65,8 @@
   --p-deemph: #353b41;
   --p-radius: 20px;
   --p-tab-bar-height: calc(4.25rem + env(safe-area-inset-bottom));
+  /* A control reached with the keyboard scrolls clear of the tab bar. */
+  scroll-padding-bottom: var(--p-tab-bar-height);
   font-feature-settings: 'cv11', 'ss03';
 }
 

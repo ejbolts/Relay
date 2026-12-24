@@ -3046,7 +3046,6 @@ button.metric-card:focus-visible {
 
 .history-movement {
   padding: 0.7rem 0;
-  border-bottom: 1px solid #edf0eb;
 }
 
 .history-movement > strong,
@@ -6659,10 +6658,6 @@ body,
   border-color: #3c4346;
 }
 
-.history-movement {
-  border-color: #41474a;
-}
-
 .history-movement > strong {
   font-size: 1.02rem;
   font-weight: 500;
@@ -9010,7 +9005,7 @@ html {
 
 .cardio-metrics-dialog > p {
   margin: 0 0 0.8rem;
-  color: #aeb7bb;
+  color: var(--p-ink-2);
   font-size: 0.78rem;
 }
 
@@ -9024,7 +9019,7 @@ html {
   min-width: 0;
   display: grid;
   gap: 0.3rem;
-  color: #aeb7bb;
+  color: var(--p-ink-2);
   font-size: 0.72rem;
 }
 
@@ -9032,17 +9027,17 @@ html {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
-  border: 1px solid #475259;
+  border: 1px solid var(--p-line-strong);
   border-radius: 6px;
   padding: 0.55rem;
-  background: #101617;
-  color: #f1efec;
+  background: var(--p-surface-2);
+  color: var(--p-ink);
   font-size: 1rem;
 }
 
 .cardio-metrics-dialog > .cardio-metric-hint {
   margin-top: 0.65rem;
-  color: #7f8c92;
+  color: var(--p-muted);
 }
 
 @media (max-width: 390px) {
