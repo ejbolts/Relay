@@ -1629,12 +1629,6 @@ export const api = {
       body: form,
     });
   },
-  createCardio: (payload: CardioSessionInput) =>
-    request<CardioSession>('/api/cardio', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
   updateCardio: (id: string, payload: CardioSessionInput) =>
     request<CardioSession>(`/api/cardio/${id}`, {
       method: 'PUT',

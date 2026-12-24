@@ -898,6 +898,7 @@ export function TodayScreen({
         today={today}
         weekStartDay={weekStartDay}
         revision={dataRevision}
+        workouts={workouts}
         onOpenCardio={onOpenCardio}
       />
     ),

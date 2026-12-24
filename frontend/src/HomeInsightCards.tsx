@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { api, ApiError } from './api';
 import { cardioDistanceGroups } from './cardioTrend';
+import { cardioNotIn } from './cardioWorkout';
 import {
   bodyGoalChip,
   bodyGoalProgress,
@@ -351,12 +352,15 @@ export function CardioDistanceCard({
   today,
   weekStartDay,
   revision,
+  workouts = [],
   onOpenCardio,
 }: {
   settings: CardioDistanceSettings;
   today: string;
   weekStartDay: number;
   revision?: unknown;
+  /** Loaded workouts, with the ones this device has not sent yet: their cardio counts at once. */
+  workouts?: TrackedWorkout[];
   onOpenCardio: () => void;
 }) {
   const titleId = useId();
@@ -369,9 +373,11 @@ export function CardioDistanceCard({
   const start = distancePeriodStart(settings.period, today, weekStartDay);
   const groups =
     overview.kind === 'ready'
-      ? cardioDistanceGroups(overview.value.sessions, start, today).filter(
-          (group) => group.distance > 0,
-        )
+      ? cardioDistanceGroups(
+          [...cardioNotIn(overview.value.sessions, workouts), ...overview.value.sessions],
+          start,
+          today,
+        ).filter((group) => group.distance > 0)
       : [];
   const period = distancePeriodName(settings.period, today);
   const longest = Math.max(...groups.map((group) => group.distance), 0.1);

@@ -150,6 +150,9 @@ import {
   takeAdminAccountFromUrl,
 } from './adminAccountFocus';
 import { canUploadVideos, useUserSession } from './userContext';
+import { useSavedCardioPreferences } from './useSavedCardioPreferences';
+import { useWorkoutShareReminder } from './useWorkoutShareReminder';
+import { cardioSessionCelebration } from './cardioRecords';
 import {
   OUTDATED_CLIENT_MESSAGE,
   useFinishedWorkoutQueue,
@@ -510,6 +513,11 @@ function AppContent() {
   const bodyMeasurementSync = useBodyMeasurementSync(user?.id ?? null, setMeasurements);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
   const [completionRecords, setCompletionRecords] = useState<PersonalRecord[]>([]);
+  const [shareReminder] = useWorkoutShareReminder();
+  const [cardioShare, setCardioShare] = useState<{
+    workout: TrackedWorkout;
+    records: number;
+  } | null>(null);
   const [restTimerEnabled, setRestTimerEnabled] = useState(restTimerPreferenceEnabled);
   const [restAlertReminderOpen, setRestAlertReminderOpen] = useState(false);
   const closeRestAlertReminder = useCallback(() => setRestAlertReminderOpen(false), []);
@@ -712,6 +720,11 @@ function AppContent() {
     () => savedPreviews.filter((preview) => preview.dashboard === dashboard),
     [dashboard, savedPreviews],
   );
+  // Records from one cardio session are named as they are in the logger, with its share card.
+  const cardioCelebration = useMemo(
+    () => cardioSessionCelebration(completionRecords, workouts),
+    [completionRecords, workouts],
+  );
   // A deleted workout disappears at once and is removed once its Undo has passed.
   const workoutDeletion = useDeferredDelete(commitWorkoutDelete);
   const deletingWorkoutId = workoutDeletion.pending?.id ?? null;
@@ -722,6 +735,12 @@ function AppContent() {
       ),
     [deletingWorkoutId, finishedPreviews, workouts],
   );
+  const cardioPreferences = useSavedCardioPreferences(
+    [...awaitingDashboard, ...finishedPreviews].some(
+      ({ isNew, workout }) =>
+        isNew && workout.movements.some((movement) => movement.exercise.kind === 'cardio'),
+    ),
+  );
   const shownDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
     return dashboardWithPreviews(
@@ -729,8 +748,9 @@ function AppContent() {
       [...awaitingDashboard, ...finishedPreviews],
       workoutTypes.types,
       localDate(),
+      cardioPreferences,
     );
-  }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
+  }, [awaitingDashboard, cardioPreferences, dashboard, finishedPreviews, workoutTypes.types]);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
@@ -2659,15 +2679,36 @@ function AppContent() {
           <Toast
             id={completionRecords.map((record) => record.id).join()}
             variant="celebrate"
-            message={`${completionRecords.length} new PR${completionRecords.length === 1 ? '' : 's'}`}
-            lines={completionRecords.map((record) => ({
-              title: record.exercise_name ?? 'Personal record',
-              detail: completionRecordDetail(record, weightUnit),
-            }))}
+            message={
+              cardioCelebration?.message ??
+              `${completionRecords.length} new PR${completionRecords.length === 1 ? '' : 's'}`
+            }
+            lines={
+              cardioCelebration?.lines ??
+              completionRecords.map((record) => ({
+                title: record.exercise_name ?? 'Personal record',
+                detail: completionRecordDetail(record, weightUnit),
+              }))
+            }
+            action={
+              cardioCelebration && shareReminder
+                ? {
+                    label: 'Share card',
+                    run: () => {
+                      setCardioShare({
+                        workout: cardioCelebration.workout,
+                        records: completionRecords.length,
+                      });
+                      setCompletionRecords([]);
+                    },
+                  }
+                : undefined
+            }
             dismissLabel="Close personal record summary"
             onDismiss={() => setCompletionRecords([])}
           />
         )}
+        {cardioShare && <WorkoutShareCard {...cardioShare} onClose={() => setCardioShare(null)} />}
         {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
         {tipBlocksOpen && (
           <TrainingBlockDialog
@@ -3161,6 +3202,7 @@ function AppContent() {
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
+                onSaveCardio={finishedQueue.queueCardio}
                 initialOpenId={historyOpenId}
                 onCreateExercise={createExercise}
                 section={historySection}

@@ -8,6 +8,7 @@ import { useWeightUnit } from './trainingPreferencesContext';
 import type {
   BodyMeasurement,
   CardioSession,
+  CardioSessionInput,
   DashboardData,
   Exercise,
   ExerciseCreateInput,
@@ -63,6 +64,8 @@ import {
 } from './workoutHistory';
 import { bodyweightOn } from './relativeStrength';
 import { cardioLibrary } from './cardioLibrary';
+import { cardioNotIn } from './cardioWorkout';
+import type { FinishedWorkout } from './finishedWorkoutQueue';
 import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
@@ -97,6 +100,7 @@ export function HistoryScreen({
   onDelete,
   personalRecords,
   onDataChange,
+  onSaveCardio,
   onCreateExercise,
   initialOpenId,
   section,
@@ -137,6 +141,8 @@ export function HistoryScreen({
   onDelete: (workout: TrackedWorkout) => void;
   personalRecords: PersonalRecord[];
   onDataChange: () => Promise<void>;
+  /** Stores a session from the cardio form on this device and sends it from there. */
+  onSaveCardio?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   initialOpenId: string | null;
   section: HistorySection;
@@ -193,7 +199,16 @@ export function HistoryScreen({
     handledTrendRequest.current = cardioTrendRequest;
     openCardioPage({ view: 'trend' });
   }, [cardioTrendRequest, openCardioPage]);
-  const cardioSessions = useCardioSessions(dataRevision);
+  const savedCardioSessions = useCardioSessions(dataRevision);
+  // Cardio this device has not sent yet is in the library at once, as its workout is in Sessions.
+  const cardioSessions = useMemo(
+    () =>
+      savedCardioSessions && [
+        ...cardioNotIn(savedCardioSessions, workouts),
+        ...savedCardioSessions,
+      ],
+    [savedCardioSessions, workouts],
+  );
   const cardio = useMemo(
     () => (cardioSessions ? cardioLibrary(exercises, cardioSessions) : null),
     [cardioSessions, exercises],
@@ -589,6 +604,8 @@ export function HistoryScreen({
           screenshot={cardioPage.view === 'log' ? cardioPage.screenshot : undefined}
           dataRevision={dataRevision}
           exercises={exercises}
+          workouts={workouts}
+          onSaveSession={onSaveCardio}
           onDataChange={onDataChange}
           onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
           onEditWorkout={editCardioWorkout}
@@ -608,6 +625,7 @@ export function HistoryScreen({
                 machine={machine}
                 dataRevision={dataRevision}
                 exercises={exercises}
+                workouts={workouts}
                 onDataChange={onDataChange}
                 onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
                 onEditWorkout={editCardioWorkout}
@@ -646,6 +664,7 @@ export function HistoryScreen({
               view="week"
               dataRevision={dataRevision}
               exercises={exercises}
+              workouts={workouts}
               onDataChange={onDataChange}
               onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
               onLog={() => openCardioPage({ view: 'log' })}

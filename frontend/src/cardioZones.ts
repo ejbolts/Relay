@@ -5,6 +5,44 @@ export const DEFAULT_CARDIO_PREFERENCES: CardioPreferences = {
   goals: [{ zone: 2, minutes: 150 }],
 };
 
+/** The zone a heart rate falls in, or null without one or outside the personal ranges. */
+export function zoneForHeartRate(
+  bpm: number | null | undefined,
+  preferences: CardioPreferences | null | undefined,
+): number | null {
+  if (bpm == null) return null;
+  return (
+    preferences?.heart_rate_zones.find((range) => range.min_bpm <= bpm && bpm <= range.max_bpm)
+      ?.zone ?? null
+  );
+}
+
+/** A week's goal for `zone` with the minutes of `sessions` in that zone added. */
+export function withCardioGoalMinutes<
+  Goal extends Omit<CardioGoalWeek, 'zone'> & { percentage?: number },
+>(
+  goal: Goal,
+  zone: number,
+  sessions: readonly Pick<CardioSession, 'zone' | 'duration_minutes'>[],
+): Goal {
+  const added = sessions
+    .filter((session) => session.zone === `Zone ${zone}`)
+    .reduce((minutes, session) => minutes + session.duration_minutes, 0);
+  if (!added) return goal;
+  const completed = goal.completed_minutes + added;
+  return {
+    ...goal,
+    completed_minutes: completed,
+    remaining_minutes: Math.max(0, goal.goal_minutes - completed),
+    complete: completed >= goal.goal_minutes,
+    ...(goal.percentage !== undefined && {
+      percentage: goal.goal_minutes
+        ? Math.round(Math.min((completed / goal.goal_minutes) * 100, 100) * 10) / 10
+        : 0,
+    }),
+  };
+}
+
 export function cardioZoneNotice(
   session: Pick<CardioSession, 'zone' | 'average_heart_rate_bpm' | 'duration_minutes'>,
   preferences: CardioPreferences,
