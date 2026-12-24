@@ -305,6 +305,21 @@ describe('a menu or popup on Home', () => {
   });
 });
 
+describe('a popup that stays open while the screen behind it changes', () => {
+  it('still takes the next Back on Home, as the guide does', async () => {
+    await mount();
+    await tap('Training');
+    const popup = document.createElement('dialog');
+    document.body.append(popup);
+    popup.showModal();
+    await stepping(() => tabButton('Home').click());
+    await vi.waitFor(() =>
+      expect(window.history.state).toMatchObject({ tab: 'dashboard', view: 'popup', index: 1 }),
+    );
+    popup.remove();
+  });
+});
+
 describe('an exercise and a settings page', () => {
   const openBench = async () => {
     await tap('Training');

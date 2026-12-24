@@ -98,7 +98,7 @@ import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
 import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
-import { closeTopOverlay, overlayOpen, watchOverlays } from './overlayBack';
+import { closeTopOverlay, overlayOpen, overlaysChanged, watchOverlays } from './overlayBack';
 import { useExerciseLibrary } from './useExerciseLibrary';
 import {
   restTimerPreferenceEnabled,
@@ -1760,6 +1760,8 @@ function AppContent() {
     );
     restoreScrollRef.current = null;
     navigationActionRef.current = 'replace';
+    // The guide, say, stays open while the screen behind it changes.
+    overlaysChanged();
     if (action === 'pop') return;
     const view =
       tab === 'dashboard' || tab === 'settings' || tab === 'progress'
