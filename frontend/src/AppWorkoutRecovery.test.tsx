@@ -37,7 +37,7 @@ import type {
 } from './types';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
-import { localDateOf } from './utils';
+import { localDate, localDateOf } from './utils';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -1346,12 +1346,12 @@ describe('rest time controls', () => {
     vi.mocked(api.dashboard).mockResolvedValue({
       recommendation: null,
       weekly_sets: {
-        week_start: '2026-10-12',
-        week_end: '2026-10-18',
+        week_start: localDate(),
+        week_end: localDate(),
         muscle_groups: [{ muscle_group: 'Chest', raw_sets: 4, contributions: [] }],
       },
     } as unknown as DashboardData);
-    const draft = storedDraft({ workoutDate: '2026-10-13' });
+    const draft = storedDraft();
     draft.movements[0].sets[0].completed = false;
     draft.movements[0].sets[0].rest_seconds = 90;
     draft.movements[0].sets.push({
