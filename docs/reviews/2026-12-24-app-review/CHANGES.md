@@ -552,7 +552,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** The server uses its own clock. If that runs on UTC, it is still yesterday there until 10:00 in Brisbane: starting a training block "today" is refused, a first workout's rewards come a day late, and the Cardio page shows 0 minutes while Home shows 40.
 - **Plan:** One date per request, accepted only within a day of the server's own; older apps keep the server's day.
 - **Done when:** The same tests pass with the server's clock at UTC and twelve hours behind, and nothing is slower.
-- **Status:** Corrected, waiting for a short second look.
+- **Status:** Pull request open: [#716](https://github.com/ejbolts/Relay/pull/716).
 
 ### D2. Undoing an import never breaks Home
 
