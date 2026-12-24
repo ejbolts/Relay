@@ -1,24 +1,36 @@
-# Review of B5 (imports do not block) - notes while working (not final)
-- [read] diff read whole. Leads: clip upload leaves its file when `move_if_accepting` is refused (main.py upload_clip has no cleanup for OperationalError); 503 also counts as "server down" in the web (connection notice); lane wait 8 + gate + SQLite 8; saves in flight when an import starts keep turns for 8 s; rest-timer PUT refused though it saves nothing.
-- [ran] live server 8313, whole heavy history into sample-new (98.9 s here), same person double tap, another member's finished workout sent twice at once with the phones' 5/10/20 s retries: 503 x8, then stored exactly once; import 2,029 then 0 created/2,029 skipped; integrity ok; Home median 0.41 s, worst 2.81 s.
-- [ran] fault injection (every change in the tests refused at its first write, then resent): clip upload answers 503 but leaves the video file on disk (orphan) - main.py upload_clip/move_if_accepting. Photos clean up.
-- [ran, injection] POST /api/account-archive/restore: if refused after its own COMMIT (an import that starts during a restore wins the lock), it answers 503 "try again" although the account's data HAS been replaced, records are empty, revision not bumped (account_archive.py ~800-815). Base has the same race with a 500. Restore is not in the lane (database.py IMPORT_PATHS). To verify live.
-- [CONFIRMED LIVE, 8313, restore3.py] restore of sample-regular's archive with an import starting during it: answer 503 "Relay is busy with another save. Try again in a moment.", but the workout logged since the archive is gone (45 -> 44), personal records 99 -> 0 and stay 0 after the import. Half saved. Next: same on base.
-- [CONFIRMED on base 8314] same half state on base with a bare 500 (44 -> 43 workouts, records 0). So the damage is old; new is that the answer/doc now says nothing was saved. Fix: give /api/account-archive/restore the import turn with saves=False (one file at a time, ordinary saves go on).
-- [ran] SIGTERM in the middle of an import: the import finishes (201), waiting save gets 503, DB integrity ok, 2,029 stored once.
-- [injection] POST /api/auth/register refused at its second commit: 503 "try again", retry answers 409 username taken, account exists without exercises. ms-wide window; same on base (500).
-- [browser] real web 1.4.2 bundle against the new server: Finish during a real import -> 503, page reloaded mid-way, 503 x3 more, stored 0.4 s after the import, exactly one workout.
-- [browser] web 1.5.0 same journey on 8313: 503 x4 incl. a reload, stored 3.6 s after the import, once.
-- [read] rest-timer PUT/cancel only read the database but wait 8 s and get 503 during an import; web does not retry (WorkoutLoggerScreen.tsx:1258-1277), so the "Rest complete" alert is lost (base: late). To verify by test. Same for POST account-archive/preview ("Changes nothing").
-- [note] I briefly created and removed an empty file backend/tests/none in the builder's worktree by a typo; git status is clean again.
-- [CONFIRMED by test] PUT rest-timer and POST rest-timer/cancel answer 503 during an import (after the import 204). 
-- [CONFIRMED by test] save_push_subscription, now in a thread: the same browser registering twice at once -> UNIQUE constraint -> 500 for one (base ran it alone on the loop). main.py:351-379.
-- [injection N=1] import undo (39), live workout, auth: refused whole, resent once, all those tests still pass.
-- [VERIFIED fix] restore given the import turn with saves=False (two lines in database.py, private copy): the same race now ends 200, 99 records kept, the import waits its turn.
-- [test] five saves already past the lane when an import takes the database hold all 5 turns in SQLite's wait: another member's read took 8.1 s, the five saves 503. Bounded, rare (base: whole import).
-- [injection N=1, so far] archive restore 21, live workout 30, auth 24, expo push 70, undo/import 39, train together 88, comments 88 refusals: database and files unchanged by every refused request.
-- [live] importer hangs up after 3 s: the import finishes on its own, another member's save gets 503, 503, then 200 at 26 s; lane free again. Signing in also needs a write: 503 after 8 s during an import (not in the builder's report).
-- [injection N=1 done for 12 files] three failing tests looked at: injection artefacts (background sender, call counts, rate limit), not faults.
-- [timing lane, one run, quarter core/1 GB, a year's import by another member] slowest Home 1.0 s, median 0.6 s, import 10.7 s, no read refused, finished workout 503 then 201, stored once each. Headline holds.
-- [live] two undos + a repeated import of a whole history at the same moment: no loss or doubling (2,049 workouts, 1 batch, integrity ok) but all three took over 300 s: the UNDO is very slow and holds the database all that time. Measuring undo alone.
-- [live] undoing a whole-history import: 37 s of processor time against 10 s for the import, with the database held throughout (database.py:80 says "as long as the import did"). Quarter core = roughly 2.5 min in which every save is refused. Base holds it as long (500s).
+# Review of B5: an import no longer freezes everybody (`feature/imports-do-not-block`, 5e2c3d81)
+
+**Verdict: merge after fixes.** The headline holds and no save was lost, doubled or put under the wrong account. But one path answers "try again" after replacing an account's data, and two small losses are new. Each fix is a few lines.
+
+## Must fix
+1. **An archive restore can answer "busy, try again" after it has already replaced the data.** An import that starts during a restore takes the database between the restore's own commit and its last step (`account_archive.py:824`). Seen live, `sample-regular`: 503, workouts 45 to 44, records 99 to 0 and still 0 after the import. Base does the same damage with a bare 500; new are the wrong message and the sentence "has changed nothing" in TECHNICAL-REFERENCE. From the code: each retry makes a safety copy and only 2 are kept, so two retries drop the copy of the original data.
+   Fix: give `/api/account-archive/restore` the import turn with `saves=False` (`database.py:74`, `:397`). Tried on a copy: restore 200, 99 records, the import waited. Add a test. Repeat: `restore3.py <port> 8`.
+2. **A refused clip leaves its video on disk.** `main.py:582` (`move_if_accepting`) and the block after it clean up only for IntegrityError, so the 503 leaves the file and the resend stores another. Photos do clean up. On base both ran on one loop, so an import could not cause this (from the code). Fix: on any exception, roll back and delete `stored.path`.
+3. **"Rest complete" alerts are lost during an import.** Setting and cancelling the rest timer save nothing, yet wait 8 s and get 503 (test: 503/503, 204 afterwards). The web does not retry (`WorkoutLoggerScreen.tsx:1258`). On base they were late, not lost (from the code). Fix: add both paths to `READ_ONLY_POSTS` (`database.py:81`), and `account-archive/preview` too.
+
+## Should fix
+4. **Push registration can now answer 500** (`main.py:351-379`): the same browser registering twice at once hits the UNIQUE constraint, because the handler no longer runs alone on the loop. Catch IntegrityError, then update the row.
+5. **Undo holds the database far longer than "as long as the import did"** (`database.py:78`). Whole history: 37 s of processor time, the import 10 s. On a quarter core that is about 2.5 minutes (calculated) of refused saves. Base holds it as long. Correct the comment and PR text.
+6. **The PR text should say that signing in is also refused** (503 after 8 s, seen live).
+
+## Optional
+7. Sign-up refused between its two commits (forced; milliseconds wide, same on base) answers 503, then "username taken", and the account has no exercises.
+8. Five saves already past the lane when an import starts hold all five turns: another member's read took 8.1 s (forced, rare).
+
+## Tested and fine
+- **Finished workout, in a browser:** the real 1.4.2 bundle and 1.5.0, finished during a real import and reloaded half-way: 503 four times each, then stored once.
+- Same workout sent twice at once, plus a double-tapped import: stored once; 2,029 workouts imported, then 0.
+- **Fault injection:** changes sent by 16 test files refused at their first write, then sent again. 727 refusals: only the clips left anything behind.
+- SIGTERM mid-import: it finishes. SIGKILL: nothing of it is stored. Importer hangs up: it finishes, the lane is free again. Two undos plus an import at once: consistent.
+- `begin_write_now` restores the wait on every path (read only).
+- **Headline** (timing lane, one run, a year): slowest Home 1.0 s, none refused.
+- Size limits, answers and errors of the import: unchanged in the diff. I did not compare imported data with base.
+- The 21 tests pass; six timing-sensitive ones passed three more times at load 50. None covers restore, clips or the rest timer.
+
+## Simpler?
+The lane, the 503 and the "last active" change are needed. The file review could leave the lane: it waits for other people's imports, for little measured memory gain. The 1 s gap helps only back-to-back imports.
+
+## Not tested
+The native app (code read only: 15 s limit, same queue), comments and reactions in a browser, sign-out during an import, the full suites.
+
+Evidence: `/tmp/relay-review/review-imports/`.

@@ -14,3 +14,4 @@
 - Report: verdict first, one of **merge**, **merge after fixes** (list each required fix), or **drop** (why). Then
   findings ordered by severity, each with how to reproduce, evidence (screenshot path, output) and file:line, marked
   must-fix / should-fix / optional. Then what you tested and found fine. At most 700 words.
+- Pictures and logs never go into r3/ (it is backed up to git): put them in /tmp/relay-review/<your-name>/.

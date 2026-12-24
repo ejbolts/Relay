@@ -1,5 +1,7 @@
 # Handover: C6 "An Autumn season and seven levels" (paused 24 Dec 2026, about 03:50 UTC)
 
+**Finished on 24 Dec, 05:35 UTC, head ee63a576. Everything below is history; the result is in `rewards-years.md`. Only the commands are still useful.**
+
 Branch `feature/rewards-for-years`, worktree `/home/user/wt/rewards-years`, head **61a280fb**, committed and **pushed** (equal to origin), working tree clean.
 It is stacked on C2 `feature/rewards-allow-rest` at 9d99803f. No PR opened. My servers (8291-8294) are stopped by pid; their data copies are gone. I had no timing job queued;
 the ones waiting in the lane belong to other agents. Machine load was 45-85 all session, so many timings below are slow.

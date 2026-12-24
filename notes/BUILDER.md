@@ -75,3 +75,4 @@ Pictures: put them in /tmp/relay-review/media/<change>/ as before; the lead publ
 
 # Commit often (24 Dec, applies to everyone)
 A usage limit can stop you in the middle of a step. Commit after every step that builds, at least every 30 minutes, and push. When told to stop: commit, write /tmp/relay-review/r3/handover-<change>.md (what is done, what is next, exact commands), stop your servers, hand back.
+- Pictures and logs never go into r3/ (it is backed up to git): media/ or your own folder.

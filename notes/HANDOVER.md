@@ -36,3 +36,6 @@ B6: before its PR, move its TECHNICAL-REFERENCE paragraph so it does not conflic
 04:45: #688 (A1) open. A19 (sign-out) by a5104b5e0e2663c17.
 A11 also: the weekly review popup opens although seen today when answers are slow: frontend/src/appNotices.ts:45 gives up after 4 s and treats 'unknown' as 'not seen'; App.tsx:2640 does not wait for the notices either (r3/review-no-false-empty.md).
 05:16: B1 fixes by a19658259be38279f, A8 fixes by a30a74fcbd9b7d847, B3 second look by ae06cf78e5a1115fb. Usage pace 34 %/h: at about 88-90 % of the 5-hour window have everybody commit, write handover and stop; resume after 09:20 UTC.
+05:22: B5 fixes by a421edc1e712f11db, then B11.
+05:30: #689 (B3) open. B6: lead fixes tests in wt/unchanged (uncommitted until green), then PR. C6: a1425f70d556b95a9 makes Collection details scroll (takes that point off A16).
+05:35: #690 (B6) open.

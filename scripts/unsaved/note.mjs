@@ -26,9 +26,9 @@ const ways = {
 };
 const here = () => page.evaluate(() => location.hash);
 try {
-  if (!(await page.locator('.logger-screen').count())) {
-    for (let i = 0; i < 6 && !(await page.locator('.movement-card').count()); i += 1) { await page.locator('main button:visible, .content-page button:visible').filter({ hasText: /^\W*(Start workout|Resume)\b/ }).first().click({ timeout: 4000 }).catch(() => {}); await wait(1500); }
-    await page.locator('.movement-card').first().waitFor(); await wait(900); await ready(page, 1500);
+  if (!(await page.locator('.movement-card:visible').count())) {
+    for (let i = 0; i < 6 && !(await page.locator('.movement-card:visible').count()); i += 1) { await page.locator('main button:visible, .content-page button:visible').filter({ hasText: /^\W*(Start workout|Resume)\b/ }).first().click({ timeout: 4000 }).catch(() => {}); await wait(1500); }
+    await page.locator('.movement-card:visible').first().waitFor(); await wait(900); await ready(page, 1500);
   }
   for (const [name, leave] of Object.entries(ways)) {
     await openNote();
@@ -48,7 +48,7 @@ try {
       say(name, 'back on the question: asked', await question.count(), 'note', await note.count(), JSON.stringify(await field.inputValue()), await here());
       await leave(); await wait(400);
       await question.getByRole('button', { name: 'Discard', exact: true }).click(); await wait(500);
-      say(name, 'discard: note', await note.count(), 'asked', await question.count(), await here(), 'logger', await page.locator('.movement-card').count() > 0);
+      say(name, 'discard: note', await note.count(), 'asked', await question.count(), await here(), 'logger', await page.locator('.movement-card:visible').count() > 0);
     }
     await openNote(); say(name, 'then holds', JSON.stringify(await field.inputValue())); await ways.cancel(); await wait(200);
     if (await question.count()) await question.getByRole('button', { name: 'Discard', exact: true }).click();

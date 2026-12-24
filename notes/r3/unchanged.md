@@ -84,19 +84,6 @@ Scripts and logs: `/tmp/relay-review/build-unchanged/`.
 - A third window can come in after the first has finished, because only two first-screen reads run at once. An answer over 2 MB is not kept, so it would then be worked out again.
 - Native app not run; its label handling was read in code.
 
-## Draft PR text
-**What changed and why.** Relay labels its answers so a phone can ask "has this changed?". The label followed a counter and the date, so every first opening of a day, and every one after an update, downloaded everything again. It now also carries a fingerprint of the answer, tied to the account and the address, so the same answer is confirmed instead of sent. Several windows asking for the same thing at once now share one piece of work.
-
-**How it was verified and how to try it.** `python -m pytest backend/tests/test_unchanged_answers.py backend/tests/test_read_cache.py`. For the heaviest sample account, the first opening of a new day went from 1.9 MB (before compression) to nothing for the 13 reads measured, and three windows at once cost the server about as much as one. To try it: open Relay, restart the server, open it again and look at the network list.
-
-**Risks.** Confirming an answer that changed, or that belongs to somebody else, would show old or wrong data. Random comparisons, and tests for other accounts, sign-in on a shared phone and removed or blocked friends guard against that. The first opening of the day still costs the server the same work.
-
-**Android and iOS.** Suggestion, not tested on Android/iOS: open the app on two days in a row and check that Home, records and friends are up to date.
-
-**No media:** nothing visible changes.
-
-Platforms: both (server only)
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01E9xbzckBUghFQX9mwxBQ5W
+## Corrected after the review
+A new day is not free: with the whole clock a day later, 14 reads of sample-heavy went from 14 answers and 245 KB (compressed) to 4 answers and 73 KB. The "0 KB" above moved only the cache's date.
+The pull request text is /tmp/relay-review/pr/unchanged.md.

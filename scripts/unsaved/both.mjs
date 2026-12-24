@@ -28,8 +28,8 @@ try {
   await back(); await say('  Back: asks');
   await question.getByRole('button', { name: 'Keep editing' }).click(); await wait(300); await say('  Keep editing', 'sets ' + (await day.locator('.routine-stepper output').first().innerText()));
   await back(); await question.getByRole('button', { name: 'Discard', exact: true }).click(); await wait(900); await say('  Back, Discard: leaves');
-  for (let i = 0; i < 6 && !(await page.locator('.movement-card').count()); i += 1) { await page.locator('main button:visible, .content-page button:visible').filter({ hasText: /^\W*(Start workout|Resume)\b/ }).first().click({ timeout: 4000 }).catch(() => {}); await wait(1500); }
-  await page.locator('.movement-card').first().waitFor(); await wait(900); await ready(page, 1500); await say('workout open');
+  for (let i = 0; i < 6 && !(await page.locator('.movement-card:visible').count()); i += 1) { await page.locator('main button:visible, .content-page button:visible').filter({ hasText: /^\W*(Start workout|Resume)\b/ }).first().click({ timeout: 4000 }).catch(() => {}); await wait(1500); }
+  await page.locator('.movement-card:visible').first().waitFor(); await wait(900); await ready(page, 1500); await say('workout open');
   await page.locator('.movement-overflow > summary:visible').first().click(); await wait(250); await say('workout menu open');
   await back(); await say('  Back: only the menu closes');
   await page.locator('.movement-overflow > summary:visible').first().click(); await wait(250);
