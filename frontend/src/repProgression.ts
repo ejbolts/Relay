@@ -1,5 +1,5 @@
 import { loadKind } from './relativeStrength';
-import type { Exercise, RepRange, TrackedSet } from './types';
+import type { RepRange, TrackedSet } from './types';
 import { formatWeight, weightFromKg, weightToKg, type WeightUnit } from './weightUnits';
 
 /** Common ranges offered when planning an exercise, lowest reps first. */
@@ -63,7 +63,7 @@ export function progressionTarget(
   range: RepRange,
   lastSession: readonly LoggedSet[],
   unit: WeightUnit,
-  exercise?: Pick<Exercise, 'name' | 'equipment'>,
+  exercise?: Parameters<typeof loadKind>[0],
 ): ProgressionTarget {
   if (exercise && loadKind(exercise) === 'help') return { kind: 'start' };
   const working = lastSession.filter(

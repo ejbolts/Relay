@@ -6,7 +6,6 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
-from math import inf
 from typing import Annotated, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -4322,7 +4321,7 @@ def progress_point(
     best_set = max(
         top_set_candidates(sets),
         key=lambda item: (
-            -(inf if item.weight_kg is None else item.weight_kg)
+            -(float("inf") if item.weight_kg is None else item.weight_kg)
             if assisted
             else (item.weight_kg or 0),
             (item.reps or 0),

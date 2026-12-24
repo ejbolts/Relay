@@ -1,9 +1,9 @@
+import { loadKind } from './relativeStrength';
 import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './exerciseHistory';
 import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
 import { progressionTarget, progressionWeightKg } from './repProgression';
 import { setKindOf } from './setFieldValues';
 import type { SessionTemplate } from './trainingSummary';
-import { loadKind } from './relativeStrength';
 import type {
   Exercise,
   ExerciseHistoryBaseline,

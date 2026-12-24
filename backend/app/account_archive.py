@@ -109,8 +109,6 @@ CACHE_REVISION_KEY = "workout_cache_revision"
 SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
-# Added to the account's own by the restore instead, see archived_records.
-SERVER_MANAGED_SETTINGS |= {FORMER_RECORDS_KEY}
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
 OTHER_VERSION = (
@@ -632,6 +630,10 @@ def insert_rows(
     if batch:
         live.executemany(statement, batch)
     return inserted
+
+
+# Added to the account's own by the restore instead, see archived_records.
+SERVER_MANAGED_SETTINGS |= {FORMER_RECORDS_KEY}
 
 
 def archived_records(archive: sqlite3.Connection) -> StrengthRecords:

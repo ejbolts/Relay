@@ -1,3 +1,4 @@
+import type { LoadKind } from './relativeStrength';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -8,7 +9,6 @@ import type {
   TrackedWorkout,
   WorkoutCategory,
 } from './types';
-import type { LoadKind } from './relativeStrength';
 import { isCompletedWorkingSet } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 
