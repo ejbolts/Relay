@@ -1724,12 +1724,18 @@ function AppContent() {
       // discarded.
       const shown = currentTabRef.current;
       const editorGuard = shown === 'log' ? workoutEditGuardRef : splitEditGuardRef;
-      if (nextTab !== shown && editorGuard.current?.()) {
-        window.history.pushState(
-          createAppHistoryState(shown, historyIndexRef.current),
-          '',
-          `#${shown}`,
-        );
+      const steps = goingBack ? 0 : event.state.index - historyIndexRef.current;
+      // The split editor closes with its page, so Discard goes on; a workout's is closed first.
+      const goOn = steps > 0 && shown === 'split' ? () => window.history.go(steps) : undefined;
+      if (nextTab !== shown && editorGuard.current?.(goOn)) {
+        // Back left the editor's entry behind, so it is added again; Forward steps back to it.
+        if (steps > 0) window.history.go(-steps);
+        else
+          window.history.pushState(
+            createAppHistoryState(shown, historyIndexRef.current),
+            '',
+            `#${shown}`,
+          );
         return;
       }
       scrollPositionsRef.current.set(historyIndexRef.current, window.scrollY);

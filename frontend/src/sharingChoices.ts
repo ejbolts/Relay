@@ -108,6 +108,14 @@ export function choicesFrom(settings: SharingSettings): SharingChoices {
   };
 }
 
+/** Whether the server holds exactly these choices, when a save's own answer never arrived. */
+export function choicesStored(settings: SharingSettings, choices: SharingChoices): boolean {
+  const stored = choicesFrom(settings);
+  return (Object.keys(stored) as Array<keyof SharingChoices>).every(
+    (key) => stored[key] === choices[key],
+  );
+}
+
 /**
  * A new visibility stays a draft until it is confirmed; choosing the saved one again cancels it.
  * Share switches save at once while the profile is shared and no visibility change is pending.

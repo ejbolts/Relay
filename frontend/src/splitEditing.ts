@@ -168,10 +168,13 @@ export function routineFromTemplate(id: string, types: WorkoutType[]): Routine {
   };
 }
 
-/** What a split saves, spelled out so that equal plans read the same wherever they came from. */
+/**
+ * What a split saves, spelled out so that equal plans read the same wherever they came from. The
+ * server trims the name.
+ */
 function savedContent({ name, days }: Routine): string {
   return JSON.stringify([
-    name,
+    name.trim(),
     withExplicitDayTypes(days).map((day) => [
       day.workout_type_id,
       day.extra_workout_type_ids,

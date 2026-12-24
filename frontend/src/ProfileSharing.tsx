@@ -12,6 +12,7 @@ import { useUserSession } from './userContext';
 import {
   ALWAYS_SHARED,
   choicesFrom,
+  choicesStored,
   LIVE_OPTIONS,
   livePreview,
   PRIVATE_DEFAULTS,
@@ -68,15 +69,25 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
     setSaving(true);
     setDraft(next);
     setError(null);
+    let failure: unknown = null;
     try {
-      const stored = await api.sharing.updateChoices(next);
+      const stored = await api.sharing.updateChoices(next).catch((reason: unknown) => {
+        // The change may be stored although its answer was lost: only the server knows.
+        failure = reason;
+        return api.sharing.choices();
+      });
       setSaved(stored);
       setDraft(choicesFrom(stored));
-      toast.show(message);
-      onSaved?.();
+      if (failure && !choicesStored(stored, next)) {
+        setError(authErrorMessage(failure));
+      } else {
+        toast.show(message);
+        onSaved?.();
+      }
     } catch (reason) {
-      setDraft(saved ? choicesFrom(saved) : PRIVATE_DEFAULTS);
-      setError(authErrorMessage(reason));
+      // Nothing here says what applies until the choices can be read again.
+      setSaved(null);
+      setLoadError(authErrorMessage(reason));
     } finally {
       setSaving(false);
     }
@@ -85,6 +96,8 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
   // A new visibility stays a draft until its confirm button is pressed; reselecting the saved
   // one cancels it. Share toggles save at once while sharing with no visibility change pending.
   const visibilityPending = isVisibilityPending(saved, draft);
+  // While a new visibility is being saved, either one may apply, so neither is claimed.
+  const visibilityKnown = !(visibilityPending && saving);
   // Leaving the page drops a choice that was never confirmed, so it never comes back looking set.
   const shown = usePanelShown();
   if (!shown && saved && visibilityPending && !saving) {
@@ -115,7 +128,8 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
       }
       defaultExpanded
       badge={
-        saved && (
+        saved &&
+        visibilityKnown && (
           <span className={`sharing-state ${sharing ? 'is-on' : ''}`}>
             {VISIBILITY_LABELS[saved.visibility]}
           </span>
@@ -166,7 +180,7 @@ export function ProfileSharingPanel({ onSaved }: { onSaved?: () => void }) {
             ))}
           </fieldset>
           {/* The saved choice is shown by its radio and the badge; the button only confirms a change. */}
-          {visibilityPending && (
+          {visibilityPending && visibilityKnown && (
             <p className="sharing-unchanged" role="status">
               {VISIBILITY_UNCHANGED[saved.visibility]}
             </p>
