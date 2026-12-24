@@ -262,7 +262,7 @@ training, "regular" the one with a year. They show the difference between two ve
   on covered screens. The bell after a rest gets the same treatment.
 - **Done when:** Frames look the same side by side at 320, 390 and 690 px, reduced motion stays still, and the time is
   measured again. No claim about heat or battery: nobody measured it.
-- **Status:** Paused while building. Final measurements, sizes and pictures are left (`feature/lighter-live-rings`).
+- **Status:** In review.
 
 ### B5. An import no longer freezes everybody
 
@@ -296,7 +296,7 @@ training, "regular" the one with a year. They show the difference between two ve
   imports, weigh-ins and archiving still rebuild everything.
 - **Done when:** A test with random histories gives exactly the same records both ways (11,800 comparisons, no
   difference), and a cardio save costs about 20 instead of 500 ms.
-- **Status:** Reviewed; the fix is being checked again.
+- **Status:** Pull request open: [#683](https://github.com/ejbolts/Relay/pull/683).
 
 ### B8. A long history is read once for all awards
 
