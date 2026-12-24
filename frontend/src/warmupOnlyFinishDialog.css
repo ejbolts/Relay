@@ -15,6 +15,17 @@
   color: var(--p-ink-2);
   font-size: 0.875rem;
   line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* Three long labels don't fit one line on a wide screen either, so they stack as on a phone. */
+.warmup-only-finish-dialog .popup-dialog-footer {
+  flex-flow: column-reverse nowrap;
+  align-items: stretch;
+}
+
+.warmup-only-finish-dialog .popup-dialog-footer > .popup-tertiary-action {
+  margin-right: 0;
 }
 
 .warmup-only-movements {

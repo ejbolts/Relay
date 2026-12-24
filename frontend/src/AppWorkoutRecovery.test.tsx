@@ -33,6 +33,7 @@ import type {
   Exercise,
   TrackedWorkout,
   WorkoutInput,
+  WorkoutSetInput,
   WeeklyMuscleContribution,
 } from './types';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
@@ -5088,7 +5089,7 @@ describe('no working sets warnings', () => {
     await press('Finish workout');
     await press('Finish as working sets');
     expect(document.querySelector('.warmup-only-finish-dialog')).toBeNull();
-    const types = (sets: Array<{ set_type: string; warmup: boolean }>) =>
+    const types = (sets: WorkoutSetInput[]) =>
       sets.map((item) => [item.set_type, item.warmup]);
     // The set that isn't ticked stays a warm-up; the other exercise is untouched.
     const counted = [
