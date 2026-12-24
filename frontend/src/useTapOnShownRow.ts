@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 
+/** After this time the rows count as shown, whatever the clock of the touches says. */
+const CHANGE_LASTS_MS = 2000;
+
 /** The row a touch or click is on, by its `data-exercise-id`. */
 const rowAt = (target: EventTarget) =>
   target instanceof Element
@@ -15,7 +18,9 @@ const rowAt = (target: EventTarget) =>
  */
 export function useTapOnShownRow(order: string) {
   const shownAtRef = useRef(Infinity);
-  const landedRef = useRef<{ row: string | undefined; shown: boolean } | null>(null);
+  // The rows landed on and not clicked yet, and whether they were shown by then. A busy phone can
+  // report the next finger before the click of the one before it.
+  const landedRef = useRef(new Map<string | undefined, boolean>());
 
   useLayoutEffect(() => {
     shownAtRef.current = Infinity;
@@ -33,20 +38,24 @@ export function useTapOnShownRow(order: string) {
 
   return {
     onPointerDownCapture: (event: PointerEvent) => {
-      landedRef.current = {
-        row: rowAt(event.target),
-        shown: event.timeStamp >= shownAtRef.current,
-      };
+      const shownAt = shownAtRef.current;
+      landedRef.current.set(
+        rowAt(event.target),
+        event.timeStamp >= shownAt || performance.now() - shownAt > CHANGE_LASTS_MS,
+      );
     },
     // The finger scrolled the list: no click follows.
-    onPointerCancelCapture: () => {
-      landedRef.current = null;
+    onPointerCancelCapture: (event: PointerEvent) => {
+      landedRef.current.delete(rowAt(event.target));
     },
     onClickCapture: (event: MouseEvent) => {
       const landed = landedRef.current;
-      landedRef.current = null;
-      if (!landed || event.detail === 0) return;
-      if (landed.shown && landed.row === rowAt(event.target)) return;
+      if (event.detail === 0 || landed.size === 0) return;
+      const row = rowAt(event.target);
+      const shown = landed.get(row);
+      // Without a finger on this row, the click belongs to the one that landed first.
+      landed.delete(landed.has(row) ? row : [...landed.keys()][0]);
+      if (shown) return;
       event.preventDefault();
       event.stopPropagation();
     },

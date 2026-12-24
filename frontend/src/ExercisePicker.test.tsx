@@ -587,6 +587,32 @@ describe('a long list', () => {
       expect(chosen()).toEqual([]);
     });
 
+    it('chooses both rows when the second finger is reported before the first click', async () => {
+      await send('lift-2', 'pointerdown');
+      await send('lift-4', 'pointerdown');
+      await send('lift-2', 'click');
+      await send('lift-4', 'click');
+      expect(chosen().sort()).toEqual(['lift-2', 'lift-4']);
+    });
+
+    it('chooses neither row when the list changed under two fingers', async () => {
+      await send('lift-2', 'pointerdown');
+      await send('lift-4', 'pointerdown');
+      await setValue('.exercise-search', 'row');
+      await send('lift-1', 'click');
+      await send('lift-3', 'click');
+      expect(chosen()).toEqual([]);
+    });
+
+    it('keeps working when the clock of the touches runs behind that of the page', async () => {
+      const later = performance.now() + 5000;
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+      onTestFinished(() => clock.mockRestore());
+      await send('lift-2', 'pointerdown', later - 60_000);
+      await send('lift-2', 'click');
+      expect(chosen()).toEqual(['lift-2']);
+    });
+
     it('leaves the keyboard and a screen reader alone, also after scrolling by touch', async () => {
       await setValue('.exercise-search', 'row');
       await select('lift-1');
