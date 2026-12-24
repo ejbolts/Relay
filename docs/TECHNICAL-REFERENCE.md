@@ -514,10 +514,11 @@ A workout holds each exercise once (`backend/app/repeated_exercises.py`). A merg
 entries of a workout that had both, and of a split day or workout type: their sets follow each
 other at the place of the first, with the notes, machines and machine settings of both (the
 first one's value where both have one), and their cardio sessions become one. A superset of only
-those two ends. Saving a workout joins them too, so a workout an earlier release left with an
-exercise twice, a draft from before the merge and a repeat of either can all be saved. Two
-entries that do not fit in one (over 100 sets, or notes over 2,000 characters) stay apart. Test
-with `backend/tests/test_exercise_merge.py`, `backend/tests/test_repeated_exercises.py`,
+those two ends. Saving a workout joins them too, so a draft from before the merge can be saved.
+Workouts an earlier release left with an exercise twice are joined on the first start of a new
+release (`rebuild_derived_data`). Two entries that do not fit in one (over 100 sets, or notes
+over 2,000 characters) stay apart. Test with `backend/tests/test_exercise_merge.py`,
+`backend/tests/test_repeated_exercises.py`,
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.
 
 Exercise names map to standard exercises in two tiers. A name that can only mean one standard

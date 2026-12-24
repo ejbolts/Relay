@@ -24,9 +24,12 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from .models import ServerSetting, User
+from .repeated_exercises import join_repeated_movements
 from .tracker import (
+    bump_workout_cache_revision,
     seed_default_exercises,
     sync_all_workout_cardio_sessions,
+    sync_workout_cardio_sessions,
     workout_cache_revision,
 )
 from .training_metrics import rebuild_personal_records
@@ -63,7 +66,12 @@ def derived_data_fingerprint(db: Session) -> str:
 
 
 def rebuild_derived_data(db: Session, user_id: str) -> None:
-    """Re-derives one account's mirrored cardio sessions, then its personal records."""
+    """Re-derives one account's mirrored cardio sessions, then its personal records.
+
+    Workouts that an earlier release left with one exercise twice after a merge are joined first.
+    """
+    if join_repeated_movements(db, user_id, sync_workout_cardio_sessions):
+        bump_workout_cache_revision(db, user_id)
     sync_all_workout_cardio_sessions(db, user_id)
     rebuild_personal_records(db, user_id)
 

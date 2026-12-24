@@ -9,7 +9,8 @@ from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
 from app.database import SessionLocal
-from app.models import CardioSession, WorkoutMovement
+from app.derived_data import FINGERPRINT_KEY, refresh_derived_data
+from app.models import CardioSession, ServerSetting, WorkoutMovement
 from app.repeated_exercises import MOVEMENT_LIMITS, joined_notes
 from app.tracker import sync_all_workout_cardio_sessions
 
@@ -178,6 +179,23 @@ def test_a_workout_that_already_has_an_exercise_twice_is_joined_when_it_is_saved
     )
     assert response.status_code == 200, response.text
     assert shape(response.json()) == [(target["name"], [60, 50])]
+
+
+def test_the_next_start_of_a_new_release_joins_what_was_left_double(client):
+    source, target = custom(client), official(client)
+    saved = save(client, (target, sets(60)), (source, sets(50)))
+    doubled(saved, target)
+    untouched = save(client, (target, sets(70)), workout_date="2026-11-03")
+    revision = client.get("/api/workouts/revision").json()
+    with SessionLocal() as db:
+        db.delete(db.get(ServerSetting, FINGERPRINT_KEY))
+        db.commit()
+        assert refresh_derived_data(db) is True
+    after = read(client, saved)
+    assert shape(after) == [(target["name"], [60, 50])]
+    assert after["revision"] == saved["revision"]
+    assert read(client, untouched) == untouched
+    assert client.get("/api/workouts/revision").json() != revision
 
 
 def test_a_later_merge_joins_what_an_earlier_one_left_double(client):

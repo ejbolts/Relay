@@ -5,7 +5,7 @@ of one exercise together. Their sets become one exercise, in order, at the place
 with the notes, machines and machine settings of both.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Collection
 
 from sqlalchemy import func, select
@@ -164,25 +164,29 @@ def combined_cardio_metrics(sessions: Collection[CardioSession]) -> dict[str, fl
 def join_repeated_movements(
     db: Session,
     user_id: str,
-    exercise_id: str,
     on_joined: Callable[[Session, TrainingWorkout], None],
-) -> None:
-    """Give every saved workout of an account one entry of an exercise.
+    exercise_id: str | None = None,
+) -> bool:
+    """Give the saved workouts of an account one entry per exercise; whether any had two.
 
-    The movements that are left keep their order numbers, so cardio sessions stay linked to
-    theirs; `on_joined` works out the joined exercise's cardio session again.
+    Only looks at `exercise_id` if there is one. The movements that are left keep their order
+    numbers, so cardio sessions stay linked to theirs; `on_joined` works out a joined cardio
+    exercise's session again. Personal records are left to the caller.
     """
-    repeated = list(
-        db.scalars(
-            select(WorkoutMovement.workout_id)
-            .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
-            .where(TrainingWorkout.user_id == user_id, WorkoutMovement.exercise_id == exercise_id)
-            .group_by(WorkoutMovement.workout_id)
-            .having(func.count(WorkoutMovement.id) > 1)
-        )
+    statement = (
+        select(WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
+        .join(TrainingWorkout, TrainingWorkout.id == WorkoutMovement.workout_id)
+        .where(TrainingWorkout.user_id == user_id)
+        .group_by(WorkoutMovement.workout_id, WorkoutMovement.exercise_id)
+        .having(func.count(WorkoutMovement.id) > 1)
     )
+    if exercise_id is not None:
+        statement = statement.where(WorkoutMovement.exercise_id == exercise_id)
+    repeated: dict[str, list[str]] = defaultdict(list)
+    for workout_id, repeated_id in db.execute(statement):
+        repeated[workout_id].append(repeated_id)
     if not repeated:
-        return
+        return False
     workouts = db.scalars(
         select(TrainingWorkout)
         .where(TrainingWorkout.id.in_(repeated))
@@ -197,36 +201,46 @@ def join_repeated_movements(
         .execution_options(populate_existing=True)
     ).all()
     for workout in workouts:
-        first, *others = [item for item in workout.movements if item.exercise_id == exercise_id]
-        for other in others:
-            notes = joined_notes(first.notes, other.notes)
-            settings = joined_settings(
-                first.machine_settings, other.machine_settings, lambda item: item["name"]
-            )
-            photos = list(dict.fromkeys([*first.machine_photos, *other.machine_photos]))
-            if not fits(len(first.sets) + len(other.sets), notes, len(photos), len(settings)):
-                continue
-            if len(photos) > 1:
-                # With several machines every set names its own.
-                for movement in (first, other):
-                    if len(movement.machine_photos) == 1:
-                        for item in movement.sets:
-                            item.machine_photo_id = (
-                                item.machine_photo_id or movement.machine_photos[0].id
-                            )
-            following = 1 + max((item.order_index for item in first.sets), default=-1)
-            for offset, item in enumerate(list(other.sets)):
-                item.order_index = following + offset
-                first.sets.append(item)
-            first.notes, first.machine_settings, first.machine_photos = notes, settings, photos
-            first.superset_group = first.superset_group or other.superset_group
-            other.superset_group = None
-            workout.movements.remove(other)
+        cardio = False
+        for repeated_id in repeated[workout.id]:
+            entries = [item for item in workout.movements if item.exercise_id == repeated_id]
+            _join_entries(workout, *entries)
+            cardio = cardio or entries[0].exercise.kind == ExerciseKind.CARDIO
         for group in list(workout.superset_groups):
             if len(group.movements) < 2:
                 group.movements.clear()
                 workout.superset_groups.remove(group)
         db.flush()
-        if first.exercise.kind == ExerciseKind.CARDIO:
+        if cardio:
             on_joined(db, workout)
     db.flush()
+    return True
+
+
+def _join_entries(
+    workout: TrainingWorkout, first: WorkoutMovement, *others: WorkoutMovement
+) -> None:
+    for other in others:
+        notes = joined_notes(first.notes, other.notes)
+        settings = joined_settings(
+            first.machine_settings, other.machine_settings, lambda item: item["name"]
+        )
+        photos = list(dict.fromkeys([*first.machine_photos, *other.machine_photos]))
+        if not fits(len(first.sets) + len(other.sets), notes, len(photos), len(settings)):
+            continue
+        if len(photos) > 1:
+            # With several machines every set names its own.
+            for movement in (first, other):
+                if len(movement.machine_photos) == 1:
+                    for item in movement.sets:
+                        item.machine_photo_id = (
+                            item.machine_photo_id or movement.machine_photos[0].id
+                        )
+        following = 1 + max((item.order_index for item in first.sets), default=-1)
+        for offset, item in enumerate(list(other.sets)):
+            item.order_index = following + offset
+            first.sets.append(item)
+        first.notes, first.machine_settings, first.machine_photos = notes, settings, photos
+        first.superset_group = first.superset_group or other.superset_group
+        other.superset_group = None
+        workout.movements.remove(other)

@@ -153,6 +153,6 @@ def merge_exercise(
     db.execute(delete(Exercise).where(Exercise.id == source.id))
     db.flush()
     db.expire_all()
-    join_repeated_movements(db, user_id, target_id, on_joined)
+    join_repeated_movements(db, user_id, on_joined, target_id)
     rebuild_personal_records(db, user_id)
     return db.get(Exercise, target_id)
