@@ -115,7 +115,7 @@ another one to merge first.
 - **Plan:** More room first, then rearranging, then shorter words.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px, at full and half card
   width.
-- **Status:** Being finished: checks, sizes and pictures.
+- **Status:** Built; being reviewed.
 
 ### A9. Unsaved changes are never dropped without a word
 
