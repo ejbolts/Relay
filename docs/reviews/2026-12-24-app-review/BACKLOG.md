@@ -39,6 +39,7 @@
 | Popups and toasts that fade out | Every close would take about 0.18 s longer, and a quick next tap would be lost |
 | A session that unfolds slowly | It measures the page on every draw, the pattern the performance work removes |
 | Hiding the calendar's empty sixth row | Six rows are deliberate, so that the page does not move when you swipe months |
+| "− 2.5" and "+ 2.5" buttons in an open set | Built with A3, then removed: the owner finds them unnecessary |
 | Points, daily quests, leaderboards | They pay for opening the app, not for training |
 | "Earned by 4% of members" | Exposes members on a small server and discourages |
 | A manual "I'm ill or away" switch | Streaks pause by themselves, with nothing to find or remember |
