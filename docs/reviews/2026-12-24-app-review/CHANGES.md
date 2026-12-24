@@ -5,7 +5,7 @@
   Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Reviewed, corrections under way.
+- **Status:** Corrections half done.
 
 ### D18. A refused save never stops half-way
 
@@ -199,7 +199,7 @@ another one to merge first.
 - **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
   weekly review.
 - **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
-- **Status:** Planned. After C11.
+- **Status:** Half built.
 
 ### A14. Menus that look like one app
 
@@ -234,7 +234,7 @@ another one to merge first.
   "Personal records" fell onto a row of their own.
 - **Plan:** As in A8.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** In review.
+- **Status:** In review, two small corrections known.
 
 ### A18. The split editor and Settings stay in one piece
 
@@ -242,7 +242,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Corrected, last check open.
 
 ### A19. Signing out never drops a workout without a word
 
@@ -552,7 +552,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** The server uses its own clock. If that runs on UTC, it is still yesterday there until 10:00 in Brisbane: starting a training block "today" is refused, a first workout's rewards come a day late, and the Cardio page shows 0 minutes while Home shows 40.
 - **Plan:** One date per request, accepted only within a day of the server's own; older apps keep the server's day.
 - **Done when:** The same tests pass with the server's clock at UTC and twelve hours behind, and nothing is slower.
-- **Status:** Reviewed, three small corrections under way.
+- **Status:** Corrected, waiting for a short second look.
 
 ### D2. Undoing an import never breaks Home
 
@@ -656,7 +656,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** 95 KB of identical workouts after each weigh-in, 293 to 486 KB per refresh after looking back, and 44 of the 57 KB of an opening where nothing changed.
 - **Plan:** Three small gaps left by B6 (#690).
 - **Done when:** Byte counts before and after for the same journeys, and an edit on another device in an old month still arrives.
-- **Status:** Being built.
+- **Status:** Built, last checks open.
 
 ### D15. A weigh-in on a training day holds nobody up
 
