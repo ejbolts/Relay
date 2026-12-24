@@ -129,3 +129,21 @@ Resume first: a5104b5e0e2663c17 (#688 then #693), a421edc1e712f11db (#691 -> #69
 13:2x: REVIEW of #688: MERGE AFTER FIXES. Must fix: discarded workout comes back on one phone (fix-discard.diff, reviewOther.test.ts in /tmp/relay-review/review-688/). Should: 2-5 (fixes.diff), notes r3/review-round2-688.md. Then into #693.
 13:25: 98 %. #688's builder rounding off: 862f674d..0e456196 pushed (discard, sign-out, tabs, forgotten save); left: save size, final long run, merge into #693, checks. #707 ab45f90a, #697 94f51a69 green. NEXT at 14:23: resume it first, then the reviewer ad5a939fb464797bd for a short second look, plus fresh reviewers for #700, #703, #691; joint test; then the paused builders.
 13:30 ALL STOPPED at 98 %. #688 head a96ffea8 (save size WIP; left: pytest, lint, wider tests, real API, checks, then into #693). New finding D17: a phone that never got the answer to a workout's FIRST save can finish it and silently drop sets another device logged in it (older than this round; own change, stacked on #688). Add D17 to CHANGES.md.
+14:32 RESUMED, new window until 19:20 UTC. Running: a5104b (#688, #693, D17), a2ac2cd38deeffbbc (review #691/#697/#707 -> review-round2-691.md), a96c3387fe11ad905 (review #700/#703 + joint test -> review-round2-700-703.md), ad9fe (A18 review), reviewers C7, C10, D5+D8, builders C13 ab49, D7/D6 a87c, D3/D4 a20e, A10 ac7e. Waiting: A12 a119, A11 ab42, A17 ac95, A5 a8f3, C5 a5ae, D1 aa5f, D9 a870; second look #688 by ad5a939fb464797bd. New rules in WAVE5.md.
+14:3x: D7 61999dca in review (a7e55, after D5+D8). D6: clean-up dropped, tests running.
+14:47: #688 c13d11c0 green; second look by ad5a939 running.
+14:5x: D5 + D8 reviewed: merge after fixes, sent to a87c (D5) and a870 (D8, then D9).
+15:0x: review of #691/#697/#707 done: merge, no must-fix. a421 closes finding A on #691 (then into #697, #707), then D18 no-half-saves.
+15:1x: C7 reviewed: merge after 3 fixes -> a5a763f9e84184602, then C8.
+15:1x: D5 fixed adbca814, second look by a7e55; D7 head 7dd25cc2.
+15:1x: D5 = PR (see next line)
+D5 = #708 open.
+15:2x: D8 fixed 6066a0f7, second look by a7e55.
+15:2x: C10 reviewed: 2 must-fixes + gap -> a970fe995875e255f.
+15:15: #693 c5660342 green, contains #688 c13d11c0: yes
+15:20: #688 second look: MERGE at c13d11c0 (no must-fix; gap 1-3 -> D17). #693 c5660342 green, contains it. D8 = #709 (after #705). D7: 2 must-fixes, a87c on it. a7e55 and ad5a finished.
+15:27: #688 text updated (round 2, risks). #708 Frontend red only from the CardioScreen scrollIntoView race (4,293 tests passed); one re-run starts by itself when the run ends (NOT a second one). #697 red on the older head, a421 pushed 7ea05743, running.
+15:3x: #691/#697 red on older heads: own test expected a gap between two saves in sign-up; there is none any more. Test adapted (0794def1), new heads running.
+#708 re-run started (the only one).
+15:3x: #693 done, evidence in r3/sign-out.md; D17 first version 7f00ddbe.
+15:3x: A18 reviewed: merge after fixes (overlapping remove/arrow) -> a53293f9c64551476. Slots: a5104 D17, a96c joint, ab49 C13, a87c D7/D6, a20e D3, ac7e A10, a870 D9, a421 D18, a5a7 C7, a970 C10, a532 A18.

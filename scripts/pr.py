@@ -29,6 +29,10 @@ def pic(m):
     k, p, alt = m.groups(); u = urls[names[p]]
     return f'![{alt}]({u})' if k == 'gif' else f'<img width="{250 if k == "img" else 420}" alt="{alt}" src="{u}">'
 body = re.sub(r'\{\{(img|wide|gif):([^|}]+)\|([^}]*)\}\}', pic, src)
+_h = open('/home/user/Relay/docs/reviews/2026-12-24-app-review/CHANGES.md').read()
+_s = lambda h: re.sub(r'[^\w\- ]', '', h.lower()).replace(' ', '-')
+_k = {x.split('.')[0].lower(): _s(x) for x in re.findall(r'^### (.+)$', _h, re.M)}
+body = re.sub(r'\{\{plan:(\w+)[^|}]*\|', lambda m: '{{plan:' + _k[m[1].lower()] + '|', body)
 body = re.sub(r'\{\{plan:([^|}]+)\|([^}]+)\}\}', lambda m: f'[{m[2]}](https://github.com/ejbolts/Relay/blob/{sha}/docs/reviews/2026-12-24-app-review/CHANGES.md#{m[1]})', body)
 assert '{{' not in body
 path = f'{R}/pr/{change}.body.md'; open(path, 'w').write(body)

@@ -32,6 +32,8 @@ Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed at `2ccdd3
 
 **Goal.** Said for the newest check-in only, and only the first one since the goal began. Never for: a range to stay in (nothing is "reached"), a number that was asked about, or a weight-loss target below 50 kg (woman) or 60 kg (man, or sex not set). Relay knows no height, so these are where a healthy weight ends at 1.64 m and 1.80 m.
 
+**What was entered stays (the lead's decision).** On Home, a server answer fills only a weight or body-fat field nobody has touched since its last save. Typing, emptying, and − / + all count as touching. Saving stores what is on the screen.
+
 **Never twice.** A number that was asked about is not asked again, on Home or Body, until another number has been saved.
 
 ## Every place that saves a body weight
@@ -73,6 +75,7 @@ Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed at `2ccdd3
 - A slip inside the limits (83.3 typed as 85.3 or 88.3) is saved without a question. So is a first check-in of 38.1 instead of 83.1.
 - The 60 and 50 kg limits for saying a loss goal. A tall woman with a goal of 52 kg still reads "Goal reached: 52 kg"; without a height Relay cannot know.
 - A slip that was saved below the goal and never corrected counts as "already reached", so the real moment is not announced later.
+- Home stays open behind the other tabs. A number typed there and not saved is still in the field after a save on Body, beside the tick with the saved one. Pressing **Update** then stores the typed one.
 - A new phone that has not read the goals yet says "Check-in saved" when the goal is reached. Waiting for the server would hold up the save.
 - Changing the number of a day that is the account's only check-in is never questioned: it is usually a correction.
 - Focus: "Change it" puts the cursor back in the weight field, so a phone's keyboard opens. Not tried on a real phone.
@@ -96,6 +99,8 @@ Typing 38.1 kg after 83.3 kg was saved without a word and flattened the chart. N
 
 The check-in that reaches your weight goal now says "Goal reached: 81.3 kg" instead of "Check-in saved". On Home, **Undo** stays beside it. There is no confetti and no reward, and nothing about how fast it went. It is said once per goal. It is not said for a range to stay in, or for losing weight to a low target: under 60 kg, or under 50 kg if your profile says female. Relay knows no heights, so it stays quiet when in doubt.
 
+While you type a weight or body fat on Home, a late answer from the server no longer puts the old number back. Saving stores what you see.
+
 ### Before and after
 
 Best pairs, each at 360 x 780, 390 x 844 and 440 x 956: `body-home-slip-before` / `body-home-slip-after`, `body-home-goal-before` / `body-home-goal-after`.
@@ -113,10 +118,11 @@ Best pairs, each at 360 x 780, 390 x 844 and 440 x 956: `body-home-slip-before` 
 
 - The limits are a judgement. Someone whose weight really changed a lot in a few days is asked once.
 - A small slip, such as 85.3 instead of 83.3, is not noticed.
+- A number typed on Home and left unsaved stays there, even if you then save another one on Body. The saved number is shown above it.
 - Weights in an imported file are not questioned. The import already shows a review before it saves.
 
 ### Android and iOS
 
-_Suggestion, not tested on Android/iOS:_ both rules and their words are in one shared file, `weighInCheck.ts`, so the native app can show the same popup later. Until then it saves without asking. This is recorded in `mobile/PARITY.md`.
+_Suggestion, not tested on Android/iOS:_ both rules and their words are in one shared file, `weighInCheck.ts`, so the native app can show the same popup later. Until then it saves without asking. Its check-in card also still puts the saved number back when an answer lands while you type. Both are recorded in `mobile/PARITY.md`.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)

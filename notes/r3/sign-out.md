@@ -1,6 +1,6 @@
 # A19: Signing out never drops a workout without a word
 
-Branch `feature/sign-out-keeps-workout` (worktree `/home/user/wt/sign-out`), 4 commits on `c22f7dec` (PR #688), pushed; the last one changes only wording in a comment and the docs. No PR opened. **#688 must merge first.** Version stays 1.5.0.
+Branch `feature/sign-out-keeps-workout` (worktree `/home/user/wt/sign-out`), PR #693, head `c5660342`, pushed. It contains #688's final head `c13d11c0`; **#688 must merge first.** Version stays 1.5.0. **Done:** everything, GitHub's Frontend, Backend and Mobile checks passed on this head. **Left:** nothing.
 
 ## What changed
 - **The fault, seen in the running app.** Remove an exercise, the answer is lost, Undo, Sign out: no question, the phone's copy is cleared, and after signing back in Back Squat and its two sets are gone.
@@ -135,16 +135,16 @@ Platforms: web (difference recorded in mobile/PARITY.md)
 
 | Check | Result |
 | --- | --- |
-| vitest, 31 related files | 331 of 331 |
-| Generated sequences on this branch, 1,500 per kind of server | passed; the suite now runs 200, see the #688 report |
-| Mobile: typecheck; jest `session/`, `workout/sync`, `omment` | passed; 117 of 117 |
-| GitHub: Frontend, Backend and Mobile checks on `aaa4493b` | all three passed (24 Dec) |
-| `tsc -b`, eslint and prettier on changed files | passed |
+| vitest, 31 related files, on `c5660342` | 350 of 350 |
+| Generated sequences | part of the 350 above (200 per kind of server); the long runs are in the #688 report |
+| Mobile: typecheck; jest `session/`, `workout/sync`, `omment` | passed; 117 of 117 on `c5660342` |
+| GitHub: Frontend, Backend and Mobile checks on `c5660342` | all three passed (24 Dec) |
+| `tsc -b`, eslint and prettier on changed files | passed before the last merge; GitHub's checks cover them on this head |
 
 Not done: no browser run in this round. The shared helpers are available to the native app, but no `mobile/` source changed, so the app still leaves a deleted account's waiting work on the phone (already in `mobile/PARITY.md`).
 
 **Still open:** if the answer to "Delete account" is lost, or the account is deleted from another device, what was stored here stays. Two open tabs: see the #688 report.
 
-**Commits:** `c9cc8cc4` (merge of #688), `d777347a` (fix and tests), `aaa4493b` (merge of #688's shorter test).
+**Commits:** `c9cc8cc4` (merge of #688), `d777347a` (fix and tests), `aaa4493b` (merge of #688's shorter test), `c5660342` (merge of #688's final head, no conflict).
 
 **Sentence for the PR text of #693:** replace "Whatever another account left on the phone stays." with: "This includes its check-ins, reactions and finished workouts that were set aside while another account used the phone. Whatever other accounts left on the phone stays, and a session that only expired still gets everything back."

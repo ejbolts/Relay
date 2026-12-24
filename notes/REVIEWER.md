@@ -15,3 +15,10 @@
   findings ordered by severity, each with how to reproduce, evidence (screenshot path, output) and file:line, marked
   must-fix / should-fix / optional. Then what you tested and found fine. At most 700 words.
 - Pictures and logs never go into r3/ (it is backed up to git): put them in /tmp/relay-review/<your-name>/.
+
+## Since 24 Dec, 14:25 UTC
+- New usage window until 19:20 UTC. Write findings into your review file as you find them, so a stop at any moment loses nothing.
+- Keep every command short (aim for under a minute): split test files into independent groups and run them at the same time on cores 2,3
+  (`taskset -c 2,3`), put anything longer in the background. Never skip a check to save time.
+- Stop only programs you started, by pid, after looking at what the pid is. Never a parent process, never pkill.
+- Start a browser or a build only with 3,000 MB free (`free -m`).

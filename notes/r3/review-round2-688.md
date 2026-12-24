@@ -41,3 +41,25 @@ Still planned: stop() during a save clears the list (TS test), two tabs (TS), bo
 - The TS stand-in server leaves out the "more than 40 devices" rule; the Python test covers it.
 
 **Not checked:** browser, native app on a device, `mobile/` tests, CI re-run by me.
+
+
+# Second look (9ac9cdaa..c13d11c0), in progress
+Plan: rerun my tests, refused-short-save loop, one and two devices with finish/discard/start in every order, old clients, needless questions.
+- My earlier tests on c13d11c0: 1,728 discard orders on one phone: 0 come back (was 156). Forgotten save: asks now. Save body stays 16.6 kB over 14 unanswered tries (was 108 kB). >40 devices, hostile input, isolation: as before.
+- Every order of add/undo/discard/finish/nothing x ok/lost/unsent/offline (reviewOrders.test.ts), one phone, 32,000 orders: 0 lost, 0 come back; 1,185 ask (c22f7dec 1,156). Two phones, 1,600 orders: back 0 (was 121), asked 381 (was 569), "lost" 101 (was 103): looking at the 29 extra questions and the 101 now.
+- Two phones, one or both only logging/undoing with a bad signal: 0 questions (older version: 252 of these orders). The 101 "lost" all need: phone A never had ANY answer in this workout, B logged into it, A finishes -> the finish names no revision and replaces B's sets silently. Not new (103 before); the builder names it as a known gap.
+- "A save without its earlier drafts": 1,500 sequences where another phone logs, or an old save arrives, BETWEEN the read and the save (reviewRace.test.ts): 0 faults, never more than 2 reads in one sync, so no loop and no endless question.
+- One phone: 0 questions unless a discard or a finish did not get through and another workout was started. With a discard: 1,082 orders, same as before. With a finish: 103 (before 74), all need a first save that never got an answer.
+- Tried to remove the needless question after "discard that did not get through, then start another" on one phone: questions drop from 27 to 6 of 1,600 orders, but 2 orders then LOSE the new workout. Not safe, so do not use it as is (fix-discard-then-start.diff, idea only). Not a blocker: same as before this PR round.
+- Older apps: 300 random old-style saves, also with remembered saves of an updated phone on the account: answers identical to c22f7dec. Server test file of the builder: no failure. GitHub's four checks on c13d11c0: success.
+
+## Verdict for c13d11c0: MERGE
+All five points are solved. No must-fix.
+Not new, for follow-ups, in this order:
+1. Phone A never got any answer in a workout, phone B logged into it, A finishes: B's sets are gone without a question (finish without a revision). This is the one case left where the promise is broken; it should be named in the PR's risks.
+2. One phone: discard that did not get through, then another workout started: a needless question. Same as before.
+3. The partner's correction after a lost answer (F7).
+Small: a first save that never got an answer + finish + start again on one phone asks in 29 more of 32,000 orders than before; an own save arriving more than four newer saves later asks (1 in 3,000 generated sequences, needs a request stuck for about 40 s or more).
+Housekeeping: two untracked files of the builder in /home/user/wt/safe-removal/frontend/src (tmpRealServer.ts, tmpSequences.test.ts) must not be committed.
+Not checked: browser, mobile/ tests, #693, the synchronizer against the real API (the TS stand-in server was used).
+Note on follow-up 1: 2 of the 101 orders (add:lost, finish:lost or unsent, add:lost) asked on c22f7dec and are silent now; same cause (finish without a revision). The other 99 were silent before too.

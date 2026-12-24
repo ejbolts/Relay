@@ -1,7 +1,4 @@
-> **State, 24 Dec 12:09 UTC: work in progress, not ready for review.** Built and pushed: merge, saves, splits, cardio, heal on the first start, docs, release line.
-> Test run before the last two commits: 192 of 194 pass in 16 files, incl. the finding's failing test. The two failures: `test_tracker.py` (422 for a repeated exercise; assertion changed since, not rerun) and the records assertion in my first new test (no record of type "weight" found; look up the record type's name, `test_repeated_exercises.py` line ~105).
-> **Not run yet:** the heal on the first start and its test.
-> Left, in this order: (1) correct that assertion; (2) run `test_repeated_exercises.py test_exercise_merge.py test_tracker.py test_derived_data.py test_performance_optimizations.py test_routines.py`; (3) `npm run build` in `frontend/`; (4) browser: `/tmp/relay-review/merge-editable/shot.mjs <port> before|after 390x844` with serve.sh on 8370 (relay-base) and 8369; (5) fill in PYTESTLINE, BROWSERLINE and PICTURES below; (6) try D3 and D4 merged together (`test_import_newer_export.py` + `test_repeated_exercises.py`).
+> **State, 24 Dec, third round.** Done and pushed, head HEADSHA. Left: nothing. Servers stopped.
 
 # D4. A workout stays editable after merging two of its exercises
 
@@ -21,11 +18,16 @@ Merging moved a workout's entries to the exercise that stays. A workout that had
 ## What is healed, and what can't be
 | Situation | Result |
 |---|---|
-| Workout already double from an earlier merge | Joined on the first start of the new release, for every account (with the rebuild of records that each release does), and again on any save. Nothing is lost: all sets, notes and machines stay. |
+| Workout already double from an earlier merge | Joined on the first start of the new release, for every account (`repeated_exercise_repair.py`), and on any save. Nothing is lost: all sets, notes and machines stay. |
 | Its two cardio sessions | Become one. |
 | Backup from before, restored later | Can be edited at once; joined when it is saved or with the next release. |
 | Split saved double by an earlier merge | Shown as it is; the workout started from it saves as one. The member can take one entry out of the split. |
 | Which sets came from which exercise | Not known any more for old doubles (the merge had already removed the name). Order and notes stay. |
+
+## The repair on the first start
+- It runs before the rebuild of records that every new release does, and before the server answers anyone. It asks once per account which workouts hold an exercise twice (0.02 s for all 17 sample accounts) and loads only those.
+- **20 workouts per commit.** Worst case, the heavy sample account with all 1,652 workouts doubled by hand (59,904 sets): 3.8 s of processor time in all, the database held 0.25 s at most at a time. Number of sets and total volume unchanged. A normal account has a handful.
+- **Safe to interrupt:** a workout is whole before and after its commit. The release's mark is stored only after everything, so the next start goes on with the rest. **Safe to run twice:** the second run finds nothing. Both have a test.
 
 ## Old and new versions
 Old app, new server: opens and saves any of these workouts. The answer shows the joined exercise. New app, old server: as today. No new field, no migration.
@@ -34,15 +36,16 @@ Old app, new server: opens and saves any of these workouts. The answer shows the
 Joining changes no set, day or exercise, so borders, badges and records stay as they are after the merge. (A merge itself lowers the number of different exercises; that was so before.)
 
 ## Checks
-- `test_repeated_exercises.py` (16 cases). The finding's failing test passes. Two existing assertions changed on purpose: `test_exercise_merge.py` expected two entries after such a merge (now one with all sets, same ids); `test_tracker.py` expected 422 for a new workout with one exercise twice (now joined, because a reopened live workout sends exactly that after a merge).
-- PYTESTLINE
-- BROWSERLINE
-- merge-tree: clean with every open branch of this review except two trivial lines in the release notes (`search-sessions`, both bullets stay).
+- `test_repeated_exercises.py` (17 cases, incl. an interrupted and a second repair). The finding's failing test passes. Two existing assertions changed on purpose: `test_exercise_merge.py` expected two entries after such a merge (now one with all sets, same ids); `test_tracker.py` expected 422 for a new workout with one exercise twice (now joined, because a reopened live workout sends exactly that after a merge).
+PYTESTLINE- **Running app** (sample-regular, 390x844): a workout with Lat Pulldown and an own exercise, merged, then Edit and Save. Old build: "An exercise can only be added once per workout." Then the new build was started on a copy of that same broken database: one Lat Pulldown with six sets and both notes, Edit and Save work, the record stays on its set, no page errors.
+- **With D3 in one tree:** `test_import_newer_export.py`, `test_repeated_exercises.py` and `test_import_mapping_undo.py` pass (56).
+- merge-tree: clean with every open branch except the two release-note lines of `search-sessions` (both bullets stay).
 
-Pictures (`media/merge-editable/`): PICTURES
+Pictures (`media/merge-editable/`): `workout-saved-before/after-390x844.png` (best pair), `training-merged-workout-before/after-390x844.png`, `workout-edit-before/after-390x844.png`.
 
 ## What a reviewer should attack
-- The heal on the first start: one grouped query per account; only workouts with a repeat are loaded.
+- A start stopped in the middle of the repair, and a start while an old server still writes (it takes the write lock per batch).
+- A server that goes back a version after the repair: the joined workouts are ordinary ones.
 - `with_exercises_once` runs before the "was this already saved" comparison, so a retry of a joined workout is recognised.
 - Machines: a set without a machine gets its own exercise's only machine when the two had different ones; it never gets the other's.
 - `feature/cardio-without-signal` adds figures per exercise by place in the workout; it reads them after the join.
@@ -52,7 +55,7 @@ Pictures (`media/merge-editable/`): PICTURES
 
 **How it was verified and how to try it.** `python -m pytest backend/tests/test_repeated_exercises.py backend/tests/test_exercise_merge.py`. To try it: log a workout with an exercise of your own and Lat Pulldown, merge yours into Lat Pulldown, then edit and save the workout.
 
-**Risks.** Medium: the first start rewrites workouts that have an exercise twice (only those). No set, note or photo is dropped. A merge can't be undone, as before.
+**Risks.** Medium: the first start rewrites workouts that have an exercise twice (only those, 20 at a time, and a stopped start goes on next time). No set, note or photo is dropped. A merge can't be undone, as before.
 
 **Android and iOS.** Suggestion, not tested on Android/iOS: open a workout after such a merge, edit and save it; finish a workout in progress that had both exercises.
 

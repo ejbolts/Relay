@@ -131,39 +131,57 @@ Platforms: web (mobile gap recorded in mobile/PARITY.md)
 
 ## Outside review, round 2: fixed
 
-### State after the second review (`review-round2-688.md`), paused 24 Dec at the usage limit
+### Final: `c13d11c0`, pushed, GitHub's Frontend, Backend and Mobile checks passed (24 Dec, 15:04 UTC)
 
-**All pushed on #688, head `a96ffea8`; #693 is still at `aaa4493b` and has none of this. The tables and PR sentences further down are from before these changes.**
+**Done:** everything below. **Left:** nothing. Code is unchanged since `a96ffea8`; the two later commits add a server test and a paragraph in the technical reference.
 
-| Point | State |
+| Point of the second review | State |
 | --- | --- |
 | 1. A discarded workout came back (my regression) | Fixed, `dfd1c119`. The reviewer's 1,728 orders: 0 come back; 276 ask, the same as `c22f7dec`. If another device went on with it, the app asks, also after a restart |
 | Generator hole | Closed, `862f674d`: one to three devices, start, discard, finish, next workout. It finds fault 1 at sequence 61 of the 200 in the suite |
-| 2a. Stopped while a save is on its way | Fixed with a test |
-| 2b. Tab with an older base | Fixed with tests (web only; the native app has one instance) |
+| 2a. Stopped while a save is on its way | Fixed with a test, `a5acd054` |
+| 2b. Tab with an older base | Fixed with tests, `29773d5c` (web only; the native app has one instance) |
 | 2c. List missing, server knows a newer save | Fixed, `0e456196`; asks only if that save arrived. Placed after the "nothing to store" check, so a repeated discard asks nothing |
-| 3. Size | In `a96ffea8`, **work in progress**: no drafts while the server has not moved on; the same draft sent again keeps its number; at most 4 earlier drafts otherwise, past that it asks |
-| New, found by the generator, not from this PR | In `a96ffea8`: a phone finishes A (not sent yet), starts B, another device has C live. The phone stored C as its base; ending B then **deleted C without a question**. Same lines in `c22f7dec`. Asks now, two tests |
+| 3. Size | Fixed, `a96ffea8`: no drafts while the server has not moved on; the same draft sent again keeps its number; at most 4 earlier drafts otherwise, past that it asks |
+| New, found by the generator, not from this PR | Fixed, `a96ffea8`: a phone finishes A (not sent yet), starts B, another device has C live. The phone stored C as its base; ending B then **deleted C without a question**. Same lines in `c22f7dec`. Asks now, two tests |
 
-**Checked on `a96ffea8`:** 85 of 85 in the related sync test files; generated sequences: new server 12,000 passed, older server 12,000 passed. **Not run on it:** pytest (one line of `active_workouts.py` changed: `unanswered.base` may be left out), `tsc -b` after the last edit, eslint, the wider vitest files, mobile, the real API.
+**Checked on the final code**
 
-**Known gaps, not fixed (both in `c22f7dec` too, both named in the generator)**
-- A phone that never got an answer to a workout's first save finishes without naming a revision. The server then ends the shared workout, so sets another device logged in it are gone without a question. Confirmed on the real endpoints (201; `/tmp/relay-review/safe-removal/test_unnamed_finish.py`). Deserves its own change.
+| Check | Result |
+| --- | --- |
+| Save size over 14 lost tries, changed each time (7 exercises, 28 sets, one draft 8.3 kB) | 16.6 to 17.5 kB while nobody else saved; 16.6 to 50.6 kB when another device did (levels off at the fifth). Was 16.6 to 108 kB |
+| Generated sequences | 12,000 per kind of server (at `a96ffea8`), 0 faults |
+| Real synchronizer against the real API, now with starting, discarding and finishing | 400 sequences, 0 faults; the last 360 made 1,716 saves and 225 finishes (135 taken, 90 refused) |
+| Questions on one phone, 4,000 sequences | 951 against 943 with `c22f7dec`. The two of the nine extra ones I traced are the second case in the first known gap |
+| pytest: the new file, `test_active_workouts`, `test_workout_save_sessions`, `test_workout_auto_save`, `test_client_versions`, `test_train_together`, `test_account_backups` | passed |
+| vitest: related sync files / 5 large App files | 85 of 85 / 211 of 211 |
+| Mobile jest, 16 files | 166 of 169 here on a very busy machine; see "Mobile tests" |
+| `tsc -b`, eslint, prettier, ruff | passed |
+
+**In the running app** (production build, two phones 390x844, `sample-regular`, `/tmp/relay-review/safe-removal/two/`)
+
+| Step | Result |
+| --- | --- |
+| A starts and logs, B follows; both log | same on both, no question |
+| A offline, both log, A back online | merged, no question |
+| A offline removes an exercise, B logs another set of it, A back online | the question comes up on A (`two/question.png`); "Use other device" and "Keep this device" both do what they say |
+| B discards | gone on A too |
+| A starts offline, back online | B follows |
+| A discards offline, back online | gone on B |
+| Answers of A's first saves lost, A discards | stays away |
+| A starts, both log, A finishes | saved once (201), no live workout left on either |
+
+**Mobile tests:** `savedWorkouts.test.tsx` fails 2 of 7 here, also with much longer limits ("Resume reopens a saved workout, and Finish saves over it with its revision" and "a resumed save refused because another device changed it can keep this version"). The same two fail on the commit this branch started from (`6b2d36a1`), and all pass in GitHub's Mobile checks on this head, so this change is not the cause; I did not look further. One test in `liveMuscleSets.test.tsx` failed once under load and passed when run again.
+
+**Known gaps, not fixed (all in `c22f7dec` too)**
+- **A needless question on one phone.** If the discard of a workout has not been answered yet and the next workout is started, the phone asks "Both devices changed" although no other device exists. Nothing is lost. Same on develop (checked). It also happens when a workout whose first save lost its answer is finished offline and another is started before that finish is sent.
+- A phone that never got an answer to a workout's first save finishes without naming a revision, and the server then drops sets another device logged in it. This is D17, being built on this branch.
 - A phone notes the unanswered saves of one workout only. If it starts another before a discard got through, the discarded one can come back if another device had taken it up (about 1 in 10,000 sequences).
 - Left out as asked: a training partner's correction after a lost answer (`PartnerWorkoutSync`, own follow-up), and the 512 kB limit (those drafts are not stored).
 
-**Commits:** `dfd1c119` Keep a workout discarded before its first save was answered away; `862f674d` Generate workouts that are started, discarded and finished too; `a5acd054` Keep a save noted when the app is signed out before its answer; `29773d5c` Sync every open tab from the newest version one of them agreed; `0e456196` Ask when a phone forgot a save that arrived; `a96ffea8` Keep live saves small, and never end another device's workout (work in progress)
+**Commits since the first round-2 build:** `dfd1c119` Keep a workout discarded before its first save was answered away; `862f674d` Generate workouts that are started, discarded and finished too; `a5acd054` Keep a save noted when the app is signed out before its answer; `29773d5c` Sync every open tab from the newest version one of them agreed; `0e456196` Ask when a phone forgot a save that arrived; `a96ffea8` Keep live saves small, and never end another device's workout; `4fb22e71` Test that a save without its earlier drafts is only taken when none arrived; `c13d11c0` Document when a save carries its earlier drafts
 
-**Next commands**
-1. `cd /home/user/wt/safe-removal && source .venv/bin/activate && ruff check backend && ruff format --check backend && (cd frontend && npx tsc -b && npx eslint src/activeWorkout*.ts src/sharedWorkoutTestServer.ts src/unansweredDraftSaves.ts)`
-2. `(cd backend && taskset -c 2,3 python -m pytest -q tests/test_active_workout_unanswered_saves.py tests/test_active_workouts.py tests/test_workout_save_sessions.py tests/test_train_together.py)`; add one case there with `unanswered` without `base` and without drafts.
-3. Save size with the reviewer's `reviewSize.test.ts` (before: 16.6 kB to 108 kB) and write the new numbers here.
-4. `VITE_SEQUENCES=12000 /tmp/relay-review/safe-removal/vt.sh /tmp/relay-review/safe-removal/r5.log src/activeWorkoutSequences.test.ts --testTimeout=95000`; real API again with `/tmp/relay-review/safe-removal/r2-real/` (needs `finish` in the adapter).
-5. Compare the questions on one phone with the code before (was 295 of 1,288 against 292), so none of the fixes asks more in an ordinary session.
-6. `/tmp/relay-review/safe-removal/r2-big.sh`; `docs/TECHNICAL-REFERENCE.md` (drafts only when needed, limit of 4).
-7. `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal`, then `/tmp/relay-review/sign-out/tests.sh`, push; `/tmp/relay-review/safe-removal/ci.sh` waits for GitHub's checks.
-8. Update the tables and PR sentences below.
-
+**Everything from here to the end is from the first round-2 build** and still describes the design; where it differs, the tables above count.
 
 **Found:** `688.patch`, "keeps an undone removal or asks when a second device adds a set after the lost reply" in `frontend/src/activeWorkoutLostAnswer.test.ts`. Before: `expected [ 'curl 12,10', 'press 5' ] to include 'squat 8,8'` (1 failed, 18 passed). Now it passes.
 
@@ -220,7 +238,7 @@ Platforms: web (mobile gap recorded in mobile/PARITY.md)
 Not done: no browser run in this round; the question's dialog is unchanged.
 
 **Still open**
-- Two tabs of one browser share the note. An answer in one tab clears it for both, so a lost answer in the other tab at that moment could still hide an undone change. Not tested.
+- Two tabs of one browser share the note. An answer in one tab clears it for both; each tab now starts from the newest version one of them agreed (tested).
 - If the browser's storage is full, the note cannot be kept.
 - After such a case the workout's revision can go up once more, so finishing at that moment on the other device can ask for a review.
 - `reimport-knows-exercises` also has a migration 0076 and must be renumbered.
@@ -230,8 +248,7 @@ Not done: no browser run in this round; the question's dialog is unchanged.
 **Commits:** `3c06f086` (reviewer's test), `3021b843` (server), `7f811f9b` (app), `a23ffbd4` (docs, release bullet, parity), `9ac9cdaa` (fewer sequences in the suite).
 
 **Sentences for the PR text of #688**
-- Replace the bullet about 11,400 random runs with: "**Generated sequences** on two or three phones with lost answers, lost saves, reopening and Undo: 12,000 without a silent loss; the code before this fix lost or brought back something in 725 of 6,000. 400 more ran against the real server. The test is part of the change."
+- Replace the bullet about 11,400 random runs with: "**Generated sequences** on two or three phones with lost answers, lost saves, reopening and Undo: 12,000 without a silent loss; the code before this fix lost or brought back something in 725 of 6,000. They also start, discard and finish workouts, and 400 more ran against the real server. The test is part of the change."
 - Add to "A lost answer on a weak connection": "This also holds when another phone saved in between: the server now remembers which saves arrived, and if it can't tell, Relay asks which version to keep."
-- Add to risks: "Adds a nullable database column (migration 0076, reversible). Apps not yet updated sync exactly as before, including the old fault. Two tabs of the same browser are not covered."
+- Add to risks: "Adds a nullable database column (migration 0076, reversible). Apps not yet updated sync exactly as before, including the old fault. Two tabs of one browser start from the newest version one of them agreed."
 - `Platforms: both` for this part: the native app gets it through the shared code with its next build. _Suggestion, not tested on Android/iOS._
-- After the review (`review-round2-688.md`): fix 1, the discarded workout, pushed as dfd1c119. Next: generator with start/discard/finish/second workout, then fixes 2 and 3, then merge into #693.

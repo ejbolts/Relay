@@ -5,7 +5,7 @@
 On a weak connection a save can reach the server while its answer is lost. If you then pressed Undo, the phone took its workout for saved, and signing out removed the only right version without a word.
 
 - **Relay now asks first**, with the question it already had, and keeps the workout for your next sign-in. A comment still waiting to be sent counts too. With everything sent, it asks nothing, as before.
-- **Deleting an account removes everything Relay stored for it in the browser**, including waiting comments and its last finished workout. Whatever another account left on the phone stays.
+- **Deleting an account removes everything Relay stored for it in the browser**, including waiting comments, body check-ins, reactions and finished workouts, also when another account has signed in on the phone since. Whatever another account left on the phone stays.
 - **Two open tabs:** when a session ended, the second tab could throw the live workout away. It now always finds whose workout it is and keeps it.
 - **A false message is gone:** signing out sometimes ended with "You were signed out. Your workout is saved."
 
@@ -25,8 +25,9 @@ Signing out after a removal was undone while its answer was lost:
 
 - An independent reviewer tried to lose training with it. With one tab, 1,500 random runs of the real sync lost nothing without a word, except for one known case (see Risks).
 - The reviewer found two faults, both fixed and tested. Deleting account A could clear work of account B, if B signed in at that moment. And two tabs whose session ended together lost the workout in 5 of 10 tries (3 of 10 before this change); with the fix 12 of 12 were kept.
+- A second review found that check-ins of a deleted account stayed on the phone when somebody else had signed in before. The same was true for reactions and finished workouts. All three are cleared now, with tests that failed before; other accounts' waiting work stays.
 - The steps that lost B's workout were repeated in the running app after the fix: B's finished workout and comment stay, and nothing of A is left.
-- Related tests, typecheck, lint and build.
+- 350 related web tests, 117 native tests, typecheck, lint and build.
 
 **To try it:** in the browser's tools, block the answer to `/api/active-workout`, remove an exercise with ticked sets and press Undo. Then Settings > Account & privacy > Sign out. Sign out, sign in again: the exercise is there.
 
