@@ -1775,7 +1775,7 @@
 }
 
 /* On a phone one goes under the other, so the name and the date keep their room beside a border. */
-@media (max-width: 30rem) {
+@media (max-width: 27rem) {
   .profile-identity-actions {
     flex-direction: column;
   }
