@@ -93,6 +93,7 @@ function device(user = 'me') {
         saveBase: (base) => {
           box.base = structuredClone(base);
         },
+        savedBase: () => structuredClone(box.base),
         queued: (sessionId) => Boolean(sessionId) && sessionId === box.queued,
         changed: () => undefined,
         connectionFailure: () => true,
@@ -388,6 +389,28 @@ it('keeps an undone removal when the app was signed out while the save was on it
   // Signed in again: the answer reached nobody, so the save still counts as unanswered.
   box.local = started;
   await open().sync();
+  expect(exercises(box.local)).toEqual(['squat 8,8', 'curl 12']);
+  expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12']);
+});
+
+it.each([
+  ['at once', []],
+  ['after the first tab could not send it', ['unsent']],
+  ['after the first tab lost its answer', ['lost']],
+])('keeps what one tab undid when another tab wakes, %s', async (_, link) => {
+  const { box, server, open } = device();
+  const [first, second] = [open(), open()];
+  box.local = workout([curl]);
+  await first.sync();
+  // Both tabs show the same workout; the second still knows only the version before the removal.
+  box.local = started;
+  if (link.length) {
+    box.link = link as typeof box.link;
+    await first.sync();
+  }
+  await second.sync();
+  await first.sync();
+  expect([first.status, second.status]).toEqual(['synced', 'synced']);
   expect(exercises(box.local)).toEqual(['squat 8,8', 'curl 12']);
   expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12']);
 });

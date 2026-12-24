@@ -51,6 +51,8 @@ export interface SyncDependencies {
   local: () => ActiveWorkoutDraft | null;
   apply: (draft: ActiveWorkoutDraft | null) => boolean;
   saveBase: (base: SharedWorkoutSnapshot) => void;
+  /** What `saveBase` stored last: another tab, which shares the draft, may have gone further. */
+  savedBase?: () => SharedWorkoutSnapshot | null;
   queued: (sessionId: string | undefined) => boolean;
   changed: (
     status: WorkoutSyncStatus,
@@ -163,6 +165,8 @@ export class ActiveWorkoutSynchronizer {
           return;
         }
         this.report('syncing');
+        const saved = this.base && this.deps.savedBase?.();
+        if (saved && saved.revision > this.base!.revision) this.base = saved;
         // A choice already made replaces the other version, even before any base was agreed.
         if (!this.base && !this.replacement) {
           const remote = await this.deps.read();
