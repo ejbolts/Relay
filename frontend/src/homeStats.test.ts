@@ -8,6 +8,7 @@ import {
   checkInChange,
   homeActivityStats,
   homeBodyweightStats,
+  monthChangeTowardsGoal,
   homeCardioGoals,
   nudgedBodyFat,
   nudgedBodyweightKg,
@@ -96,6 +97,35 @@ describe('Home bodyweight stats', () => {
     expect(stats.recentWeights).toEqual([86.1, 85, 84.2]);
     expect(stats.monthChange).toBeCloseTo(-1.9);
     expect(stats.weeklyWeights).toEqual([86.1, 85, 84.2]);
+  });
+
+  it('counts the four-week change as good only when it went towards the goal', () => {
+    const goal = (start: number, target: number, start_date = '2026-10-01', range?: number[]) => ({
+      start_date,
+      start_weight_kg: start,
+      target_weight_kg: target,
+      maintenance_min_kg: range?.[0] ?? null,
+      maintenance_max_kg: range?.[1] ?? null,
+    });
+    // 86.1 kg four weeks ago, 84.2 kg now.
+    const lost = homeBodyweightStats(measurements, '2026-11-20', 1);
+    const gained = homeBodyweightStats(
+      [measurement('2026-11-20', 86.1), measurement('2026-10-22', 84.2)],
+      '2026-11-20',
+      1,
+    );
+    expect(lost.monthAgoKg).toBe(86.1);
+    expect(monthChangeTowardsGoal(lost, [goal(88, 82)])).toBe(true);
+    expect(monthChangeTowardsGoal(gained, [goal(88, 82)])).toBe(false);
+    expect(monthChangeTowardsGoal(lost, [goal(80, 90)])).toBe(false);
+    expect(monthChangeTowardsGoal(gained, [goal(80, 90)])).toBe(true);
+    expect(monthChangeTowardsGoal(lost, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(true);
+    expect(monthChangeTowardsGoal(gained, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(false);
+    // No goal, a goal that starts later, or nothing to compare with.
+    expect(monthChangeTowardsGoal(lost, [])).toBe(false);
+    expect(monthChangeTowardsGoal(lost, [goal(88, 82, '2026-11-21')])).toBe(false);
+    const first = homeBodyweightStats(measurements.slice(0, 1), '2026-11-20', 1);
+    expect(monthChangeTowardsGoal(first, [goal(88, 82)])).toBe(false);
   });
 
   it('words the cards’ captions', () => {

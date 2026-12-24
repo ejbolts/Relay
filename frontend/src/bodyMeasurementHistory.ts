@@ -134,6 +134,11 @@ export function bodyGoalOn<G extends BodyHistoryGoal>(goals: G[], date: string):
   return current;
 }
 
+/**
+ * How a change of weight sits with the goal: the one rule behind every green weight change, in
+ * Body's history, on Home and in the weekly review. Losing or gaining more after a loss or gain
+ * goal has been reached is neither for nor against it.
+ */
 function changeStatus(
   goal: BodyHistoryGoal | null,
   direction: 'up' | 'down',
@@ -143,6 +148,7 @@ function changeStatus(
   if (!goal) return 'neutral';
   const kind = bodyGoalKind(goal);
   if (kind !== 'maintain') {
+    if (weightGoalReached(goal, previous) && weightGoalReached(goal, current)) return 'neutral';
     return direction === (kind === 'loss' ? 'down' : 'up') ? 'favorable' : 'unfavorable';
   }
   const range = maintenanceRange(goal);
@@ -154,21 +160,14 @@ function changeStatus(
   return distance === 'down' ? 'favorable' : distance === 'up' ? 'unfavorable' : 'neutral';
 }
 
-/**
- * Whether a change of weight went towards the goal. Losing or gaining more after a loss or gain
- * goal has been reached no longer does.
- */
+/** Whether a change of weight went towards the goal, by the rule above. */
 export function movedTowardsGoal(
   goal: BodyHistoryGoal | null,
   previousKg: number,
   currentKg: number,
 ): boolean {
   const direction = weightDirection(currentKg, previousKg);
-  return (
-    direction !== null &&
-    !weightGoalReached(goal, previousKg) &&
-    changeStatus(goal, direction, currentKg, previousKg) === 'favorable'
-  );
+  return direction !== null && changeStatus(goal, direction, currentKg, previousKg) === 'favorable';
 }
 
 /**

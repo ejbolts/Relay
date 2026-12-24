@@ -627,13 +627,12 @@ export function BodyCompositionScreen({
         ))}
       </div>
 
-      <section className="panel body-history-panel" role="tabpanel" ref={historyPanelRef}>
-        <div className="panel-heading">
-          <div>
-            <p className="section-kicker">HISTORY</p>
-            <h2>Check-ins</h2>
-          </div>
-        </div>
+      <section
+        className="pulse-card body-history-panel"
+        role="tabpanel"
+        aria-label="Check-ins"
+        ref={historyPanelRef}
+      >
         {!historyCount && <p className="body-empty">Your first check-in will appear here.</p>}
         {historyCount > 0 && (
           <div
@@ -663,7 +662,7 @@ export function BodyCompositionScreen({
                       new Date(`${measurement.measurement_date}T12:00:00`),
                     )}
                   </strong>
-                  <small>{measurement.measurement_date.slice(0, 4)}</small>
+                  <HistoryYear from={measurement.measurement_date} />
                 </div>
                 <div className="body-history-weight">
                   <strong>
@@ -675,14 +674,13 @@ export function BodyCompositionScreen({
                       decimals={weightDecimals(weightUnit)}
                     />
                   </strong>
-                  <small>{measurement.is_sample && 'Sample'}</small>
+                  {measurement.is_sample && <small>Sample</small>}
                   {measurement.notes && <p>{measurement.notes}</p>}
                 </div>
                 <div className="body-history-fat">
                   <strong>
                     {measurement.body_fat_pct !== null ? `${measurement.body_fat_pct}%` : '–'}
                   </strong>
-                  <small>{measurement.body_fat_pct !== null ? 'estimate' : ''}</small>
                 </div>
                 <BodyHistoryRowMenu
                   label={`Actions for ${prettyDate(measurement.measurement_date)}`}
@@ -760,12 +758,7 @@ export function BodyCompositionScreen({
                           new Date(`${summary.start_date}T12:00:00`),
                         )}
                   </strong>
-                  <small>
-                    {summary.start_date.slice(0, 4)}
-                    {summary.start_date.slice(0, 4) !== summary.end_date.slice(0, 4)
-                      ? `–${summary.end_date.slice(0, 4)}`
-                      : ''}
-                  </small>
+                  <HistoryYear from={summary.start_date} to={summary.end_date} />
                 </div>
                 <div className="body-history-weight">
                   <strong>
@@ -811,6 +804,14 @@ export function BodyCompositionScreen({
       )}
     </section>
   );
+}
+
+/** A history row's year, left out for this year's rows. */
+function HistoryYear({ from, to = from }: { from: string; to?: string }) {
+  const [first, last] = [from.slice(0, 4), to.slice(0, 4)];
+  const thisYear = String(new Date().getFullYear());
+  if (first === thisYear && last === thisYear) return null;
+  return <small>{first === last ? first : `${first}–${last}`}</small>;
 }
 
 function BodyTrendChart({

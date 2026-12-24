@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { BodySizeLog } from './bodySizes';
 import {
@@ -19,8 +20,23 @@ import type { BodyWeightGoal } from './types';
 export const BODY_GOALS_KEY = 'body-weight-goals';
 export const BODY_SIZES_KEY = 'body-sizes';
 
-export const readBodyWeightGoals = (revision: unknown, force = false) =>
-  readRevisionCached(BODY_GOALS_KEY, revision, () => api.listBodyWeightGoals(), { force });
+const goalListeners = new Set<() => void>();
+const goalsChanged = () => goalListeners.forEach((listener) => listener());
+function onGoalsChanged(listener: () => void): () => void {
+  goalListeners.add(listener);
+  return () => void goalListeners.delete(listener);
+}
+
+export async function readBodyWeightGoals(revision: unknown, force = false) {
+  const goals = await readRevisionCached(
+    BODY_GOALS_KEY,
+    revision,
+    () => api.listBodyWeightGoals(),
+    { force },
+  );
+  goalsChanged();
+  return goals;
+}
 
 export const readBodySizes = (revision: unknown, force = false) =>
   readRevisionCached(BODY_SIZES_KEY, revision, () => api.listBodySizes(), { force });
@@ -31,6 +47,12 @@ export function shownBodyWeightGoals(revision: unknown): BodyWeightGoal[] | unde
     peekRevisionCached<BodyWeightGoal[]>(BODY_GOALS_KEY, revision) ??
     peekLatestRevisionCached<BodyWeightGoal[]>(BODY_GOALS_KEY)
   );
+}
+
+/** The same goals for a card that only shows them: it follows Body's reads and never reads itself. */
+export function useShownBodyWeightGoals(revision: unknown): BodyWeightGoal[] | undefined {
+  const shown = () => shownBodyWeightGoals(revision);
+  return useSyncExternalStore(onGoalsChanged, shown, shown);
 }
 
 /** The measurements to show at once: read at `revision`, or else the latest copy known here. */
@@ -53,7 +75,10 @@ export async function primeBodyScreenFromDevice(): Promise<void> {
     api.saved.bodySizes().catch(() => null),
   ]);
   // A server answer that arrived meanwhile is kept.
-  if (goals) rememberRevisionCached(BODY_GOALS_KEY, goals);
+  if (goals) {
+    rememberRevisionCached(BODY_GOALS_KEY, goals);
+    goalsChanged();
+  }
   if (sizes) rememberRevisionCached(BODY_SIZES_KEY, sizes);
 }
 

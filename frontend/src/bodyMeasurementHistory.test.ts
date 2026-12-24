@@ -161,6 +161,22 @@ describe('bodyweight history changes', () => {
     expect(crossing[0].weight_change?.status).toBe('neutral');
   });
 
+  it('is neither for nor against going further once a loss or gain goal is reached', () => {
+    const statuses = (weights: number[], goals: typeof cut) =>
+      bodyHistoryWithWeightChanges(dated(weights), goals, byDate).map(
+        (row) => row.weight_change?.status ?? null,
+      );
+    // Newest first: past the goal, back up to just above it, further past it, and reaching it.
+    expect(statuses([80.5, 79.4, 79, 79.6, 81], cut)).toEqual([
+      'unfavorable',
+      'neutral',
+      'neutral',
+      'favorable',
+      null,
+    ]);
+    expect(statuses([91, 90.2, 89], bulk)).toEqual(['neutral', 'favorable', null]);
+  });
+
   it('treats movement inside the band as neutral and rewards approaching it from either side', () => {
     const band = { ...goal('2026-01-01', 84, 84), maintenance_min_kg: 82, maintenance_max_kg: 86 };
     for (const [current, previous, status] of [

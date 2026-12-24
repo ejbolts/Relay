@@ -133,15 +133,9 @@
 
 /* Legacy settings, body and cardio styles with fixed dark-theme colours. */
 :root[data-colour-mode='light'] :is(.settings-panel h2, .history-calendar-panel h2),
-:root[data-colour-mode='light'] .notification-setting-row strong,
-:root[data-colour-mode='light'] .body-history-panel article strong {
+:root[data-colour-mode='light'] .notification-setting-row strong {
   color: var(--p-ink);
 }
-:root[data-colour-mode='light'] .body-history-table-head {
-  border-bottom-color: var(--p-line-strong);
-  color: var(--p-ink-2);
-}
-:root[data-colour-mode='light'] .body-history-panel article small,
 :root[data-colour-mode='light'] .cardio-met-summary span,
 :root[data-colour-mode='light'] .cardio-met-summary strong small,
 :root[data-colour-mode='light'] .cardio-history .cardio-session-date,
@@ -178,10 +172,6 @@
 :root[data-colour-mode='light'] .cardio-calorie-hint {
   color: var(--p-ink-2);
 }
-:root[data-colour-mode='light'] .body-row-menu .body-history-actions {
-  background: var(--p-surface);
-  box-shadow: 0 12px 30px rgb(16 24 32 / 16%);
-}
 :root[data-colour-mode='light'] .notification-setting-row > button {
   border-color: var(--p-line-strong);
   background: var(--p-surface-2);
@@ -194,7 +184,6 @@
 :root[data-colour-mode='light'] .workout-type-color-actions .color-reset-button {
   background: var(--p-surface-2);
 }
-:root[data-colour-mode='light'] .body-row-menu > summary,
 :root[data-colour-mode='light'] .cardio-history .cardio-history-workout-link,
 :root[data-colour-mode='light'] .video-content .picker,
 :root[data-colour-mode='light'] .video-content .picker span {
@@ -268,14 +257,6 @@
 :root[data-colour-mode='light'] .exercise-filter-selects {
   border-bottom-color: var(--p-line-strong);
 }
-:root[data-colour-mode='light'] .body-history-panel > article,
-:root[data-colour-mode='light'] .body-row-menu .body-history-actions,
-:root[data-colour-mode='light']
-  .body-row-menu
-  .body-history-actions
-  button:where(:not(.pulse-button)) {
-  border-color: var(--p-line-strong);
-}
 :root[data-colour-mode='light'] .app-tab-start.live .app-tab-start-bubble {
   background: var(--p-accent-soft);
 }
@@ -318,10 +299,4 @@
 }
 :root[data-colour-mode='light'] .home-guide-action-button {
   color: #1c1c1e;
-}
-:root[data-colour-mode='light'] .body-history-goal-name {
-  color: #2565b5;
-}
-:root[data-colour-mode='light'] .body-history-goal-dots {
-  color: rgb(37 101 181 / 45%);
 }
