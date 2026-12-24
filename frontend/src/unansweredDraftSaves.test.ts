@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActiveWorkoutSynchronizer, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
 import {
   addFinishedWorkout,
+  finishedWorkoutKey,
   readFinishedWorkouts,
+  removeFinishedWorkout,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
 import type { WorkoutInput } from './types';
@@ -152,6 +154,7 @@ describe("a finish refused because of this device's own lost save", () => {
     noteUnansweredDraftSave('me', { revision: 6, draft: local }, storage);
     const fields = { active_workout_session_id: SESSION, active_workout_unanswered: true };
     const item = finished(draft('Bench, all sets done'), fields);
+    addFinishedWorkout(item, storage);
     const read = vi.fn(async (): Promise<SharedWorkoutSnapshot> => ({ revision: 7, draft: local }));
     const again = await finishAfterOwnLostSave(item, read, storage);
     expect(again?.pendingSave.payload.active_workout_revision).toBe(7);
@@ -160,6 +163,45 @@ describe("a finish refused because of this device's own lost save", () => {
     await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
     read.mockResolvedValue({ revision: 8, draft: null });
     await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
+  });
+
+  describe('when the look at the server gets no answer', () => {
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    async function look(...answers: (SharedWorkoutSnapshot | Error)[]) {
+      const storage = memoryStorage();
+      const { item } = await finishAfterLostAnswer(storage);
+      addFinishedWorkout(item, storage);
+      const read = vi.fn(async () => {
+        const answer = answers.shift()!;
+        if (answer instanceof Error) throw answer;
+        return answer;
+      });
+      return { storage, item, read, result: finishAfterOwnLostSave(item, read, storage) };
+    }
+    const failure = (status?: number) => Object.assign(new Error('No answer'), { status });
+    const own = { revision: 4, draft: draft('Bench, set 2 done') };
+
+    it('looks again until it does, instead of calling it changed elsewhere', async () => {
+      const { result, read } = await look(failure(), failure(503), own);
+      await vi.runAllTimersAsync();
+      expect((await result)?.pendingSave.payload.active_workout_revision).toBe(4);
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops when the finish was thrown away meanwhile, without bringing it back', async () => {
+      const { result, item, storage } = await look(failure(), own);
+      removeFinishedWorkout(finishedWorkoutKey(item), storage);
+      await vi.runAllTimersAsync();
+      await expect(result).resolves.toBe(item);
+      expect(readFinishedWorkouts(storage)).toEqual([]);
+    });
+
+    it('leaves it for review when the server refuses the look', async () => {
+      const { result } = await look(failure(403));
+      await expect(result).resolves.toBeNull();
+    });
   });
 
   it('is not checked for a finish against another revision or account', async () => {

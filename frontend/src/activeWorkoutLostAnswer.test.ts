@@ -96,7 +96,7 @@ function device(user = 'me') {
         savedBase: () => structuredClone(box.base),
         queued: (sessionId) => Boolean(sessionId) && sessionId === box.queued,
         changed: () => undefined,
-        connectionFailure: () => true,
+        connectionFailure: (reason) => reason instanceof TypeError,
         newId: () => `start ${++starts}`,
         unanswered: (sent) => noteUnansweredDraftSave(box.user, sent, storage),
       },
@@ -498,6 +498,32 @@ describe('the next workout, started on this device alone', () => {
     expect(server.now).toEqual(theirs);
   });
 
+  it.each([500, 422, 429])(
+    'can be finished while the server refuses the discard before it (%s)',
+    async (status) => {
+      const { box, server, put, sync } = nextStarted('discarded');
+      const real = put.getMockImplementation()!;
+      put.mockImplementation(async (change) => {
+        if (!change.draft) throw new Error(`Refused with ${status}`);
+        return real(change);
+      });
+      await sync.sync();
+      box.local = next();
+      await sync.sync();
+      const fields = await sync.finishFields();
+      expect(fields).toEqual({
+        active_workout_session_id: 'next-session',
+        active_workout_unanswered: true,
+      });
+      expect(server.finish('next-session', fields, box.local.movements)).toBe(true);
+      // The discard goes through once the server takes it.
+      box.local = null;
+      put.mockImplementation(real);
+      await sync.sync();
+      expect([server.now.draft, box.local, sync.status]).toEqual([null, null, 'synced']);
+    },
+  );
+
   it.each([true, false])(
     'follows one whose finish was just accepted (heard of it first: %s)',
     async (announced) => {
@@ -573,6 +599,20 @@ describe('finishing a workout whose first save lost its answer', () => {
     expect(sync.status).toBe('synced');
     expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12,10', 'press 5']);
     expect(exercises(box.local)).toEqual(exercises(server.now.draft));
+  });
+});
+
+describe('a question', () => {
+  it('goes away when both devices have ended the workout meanwhile', async () => {
+    const { box, server, open } = device();
+    const sync = open();
+    server.now = { revision: 6, draft: null };
+    box.local = workout([squat]);
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    box.local = null;
+    await sync.sync();
+    expect([sync.status, box.base]).toEqual(['synced', { revision: 6, draft: null }]);
   });
 });
 

@@ -288,7 +288,7 @@ describe('active workout draft persistence', () => {
       name: 'Push workout',
       workout_date: '2026-08-23',
       category: 'push',
-      notes: null,
+      notes: 'Strong session',
       duration_minutes: 72,
       start_time: null,
       end_time: null,
@@ -299,7 +299,7 @@ describe('active workout draft persistence', () => {
         {
           id: 'movement',
           order_index: 0,
-          notes: null,
+          notes: 'Pause reps',
           exercise: {
             id: 'bench',
             name: 'Bench',
@@ -329,6 +329,35 @@ describe('active workout draft persistence', () => {
     // Exact save identity reconciles a lost response immediately, including auto-named sessions.
     expect(
       savedWorkoutMatchesOldDraft(identifiedDraft, identifiedSaved, stored.startedAt + 60_000),
+    ).toBe(true);
+    // Another device saved it without something entered here, or with a set removed here.
+    const [movement] = stored.movements;
+    const [first, second, third] = movement.sets;
+    const withSets = (sets: typeof movement.sets) => [{ ...movement, sets }];
+    const different: Partial<ActiveWorkoutDraft>[] = [
+      { movements: withSets([first, second, third, { ...third, key: 'set-4' }]) },
+      { movements: withSets([first, second, { ...third, reps: 10 }]) },
+      { movements: withSets([first, { ...second, completed: true }, third]) },
+      { movements: withSets([first, second, third, { ...third, reps: 12, completed: false }]) },
+      { movements: withSets([first, second, { ...third, notes: 'Easy' }]) },
+      { movements: withSets([first, second, { ...third, partial_reps: 2 }]) },
+      { movements: withSets([first, second]) },
+      { movements: [...stored.movements, { ...movement, exerciseId: 'row' }] },
+      { movements: [{ ...movement, notes: 'Slow' }] },
+      { notes: 'Felt great' },
+    ];
+    for (const change of different)
+      expect(
+        savedWorkoutMatchesOldDraft({ ...identifiedDraft, ...change }, identifiedSaved),
+        JSON.stringify(change),
+      ).toBe(false);
+    // Suggested sets nobody entered are nothing to lose.
+    const suggested = { ...third, key: 'set-4', completed: false, fromPrevious: true };
+    expect(
+      savedWorkoutMatchesOldDraft(
+        { ...identifiedDraft, movements: withSets([first, second, third, suggested]) },
+        identifiedSaved,
+      ),
     ).toBe(true);
     expect(
       savedWorkoutMatchesOldDraft(
