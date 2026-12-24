@@ -399,3 +399,38 @@ def test_an_assisted_lift_keeps_its_chart_when_its_latest_sets_have_no_estimate(
         [summary] = answer(db, user_id)
         assert [summary] == from_every_set(db, user_id)
     assert len(summary["trend"]) == 3
+
+
+@pytest.mark.parametrize(
+    "without_estimate",
+    [
+        {"weight_kg": 60, "reps": 31},
+        {"weight_kg": 60, "reps": 5, "failed": True, "target_reps": 6},
+        {"weight_kg": 60, "reps": 5, "failed": True, "target_reps": None},
+        {"weight_kg": 60, "reps": 5, "set_type": SetType.DROP},
+        {"weight_kg": 0, "reps": 5},
+    ],
+)
+def test_a_later_set_without_an_estimate_does_not_shorten_the_chart(without_estimate):
+    """The chart covers the eight weeks up to the latest estimate, not up to the latest set."""
+    counted = {"weight_kg": 60, "reps": 5, "failed": True, "target_reps": 5}
+    with SessionLocal() as db:
+        user_id = make_user("charted")
+        lift = Exercise(user_id=user_id, name="Bench", category="push", muscle_group="Chest")
+        for days_ago, values in ((116, counted), (60, counted), (0, without_estimate)):
+            db.add(
+                TrainingWorkout(
+                    user_id=user_id,
+                    name="Session",
+                    workout_date=date.today() - timedelta(days=days_ago),
+                    category="push",
+                    movements=[
+                        WorkoutMovement(
+                            exercise=lift, order_index=0, sets=[WorkoutSet(order_index=0, **values)]
+                        )
+                    ],
+                )
+            )
+            db.commit()
+        (summary,) = answer(db, user_id)
+        assert (summary["session_count"], len(summary["trend"])) == (3, 2)
