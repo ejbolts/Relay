@@ -425,6 +425,22 @@ describe('cardio this week, in Sessions', () => {
     expect(goal.textContent).toContain('– / 150 min');
     expect(goal.querySelector('[role="meter"]')).toBeNull();
   });
+  it('keeps its place for an account with cardio while the figures load, or could not be', async () => {
+    let fail!: (reason: Error) => void;
+    vi.mocked(api.cardioOverview).mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    const onLog = vi.fn();
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    await show({ view: 'week', dataRevision: 'slow', hasCardio: true, onLog });
+    const value = () => container.querySelector('.cardio-week-strip-value')!;
+    expect(value().querySelector('.pending-value')).not.toBeNull();
+    expect(value().textContent).not.toContain('0 min');
+    await click(named('Log cardio'));
+    expect(onLog).toHaveBeenCalledOnce();
+
+    await act(async () => fail(new Error('Failed')));
+    expect(value().textContent).toBe('– min');
+  });
   it('stays hidden for an account with no cardio and no zones', async () => {
     vi.mocked(api.cardioOverview).mockResolvedValue({ ...overview, sessions: [] });
     await show({ view: 'week', dataRevision: 'none' });

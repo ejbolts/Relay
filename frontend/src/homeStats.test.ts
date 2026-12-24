@@ -13,6 +13,7 @@ import {
   nudgedBodyweightKg,
   quickCheckInEntry,
   signedWeightChange,
+  weekCounts,
   weekSummary,
 } from './homeStats';
 import type { BodyMeasurement, DashboardData } from './types';
@@ -156,6 +157,13 @@ describe('Home cardio goals', () => {
 describe("This week's summary", () => {
   const all = { workouts: true, cardio: true };
   it('counts the week for the cards Home hides', () => {
+    expect(weekCounts(all, { workouts: 2, cardio: 1 })).toBe('2 workouts · 1 cardio');
+    expect(weekCounts({ ...all, workouts: false }, { workouts: 2, cardio: 1 })).toBe('1 cardio');
+    expect(weekCounts(all, { workouts: 0, cardio: 0 })).toBe('0 workouts');
+    expect(weekCounts(all, { workouts: null, cardio: null })).toBeNull();
+    expect(weekCounts({ workouts: false, cardio: false }, { workouts: 2, cardio: 1 })).toBeNull();
+  });
+  it('adds a streak of days for the native app', () => {
     expect(weekSummary(all, { workouts: 2, cardio: 1, streak: 5 })).toBe(
       '2 workouts · 1 cardio · 5-day streak',
     );
