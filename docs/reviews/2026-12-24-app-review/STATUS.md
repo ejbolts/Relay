@@ -4,7 +4,7 @@ Where this review stands, so a new session can continue from here. Base: `develo
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
 - **24 Dec, 12:30 UTC:** 31 pull requests are open, #677 to #707. Stopped safely at the 5-hour usage limit, which renews
-  at 14:20 UTC; everything is committed and pushed. An outside review of ten pull requests found eight faults. Fixed: one
+  at 14:20 UTC; everything is committed and pushed. An outside review of nine pull requests found eight faults. Fixed: one
   in #684, two in #700 and two in #703 (#700 and #703 now need #696 first). Under way when work stopped: sets lost after
   a lost answer in #688, leftovers after account deletion in #693, sign-up that can't be repeated in #691. Built, waiting
   for a review: C7, C10, D3, D5, D8. Half built: A5, A10 to A12, A17, A18 (review half done), C5, C13, D1, D4, D6, D7,
