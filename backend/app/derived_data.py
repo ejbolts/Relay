@@ -18,13 +18,23 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import exists, inspect, select, text
 from sqlalchemy.orm import Session
 
-from .models import ServerSetting, User
+from .imported_entries import imported_workout_ids
+from .models import (
+    CardioSession,
+    ServerSetting,
+    TrainingWorkout,
+    User,
+    WorkoutMovement,
+    WorkoutSet,
+)
 from .tracker import (
+    SESSION_ONLY_METRICS,
     seed_default_exercises,
     sync_all_workout_cardio_sessions,
     workout_cache_revision,
@@ -35,6 +45,9 @@ logger = logging.getLogger(__name__)
 
 FINGERPRINT_KEY = "derived_data_fingerprint"
 APP_DIR = Path(__file__).resolve().parent
+# Relay 1.1.0. Since then every logged cardio number is on the workout's sets as well as on its
+# session, and an import, which can give a session numbers its sets don't have, is on record.
+SETS_HOLD_CARDIO_SINCE = datetime(2026, 11, 1, tzinfo=UTC)
 
 
 def code_fingerprint() -> str:
@@ -62,8 +75,39 @@ def derived_data_fingerprint(db: Session) -> str:
     return f"{CODE_FINGERPRINT}:{migration_version(db)}"
 
 
+def clear_emptied_cardio_metrics(db: Session, user_id: str) -> None:
+    """Clears calories and heart rates that were emptied in a workout before Relay 1.5.0, which
+    left them on its cardio session.
+
+    A number that no finished set has was emptied there, unless an import gave it to the session
+    or the workout is older than `SETS_HOLD_CARDIO_SINCE`; those keep it.
+    """
+    imported = imported_workout_ids(db, [user_id])[user_id]
+    for metric in SESSION_ONLY_METRICS:
+        on_a_finished_set = exists().where(
+            WorkoutMovement.workout_id == CardioSession.source_workout_id,
+            WorkoutMovement.order_index == CardioSession.source_movement_index,
+            WorkoutSet.movement_id == WorkoutMovement.id,
+            WorkoutSet.completed.is_(True),
+            getattr(WorkoutSet, metric).is_not(None),
+        )
+        for session in db.scalars(
+            select(CardioSession)
+            .join(TrainingWorkout, TrainingWorkout.id == CardioSession.source_workout_id)
+            .where(
+                CardioSession.user_id == user_id,
+                getattr(CardioSession, metric).is_not(None),
+                TrainingWorkout.created_at >= SETS_HOLD_CARDIO_SINCE,
+                ~on_a_finished_set,
+            )
+        ):
+            if session.source_workout_id not in imported:
+                setattr(session, metric, None)
+
+
 def rebuild_derived_data(db: Session, user_id: str) -> None:
     """Re-derives one account's mirrored cardio sessions, then its personal records."""
+    clear_emptied_cardio_metrics(db, user_id)
     sync_all_workout_cardio_sessions(db, user_id)
     rebuild_personal_records(db, user_id)
 
