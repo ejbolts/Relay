@@ -22,7 +22,6 @@ _Relay was called Gym Logger before version 1.0._
 
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
-- **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
@@ -56,6 +55,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
+- **Estimates and trends:** The numbers beside your lifts update sooner after a save when you have years of training.
 
 ## 1.4.0
 
