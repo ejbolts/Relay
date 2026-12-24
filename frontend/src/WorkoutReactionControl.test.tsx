@@ -658,7 +658,6 @@ it.each([1, 8, 24])(
       id: `c${index}`,
       author: {
         id: 'u1',
-        username: 'taylor',
         display_name: 'Taylor Sample',
         profile_photo_url: null,
       },
