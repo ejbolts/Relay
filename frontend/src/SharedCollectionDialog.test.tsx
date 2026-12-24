@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
+import { holdUnits } from './profileBorderLabels';
 import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { SharedCollection } from './types';
 
@@ -67,13 +68,13 @@ it("shows what each of a friend's borders takes, locked ones included", async ()
       requirement: 'Start 25 workouts before 7 am',
     },
   ]);
-  expect(requirement()).toBe('Log 5 workouts');
+  expect(requirement()).toBe(holdUnits('Log 5 workouts'));
 
   const locked = document.querySelector<HTMLButtonElement>(
     'button[aria-label="Dawn Patrol, locked"]',
   )!;
   await act(async () => locked.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-  expect(requirement()).toBe('Start 25 workouts before 7 am');
+  expect(requirement()).toBe(holdUnits('Start 25 workouts before 7 am'));
   expect(document.body.textContent).toContain('Not unlocked yet');
 });
 
@@ -111,7 +112,7 @@ it('lets a visitor inspect each unlock date and locked tier without offering to 
   for (const i of [1, 0, 2]) {
     await act(async () => tiers[i].click());
     expect(tiers[i].getAttribute('aria-pressed')).toBe('true');
-    expect(requirement()).toBe('Lift ' + (i + 1));
+    expect(requirement()).toBe(holdUnits('Lift ' + (i + 1)));
     expect(document.body.textContent).toContain(
       i === 2 ? 'Not unlocked yet' : 'Unlocked 1' + (i + 1) + ' Nov 2026',
     );

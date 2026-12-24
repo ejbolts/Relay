@@ -69,6 +69,7 @@ from .models import (
     movement_machine_photos,
     utc_now,
 )
+from .one_moment import one_moment
 from .photo_storage import profile_photo_path
 from .photo_variants import medium_copy, small_profile_copy
 from .presence import FriendPresence, hub, presence_by_member
@@ -1332,19 +1333,22 @@ def list_shared_workouts(
         response,
         db,
         user,
-        lambda: shared_workouts_data(
-            user_id,
-            user,
+        lambda: one_moment(
             db,
-            offset,
-            limit,
-            category,
-            workout_type_id,
-            exercise_id,
-            machine_photo_id,
-            start_date,
-            end_date,
-            kind,
+            lambda: shared_workouts_data(
+                user_id,
+                user,
+                db,
+                offset,
+                limit,
+                category,
+                workout_type_id,
+                exercise_id,
+                machine_photo_id,
+                start_date,
+                end_date,
+                kind,
+            ),
         ),
     )
 
@@ -1826,7 +1830,9 @@ def friend_feed(
         response,
         db,
         user,
-        lambda presence: friend_feed_data(user, db, limit, presence=presence),
+        lambda presence: one_moment(
+            db, lambda: friend_feed_data(user, db, limit, presence=presence)
+        ),
     )
 
 
@@ -1914,7 +1920,11 @@ def workout_timeline(
 ) -> Response:
     """Social's feed: every shared workout by you and your friends, newest first."""
     return shared_read(
-        request, response, db, user, lambda: workout_timeline_data(user, db, offset, limit)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: workout_timeline_data(user, db, offset, limit)),
     )
 
 
@@ -2171,7 +2181,11 @@ def blocked_connections(db: Session, user: User) -> list[ConnectionRead]:
 def list_friends(request: Request, response: Response, user: CurrentUser, db: Db) -> Response:
     """Social's Friends and Find tabs: friends by latest activity, requests and blocks."""
     return read_with_presence(
-        request, response, db, user, lambda presence: friends_data(user, db, presence=presence)
+        request,
+        response,
+        db,
+        user,
+        lambda presence: one_moment(db, lambda: friends_data(user, db, presence=presence)),
     )
 
 
