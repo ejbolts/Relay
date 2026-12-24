@@ -1062,7 +1062,12 @@ describe('filtering History by machine', () => {
     ).toBe('Leg Press');
     expect(container.querySelector('[aria-label="Training sections"]')).toBeNull();
     expect(container.querySelector('.training-back')).toBeNull();
+    // The arrow is the browser's Back, which arrives a moment later.
+    const wentBack = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
     await click(container.querySelector<HTMLButtonElement>('[aria-label="Back to exercises"]')!);
+    await act(async () => void (await wentBack));
     expect(container.querySelector('[aria-label="Training sections"]')).not.toBeNull();
     expect(
       container.querySelector<HTMLInputElement>('[aria-label="Search exercises"]')?.value,
