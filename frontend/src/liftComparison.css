@@ -574,6 +574,7 @@ html[data-reduce-motion] .lift-picker-check .pulse-icon {
   font-size: 0.9375rem;
   font-weight: 550;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .lift-picker-copy .exercise-search-match {
@@ -626,4 +627,20 @@ html[data-reduce-motion] .lift-picker-check .pulse-icon {
 .lift-picker-body > .pagination-controls {
   flex: none;
   margin-inline: -1rem;
+}
+
+/* On the narrowest phones the page numbers share the row's room instead of lying over an arrow. */
+@media (max-width: 21.5rem) {
+  .lift-picker-list button {
+    gap: 0.5rem;
+  }
+
+  .lift-picker-body > .pagination-controls {
+    padding-inline: 0.25rem;
+  }
+
+  .lift-picker-body .pagination-page {
+    flex: 0 1 2.75rem;
+    min-width: 1.5rem;
+  }
 }
