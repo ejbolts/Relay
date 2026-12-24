@@ -1,5 +1,6 @@
 import type { Exercise, TrackedWorkout, WorkoutSetInput } from './types';
 import { localDateOf, workoutDurationMinutes } from './utils';
+import type { WorkoutPause } from './workoutPause';
 
 /** Only logged cardio contributes; suggested and unticked sets remain planned time. */
 export function completedCardioDurationSeconds(
@@ -83,6 +84,25 @@ export const RESUME_LATE_WORKOUT_MS = 6 * 60 * 60 * 1000;
 export function clockTimedWorkout(startedAt: number, workoutDate: string): boolean {
   return [startedAt, startedAt - RESUME_LATE_WORKOUT_MS].some(
     (time) => localDateOf(new Date(time).toISOString()) === workoutDate,
+  );
+}
+
+/**
+ * Whether a live workout's running clock is its duration. A workout logged after its day has
+ * none until the person sets its time.
+ */
+export function usesLiveClock(workout: {
+  resumedWorkoutId: string | null;
+  startedAt: number;
+  workoutDate: string;
+  durationOverrideMinutes: number | null;
+  pause: WorkoutPause;
+}): boolean {
+  return (
+    workout.resumedWorkoutId !== null ||
+    workout.durationOverrideMinutes !== null ||
+    workout.pause.adjustedMs !== undefined ||
+    clockTimedWorkout(workout.startedAt, workout.workoutDate)
   );
 }
 

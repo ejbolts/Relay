@@ -132,7 +132,9 @@ import { exerciseLastDoneDates } from './exerciseLastDone';
 import { typeSessionTemplate } from './routines';
 import { progressionHint, progressionTarget } from './repProgression';
 import { exerciseIconFor } from './exerciseIcons';
+import { usesLiveClock } from './workoutResume';
 import {
+  formatMinutesDuration,
   formatSeconds,
   formatWorkoutTimeRange,
   localDate,
@@ -1747,9 +1749,19 @@ export function WorkoutLogger({
     movement.sets.filter((item) => item.completed),
   );
   const completedReps = completedSets.reduce((total, item) => total + (item.reps ?? 0), 0);
+  // Logged after its day: the time spent typing it in is not how long it took.
+  const loggedLater =
+    !initialWorkout &&
+    !usesLiveClock({
+      resumedWorkoutId,
+      startedAt,
+      workoutDate,
+      durationOverrideMinutes: null,
+      pause,
+    });
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
-      initialWorkout
+      initialWorkout || loggedLater
         ? undefined
         : {
             startedAt,
@@ -1757,7 +1769,14 @@ export function WorkoutLogger({
             previousDurationMinutes,
             durationOverrideMinutes,
           },
-    [initialWorkout, startedAt, pause, previousDurationMinutes, durationOverrideMinutes],
+    [
+      initialWorkout,
+      loggedLater,
+      startedAt,
+      pause,
+      previousDurationMinutes,
+      durationOverrideMinutes,
+    ],
   );
   const priorHistoricalWorkouts = useMemo(
     () => historicalWorkouts.filter((workout) => workout.workout_date <= workoutDate),
@@ -1933,6 +1952,11 @@ export function WorkoutLogger({
         <LiveWorkoutHeader
           name={liveIdentity.name}
           dateLabel={workoutDate < localDate() ? shortDate(workoutDate) : null}
+          durationLabel={
+            loggedLater && durationOverrideMinutes !== null
+              ? formatMinutesDuration(durationOverrideMinutes)
+              : undefined
+          }
           liveClock={liveClock}
           loggedSets={completedSets.length}
           paused={workoutPaused}
@@ -2226,6 +2250,8 @@ export function WorkoutLogger({
                 <strong>
                   {liveClock ? (
                     <LiveWorkoutDuration clock={liveClock} />
+                  ) : loggedLater ? (
+                    formatMinutesDuration(durationOverrideMinutes)
                   ) : (
                     formatSeconds(editedDurationMinutes * 60)
                   )}
@@ -2567,13 +2593,23 @@ export function WorkoutLogger({
 
       {inForeground && timeEditorOpen && (
         <WorkoutTimeEditor
-          elapsedSeconds={workoutTimeSoFarSeconds(
-            activeElapsedSeconds(startedAt, pause),
-            previousDurationMinutes,
-          )}
+          title={loggedLater ? 'Workout time' : undefined}
+          elapsedSeconds={
+            loggedLater
+              ? (durationOverrideMinutes ?? 0) * 60
+              : workoutTimeSoFarSeconds(
+                  activeElapsedSeconds(startedAt, pause),
+                  previousDurationMinutes,
+                )
+          }
           savedMinutes={previousDurationMinutes}
           onClose={() => setTimeEditorOpen(false)}
           onSave={(seconds) => {
+            if (loggedLater) {
+              setDurationOverrideMinutes(Math.round(seconds / 60) || null);
+              setTimeEditorOpen(false);
+              return;
+            }
             // A corrected clock replaces a fixed total kept from an earlier finish attempt. It is
             // the whole workout's time: a resumed workout's saved minutes are already in it.
             setDurationOverrideMinutes(null);

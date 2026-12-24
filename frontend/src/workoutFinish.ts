@@ -7,10 +7,10 @@ import type { WorkoutDraftMovement } from './workoutMovements';
 import { clockOffsetMsAt, type WorkoutPause } from './workoutPause';
 import {
   cardioAdjustedEndTime,
-  clockTimedWorkout,
   completedCardioDurationSeconds,
   completedWorkoutDurationMinutes,
   liveWorkoutTimes,
+  usesLiveClock,
 } from './workoutResume';
 import { hasRecordedPerformance } from './workoutSets';
 
@@ -118,24 +118,6 @@ export function liveWorkoutIdentity(
     return finalizeWorkoutIdentity(exercises, state.category, state.name, false);
   }
   return identity;
-}
-
-/**
- * Whether a live workout's running clock is its duration. A workout logged after its day has
- * none until the person sets its time.
- */
-export function usesLiveClock(
-  state: Pick<
-    WorkoutFinishState,
-    'resumedWorkoutId' | 'startedAt' | 'workoutDate' | 'durationOverrideMinutes' | 'pause'
-  >,
-): boolean {
-  return (
-    state.resumedWorkoutId !== null ||
-    state.durationOverrideMinutes !== null ||
-    state.pause.adjustedMs !== undefined ||
-    clockTimedWorkout(state.startedAt, state.workoutDate)
-  );
 }
 
 /** Checks set metric bounds against the server's limits so finish errors name the exact field. */

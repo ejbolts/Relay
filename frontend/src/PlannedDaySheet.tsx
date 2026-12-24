@@ -174,7 +174,7 @@ export function PlannedDaySheet({
               <button
                 className={`pulse-button primary${buttons.empty.compact ? ' next-session-empty' : ''}`}
                 type="button"
-                aria-label={buttons.empty.accessibilityLabel}
+                aria-label={missed ? 'Log an empty workout on this day' : 'Start empty workout'}
                 onClick={() => onStart(null)}
               >
                 {buttons.empty.compact ? (

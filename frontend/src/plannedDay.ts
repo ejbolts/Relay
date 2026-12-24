@@ -252,12 +252,6 @@ export function plannedDayStart({
   };
 }
 
-interface PlannedDayEmptyButton {
-  label: string;
-  accessibilityLabel: string;
-  compact: boolean;
-}
-
 /**
  * The sheet's buttons. Workouts always start today, so a later day never gets a workout dated
  * ahead: a later training day offers Start now, and only today offers an empty workout.
@@ -275,7 +269,7 @@ export function plannedDayButtons({
 }): {
   resume: boolean;
   start: { label: string; accessibilityLabel: string } | null;
-  empty: PlannedDayEmptyButton | null;
+  empty: { label: string; compact: boolean } | null;
 } {
   if (activeWorkout) return { resume: true, start: null, empty: null };
   const isToday = plan.date === today;
@@ -289,11 +283,7 @@ export function plannedDayButtons({
         }
       : null;
   const empty = isToday
-    ? {
-        label: startPlan ? 'Empty' : 'Start empty workout',
-        accessibilityLabel: 'Start empty workout',
-        compact: !!startPlan,
-      }
+    ? { label: startPlan ? 'Empty' : 'Start empty workout', compact: !!startPlan }
     : null;
   return { resume: false, start, empty };
 }
@@ -305,17 +295,13 @@ export function plannedDayButtons({
 export function missedDayButtons(missed: Pick<MissedDay, 'type'>): {
   resume: false;
   start: { label: string; accessibilityLabel: string };
-  empty: PlannedDayEmptyButton;
+  empty: { label: string; compact: boolean };
 } {
   const label = `Log ${missed.type.name}`;
   return {
     resume: false,
     start: { label, accessibilityLabel: label },
-    empty: {
-      label: 'Empty',
-      accessibilityLabel: 'Log an empty workout on this day',
-      compact: true,
-    },
+    empty: { label: 'Empty', compact: true },
   };
 }
 
