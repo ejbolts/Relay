@@ -18,6 +18,7 @@ import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLa
 import { borderSets, shownTier, tileName } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
 import type { ProfileBorder, SharedCollection } from './types';
+import { UnlockDate } from './UnlockWorkoutButton';
 
 /** A member's borders and badges, as a friend sees them: what they earned, and when. */
 export function SharedCollectionDialog({
@@ -166,11 +167,13 @@ export function SharedCollectionDialog({
                   {border.requirement && (
                     <p className="border-preview-requirement">{holdUnits(border.requirement)}</p>
                   )}
-                  <p className="border-preview-unlocked">
-                    {border.unlocked
-                      ? (borderUnlockedLabel(border.unlocked_on) ?? 'Unlocked')
-                      : 'Not unlocked yet'}
-                  </p>
+                  <UnlockDate
+                    label={
+                      border.unlocked
+                        ? (borderUnlockedLabel(border.unlocked_on) ?? 'Unlocked')
+                        : 'Not unlocked yet'
+                    }
+                  />
                 </div>
               </section>
             )
@@ -243,9 +246,7 @@ export function SharedCollectionDialog({
                     onSelect={setBadgeKey}
                   />
                   <p className="border-preview-requirement">{holdUnits(badge.requirement)}</p>
-                  <p className="border-preview-unlocked">
-                    {badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'}
-                  </p>
+                  <UnlockDate label={badgeEarnedLabel(badge.earned_on) ?? 'Not earned yet'} />
                 </div>
               </section>
             )

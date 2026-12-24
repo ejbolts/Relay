@@ -32,7 +32,7 @@ import { streakLines } from './profileBorderStreak';
 import { requestSavedWorkout } from './savedWorkoutRequest';
 import { isoLocalDate } from './trainingSummary';
 import type { ProfileBadges, ProfileBorders, ProfileCollection, User } from './types';
-import { UnlockWorkoutButton } from './UnlockWorkoutButton';
+import { UnlockDate, UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
 
@@ -135,6 +135,7 @@ export function ProfileBorderPicker({
     ['badges', badges ? `Badges ${earnedBadges}/${badges.badges.length}` : 'Badges'],
   ];
   const preview = data?.borders.find((border) => border.key === previewKey) ?? null;
+  const unlockedLabel = borderUnlockedLabel(preview?.unlocked_on);
   const unlockWorkout =
     preview?.unlocked && preview.unlocked_workout_id && preview.unlocked_on
       ? { id: preview.unlocked_workout_id, day: preview.unlocked_on }
@@ -272,16 +273,15 @@ export function ProfileBorderPicker({
                       {borderTimeLabel(preview)}
                     </p>
                   )}
-                  {preview.unlocked && borderUnlockedLabel(preview.unlocked_on) && (
-                    <p className="border-preview-unlocked">
-                      {borderUnlockedLabel(preview.unlocked_on)}
+                  {preview.unlocked && unlockedLabel && (
+                    <UnlockDate label={unlockedLabel}>
                       {unlockWorkout && (
                         <UnlockWorkoutButton
                           label={`Open the workout that unlocked ${preview.name}`}
                           onOpen={() => openWorkout(unlockWorkout.id, unlockWorkout.day)}
                         />
                       )}
-                    </p>
+                    </UnlockDate>
                   )}
                   {preview.needs_sex ? (
                     <button type="button" className="text-link" onClick={onSetSex}>

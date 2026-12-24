@@ -32,7 +32,7 @@ import { holdUnits } from './profileBorderLabels';
 import { useToast } from './Toast';
 import { isoLocalDate } from './trainingSummary';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
-import { UnlockWorkoutButton } from './UnlockWorkoutButton';
+import { UnlockDate, UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 function tileState(set: Badge[], pinned: readonly string[]): string {
   if (set.some((badge) => badge.earned_on)) return pinnedInSet(set, pinned) ? 'pinned' : 'earned';
@@ -181,15 +181,14 @@ export function ProfileBadgeCollection({
               />
               <p className="border-preview-requirement">{holdUnits(selected.requirement)}</p>
               {selected.earned_on && (
-                <p className="border-preview-unlocked">
-                  {badgeEarnedLabel(selected.earned_on)}
+                <UnlockDate label={badgeEarnedLabel(selected.earned_on) ?? 'Earned'}>
                   {earnedWorkout && (
                     <UnlockWorkoutButton
                       label={`Open the workout that earned ${selected.name}`}
                       onOpen={earnedWorkout}
                     />
                   )}
-                </p>
+                </UnlockDate>
               )}
               {run && !setDone && (
                 <p className={`border-preview-timer${running ? '' : ' ended'}`}>

@@ -10,6 +10,8 @@ let fraction = 0;
 let resized: () => void;
 let container: HTMLDivElement;
 let root: Root;
+let now = 0;
+const wear = vi.fn();
 
 const box = () => container.querySelector<HTMLDivElement>('.border-scroll')!;
 const tile = (name: string) =>
@@ -25,6 +27,10 @@ const over = () => box().classList.contains('is-called');
 beforeEach(async () => {
   detailsHeight = 300;
   fraction = 0;
+  now = 10_000;
+  wear.mockClear();
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.spyOn(Event.prototype, 'timeStamp', 'get').mockImplementation(() => now);
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -51,7 +57,9 @@ beforeEach(async () => {
       <CollectionScroll
         details={
           <section>
-            <button type="button">Wear border</button>
+            <button type="button" onClick={wear}>
+              Wear border
+            </button>
           </section>
         }
       >
@@ -143,4 +151,29 @@ it('keeps the details before the list for the keyboard and screen readers', asyn
     'First',
     'Last',
   ]);
+});
+
+it('takes no tap on the details until they are at rest', async () => {
+  for (const top of [900, 0]) {
+    // Over the list, and in their own place, where taller details may reach the finger too.
+    await scrollTo(top);
+    await press('Last');
+    now += 250;
+    await press('Wear border');
+    expect(wear).not.toHaveBeenCalled();
+  }
+  now += 400;
+  await press('Wear border');
+  expect(wear).toHaveBeenCalledTimes(1);
+});
+
+it('fills a height with a fraction up to a whole pixel, so swipes reach the list', async () => {
+  const style = getComputedStyle(document.body);
+  const read = vi.spyOn(window, 'getComputedStyle');
+  read.mockReturnValue(
+    new Proxy(style, { get: (_, key) => (key === 'height' ? '449.125px' : '') }),
+  );
+  await act(async () => resized());
+  expect(box().style.getPropertyValue('--details-height')).toBe('450px');
+  expect(box().style.getPropertyValue('--details-fill')).toBe('0.875px');
 });

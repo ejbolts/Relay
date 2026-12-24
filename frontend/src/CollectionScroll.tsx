@@ -10,12 +10,23 @@ import {
 /** How far the list moves, in pixels, before details lying over it are put away. */
 const PUT_AWAY_AFTER = 8;
 
+/** How long after a choice, in milliseconds, a tap on the details is the second half of a double
+ * tap on the list: they may have come under the finger, with their buttons. */
+const DOUBLE_TAP = 500;
+
 const tileOf = (event: { target: EventTarget }) =>
   (event.target as Element).closest('.border-tile');
 
 /** The details' own height, however much of it fits while they lie over the list. */
-const heightOf = (card: HTMLElement | null) =>
-  (card?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+function exactHeight(card: HTMLElement | null) {
+  const content = card?.firstElementChild as HTMLElement | null | undefined;
+  if (!content) return 0;
+  // The used height, with its fraction: offsetHeight rounds, a rectangle shrinks as the popup opens.
+  return parseFloat(getComputedStyle(content).height) || content.offsetHeight;
+}
+
+/** Their height on the page, a whole number of pixels (see --details-fill). */
+const heightOf = (card: HTMLElement | null) => Math.ceil(exactHeight(card));
 
 /** How far the list starts below the top of the scroll. */
 const startOf = (list: HTMLElement, box: HTMLElement) =>
@@ -34,6 +45,7 @@ function keepPlace(box: HTMLElement, card: HTMLElement | null, list: HTMLElement
   const grown = height - place.height;
   place.height = height;
   box.style.setProperty('--details-height', `${height}px`);
+  box.style.setProperty('--details-fill', `${height - exactHeight(card)}px`);
   box.style.setProperty('--details-room', `${box.clientHeight}px`);
   if (!grown || !(box.classList.contains('is-called') || startOf(list, box) <= 0)) return;
   // From the last position seen: a shorter page may already have cut the scroll short.
@@ -62,6 +74,7 @@ export function CollectionScroll({
   const card = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const place = useRef<Place>({ position: 0, calledAt: 0, height: 0 });
+  const chosenAt = useRef(-Infinity);
   const [over, setOver] = useState<'called' | 'leaving' | null>(null);
   const shown = Boolean(details);
 
@@ -81,11 +94,20 @@ export function CollectionScroll({
   function choose(event: MouseEvent) {
     if (!tileOf(event)) return;
     if (card.current) card.current.scrollTop = 0;
-    // With the details in their own place and in view, there is nothing to bring. The height is a
-    // whole number, the list's start is not.
+    chosenAt.current = performance.now();
+    // With the details in their own place and in view, there is nothing to bring. Positions may
+    // come with a fraction.
     if (startOf(list.current!, scroller.current!) + 1 > heightOf(card.current)) return;
     place.current.position = place.current.calledAt = scroller.current!.scrollTop;
     setOver('called');
+  }
+
+  /** The details take no taps until they are at rest under a choice. */
+  function guard(event: MouseEvent) {
+    const moving = card.current?.getAnimations?.().length;
+    if (!moving && event.timeStamp - chosenAt.current > DOUBLE_TAP) return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   function putAway() {
@@ -107,6 +129,7 @@ export function CollectionScroll({
         <div
           ref={card}
           className="border-details"
+          onClickCapture={guard}
           onAnimationEnd={(event) => {
             if (event.target === card.current) setOver((now) => (now === 'leaving' ? null : now));
           }}
