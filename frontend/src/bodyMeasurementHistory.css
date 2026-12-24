@@ -76,6 +76,15 @@
   font-weight: 650;
 }
 
+/* In columns the heading names it on screen, and this names it for a screen reader. */
+.body-history-fat-name {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
 /* Grey, or green when the change went towards the goal. */
 .body-history-weight-change {
   display: inline-flex;
@@ -266,8 +275,11 @@
     white-space: normal;
   }
 
-  .body-history-fat strong::after {
-    content: ' body fat';
+  .body-history-fat-name {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
   }
 
   .body-history-goal-divider {

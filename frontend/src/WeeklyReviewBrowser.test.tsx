@@ -180,7 +180,9 @@ it('marks a change of weight as good once it is known to go towards the goal', a
 });
 
 it('marks a loss to a low weight as good for a woman only', async () => {
-  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([{ ...cut, target_weight_kg: 52 }]);
+  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([
+    { ...cut, start_weight_kg: 60, target_weight_kg: 52 },
+  ]);
   const { measurements } = props();
   const light = measurements.map((item) => ({ ...item, weight_kg: item.weight_kg - 25 }));
   for (const sex of ['male', 'female'] as const) {

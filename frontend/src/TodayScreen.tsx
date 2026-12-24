@@ -860,7 +860,7 @@ export function TodayScreen({
           ) : (
             <BodyweightTrendCaption
               stats={bodyweightStats}
-              checkIns={measurements.length}
+              measurements={measurements}
               revision={dataRevision}
             />
           )}
@@ -877,7 +877,7 @@ export function TodayScreen({
                 caption: (
                   <BodyweightTrendCaption
                     stats={bodyweightStats}
-                    checkIns={measurements.length}
+                    measurements={measurements}
                     revision={dataRevision}
                   />
                 ),
@@ -1218,11 +1218,11 @@ interface CheckInTrend {
 /** "+1.2 kg in 30 days": green when it went towards the weight goal, whichever way that is. */
 function BodyweightTrendCaption({
   stats,
-  checkIns,
+  measurements,
   revision,
 }: {
   stats: ReturnType<typeof homeBodyweightStats>;
-  checkIns: number;
+  measurements: BodyMeasurement[];
   revision: string | null;
 }) {
   const weightUnit = useWeightUnit();
@@ -1231,10 +1231,12 @@ function BodyweightTrendCaption({
   return (
     <span
       className={
-        monthChangeTowardsGoal(stats, goals ?? [], user?.sex) ? 'trend-towards-goal' : undefined
+        monthChangeTowardsGoal(stats, goals ?? [], measurements, user?.sex)
+          ? 'trend-towards-goal'
+          : undefined
       }
     >
-      {bodyweightTrendCaption(stats.monthChange, checkIns, weightUnit)}
+      {bodyweightTrendCaption(stats.monthChange, measurements.length, weightUnit)}
     </span>
   );
 }

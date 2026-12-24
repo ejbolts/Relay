@@ -114,7 +114,7 @@ describe('Body history goal-aware arrows', () => {
     { target: 90, statuses: ['unfavorable', 'favorable'], goalWord: 'gain' },
   ])(
     'renders daily and grouped directions for a weight-$goalWord goal',
-    async ({ target, statuses, goalWord }) => {
+    async ({ target, statuses }) => {
       await render(
         [
           measurement('2026-08-03', 80),
@@ -129,7 +129,9 @@ describe('Body history goal-aware arrows', () => {
         expect(rows()).toHaveLength(3);
         expect(arrow(rows()[0])?.classList.contains(statuses[0])).toBe(true);
         expect(arrow(rows()[0])?.getAttribute('aria-label')).toContain('Weight decreased');
-        expect(arrow(rows()[0])?.getAttribute('aria-label')).toContain(`weight-${goalWord} goal`);
+        // Only a change towards the goal is judged in words.
+        const judged = arrow(rows()[0])?.getAttribute('aria-label')?.includes('goal');
+        expect(judged).toBe(statuses[0] === 'favorable');
         expect(arrow(rows()[1])?.classList.contains(statuses[1])).toBe(true);
         expect(arrow(rows()[1])?.getAttribute('aria-label')).toContain('Weight increased');
         expect(arrow(rows()[2])).toBeNull();
@@ -142,7 +144,7 @@ describe('Body history goal-aware arrows', () => {
       Array.from({ length: 10 }, (_, index) =>
         measurement(`2026-${String(10 - index).padStart(2, '0')}-15`, 80 + index / 10),
       ),
-      [goal(90, 75)],
+      [goal(82, 75)],
       'lb',
     );
     expect(rows()[0].querySelector('.body-history-weight')?.textContent).toContain('176.4 lb');
@@ -249,8 +251,9 @@ describe('Body history goal-aware arrows', () => {
       'Weight decreased by 0.4 kg since previous check-in; closer to maintenance weight',
     );
     expect(arrow(rows()[1])?.classList.contains('unfavorable')).toBe(true);
-    expect(arrow(rows()[1])?.getAttribute('aria-label')).toContain(
-      'further from maintenance weight',
+    // Away from the goal: the number, without a judgement.
+    expect(arrow(rows()[1])?.getAttribute('aria-label')).toBe(
+      'Weight increased by 0.6 kg since previous check-in',
     );
   });
 
@@ -331,6 +334,9 @@ describe('Body history goal-aware arrows', () => {
       rows().map((row) => row.querySelector('.body-history-date small')?.textContent ?? null);
     expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);
     expect(container.textContent?.match(/estimate/g)).toHaveLength(1);
+    // The heading is only drawn, so each row names its number for a screen reader.
+    const fat = () => rows().map((row) => row.querySelector('.body-history-fat')?.textContent);
+    expect(fat()).toEqual(['18% body fat', '18.4% body fat', '–No body fat']);
 
     await selectTab('Avg Monthly');
     expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);

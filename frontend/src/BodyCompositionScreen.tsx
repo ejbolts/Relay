@@ -705,7 +705,11 @@ export function BodyCompositionScreen({
                   className={`body-history-fat${measurement.body_fat_pct === null ? ' none' : ''}`}
                 >
                   <strong>
-                    {measurement.body_fat_pct !== null ? `${measurement.body_fat_pct}%` : '–'}
+                    <BodyFatValue
+                      value={
+                        measurement.body_fat_pct === null ? null : `${measurement.body_fat_pct}%`
+                      }
+                    />
                   </strong>
                 </div>
                 <BodyHistoryRowMenu
@@ -803,7 +807,11 @@ export function BodyCompositionScreen({
                 </div>
                 <div className={`body-history-fat${summary.body_fat_pct === null ? ' none' : ''}`}>
                   <strong>
-                    {summary.body_fat_pct === null ? '–' : `${summary.body_fat_pct.toFixed(1)}%`}
+                    <BodyFatValue
+                      value={
+                        summary.body_fat_pct === null ? null : `${summary.body_fat_pct.toFixed(1)}%`
+                      }
+                    />
                   </strong>
                 </div>
               </article>
@@ -832,6 +840,21 @@ export function BodyCompositionScreen({
         />
       )}
     </section>
+  );
+}
+
+/** A row's body fat with its name, which the column heading shows but a screen reader doesn't get. */
+function BodyFatValue({ value }: { value: string | null }) {
+  return value === null ? (
+    <>
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">No body fat</span>
+    </>
+  ) : (
+    <>
+      {value}
+      <span className="body-history-fat-name"> body fat</span>
+    </>
   );
 }
 

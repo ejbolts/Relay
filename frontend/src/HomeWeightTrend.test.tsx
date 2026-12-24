@@ -85,7 +85,7 @@ it.each([
 ])('knows a low weight by the sex of the account: $sex', async ({ sex, green }) => {
   const user = { id: `account-light-${sex}`, display_name: 'Lifter', sex } as User;
   rememberUser(user);
-  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([goal(64, 52)]);
+  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([goal(60, 52)]);
   await act(async () =>
     root.render(
       <UserContext.Provider value={{ user } as UserSession}>

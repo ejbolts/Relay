@@ -112,12 +112,19 @@ export function homeBodyweightStats(
 export function monthChangeTowardsGoal(
   { latest, monthAgoKg }: Pick<ReturnType<typeof homeBodyweightStats>, 'latest' | 'monthAgoKg'>,
   goals: BodyHistoryGoal[],
-  sex?: Sex | null,
+  measurements: BodyMeasurement[],
+  sex: Sex | null | undefined,
 ): boolean {
   return (
     latest !== null &&
     monthAgoKg !== null &&
-    movedTowardsGoal(bodyGoalOn(goals, latest.measurement_date), monthAgoKg, latest.weight_kg, sex)
+    movedTowardsGoal(
+      bodyGoalOn(goals, latest.measurement_date),
+      monthAgoKg,
+      latest,
+      measurements,
+      sex,
+    )
   );
 }
 

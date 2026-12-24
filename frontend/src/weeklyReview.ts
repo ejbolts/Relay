@@ -217,7 +217,13 @@ function bodyReview(
   const towards = (goal: BodyHistoryGoal | null) =>
     averageKg !== null &&
     previousAverageKg !== null &&
-    movedTowardsGoal(goal, previousAverageKg, averageKg, input.sex);
+    movedTowardsGoal(
+      goal,
+      previousAverageKg,
+      { measurement_date: end, weight_kg: averageKg },
+      input.measurements.filter((item) => item.measurement_date < start),
+      input.sex,
+    );
   return {
     averageKg,
     previousAverageKg,

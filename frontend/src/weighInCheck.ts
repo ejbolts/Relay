@@ -2,9 +2,10 @@ import {
   bodyGoalKind,
   bodyGoalTarget,
   goalStartLabel,
-  tooLightToPraise,
+  safeLoss,
   weightGoalReached,
   type BodyHistoryGoal,
+  type WeighIn,
 } from './bodyMeasurementHistory';
 import { daysBetween } from './trainingSummary';
 import type { Sex } from './types';
@@ -15,12 +16,6 @@ import {
   weightUnitName,
   type WeightUnit,
 } from './weightUnits';
-
-/** A check-in as both rules read it: its day and its weight. */
-export interface WeighIn {
-  measurement_date: string;
-  weight_kg: number;
-}
 
 /** Food, water and clothes move a weight by less than this much within a day. */
 const SAME_DAY_RATIO = 1.1;
@@ -115,36 +110,6 @@ export function weighInQuestion(
         : []),
     ].join(' '),
   };
-}
-
-/** Further below its target than this, a weight is no longer about the goal. */
-const FAR_PAST_RATIO = 0.03;
-/**
- * The fastest loss that is said out loud: 1% a week, about where advice on losing weight safely
- * ends, on top of what water moves within days. Losing 2% a week stays unsaid from the third week on.
- */
-const WATER_RATIO = 0.025;
-const SAID_LOSS_PER_WEEK = 0.01;
-
-/**
- * Whether a loss goal may be said to be reached at this weight: not when the weight is a low one
- * (whatever the target), when it is far past the target, or when it was lost fast.
- */
-function safeLoss(
-  goal: BodyHistoryGoal,
-  weighIn: WeighIn,
-  history: readonly WeighIn[],
-  sex: Sex | null | undefined,
-): boolean {
-  const { measurement_date: day, weight_kg: kg } = weighIn;
-  if (tooLightToPraise(kg, sex)) return false;
-  if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
-  const start = { measurement_date: goal.start_date, weight_kg: goal.start_weight_kg };
-  const earlier = history.filter((item) => item.measurement_date < day);
-  return [start, ...earlier].every((item) => {
-    const weeks = daysBetween(item.measurement_date, day) / 7;
-    return 1 - kg / item.weight_kg <= WATER_RATIO + SAID_LOSS_PER_WEEK * weeks;
-  });
 }
 
 /**

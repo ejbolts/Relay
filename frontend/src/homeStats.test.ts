@@ -115,18 +115,20 @@ describe('Home bodyweight stats', () => {
       '2026-11-20',
       1,
     );
+    const towards = (stats: typeof lost, goals: Parameters<typeof monthChangeTowardsGoal>[1]) =>
+      monthChangeTowardsGoal(stats, goals, measurements, 'male');
     expect(lost.monthAgoKg).toBe(86.1);
-    expect(monthChangeTowardsGoal(lost, [goal(88, 82)])).toBe(true);
-    expect(monthChangeTowardsGoal(gained, [goal(88, 82)])).toBe(false);
-    expect(monthChangeTowardsGoal(lost, [goal(80, 90)])).toBe(false);
-    expect(monthChangeTowardsGoal(gained, [goal(80, 90)])).toBe(true);
-    expect(monthChangeTowardsGoal(lost, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(true);
-    expect(monthChangeTowardsGoal(gained, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(false);
+    expect(towards(lost, [goal(88, 82)])).toBe(true);
+    expect(towards(gained, [goal(88, 82)])).toBe(false);
+    expect(towards(lost, [goal(80, 90)])).toBe(false);
+    expect(towards(gained, [goal(80, 90)])).toBe(true);
+    expect(towards(lost, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(true);
+    expect(towards(gained, [goal(84, 84, '2026-10-01', [83, 85])])).toBe(false);
     // No goal, a goal that starts later, or nothing to compare with.
-    expect(monthChangeTowardsGoal(lost, [])).toBe(false);
-    expect(monthChangeTowardsGoal(lost, [goal(88, 82, '2026-11-21')])).toBe(false);
+    expect(towards(lost, [])).toBe(false);
+    expect(towards(lost, [goal(88, 82, '2026-11-21')])).toBe(false);
     const first = homeBodyweightStats(measurements.slice(0, 1), '2026-11-20', 1);
-    expect(monthChangeTowardsGoal(first, [goal(88, 82)])).toBe(false);
+    expect(towards(first, [goal(88, 82)])).toBe(false);
   });
 
   it('words the cards’ captions', () => {
