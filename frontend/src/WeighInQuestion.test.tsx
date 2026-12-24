@@ -213,6 +213,15 @@ describe('A weight that looks like a typing slip on Home', () => {
     expect(toast()).toContain('Body weight saved');
   });
 
+  it('is not asked about again when saving it failed and is tried once more', async () => {
+    const save = await home({ save: vi.fn().mockRejectedValueOnce(new Error('Try again.')) });
+    await logOnHome('38.1');
+    await answer('Yes, save it');
+    await logOnHome('38.1');
+    expect(question()).toBeNull();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it('is never asked about twice', async () => {
     const save = await home({ save: vi.fn().mockRejectedValueOnce(new Error('Try again.')) });
     await logOnHome('38.1');
