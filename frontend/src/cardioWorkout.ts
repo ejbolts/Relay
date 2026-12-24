@@ -11,6 +11,7 @@ import type {
   TrackedSet,
   TrackedWorkout,
   WorkoutCardioMetrics,
+  WorkoutInput,
   WorkoutSetInput,
 } from './types';
 import { isActiveWorkoutDraft, type DraftStorage } from './workoutDraft';
@@ -176,7 +177,49 @@ function combined(
   return logged.reduce((sum, set) => sum + read(set)! * set.duration_seconds!, 0) / seconds;
 }
 
+/** The decimals the server keeps. */
+const rounded = (value: number | null, decimals: number) =>
+  value === null ? null : Number(value.toFixed(decimals));
+
 const DEVICE_SESSION = ':cardio:';
+
+/**
+ * A saved workout with the watts, METs and climb that were sent with it. The server keeps them with
+ * its cardio session, not with the workout, so they stay here until the sessions are read again.
+ */
+export function withSentCardioMetrics(saved: TrackedWorkout, sent: WorkoutInput): TrackedWorkout {
+  if (
+    saved.movements.length !== sent.movements.length ||
+    !sent.movements.some((movement) => movement.cardio_metrics)
+  )
+    return saved;
+  return {
+    ...saved,
+    movements: saved.movements.map((movement) => {
+      const metrics = sent.movements[movement.order_index]?.cardio_metrics;
+      return metrics ? { ...movement, cardio_metrics: metrics } : movement;
+    }),
+  };
+}
+
+/** The server's `list` with the watts, METs and climb the same saves have on screen. */
+export function keepSentCardioMetrics(
+  list: TrackedWorkout[],
+  onScreen: readonly TrackedWorkout[],
+): TrackedWorkout[] {
+  const sent = new Map(
+    onScreen
+      .filter((workout) => workout.movements.some((movement) => movement.cardio_metrics))
+      .map((workout) => [workout.id, workout]),
+  );
+  if (!sent.size) return list;
+  return list.map((workout) => {
+    const shown = sent.get(workout.id);
+    return shown && shown.revision === workout.revision
+      ? { ...workout, movements: shown.movements }
+      : workout;
+  });
+}
 
 /** Whether a session is this device's own copy, which the server has not listed yet. */
 export function isDeviceCardio(session: Pick<CardioSession, 'id'>): boolean {
@@ -206,10 +249,22 @@ export function cardioSessionsOf(
         duration_minutes: minutes,
         calories_kcal: combined(sets, (set) => set.calories_kcal, 'total'),
         average_heart_rate_bpm: bpm,
-        distance_km: combined(sets, (set) => set.distance_km, 'total'),
-        average_steps_per_minute: combined(sets, (set) => set.steps_per_minute, 'average'),
-        average_speed_kph: combined(sets, (set) => set.speed_kph, 'average'),
-        incline_percent: combined(sets, (set) => set.incline_percent, 'average'),
+        distance_km: rounded(
+          combined(sets, (set) => set.distance_km, 'total'),
+          2,
+        ),
+        average_steps_per_minute: rounded(
+          combined(sets, (set) => set.steps_per_minute, 'average'),
+          1,
+        ),
+        average_speed_kph: rounded(
+          combined(sets, (set) => set.speed_kph, 'average'),
+          1,
+        ),
+        incline_percent: rounded(
+          combined(sets, (set) => set.incline_percent, 'average'),
+          1,
+        ),
         average_power_watts: movement.cardio_metrics?.average_power_watts ?? null,
         average_mets: movement.cardio_metrics?.average_mets ?? null,
         elevation_gain_m: movement.cardio_metrics?.elevation_gain_m ?? null,

@@ -5,8 +5,10 @@ import {
   cardioNotIn,
   cardioSessionsOf,
   finishedCardioSession,
+  keepSentCardioMetrics,
   isDeviceCardio,
   queueCardioSession,
+  withSentCardioMetrics,
   withWaitingCardio,
 } from './cardioWorkout';
 import {
@@ -55,7 +57,7 @@ const form: CardioSessionInput = {
   average_heart_rate_bpm: 120,
   distance_km: 18.25,
   average_steps_per_minute: null,
-  average_speed_kph: 24.35,
+  average_speed_kph: 24.3,
   incline_percent: 1.5,
   average_power_watts: 182,
   average_mets: 7.4,
@@ -120,7 +122,7 @@ describe('a session from the cardio form as a finished workout', () => {
         distance_km: 18.25,
         calories_kcal: 410,
         average_heart_rate_bpm: 120,
-        speed_kph: 24.35,
+        speed_kph: 24.3,
         incline_percent: 1.5,
         completed: true,
       }),
@@ -283,7 +285,7 @@ describe('figures while a session waits', () => {
       exercise_id: 'bike',
       duration_minutes: 45,
       distance_km: 18.25,
-      average_speed_kph: 24.35,
+      average_speed_kph: 24.3,
       average_power_watts: 182,
       average_mets: 7.4,
       elevation_gain_m: 96,
@@ -344,7 +346,44 @@ describe('figures while a session waits', () => {
       distance_km: 7,
       workout_context: 'workout_plus_cardio',
     });
-    expect(sessions[0].average_speed_kph).toBeCloseTo((10 * 600 + 20 * 1230) / 1830);
+    // (10 × 600 s + 20 × 1,230 s) ÷ 1,830 s, to the server's one decimal.
+    expect(sessions[0].average_speed_kph).toBe(16.7);
+  });
+
+  it('shows the figures with the decimals the server keeps', () => {
+    const typed = { distance_km: 21.0975, average_speed_kph: 10.548, incline_percent: 1.26 };
+    const [preview] = waiting({ ...typed, average_steps_per_minute: 161.44 });
+    expect(preview.movements[0].sets[0].distance_km).toBe(21.0975);
+    expect(cardioSessionsOf(preview)[0]).toMatchObject({
+      distance_km: 21.1,
+      average_speed_kph: 10.5,
+      incline_percent: 1.3,
+      average_steps_per_minute: 161.4,
+    });
+  });
+
+  it('keeps watts, METs and climb on a saved session until the sessions are read again', () => {
+    const [preview] = waiting();
+    const { payload } = finishedCardioSession(form, options()).pendingSave;
+    const { cardio_metrics: metrics, ...movement } = preview.movements[0];
+    const answer = { ...preview, id: 'workout-2', revision: 1, movements: [movement] };
+    const saved = withSentCardioMetrics(answer, payload);
+    expect(saved.movements[0].cardio_metrics).toEqual(metrics);
+    expect(cardioSessionsOf(saved)[0]).toMatchObject(metrics!);
+
+    // The server's list has the workout, but not these: they stay for the same version only.
+    expect(keepSentCardioMetrics([answer], [saved])).toEqual([saved]);
+    const edited = [{ ...answer, revision: 2 }];
+    expect(keepSentCardioMetrics(edited, [saved])).toEqual(edited);
+    expect(keepSentCardioMetrics(edited, [answer])).toBe(edited);
+
+    // A workout without them, or one the server stored differently, is left as it is.
+    const plain = { ...payload, movements: [{ ...payload.movements[0], cardio_metrics: null }] };
+    expect(withSentCardioMetrics(answer, plain)).toBe(answer);
+    expect(withSentCardioMetrics({ ...answer, movements: [] }, payload)).toEqual({
+      ...answer,
+      movements: [],
+    });
   });
 
   it("adds to Home's cardio goals, but not twice and not for a refused session", () => {

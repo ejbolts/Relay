@@ -159,11 +159,7 @@ import {
   useFinishedWorkoutQueue,
   type SavedFromQueue,
 } from './useFinishedWorkoutQueue';
-import {
-  finishedWorkoutKey,
-  readFinishedWorkouts,
-  type FinishedWorkout,
-} from './finishedWorkoutQueue';
+import { finishedWorkoutKey, readFinishedWorkouts } from './finishedWorkoutQueue';
 import { useDeferredDelete } from './useDeferredDelete';
 import { usePendingCommentSender } from './pendingComments';
 import {
@@ -210,6 +206,7 @@ import {
 import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
+import { keepSentCardioMetrics, withSentCardioMetrics } from './cardioWorkout';
 import { keepConfirmedSaves, upsertWorkoutByRecency } from './workoutHistory';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
@@ -224,13 +221,9 @@ import {
   type HomeReadState,
   type HomeWait,
 } from './homePendingReads';
-import {
-  checkConnectionNow,
-  isSavedCopy,
-  isUsingSavedData,
-  madeFromAnswer,
-} from './connectionStatus';
+import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
+import { useConfirmedSaves } from './useConfirmedSaves';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
@@ -486,8 +479,6 @@ function AppContent() {
   const trainingRevisionRef = useRef<string | null>(null);
   /** The last refresh the server did not fully answer, until one is; see `readsToRequest`. */
   const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
-  /** Workouts whose save the server confirmed here, which an older saved copy may not have. */
-  const confirmedSavesRef = useRef(new Set<string>());
   /** A revision pushed while the app was too busy to refresh for it, until a check settles it. */
   const missedRevisionRef = useRef<string | null>(null);
   const dashboardDateRef = useRef(localDate());
@@ -752,19 +743,8 @@ function AppContent() {
   };
   // After each save, its on-device figures stay until the server's own dashboard replaces them.
   // This device's saved copy does not: it can be older than the save.
-  const [savedPreviews, setSavedPreviews] = useState<
-    Array<{
-      finished: FinishedWorkout;
-      workout: TrackedWorkout;
-      dashboard: DashboardData | null;
-      isNew: boolean;
-    }>
-  >([]);
-  const awaitingDashboard = useMemo(
-    () =>
-      savedPreviews.filter((preview) => preview.dashboard === dashboard || isSavedCopy(dashboard)),
-    [dashboard, savedPreviews],
-  );
+  const confirmedSaves = useConfirmedSaves(user?.id ?? null);
+  const awaitingDashboard = confirmedSaves.uncounted;
   // Records from one cardio session are named as they are in the logger, with its share card.
   const cardioCelebration = useMemo(
     () => cardioSessionCelebration(completionRecords, workouts),
@@ -799,10 +779,9 @@ function AppContent() {
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
-        awaitingDashboard.map((preview) => ({
-          id: preview.workout.id,
-          finished: preview.finished,
-        })),
+        awaitingDashboard.flatMap(({ finished, workout }) =>
+          finished ? [{ id: workout.id, finished }] : [],
+        ),
         finishedQueue.items,
         finishedQueue.refusals,
       ),
@@ -1374,7 +1353,7 @@ function AppContent() {
             dashboardDateRef.current = dashboardRequestDate;
             const show = () => {
               if (!isSavedCopy(nextDashboard))
-                setSavedPreviews((current) => (current.length ? [] : current));
+                confirmedSaves.serverAnswered('dashboard', generation);
               setDashboard((current) => {
                 const olderDays = keepLoadedBefore(
                   current?.heatmap ?? [],
@@ -1382,10 +1361,7 @@ function AppContent() {
                   historyStartRef.current,
                 );
                 return olderDays.length
-                  ? madeFromAnswer(nextDashboard, {
-                      ...nextDashboard,
-                      heatmap: [...olderDays, ...nextDashboard.heatmap],
-                    })
+                  ? { ...nextDashboard, heatmap: [...olderDays, ...nextDashboard.heatmap] }
                   : nextDashboard;
               });
               markHomeReads('shown', 'dashboard');
@@ -1444,15 +1420,20 @@ function AppContent() {
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
-              setWorkouts((current) => {
-                const next = [
-                  ...nextWorkouts,
-                  ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-                ];
-                return isSavedCopy(nextWorkouts)
-                  ? keepConfirmedSaves(next, current, confirmedSavesRef.current)
-                  : next;
-              });
+              if (!isSavedCopy(nextWorkouts)) confirmedSaves.serverAnswered('workouts', generation);
+              const unlisted = confirmedSaves.unlisted();
+              setWorkouts((current) =>
+                keepSentCardioMetrics(
+                  keepConfirmedSaves(
+                    [
+                      ...nextWorkouts,
+                      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+                    ],
+                    unlisted,
+                  ),
+                  current,
+                ),
+              );
               markHomeReads('shown', 'workouts');
             });
           }, readFailed('workouts')),
@@ -1725,6 +1706,8 @@ function AppContent() {
       readDashboardCache().catch(() => null),
       // Unreadable copies only mean waiting for the server, as before.
       api.savedStartupData(historyStartRef.current).catch(() => null),
+      // Saves confirmed after those copies were made.
+      confirmedSaves.restore().catch(() => undefined),
     ]).then(([cachedDashboard, saved]) => {
       if (cancelled) return;
       // The server's dashboard can arrive first; this device's older copy never replaces it.
@@ -1732,13 +1715,15 @@ function AppContent() {
         setDashboard((current) => current ?? cachedDashboard);
         markHomeReads('shown', 'dashboard');
       }
+      const answered = answeredRef.current;
+      const unlisted = confirmedSaves.unlisted();
+      if (answered.workouts) setWorkouts((current) => keepConfirmedSaves(current, unlisted));
       if (!saved) return;
       // Read by read, so a copy that comes after the server's answers still fills in for one
       // that failed.
-      const answered = answeredRef.current;
       if (!answered.exercises)
         setExerciseCatalogue({ exercises: saved.exercises, loaded: true, error: null });
-      if (!answered.workouts) setWorkouts(saved.workouts);
+      if (!answered.workouts) setWorkouts(keepConfirmedSaves(saved.workouts, unlisted));
       if (!answered.records) setPersonalRecords(saved.personalRecords);
       if (!answered.checkIns) setMeasurements(saved.measurements);
       markHomeReads('shown', 'exercises', 'workouts', 'records', 'checkIns');
@@ -1898,12 +1883,23 @@ function AppContent() {
   }
 
   function completeWorkoutSave(
-    saved: TrackedWorkout,
+    answer: TrackedWorkout,
     wasEditing: boolean,
     resumedId: string | null,
     queued?: SavedFromQueue,
   ) {
-    confirmedSavesRef.current.add(saved.id);
+    const saved = queued
+      ? withSentCardioMetrics(answer, queued.finished.pendingSave.payload)
+      : answer;
+    const counts = !wasEditing && queued !== undefined;
+    confirmedSaves.add({
+      workout: saved,
+      finished: counts ? queued.finished : null,
+      isNew: counts && resumedId === null,
+      unlisted: true,
+      uncounted: counts,
+      refresh: refreshGenerationRef.current,
+    });
     setWorkouts((current) => upsertWorkoutByRecency(current, saved));
     // A queued save may finish after the user has opened another workout for editing.
     if (wasEditing) {
@@ -1915,11 +1911,6 @@ function AppContent() {
     }
 
     if (!wasEditing) {
-      if (queued)
-        setSavedPreviews((current) => [
-          ...current.filter((preview) => preview.dashboard === dashboard || isSavedCopy(dashboard)),
-          { finished: queued.finished, workout: saved, dashboard, isNew: resumedId === null },
-        ]);
       const signature = (record: PersonalRecord) =>
         `${record.scope ?? 'all_time'}:${record.block_id ?? ''}:${record.exercise_id}:${record.record_type}:${record.weight_kg ?? record.normalized_weight}:${record.record_type === 'weight' ? (record.weight_kg ?? record.value) : record.value}`;
       const existing = new Set(
@@ -1970,12 +1961,7 @@ function AppContent() {
     try {
       await withBackgroundActivity('Deleting workout…', async () => {
         await api.deleteWorkout(workout.id);
-        confirmedSavesRef.current.delete(workout.id);
-        setSavedPreviews((current) =>
-          current.some((preview) => preview.workout.id === workout.id)
-            ? current.filter((preview) => preview.workout.id !== workout.id)
-            : current,
-        );
+        confirmedSaves.remove(workout.id);
         if (workout.id === resumingWorkoutId) {
           clearActiveWorkoutDraft();
           setActiveWorkoutStartedAt(null);
@@ -3313,6 +3299,7 @@ function AppContent() {
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
                 onSaveCardio={finishedQueue.queueCardio}
+                onWorkoutDeleted={confirmedSaves.remove}
                 initialOpenId={historyOpenId}
                 onCreateExercise={createExercise}
                 section={historySection}

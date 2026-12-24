@@ -138,26 +138,20 @@ describe("this device's saved copy after a save", () => {
 
   it('never takes away a workout the server confirmed here', () => {
     const saved = workout('saved', '24');
-    expect(keepConfirmedSaves([older], [saved, older], new Set(['saved']))).toEqual([saved, older]);
+    expect(keepConfirmedSaves([older], [saved])).toEqual([saved, older]);
     // In its place by date, once, when the copy has it too.
     const backdated = workout('saved', '18');
-    expect(keepConfirmedSaves([older], [older, backdated], new Set(['saved']))).toEqual([
-      older,
-      backdated,
-    ]);
-    expect(keepConfirmedSaves([saved, older], [saved, older], new Set(['saved']))).toEqual([
-      saved,
-      older,
-    ]);
+    expect(keepConfirmedSaves([older], [backdated])).toEqual([older, backdated]);
+    expect(keepConfirmedSaves([saved, older], [saved])).toEqual([saved, older]);
   });
   it('keeps the newer version of an edited workout, whichever side has it', () => {
     const edited = workout('saved', '24', 3);
     const before = workout('saved', '24', 2);
-    expect(keepConfirmedSaves([before], [edited], new Set(['saved']))).toEqual([edited]);
-    expect(keepConfirmedSaves([edited], [before], new Set(['saved']))).toEqual([edited]);
+    expect(keepConfirmedSaves([before], [edited])).toEqual([edited]);
+    expect(keepConfirmedSaves([edited], [before])).toEqual([edited]);
   });
   it('follows the copy for every other workout', () => {
-    const elsewhere = workout('elsewhere', '23');
-    expect(keepConfirmedSaves([older], [elsewhere, older], new Set())).toEqual([older]);
+    const list = [older];
+    expect(keepConfirmedSaves(list, [])).toBe(list);
   });
 });

@@ -121,6 +121,7 @@ export function CardioScreen({
   exercises,
   workouts = NO_WORKOUTS,
   onSaveSession,
+  onWorkoutDeleted,
   onDataChange,
   onOpenWorkout,
   onEditWorkout = onOpenWorkout,
@@ -144,6 +145,7 @@ export function CardioScreen({
    * tells the server a repeat from another session. Throws when it could not be stored.
    */
   onSaveSession?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
+  onWorkoutDeleted?: (workoutId: string) => void;
   onDataChange: () => Promise<void>;
   onOpenWorkout: (workoutId: string) => void;
   /** Opens the workout a session was logged in, in the workout editor. */
@@ -418,8 +420,10 @@ export function CardioScreen({
   async function remove(deletion: CardioDeletion) {
     try {
       // A session logged on its own is saved as a cardio-only workout; deleting it deletes that.
-      if (deletion.kind === 'workout') await api.deleteWorkout(deletion.id);
-      else await api.deleteCardio(deletion.id);
+      if (deletion.kind === 'workout') {
+        await api.deleteWorkout(deletion.id);
+        onWorkoutDeleted?.(deletion.id);
+      } else await api.deleteCardio(deletion.id);
       invalidateRevisionCache('cardio-overview');
       await onDataChange();
       await load(true);

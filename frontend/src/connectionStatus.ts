@@ -39,12 +39,6 @@ export function isSavedCopy(answer: unknown): boolean {
   return typeof answer === 'object' && answer !== null && savedCopies.has(answer);
 }
 
-/** `value`, made from a read's `answer`: still a saved copy when that answer was one. */
-export function madeFromAnswer<T extends object>(answer: object, value: T): T {
-  if (savedCopies.has(answer)) savedCopies.add(value);
-  return value;
-}
-
 /**
  * A screen is showing this device's saved copy, because the server was slow or could not be
  * reached. Slow is not the same as offline, so this only asks for a quiet connection check.

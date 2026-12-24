@@ -21,22 +21,22 @@ export function upsertWorkoutByRecency<
 }
 
 /**
- * `list` came from this device's saved copy, which can be older than a save the server confirmed
- * since it was made. The workouts of those saves (`confirmed`) stay as they are on screen, so a
- * workout never disappears, or goes back to its old version, until the server answers again.
+ * `list` can be older than a save the server confirmed since: it is this device's copy, or the
+ * answer to a question asked before the save. The workouts of those saves (`confirmed`) stay, so
+ * a workout never disappears, or goes back to its old version, until the server lists it.
  */
 export function keepConfirmedSaves<
   T extends { id: string; workout_date: string; created_at: string; revision?: number },
->(list: ReadonlyArray<T>, onScreen: ReadonlyArray<T>, confirmed: ReadonlySet<string>): T[] {
+>(list: T[], confirmed: ReadonlyArray<T>): T[] {
   const copied = new Map(list.map((workout) => [workout.id, workout]));
-  return onScreen
+  return confirmed
     .filter((workout) => {
-      if (!confirmed.has(workout.id)) return false;
       const copy = copied.get(workout.id);
       return !copy || (copy.revision ?? 1) < (workout.revision ?? 1);
     })
-    .reduce<T[]>((current, workout) => upsertWorkoutByRecency(current, workout), [...list]);
+    .reduce((current, workout) => upsertWorkoutByRecency(current, workout), list);
 }
+
 /** Sessions shows two calendar weeks per page. */
 export const HISTORY_WEEKS_PER_PAGE = 2;
 

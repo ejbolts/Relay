@@ -105,6 +105,7 @@ export function HistoryScreen({
   personalRecords,
   onDataChange,
   onSaveCardio,
+  onWorkoutDeleted,
   onCreateExercise,
   initialOpenId,
   section,
@@ -150,6 +151,8 @@ export function HistoryScreen({
   onDataChange: () => Promise<void>;
   /** Stores a session from the cardio form on this device and sends it from there. */
   onSaveCardio?: (session: CardioSessionInput, sessionId: string) => FinishedWorkout;
+  /** A cardio session's own workout was deleted from its list. */
+  onWorkoutDeleted?: (workoutId: string) => void;
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   initialOpenId: string | null;
   section: HistorySection;
@@ -623,6 +626,7 @@ export function HistoryScreen({
           exercises={exercises}
           workouts={workouts}
           onSaveSession={onSaveCardio}
+          onWorkoutDeleted={onWorkoutDeleted}
           onDataChange={onDataChange}
           onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
           onEditWorkout={editCardioWorkout}
@@ -643,6 +647,7 @@ export function HistoryScreen({
                 dataRevision={dataRevision}
                 exercises={exercises}
                 workouts={workouts}
+                onWorkoutDeleted={onWorkoutDeleted}
                 onDataChange={onDataChange}
                 onOpenWorkout={(workoutId) => onOpenWorkout(workoutId, null)}
                 onEditWorkout={editCardioWorkout}
