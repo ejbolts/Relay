@@ -766,6 +766,10 @@ clock that is set ahead, in `app_notices.py`, compares with the server's own dat
 - Two devices of one account, or its owner and a friend abroad, can ask in different days. An award
   is therefore taken back only when training up to the latest day anywhere (`latest_day()`) no
   longer earns it, and until then every device shows it as earned.
+  Whatever could take one away looks at that day too: the warning before a delete, the check before
+  an edit, and stopping a challenge.
+- The streak on another member's profile counts their training up to that day, and ends only once
+  the day after it is over for both the reader and the server (`earlier_day()`).
 
 ## Switching to real YouTube uploads
 
