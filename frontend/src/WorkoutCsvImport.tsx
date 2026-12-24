@@ -16,6 +16,7 @@ import {
   importSourceSummary,
   mappedExerciseId,
   mappingChoices,
+  restoreDeletedLabel,
   REVIEW_SESSION_LIMIT,
   reviewSessionAction,
   reviewSessionDetails,
@@ -34,6 +35,7 @@ export function WorkoutImportReview({
   reviewing = false,
   reviewStale = false,
   onMappingChange,
+  onRestoreDeletedChange,
   onUpdateReview,
 }: {
   fileName: string;
@@ -46,12 +48,15 @@ export function WorkoutImportReview({
   reviewing?: boolean;
   reviewStale?: boolean;
   onMappingChange?: (name: string, id: string) => void;
+  /** Adds sessions deleted after an earlier import again, or leaves them out. */
+  onRestoreDeletedChange?: (restore: boolean) => void;
   /** Tries the review again after a mapping's update failed. */
   onUpdateReview?: () => void;
 }) {
   const exercises = preview.available_exercises ?? [];
   const totals = importReviewTotals(preview);
   const overflow = reviewSessionsOverflow(preview.sessions.length);
+  const restoreDeleted = restoreDeletedLabel(preview);
   return (
     <PopupDialog
       title="Review import"
@@ -131,6 +136,17 @@ export function WorkoutImportReview({
             </span>
             {totals.sessions.skipped && <> {totals.sessions.skipped}</>}
           </p>
+        )}
+        {restoreDeleted && onRestoreDeletedChange && (
+          <label className="import-restore-deleted">
+            <input
+              type="checkbox"
+              checked={!!options?.restore_deleted}
+              disabled={saving || reviewing}
+              onChange={(event) => onRestoreDeletedChange(event.target.checked)}
+            />
+            <span>{restoreDeleted}</span>
+          </label>
         )}
         {!reviewing && totals.bodyweight && (
           <p>
@@ -218,6 +234,15 @@ export function WorkoutCsvImport({
       setPreviewing(false);
     }
   }
+  /** Reviews the file again with a changed choice. */
+  function reviewWith(changed: WorkoutImportOptions) {
+    if (!review) return;
+    setReview({ ...review, options: changed });
+    // Save stays off until the refreshed review arrives; a failure keeps it off.
+    setReviewStale(true);
+    setError(null);
+    void selectFile(review.file, changed);
+  }
   function cancel() {
     if (saving || previewing) return;
     setReview(null);
@@ -291,14 +316,10 @@ export function WorkoutCsvImport({
         <WorkoutImportReview
           reviewing={previewing}
           reviewStale={reviewStale}
-          onMappingChange={(name, id) => {
-            const mapped = withExerciseMapping(review.options, name, id);
-            setReview({ ...review, options: mapped });
-            // Save stays off until the refreshed review arrives; a failure keeps it off.
-            setReviewStale(true);
-            setError(null);
-            void selectFile(review.file, mapped);
-          }}
+          onMappingChange={(name, id) => reviewWith(withExerciseMapping(review.options, name, id))}
+          onRestoreDeletedChange={(restore) =>
+            reviewWith({ ...review.options, restore_deleted: restore })
+          }
           onUpdateReview={() => void selectFile(review.file, review.options)}
           options={review.options}
           fileName={review.file.name}

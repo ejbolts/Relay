@@ -17,9 +17,7 @@ export function importSavedMessage(result: CsvImportResult): string {
   return `Imported ${plural(result.sets_imported, 'set')} across ${plural(result.workouts_created, 'workout')}${
     result.exercises_created ? ` and added ${plural(result.exercises_created, 'exercise')}` : ''
   }${bodyweightCount ? `; added ${plural(bodyweightCount, 'body-weight check-in')}` : ''}${
-    result.workouts_skipped
-      ? `; skipped ${plural(result.workouts_skipped, 'identical session')}`
-      : ''
+    result.workouts_skipped ? `; skipped ${plural(result.workouts_skipped, 'session')}` : ''
   }.`;
 }
 

@@ -11,6 +11,8 @@ import {
   importUndoWarning,
   mappedExerciseId,
   mappingChoices,
+  restoreDeletedLabel,
+  reviewSessionAction,
   reviewSessionDetails,
   reviewSessionsOverflow,
   withExerciseMapping,
@@ -67,6 +69,43 @@ describe('workout import rules', () => {
     });
   });
 
+  it('says which sessions stay deleted and offers to add them again', () => {
+    const [session] = preview().sessions;
+    const deleted = { ...session, duplicate: true, deleted: true };
+    const mixed = preview({
+      sessions: [session, { ...session, duplicate: true }, deleted],
+      workouts_to_skip: 2,
+      workouts_deleted: 1,
+    });
+    expect(importReviewTotals(mixed).sessions?.skipped).toBe(
+      '1 session already in Relay will be skipped. 1 session you deleted stays deleted.',
+    );
+    expect(mixed.sessions.map(reviewSessionAction)).toEqual([
+      'Add session',
+      'Skip duplicate',
+      'Stays deleted',
+    ]);
+    expect(restoreDeletedLabel(mixed)).toBe('Add 1 deleted session again');
+
+    // Chosen: it counts as added, and the choice stays to take it back.
+    const restored = preview({
+      sessions: [session, { ...deleted, duplicate: false }],
+      workouts_deleted: 1,
+    });
+    expect(importReviewTotals(restored).sessions?.skipped).toBeNull();
+    expect(restoreDeletedLabel(restored)).not.toBeNull();
+    // An older server does not know about deleted sessions.
+    expect(restoreDeletedLabel(preview())).toBeNull();
+    expect(
+      importFormFields({
+        source: 'gym',
+        weight_unit: 'kg',
+        distance_unit: 'km',
+        restore_deleted: true,
+      }).restore_deleted,
+    ).toBe('true');
+  });
+
   it('maps imported names and lists the best matches first', () => {
     const options = withExerciseMapping(
       { source: 'gym', weight_unit: 'kg', distance_unit: 'km' },
@@ -87,7 +126,7 @@ describe('workout import rules', () => {
       sessions: {
         added: '1 session',
         sets: '1 set',
-        skipped: '2 identical existing sessions will be skipped.',
+        skipped: '2 sessions already in Relay will be skipped.',
       },
       bodyweight: null,
       newExercises: 'New exercises: Bench.',
@@ -123,7 +162,7 @@ describe('workout import rules', () => {
       warnings: [],
     };
     expect(importSavedMessage(result)).toBe(
-      'Imported 9 sets across 2 workouts and added 1 exercise; added 1 body-weight check-in; skipped 1 identical session.',
+      'Imported 9 sets across 2 workouts and added 1 exercise; added 1 body-weight check-in; skipped 1 session.',
     );
     expect(
       importSavedMessage({

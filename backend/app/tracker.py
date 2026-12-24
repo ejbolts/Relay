@@ -66,6 +66,7 @@ from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
+from .import_memory import forget_workouts
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -3591,6 +3592,7 @@ def undo_import_batch(
             exercises_removed += 1
     db.delete(batch)
     db.flush()
+    forget_workouts(db, user.id, batch.workout_ids)
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
     db.commit()
@@ -3613,6 +3615,7 @@ def preview_workout_csv(
     weight_unit: Annotated[Literal["kg", "lb"], Form()] = "kg",
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
+    restore_deleted: Annotated[bool, Form()] = False,
 ) -> CsvImportPreviewRead:
     raw = read_workout_csv(file)
     try:
@@ -3624,6 +3627,7 @@ def preview_workout_csv(
             weight_unit=weight_unit,
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
+            restore_deleted=restore_deleted,
         )
     except CsvImportError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -3647,11 +3651,13 @@ def preview_workout_csv(
                 ),
                 sets=len(session.rows),
                 duplicate=session.duplicate,
+                deleted=session.deleted,
             )
             for session in plan.sessions
         ],
         workouts_to_create=sum(not session.duplicate for session in plan.sessions),
         workouts_to_skip=sum(session.duplicate for session in plan.sessions),
+        workouts_deleted=sum(session.deleted for session in plan.sessions),
         sets_to_import=sum(len(session.rows) for session in plan.sessions if not session.duplicate),
         new_exercises=plan.new_exercises,
         warnings=plan.warnings,
@@ -3670,6 +3676,7 @@ def import_workout_csv(
     weight_unit: Annotated[Literal["kg", "lb"], Form()] = "kg",
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
+    restore_deleted: Annotated[bool, Form()] = False,
 ) -> CsvImportRead:
     raw = read_workout_csv(file)
     try:
@@ -3683,6 +3690,7 @@ def import_workout_csv(
             weight_unit=weight_unit,
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
+            restore_deleted=restore_deleted,
         )
         check_import_plan(db, user, load_account_limits(db, settings), plan)
         summary = import_workouts(

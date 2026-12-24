@@ -952,6 +952,8 @@ export interface WorkoutImportOptions {
   source: 'gym' | 'strengthlevel' | 'hevy' | 'strong';
   weight_unit: 'kg' | 'lb';
   distance_unit: 'km' | 'mi';
+  /** Add sessions the member deleted after an earlier import again. */
+  restore_deleted?: boolean;
 }
 
 export interface CsvImportPreview {
@@ -963,9 +965,13 @@ export interface CsvImportPreview {
     exercises: string[];
     sets: number;
     duplicate: boolean;
+    /** Deleted by the member after an earlier import; older servers leave it out. */
+    deleted?: boolean;
   }[];
   workouts_to_create: number;
   workouts_to_skip: number;
+  /** Sessions the member deleted, whether they are skipped or added again. */
+  workouts_deleted?: number;
   sets_to_import: number;
   new_exercises: string[];
   warnings: string[];

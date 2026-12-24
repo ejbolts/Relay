@@ -20,6 +20,12 @@ from .exercise_aliases import (
     canonical_exercise_name,
     exercise_name_words,
 )
+from .import_memory import (
+    created_key,
+    load_import_memory,
+    name_key,
+    session_fingerprint,
+)
 from .models import (
     BodyMeasurement,
     CardioSession,
@@ -264,7 +270,12 @@ class ImportSession:
     workout_date: date
     name: str
     rows: list[ParsedRow]
+    # Not added: the account has this workout, or had it and the member deleted it.
     duplicate: bool
+    deleted: bool = False
+    fingerprint: str = ""
+    # The workout this session turned out to be, unless an earlier import already knows it.
+    recognised_as: str | None = None
 
 
 @dataclass(frozen=True)
@@ -277,6 +288,8 @@ class ImportPlan:
     body_measurements_to_skip: int = 0
     body_details: dict[date, tuple[float | None, str | None]] = field(default_factory=dict)
     exercise_matches: list[dict] = field(default_factory=list)
+    # Each name in the file, and the id or else the name of the exercise it is imported as.
+    exercise_names: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -784,8 +797,9 @@ def same_session(
     rows: list[ParsedRow],
     workout: TrainingWorkout,
     cardio: dict[int, CardioSession] | None,
-    exercise_key: Callable[[ParsedRow], str],
+    exercise_key: Callable[[ParsedRow], str] | None,
 ) -> bool:
+    """Compare completed sets; without an exercise key, whatever exercise they are filed under."""
     if rows[0].workout_type_name:
         if workout.workout_type is None or (
             workout.workout_type.name.casefold() != rows[0].workout_type_name.casefold()
@@ -797,11 +811,11 @@ def same_session(
     for movement in workout.movements:
         completed = [item for item in movement.sets if item.completed]
         if completed:
-            existing[movement.exercise_id].extend(completed)
+            existing[movement.exercise_id if exercise_key else ""].extend(completed)
             for item in completed:
                 cardio_by_set[id(item)] = (cardio or {}).get(movement.order_index)
     for row in rows:
-        incoming[exercise_key(row)].append(row)
+        incoming[exercise_key(row) if exercise_key else ""].append(row)
     if existing.keys() != incoming.keys():
         return False
     for name, set_rows in incoming.items():
@@ -847,6 +861,50 @@ def same_session(
     return True
 
 
+SessionKey = tuple[date, str]
+
+
+def recognise_sessions(
+    grouped: dict[SessionKey, list[ParsedRow]],
+    existing: dict[date, list[TrainingWorkout]],
+    cardio: dict[str, dict[int, CardioSession]],
+    *,
+    taken: set[str],
+    imported: set[str],
+) -> dict[SessionKey, str]:
+    """The workout each session of a file already is, when the account has it.
+
+    By the same exercises and sets, then by the same sets alone in a workout an earlier import
+    added, whose exercises may have been renamed, merged or matched by hand since. Each workout
+    is used once, to keep intentionally separate, identical sessions, so the surest matches of
+    the whole file go first.
+    """
+    found: dict[SessionKey, str] = {}
+    taken = set(taken)
+
+    def same_exercises(rows: list[ParsedRow], workout: TrainingWorkout) -> bool:
+        return matching_session(rows, workout, cardio.get(workout.id))
+
+    def same_imported_sets(rows: list[ParsedRow], workout: TrainingWorkout) -> bool:
+        return workout.id in imported and same_session(rows, workout, cardio.get(workout.id), None)
+
+    for matches in (same_exercises, same_imported_sets):
+        for key, rows in grouped.items():
+            if key in found:
+                continue
+            for workout in existing.get(key[0], ()):
+                if workout.id not in taken and matches(rows, workout):
+                    found[key] = workout.id
+                    taken.add(workout.id)
+                    break
+    return found
+
+
+def saved_workout_id(workout_id: str | None) -> str | None:
+    """Leave out standalone cardio, which is compared as a workout but is not saved as one."""
+    return None if workout_id is None or workout_id.startswith("cardio:") else workout_id
+
+
 def is_body_measurement_export(raw: bytes) -> bool:
     """Recognize the native check-in schema without mistaking workout/app exports for it."""
     try:
@@ -876,8 +934,12 @@ def plan_import(
     weight_unit: str = "kg",
     distance_unit: str = "km",
     exercise_mappings: dict[str, str] | None = None,
+    restore_deleted: bool = False,
 ) -> ImportPlan:
-    """Read and compare only; no pending database writes, even on a rejected file."""
+    """Read and compare only; no pending database writes, even on a rejected file.
+
+    Sessions the member deleted after an earlier import stay out unless `restore_deleted`.
+    """
     try:
         bodyweights: dict[date, list[float]] = {}
         body_details: dict[date, tuple[float | None, str | None]] = {}
@@ -907,14 +969,32 @@ def plan_import(
     owned_exercises = list(db.scalars(select(Exercise).where(Exercise.user_id == user_id)))
     find_exercise = owned_exercise_finder(owned_exercises)
     by_id = {item.id: item for item in owned_exercises}
+    memory = load_import_memory(db, user_id, source, by_id)
     mappings = exercise_mappings or {}
     incoming_names = {row.exercise_name for row in rows}
     if mappings.keys() - incoming_names:
         raise CsvImportError("An exercise mapping does not belong to this file. Review it again.")
     matches = {}
+    names: dict[str, str] = {}
+    performed: dict[SessionKey, list[tuple]] = defaultdict(list)
     resolved_rows = []
     for row in rows:
-        target = find_exercise(row.exercise_name, kind=row.exercise_kind)
+        file_name = row.earlier_exercise_name or row.exercise_name
+        performed[(row.workout_date, row.session_id)].append(
+            (
+                row.workout_date,
+                name_key(file_name),
+                None if row.weight_kg is None else round(row.weight_kg, 3),
+                row.reps,
+                row.duration_seconds,
+                row.distance_km,
+                *sorted(item for item in (row.cardio_values or {}).items() if item[1] is not None),
+            )
+        )
+        target = by_name = find_exercise(row.exercise_name, kind=row.exercise_kind)
+        remembered = by_id.get(memory.exercise_id(file_name, row.exercise_name) or "")
+        if remembered and row.exercise_kind in (None, remembered.kind):
+            target = remembered
         if row.exercise_name in mappings:
             target = by_id.get(mappings[row.exercise_name])
             if target is None:
@@ -943,11 +1023,15 @@ def plan_import(
                 if earlier
                 else canonical_exercise_name(row.earlier_exercise_name).casefold(),
             )
+        elif by_name and target is remembered and by_name is not remembered:
+            # Workouts logged in Relay under the exercise that has this name now.
+            row = replace(row, earlier_exercise_key=by_name.id)
+        names[name_key(file_name)] = target.id if target else created_key(row.exercise_name)
         resolved_rows.append(
             replace(row, exercise_name=target.name, exercise_id=target.id) if target else row
         )
     rows = resolved_rows
-    grouped: dict[tuple[date, str], list[ParsedRow]] = defaultdict(list)
+    grouped: dict[SessionKey, list[ParsedRow]] = defaultdict(list)
     for row in rows:
         grouped[(row.workout_date, row.session_id)].append(row)
     existing: dict[date, list[TrainingWorkout]] = defaultdict(list)
@@ -980,9 +1064,24 @@ def plan_import(
         .order_by(TrainingWorkout.created_at, TrainingWorkout.id)
     ):
         existing[workout.workout_date].append(workout)
+    grouped = dict(sorted(grouped.items()))
+    fingerprints = {key: session_fingerprint(performed[key]) for key in grouped}
+    known = {
+        key: workout_id
+        for key, fingerprint in fingerprints.items()
+        if (workout_id := memory.take(fingerprint, present=True)) is not None
+    }
+    recognised = known | recognise_sessions(
+        {key: session_rows for key, session_rows in grouped.items() if key not in known},
+        existing,
+        cardio_by_workout,
+        taken=set(known.values()),
+        imported=memory.imported,
+    )
     sessions: list[ImportSession] = []
     new_exercises: dict[str, str] = {}
-    for (workout_date, _), session_rows in sorted(grouped.items()):
+    for key, session_rows in grouped.items():
+        workout_date = key[0]
         movement_details = {}
         exercise_kinds = {}
         for row in session_rows:
@@ -1017,19 +1116,10 @@ def plan_import(
                     "Cardio session metrics need a cardio exercise with at least 60 seconds "
                     "of completed duration."
                 )
-        candidates = existing[workout_date]
-        match = next(
-            (
-                index
-                for index, workout in enumerate(candidates)
-                if matching_session(session_rows, workout, cardio_by_workout.get(workout.id))
-            ),
-            None,
+        deleted = (
+            key not in recognised and memory.take(fingerprints[key], present=False) is not None
         )
-        # Consume each match once to preserve intentionally distinct, identical sessions.
-        duplicate = match is not None
-        if match is not None:
-            candidates.pop(match)
+        duplicate = key in recognised or (deleted and not restore_deleted)
         name = next((row.session_name for row in session_rows if row.session_name), "")
         sessions.append(
             ImportSession(
@@ -1037,6 +1127,9 @@ def plan_import(
                 name=name or f"Imported workout · {workout_date.isoformat()}",
                 rows=session_rows,
                 duplicate=duplicate,
+                deleted=deleted,
+                fingerprint=fingerprints[key],
+                recognised_as=None if key in known else saved_workout_id(recognised.get(key)),
             )
         )
         if not duplicate:
@@ -1070,6 +1163,7 @@ def plan_import(
         len(existing_dates),
         body_details,
         list(matches.values()),
+        names,
     )
 
 
@@ -1226,6 +1320,23 @@ def import_workouts(
         batch.workout_ids = [item.id for item in created_workouts]
         batch.measurements = [measurement_snapshot(item) for item in created_measurements]
         batch.exercises = [exercise_snapshot(item) for item in created_exercises]
+        # What the next export of this app is compared with (import_memory.py).
+        batch.exercise_names = {
+            name: exercises[target].id if target in exercises else target
+            for name, target in plan.exercise_names.items()
+            if target in exercises or target in by_id
+        }
+        batch.sessions = [
+            *(
+                [item.fingerprint, item.recognised_as]
+                for item in plan.sessions
+                if item.recognised_as
+            ),
+            *(
+                [item.fingerprint, workout.id]
+                for item, workout in zip(sessions, created_workouts, strict=True)
+            ),
+        ]
         db.add(batch)
         db.flush()
     return ImportSummary(

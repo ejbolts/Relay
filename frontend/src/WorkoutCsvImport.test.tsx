@@ -109,6 +109,33 @@ describe('workout CSV review flow', () => {
     await vi.waitFor(() => expect(onImport).toHaveBeenCalledWith(file, mapped));
   });
 
+  it('leaves deleted sessions out until the member asks for them again', async () => {
+    const [added, skipped] = preview.sessions;
+    const withDeleted = {
+      ...preview,
+      sessions: [added, { ...skipped, deleted: true }],
+      workouts_deleted: 1,
+    };
+    vi.mocked(api.previewWorkoutImport).mockResolvedValue(withDeleted);
+    const onImport = vi.fn().mockResolvedValue(undefined);
+    const file = { name: 'newer.csv' } as File;
+    select(render(onImport), file);
+    await vi.waitFor(() => expect(hooks.values[0]).not.toBeNull());
+    const current = () => render(onImport).find((node) => node.type === WorkoutImportReview)!;
+    const markup = renderToStaticMarkup(current());
+    expect(markup).toContain('1 session you deleted stays deleted.');
+    expect(markup).toContain('Add 1 deleted session again');
+    expect(markup).not.toContain('checked=""');
+
+    (current().props.onRestoreDeletedChange as (restore: boolean) => void)(true);
+    const chosen = { ...options, restore_deleted: true };
+    await vi.waitFor(() => expect(api.previewWorkoutImport).toHaveBeenLastCalledWith(file, chosen));
+    await vi.waitFor(() => expect(current().props.reviewStale).toBe(false));
+    expect(renderToStaticMarkup(current())).toContain('checked=""');
+    (current().props.onSave as () => void)();
+    await vi.waitFor(() => expect(onImport).toHaveBeenCalledWith(file, chosen));
+  });
+
   it('keeps saving disabled when an updated mapping is rejected', async () => {
     vi.mocked(api.previewWorkoutImport)
       .mockResolvedValueOnce(preview)

@@ -33,3 +33,20 @@ def test_import_batches_migration_preserves_legacy_history_and_account_cascade()
         migration.downgrade()
         assert "import_batches" not in inspect(connection).get_table_names()
         assert connection.scalar(text("SELECT notes FROM training_workouts")) == "Keep"
+
+
+def test_import_memory_migration_keeps_older_batches():
+    path = Path(__file__).resolve().parents[1] / "migrations/versions/0076_import_memory.py"
+    spec = importlib.util.spec_from_file_location("import_memory_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE import_batches (id TEXT PRIMARY KEY, source TEXT)"))
+        connection.execute(text("INSERT INTO import_batches VALUES ('older', 'strong')"))
+        migration.op = Operations(MigrationContext.configure(connection))
+        migration.upgrade()
+        row = connection.execute(text("SELECT * FROM import_batches")).one()
+        assert row == ("older", "strong", None, None)
+        migration.downgrade()
+        assert connection.execute(text("SELECT * FROM import_batches")).one() == ("older", "strong")

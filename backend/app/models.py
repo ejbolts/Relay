@@ -790,6 +790,14 @@ class ImportBatch(Base):
     workout_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     measurements: Mapped[list[dict]] = mapped_column(JSON, default=list)
     exercises: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    # What a newer export of the same app is compared with (import_memory.py): the exercise each
+    # name in the file became, and [fingerprint, workout id] per session. Empty before 1.5.0.
+    exercise_names: Mapped[dict[str, str] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True, deferred=True
+    )
+    sessions: Mapped[list[list[str]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True, deferred=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

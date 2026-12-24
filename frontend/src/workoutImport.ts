@@ -111,8 +111,29 @@ export function importAddsAnything(preview: CsvImportPreview): boolean {
 
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
 
+/** Which of a file's sessions are left out, or null when all of them are added. */
+function skippedSessions(preview: CsvImportPreview): string | null {
+  const deleted = preview.sessions.filter((session) => session.deleted && session.duplicate).length;
+  const present = preview.workouts_to_skip - deleted;
+  return (
+    [
+      present > 0 && `${count(present, 'session', 'sessions')} already in Relay will be skipped.`,
+      deleted > 0 &&
+        `${count(deleted, 'session you deleted stays', 'sessions you deleted stay')} deleted.`,
+    ]
+      .filter(Boolean)
+      .join(' ') || null
+  );
+}
+
+/** The choice to add sessions back that were deleted after an earlier import, if there are any. */
+export function restoreDeletedLabel(preview: CsvImportPreview): string | null {
+  const deleted = preview.workouts_deleted ?? 0;
+  return deleted > 0 ? `Add ${count(deleted, 'deleted session', 'deleted sessions')} again` : null;
+}
+
 export interface ImportReviewTotals {
-  /** Sessions and sets added, and the identical sessions skipped. */
+  /** Sessions and sets added, and the sessions skipped. */
   sessions: { added: string; sets: string; skipped: string | null } | null;
   /** Body-weight check-ins added, and the dates already logged that are kept. */
   bodyweight: { added: string; kept: string } | null;
@@ -131,10 +152,7 @@ export function importReviewTotals(preview: CsvImportPreview): ImportReviewTotal
         ? {
             added: count(preview.workouts_to_create, 'session', 'sessions'),
             sets: count(preview.sets_to_import, 'set', 'sets'),
-            skipped:
-              preview.workouts_to_skip > 0
-                ? `${preview.workouts_to_skip} identical existing ${preview.workouts_to_skip === 1 ? 'session' : 'sessions'} will be skipped.`
-                : null,
+            skipped: skippedSessions(preview),
           }
         : null,
     bodyweight:
@@ -158,8 +176,8 @@ export function reviewSessionDetails(session: CsvImportPreview['sessions'][numbe
   return `${session.workout_date} · ${count(session.sets, 'set', 'sets')} · ${session.exercises.join(', ')}`;
 }
 
-export const reviewSessionAction = (session: { duplicate: boolean }) =>
-  session.duplicate ? 'Skip duplicate' : 'Add session';
+export const reviewSessionAction = (session: { duplicate: boolean; deleted?: boolean }) =>
+  !session.duplicate ? 'Add session' : session.deleted ? 'Stays deleted' : 'Skip duplicate';
 
 export function reviewSessionsOverflow(total: number): string | null {
   return total > REVIEW_SESSION_LIMIT
