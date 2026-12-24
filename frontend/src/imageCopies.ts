@@ -80,13 +80,13 @@ export function avatarSrcSet(url: string): string {
  * What an `<img>` needs so the browser loads the copy that covers a profile photo drawn `rem`
  * wide on this screen. The width is in rem, as in the stylesheets: with larger text the photo is
  * drawn larger, and a small copy that no longer covers it is passed over. Without a width it is
- * always the full photo.
+ * always the full photo, as is one just chosen on this device, which has no other copy yet.
  */
 export function avatarImage(
   url: string,
   rem?: number,
 ): { src: string; srcSet?: string; sizes?: string } {
-  return rem === undefined
+  return rem === undefined || url.startsWith('blob:')
     ? { src: url }
     : { src: url, srcSet: avatarSrcSet(url), sizes: `${rem}rem` };
 }

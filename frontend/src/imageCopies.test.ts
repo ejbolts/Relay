@@ -81,4 +81,10 @@ describe('profile photo copies', () => {
     });
     expect(avatarImage('/a?v=1')).toEqual({ src: '/a?v=1' });
   });
+
+  it('shows a photo that is still only on this device as it is', () => {
+    // The preview of a photo just chosen: only the server has small copies.
+    const preview = 'blob:https://gym.example.com/5f0c';
+    expect(avatarImage(preview, 4.5)).toEqual({ src: preview });
+  });
 });
