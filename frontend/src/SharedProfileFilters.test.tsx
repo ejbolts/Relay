@@ -243,6 +243,20 @@ describe('shared profile friend control', () => {
 
   it('moves the menu left as far as it must to stay on the screen', async () => {
     let start = 271;
+    let resized = () => {};
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
@@ -252,26 +266,20 @@ describe('shared profile friend control', () => {
     });
     const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
     const left = () => container.querySelector<HTMLElement>('[role="menu"]')!.style.left;
-    const turn = async (to: number) => {
-      width.mockReturnValue(to);
-      await act(async () => window.dispatchEvent(new Event('resize')));
-    };
     await act(async () => button('Friends').click());
     expect(left()).toBe('-164px');
+    expect(observed).toContain(container.querySelector('.profile-summary-main'));
     // Turned on its side, the screen has room for the menu under its button.
-    await turn(844);
+    width.mockReturnValue(844);
+    resized();
     expect(left()).toBe('');
-    // The button gets to its own place two frames after the turn.
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-      frames.push(callback),
-    );
+    // Turned back, the button reaches its own place in more than one step.
+    width.mockReturnValue(320);
     start = 109;
-    await turn(320);
+    resized();
     expect(left()).toBe('-72px');
-    frames.shift()!(0);
     start = 252;
-    frames.shift()!(0);
+    resized();
     expect(left()).toBe('-215px');
   });
 
