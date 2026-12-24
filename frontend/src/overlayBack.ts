@@ -13,8 +13,11 @@ const layers: BackLayer[] = [];
 
 /** A touch this close to a side can be the start of a Back swipe. */
 const BACK_SWIPE_EDGE_PX = 40;
-/** The layer that was open when such a touch began, until it proves to be a tap or a scroll. */
+/** The phone takes such a touch over from the page; its Back comes once the finger lifts. */
+const BACK_SWIPE_MS = 2000;
+/** The layer that was open when such a touch began, until the touch ends as something else. */
 let layerAtSwipe: BackLayer | null = null;
+let forgetTimer = 0;
 let watchingPresses = false;
 
 /** The newest open sheet or dialog. The live workout has its own minimise gesture, so not that. */
@@ -26,16 +29,27 @@ export function topOverlay(): HTMLElement | null {
   return open.at(-1) ?? null;
 }
 
+/** Less than this of a card showing is only its padding. */
+const SEEN_PX = 16;
+
 function onScreen(place: Element): boolean {
   const boxes = [place, ...place.querySelectorAll('*')]
     .map((part) => part.getBoundingClientRect())
     .filter((box) => box.height > 0);
-  return !boxes.length || boxes.some((box) => box.bottom > 0 && box.top < window.innerHeight);
+  // The workout scrolls under its own header, but a dialog in it is in front of that header.
+  const header = place
+    .closest('dialog, .live-workout-sheet')
+    ?.querySelector('.live-workout-header');
+  const top = header && !header.contains(place) ? header.getBoundingClientRect().bottom : 0;
+  return (
+    !boxes.length ||
+    boxes.some((box) => box.bottom > top + SEEN_PX && box.top < window.innerHeight - SEEN_PX)
+  );
 }
 
 /**
  * The newest layer in front of the user: not on a hidden screen or under a dialog, nor scrolled out
- * of sight, where closing it would look as if Back did nothing.
+ * of sight or under the workout's header, where closing it would look as if Back did nothing.
  */
 function topLayer(): BackLayer | null {
   if (!layers.length) return null;
@@ -64,17 +78,29 @@ export function overlayOpen(): boolean {
 function watchPresses() {
   if (watchingPresses) return;
   watchingPresses = true;
+  const forget = () => {
+    window.clearTimeout(forgetTimer);
+    layerAtSwipe = null;
+  };
   window.addEventListener(
     'pointerdown',
     ({ clientX }) => {
+      forget();
       const atSide = Math.min(clientX, window.innerWidth - clientX) <= BACK_SWIPE_EDGE_PX;
-      layerAtSwipe = atSide ? topLayer() : null;
+      if (atSide) layerAtSwipe = topLayer();
     },
     true,
   );
-  const notASwipe = () => (layerAtSwipe = null);
-  window.addEventListener('click', notASwipe, true);
-  window.addEventListener('scroll', notASwipe, { capture: true, passive: true });
+  // A tap, scroll or drag ends on the page, so a later Back is a new one. Not in the capture phase:
+  // `EdgeSwipeBack` goes back as its touch ends and has to come first.
+  window.addEventListener('touchend', forget);
+  window.addEventListener('click', forget, true);
+  const forgetSoon = () => {
+    window.clearTimeout(forgetTimer);
+    forgetTimer = window.setTimeout(forget, BACK_SWIPE_MS);
+  };
+  for (const end of ['pointerup', 'pointercancel', 'touchcancel'])
+    window.addEventListener(end, forgetSoon, true);
 }
 
 function closedByBackSwipe(): boolean {

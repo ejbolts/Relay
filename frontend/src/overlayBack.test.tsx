@@ -110,6 +110,7 @@ describe('Back with a menu open', () => {
     act(async () => {
       target.dispatchEvent(new MouseEvent('pointerdown', { clientX, bubbles: true }));
     });
+  const touch = (type: string) => find('main').dispatchEvent(new Event(type, { bubbles: true }));
   const menuOpen = () => find('#menu').getAttribute('aria-expanded') === 'true';
   const foldOpen = () => find('#fold button').getAttribute('aria-expanded') === 'true';
   const details = () => find<HTMLDetailsElement>('details');
@@ -131,6 +132,7 @@ describe('Back with a menu open', () => {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('closes the newest first, one at a time, and hands focus back to its button', async () => {
@@ -178,8 +180,51 @@ describe('Back with a menu open', () => {
     box.mockReturnValue({ top: -300, bottom: -20, height: 280 } as DOMRect);
     expect(await back()).toBe(false);
     expect(foldOpen()).toBe(true);
-    box.mockReturnValue({ top: -300, bottom: 20, height: 320 } as DOMRect);
+    box.mockReturnValue({ top: -300, bottom: 40, height: 340 } as DOMRect);
     expect(await back()).toBe(true);
+  });
+
+  it('leaves alone a fold under the workout’s header, but not the header’s own menu or a dialog', async () => {
+    const show = (Place: 'header' | 'dialog' | 'section') =>
+      act(async () =>
+        root.render(
+          <div className="live-workout-sheet">
+            <header className="live-workout-header">
+              {Place === 'header' ? <Menus /> : <button />}
+            </header>
+            {Place === 'dialog' && (
+              <dialog open>
+                <Menus />
+              </dialog>
+            )}
+            {Place === 'section' && <Menus />}
+          </div>,
+        ),
+      );
+    let bottom = 60;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.matches('.live-workout-header'))
+        return { top: 0, bottom: 86, height: 86 } as DOMRect;
+      return { top: bottom - 40, bottom, height: 40 } as DOMRect;
+    });
+    await show('section');
+    await click('#fold button');
+    expect(await back()).toBe(false);
+    bottom = 96; // Only the card's padding shows.
+    expect(await back()).toBe(false);
+    expect(foldOpen()).toBe(true);
+    bottom = 120;
+    expect(await back()).toBe(true);
+    expect(foldOpen()).toBe(false);
+    bottom = 60;
+    for (const place of ['header', 'dialog'] as const) {
+      await show(place);
+      await click('#menu');
+      expect(await back(), place).toBe(true);
+      expect(menuOpen()).toBe(false);
+    }
   });
 
   it('does not take someone out of the field they are typing in', async () => {
@@ -203,18 +248,43 @@ describe('Back with a menu open', () => {
     expect(await back()).toBe(false);
   });
 
-  it('lets Back change screen after a tap or a scroll that closed the menu', async () => {
+  it('lets Back change screen after a tap, scroll or drag at the side closed the menu', async () => {
     await click('#menu');
     await press(find('main'));
     expect(await back()).toBe(false);
+    for (const end of [['click'], ['pointerup', 'touchend'], ['pointercancel', 'touchend']]) {
+      await click('#menu');
+      await press(find('main'), 6);
+      expect(menuOpen()).toBe(false);
+      end.forEach((type) => touch(type));
+      expect(await back(), end.join()).toBe(false);
+    }
+  });
+
+  it('waits a moment for the Back of a swipe the phone took over, and no longer', async () => {
+    vi.useFakeTimers();
+    for (const end of ['pointercancel', 'touchcancel', 'pointerup']) {
+      await click('#menu');
+      await press(find('main'), 6);
+      vi.advanceTimersByTime(10_000); // The finger is still down.
+      touch(end);
+      vi.advanceTimersByTime(1500);
+      expect(await back(), end).toBe(true);
+      await click('#menu');
+      await press(find('main'), 6);
+      touch(end);
+      vi.advanceTimersByTime(2500);
+      expect(await back(), end).toBe(false);
+    }
+    // The end of one touch does not cut the next one short.
     await click('#menu');
     await press(find('main'), 6);
-    await act(async () => find('main').click());
-    expect(await back()).toBe(false);
+    touch('pointercancel');
+    vi.advanceTimersByTime(1500);
     await click('#menu');
     await press(find('main'), 6);
-    find('main').dispatchEvent(new Event('scroll'));
-    expect(await back()).toBe(false);
+    vi.advanceTimersByTime(1500);
+    expect(await back()).toBe(true);
   });
 
   it('closes a details menu with Back, Escape, a tap outside or focus moving on', async () => {
@@ -304,6 +374,41 @@ describe('the edge swipe in the installed app', () => {
     await act(async () => container.querySelector<HTMLElement>('#fold button')!.click());
     swipe();
     expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it('only closes the menu when its touch did that already, and goes back on the next', async () => {
+    onBack.mockImplementation(() => closeTopOverlay());
+    await act(async () =>
+      root.render(
+        <>
+          <EdgeSwipeBack onBack={onBack} enabled />
+          <Menus />
+        </>,
+      ),
+    );
+    const main = container.querySelector('main')!;
+    const at = (type: string, clientX: number) => {
+      const touches = [{ identifier: 1, clientX, clientY: 300 }];
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      main.dispatchEvent(Object.assign(event, { touches, changedTouches: touches }));
+    };
+    const touchSwipe = async () => {
+      await act(async () => {
+        main.dispatchEvent(new MouseEvent('pointerdown', { clientX: 4, bubbles: true }));
+      });
+      // The menu is gone by the time the finger moves.
+      expect(overlayOpen()).toBe(false);
+      await act(async () => {
+        at('touchstart', 4);
+        for (const x of [30, 80, 140, 200]) at('touchmove', x);
+        main.dispatchEvent(new Event('pointerup', { bubbles: true }));
+        at('touchend', 200);
+      });
+    };
+    await act(async () => container.querySelector<HTMLElement>('#menu')!.click());
+    await touchSwipe();
+    await touchSwipe();
+    expect(onBack.mock.results.map((result) => result.value)).toEqual([true, false]);
   });
 
   it('works above the live workout, which on its own keeps the edge for itself', async () => {
