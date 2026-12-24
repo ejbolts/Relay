@@ -51,6 +51,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Split library:** after Save split on a friend's profile, the toast offers Edit; the web opens the editor at once.
 - **Training: Sessions:** a machine's "All workouts on this machine" opens as its own screen; Back closes it, and each workout opens its session.
 - **Edit Home:** a card is dragged after a 300 ms hold (the web drags from its grip at once), and on the check-in card the whole weight stepper ignores the hold that opens Edit Home (the web exempts only the field).
+- **Search sessions (not in the app yet):** the web finds past sessions by name, exercise or a word in a note, from the head of Sessions (`GET /api/workout-search`, with the shared rule in `frontend/src/workoutSearch.ts`).
 - **Videos:** a picked clip's preview is full width and opens on tap, one at a time; the web shows a small inline player for each clip.
 - **Training: Exercises:** the list shows more as you scroll instead of the web's per-page setting. The + button opens the phone's action sheet, and Import cardio screenshot opens a second one to choose, take or paste the screenshot. A cardio session's row on its exercise page also offers Open workout.
 - **Cardio screenshots:** Paste screenshot appears beside Choose screenshot and Take photo only when the clipboard holds an image; the web's paste always works.
