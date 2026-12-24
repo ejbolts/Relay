@@ -1,5 +1,6 @@
 /* Home's Up next slot while a workout is running: Up next's top row, then the name and Resume.
-   A name too long to share the row takes it whole, with Resume below at full width. */
+   A name too long to share the row takes it whole, on two lines at most, with Resume below at full
+   width; the workout behind it has the whole name. */
 .live-session-row {
   display: flex;
   flex-wrap: wrap;
@@ -24,10 +25,15 @@
 }
 
 .pulse-card.live-session .live-session-row h2 {
+  display: -webkit-box;
   flex: 999 1 auto;
   min-width: 0;
   margin: 0;
+  overflow: hidden;
   overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   text-wrap: balance;
   font-size: 1.0625rem;
 }

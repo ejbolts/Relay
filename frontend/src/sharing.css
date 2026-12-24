@@ -984,6 +984,10 @@
     display: none;
   }
   .friend-activity-copy b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     white-space: normal;
     overflow-wrap: break-word;
   }
@@ -997,6 +1001,12 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     white-space: normal;
+  }
+}
+/* A third of a phone's width: "Tamarind" stays whole. */
+@container (max-width: 6.25rem) {
+  .friend-activity-copy b {
+    font-size: 0.875rem;
   }
 }
 

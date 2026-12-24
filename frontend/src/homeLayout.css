@@ -648,9 +648,15 @@
   .home-section-content .pulse-kpi strong {
     font-size: 1.125rem;
   }
+  .home-section-content .today-profile h2 {
+    font-size: 0.875rem;
+  }
 }
 /* Three stats in a row on a phone up to 344px wide: room for "Cardio sessions". */
 @container (max-width: 6.25rem) {
+  .home-section-content .today-profile h2 {
+    font-size: 0.75rem;
+  }
   .home-section-content .pulse-kpi {
     padding-inline: 0.4375rem;
   }
