@@ -123,6 +123,7 @@ import { readOffline, writeOffline } from './offlineStore';
 import { savedFriendConnections, savedFriendFeed } from './socialSavedCopy';
 import { rememberedFriendsCardHeight } from './friendsCardSize';
 import { withExplicitDayTypes } from './trainingSplit';
+import { requestFailureText, UNREACHABLE_TEXT } from './requestErrors';
 import { dateRangeQuery, type DateRange } from './dateRanges';
 import { importFormFields } from './workoutImportRequest';
 import { emitAuthExpired, NOT_AUTHENTICATED_CODE } from './authEvents';
@@ -282,6 +283,27 @@ function isUnreachable(reason: unknown): boolean {
 }
 
 /**
+ * The same failure in plain words. A browser only says "Failed to fetch", "Load failed" or where a
+ * page that was not JSON stopped making sense. The kind of error stays, for the checks above.
+ */
+function plainFailure(reason: unknown): unknown {
+  if (reason instanceof DOMException)
+    return reason.name === 'TimeoutError'
+      ? new DOMException(UNREACHABLE_TEXT, reason.name)
+      : reason;
+  if (reason instanceof TypeError) return new TypeError(UNREACHABLE_TEXT, { cause: reason });
+  if (reason instanceof SyntaxError) return new SyntaxError(UNREACHABLE_TEXT, { cause: reason });
+  return reason;
+}
+
+/** `answer`, failing in plain words. */
+function plainly<T>(answer: Promise<T>): Promise<T> {
+  return answer.catch((reason: unknown) => {
+    throw plainFailure(reason);
+  });
+}
+
+/**
  * Waits while the app is open on a remembered account the server has not confirmed yet, so no
  * change is sent on behalf of a session that might be gone or belong to another account. Refuses
  * the change when the session turns out to have ended. Signing in and out are never held.
@@ -333,7 +355,7 @@ async function request<T>(
     response = await (changes ? trackWrite(sent) : sent);
   } catch (reason) {
     if (isUnreachable(reason)) reportConnectionFailure('unreachable');
-    throw reason;
+    throw plainFailure(reason);
   }
   // The proxy answered, but Relay behind it did not.
   const serverDown = GATEWAY_FAILURES.has(response.status);
@@ -369,13 +391,14 @@ async function request<T>(
           }
         : undefined;
     throw new ApiError(
-      body?.error?.message ?? `Request failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code,
       response.status,
       member,
     );
   }
-  const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+  const value =
+    response.status === 204 ? (undefined as T) : ((await plainly(response.json())) as T);
   checkAccount();
   onHeaders?.(response.headers);
   return value;
@@ -538,10 +561,9 @@ async function requestBlob(path: string): Promise<Blob> {
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
   };
-  const response = await fetch(path, {
-    headers: withClientVersion(),
-    credentials: 'same-origin',
-  });
+  const response = await plainly(
+    fetch(path, { headers: withClientVersion(), credentials: 'same-origin' }),
+  );
   checkAccount();
   if (!response.ok) {
     if (response.status === 401) emitAuthExpired();
@@ -549,12 +571,12 @@ async function requestBlob(path: string): Promise<Blob> {
       error?: { code?: string; message?: string };
     } | null;
     throw new ApiError(
-      body?.error?.message ?? `Export failed (${response.status})`,
+      body?.error?.message ?? requestFailureText(response.status),
       body?.error?.code ?? 'export_failed',
       response.status,
     );
   }
-  const blob = await response.blob();
+  const blob = await plainly(response.blob());
   checkAccount();
   return blob;
 }
@@ -1832,7 +1854,7 @@ export const api = {
           xhr.upload.onprogress = (event) => {
             if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
           };
-          xhr.onerror = () => reject(new ApiError('Network error while uploading this clip.'));
+          xhr.onerror = () => reject(new ApiError(UNREACHABLE_TEXT));
           xhr.onload = () => {
             const body = xhr.responseText
               ? (JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } })
@@ -1846,7 +1868,7 @@ export const api = {
             if (isClientOutdated(xhr.status, body?.error?.code)) reportClientOutdated();
             reject(
               new ApiError(
-                body?.error?.message ?? `Upload failed (${xhr.status})`,
+                body?.error?.message ?? requestFailureText(xhr.status),
                 body?.error?.code,
                 xhr.status,
               ),

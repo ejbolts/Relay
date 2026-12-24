@@ -42,7 +42,7 @@ describe('server error copy', () => {
       'Check your details and try again.',
     );
     expect(authErrorText({ status: 503, message: 'x' })).toBe(
-      'The server had a problem. Try again in a moment.',
+      'Something went wrong on our side (503). Try again.',
     );
     expect(authErrorText({ status: 409, code: 'sex_locked', message: 'Ask an admin.' })).toBe(
       'Ask an admin.',

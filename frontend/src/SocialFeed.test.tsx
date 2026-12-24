@@ -496,7 +496,7 @@ it('asks a private account to share first, and offers a retry when loading fails
   timeline.mockClear();
   await render();
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-    'The server had a problem. Try again in a moment.',
+    'Something went wrong on our side (500). Try again.',
   );
   await click(button(host, 'Try again'));
   expect(timeline).toHaveBeenCalledTimes(2);
