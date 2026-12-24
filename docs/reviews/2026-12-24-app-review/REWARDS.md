@@ -65,9 +65,12 @@ break your best streak stays visible beside the new one, and nobody ever sees a 
 | | Living Legend, Legendary | 1,000 workouts |
 | Million Kilo Club | Moonshot, Epic | 3,000 tonnes, about the weight of a moon rocket |
 | | Iron Lady, Legendary | 7,300 tonnes, all the iron in the Eiffel Tower |
-| Four Seasons | Eight Seasons, Epic | 2 years |
-| | Twelve Seasons, Legendary | 3 years |
-| | Twenty Seasons, Legendary | 5 years |
+| Four Seasons | Eight Seasons, Epic | 24 months with four or more training days |
+| | Twelve Seasons, Legendary | 36 such months |
+| | Twenty Seasons, Legendary | 60 such months |
+
+The three long seasons count every such month there ever was. A break never sets them back: years of training do not start
+again because of an operation or a baby.
 
 A new **Autumn** season (March to May, following the southern year like Winter) fills the longest empty stretch.
 
