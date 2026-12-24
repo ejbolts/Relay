@@ -10,7 +10,11 @@ import { SharedWorkoutServer } from './sharedWorkoutTestServer';
 import { createToastRoot } from './toastTestUtils';
 import type { DashboardData, Exercise, TrackedWorkout, User, WorkoutInput } from './types';
 import { UserContext, type UserSession } from './userContext';
-import { readActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
+import {
+  ACTIVE_WORKOUT_DRAFT_KEY,
+  readActiveWorkoutDraft,
+  writeActiveWorkoutDraft,
+} from './workoutDraft';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
 
@@ -259,6 +263,30 @@ it('opens a different finished version for review with its own sets', async () =
   await tap('Review workout');
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   await tap('Keep this device');
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
+});
+
+it('follows the answer given in a second tab', async () => {
+  finishedElsewhere([8]);
+  writeActiveWorkoutDraft(workout([8, 9, 10]));
+  await open();
+  expect(button('Keep this device')).toBeDefined();
+  // The other tab keeps the workout as a new one, sends it and stores it for both.
+  const kept = { ...workout([8, 9, 10]), clientSessionId: '0b54a1c6-5d0c-4d5e-8c5e-3f0d7b1f2a11' };
+  const save = { device: 'other tab', number: 1 };
+  const { revision } = server.read();
+  expect(server.put({ revision, base: null, draft: kept, save }).conflict).toBe(false);
+  localStorage.setItem(
+    ACTIVE_WORKOUT_SYNC_KEY,
+    JSON.stringify({ userId: user.id, base: server.read() }),
+  );
+  localStorage.setItem(ACTIVE_WORKOUT_DRAFT_KEY, JSON.stringify(kept));
+  await act(async () =>
+    window.dispatchEvent(new StorageEvent('storage', { key: ACTIVE_WORKOUT_DRAFT_KEY })),
+  );
+  await settle(60_000);
+  expect(button('Keep this device')).toBeUndefined();
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
 });

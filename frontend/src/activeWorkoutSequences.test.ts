@@ -433,10 +433,13 @@ async function run(seed: number, older: boolean) {
       const payload = { duration_minutes: 45 } as WorkoutInput;
       const pendingSave = { userId: 'me', workoutId: null, finishedAt: clock, payload };
       finisher.local = reviewedFinishedWorkout({ ...review, pendingSave }, clock);
+      const reviewed = review.clientSessionId!;
       review = null;
       const wanted = keysOf(finisher.local.movements).filter((key) => !ledger.removed.has(key));
       await sync(finisher);
-      const kept = keysOf(finisher.local?.movements ?? []);
+      // Gone only when it turned out to be saved as it is.
+      const rows = finisher.local?.movements ?? ledger.ended.get(reviewed)?.rows ?? [];
+      const kept = keysOf(rows);
       faults.push(
         ...wanted.filter((key) => !kept.includes(key)).map((key) => `${key} left the review`),
       );
