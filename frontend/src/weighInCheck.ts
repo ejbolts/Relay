@@ -17,6 +17,8 @@ import {
   type WeightUnit,
 } from './weightUnits';
 
+export type { WeighIn } from './bodyMeasurementHistory';
+
 /** Food, water and clothes move a weight by less than this much within a day. */
 const SAME_DAY_RATIO = 1.1;
 /** Each week between two check-ins allows this much more, about the fastest lasting change. */

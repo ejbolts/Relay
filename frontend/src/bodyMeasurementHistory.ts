@@ -1,5 +1,4 @@
 import type { BodyTrendStatistic } from './bodyTrend';
-import { daysBetween } from './trainingSummary';
 import type { Sex } from './types';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 
@@ -154,6 +153,8 @@ export interface WeighIn {
   weight_kg: number;
 }
 
+/** Days since 1970 of a calendar date such as "2026-12-24". */
+const dayNumber = (date: string) => Date.parse(date) / 864e5;
 /** Further below its target than this, a weight is no longer about the goal. */
 const FAR_PAST_RATIO = 0.03;
 /**
@@ -176,15 +177,23 @@ export function safeLoss(
   const { measurement_date: day, weight_kg: kg } = weighIn;
   if (tooLightToPraise(kg, sex)) return false;
   if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
-  const start = { measurement_date: goal.start_date, weight_kg: goal.start_weight_kg };
-  const earlier = history.filter((item) => item.measurement_date < day);
-  return [start, ...earlier].every((item) => {
-    const lost = 1 - kg / item.weight_kg;
-    // Most check-ins settle here, without reading their dates.
-    if (lost <= WATER_RATIO && item.measurement_date <= day) return true;
-    const weeks = daysBetween(item.measurement_date, day) / 7;
-    return lost <= WATER_RATIO + PRAISED_LOSS_PER_WEEK * weeks;
-  });
+  const today = dayNumber(day);
+  const slowSince = (date: string, weightKg: number) => {
+    const lost = 1 - kg / weightKg;
+    return lost <= WATER_RATIO + PRAISED_LOSS_PER_WEEK * ((today - dayNumber(date)) / 7);
+  };
+  // Most check-ins weigh too little to matter, so their dates are not read: a long history has
+  // every row checked against all the rows before it.
+  const heavy = kg / (1 - WATER_RATIO);
+  return (
+    slowSince(goal.start_date, goal.start_weight_kg) &&
+    history.every(
+      (item) =>
+        item.weight_kg <= heavy ||
+        item.measurement_date >= day ||
+        slowSince(item.measurement_date, item.weight_kg),
+    )
+  );
 }
 
 /**
