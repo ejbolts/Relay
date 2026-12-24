@@ -216,3 +216,32 @@ def test_a_weigh_in_is_saved_right_while_another_device_merges_an_exercise(clien
     stored_records(client.user["id"])
     records = client.get("/api/personal-records").json()
     assert len(records) == (change == "saved")
+
+
+@pytest.mark.parametrize("other", ["weighs in first", "changes the weight", "deletes it"])
+def test_two_devices_saving_the_same_day_at_once_both_succeed(client, other):
+    bench, yesterday = official(client), date.today() - timedelta(days=1)
+
+    def weigh_in(kg: float, notes: str | None = None, day: date = yesterday):
+        payload = {"measurement_date": str(day), "weight_kg": kg, "notes": notes}
+        return client.post("/api/body-measurements", json=payload)
+
+    weigh_in(90, day=yesterday - timedelta(days=8))
+    log(client, bench["id"], 5, [], 80)
+    log(client, bench["id"], 1, [], 80)
+    saved = weigh_in(90).json() if other != "weighs in first" else None
+
+    def other_device():
+        if other != "deletes it":
+            return weigh_in(60)
+        client.delete(f"/api/body-measurements/{saved['id']}")
+        return client.get("/api/body-measurements")
+
+    with another_device_saves_first(other_device):
+        response = weigh_in(90, "Before breakfast")
+    assert response.status_code == 200, response.text
+    # The later one counts, as it was sent: its weight is not dropped for looking unchanged.
+    (latest, _) = client.get("/api/body-measurements").json()
+    assert latest["measurement_date"] == str(yesterday)
+    assert (latest["weight_kg"], latest["notes"]) == (90, "Before breakfast")
+    stored_records(client.user["id"])
