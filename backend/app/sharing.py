@@ -1156,12 +1156,12 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
     today = member_today()
     # The owner can be in a later day than the reader, or in an earlier one with time left to train.
     dates = {row.workout_date for row in workout_rows if row.workout_date <= latest_day()}
-    cursor = max(dates, default=date.min)
+    since = earlier_day() - timedelta(days=1)
+    cursor = max((day for day in dates if day >= since), default=today)
     streak = 0
-    if cursor >= earlier_day() - timedelta(days=1):
-        while cursor in dates:
-            streak += 1
-            cursor -= timedelta(days=1)
+    while cursor in dates:
+        streak += 1
+        cursor -= timedelta(days=1)
     first_day = start_of_week(today, training_preferences(db, user_id).week_start) - timedelta(
         weeks=11
     )
