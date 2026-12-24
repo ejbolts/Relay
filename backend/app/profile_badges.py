@@ -325,29 +325,12 @@ class Together:
 
     # Each workout's day, in order.
     days: list[date] = field(default_factory=list)
-    # For each friend who was a member of a workout's session: those workouts and their days.
-    with_friend: dict[str, dict[str, date]] = field(default_factory=dict)
-    # Workouts with friends whose accounts are gone: the day, and how many the two had by then.
-    with_former: list[tuple[date, int]] = field(default_factory=list)
+    # The same, for each friend who was a member of the workout's session: by id, or by number for
+    # one whose account is gone (see `keep_former_buddies`).
+    with_friend: dict[str | int, list[date]] = field(default_factory=dict)
 
     def most_with_one_friend(self) -> int:
-        return max(
-            [*map(len, self.with_friend.values()), *(count for _, count in self.with_former)],
-            default=0,
-        )
-
-    def day_with_one_friend(self, count: int) -> date | None:
-        """The day some friend's workouts first came to `count`."""
-        return _first_day(
-            [
-                *(
-                    sorted(own.values())[count - 1]
-                    for own in self.with_friend.values()
-                    if len(own) >= count
-                ),
-                *(day for day, reached in self.with_former if reached >= count),
-            ]
-        )
+        return max(map(len, self.with_friend.values()), default=0)
 
 
 def trained_together(db: Session, user_id: str, eligible: set[str] | None = None) -> Together:
@@ -385,52 +368,51 @@ def trained_together(db: Session, user_id: str, eligible: set[str] | None = None
         eligible = {
             wid for _, _, wid in load_border_history(db, user, date.today()).counted_workouts
         }
-    kept = former_buddies(db, user_id)
+    former: dict[str, list[int]] = defaultdict(list)
+    for number, shared in enumerate(former_buddies(db, user_id)):
+        for workout_id in shared:
+            former[workout_id].append(number)
     workouts: dict[str, date] = {}
-    with_friend: dict[str, dict[str, date]] = defaultdict(dict)
+    with_friend: dict[str | int, dict[str, date]] = defaultdict(dict)
     for workout_id, day, friend, gone in db.execute(query):
-        if workout_id not in eligible or not (friend or gone or workout_id in kept):
+        friends = [*former.get(workout_id, ()), *([friend] if friend else ())]
+        if workout_id not in eligible or not (friends or gone):
             continue
         workouts[workout_id] = day
-        if friend:
-            with_friend[friend][workout_id] = day
+        for one in friends:
+            with_friend[one][workout_id] = day
     return Together(
         sorted(workouts.values()),
-        dict(with_friend),
-        sorted((day, kept[wid]) for wid, day in workouts.items() if wid in kept),
+        {friend: sorted(days.values()) for friend, days in with_friend.items()},
     )
 
 
-def former_buddies(db: Session, user_id: str) -> dict[str, int]:
-    """Each of the account's workouts with a friend who has since deleted their account, and how
-    many the two had then trained together."""
+def former_buddies(db: Session, user_id: str) -> list[list[str]]:
+    """For each friend who has since deleted their account, the account's own workouts from the
+    sessions the two shared."""
     stored = stored_setting(db, user_id, FORMER_BUDDIES_KEY)
-    return json.loads(stored) if stored else {}
+    return json.loads(stored) if stored else []
 
 
 def keep_former_buddies(db: Session, user_id: str) -> None:
     """Before an account is deleted: let everyone it trained with keep the badges that came of it.
 
     Badges are worked out from the training they stand for, and the deleted account's side of it
-    goes. What stays is on the friend's own account and about their own workouts: that one was,
-    say, their 10th with the same friend. Not with whom, nor whether two such friends were one.
+    goes. What stays is on the friend's own account and names only their own workouts: these were
+    all with the same friend. Not with whom. They count as a living friend's do, so deleting one
+    still lowers the count. No commit.
     """
     mine, theirs = aliased(TrainTogetherMember), aliased(TrainTogetherMember)
-    friends = db.scalars(
-        select(theirs.user_id)
+    shared: dict[str, set[str]] = defaultdict(set)
+    for friend, workout_id in db.execute(
+        select(theirs.user_id, theirs.workout_id)
         .join(mine, mine.session_id == theirs.session_id)
         .where(mine.user_id == user_id, theirs.user_id != user_id, theirs.workout_id.is_not(None))
         .distinct()
-    ).all()
-    for friend in friends:
-        shared = trained_together(db, friend).with_friend.get(user_id)
-        if not shared:
-            continue
-        kept = former_buddies(db, friend)
-        in_order = sorted(shared, key=lambda workout_id: (shared[workout_id], workout_id))
-        for count, workout_id in enumerate(in_order, 1):
-            # Two such friends in one workout: the higher count is what earns a badge.
-            kept[workout_id] = max(count, kept.get(workout_id, 0))
+    ):
+        shared[friend].add(workout_id)
+    for friend, workouts in shared.items():
+        kept = [*former_buddies(db, friend), sorted(workouts)]
         set_setting(db, friend, FORMER_BUDDIES_KEY, json.dumps(kept))
 
 
@@ -492,7 +474,12 @@ def history_days(
             for key, count in TOGETHER_WORKOUTS.items()
         },
         # The same with one friend: whichever friend's count got there first.
-        **{key: together.day_with_one_friend(count) for key, count in BUDDY_WORKOUTS.items()},
+        **{
+            key: _first_day(
+                days[count - 1] for days in together.with_friend.values() if len(days) >= count
+            )
+            for key, count in BUDDY_WORKOUTS.items()
+        },
         "one-year-strong": one_year_strong_day(day for day, *_ in history.workouts),
     }
     return {key: day for key, day in found.items() if day is not None}

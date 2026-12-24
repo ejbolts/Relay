@@ -877,6 +877,47 @@ def test_deleting_the_training_still_takes_a_kept_buddy_badge(client, other_clie
     assert badges["trained-together-25"]["progress"]["current"] == 9
 
 
+def test_an_early_workout_deleted_after_the_friend_left_counts_down(client, other_client):
+    days = [date(2026, 7, 1) + timedelta(days=offset) for offset in range(11)]
+    train_with(client, [other_client.user["id"]], days)
+    assert listing(client)["gym-buddies-10"]["earned_on"] == str(days[9])
+    account_deleted(other_client.user["id"])
+    with SessionLocal() as db:
+        ids = dict(db.execute(select(TrainingWorkout.workout_date, TrainingWorkout.id)).all())
+
+    def warned(day: date) -> list[str]:
+        impact = client.get(f"/api/workouts/{ids[day]}/border-impact").json()
+        return [item["key"] for item in impact["badges"]]
+
+    # Eleven less one are still ten.
+    assert "gym-buddies-10" not in warned(days[2])
+    assert client.delete(f"/api/workouts/{ids[days[2]]}").status_code == 204
+    badges = listing(client)
+    assert badges["gym-buddies-10"]["earned_on"] == str(days[9])
+    assert badges["gym-buddies-50"]["progress"]["current"] == 10
+
+    assert "gym-buddies-10" in warned(days[3])
+    assert client.delete(f"/api/workouts/{ids[days[3]]}").status_code == 204
+    badges = listing(client)
+    assert badges["gym-buddies-10"]["earned_on"] is None
+    assert badges["gym-buddies-50"]["progress"]["current"] == 9
+    assert badges["trained-together-25"]["progress"]["current"] == 9
+
+
+def test_a_shared_workout_of_tomorrow_counts_once_the_day_comes(client, other_client):
+    # A phone further east than the server: its workout is dated a day ahead.
+    today = date.today()
+    train_with(
+        client,
+        [other_client.user["id"]],
+        [today + timedelta(days=offset) for offset in range(-8, 2)],
+    )
+    account_deleted(other_client.user["id"])
+    assert listing(client)["gym-buddies-10"]["progress"]["current"] == 9
+    tomorrow = read_at(client, today + timedelta(days=1))
+    assert tomorrow["gym-buddies-10"]["earned_on"] == str(today + timedelta(days=1))
+
+
 def test_two_friends_who_left_do_not_add_up_to_one(client):
     first, second = make_user("first"), make_user("second")
     days = [date(2026, 7, 1) + timedelta(days=offset) for offset in range(14)]
