@@ -166,7 +166,7 @@ another one to merge first.
 - **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
   weekly review.
 - **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
-- **Status:** Corrected; second look in progress.
+- **Status:** Pull request open: [#726](https://github.com/ejbolts/Relay/pull/726).
 
 ### A14. Menus that look like one app
 
@@ -631,7 +631,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It blocks every other save for about half a second on a long history; a prototype took 0.11 s with the same records.
 - **Plan:** The same idea as B7 (#683), with the same random-history test.
 - **Done when:** Records are identical to a full rebuild over many random histories.
-- **Status:** Reviewed; one small correction in progress.
+- **Status:** Pull request open: [#725](https://github.com/ejbolts/Relay/pull/725).
 
 ### D16. A new release starts without rebuilding everything
 
