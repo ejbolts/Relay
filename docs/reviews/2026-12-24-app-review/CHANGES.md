@@ -574,7 +574,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Cleared in the workout, they come back on the Cardio tab: 3,000 kcal and 240 bpm in the test.
 - **Plan:** Find why the old value is kept and stop it in both directions.
 - **Done when:** Workout, session and totals agree after clearing.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### D7. You see every comment on your own workouts
 
@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A comment by somebody whose profile you cannot see is hidden from you but not from their friends. You get no notice, and deleting it answers "not found".
 - **Plan:** One rule for who sees a comment, written down.
 - **Done when:** Tests cover friends, former friends, private and blocked members.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** In review.
 
 ### D8. A friend who leaves takes no reward with them
 
