@@ -4,8 +4,17 @@ import { useToast } from './Toast';
 
 const reload = () => window.location.reload();
 
-/** A screen's outline while its file downloads, the first time it opens before it was fetched. */
-export function ScreenSkeleton() {
+const OUTLINES = {
+  training: { title: 'Training', bars: ['skeleton-sections'] },
+  body: { title: 'Body', bars: ['skeleton-figures', 'skeleton-actions'] },
+};
+
+/**
+ * A screen's outline while its data loads or its file downloads. Training and Body show their
+ * own title and controls, so the screen that follows stays in place.
+ */
+export function ScreenSkeleton({ screen }: { screen?: keyof typeof OUTLINES }) {
+  const outline = screen && OUTLINES[screen];
   return (
     <section
       className="content-page today-loading-skeleton"
@@ -14,12 +23,19 @@ export function ScreenSkeleton() {
       aria-busy="true"
     >
       <p className="sr-only">Loading</p>
-      <div className="page-header" aria-hidden="true">
+      <div className="page-header">
         <div>
-          <span className="skeleton-block skeleton-eyebrow" />
-          <span className="skeleton-block skeleton-title" />
+          <span className="skeleton-block skeleton-eyebrow" aria-hidden="true" />
+          {outline ? (
+            <h1>{outline.title}</h1>
+          ) : (
+            <span className="skeleton-block skeleton-title" aria-hidden="true" />
+          )}
         </div>
       </div>
+      {outline?.bars.map((bar) => (
+        <span className={`skeleton-block ${bar}`} aria-hidden="true" key={bar} />
+      ))}
       <div className="pulse-card skeleton-card skeleton-card-tall" aria-hidden="true" />
       <div className="pulse-card skeleton-card" aria-hidden="true" />
     </section>

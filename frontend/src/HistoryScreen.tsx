@@ -125,6 +125,7 @@ export function HistoryScreen({
   onOpenSettings,
   accountActions,
   rootRequest = 0,
+  hasCardio = false,
   cardioTrendRequest = 0,
 }: {
   exerciseLibrary: ExerciseLibraryState;
@@ -168,6 +169,8 @@ export function HistoryScreen({
   accountActions?: ReactNode;
   /** Each increase returns from an exercise's detail to the list (the tab bar's re-tap). */
   rootRequest?: number;
+  /** The account has logged cardio, so Sessions keeps the place of its cardio week. */
+  hasCardio?: boolean;
   /** Each increase opens the cardio trend page, where heart-rate zones are edited. */
   cardioTrendRequest?: number;
 }) {
@@ -665,6 +668,7 @@ export function HistoryScreen({
           {!machineFilter && (
             <CardioWeekStrip
               view="week"
+              hasCardio={hasCardio}
               dataRevision={dataRevision}
               exercises={exercises}
               onDataChange={onDataChange}

@@ -780,6 +780,18 @@ it('tells an account that never trained what to do before its empty lists arrive
   expect(host.textContent).toContain('No previous session of this type yet.');
 });
 
+it.each([
+  ['history', 'Training'],
+  ['progress', 'Training'],
+  ['body', 'Body'],
+])('opens #%s behind an outline of %s, not of Home', async (section, title) => {
+  vi.mocked(api.listExercises).mockReturnValue(held<Exercise[]>().promise);
+  await open(await signedIn('rev-1'), section);
+  const outline = host.querySelector('.today-loading-skeleton')!;
+  expect(outline.querySelector('h1')?.textContent).toBe(title);
+  expect(outline.classList.contains('today-screen')).toBe(false);
+});
+
 it('keeps an account with nothing in it as it was', async () => {
   await open(await signedIn('rev-1'));
   expect(problem()).toBeUndefined();

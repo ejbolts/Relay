@@ -1431,6 +1431,21 @@ button.pulse-card:hover {
   margin-top: 0.5rem;
 }
 
+/* Training's sections, and Body's figures and two actions, at the size they will have. */
+.skeleton-sections,
+.skeleton-actions {
+  height: 2.75rem;
+}
+
+.skeleton-sections {
+  margin-bottom: 1rem;
+}
+
+.skeleton-figures {
+  height: 5.625rem;
+  margin-bottom: 0.75rem;
+}
+
 .skeleton-card {
   min-height: 9rem;
 }

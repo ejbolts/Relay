@@ -122,6 +122,7 @@ import {
 import { AppTabBar } from './AppTabBar';
 import { useHomeLayout } from './useHomeLayout';
 import { SettingsButton, TodayScreen, TodaySkeleton } from './TodayScreen';
+import { ScreenSkeleton } from './lazyFallbacks';
 // B5 (data): the import's confirmations, shared with the app.
 import { importSavedMessage, importUndoneMessage } from './workoutImportMessages';
 import { WorkoutShareCard } from './lazyScreens';
@@ -2867,7 +2868,11 @@ function AppContent() {
             tab !== 'social' &&
             tab !== 'profile' &&
             tab !== 'shared-profile' &&
-            tab !== 'admin' && <TodaySkeleton />}
+            tab !== 'admin' && (
+              <ScreenSkeleton
+                screen={sectionFromTab !== null ? 'training' : tab === 'body' ? 'body' : undefined}
+              />
+            )}
           {(tab === 'dashboard' || liveSheetOpen || visitedTabs.has('dashboard')) && (
             <CachedTabPanel
               active={tab === 'dashboard' || liveSheetOpen}
@@ -3259,6 +3264,7 @@ function AppContent() {
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}
+                hasCardio={(shownDashboard?.total_cardio_sessions ?? 0) > 0}
                 olderHistory={olderHistoryProps}
                 activeWorkout={activeWorkoutStartedAt !== null}
                 activeWorkoutDate={activeWorkoutDate}
