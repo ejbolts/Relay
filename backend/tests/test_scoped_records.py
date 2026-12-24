@@ -5,21 +5,25 @@ from __future__ import annotations
 
 import json
 import random
+import threading
 from collections import Counter
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from conftest import make_user
-from sqlalchemy import literal_column, select
+from sqlalchemy import event, literal_column, select
+from test_exercise_merge import custom, official
+from test_exercise_merge import merge as merge_exercises
 from test_machine_photo_merge import merge
 from test_personal_records import stored_records
-from test_tracker import upload_machine_photo
+from test_tracker import upload_machine_photo, workout_payload
 from test_weight_mapping import leg_press, log
 
 import app.tracker as tracker
 from app.auth import create_user_session
 from app.config import get_settings
-from app.database import SessionLocal
+from app.database import SessionLocal, engine
 from app.models import (
     BodyMeasurement,
     CardioSession,
@@ -297,53 +301,148 @@ def test_random_histories_have_the_same_records_worked_out_narrowly_and_in_full(
     assert all(scopes[scope] > 10 for scope in ("all_time", "block", "fresh_start")), scopes
 
 
+def add_machines(client, exercise: str, *names: str) -> list[str]:
+    return [upload_machine_photo(client, exercise, name, "red")["id"] for name in names]
+
+
+def convert(client, exercise: str, reference: str, machine: str):
+    """Count the machine's 100 kg as 50 kg on the reference machine."""
+    mapping = {
+        "enabled": True,
+        "reference_machine_id": reference,
+        "machines": [{"id": machine, "machine_kg": 100, "reference_kg": 50}],
+    }
+    return client.put(f"/api/exercises/{exercise}/weight-mapping", json=mapping)
+
+
+def delete_machine(client, machine: str):
+    return client.delete(f"/api/machine-photos/{machine}", params={"detach_from_workouts": True})
+
+
+def log_run(client, exercise: str, days_ago: int, km: float):
+    cardio = {
+        "session_date": str(date.today() - timedelta(days=days_ago)),
+        "activity_type": "Running",
+        "exercise_id": exercise,
+        "duration_minutes": 30,
+        "distance_km": km,
+    }
+    return client.post("/api/cardio", json=cardio)
+
+
 @pytest.mark.parametrize(
     ("first", "deleted"),
     [("Hammer", "Cybex"), ("Unmapped", "Hammer")],
     ids=["converted machine", "reference machine no workout uses"],
 )
 def test_deleting_a_machine_updates_the_records_its_conversion_decided(client, first, deleted):
-    exercise = leg_press(client)
-    machines = {
-        name: upload_machine_photo(client, exercise, name, colour)["id"]
-        for name, colour in (("Hammer", "red"), ("Cybex", "blue"), ("Unmapped", "green"))
-    }
-    mapping = {
-        "enabled": True,
-        "reference_machine_id": machines["Hammer"],
-        "machines": [{"id": machines["Cybex"], "machine_kg": 100, "reference_kg": 50}],
-    }
-    path = f"/api/exercises/{exercise}/weight-mapping"
-    assert client.put(path, json=mapping).status_code == 200
+    exercise, names = leg_press(client), ("Hammer", "Cybex", "Unmapped")
+    machines = dict(zip(names, add_machines(client, exercise, *names), strict=True))
+    assert convert(client, exercise, machines["Hammer"], machines["Cybex"]).status_code == 200
     log(client, exercise, 2, [machines[first]], 60)
     # 50 kg in the Hammer's weights, so no record while the conversion counts.
     cybex_day = log(client, exercise, 1, [machines["Cybex"]], 100)
     assert client.get("/api/personal-records").json() == []
 
-    photo = f"/api/machine-photos/{machines[deleted]}"
-    response = client.delete(photo, params={"detach_from_workouts": True})
+    response = delete_machine(client, machines[deleted])
     assert response.status_code == 204, response.text
     records = client.get("/api/personal-records").json()
     assert {record["workout_id"] for record in records} == {cybex_day["id"]}
     stored_records(client.user["id"])
 
 
+@contextmanager
+def another_device_saves_first(request):
+    """Run another device's request at the last moment it can still be saved before the request
+    in this block: right before that one's first write, which takes the lock."""
+    waiting, answers = [request], []
+
+    def before(_connection, _cursor, statement, *_):
+        if waiting and statement.split()[0] in {"BEGIN", "INSERT", "UPDATE", "DELETE"}:
+            run = waiting.pop()
+            device = threading.Thread(target=lambda: answers.append(run()))
+            device.start()
+            device.join()
+
+    event.listen(engine, "before_cursor_execute", before)
+    try:
+        yield
+    finally:
+        event.remove(engine, "before_cursor_execute", before)
+    assert [answer.status_code for answer in answers] == [200], answers
+
+
+@pytest.mark.parametrize("change", ["log cardio", "change cardio distance"])
+def test_cardio_is_saved_right_while_another_device_merges_its_exercise(client, change):
+    jog, running = custom(client, "My jog", kind="cardio"), official(client, "Running")
+    for days_ago, km in ((9, 5), (1, 6)):
+        assert log_run(client, running["id"], days_ago, km).status_code == 201
+    session = log_run(client, jog["id"], 5, 5).json()
+    with another_device_saves_first(lambda: merge_exercises(client, jog, running)):
+        if change == "log cardio":
+            response = log_run(client, jog["id"], 4, 9)
+        else:
+            path = f"/api/cardio/{session['id']}/metrics"
+            response = client.patch(path, json={"distance_km": 9})
+    assert response.is_success, response.text
+    stored_records(client.user["id"])
+    # The 9 km came before the 6 km, which is no longer a record.
+    records = client.get("/api/personal-records").json()
+    assert {r["value"] for r in records if r["record_type"] == "distance"} == {9}
+
+
+@pytest.mark.parametrize("change", ["log workout", "edit workout", "delete workout"])
+def test_a_workout_is_saved_right_while_another_device_merges_its_exercise(client, change):
+    mine, bench = custom(client, "My press"), official(client)
+    log(client, bench["id"], 9, [], 60)
+    workout = log(client, mine["id"], 5, [], 80)
+    # 70 kg is a record only once the 80 kg before it is gone.
+    expected = log(client, bench["id"], 1, [], 70)
+    path = f"/api/workouts/{workout['id']}"
+    with another_device_saves_first(lambda: merge_exercises(client, mine, bench)):
+        if change == "log workout":
+            expected = log(client, mine["id"], 3, [], 90)
+        elif change == "edit workout":
+            other = workout_payload(official(client, "Deadlift")["id"])
+            assert client.put(path, json=other).status_code == 200
+        else:
+            assert client.delete(path).status_code == 204
+    stored_records(client.user["id"])
+    records = client.get("/api/personal-records").json()
+    assert expected["id"] in {record["workout_id"] for record in records}
+
+
+@pytest.mark.parametrize("deleted", ["converted machine", "reference machine no workout uses"])
+def test_a_machine_is_deleted_right_while_another_device_merges_its_exercise(client, deleted):
+    mine, bench = custom(client, "My press"), official(client)
+    reference, converted = add_machines(client, mine["id"], "Hammer", "Cybex")
+    assert convert(client, mine["id"], reference, converted).status_code == 200
+    log(client, mine["id"], 2, [], 60)
+    log(client, mine["id"], 1, [converted], 100)
+    with another_device_saves_first(lambda: merge_exercises(client, mine, bench)):
+        machine = converted if deleted == "converted machine" else reference
+        response = delete_machine(client, machine)
+    assert response.status_code == 204, response.text
+    stored_records(client.user["id"])
+    assert client.get("/api/personal-records").json()
+
+
+def test_machines_are_merged_right_while_another_device_starts_converting_them(client):
+    exercise = leg_press(client)
+    reference, converted = add_machines(client, exercise, "Hammer", "Cybex")
+    log(client, exercise, 2, [reference], 60)
+    log(client, exercise, 1, [converted], 100)
+    with another_device_saves_first(lambda: convert(client, exercise, reference, converted)):
+        response = merge(client, exercise, {"id": reference}, {"id": converted})
+    assert response.status_code == 200, response.text
+    stored_records(client.user["id"])
+    assert client.get("/api/personal-records").json()
+
+
 def test_cardio_changes_leave_other_records_alone(client):
     exercises = {item["name"]: item["id"] for item in client.get("/api/exercises").json()}
     for days_ago, kg in ((3, 80), (2, 90)):
         log(client, exercises["Barbell Bench Press"], days_ago, [], kg)
-
-    def run(day: str, km: float) -> dict:
-        cardio = {
-            "session_date": day,
-            "activity_type": "Running",
-            "exercise_id": exercises["Running"],
-            "duration_minutes": 30,
-            "distance_km": km,
-        }
-        response = client.post("/api/cardio", json=cardio)
-        assert response.status_code == 201, response.text
-        return response.json()
 
     def rows() -> dict[str, set[str]]:
         """Each exercise's stored record rows: a rebuild gives them new ids."""
@@ -352,9 +451,9 @@ def test_cardio_changes_leave_other_records_alone(client):
             by_exercise.setdefault(record["exercise_name"], set()).add(record["id"])
         return by_exercise
 
-    run("2026-01-01", 5)
+    assert log_run(client, exercises["Running"], 9, 5).status_code == 201
     bench = rows()["Barbell Bench Press"]
-    session = run("2026-01-08", 6)
+    session = log_run(client, exercises["Running"], 1, 6).json()
     logged = rows()
     assert logged["Barbell Bench Press"] == bench
     assert logged["Running"]

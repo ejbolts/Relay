@@ -305,6 +305,13 @@ def get_owned(db: Session, model, item_id: str, user_id: str):
     return item if item is not None and item.user_id == user_id else None
 
 
+def lock_before_reading(db: Session) -> None:
+    """Take the write lock before the first read, for a change that rebuilds the records of only
+    the exercises it read. Another device could otherwise merge one of them away before this
+    change is saved, and the records of the exercise its sets moved to would stay wrong."""
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+
+
 DEFAULT_EXERCISES = (
     ("Barbell Bench Press", WorkoutCategory.PUSH, "Chest", "Barbell"),
     ("Incline Dumbbell Press", WorkoutCategory.PUSH, "Chest", "Dumbbell"),
@@ -1666,6 +1673,7 @@ async def upload_machine_photo(
 def merge_saved_machine_photos(
     exercise_id: str, payload: MachinePhotoMerge, db: DbSession, user: CurrentUser
 ) -> MachinePhotoUsageRead:
+    lock_before_reading(db)
     if not get_owned(db, Exercise, exercise_id, user.id):
         raise HTTPException(404, "Exercise was not found.")
     normalised = exercise_id in normalising_factors(db, user.id)
@@ -1730,6 +1738,7 @@ def delete_machine_photo(
     settings: SettingsDependency,
     detach_from_workouts: bool = False,
 ) -> None:
+    lock_before_reading(db)
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -2273,6 +2282,7 @@ def create_cardio_session(
             "workouts_per_account",
             CARDIO_NOT_SAVED,
         )
+        lock_before_reading(db)
         exercise = get_owned(
             db, Exercise, resolve_exercise_id(db, user.id, payload.exercise_id), user.id
         )
@@ -2479,6 +2489,7 @@ def sync_cardio_session_metrics_to_workout_sets(
 def update_cardio_metrics(
     session_id: str, payload: CardioMetricsUpdate, db: DbSession, user: CurrentUser
 ) -> CardioSession:
+    lock_before_reading(db)
     session = get_owned(db, CardioSession, session_id, user.id)
     if not session:
         raise HTTPException(status_code=404, detail="Cardio session was not found.")
@@ -3745,7 +3756,9 @@ def replace_workout(
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
-    replaced = exercise_ids_in(workout)
+    # Another device may have merged an exercise since the workout was loaded.
+    stored = select(WorkoutMovement.exercise_id).where(WorkoutMovement.workout_id == workout.id)
+    replaced = set(db.scalars(stored))
     replace_workout_contents(db, user.id, workout, payload)
     finish_shared_draft(
         db,
@@ -3777,6 +3790,7 @@ def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> 
 def delete_workout(
     workout_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
 ) -> None:
+    lock_before_reading(db)
     workout = load_workout(db, user.id, workout_id)
     photo_files = workout_photo_files(db, WorkoutPhoto.workout_id == workout.id)
     exercise_ids = exercise_ids_in(workout)
