@@ -227,7 +227,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Being finished: the failure sweep, timings and pictures.
+- **Status:** Built on top of C1; waiting for its review.
 
 ### B2. Quicker answers in a live workout
 
