@@ -393,7 +393,7 @@ Limits stop one account from bloating the server. They sit far above real use (a
 | Workout / exercise / set note   | 2,000 / 1,000 / 500 characters | everyone                    |
 | Photo upload size               | 5 MB (shown to people)         | everyone                    |
 
-CSV imports follow the same limits and save nothing if any is exceeded. A workout saved before a limit was lowered can still be edited, but not grown.
+CSV imports follow the same limits and save nothing if any is exceeded. A workout saved before a limit was lowered can still be edited, but not grown. A session logged with the web's cardio form is sent as a workout and keeps that form's note length of 2,000 characters.
 
 ## User review and follow-up work
 

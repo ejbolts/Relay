@@ -218,3 +218,19 @@ def test_the_cardio_limit_still_holds_but_never_for_a_repeat(other_client, monke
     # The first answer was lost, but the session was saved: confirmed, not refused.
     assert other_client.post("/api/workouts", json=payload).status_code == 201
     assert len(sessions(other_client)) == 1
+
+
+def test_a_note_as_long_as_the_form_allows_is_saved(client):
+    save = cardio_save(client)
+    save["movements"][0]["notes"] = "n" * 2000
+    assert client.post("/api/workouts", json=save).status_code == 201
+    assert sessions(client)[0]["notes"] == "n" * 2000
+
+    # Only the form's own session: an ordinary exercise keeps its limit.
+    for change in ({"cardio_metrics": None}, {"notes": "n" * 2001}):
+        other = cardio_save(client)
+        other["movements"][0] |= {"notes": "n" * 1001} | change
+        assert client.post("/api/workouts", json=other).status_code == 422
+    two = cardio_save(client)
+    two["movements"] = [{**two["movements"][0], "notes": "n" * 1001}, two["movements"][0]]
+    assert client.post("/api/workouts", json=two).status_code == 422
