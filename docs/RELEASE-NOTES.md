@@ -52,7 +52,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
-- **Time off:** Rest days, illness and holidays no longer keep you from a border. Locked In, Hundred Days, Iron Habit, Iron Legion and Four Seasons leave room for them, as do Seven Strong and Monday Club, which were Seven Straight and Never Miss a Monday. You keep every border you have.
+- **Time off:** Seven borders now leave room for rest days, illness and holidays: Locked In, Hundred Days, Iron Habit, Iron Legion, Four Seasons, Seven Strong (was Seven Straight) and Monday Club (was Never Miss a Monday). You keep every border you have.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
