@@ -59,10 +59,6 @@
   appearance: none;
   margin: 0;
 }
-.machine-setting-row input::placeholder {
-  color: var(--p-muted);
-  opacity: 1;
-}
 .machine-settings button {
   display: inline-flex;
   align-items: center;

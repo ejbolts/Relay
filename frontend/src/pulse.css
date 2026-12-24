@@ -125,6 +125,12 @@ body,
   color: var(--p-ink);
 }
 
+/* The browser's own grey is too faint on dark and tinted fields. */
+::placeholder {
+  color: var(--p-muted);
+  opacity: 1;
+}
+
 /* Only the root paints the page colour, so the sun ray and grain below can sit between it and
    the app's content without giving the app its own stacking context. */
 html {
@@ -4508,10 +4514,6 @@ html.edge-swipe-ready .edge-swipe-indicator {
   color: var(--p-ink);
   font: inherit;
   font-size: 0.8125rem;
-}
-
-.logger-screen .set-editor-note::placeholder {
-  color: var(--p-muted);
 }
 
 .logger-screen .set-editor-note {
