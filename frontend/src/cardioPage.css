@@ -68,9 +68,6 @@
   .cardio-week-stats dd {
     white-space: nowrap;
   }
-  .cardio-screen .cardio-progress-grid article {
-    padding-inline: 0.45rem;
-  }
 }
 .cardio-screen .cardio-energy-periods {
   display: flex;
@@ -139,6 +136,11 @@
   font-size: 0.75rem;
   font-weight: 500;
   white-space: nowrap;
+}
+@media (max-width: 22.4rem) {
+  .cardio-screen .cardio-progress-grid article {
+    padding-inline: 0.45rem;
+  }
 }
 .cardio-screen .cardio-progress-grid article > small {
   color: var(--p-muted);
@@ -321,9 +323,12 @@
   text-align: center;
   white-space: nowrap;
 }
-/* Eight dates do not fit side by side here, so every second week keeps its date, this week's too. */
+/* Eight dates do not fit side by side here, so every second week keeps its date, this week's too.
+   A cardio exercise's page picks its own weeks to date. */
 @media (max-width: 23.7rem) {
-  .cardio-trend-week:nth-last-child(even of .cardio-trend-week) .cardio-trend-week-label {
+  .cardio-trend-chart:not(.cardio-minutes-chart)
+    > :nth-last-child(even)
+    > .cardio-trend-week-label {
     visibility: hidden;
   }
 }

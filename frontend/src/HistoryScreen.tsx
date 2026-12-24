@@ -74,6 +74,9 @@ import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
 import { ProgressScreen } from './lazyScreens';
 
+/** A fact that never breaks inside, so a line of them breaks between two. */
+const wholeFact = (fact: string) => fact.replaceAll(' ', '\u00a0');
+
 const categoryNames: Record<WorkoutCategory, string> = {
   upper: 'Upper body',
   lower: 'Lower body',
@@ -485,15 +488,15 @@ export function HistoryScreen({
           subtitle={[
             exerciseHeader.exercise.kind === 'cardio'
               ? 'Cardio'
-              : exerciseHeader.exercise.muscle_group,
+              : wholeFact(exerciseHeader.exercise.muscle_group),
             // A block-scoped count names its block; the equipment makes room for it.
-            exerciseHeader.blockName ? null : exerciseHeader.exercise.equipment,
+            exerciseHeader.blockName ? null : wholeFact(exerciseHeader.exercise.equipment ?? ''),
             exerciseHeader.sessionCount === null
               ? null
-              : `${exerciseHeader.sessionCount}\u00a0${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
+              : `${wholeFact(`${exerciseHeader.sessionCount} ${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}`)}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
           ]
             .filter(Boolean)
-            .join(' \u00b7 ')}
+            .join('\u00a0\u00b7 ')}
           onBack={exerciseHeader.onBack}
           backLabel="Back to exercises"
           actions={

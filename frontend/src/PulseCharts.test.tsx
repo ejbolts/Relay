@@ -6,6 +6,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goalLabelY } from './chartLayout';
 import { TrendChart, type TrendPoint } from './PulseCharts';
 
+describe('TrendChart value axis', () => {
+  const axis = (values: number[]) =>
+    [
+      ...renderToStaticMarkup(
+        <TrendChart
+          points={values.map((value, index) => ({ date: `2026-11-0${index + 1}`, value }))}
+          label="Volume"
+          seriesLabel="Volume"
+          unit="lb"
+        />,
+      ).matchAll(/<text class="pulse-chart-tick" x="33"[^>]*>([^<]*)</g),
+    ].map((match) => match[1]);
+
+  it('writes values out up to a million and shortens larger ones, so they stay in the chart', () => {
+    expect(axis([98_000, 104_000])).toContain('100,000');
+    const millions = axis([3_120_000, 3_480_000]);
+    expect(millions).toContain('3.2M');
+    expect(millions.every((label) => /^3(\.\d+)?M$/.test(label))).toBe(true);
+    expect(new Set(millions).size).toBe(millions.length);
+  });
+});
+
 describe('TrendChart goal path', () => {
   it('shows both maintenance boundaries and a shaded band within the dated goal', () => {
     const markup = renderToStaticMarkup(
