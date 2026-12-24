@@ -287,13 +287,17 @@
 .exercise-list-open:focus-visible::after {
   outline: 2px solid var(--p-accent-text);
 }
+/* Two lines at most; the exercise's own page and its "?" show a longer name in full. */
 .exercise-list-open strong {
-  display: block;
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: break-word;
   text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 /* Its button is a full touch target from the row's top edge down, without making the row taller. */
 .exercise-list-name .exercise-muscle-help {
@@ -339,6 +343,7 @@
 }
 .exercise-list-meta span {
   display: block;
+  white-space: nowrap;
 }
 .exercise-list-spark {
   grid-area: 2 / 3;
@@ -479,6 +484,41 @@
   }
   .exercise-list-rows {
     column-gap: 0.45rem;
+  }
+}
+/* Large text on a phone: the number and chart go under the words, and the initials make room. */
+@media (max-width: 19rem) {
+  .exercise-list-rows {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .exercise-list-icon {
+    display: none;
+  }
+  .exercise-list-name {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .exercise-list-name:has(~ .exercise-list-metric) {
+    padding-right: 0;
+  }
+  .exercise-list-open strong {
+    -webkit-line-clamp: none;
+  }
+  .exercise-list-spark ~ .exercise-list-meta,
+  .exercise-list-meta {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .exercise-list-metric {
+    grid-area: 3 / 1;
+    justify-self: start;
+    margin-top: 0.3rem;
+  }
+  .exercise-list-value {
+    grid-area: 4 / 1;
+    justify-items: start;
+  }
+  .exercise-list-spark {
+    grid-area: 4 / 2;
+    width: 2rem;
   }
 }
 
