@@ -156,7 +156,7 @@ another one to merge first.
   belongs to the day it was started, or just after midnight. "Duration not known" is an added mark in the phone's queue,
   so that no older release throws the entry away.
 - **Done when:** Both kinds of split, midnight, an offline finish and an older release's queue are tested.
-- **Status:** Built, in review.
+- **Status:** Reviewed; two small corrections in progress.
 
 ### A13. Body history that belongs to the app
 
