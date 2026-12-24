@@ -27,7 +27,7 @@ if files:
 sha = subprocess.check_output(['git', '-C', '/home/user/Relay', 'rev-parse', 'origin/feature/stoic-hamilton-f897y8'], text=True).strip()
 def pic(m):
     k, p, alt = m.groups(); u = urls[names[p]]
-    return f'![{alt}]({u})' if k == 'gif' else f'<img width="{250 if k == "img" else 420}" alt="{alt}" src="{u}">'
+    return f'![{alt}]({u})' if k == 'gif' else f'<img width="{250 if k == "img" else 420}" alt="{alt.replace(chr(34), chr(38) + 'quot;')}" src="{u}">'
 body = re.sub(r'\{\{(img|wide|gif):([^|}]+)\|([^}]*)\}\}', pic, src)
 _h = open('/home/user/Relay/docs/reviews/2026-12-24-app-review/CHANGES.md').read()
 _s = lambda h: re.sub(r'[^\w\- ]', '', h.lower()).replace(' ', '-')

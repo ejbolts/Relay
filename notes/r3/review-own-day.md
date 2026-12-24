@@ -39,3 +39,17 @@ Queued offline writes sent the next day (they keep their own date and carry the 
 ## Notes
 - I started one browser run with 1,700 MB free, under the 3,000 MB rule. No failure seen.
 - Test files: `/tmp/relay-review/review-own-day/tests/`. The branch is unchanged.
+
+# Second look (2b4a2f1e, stacked on #713), 24 Dec 17:24 UTC
+
+**Verdict: merge, after #713.** The must-fix and both should-fixes above are fixed.
+
+- **Diff:** compared with a plain merge of fde50f59 and #713, only the four places plus tests and the reference changed. `latest_day()` is used in `replace_workout`, `border_impact` and `stop_challenge`; `tiers_reached` follows it, so Stop is no longer offered either.
+- **My attack tests:** Stop on the earlier device 409, badge kept. The delete warning lists Seven Strong on all three devices, for the older workout too. A friend a day ahead sees streak 3. A later-dated workout with a typo is asked about on 25, 24, 23 Dec and without a header; moving an older day away is asked about on 25, 24 Dec and without a header.
+- **Both changes' own tests on this head:** 75 pass (`test_member_day`, `test_edit_impact`, `test_border_impact`).
+- **Running app** (my own build of this head, server in UTC on 24 Dec):
+  - Phone in Auckland on 25 Dec, sample-heavy with heart rate zones set: a 40-minute session logged with the form takes "Cardio this week" from 39 to 79 min and Zone 2 from 0 to 40 of 150. Asked for 24 Dec, the server gives Zone 2 as 0. Picture: `/tmp/relay-review/review-own-day/second-week-strip.png`.
+  - Browser in 24 Dec: no Stop challenge on There and Back; sent anyway, 409 and the badge stays. Picture: `second-earlier-badge.png`.
+- **New, optional:** a workout dated tomorrow with today still open cuts a friend's live streak on the shared profile: trained 21-23 Dec, one dated 25 Dec, shown on 24 Dec as 1; the rule before (days up to today) gives 3 by reading. `shared_consistency` (`backend/app/sharing.py:1159`) starts at the latest dated day. It needs a workout dated ahead, so it can wait.
+- **By design:** a reader a day behind sees a streak that ended yesterday for up to a day longer.
+- **To do before a PR:** `frontend/dist` in the branch's worktree is from 11:19, before #713 was merged; rebuild it before taking pictures there.

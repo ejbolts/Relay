@@ -1,0 +1,46 @@
+Planned as D4 in the review's change list (`docs/reviews/2026-12-24-app-review/CHANGES.md` in #678). It can be merged in any order.
+
+## What changed and why
+
+If you merged two exercises that you had done in the same workout, that workout then held the exercise twice. **It could never be saved again:** "An exercise can only be added once per workout." A workout that was still open during the merge couldn't be finished either. Both faults are in the live app.
+
+- **The two become one:** all sets in their order, with the notes, machines and machine settings of both.
+- **Where one entry can't hold everything, both stay and the workout still saves.** That is so with two seat settings, sets with and without a machine, two supersets, very long notes or more than 100 sets.
+- **Cardio always stays two sessions.** Climb, longest run, pace and zones count per session, so joining two would take borders away or give badges nobody earned.
+- **Each cardio session keeps its own numbers.** Before, one without calories took over those of its twin at the next update, so 300 kcal counted as 600.
+- **Nothing in your history changes by itself.** A workout that already has the fault can be edited again, and is joined when you save it.
+
+## Before and after
+
+An edit of a workout after its two pulldown exercises were merged (390 x 844):
+
+The layout did not change, so there are no pictures at other sizes.
+
+## Pictures
+
+3 pictures are on the `pr-media` branch: open the folder `app-review-2026-12-24/merge-editable`, which shows them with this text.
+
+## How it was checked
+
+- **Generated histories:** 36 workouts with strength, machines, notes, settings, supersets and cardio, merged, then all edited, then a new release started. Sets, records, borders, badges, muscle volume and training time are the same after every step, also when three workouts were still open during the merge.
+- **An independent reviewer looked twice.** The first version also repaired old workouts at start. They showed that this could keep a server from starting and take an earned Everest border away (9,400 to 7,240 m), so it was dropped and cardio is no longer joined. They also found that long notes were still refused, that settings and supersets got lost, and, in the second look, that a set done without a machine was given one. All are fixed with tests.
+- On the final version they ran 135 generated workouts through merges, edits, finishing and a new release, 66 of them with one exercise three times or more. No set, note or machine changed. The order of the sets changed in 3 (see Risks).
+- Old workouts opened and saved in the browser without errors. Finishing a workout was tested on the server, not in the browser.
+- Together with #683 and #711 it merges without conflicts, and their tests pass. That check showed that a merge on another device at the moment you finish could be refused; it is now saved right.
+- 30 new server tests, the related ones, types and lint. One older test changed on purpose: the server no longer refuses a strength exercise sent twice, it joins the two.
+
+**To try it:** log a workout with an exercise of your own and Lat Pulldown. Merge yours into Lat Pulldown, then edit and save the workout.
+
+## Risks
+
+- **Medium:** a merge now rewrites the workouts that had both exercises. No set, note, setting or photo is dropped, but a merge can't be undone, as before.
+- If you merge two exercises of one workout into a third, one after the other, their sets can end up in the order of the merges instead of the order you did them. The sets themselves stay the same.
+- Two entries that one can't hold still show the exercise twice.
+- A cardio session that an earlier update already gave its twin's numbers can't be told from a real one. **Edit metrics** on the session clears them.
+- Installed apps need no update: they open and save these workouts as they are.
+
+## Android and iOS
+
+_Suggestion, not tested on Android/iOS:_ open a workout after such a merge, edit it and save. Finish a workout that had both exercises open during the merge. Edit one of two merged runs. The server does all of it, so the app should need no change.
+
+Platforms: both

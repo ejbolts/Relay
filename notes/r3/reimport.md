@@ -1,4 +1,4 @@
-> **State, 24 Dec, after the review (`review-reimport.md`).** Head ff77991f, pushed. No migration. Contains #707 at 8c64bf03 (with #691 and #697). Left: opening the PR. GitHub has not checked this branch: its checks run only on pull requests.
+> **State, 24 Dec 17:22 UTC.** Head 86078cfd (the reviewer's last points fixed by the coordinator), pushed. Built once; all "after" pictures retaken from it; PR text in `pr/reimport.md`. On this head: `test_import_newer_export`, `test_import_histories` and 22 web import tests pass. Contains #707 (with #691 and #697). Left: opening the PR.
 
 # D3. A newer export of the same app adds only the new workouts
 

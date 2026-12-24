@@ -1,4 +1,4 @@
-> **State (reviewer, D4, head a3db7e70):** done. Own worktree `/home/user/wt/rv-merge-editable` (detached, nothing committed or pushed). My tests: `/tmp/relay-review/rv-merge-editable/tests/` (copy into `backend/tests/`); scripts: `/tmp/relay-review/rv-merge-editable/w/`. Servers stopped.
+> **State (reviewer, D4):** last fix 8384bc13 checked: MERGE, see "Last fix" at the end; second look at 0f751d61 before it; everything above it is about a3db7e70. Own worktree `/home/user/wt/rv-merge-editable` (detached, nothing committed or pushed). My tests: `/tmp/relay-review/rv-merge-editable/tests/` (copy into `backend/tests/`); scripts: `/tmp/relay-review/rv-merge-editable/w/`. Servers stopped.
 
 # Review D4: a workout stays editable after merging (feature/merge-stays-editable)
 
@@ -42,3 +42,45 @@ Not through the released API: it refuses it. File imports group sets by exercise
 
 ## Not tested
 Native app; combined trees run together (only merge-tree and reading); Train together, reactions, video links and photos of a workout with real rows (the join touches none of those tables); a real small server.
+
+# Second look (head 0f751d61)
+
+**Verdict: merge after one small fix (number 1).** All three must-fixes and both should-fixes of the first look are gone, and nothing rewrites history at start any more.
+
+## Should fix, before merging
+1. **A set done without a machine is given another exercise's machine when three entries become one.** Bench with a rack, a press without a machine, a press with a cable, all merged into bench: the sets had rack / none / cable and end as rack / RACK / cable. It happens on the second merge, and also when a workout with all three is finished or saved. The report says "never the other's". It is written for good and feeds machine history and normalised weights. The released version leaves such a set alone.
+   Cause: `_join` and `_sets_with_machine` fill every set without a machine from the entry's only pin, also the sets that came in with an earlier join. Possible fix: once a set in the entry names a machine, leave the others empty, and write an entry's own pin on its sets whenever the two entries' pins differ, not only when there are two or more.
+   `test_rv_second.py::test_two_merges_one_after_the_other_give_no_set_a_machine` and `::test_the_same_in_a_workout_open_during_the_merges` (both fail).
+
+## Optional
+2. Three entries of which the first and third fit but the second doesn't (another seat): the third's sets now stand before the second's. No set is lost.
+
+## My first tests
+- 12 of 15 pass unchanged, as the builder says. Two expect the dropped repair: right to fail now.
+- `test_merge_between_reading_the_names_and_saving` stops at "database is locked": **that is right.** The names are now read after the save has the lock, so another device's merge has to wait and that moment no longer exists. I moved the merge to the last moment it can still happen (`test_merge_at_the_last_moment_before_the_lock`): saved, joined.
+
+## Checked and fine
+- **Everest and "First 10K":** released merge or new merge, then all ten workouts edited, then a new release: 9,400 m, border worn, no 10K at every step. The same with #711 and #683 merged in.
+- **Generated histories** (two of 50 workouts merged by the branch, one of 120 merged by the released version): every workout edited as three app versions (none, 1.3.0, 1.5.0), then a new release. Notes, settings, supersets, machine photos, all cardio numbers, borders, badges and records stay; for the two of 50, records and awards equal those after the released merge. Only findings 1 and 2 showed. The released version itself changed cardio numbers in 21 and 16 of the 50 workouts at the next new release; the branch changes none.
+- **600 + 600 characters:** finish and edit are saved, as two entries.
+- **Old double, edited twice** by an app without a version, 1.3.0, 1.4.2 and 1.5.0: saved; short notes join, long notes stay two, partial reps kept.
+- **Web, 390x844:** old doubles with Seat 3 / Seat 5 and two supersets, with long notes, and with two walks: opened, edited, saved, nothing lost, no console errors. Picture: `media/merge-editable/review-second-look-390x844.png`.
+- **#711 and #683 merged locally:** no conflicts; the builder's two files and `test_scoped_records.py` pass, mine give the same result as without them.
+
+## Not tested
+Native app; #711's own tests in the merged tree; #697.
+
+---
+
+# Last fix (8384bc13)
+
+**Verdict: merge.** The set without a machine stays without one; I found nothing lost.
+
+- **My tests:** the two that failed now pass. Of the first 15, 12 pass and the same 3 fail as before, as expected (two want the dropped repair, one stops at the save's own lock).
+- **Generated histories:** 135 new workouts (57 with an exercise twice after the merges, 66 with it three times or more, in mixed order): merge, second merge and three more, every one edited (no version, 1.3.0, 1.5.0), finished again as if open during the merges, then a new release. No set, note, setting, machine, superset, border or badge changed.
+- **Order: one exception, 3 of the 135.** Bench 60, press A 50, press B 40. Merge B into bench first, then A: the sets end as 60, 40, 50. The first merge joins B to bench across A, which was still another exercise then. Merging A first, or finishing the workout after the merges, keeps 60, 50, 40. Nothing is lost and no record moves. Optional; not worth holding the merge for. Test: `test_rv_second.py::test_order_of_three_after_two_merges[cable]` (fails).
+- **Old workout whose only pin is not on its sets** (123 sets emptied that way in a copy of the same histories): every one opens over the API and saves. The server gives the sets nothing: 8 of 8 unchanged as 1.2.0 (field left out) and as 1.3.0 (field empty). The apps themselves put the exercise's only machine on them when they save (`frontend/src/workoutFinish.ts`; 1.3.0 `App.tsx` line 4764). The released version does the same, it is the machine pinned to that very exercise, and this branch doesn't touch it. Sent that way, 45 of 45 kept sets, order and machines, and no set got another exercise's machine.
+  In a real browser (390x844) one such workout with the exercise twice was opened, edited and saved; sets, order and machines the same.
+- **Diff read in full:** nothing lost. What follows from it: an exercise without a machine beside the same one with a machine stays twice in the workout, and saves.
+
+Not tested: the native app, the finish in a browser.

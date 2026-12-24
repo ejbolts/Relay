@@ -1,4 +1,4 @@
-**Merge #713 first.** This branch contains its commits, with the one line there that must change for this. Planned as [D1 in the review's change list](https://github.com/ejbolts/Relay/blob/2548ceb6a9a4fd0d9ace558703deb5a474ae9e3b/docs/reviews/2026-12-24-app-review/CHANGES.md#d1-the-day-is-yours-not-the-servers).
+**Merge #713 first.** This branch contains its commits, with the one line there that must change for this. Planned as [D1 in the review's change list](https://github.com/ejbolts/Relay/blob/1fcba06b58a1cae767968271e25a8db9a3377d71/docs/reviews/2026-12-24-app-review/CHANGES.md#d1-the-day-is-yours-not-the-servers).
 
 ## What changed and why
 
@@ -17,12 +17,12 @@ A phone in Auckland on 25 December, while it is still the 24th on the server. A 
 
 | Before | After |
 | --- | --- |
-| <img width="250" alt="Before: this morning's run is missing from the weekly zone goal, 23 of 150 minutes" src="https://raw.githubusercontent.com/ejbolts/Relay/1db9ce9c49fcb16658109e6cf7e0b11aef8c97ef/app-review-2026-12-24/own-day/flows-cardio-trend-before-390x844.jpg"> | <img width="250" alt="After: 63 of 150 minutes" src="https://raw.githubusercontent.com/ejbolts/Relay/1db9ce9c49fcb16658109e6cf7e0b11aef8c97ef/app-review-2026-12-24/own-day/flows-cardio-trend-after-390x844.jpg"> |
-| <img width="250" alt="Before: a training block that starts today is refused" src="https://raw.githubusercontent.com/ejbolts/Relay/1db9ce9c49fcb16658109e6cf7e0b11aef8c97ef/app-review-2026-12-24/own-day/flows-block-today-before-390x844.jpg"> | <img width="250" alt="After: the block starts today" src="https://raw.githubusercontent.com/ejbolts/Relay/1db9ce9c49fcb16658109e6cf7e0b11aef8c97ef/app-review-2026-12-24/own-day/flows-block-today-after-390x844.jpg"> |
+| <img width="250" alt="Before: this morning's run is missing from the weekly zone goal, 23 of 150 minutes" src="https://raw.githubusercontent.com/ejbolts/Relay/24dc59cfc6118f68a446f1c02f3c95a356188a15/app-review-2026-12-24/own-day/flows-cardio-trend-before-390x844.jpg"> | <img width="250" alt="After: 63 of 150 minutes" src="https://raw.githubusercontent.com/ejbolts/Relay/24dc59cfc6118f68a446f1c02f3c95a356188a15/app-review-2026-12-24/own-day/flows-cardio-trend-after-390x844.jpg"> |
+| <img width="250" alt="Before: a training block that starts today is refused" src="https://raw.githubusercontent.com/ejbolts/Relay/24dc59cfc6118f68a446f1c02f3c95a356188a15/app-review-2026-12-24/own-day/flows-block-today-before-390x844.jpg"> | <img width="250" alt="After: the block starts today" src="https://raw.githubusercontent.com/ejbolts/Relay/24dc59cfc6118f68a446f1c02f3c95a356188a15/app-review-2026-12-24/own-day/flows-block-today-after-390x844.jpg"> |
 
 | The border this morning's run earned |
 | --- |
-| <img width="250" alt="After: the new border is celebrated at once" src="https://raw.githubusercontent.com/ejbolts/Relay/1db9ce9c49fcb16658109e6cf7e0b11aef8c97ef/app-review-2026-12-24/own-day/flows-award-this-morning-after-390x844.jpg"> |
+| <img width="250" alt="After: the new border is celebrated at once" src="https://raw.githubusercontent.com/ejbolts/Relay/24dc59cfc6118f68a446f1c02f3c95a356188a15/app-review-2026-12-24/own-day/flows-award-this-morning-after-390x844.jpg"> |
 
 No layout changes, so the pictures show one size.
 

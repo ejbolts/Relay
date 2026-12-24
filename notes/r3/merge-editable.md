@@ -1,4 +1,4 @@
-> **State, 24 Dec, fourth round (after the review).** Done and pushed, head 0f751d61. Left: nothing. Servers stopped, trial worktrees removed.
+> **State, 24 Dec, fifth round (after the second look).** Done and pushed, head 8384bc13. Fixed since 0f751d61: a set done without a machine never gets one. Final PR text: `/tmp/relay-review/pr/merge-editable.md` (the draft below is older). Left: nothing. Servers stopped, trial worktrees removed.
 > The repair at start is gone: no history is rewritten unless the person merges exercises or saves the workout. No migration, not stacked.
 
 # D4. A workout stays editable after merging two of its exercises
@@ -11,7 +11,7 @@ Merging moved a workout's entries to the exercise that stays. A workout that had
 ## What changed
 One rule (`repeated_exercises.py`): **two entries become one only when one entry can hold everything of both. Otherwise they stay two, and the workout saves with both.**
 - **Joined:** all sets in order at the place of the first, with their ids, the notes, machines and machine settings of both. On a merge (only in workouts that had both), and on every save: finish, edit, auto-save, a retry after a lost answer.
-- **Stay two:** a machine setting with two values (Seat 3 and Seat 5), two supersets with other exercises, more than 100 sets, notes over the account's limit for one exercise (1,000 characters by default), and always cardio.
+- **Stay two:** a set without a machine beside a machine (the web app gives such a set the only pinned one, and with several refuses to save until each set has one), a machine setting with two values (Seat 3 and Seat 5), two supersets with other exercises, more than 100 sets, notes over the account's limit for one exercise (1,000 characters by default), and always cardio.
 - **Split days and workout types** follow the same rule. Two entries with different rep ranges (heavy and light) stay two, and so does cardio.
 - **Each cardio entry keeps the numbers of its own session** when sessions are worked out again (a save, or the first start after an update): matched by time and distance, then in order (`own_cardio_metrics`).
 - **Another device merges in the moment a save arrives:** finishing a workout now looks up merged exercises after it has the write lock, as an edit already did, so it is saved right.
@@ -32,20 +32,20 @@ Climb is incline times distance of one session, and "First 10K", pace and zone c
 Old app, new server: opens and saves all of these. New app, old server: as today. No new field.
 
 ## Checks
-- `test_repeated_exercises.py` (21 cases) and `test_merge_keeps_history.py`: **generated histories** (4 seeds, two accounts each, 9 workouts with strength, cardio, notes, settings and supersets). One account's merge is left as the released version leaves it, the other's joins and has 3 workouts open during the merge. Merge, edit every workout, start a new release: sets, notes, settings, supersets, sessions, records, borders, badges, muscle volume, calendar and training time are the same at every step and in both accounts. With the old look-up of cardio numbers put back, all 4 seeds fail.
+- `test_repeated_exercises.py` (26 cases) and `test_merge_keeps_history.py`: **generated histories** (4 seeds, two accounts each, 9 workouts with strength, cardio, notes, settings and supersets). One account's merge is left as the released version leaves it, the other's joins and has 3 workouts open during the merge. Merge, edit every workout, start a new release: sets, notes, settings, supersets, sessions, records, borders, badges, muscle volume, calendar and training time are the same at every step and in both accounts. With the old look-up of cardio numbers put back, all 4 seeds fail.
 - **The reviewer's tests: 12 of 15 pass as they are, 3 do not.** Two expect the repair at start (`test_calories_typed_on_one_session_only`, `test_import_merge_repair_undo`); changed to expect that nothing is joined at start, they pass. The third, `test_merge_between_reading_the_names_and_saving`, passed until the last commit. It runs a merge inside the save, between reading the names and writing; the save now holds the write lock there, so a real merge would wait, and the test, which runs it in the same request, stops at "database is locked". The same race at the last moment it can still happen is covered by `test_exercises_merged_on_another_device_right_before_a_save` (finish and edit; the finish case fails without the last commit).
-- Related files: at the final head: my three files (48 cases), tracker, workout revisions, save sessions, client versions, active workouts, auto-save, finished drafts, and the test of the first finding. One commit earlier (before the lock fix): derived data, performance, routines, workout types, cardio records, zones and CSV, set machines, machine photo merge. All pass. Full suites not run; CI does that.
+- Related files: at the final head: the two new files and `test_exercise_merge.py` (53 cases), tracker, workout revisions, save sessions, client versions, active workouts, auto-save, finished drafts, and the test of the first finding. One commit earlier (before the lock fix): derived data, performance, routines, workout types, cardio records, zones and CSV, set machines, machine photo merge. All pass. Full suites not run; CI does that.
 - **With #683 merged locally:** all 12 cases of `test_scoped_records.py` pass, incl. the eight with another device saving first (log, edit and delete a workout among them), and so do both of my files. So D4 needs no stacking on #683.
 - **With #711, #697 and #683 merged locally, final head:** the tests of #711 and #697 pass, and so does a trial test (not in the branch) of a number emptied beside a merged twin with 300 kcal: it stays empty after the merge and a new release. The reviewer's tests give the same result there as above. My two files passed with #711 and #697 one commit earlier.
-- Two existing assertions changed on purpose: `test_exercise_merge.py` expected two entries (now one with all sets, same ids); `test_tracker.py` expected 422 for one strength exercise twice (now joined).
+- One existing assertion changed on purpose: `test_tracker.py` expected 422 for one strength exercise twice (now joined).
 - **Running app** (sample-regular, 390x844): merge, edit, save; an old double made by the old build, edited and saved in the new one; a merged hill and easy walk with one distance changed (6 to 7 km), the other untouched. No page errors.
-- merge-tree: clean with every open branch except the two release-note lines of `search-sessions` (both bullets stay).
+- merge-tree at 8384bc13: clean with every open pull request; only the two release-note lines meet `split-editor-in-one-piece`, which has no pull request yet (both bullets stay).
 
 Pictures (`media/merge-editable/`): `workout-saved-before/after-390x844.png` (best pair), `workout-saved-cardio-after-390x844.png` (two walks stay two), `training-merged-workout-before/after`, `workout-saved-old-double-390x844.png`. The two `review-*` pictures are the reviewer's, of the version before.
 
 ## What a reviewer should attack
 - `own_cardio_metrics` when a twin is deleted and the other one changed in the same edit: with no equal time and distance left, the first session's numbers go on.
-- A set without a machine gets its own exercise's only machine when the two had different ones, never the other's.
+- Three and more entries: a later one can only join the entry right before it, so sets keep their order (rack / no machine / cable stays three).
 - The editor and the history with one exercise twice (cardio): possible before too, but now it can be saved.
 
 ## Draft PR text

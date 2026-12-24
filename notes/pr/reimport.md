@@ -1,0 +1,49 @@
+**Merge #691, #697 and #707 first.** This branch contains their commits. No migration. Planned as {{plan:D3|D3 in the review's change list}}.
+
+## What changed and why
+
+If you import from Strong, Hevy or a spreadsheet, rename or merge an exercise and later import a newer export, Relay added your whole history a second time.
+
+- **Relay remembers what an import brought in:** which exercise each name became, and which sessions it had. A newer export adds only the new workouts, also after a rename, a merge or a match made by hand.
+- **Deleted stays deleted, corrected is not doubled.** The review says how many sessions you deleted, and one box adds them again.
+- **Not sure is never skipped.** If only the day and the sets match a workout you have, the review names it and adds it, unless you tick the box that leaves such sessions out.
+- **The review says what it can't know:** sessions from before or around your last import come in again if you corrected or deleted them before Relay remembered this.
+- **New sessions are listed first**, and the warnings are readable in light mode. They were dark on dark.
+
+| Width | Before | After |
+| --- | --- | --- |
+| 390 x 844 | {{img:/tmp/relay-review/media/reimport/import-review-before-390x844.png|Before: all four sessions are added and the renamed exercise is made anew}} | {{img:/tmp/relay-review/media/reimport/import-review-after-390x844.png|After: one new session, two skipped, the deleted one stays deleted}} |
+
+| 360 x 780 | 390 x 844 | 440 x 956 |
+| --- | --- | --- |
+| {{img:/tmp/relay-review/media/reimport/import-review-similar-after-360x780.png|Sessions that look like ones you have, with the box and both warnings, at 360 pixels}} | {{img:/tmp/relay-review/media/reimport/import-review-similar-after-390x844.png|The same review at 390 pixels}} | {{img:/tmp/relay-review/media/reimport/import-review-similar-after-440x956.png|The same review at 440 pixels}} |
+
+| Box ticked | Dark theme | Deleted session added again |
+| --- | --- | --- |
+| {{img:/tmp/relay-review/media/reimport/import-review-left-out-after-390x844.png|Six lookalikes left out, the new sessions listed first}} | {{img:/tmp/relay-review/media/reimport/import-review-left-out-dark-440x956.png|The same review in the dark theme}} | {{img:/tmp/relay-review/media/reimport/import-review-add-again-after-390x844.png|The deleted session is added again}} |
+
+## How it was checked
+
+- An independent reviewer looked twice. The first look found real workouts left out, because only their numbers matched another exercise: 103 of 450 in files with one exercise each. The second look found 0 of 450.
+- The reviewer's random histories in the second look (renames, merges, edits, deletes, undos, whole and partial files, imports from before this release): 28 histories with 119 imports and no fault. 26 sessions were doubled for a known reason and with the warning, 2 without it (see Risks).
+- Undo takes back exactly what the import added, with and without the box.
+- The real 1.4.2 web app on this server shows both warnings and lists new sessions first.
+- Speed with a long history, one run each, #707 and then this: first review 1.50 and 1.24 s of processor time, import 10.5 and 9.3 s, a second review 2.53 and 2.69 s. No clear difference.
+- The reviewer's last points were fixed after the second look: the warning now also covers the day of the last import and the day after, one sentence is shorter, and the warnings box is higher. On that final version the 22 web tests of the import and the two server test files for repeated imports pass, and the pictures were taken from it. The reviewer has not seen it.
+
+**To try it:** import a CSV in Settings > Data & connections, rename one of its exercises, delete one of its workouts, add a day to the file and import it again. The review offers one new session.
+
+## Risks
+
+Medium: this decides which sessions are skipped. It never deletes or changes a workout.
+
+- Imports from before this release remembered nothing, so workouts corrected or deleted since can come in once more with the next import. The review says so, except in one rare case: the same file is now chosen as another app's.
+- A session changed in the other app after the import comes in as a new workout, as before.
+- Two exercises matched to the same Relay exercise from separate files, with the same day and sets, count as one workout, as before.
+- History that is already doubled is not cleaned up. Undoing the second import in Import history removes it.
+
+## Android and iOS
+
+_Suggestion, not tested on Android/iOS:_ import the same file twice in the native app and read the review. It shows the new texts from the server and lists new sessions first. The two boxes are not there yet (`mobile/PARITY.md`); matching the exercise has the same effect as leaving lookalikes out.
+
+Platforms: both (server and shared texts); the two boxes are web only (mobile gap recorded in mobile/PARITY.md)

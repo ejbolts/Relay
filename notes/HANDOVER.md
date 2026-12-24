@@ -199,3 +199,12 @@ C8 ce8eb2f0: pictures to retake, AppWorkoutRecovery, 6 conflicts -> a5a7.
 note-anchor.py <worktree> "<bullet start>" [branches..] finds a place for a release note that merges with every open PR.
 17:21 real: 85 % used, machine quiet: short second looks D1 -> a44138, D4 -> a21b36.
 17:33: pr/own-day.md + body ready; open after a44138's OK: pr.py own-day feature/members-own-day 'Today is your own day, wherever you train'
+17:24: D3 = #715 (after #691,#697,#707). D1 text ready; waiting a44138 (D1) and a21b36 (D4).
+17:26: D1 = #716 (after #713). Waiting only for a21b36 (D4). D9 must use member_today() in derived_data.py:85 when merged with #716. aa5f free -> D13 after 19:20 (stack on #716 where needed).
+17:28: D4 second look: one small fix -> a20e (then PR text pr/merge-editable.md). C13 2d2b41b0 second look -> a6caabeb. 87 %.
+17:33: C13 = #717 (217a4eef, any order; WATER_RATIO 0.025 + test). A13 builds on it. Loose, for BACKLOG/owner: Home shows every weight loss in green whatever the goal. Running: a20e (D4 last fix + PR text).
+17:37: D4 fixed at 8384bc13, PR text ready (pr/merge-editable.md, title idea 'Workouts stay editable after merging exercises'); a21b36 runs its scripts on the last fix; if merge -> pr.py merge-editable feature/merge-stays-editable. Then full stop until 19:20 UTC.
+17:47 UTC FULL STOP until 19:20 UTC. Opened since the last list: D3 #715, D1 #716, C13 #717, D4 #718 (8384bc13, any order). All green except #718 (checks running).
+  pr.py now escapes quotes in picture descriptions. No agent is running.
+  Resume order at 19:23: D17 (a5104) first; then reviews A10, D19; second looks D9, A18; A17 fixes (ac954); D14 (a421); C8; A13; A12; A11; A5; C5; new: D20, D15, D16, D10-12, D13 (aa5f, stack on #716), B2, A14, A15.
+  For the final list to the owner: Home shows every weight loss in green whatever the goal.
