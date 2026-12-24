@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import threading
 from datetime import datetime, timedelta
 from typing import Literal, NamedTuple
@@ -53,6 +54,8 @@ from .auth import as_utc, hash_token, origin_matches_host, session_token
 from .database import SessionLocal, begin_write_now, database_is_busy
 from .models import LiveWorkout, ProfileSharing, User, UserSession, utc_now
 from .session_events import session_events
+
+logger = logging.getLogger(__name__)
 
 PRIVATE = "private"
 # Longer than any real session; caps a workout whose app never reports again.
@@ -344,6 +347,18 @@ class PresenceHub:
 
 
 hub = PresenceHub()
+
+
+@contextlib.contextmanager
+def after_commit_notice():
+    """For notices sent as a save commits. The save is stored, so a notice that fails is logged
+    and the request still succeeds: open windows catch up with their next timed read."""
+    try:
+        yield
+    except Exception:
+        logger.exception("Could not tell open windows about a saved change")
+
+
 session_events.on_change(hub.sessions_changed)
 
 

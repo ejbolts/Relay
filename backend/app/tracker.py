@@ -99,6 +99,7 @@ from .photo_storage import (
     store_machine_photo,
 )
 from .photo_variants import medium_copy
+from .presence import after_commit_notice
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
@@ -288,8 +289,9 @@ def _broadcast_training_revisions(session: Session) -> None:
     pending = session.info.pop(_PENDING_REVISIONS_INFO_KEY, None)
     if not pending:
         return
-    for user_id, revision in pending.items():
-        presence_hub.training_revision_changed(user_id, revision)
+    with after_commit_notice():
+        for user_id, revision in pending.items():
+            presence_hub.training_revision_changed(user_id, revision)
 
 
 @sa_event.listens_for(Session, "after_rollback")

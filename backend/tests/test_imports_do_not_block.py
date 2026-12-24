@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import itertools
 import json
 import random
 import sqlite3
@@ -512,6 +513,24 @@ def busy(*_):
 
 
 @contextmanager
+def fault_at(number: int):
+    """Refuses one statement of the next request, counted from 0; set once it has done so."""
+    refused, statements = threading.Event(), itertools.count()
+
+    def refuse(*_):
+        # Requests run in these threads; the app's background work does not.
+        if threading.current_thread().name.startswith("AnyIO") and next(statements) == number:
+            refused.set()
+            busy()
+
+    event.listen(engine, "before_cursor_execute", refuse)
+    try:
+        yield refused
+    finally:
+        event.remove(engine, "before_cursor_execute", refuse)
+
+
+@contextmanager
 def another_save_from(statement: str):
     """Another process's save, which takes the database at its first chance from `statement` on."""
     waiting = False
@@ -583,6 +602,32 @@ def test_refused_sample_seed_leaves_registration_retryable(client, monkeypatch, 
         assert other.in_transaction
     assert (count(User), count(TrainingWorkout), count(BodyMeasurement)) == (2, 5, 3)
     assert count(CardioSession) == 1
+
+
+def test_a_sign_up_is_refused_whole_or_not_at_all(client, fixture_password_hash, monkeypatch):
+    """Refused at each statement in turn, including any that would come after its commit."""
+    # Twenty sign-ups: hashing each time, which is not tested here, would take most of the test.
+    monkeypatch.setattr(accounts, "hash_password", lambda _: fixture_password_hash)
+    before = rows()
+    for number in itertools.count():
+        with fault_at(number) as fault:
+            answer = client.post("/api/auth/register", json=NEWCOMER)
+        if not fault.is_set():
+            break
+        assert_busy(answer)
+        assert rows() == before, number
+    assert answer.status_code == 201, answer.text
+    assert number > 10
+
+
+def test_a_notice_that_fails_does_not_fail_a_stored_sign_up(client, monkeypatch, caplog):
+    def fail(*_):
+        raise ValueError("no such window")
+
+    monkeypatch.setattr(hub, "training_revision_changed", fail)
+    answer = client.post("/api/auth/register", json=NEWCOMER)
+    assert answer.status_code == 201, answer.text
+    assert "Could not tell open windows" in caplog.text
 
 
 def test_a_refused_first_sign_up_claims_nothing(anonymous_client, monkeypatch):
