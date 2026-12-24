@@ -9,7 +9,10 @@ export async function clearDialogs(page, wait = 700) {
     const dialog = page.locator('dialog[open]').last();
     if (await dialog.count()) {
       const close = dialog.locator('.popup-dialog-close, button[aria-label^="Close"], button[aria-label^="Dismiss"]');
-      if (await close.count()) await close.first().evaluate((el) => el.click()).catch(() => {});
+      // A form with changes asks first; its own Close would only bring the form back.
+      const discard = dialog.locator('button').filter({ hasText: /^Discard( changes)?$/ });
+      if (await discard.count()) await discard.first().evaluate((el) => el.click()).catch(() => {});
+      else if (await close.count()) await close.first().evaluate((el) => el.click()).catch(() => {});
       else await page.keyboard.press('Escape');
       await page.waitForTimeout(200);
       quiet = Date.now() + Math.max(400, wait / 2);
@@ -257,7 +260,10 @@ export const SCREENS = [
       await t.step('add exercise', async () => {
         await editor();
         await t.press(/^\W*Add exercise$/);
+        const search = t.page.locator('dialog[open]').last().locator('.routine-exercise-search');
+        await search.locator('.routine-exercise-search-results button').first().waitFor();
         await t.check('add exercise');
+        if (!(await search.count())) throw new Error('the search was not on top');
       });
       await t.step('all splits', async () => {
         await t.reload();
