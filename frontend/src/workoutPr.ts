@@ -696,7 +696,12 @@ export function prToastLines(entries: PrToastEntry[], weightUnit: WeightUnit) {
         : entry.estimateKg != null && entry.labels.some(isEstimateLabel)
           ? `Est. 1RM ${formatWeight(entry.estimateKg, weightUnit, 1)}`
           : entry.bodyweightKg != null
-            ? bodyweightContext(entry.weightKg, entry.bodyweightKg, weightUnit)
+            ? bodyweightContext(
+                entry.weightKg,
+                entry.bodyweightKg,
+                weightUnit,
+                entry.help ? 'help' : 'plain',
+              )
             : '';
     return {
       title: prBadgeLabel(entry.labels),

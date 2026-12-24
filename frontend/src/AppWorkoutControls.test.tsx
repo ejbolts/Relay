@@ -291,6 +291,18 @@ describe('quieter set rows', () => {
     expect(ratios[0].closest('[data-set-key]')?.getAttribute('data-set-key')).toBe('set-1');
   });
 
+  it('says on an assisted lift how much of the body the set with the least help lifted', async () => {
+    liveDraft([60, 20, 40], { ...bench, name: 'Assisted pull-up', equipment: null }, false);
+    const ratios = () =>
+      [...container.querySelectorAll('.completed-set-bodyweight')].map((item) => item.textContent);
+    await mount();
+    await tick(1);
+    expect(ratios()).toEqual(['0.25× BW · at 80 kg BW']);
+    await tick(2);
+    await tick(3);
+    expect(ratios()).toEqual(['0.75× BW · at 80 kg BW']);
+  });
+
   it('has no menu on a set row: Delete set sits in the open set', async () => {
     liveDraft([60, 60]);
     await mount();

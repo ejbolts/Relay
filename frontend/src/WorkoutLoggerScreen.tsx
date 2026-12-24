@@ -214,7 +214,12 @@ import {
   prToastLines,
   type PrToastEntry,
 } from './workoutPr';
-import { bodyweightOn, bodyweightContext, heaviestLoggedSetKey } from './relativeStrength';
+import {
+  bodyweightOn,
+  bodyweightContext,
+  heaviestLoggedSetKey,
+  loadKind,
+} from './relativeStrength';
 import './relativeStrength.css';
 import './extraReps.css';
 import { useTrainingBlocks } from './trainingBlocksContext';
@@ -2988,7 +2993,9 @@ function MovementCard({
   const cardRef = useRef<HTMLElement>(null);
   const setNumbers = setNumberLabels(movement.sets);
   // The bodyweight ratio is said once per exercise, on its heaviest logged set.
-  const ratioSetKey = cardio ? null : heaviestLoggedSetKey(movement.sets);
+  const ratioSetKey = cardio
+    ? null
+    : heaviestLoggedSetKey(movement.sets, loadKind(movement.exercise));
 
   useEffect(() => {
     if (!movement.isComplete) setExpanded(true);
@@ -3386,7 +3393,12 @@ function MovementCard({
         </div>
         {item.key === ratioSetKey && (item.bodyweight_kg ?? bodyweight) != null && (
           <small className="completed-set-bodyweight num">
-            {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
+            {bodyweightContext(
+              item.weight_kg,
+              item.bodyweight_kg ?? bodyweight,
+              weightUnit,
+              loadKind(movement.exercise),
+            )}
           </small>
         )}
         {!cardio && hasExtraReps(item) && (
@@ -3952,6 +3964,7 @@ function MovementCard({
                     activity={movement.exercise.name}
                     sets={entry.sets}
                     personalRecords={[]}
+                    loadKind={loadKind(movement.exercise)}
                   />
                 )}
                 {entry.sets

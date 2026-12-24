@@ -29,7 +29,7 @@ import { SharedSetList } from './SharedWorkoutDetail';
 import { sharedSetCount } from './sharedProfileDisplay';
 import { useUserSession } from './userContext';
 import { recordTypeLabel } from './recordLabels';
-import { bodyweightContext, loadKind, relativeStrength } from './relativeStrength';
+import { bodyweightContext, loadKind, loadRatio, type LoadKind } from './relativeStrength';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
@@ -129,9 +129,14 @@ export function HistoryWorkoutCard({
   // tables of a workout line up.
   const ratioColumn =
     open &&
-    completedWorkoutSets.some(
-      (item) => relativeStrength(item.weight_kg, item.bodyweight_kg ?? bodyweight) !== null,
-    );
+    workout.movements.some((movement) => {
+      const kind = loadKind(movement.exercise);
+      return movement.sets.some(
+        (item) =>
+          item.completed &&
+          loadRatio(kind, item.weight_kg, item.bodyweight_kg ?? bodyweight) !== null,
+      );
+    });
   const recordColumn =
     open &&
     completedWorkoutSets.some((item) =>
@@ -227,6 +232,7 @@ export function HistoryWorkoutCard({
                 personalRecords={personalRecords}
                 machinePhotos={movement.machine_photos}
                 formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
+                loadKind={loadKind(movement.exercise)}
                 describeRecord={(record) =>
                   `${recordScopeLabel(record)} ${recordTypeLabel(record)}`
                 }
@@ -404,12 +410,14 @@ export function HistorySetFlow({
   sets,
   personalRecords,
   machinePhotos = [],
+  loadKind,
 }: {
   activity: string;
   bodyweight?: number | null;
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
   machinePhotos?: MachinePhoto[];
+  loadKind?: LoadKind;
 }) {
   const weightUnit = useWeightUnit();
   return (
@@ -422,7 +430,12 @@ export function HistorySetFlow({
             {hasExtraReps(item) && <small>{extraRepsText(item)}</small>}
             {(item.bodyweight_kg ?? bodyweight) != null && (
               <small>
-                {bodyweightContext(item.weight_kg, item.bodyweight_kg ?? bodyweight, weightUnit)}
+                {bodyweightContext(
+                  item.weight_kg,
+                  item.bodyweight_kg ?? bodyweight,
+                  weightUnit,
+                  loadKind,
+                )}
               </small>
             )}
             {machinePhotos.length > 1 && (

@@ -11,7 +11,7 @@ import {
   relativeStrength,
   sharedBodyweight,
 } from './relativeStrength';
-import { recordDisplayValue } from './weightUnits';
+import { KG_TO_LB, recordDisplayValue } from './weightUnits';
 
 describe('dated relative strength', () => {
   const weights = [
@@ -33,6 +33,24 @@ describe('dated relative strength', () => {
     expect(bodyweightContext(100, 80, 'kg')).toBe('1.25× BW · at 80 kg BW');
     expect(bodyweightContext(100, 80, 'lb')).toBe('1.25× BW · at 176.4 lb BW');
     expect(recordDisplayValue({ value: 1.2857, unit: '× BW' }, 'lb')).toBe('1.29× BW');
+  });
+  it('says how much of the body an assisted set lifted, as the saved workout does', () => {
+    const at = 'at 78.3 kg BW';
+    expect(bodyweightContext(60, 78.3, 'kg', 'help')).toBe(`0.23× BW · ${at}`);
+    expect(bodyweightContext(20, 78.3, 'kg', 'help')).toBe(`0.74× BW · ${at}`);
+    expect(bodyweightContext(0, 78.3, 'kg', 'help')).toBe(`1.00× BW · ${at}`);
+    // As much help as the body, or none typed: no ratio.
+    expect(bodyweightContext(80, 78.3, 'kg', 'help')).toBe(at);
+    expect(bodyweightContext(null, 78.3, 'kg', 'help')).toBe(at);
+    // 60 lb of help, as typed.
+    expect(bodyweightContext(60 / KG_TO_LB, 78.3, 'lb', 'help')).toBe('0.65× BW · at 172.6 lb BW');
+  });
+  it('reads added weight and plain weight as before', () => {
+    for (const kind of ['plain', 'body'] as const) {
+      expect(bodyweightContext(20, 80, 'kg', kind)).toBe('0.25× BW · at 80 kg BW');
+      expect(bodyweightContext(45 / KG_TO_LB, 80, 'lb', kind)).toBe('0.26× BW · at 176.4 lb BW');
+      expect(bodyweightContext(0, 80, 'kg', kind)).toBe('at 80 kg BW');
+    }
   });
   it.each([null, 0, -1, NaN, Infinity])(
     'does not calculate from invalid bodyweight %s',
@@ -86,6 +104,18 @@ describe('heaviestLoggedSetKey', () => {
 
   it('treats a set with no weight as zero', () => {
     expect(heaviestLoggedSetKey([set('a', null), set('b', null)])).toBe('a');
+  });
+
+  it('picks the least help on an assisted lift, and an empty weight only when all are', () => {
+    const sets = [set('a', null), set('b', 60), set('c', 20), set('d', 20), set('e', 0, false)];
+    expect(heaviestLoggedSetKey(sets, 'help')).toBe('c');
+    expect(heaviestLoggedSetKey(sets.slice(0, 1), 'help')).toBe('a');
+  });
+
+  it('reads pounds from an import and typed pounds as one weight', () => {
+    const [typed, imported] = [185 / KG_TO_LB, 83.915];
+    expect(heaviestLoggedSetKey([set('a', typed), set('b', imported)])).toBe('a');
+    expect(heaviestLoggedSetKey([set('a', imported), set('b', typed)], 'help')).toBe('a');
   });
 });
 

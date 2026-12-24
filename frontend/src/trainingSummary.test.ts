@@ -536,6 +536,15 @@ describe('PR counts, workout counts and session list totals', () => {
     expect(topWorkingSet([missed])?.weight_kg).toBe(122.5);
   });
 
+  it('shows the least help under Up next on an assisted lift', () => {
+    const pullUp = { ...exercise('pull-up', 'Assisted Pull-up'), equipment: null };
+    const sets = [trackedSet(40, 8), trackedSet(20, 8), trackedSet(55, 8)];
+    const saved = workout('w', '2026-10-28', 'pull', [{ exercise: pullUp, sets }]);
+    expect(latestTopSets([saved], '2026-10-29').get('pull-up')).toBe(sets[1]);
+    const [item] = sessionTemplateFor([saved], 'pull', '2026-10-29')!.exercises;
+    expect(upNextSetLabel(item, undefined).text).toBe('20×8');
+  });
+
   it('takes the set with the least help as the top set of an assisted lift', () => {
     const sets = [trackedSet(40, 8), trackedSet(20, 6), trackedSet(20, 8), trackedSet(55, 8)];
     expect(topWorkingSet(sets, 'help')).toBe(sets[2]);

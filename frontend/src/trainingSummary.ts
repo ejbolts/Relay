@@ -1,4 +1,4 @@
-import type { LoadKind } from './relativeStrength';
+import { loadKind, type LoadKind } from './relativeStrength';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 import type {
   Exercise,
@@ -334,7 +334,7 @@ export function latestTopSets(workouts: TrackedWorkout[], today: string): Map<st
   for (const workout of workouts) {
     if (workout.workout_date > today) continue;
     for (const movement of workout.movements) {
-      const top = topWorkingSet(movement.sets);
+      const top = topWorkingSet(movement.sets, loadKind(movement.exercise));
       const known = latest.get(movement.exercise.id);
       if (top && (!known || workout.workout_date > known.date)) {
         latest.set(movement.exercise.id, { date: workout.workout_date, set: top });
@@ -456,7 +456,7 @@ export function sessionTemplateFromWorkout(
     exercises: [...source.movements]
       .sort((left, right) => left.order_index - right.order_index)
       .map((movement) => {
-        const topSet = topWorkingSet(movement.sets);
+        const topSet = topWorkingSet(movement.sets, loadKind(movement.exercise));
         return {
           exercise: movement.exercise,
           topSet,

@@ -165,9 +165,10 @@ export function bodyweightContext(
   weight: number | null | undefined,
   bodyweight: number | null | undefined,
   unit: WeightUnit,
+  kind: LoadKind = 'plain',
 ): string {
   if (bodyweight == null || bodyweight <= 0 || !Number.isFinite(bodyweight)) return '';
-  const ratio = relativeStrength(weight, bodyweight);
+  const ratio = loadRatio(kind, weight, bodyweight);
   return `${ratio !== null ? `${ratio.toFixed(2)}× BW · ` : ''}at ${formatWeight(bodyweight, unit)} BW`;
 }
 
@@ -183,17 +184,24 @@ export function sharedBodyweight(items: { bodyweight_kg: number | null }[]): num
 }
 
 /**
- * The set an exercise's bodyweight ratio is said on: its heaviest logged set (the first of equal
- * ones), or null before any is logged. Callers leave cardio out.
+ * The set an exercise's bodyweight ratio is said on: its heaviest logged set, or on a lift that
+ * logs help the one with the least (the first of equal ones), or null before any is logged.
+ * Callers leave cardio out.
  */
 export function heaviestLoggedSetKey(
   sets: readonly { key: string; completed: boolean; weight_kg: number | null }[],
+  kind: LoadKind = 'plain',
 ): string | null {
-  let best: (typeof sets)[number] | null = null;
-  for (const item of sets)
-    if (item.completed && (best === null || (item.weight_kg ?? 0) > (best.weight_kg ?? 0)))
-      best = item;
-  return best?.key ?? null;
+  let best: string | null = null;
+  let most = -Infinity;
+  for (const item of sets) {
+    if (!item.completed) continue;
+    const weight = countedWeight(kind, item.weight_kg) ?? -Infinity;
+    if (best !== null && weight <= most) continue;
+    best = item.key;
+    most = weight;
+  }
+  return best;
 }
 
 /**
