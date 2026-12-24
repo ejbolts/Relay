@@ -724,16 +724,15 @@ function AppContent() {
       ),
     [deletingWorkoutId, finishedPreviews, workouts],
   );
-  const shownDashboard = useMemo(() => {
+  const savedDashboard = useMemo(() => {
     if (!dashboard) return dashboard;
-    const shown = dashboardWithPreviews(
+    return dashboardWithPreviews(
       dashboard,
       [...awaitingDashboard, ...finishedPreviews],
       workoutTypes.types,
       localDate(),
     );
-    return deletingWorkout ? dashboardWithoutWorkout(shown, deletingWorkout) : shown;
-  }, [awaitingDashboard, dashboard, deletingWorkout, finishedPreviews, workoutTypes.types]);
+  }, [awaitingDashboard, dashboard, finishedPreviews, workoutTypes.types]);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
@@ -745,6 +744,14 @@ function AppContent() {
         finishedQueue.refusals,
       ),
     [awaitingDashboard, finishedQueue.items, finishedQueue.refusals],
+  );
+  // Like the lists, without the workout that can still be brought back with Undo.
+  const shownDashboard = useMemo(
+    () =>
+      savedDashboard && deletingWorkout
+        ? dashboardWithoutWorkout(savedDashboard, deletingWorkout)
+        : savedDashboard,
+    [deletingWorkout, savedDashboard],
   );
   const muscleSets = useLiveMuscleSets(dashboard, exercises, workouts, finishedMuscleSources);
   const reviewMuscleWeeks = useMemo(() => {
