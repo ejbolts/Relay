@@ -12,6 +12,7 @@ import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -253,6 +254,8 @@ function ProfileFriendControl({
     onRestore: () => undefined,
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
+
+  useMenuOnScreen(menu, open);
 
   useEffect(() => {
     if (!open) return;
@@ -1755,7 +1758,9 @@ export function SharedProfileScreen({
               </strong>
               {memberSince && (
                 <span className="shared-status-chips profile-joined">
-                  <small>Joined {memberSince}</small>
+                  <small>
+                    Joined <span className="whole-part">{memberSince}</span>
+                  </small>
                 </span>
               )}
               <ProfileFriendControl

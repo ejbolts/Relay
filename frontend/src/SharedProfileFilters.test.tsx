@@ -241,6 +241,53 @@ describe('shared profile friend control', () => {
     }
   });
 
+  it('moves the menu left as far as it must to stay on the screen', async () => {
+    let start = 271;
+    let resized = () => {};
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    const menuWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // Like the browser with reduced motion, the menu never reports the place it was just given.
+      return new DOMRect(this.role === 'menu' ? -500 : start, 200, 36, 36);
+    });
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
+    const left = () => container.querySelector<HTMLElement>('[role="menu"]')!.style.left;
+    await act(async () => button('Friends').click());
+    expect(left()).toBe('-164px');
+    expect(observed).toContain(container.querySelector('.profile-summary-main'));
+    expect(observed).toContain(container.querySelector('[role="menu"]'));
+    // Turned on its side, the screen has room for the menu under its button.
+    width.mockReturnValue(844);
+    resized();
+    expect(left()).toBe('');
+    // Turned back, the button reaches its own place in more than one step.
+    width.mockReturnValue(320);
+    start = 109;
+    resized();
+    expect(left()).toBe('-72px');
+    start = 252;
+    resized();
+    expect(left()).toBe('-215px');
+    // With large text the menu's own width is the last to settle.
+    menuWidth.mockReturnValue(296);
+    resized();
+    expect(left()).toBe('-240px');
+  });
+
   it('copies the account UUID from the menu, which then closes', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
