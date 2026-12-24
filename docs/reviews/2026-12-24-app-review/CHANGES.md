@@ -495,7 +495,7 @@ training, "regular" the one with a year. They show the difference between two ve
   nothing extra.
 - **Done when:** The example asks, cancelling leaves the workout exactly as it was, and adding a set or a note is as fast
   as before.
-- **Status:** In review.
+- **Status:** Reviewed, last corrections under way.
 
 ### C11. A weekly review that is fair to lighter weeks
 
