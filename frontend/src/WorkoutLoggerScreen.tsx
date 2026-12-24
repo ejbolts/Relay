@@ -54,7 +54,11 @@ import { ExerciseIcon } from './ExerciseIcon';
 import { ExercisePicker } from './ExercisePicker';
 import { SupersetPicker } from './SupersetPicker';
 import { WarmupOnlyFinishDialog, type WarmupOnlyMovement } from './WarmupOnlyFinishDialog';
-import { loggedOnlyWarmups, warmupOnlyMovements as warmupOnly } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements as warmupOnly,
+} from './workingSetCheck';
 import { footerCollapseFinishes, foldedMovementSummary, workingSetsDone } from './movementFold';
 import {
   machineTipEligible,
@@ -117,7 +121,11 @@ import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
 import { matchingLastSessionSet } from './lastSessionSet';
 import { readStoredRestTimer, restoreRestTimer, writeStoredRestTimer } from './liveRestTimer';
-import { unusualSetEntryWarning, type SetEntryWarning } from './setEntryConfirmation';
+import {
+  unusualSetEntryWarning,
+  usualExerciseReps,
+  type SetEntryWarning,
+} from './setEntryConfirmation';
 import { Icon } from './Icon';
 import { shortDate, type SessionTemplate } from './trainingSummary';
 import {
@@ -694,6 +702,7 @@ export function WorkoutLogger({
   const autoSaveMinutes = useWorkoutAutoSaveMinutes();
   const autoSaveMinutesRef = useRef(autoSaveMinutes);
   const preparingFinishRef = useRef(false);
+  const finishWorkoutRef = useRef<() => Promise<boolean>>(async () => false);
   const skipRemotePersistRef = useRef(false);
   useEffect(() => {
     if (initialWorkout) return;
@@ -1669,6 +1678,18 @@ export function WorkoutLogger({
     }
   }
 
+  finishWorkoutRef.current = finishWorkout;
+
+  /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
+  function finishAsWorkingSets() {
+    // Rendered first, so the save, and the draft kept if it fails, hold the working sets.
+    flushSync(() => {
+      setWarmupReviewOpen(false);
+      setMovements(countWarmupsAsWorking);
+    });
+    void finishWorkoutRef.current();
+  }
+
   /** The workout a ready check saves, without the shared-draft fields added when finishing. */
   function finishedWorkoutInput(check: Extract<WorkoutFinishCheck, { kind: 'ready' }>) {
     return finishedWorkoutInputRule(finishState(), check);
@@ -2572,10 +2593,11 @@ export function WorkoutLogger({
           weightUnit={weightUnit}
           saving={saving}
           onKeepWorkingOut={() => setWarmupReviewOpen(false)}
-          onFinishAnyway={() => {
+          onFinishAsWarmups={() => {
             setWarmupReviewOpen(false);
             void finishWorkout();
           }}
+          onFinishAsWorkingSets={finishAsWorkingSets}
         />
       )}
 
@@ -3149,7 +3171,13 @@ function MovementCard({
       otherSets.find((candidate) => candidate.weight_kg !== null)?.weight_kg ??
       null;
     const warning = unusualSetEntryWarning(
-      { reps: item.reps, weightKg: item.weight_kg, referenceWeightKg, skipHighRepWarning },
+      {
+        reps: item.reps,
+        weightKg: item.weight_kg,
+        referenceWeightKg,
+        skipHighRepWarning,
+        usualReps: usualExerciseReps(movement.sets, exerciseHistory),
+      },
       weightUnit,
     );
     if (warning) {

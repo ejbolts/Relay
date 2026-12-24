@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { loggedOnlyWarmups, warmupOnlyMovements, warmupSetLabel } from './workingSetCheck';
+import {
+  countWarmupsAsWorking,
+  loggedOnlyWarmups,
+  warmupOnlyMovements,
+  warmupSetLabel,
+} from './workingSetCheck';
 
 const warmup = (weight_kg: number | null, completed = true) => ({
   set_type: 'warmup' as const,
@@ -36,6 +41,25 @@ describe('the warm-ups-only reminder', () => {
       { name: 'row', exercise: { kind: 'cardio' as const }, sets: [warmup(null)] },
     ];
     expect(warmupOnlyMovements(movements).map((item) => item.name)).toEqual(['squat']);
+  });
+
+  it('counts the ticked warm-ups it names as working sets and leaves everything else alone', () => {
+    const strength = { kind: 'strength' as const };
+    const movements = [
+      { exercise: strength, sets: [warmup(60), warmup(70), warmup(80, false), working(90, false)] },
+      { exercise: strength, sets: [warmup(40), working(60)] },
+      { exercise: { kind: 'cardio' as const }, sets: [warmup(null)] },
+      { exercise: strength, sets: [warmup(20, false)] },
+    ];
+    const counted = countWarmupsAsWorking(movements);
+    expect(counted[0].sets).toEqual([
+      working(60),
+      working(70),
+      warmup(80, false),
+      working(90, false),
+    ]);
+    expect(counted.slice(1)).toEqual(movements.slice(1));
+    expect(warmupOnlyMovements(counted)).toEqual([]);
   });
 
   it('describes each warm-up by what was entered', () => {

@@ -1,4 +1,4 @@
-import { setKindOf, type SetKindFields } from './setFieldValues';
+import { setKindOf, setKindUpdate, type SetKindFields } from './setFieldValues';
 import type { ExerciseKind } from './types';
 import { formatWeight, type WeightUnit } from './weightUnits';
 
@@ -18,6 +18,26 @@ export function warmupOnlyMovements<
 >(movements: T[]): T[] {
   return movements.filter(
     (movement) => movement.exercise.kind !== 'cardio' && loggedOnlyWarmups(movement.sets),
+  );
+}
+
+/**
+ * That reminder's "Count as working sets": the logged warm-ups of those exercises as working sets.
+ * Sets that aren't ticked, and every other exercise, stay as they are.
+ */
+export function countWarmupsAsWorking<
+  T extends { exercise: { kind: ExerciseKind }; sets: CheckedSet[] },
+>(movements: T[]): T[] {
+  const warmupOnly = new Set(warmupOnlyMovements(movements));
+  return movements.map((movement) =>
+    warmupOnly.has(movement)
+      ? {
+          ...movement,
+          sets: movement.sets.map((item) =>
+            item.completed ? { ...item, ...setKindUpdate('normal') } : item,
+          ),
+        }
+      : movement,
   );
 }
 

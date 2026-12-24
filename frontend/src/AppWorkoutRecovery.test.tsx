@@ -1097,7 +1097,7 @@ describe('saved training splits on Home', () => {
   });
 
   it("prefills a ranged routine day's rows with last time's reps at last time's weight", async () => {
-    const last = remoteWorkout();
+    const last = { ...remoteWorkout(), workout_date: '2026-10-06' };
     last.movements[0].sets = [7, 6, 5].map((reps, index) => ({
       ...last.movements[0].sets[0],
       id: `last-set-${index}`,
@@ -1167,7 +1167,7 @@ describe('saved training splits on Home', () => {
   });
 
   it("fills what saved exercises leave blank from last time's sets, as a hand-added exercise", async () => {
-    const last = remoteWorkout();
+    const last = { ...remoteWorkout(), workout_date: '2026-10-06' };
     last.movements[0].sets = [
       [100, 7, 150],
       [100, 6, 120],
@@ -3646,6 +3646,36 @@ describe('high-rep warning preference', () => {
     expect(popup()?.textContent).toContain('Add high rep set?');
   });
 
+  it('asks once in a workout about an exercise, then only about far more reps', async () => {
+    const draft = highRepDraft();
+    const [first] = draft.movements[0].sets;
+    draft.movements[0].sets = [
+      first,
+      { ...first, key: 'same-again' },
+      { ...first, key: 'typing-slip', reps: 250 },
+    ];
+    writeActiveWorkoutDraft(draft);
+    await mount();
+    await act(async () => tick(0).click());
+    await act(async () => confirm().click());
+    await act(async () => tick(1).click());
+    expect(popup()).toBeNull();
+    expect(readActiveWorkoutDraft()!.movements[0].sets[1].completed).toBe(true);
+    await act(async () => tick(2).click());
+    expect(popup()?.textContent).toContain('You entered 250 reps.');
+  });
+
+  it('does not ask about reps that were usual in the last session', async () => {
+    const last = { ...remoteWorkout(), workout_date: '2026-10-06' };
+    last.movements[0].sets = last.movements[0].sets.map((set) => ({ ...set, reps: 25 }));
+    vi.mocked(api.listWorkouts).mockResolvedValue([last]);
+    writeActiveWorkoutDraft(highRepDraft());
+    await mount();
+    await act(async () => tick(0).click());
+    expect(popup()).toBeNull();
+    expect(readActiveWorkoutDraft()!.movements[0].sets[0].completed).toBe(true);
+  });
+
   it('suppresses across exercises and recovery, keeps weight warnings, and resets for a new workout', async () => {
     const draft = highRepDraft();
     draft.movements[1].sets.push({
@@ -5007,7 +5037,7 @@ describe('no working sets warnings', () => {
     expect(other.querySelector('.exercise-icon-warning')).toBeNull();
   });
 
-  it('reminds about warm-up-only exercises when finishing, then can go back or finish anyway', async () => {
+  it('reminds about warm-up-only exercises when finishing, then can go back or finish as warm-ups', async () => {
     writeActiveWorkoutDraft(warmupDraft());
     vi.mocked(api.createWorkout).mockResolvedValueOnce(remoteWorkout());
     await mount();
@@ -5035,9 +5065,40 @@ describe('no working sets warnings', () => {
     expect(dialog()).toBeNull();
     expect(api.createWorkout).not.toHaveBeenCalled();
     await act(async () => finish().click());
-    await act(async () => action('Finish anyway').click());
+    await act(async () => action('Finish as warm-ups').click());
     expect(api.createWorkout).toHaveBeenCalledOnce();
     const saved = vi.mocked(api.createWorkout).mock.calls[0][0];
     expect(saved.movements[0].sets.map((item) => item.set_type)).toEqual(['warmup', 'warmup']);
+  });
+
+  it('saves the named warm-ups as working sets, and keeps them so when the save fails', async () => {
+    const draft = warmupDraft();
+    draft.movements[0].sets.push({ ...draft.movements[0].sets[0], key: 'later', completed: false });
+    writeActiveWorkoutDraft(draft);
+    vi.mocked(api.createWorkout).mockRejectedValueOnce(
+      new ApiError('Review this workout before saving.', 'invalid_workout', 422),
+    );
+    await mount();
+    const press = async (label: string) =>
+      act(async () =>
+        [...document.querySelectorAll('button')]
+          .find((button) => button.textContent === label)!
+          .click(),
+      );
+    await press('Finish workout');
+    await press('Finish as working sets');
+    expect(document.querySelector('.warmup-only-finish-dialog')).toBeNull();
+    const types = (sets: Array<{ set_type: string; warmup: boolean }>) =>
+      sets.map((item) => [item.set_type, item.warmup]);
+    // The set that isn't ticked stays a warm-up; the other exercise is untouched.
+    const counted = [
+      ['normal', false],
+      ['normal', false],
+      ['warmup', true],
+    ];
+    const sent = vi.mocked(api.createWorkout).mock.calls[0][0];
+    expect(types(sent.movements[0].sets)).toEqual(counted);
+    expect(types(sent.movements[1].sets)).toEqual([['normal', false]]);
+    expect(types(readActiveWorkoutDraft()!.movements[0].sets)).toEqual(counted);
   });
 });

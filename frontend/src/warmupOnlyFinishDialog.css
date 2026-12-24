@@ -9,6 +9,14 @@
   --warmup-soft: rgb(240 140 40 / 14%);
 }
 
+.warmup-only-message {
+  margin: 0;
+  padding: 1rem 1rem 0;
+  color: var(--p-ink-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .warmup-only-movements {
   display: grid;
   gap: 1rem;

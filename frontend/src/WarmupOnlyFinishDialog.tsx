@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { PopupDialog } from './PopupDialog';
 import type { WeightUnit } from './weightUnits';
 import { warmupSetLabel } from './workingSetCheck';
@@ -16,27 +17,42 @@ export type WarmupOnlyMovement = {
   sets: LoggedWarmup[];
 };
 
-/** Reminds the user, before finishing, which exercises were logged with only warm-up sets. */
+/**
+ * Before finishing, names the exercises logged with only warm-up sets and offers to save those
+ * sets as working sets instead.
+ */
 export function WarmupOnlyFinishDialog({
   movements,
   weightUnit,
   saving,
   onKeepWorkingOut,
-  onFinishAnyway,
+  onFinishAsWarmups,
+  onFinishAsWorkingSets,
 }: {
   movements: WarmupOnlyMovement[];
   weightUnit: WeightUnit;
   saving: boolean;
   onKeepWorkingOut: () => void;
-  onFinishAnyway: () => void;
+  onFinishAsWarmups: () => void;
+  onFinishAsWorkingSets: () => void;
 }) {
+  const messageId = useId();
   return (
     <PopupDialog
       title="No working sets"
       className="warmup-only-finish-dialog"
+      describedBy={messageId}
       onClose={onKeepWorkingOut}
       actions={
         <>
+          <button
+            type="button"
+            className="popup-tertiary-action"
+            disabled={saving}
+            onClick={onFinishAsWarmups}
+          >
+            Finish as warm-ups
+          </button>
           <button type="button" autoFocus onClick={onKeepWorkingOut}>
             Keep working out
           </button>
@@ -44,13 +60,16 @@ export function WarmupOnlyFinishDialog({
             type="button"
             className="popup-primary-action"
             disabled={saving}
-            onClick={onFinishAnyway}
+            onClick={onFinishAsWorkingSets}
           >
-            Finish anyway
+            Finish as working sets
           </button>
         </>
       }
     >
+      <p id={messageId} className="warmup-only-message">
+        Warm-ups don't count towards volume or records.
+      </p>
       <div className="warmup-only-movements">
         {movements.map((movement) => (
           <section key={movement.key} aria-label={movement.name}>
