@@ -22,6 +22,14 @@
 - **Done when:** The first start equals the second, online and with a slow server.
 - **Status:** Being built.
 
+### D20. Joining Train together never drops an edit
+
+- **Change:** Corrections typed into a saved workout stay when you join somebody's session while they are being saved.
+- **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
+- **Plan:** Joining waits for the answer, or the editor stays open behind it.
+- **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
+- **Status:** Planned.
+
  Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
@@ -503,7 +511,7 @@ training, "regular" the one with a year. They show the difference between two ve
   nothing extra.
 - **Done when:** The example asks, cancelling leaves the workout exactly as it was, and adding a set or a note is as fast
   as before.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Pull request open: [#713](https://github.com/ejbolts/Relay/pull/713).
 
 ### C11. A weekly review that is fair to lighter weeks
 
