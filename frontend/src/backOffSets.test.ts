@@ -220,6 +220,104 @@ describe('what a planned day starts with', () => {
     expect(shown(tick(raised, 1), 'lb')).toBe('195x8 195x8 195x8');
   });
 
+  it.each<[string, [number, number][], string, WeightUnit?]>([
+    // An imported 185 lb is 83.915 kg; typed, it is 83.91458 kg. One of them falling short is
+    // enough to stay, whichever way it was entered and wherever it stands.
+    [
+      'a typed set short',
+      [
+        [83.915, 12],
+        [83.915, 12],
+        [83.91458, 8],
+      ],
+      '185x12 185x12 185x8',
+    ],
+    [
+      'a typed first set short',
+      [
+        [83.91458, 8],
+        [83.915, 12],
+        [83.915, 12],
+      ],
+      '185x8 185x12 185x12',
+    ],
+    [
+      'an imported set short',
+      [
+        [83.91458, 12],
+        [83.915, 8],
+        [83.91458, 12],
+      ],
+      '185x12 185x8 185x12',
+    ],
+    [
+      'every set at the top',
+      [
+        [83.91458, 12],
+        [83.915, 12],
+        [83.91458, 12],
+      ],
+      '190x8 190x8 190x8',
+    ],
+    // 165 lb is a back-off, 184 lb a lighter set of its own: neither holds the top set back.
+    [
+      'a back-off',
+      [
+        [83.915, 12],
+        [83.91458, 12],
+        [74.843, 9],
+      ],
+      '190x8 190x8 165x9',
+    ],
+    [
+      'a pound less',
+      [
+        [83.915, 12],
+        [83.91458, 12],
+        [83.461, 9],
+      ],
+      '190x8 190x8 184x9',
+    ],
+    [
+      'an import read in kilograms',
+      [
+        [83.92, 12],
+        [83.92, 12],
+        [83.915, 8],
+      ],
+      '83.92x12 83.92x12 83.92x8',
+      'kg',
+    ],
+    [
+      'the smallest plates',
+      [
+        [80.25, 12],
+        [80.25, 12],
+        [80, 8],
+      ],
+      '82.75x8 82.75x8 80x8',
+      'kg',
+    ],
+  ])('compares imported and typed weights alike: %s', (_, sets, expected, unit = 'lb') => {
+    const [example] = logged('80x8');
+    const last = sets.map(([weight_kg, reps], index) => ({
+      ...example,
+      id: `set-${index}`,
+      order_index: index,
+      weight_kg,
+      reps,
+    }));
+    const movement = start(
+      [session('2026-11-24', [[bench, last]])],
+      plan('x8 x8 x8'),
+      { min: 8, max: 12 },
+      unit,
+    );
+    expect(shown(movement, unit)).toBe(expected);
+    // What was logged is read, never rewritten.
+    expect(last.map((item) => item.weight_kg)).toEqual(sets.map(([weight]) => weight));
+  });
+
   it('follows a deload week as it was done: its heaviest set is that day’s own', () => {
     const afterDeload = (deload: string) =>
       shown(
