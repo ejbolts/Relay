@@ -328,26 +328,16 @@
   margin-bottom: 0.75rem;
 }
 
-/* On a phone the two times stand side by side and their sum is a line of its own, so "208h 45min"
-   stays whole. */
-@media (max-width: 28rem) {
-  .profile-training-time .shared-stat-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* Three equal tiles where every time fits on one line; elsewhere the sum takes a line of its own, so
+   "208h 45min" stays whole. */
+.profile-training-time .shared-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+}
 
-  .profile-training-time .shared-stat-row > div:last-child {
-    display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 0.5rem;
-  }
-
-  .profile-training-time .shared-stat-row > div:last-child dd {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    margin: 0;
-  }
+.profile-training-time .shared-stat-row > div {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 @media (max-width: 24rem) {
@@ -383,9 +373,13 @@
     flex: 1 0 100%;
   }
 
-  .shared-stat-row,
-  .profile-training-time .shared-stat-row {
+  .shared-stat-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-training-time .shared-stat-row > div {
+    flex-basis: max-content;
+    min-width: 0;
   }
 }
 
