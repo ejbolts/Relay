@@ -1493,8 +1493,10 @@ function AppContent() {
               : 'Could not load all of your training data.',
           variant: 'error',
         });
-      // With the answers themselves: ahead of them, Home would show figures it does not have.
-      startTransition(() => setLoading(false));
+      // With the answers themselves: ahead of them, Home would show figures it does not have. The
+      // other tabs say what they still wait for, so nothing keeps them behind their outline.
+      if (currentTabRef.current === 'dashboard') startTransition(() => setLoading(false));
+      else setLoading(false);
     };
 
     refreshingDataRef.current += 1;
