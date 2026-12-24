@@ -345,7 +345,8 @@ left, and the prompt shows that end time; see `inactiveWorkoutEndAt` in
 only while it matches the stored draft exactly; any other write, including a merge with another
 device's edit or a save from an older release, clears it. The scheduler (every 15 seconds)
 saves a due workout through the normal create or resumed-workout replace path, consuming the
-shared revision in the same transaction, and clears the workout from friends' live activity.
+shared revision and clearing the workout from friends' live activity in the same transaction.
+Its owner is told as soon as it is saved, whatever happens to the next member's workout.
 When the logger could not prepare it (nothing logged, sets needing a machine, an unsynced or
 offline device), or the save is refused (for example, the resumed workout was edited elsewhere),
 the workout keeps waiting for the owner's choice as it does with auto-save off. Migration
@@ -378,6 +379,8 @@ python -m app.manage import-legacy-backup --username yourname --source <backup f
 `POST /api/account-archive/preview` checks an uploaded archive and returns its workout, cardio, check-in, custom exercise and photo totals beside the account's current ones, changing nothing. `POST /api/account-archive/restore` replaces the signed-in account's training data with the archive's. The upload is treated as untrusted: only the expected file names are unpacked, within size and file-count limits, and every file must match the manifest. The database is opened read-only with SQLite's defensive settings and may contain only plain tables and indexes with names this app knows. An archive from an older release is migrated on a private copy in a separate `alembic` process; one from a newer release is refused. Rows are copied as values under the signed-in account; the account itself, sign-ins, video rows and server tables are left alone, and personal records are rebuilt. Every restored row must fall under its table's ownership rule and every reference must point at the account's own rows, so an archive cannot reach another account; one that collides with another account's rows on this server is refused. Photos are re-encoded under new names. Friends' reactions and comments on workouts the archive still contains survive; those on workouts it removes go. The account's limits apply to the archive (admins are exempt).
 
 A restore runs in one transaction after taking a server-side snapshot labelled **Before restore**; the two newest are kept and appear in `list-backups`. Each account runs one archive operation at a time. The app reloads once after a restore so splits, blocks, layout and preferences are read again. A restore also starts a new tip generation, committed with the restored rows: every device adopts the restored tips, so tip changes a device made offline and had not yet synced are lost. Test with `backend/tests/test_account_archive.py` and `frontend/src/AccountArchivePanel.test.tsx`.
+
+One commit saves everything a restore changes: the rows, the personal records worked out from them, the revision that tells other devices to reload, and the end of safety backups older than the two newest. A restore refused at any step changes nothing. Its own safety backup is removed again, so failed attempts never push out the copy from before an earlier restore. Replaced photos and old backups lose their files only after the commit.
 
 ## Hidden account limits
 
