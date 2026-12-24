@@ -3162,21 +3162,25 @@ def exercise_history_baselines(
     cardio_bests: dict[str, CardioBests] = defaultdict(CardioBests)
     block_cardio: dict[str, dict[str, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
     fresh_cardio: dict[str, dict[date, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
-    # Each exercise's newest sessions, down to the second one with a working set.
-    newest: dict[str, list[OlderSession]] = defaultdict(list)
+    # Each exercise's newest sessions by workout, down to the second one with a working set.
+    newest: dict[str, dict[str, OlderSession]] = defaultdict(dict)
+    working_sessions: dict[str, int] = defaultdict(int)
     found: set[str] = set()
     for row in rows:
         weights = reps_by_weight.setdefault(row.exercise_id, {})
         if row.completed and row.exercise_id not in found:
             sessions = newest[row.exercise_id]
-            session = next((x for x in sessions if x.row.workout_id == row.workout_id), None)
-            if session is None and sum(x.working_sets > 0 for x in sessions) < 2:
-                session = OlderSession(row)
-                sessions.append(session)
+            session = sessions.get(row.workout_id)
+            if session is None and working_sessions[row.exercise_id] < 2:
+                session = sessions[row.workout_id] = OlderSession(row)
             if session is not None:
+                had_working_sets = session.working_sets > 0
                 session.add(row)
+                working_sessions[row.exercise_id] += (
+                    session.working_sets > 0 and not had_working_sets
+                )
             # Workouts saved at the same moment, as an import's are, can have their rows mixed.
-            elif row.workout_date < sessions[-1].row.workout_date:
+            elif row.workout_date < next(reversed(sessions.values())).row.workout_date:
                 found.add(row.exercise_id)
         # Mirrors the client's cardio record checks: time, distance and pace bests.
         if row.kind == ExerciseKind.CARDIO:
@@ -3243,7 +3247,8 @@ def exercise_history_baselines(
     # What the client suggests sets from: the last session, or the last with a working set.
     shown: dict[str, tuple[OlderSession, OlderSession | None]] = {}
     working_sets_before: dict[str, int] = {}
-    for exercise_id, sessions in newest.items():
+    for exercise_id, by_workout in newest.items():
+        sessions = list(by_workout.values())
         working = [session for session in sessions if session.working_sets]
         shown[exercise_id] = (
             sessions[0],

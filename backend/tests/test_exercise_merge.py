@@ -1,12 +1,22 @@
+import sys
 from copy import deepcopy
+from datetime import date, timedelta
 
 import pytest
 from test_exercise_creation import exercise_payload
 from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo, workout_payload
 
+from app import tracker
 from app.database import SessionLocal
-from app.models import CardioSession, UserSetting
+from app.models import (
+    CardioSession,
+    TrainingWorkout,
+    User,
+    UserSetting,
+    WorkoutMovement,
+    WorkoutSet,
+)
 
 BASELINES = "/api/exercise-history-baselines?before=2026-06-01"
 
@@ -447,3 +457,50 @@ def test_old_session_keeps_sets_while_another_device_edits_it(client):
         ("Old day", [(80, 8)]),
         ("Revised", [(90, 6)]),
     ]
+
+
+def steps_of(read):
+    """The lines and calls ``read`` runs in tracker.py: the same on every machine, unlike time."""
+    steps = 0
+
+    def trace(frame, _event, _argument):
+        nonlocal steps
+        if frame.f_code.co_filename != tracker.__file__:
+            return None
+        steps += 1
+        return trace
+
+    before = sys.gettrace()
+    sys.settrace(trace)
+    try:
+        read()
+    finally:
+        sys.settrace(before)
+    return steps
+
+
+def test_older_history_does_not_go_over_warm_up_sessions_again_for_every_set(client):
+    # A band warm-up before every session: there is never a working set to stop at.
+    exercise = official(client)
+
+    def steps_with(sessions, day):
+        with SessionLocal() as db:
+            for number in range(sessions):
+                sets = [WorkoutSet(order_index=0, reps=10, weight_kg=20, set_type="warmup")]
+                movement = WorkoutMovement(exercise_id=exercise["id"], order_index=0, sets=sets)
+                workout = TrainingWorkout(
+                    user_id=client.user["id"],
+                    name="Bands",
+                    category="push",
+                    workout_date=day + timedelta(days=number),
+                    movements=[movement],
+                )
+                db.add(workout)
+            db.commit()
+            user = db.get(User, client.user["id"])
+            return steps_of(lambda: tracker.exercise_history_baselines(db, user, date(2026, 6, 1)))
+
+    some = steps_with(40, date(2025, 1, 1))
+    twice_as_many = steps_with(40, date(2025, 6, 1))
+    assert len(baseline_of(client, exercise)["latest"]["sets"]) == 1
+    assert twice_as_many < 2.2 * some
