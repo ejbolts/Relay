@@ -1226,6 +1226,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  /* While its height glides, the rows keep theirs instead of sharing out the difference. */
+  align-content: start;
   gap: 0.4rem 0.5rem;
   min-width: 0;
   container-type: inline-size;
@@ -1513,17 +1515,14 @@
   text-align: left;
 }
 
-/* Where opened comments, and their button once they close, come to rest: above the tab bar and
-   below the status bar, or below a profile's fixed header. */
+/* Where opened comments, and their button once they close, come to rest: above the tab bar. The
+   page's own scroll padding keeps them clear of the headers. */
 .workout-comments,
 .discussion-comments-button {
-  scroll-margin-block: calc(env(safe-area-inset-top) + 0.5rem) 1rem;
+  scroll-margin-bottom: 1rem;
 }
 .tracker-app.has-tab-bar :is(.workout-comments, .discussion-comments-button) {
   scroll-margin-bottom: calc(var(--p-tab-bar-height) + 1rem);
-}
-.shared-profile-screen :is(.workout-comments, .discussion-comments-button) {
-  scroll-margin-top: var(--overlay-header-content-offset);
 }
 
 .comment-delete-dialog > p {
