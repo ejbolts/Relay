@@ -3506,7 +3506,7 @@ button.metric-card:focus-visible {
 
 /* PopupDialog's size and header layout; the surface is in pulse.css, variants in popupDialog.css. */
 .popup-dialog {
-  width: min(calc(100% - 2rem), 520px);
+  width: min(calc(100% - min(2rem, 32px)), 520px);
   max-height: calc(100dvh - 2rem);
   margin: auto;
   overflow: auto;
