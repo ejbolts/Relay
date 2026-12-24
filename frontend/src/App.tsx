@@ -98,7 +98,7 @@ import { CachedTabPanel } from './CachedTabPanel';
 import { usePrefetchScreens } from './screenPrefetch';
 import { showFirstDashboard } from './firstHome';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
-import { closeTopOverlay } from './overlayBack';
+import { closeTopOverlay, overlayOpen, watchOverlays } from './overlayBack';
 import { useExerciseLibrary } from './useExerciseLibrary';
 import {
   restTimerPreferenceEnabled,
@@ -107,11 +107,12 @@ import {
   saveRestTimesPreference,
 } from './restTimerPreference';
 import { motionReduced } from './motion';
-import { AppHistory, type ShowPlace } from './appHistory';
+import { AppHistory, POPUP_VIEW, type ShowPlace } from './appHistory';
 import {
   appTabFromHash,
   historySectionForTab,
   isAppHistoryState,
+  isHomePlace,
   isMainTabScreen,
   mainTabFor,
   tabScrollKey,
@@ -198,7 +199,7 @@ import {
 } from './finishSummary';
 import type { LiveWorkoutSummary } from './liveWorkoutSummary';
 import { type LeaveGuard } from './WorkoutEditGuard';
-import { type ShowExercise } from './ProgressScreen';
+import { type ShowExerciseRef } from './ProgressScreen';
 import {
   ACTIVE_WORKOUT_DRAFT_KEY,
   clearActiveWorkoutDraft,
@@ -594,7 +595,7 @@ function AppContent() {
   const [historyExerciseId, setHistoryExerciseId] = useState(initialExerciseId);
   /** The screen the open exercise was opened from; missing for the list of exercises. */
   const [exerciseOpener, setExerciseOpener] = useState(initialHistoryState?.from);
-  const showExerciseRef = useRef<ShowExercise | null>(null);
+  const showExerciseRef: ShowExerciseRef = useRef(null);
   const homeEditGuardRef = useRef<LeaveGuard | null>(null);
   const [historyMovementId, setHistoryMovementId] = useState<string | null>(null);
   const [historyOpenCount, setHistoryOpenCount] = useState(0);
@@ -964,14 +965,16 @@ function AppContent() {
     backgroundActivities.length > 0
       ? backgroundActivities[backgroundActivities.length - 1].label
       : null;
-  const canNavigateBack = tab !== 'dashboard' || home.editing || appHistory.entry.index > 0;
+  const canNavigateBack = tab !== 'dashboard' || home.editing;
 
   const setTab = useCallback(
     (nextTab: AppTab, how: ShowPlace = 'open') => {
       if (nextTab === currentTabRef.current) return;
       // A workout that was waiting for Home, say, opens once the split's changes are discarded.
       if (splitEditGuardRef.current?.(() => setTab(nextTab, how))) return;
-      scrollPositionsRef.current.set(appHistory.entry.index, window.scrollY);
+      const { index, home: homeIndex, view } = appHistory.entry;
+      const under = view === POPUP_VIEW ? homeIndex : index;
+      scrollPositionsRef.current.set(under ?? index, window.scrollY);
       if (isMainTabScreen(currentTabRef.current))
         tabScrollRef.current.set(tabScrollKey(currentTabRef.current), window.scrollY);
       navigationActionRef.current = how;
@@ -1235,19 +1238,20 @@ function AppContent() {
   }
 
   /** Closes the exercise or settings page now open, back to the list it belongs to. */
-  function closePage() {
+  const closePage = useCallback(() => {
     const { view, from } = appHistory.entry;
-    if (view !== undefined && from === tab && appHistory.back()) return;
-    if (tab === 'settings') selectSettingsGroup(null);
+    const screen = currentTabRef.current;
+    if (view !== undefined && from === screen && appHistory.back()) return;
+    if (screen === 'settings') selectSettingsGroup(null);
     else showExercise(null, true);
-    appHistory.show({ tab }, 'replace');
-  }
+    appHistory.show({ tab: screen }, 'replace');
+  }, [appHistory, selectSettingsGroup, showExercise]);
 
   /** The arrow over an exercise: back to where it was opened. */
-  function leaveExercise() {
+  const leaveExercise = useCallback(() => {
     const { view, from } = appHistory.entry;
     if (view === undefined || from === undefined || !appHistory.back()) closePage();
-  }
+  }, [appHistory, closePage]);
 
   function resumeLiveWorkout() {
     setWorkoutResumeRequest((request) => request + 1);
@@ -1763,6 +1767,21 @@ function AppContent() {
       home.editing ? 'open' : 'replace',
     );
   }, [appHistory, home.editing]);
+
+  useEffect(
+    () =>
+      watchOverlays(() => {
+        const { entry } = appHistory;
+        const open = overlayOpen();
+        if (open && isHomePlace(entry)) {
+          scrollPositionsRef.current.set(entry.home ?? entry.index, window.scrollY);
+          appHistory.show({ tab: 'dashboard', view: POPUP_VIEW }, 'open');
+        } else if (!open && entry.view === POPUP_VIEW) {
+          appHistory.show({ tab: 'dashboard' }, 'replace');
+        }
+      }),
+    [appHistory],
+  );
 
   useEffect(() => {
     // The app restores each screen's scroll itself; the browser's restore would fight it.

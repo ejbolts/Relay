@@ -614,9 +614,16 @@ it('uses the top header to return from settings sections before leaving settings
   for (const card of cards) {
     await act(async () => card.click());
     expect(headerBack().getAttribute('aria-label')).toBe('All settings');
-    expect(container.querySelector('.overlay-header-copy')?.textContent).toBe('All settings');
+    expect(container.querySelector('.overlay-header-copy')?.textContent).toBe(
+      card.querySelector('strong')?.textContent,
+    );
     expect(container.querySelector('.settings-all-button')).toBeNull();
+    // The arrow is the browser's Back, which arrives a moment later.
+    const wentBack = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
     await act(async () => headerBack().click());
+    await act(async () => void (await wentBack));
     expect(window.location.hash).toBe('#settings');
     expect(container.querySelector('.settings-overview')?.hasAttribute('hidden')).toBe(false);
     expect(headerBack().getAttribute('aria-label')).toBe('Go back');

@@ -342,7 +342,7 @@ describe('Back and Escape with a menu open', () => {
       await open();
       await browserBack();
       expect(isOpen()).toBe(false);
-      expect(window.history.state).toEqual(createAppHistoryState('log', 1));
+      expect(window.history.state).toEqual({ ...createAppHistoryState('log', 1), home: 0 });
       expect(document.activeElement).toBe(opener());
 
       await open();

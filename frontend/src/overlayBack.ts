@@ -110,13 +110,30 @@ function closedByBackSwipe(): boolean {
   return layer !== null && !layers.includes(layer);
 }
 
+let watcher: (() => void) | null = null;
+
+/** Calls `check` whenever a dialog or layer has opened or closed. */
+export function watchOverlays(check: () => void): () => void {
+  watcher = check;
+  return () => {
+    if (watcher === check) watcher = null;
+  };
+}
+
+/** Once all that opens and closes together has done so. */
+export function overlaysChanged() {
+  queueMicrotask(() => watcher?.());
+}
+
 /** Adds an open layer; call the result once it has closed. `useBackLayer` does both. */
 export function addBackLayer(layer: BackLayer): () => void {
   watchPresses();
   layers.push(layer);
+  overlaysChanged();
   return () => {
     const index = layers.indexOf(layer);
     if (index >= 0) layers.splice(index, 1);
+    overlaysChanged();
   };
 }
 

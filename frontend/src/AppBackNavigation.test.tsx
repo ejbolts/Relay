@@ -276,6 +276,31 @@ describe('the tab bar', () => {
   });
 });
 
+describe('a popup on Home', () => {
+  const notifications = () => press('.follow-notification-button');
+  const popup = () => seen('dialog[open]')[0];
+
+  it('closes on the first Back, straight after opening the app', async () => {
+    await mount();
+    await notifications();
+    expect(popup()).toBeDefined();
+    await browserBack();
+    await vi.waitFor(() => expect(popup()).toBeUndefined());
+    await vi.waitFor(() =>
+      expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0)),
+    );
+    expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('leaves no entry behind when it is closed by hand', async () => {
+    await mount();
+    await notifications();
+    expect(window.history.state).toMatchObject({ tab: 'dashboard', index: 1 });
+    await stepping(() => popup().querySelector<HTMLButtonElement>('.popup-dialog-close')!.click());
+    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+  });
+});
+
 describe('an exercise and a settings page', () => {
   const openBench = async () => {
     await tap('Training');

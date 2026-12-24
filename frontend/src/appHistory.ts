@@ -11,6 +11,12 @@ import {
 const STEP_LOST_MS = 2000;
 
 /**
+ * Home's `view` while a popup or menu is open there. Nothing lies beneath Home, so without an entry
+ * of its own Back would close the app instead of the popup.
+ */
+export const POPUP_VIEW = 'popup';
+
+/**
  * How a place comes on screen: opened from the one before it, chosen in the tab bar, or instead of
  * the one before it.
  */
@@ -46,10 +52,18 @@ export class AppHistory {
       this.write({ ...entry, tab, view, leftFor: step.to });
       return;
     }
+    if (entry.view === POPUP_VIEW && how === 'open') {
+      // What was opened from the popup takes its place.
+      this.write({ ...entry, tab, view, from: entry.tab, leftFor: undefined });
+      return;
+    }
     const home = isHomePlace(entry) ? entry.index : entry.home;
     if (!isHomePlace(place) && (how === 'open' || (how === 'tab' && isHomePlace(entry)))) {
       const from = how === 'open' ? entry.tab : undefined;
-      this.write({ ...createAppHistoryState(tab, entry.index + 1), view, home, from }, 'add');
+      // Forward must not come back to an entry whose popup has closed.
+      const leftFor = view === POPUP_VIEW ? entry.index : undefined;
+      const index = entry.index + 1;
+      this.write({ ...createAppHistoryState(tab, index), view, home, from, leftFor }, 'add');
       return;
     }
     let { index } = entry;

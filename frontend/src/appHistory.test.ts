@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppHistory } from './appHistory';
+import { AppHistory, POPUP_VIEW } from './appHistory';
 import { isAppHistoryState, type AppPlace, type AppTab } from './appNavigation';
 
 const HOME: AppPlace = { tab: 'dashboard' };
 const LIST: AppPlace = { tab: 'progress' };
 const BENCH: AppPlace = { tab: 'progress', view: 'bench' };
+const POPUP: AppPlace = { tab: 'dashboard', view: POPUP_VIEW };
 const to = (tab: AppTab): AppPlace => ({ tab });
 
 /** The app, as far as its history goes: the place on screen, which follows Back and Forward. */
@@ -111,6 +112,40 @@ describe('the entries the app adds', () => {
     app = new AppHistory();
     show(to('body'), 'replace');
     show(HOME, 'tab');
+    await travelled();
+    expectAt(HOME, 0);
+  });
+});
+
+describe('a popup on Home', () => {
+  it('has an entry until it closes, and Forward does not come back to it', async () => {
+    show(POPUP);
+    expectAt(POPUP, 1);
+    show(HOME, 'replace');
+    expect(await travelled()).toBe('settled');
+    expectAt(HOME, 0);
+    expect(await forward()).toBe('settled');
+    expect(await travelled()).toBe('settled');
+    expectAt(HOME, 0);
+  });
+
+  it('gives its entry to what was opened from it', async () => {
+    show(POPUP);
+    show(BENCH);
+    expectAt(BENCH, 1);
+    expect(app.entry).toMatchObject({ home: 0, from: 'dashboard' });
+    expect(app.entry.leftFor).toBeUndefined();
+    await back();
+    expectAt(HOME, 0);
+  });
+
+  it('gets its entry when it opens during the step back to Home', async () => {
+    show(to('log'));
+    show(HOME);
+    show(POPUP);
+    await travelled();
+    expectAt(POPUP, 1);
+    show(HOME, 'replace');
     await travelled();
     expectAt(HOME, 0);
   });

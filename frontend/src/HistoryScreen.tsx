@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode } from 'react';
 import { api } from './api';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { builtinTypeColors, effectiveWorkoutType } from './workoutTypes';
@@ -67,9 +67,10 @@ import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
 import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
-import { type ExerciseDetailHeader, type ShowExercise } from './ProgressScreen';
+import { type ExerciseDetailHeader } from './ProgressScreen';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
+import { type ShowExerciseRef } from './ProgressScreen';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
 import { ProgressScreen } from './lazyScreens';
@@ -153,7 +154,7 @@ export function HistoryScreen({
   /** The exercise whose page is open, whichever way it was opened, or null. */
   onExerciseShown?: (exerciseId: string | null) => void;
   /** Lets Back and Forward open and close an exercise's page. */
-  showExercise?: RefObject<ShowExercise | null>;
+  showExercise?: ShowExerciseRef;
   /** The arrow over an exercise's page, and where it leads. */
   onLeaveExercise?: () => void;
   exerciseBackLabel?: string;
@@ -507,7 +508,7 @@ export function HistoryScreen({
           ]
             .filter(Boolean)
             .join(' \u00b7 ')}
-          onBack={onLeaveExercise ?? exerciseHeader.onBack}
+          onBack={exerciseHeader.onBack}
           backLabel={exerciseBackLabel}
           actions={
             <>
@@ -637,6 +638,7 @@ export function HistoryScreen({
             browseFirst
             onDetailChange={setExerciseHeader}
             onDetailOpened={onExerciseOpened}
+            onLeaveDetail={onLeaveExercise}
             showDetail={showExercise}
             onCreateExercise={openExerciseCreation}
             onExercisesMerged={onDataChange}

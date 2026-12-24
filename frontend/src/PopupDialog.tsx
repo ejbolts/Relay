@@ -19,6 +19,7 @@ import {
 } from './dialogFocus';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
+import { overlaysChanged } from './overlayBack';
 import { useSheetDismiss } from './useSheetDismiss';
 
 // Listen from the start, so the very first dialog knows how it was opened.
@@ -133,8 +134,10 @@ export function PopupDialog({
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     focusDialogStart(dialog);
+    overlaysChanged();
     return () => {
       if (dialog.open) dialog.close();
+      overlaysChanged();
       restoreDialogOpener(latest.current.returnFocus?.current ?? opener, dialog);
     };
   }, [opener]);

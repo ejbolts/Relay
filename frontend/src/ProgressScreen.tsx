@@ -94,7 +94,8 @@ export interface ExerciseDetailHeader {
 }
 
 /** Shows an exercise's page, or the list; `onScreen` is whether either of them is showing now. */
-export type ShowExercise = (exerciseId: string | null, onScreen: boolean) => void;
+type ShowExercise = (exerciseId: string | null, onScreen: boolean) => void;
+export type ShowExerciseRef = RefObject<ShowExercise | null>;
 
 export function ProgressScreen({
   exerciseLibrary,
@@ -111,6 +112,7 @@ export function ProgressScreen({
   onOpenSettings,
   onDetailChange,
   onDetailOpened,
+  onLeaveDetail,
   showDetail,
   onCreateExercise,
   onExercisesMerged,
@@ -140,8 +142,10 @@ export function ProgressScreen({
   onDetailChange?: (header: ExerciseDetailHeader | null) => void;
   /** Called when an exercise is opened from the list. */
   onDetailOpened?: (exerciseId: string) => void;
+  /** The page's back arrow; without it, the arrow shows the list. */
+  onLeaveDetail?: () => void;
   /** Lets Back and Forward open and close an exercise's page. */
-  showDetail?: RefObject<ShowExercise | null>;
+  showDetail?: ShowExerciseRef;
   onCreateExercise?: () => void;
   onExercisesMerged?: () => Promise<void>;
   /** Saving machine weights rebuilds personal records, so they are loaded again. */
@@ -338,7 +342,7 @@ export function ProgressScreen({
         ? {
             exercise: cardioRow,
             sessionCount: cardioSessionCount,
-            onBack: backToExercises,
+            onBack: onLeaveDetail ?? backToExercises,
             onMerge: cardioExercise?.is_custom && onExercisesMerged ? openCardioMerge : undefined,
             onToggleHidden: cardioExercise && onExercisesMerged ? toggleCardioHidden : undefined,
           }
@@ -347,7 +351,7 @@ export function ProgressScreen({
               exercise: selectedExercise,
               sessionCount: progressSessionCount,
               blockName: block?.name ?? null,
-              onBack: backToExercises,
+              onBack: onLeaveDetail ?? backToExercises,
               onMerge: canMergeSelected ? openSelectedMerge : undefined,
               onEdit: canEditSelected && selectedExercise.is_custom ? openSelectedEdit : undefined,
               onToggleHidden: canEditSelected ? toggleSelectedHidden : undefined,
@@ -363,6 +367,7 @@ export function ProgressScreen({
     progressSessionCount,
     block?.name,
     backToExercises,
+    onLeaveDetail,
     canMergeSelected,
     canEditSelected,
     openSelectedMerge,
