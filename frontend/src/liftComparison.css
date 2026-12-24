@@ -96,6 +96,18 @@
   }
 }
 
+/* Very large text: the score gives its room to the photos. */
+@media (max-width: 19rem) {
+  .head-to-head-score {
+    gap: 0.25rem;
+  }
+
+  .head-to-head-score strong {
+    gap: 0.2rem;
+    font-size: 1.125rem;
+  }
+}
+
 .head-to-head-lifts {
   margin: 0;
   padding: 0;

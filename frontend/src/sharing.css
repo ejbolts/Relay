@@ -350,6 +350,12 @@
   }
 }
 
+@media (max-width: 24rem) {
+  .profile-summary-main {
+    gap: 0.6rem;
+  }
+}
+
 @media (max-width: 21.5rem) {
   .shared-stat-row > div {
     padding-inline: 0.45rem;
@@ -365,8 +371,18 @@
   }
 }
 
-/* Very large text on a phone: one total per line. */
-@media (max-width: 17.5rem) {
+/* Very large text on a phone: the name has a row of its own, and so has each total. */
+@media (max-width: 19rem) {
+  .profile-summary-main {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .profile-summary-copy {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
   .shared-stat-row,
   .profile-training-time .shared-stat-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1768,6 +1784,13 @@
 @media (max-width: 30rem) {
   .profile-identity-actions {
     flex-direction: column;
+  }
+}
+
+/* With very large text the name is below them, and they share their row with the photo. */
+@media (max-width: 19rem) {
+  .profile-identity-actions {
+    flex-direction: row;
   }
 }
 
