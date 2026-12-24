@@ -14,10 +14,15 @@ landing within this transaction:
 - while the connection is inside a write transaction (after `BEGIN IMMEDIATE` or any write),
   every read goes to the database, so code that takes the write lock before reading still
   merges with the latest saved value;
+- a read of one moment (`one_moment.py`) saves nothing, so it uses a copy too: its own, loaded
+  within that moment and dropped with it;
 - the copy is dropped whenever the session's transaction ends (commit, rollback or close).
 """
 
 from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, SessionTransaction
@@ -26,10 +31,25 @@ from sqlalchemy.orm.util import identity_key
 from .models import UserSetting
 
 _LOADED = "user_settings_loaded"
+_ONE_MOMENT = "user_settings_one_moment"
+
+
+@contextmanager
+def settings_of_one_moment(db: Session) -> Iterator[None]:
+    """For a transaction that only reads: settings read within it are as old as the rest of it."""
+    db.info.pop(_LOADED, None)
+    db.info[_ONE_MOMENT] = True
+    try:
+        yield
+    finally:
+        del db.info[_ONE_MOMENT]
+        db.info.pop(_LOADED, None)
 
 
 def _in_write_transaction(db: Session) -> bool:
-    return db.connection().connection.driver_connection.in_transaction
+    return (
+        _ONE_MOMENT not in db.info and db.connection().connection.driver_connection.in_transaction
+    )
 
 
 def stored_setting(db: Session, user_id: str, key: str) -> str | None:
