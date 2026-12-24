@@ -25,7 +25,6 @@ import {
 } from './trainingPreferencesContext';
 import { WeightInput } from './WeightInput';
 import { formatWeight, formatWeightNumber, weightUnitName } from './weightUnits';
-import type { WeightUnit } from './weightUnits';
 import type {
   BodyMeasurement,
   CardioScreenshotScan,
