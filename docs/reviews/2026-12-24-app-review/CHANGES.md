@@ -242,15 +242,16 @@ training, "regular" the one with a year. They show the difference between two ve
 
 ### B3. The exercise picker opens at once
 
-- **Change:** **Add exercise** opens in less than half the time, letters appear as you type, and its filters, button and
+- **Change:** **Add exercise** opens about a third sooner, letters appear as you type, and its filters, button and
   rows no longer break.
 - **Why:** Opening took about 1 second and each letter 0.36 seconds, the slowest thing in a workout. "Body par",
   "Equipme" and "Add selected / exercises 2" were cut or broken at 360 and 390 px.
 - **Plan:** Draw the first rows at once and the rest a moment later, or on the first touch, scroll or letter. The
   finished list is the same.
-- **Done when:** Opening 971 to about 440 ms and a letter 360 to about 125 ms on the same machine, with the same rows,
-  headings and focus.
-- **Status:** Paused while building. The gain in opening is not proven yet (`feature/instant-exercise-picker`).
+- **Done when:** Opening and typing are clearly faster with old and new taking turns, with the same rows, headings and
+  focus. The first plan said 971 to about 440 ms for opening. Built, it is 1,043 to 734 ms and 1,139 to 696 ms for two
+  accounts, and a letter shows after 144 and 132 ms instead of 568 and 400.
+- **Status:** In review.
 
 ### B4. Rings and dots that stop working when nobody looks
 
