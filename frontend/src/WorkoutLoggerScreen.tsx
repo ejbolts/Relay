@@ -516,7 +516,7 @@ export function WorkoutLogger({
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
-    const drafts = startMovements(typeSwap.swap.added);
+    const drafts = templateMovements(typeSwap.swap.added);
     setSwapUndo((current) => ({
       id: (current?.id ?? 0) + 1,
       movements,
@@ -564,15 +564,15 @@ export function WorkoutLogger({
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
-  const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
-  const tips = useTips();
-  const recentRemoval = useRef<TipRemoval | null>(null);
   const [started] = useState<StartedExercises>(() => new Map());
   function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
     const drafts = templateMovements(items);
     rememberStart(started, items, drafts);
     return drafts;
   }
+  const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
+  const tips = useTips();
+  const recentRemoval = useRef<TipRemoval | null>(null);
   const [movements, setMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
@@ -584,13 +584,6 @@ export function WorkoutLogger({
   useEffect(() => {
     latestMovements.current = movements;
   }, [movements]);
-  // A start on a slow connection fills its rows from an older saved copy of the history. When the
-  // newer history arrives, the rows nobody has changed follow it, like the line above them.
-  useEffect(() => {
-    setMovements((current) => refillStart(current, started, templateMovements));
-    // Only the history: a change of units or rest time leaves the rows of a started workout alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historicalWorkouts, historyBaselines]);
   const typeSwapRequest = useRef(0);
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
@@ -1082,6 +1075,14 @@ export function WorkoutLogger({
       ),
     [historicalWorkouts, historyBaselines, initialWorkout?.id, resumedWorkoutId],
   );
+
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  useEffect(() => {
+    setMovements((current) => refillStart(current, started, templateMovements));
+    // Only the history: a change of units or rest time leaves the rows of a started workout alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [historicalWorkouts, historyBaselines]);
 
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
   function suggestedSetsForExercise(exercise: Exercise, machineId?: string): DraftSet[] {
