@@ -332,7 +332,7 @@ export function CardioScreen({
     const [session] = preview ? cardioSessionsOf(preview) : [];
     // Personal records follow in their own toast once the server has worked them out.
     toast.show({
-      message: navigator.onLine ? 'Cardio saved' : 'Cardio saved on this phone',
+      message: navigator.onLine ? 'Cardio saved' : 'Cardio saved on this device',
       ...(shareReminder &&
         session && {
           action: {

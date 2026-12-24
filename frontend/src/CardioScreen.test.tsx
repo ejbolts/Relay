@@ -261,7 +261,7 @@ describe('cardio log form', () => {
     const [first, second] = onSaveSession.mock.calls.map(([, sessionId]) => sessionId);
     expect(second).not.toBe(first);
   });
-  it('says the session is on this phone when there is no signal, and needs no sessions to open', async () => {
+  it('says the session is on this device when there is no signal, and needs no sessions to open', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     vi.mocked(api.cardioOverview).mockRejectedValue(new TypeError('Failed to fetch'));
     await act(async () => root.render(null));
@@ -269,7 +269,7 @@ describe('cardio log form', () => {
     expect(container.querySelector('.inline-error')).toBeNull();
     await click(named('Add cardio session'));
     expect(onSaveSession).toHaveBeenCalledOnce();
-    expect(toastText()).toBe('Cardio saved on this phone');
+    expect(toastText()).toBe('Cardio saved on this device');
   });
   it('keeps the form and its id when the session could not be stored', async () => {
     const onClose = vi.fn();
