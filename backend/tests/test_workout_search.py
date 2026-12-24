@@ -211,3 +211,37 @@ def test_search_during_an_import_with_a_new_exercise(client, monkeypatch):
     after = search(client, "bench")
     assert (before["total"], after["total"]) == (0, 1)
     assert response in (before, after)
+
+
+def test_search_answers_from_one_moment(client):
+    """Another phone's save between any two of its queries shows completely or not at all."""
+    from fastapi.testclient import TestClient
+    from test_exercise_merge import custom
+    from test_one_moment_reads import Between
+
+    log(client, movements=[("Back Squat", "slow on odd days", None)])
+    path = "/api/workout-search?q=slow"
+    device = TestClient(client.app)
+    device.cookies = client.cookies
+    before, older = client.get(path).json(), 0
+    for place in range(1, 21):
+
+        def replace(place=place):
+            for workout in device.get("/api/workouts").json():
+                assert device.delete(f"/api/workouts/{workout['id']}").status_code == 204
+            custom(device, f"Slow row {place}")
+            return log(device, name=f"Pull {place}", movements=[(f"Slow row {place}", None, None)])
+
+        gap = Between(replace, place=place)
+        read = gap.get(client, path)
+        if gap.answer is None:
+            break
+        assert read.status_code == 200, f"query {place}: {read.text}"
+        after = client.get(path).json()
+        assert after["results"][0]["name"] == f"Pull {place}"
+        assert read.json() in (before, after), f"query {place}"
+        older += read.json() == before
+        before = after
+    device.close()
+    assert gap.answer is None, "Allow more places: the search makes more queries than that."
+    assert older >= 4
