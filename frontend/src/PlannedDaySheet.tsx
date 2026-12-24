@@ -105,7 +105,7 @@ export function PlannedDaySheet({
 
   const kicker = plannedDayKicker(date, today);
   const buttons = missed
-    ? missedDayButtons(missed)
+    ? missedDayButtons
     : plannedDayButtons({ plan, startPlan, today, activeWorkout });
 
   return (

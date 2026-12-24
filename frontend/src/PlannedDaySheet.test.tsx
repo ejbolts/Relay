@@ -203,7 +203,7 @@ describe('starting a planned split day from the calendar', () => {
     expect(dialog().textContent).toContain('Tuesday 17 November');
     expect(dialog().textContent).toContain('Up next on this day but not logged.');
     expect(dialog().textContent).toContain('Bulgarian Split Squat');
-    await act(async () => button('Log Lower body')!.click());
+    await act(async () => button('Log workout')!.click());
     const start = onStart.mock.calls[0][0]!;
     expect(start.type.id).toBe('lower');
     expect(start.template?.exercises[0].exercise.name).toBe('Bulgarian Split Squat');

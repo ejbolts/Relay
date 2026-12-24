@@ -156,7 +156,7 @@ afterEach(async () => {
 describe('logging a missed day', () => {
   it('starts from the missed workout and saves it on its day, with no time', async () => {
     await press(/Oct 12, 2026, Push missed/);
-    await press('Log Push');
+    await press('Log workout');
     expect(readActiveWorkoutDraft()).toMatchObject({
       workoutDate: '2026-10-12',
       category: 'push',
@@ -182,7 +182,7 @@ describe('logging a missed day', () => {
     await press(/Minimise workout/);
     vi.setSystemTime(new Date('2026-10-14T17:20:00'));
     await press(/Oct 12, 2026, Push missed/);
-    await press('Log Push');
+    await press('Log workout');
     expect(readActiveWorkoutDraft()?.clientSessionId).toBe(live.clientSessionId);
     await press('Cancel & create new');
     expect(readActiveWorkoutDraft()).toMatchObject({

@@ -295,20 +295,14 @@ export function plannedDayButtons({
 
 /**
  * A missed day's buttons: its workout, or an empty one for something else done that day. With a
- * workout in progress they stay, and the calendar asks before replacing it.
+ * workout in progress they stay, and the calendar asks before replacing it. The title above names
+ * the workout; a long type name on the button would push Empty out of view.
  */
-export function missedDayButtons(missed: Pick<MissedDay, 'type'>): {
-  resume: false;
-  start: { label: string; accessibilityLabel: string };
-  empty: { label: string; compact: boolean };
-} {
-  const label = `Log ${missed.type.name}`;
-  return {
-    resume: false,
-    start: { label, accessibilityLabel: label },
-    empty: { label: 'Empty', compact: true },
-  };
-}
+export const missedDayButtons = {
+  resume: false,
+  start: { label: 'Log workout', accessibilityLabel: 'Log workout' },
+  empty: { label: 'Empty', compact: true },
+};
 
 /** Asks before starting a workout on an empty day; red when it would discard the live one. */
 export function calendarCreatePrompt(workoutDate: string, activeWorkout: boolean) {

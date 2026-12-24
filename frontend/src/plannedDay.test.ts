@@ -3,7 +3,6 @@ import {
   calendarCreatePrompt,
   calendarDayTarget,
   categoryForType,
-  missedDayButtons,
   missedDayNote,
   missedDayOn,
   nextTrainingDay,
@@ -204,7 +203,7 @@ describe('missed split days', () => {
     expect(start.template?.sourceWorkout.id).toBe('before');
   });
 
-  it('says how the day was planned and names its workout on the button', () => {
+  it('says how the day was planned and names its workout', () => {
     const at = (hour: number) => new Date(2026, 10, 24, hour).getTime();
     expect(missedDayNote({ ...split, progression: 'calendar' }, '2026-11-23', at(17))).toBe(
       'Planned for this day but not logged. It is saved on this day, without a time unless you add one.',
@@ -215,7 +214,6 @@ describe('missed split days', () => {
     );
     const missed = missedDayOn(missing(3), monday, today, types)!;
     expect(trainingDayTitle(missed)).toBe('Upper body day');
-    expect(missedDayButtons(missed).start.label).toBe('Log Upper body');
   });
 });
 
