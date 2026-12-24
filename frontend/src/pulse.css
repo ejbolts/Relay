@@ -33,6 +33,8 @@
   --p-ink: #f3f5f6;
   --p-ink-2: #b4bcc2;
   --p-muted: #828b92;
+  /* About 5:1 on every dark field. The OLED and Stained muted greys are nearly as bright as ink. */
+  --p-placeholder: color-mix(in srgb, var(--p-ink) 52%, transparent);
   --p-accent: #2c74d0;
   --p-accent-hover: #357bd6;
   --p-accent-text: #7fb4f1;
@@ -125,9 +127,11 @@ body,
   color: var(--p-ink);
 }
 
-/* The browser's own grey is too faint on dark and tinted fields. */
+/* The browser's own grey is too faint on dark and tinted fields. Some fields show last time's
+   number here, so it never takes the weight or strength of a typed value. */
 ::placeholder {
-  color: var(--p-muted);
+  color: var(--p-placeholder);
+  font-weight: 400;
   opacity: 1;
 }
 
