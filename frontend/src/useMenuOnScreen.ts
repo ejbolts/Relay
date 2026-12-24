@@ -19,10 +19,11 @@ export function useMenuOnScreen(menu: RefObject<HTMLElement | null>, open: boole
     };
     place();
     if (typeof ResizeObserver === 'undefined') return;
-    // After a turn of the phone the row around the button can take a few frames to settle, as
-    // reduced motion gives every style a very short transition. Each step resizes something here.
-    const row = new ResizeObserver(place);
-    for (let at: HTMLElement | null = wrap; at; at = at.parentElement) row.observe(at);
-    return () => row.disconnect();
+    // After a turn of the phone the row around the button, and the menu's own greatest width, can
+    // take a few frames to settle, as reduced motion gives every style a very short transition.
+    // Each step resizes the menu or something around it.
+    const sizes = new ResizeObserver(place);
+    for (let at: HTMLElement | null = box; at; at = at.parentElement) sizes.observe(at);
+    return () => sizes.disconnect();
   }, [menu, open]);
 }

@@ -257,7 +257,7 @@ describe('shared profile friend control', () => {
         disconnect() {}
       },
     );
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
+    const menuWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(271);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -269,6 +269,7 @@ describe('shared profile friend control', () => {
     await act(async () => button('Friends').click());
     expect(left()).toBe('-164px');
     expect(observed).toContain(container.querySelector('.profile-summary-main'));
+    expect(observed).toContain(container.querySelector('[role="menu"]'));
     // Turned on its side, the screen has room for the menu under its button.
     width.mockReturnValue(844);
     resized();
@@ -281,6 +282,10 @@ describe('shared profile friend control', () => {
     start = 252;
     resized();
     expect(left()).toBe('-215px');
+    // With large text the menu's own width is the last to settle.
+    menuWidth.mockReturnValue(296);
+    resized();
+    expect(left()).toBe('-240px');
   });
 
   it('copies the account UUID from the menu, which then closes', async () => {
