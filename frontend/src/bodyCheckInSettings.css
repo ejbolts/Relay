@@ -108,11 +108,6 @@
   color: var(--p-ink);
   font-size: 1rem;
 }
-.quick-bodyweight .pulse-card-header h2 {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .quick-bodyweight .quick-bodyweight-form .pulse-button {
   min-width: 0;
   padding: 0;
@@ -250,6 +245,9 @@
   .quick-bodyweight.is-paired .quick-bodyweight-form label b {
     display: none;
   }
+  .quick-bodyweight.is-paired .quick-check-in-heading {
+    flex-wrap: wrap;
+  }
 }
 /* A third of the row: the steppers go under the value. */
 @container (max-width: 8.5rem) {
@@ -260,8 +258,7 @@
     grid-column: 1 / -1;
     grid-row: 1;
   }
-  .quick-bodyweight.is-paired > .pulse-card-header,
-  .quick-bodyweight.is-paired .quick-check-in-heading {
+  .quick-bodyweight.is-paired > .pulse-card-header {
     flex-wrap: wrap;
   }
 }
@@ -314,4 +311,15 @@
 .quick-check-in-trend > .pulse-icon {
   width: 0.875rem;
   height: 0.875rem;
+}
+/* On a narrow card the words go under the line, not over it. */
+@container (max-width: 13.5rem) {
+  .quick-check-in-trend {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.625rem;
+  }
+  .quick-check-in-trend > span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
