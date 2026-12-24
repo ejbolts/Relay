@@ -25,7 +25,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
 - **Cardio exercises:** Running, cycling and other cardio sit in your exercise list beside your lifts, each with its own page for minutes per week, records and history.
 - **Stair Climber:** Log it in steps per minute. Walks without a recorded incline estimate their effort from your calories and body weight.
-- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
 - **Home:** New accounts start with a shorter Home, and Add cards brings in more any time.
 - **This week:** One card switches between this week's days and your training calendar.
 - **Machine:** Each exercise has one Machine option for its photos, seat and pin settings and normalised weights. Relay suggests how your machines compare.
@@ -47,6 +46,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Weekly review:** See the borders and badges you earned that week and how close the rest got.
 - **Friends' collections:** A friend's Collection shows what each border takes, including the ones they haven't unlocked, and switches between tiers like your own.
 - **Partial and assisted reps:** One switch in Settings > Training turns them on for every exercise.
+- **Editing cardio:** A session that is only cardio opens on its time, distance, calories and other measurements, without sets or reps. Correcting the time corrects the session's length.
 - **Set rows:** Every control in a set is bigger and easier to hit, and an accidental second tap no longer unticks a set or ticks another one.
 - **Exports:** Export one day, one week or longer with a single tap from Settings > Data > Export.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
