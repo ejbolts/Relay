@@ -40,7 +40,7 @@
 }
 
 .session-search-open + .history-week > .history-week-header h2 {
-  max-width: 50%;
+  max-width: 42%;
   flex-shrink: 0;
 }
 
