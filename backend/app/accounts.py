@@ -419,9 +419,11 @@ def delete_account(db: Session, settings: Settings, user: User, app_state=None) 
     )
 
     # Train together: leave a session first, so partners are told and it ends properly.
+    from .profile_badges import keep_former_buddies
     from .train_together import account_removed, account_rows, notify
 
     trained = account_removed(db, user_id)
+    keep_former_buddies(db, user_id)
 
     workout_ids = select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id)
     movement_ids = select(WorkoutMovement.id).where(WorkoutMovement.workout_id.in_(workout_ids))

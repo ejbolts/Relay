@@ -17,10 +17,14 @@ a few backdated entries a week do (see profile_borders.load_border_history). Lik
 standards, the two lift badges, First Pull-up and Bodyweight Bar, read every set instead,
 imported and backdated ones included (BorderHistory.lifts). A challenge counts only cardio
 dated inside its run and logged by the day after the run's last day.
+
+A friend deleting their account is not training the account deleted, so the badges for training
+together stay (keep_former_buddies); nothing about the friend does.
 """
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -29,7 +33,7 @@ from math import floor
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session, aliased
 
@@ -39,7 +43,9 @@ from .models import (
     ProfileBadgeUnlock,
     ProfileChallengeRun,
     TrainingWorkout,
+    TrainTogetherInvite,
     TrainTogetherMember,
+    TrainTogetherSession,
     User,
 )
 from .profile_borders import (
@@ -52,6 +58,8 @@ from .profile_borders import (
     unique_source,
     workout_sources,
 )
+from .training_metrics import set_setting
+from .user_settings import stored_setting
 
 # A challenge is started by the account and runs for set days; every other badge is earned
 # along the way.
@@ -84,6 +92,8 @@ FIRST_DISTANCES = {"first-5k": 5.0, "first-10k": 10.0, "first-half": 21.1}
 TOGETHER_WORKOUTS = {"trained-together": 1, "trained-together-25": 25, "trained-together-150": 150}
 # Workouts trained together with the same friend that each Gym Buddies badge takes.
 BUDDY_WORKOUTS = {"gym-buddies-10": 10, "gym-buddies-50": 50, "gym-buddies-100": 100}
+# The account's own setting for `keep_former_buddies`.
+FORMER_BUDDIES_KEY = "former_gym_buddies"
 
 # Bodyweight Bar: a bench press of this share of the account's body weight, as (men, women).
 BODYWEIGHT_BAR_SHARE = (1.0, 0.7)
@@ -315,29 +325,57 @@ class Together:
 
     # Each workout's day, in order.
     days: list[date] = field(default_factory=list)
-    # The same, for each friend who was a member of the workout's session.
-    with_friend: dict[str, list[date]] = field(default_factory=dict)
+    # For each friend who was a member of a workout's session: those workouts and their days.
+    with_friend: dict[str, dict[str, date]] = field(default_factory=dict)
+    # Workouts with friends whose accounts are gone: the day, and how many the two had by then.
+    with_former: list[tuple[date, int]] = field(default_factory=list)
 
     def most_with_one_friend(self) -> int:
-        return max(map(len, self.with_friend.values()), default=0)
+        return max(
+            [*map(len, self.with_friend.values()), *(count for _, count in self.with_former)],
+            default=0,
+        )
+
+    def day_with_one_friend(self, count: int) -> date | None:
+        """The day some friend's workouts first came to `count`."""
+        return _first_day(
+            [
+                *(
+                    sorted(own.values())[count - 1]
+                    for own in self.with_friend.values()
+                    if len(own) >= count
+                ),
+                *(day for day, reached in self.with_former if reached >= count),
+            ]
+        )
 
 
 def trained_together(db: Session, user_id: str, eligible: set[str] | None = None) -> Together:
     """The account's saved workouts trained together, overall and with each friend.
 
     A workout counts once overall and once for each friend, however many times either of them
-    left and rejoined its session. Use the same eligibility as other awards.
+    left and rejoined its session. Use the same eligibility as other awards. Friends whose
+    accounts are gone still count: see `keep_former_buddies`.
     """
     partner = aliased(TrainTogetherMember)
+    # A friend who made the session, or used a code for it, and has since deleted their account.
+    friend_gone = or_(
+        TrainTogetherSession.created_by.is_(None),
+        exists().where(
+            TrainTogetherInvite.session_id == TrainTogetherSession.id,
+            TrainTogetherInvite.used_at.is_not(None),
+            TrainTogetherInvite.used_by.is_(None),
+        ),
+    )
     query = (
-        select(TrainingWorkout.id, TrainingWorkout.workout_date, partner.user_id)
+        select(TrainingWorkout.id, TrainingWorkout.workout_date, partner.user_id, friend_gone)
         .join(TrainTogetherMember, TrainTogetherMember.workout_id == TrainingWorkout.id)
-        .join(partner, partner.session_id == TrainTogetherMember.session_id)
-        .where(
-            TrainTogetherMember.user_id == user_id,
-            TrainingWorkout.is_sample.is_(False),
-            partner.user_id != user_id,
+        .join(TrainTogetherSession, TrainTogetherSession.id == TrainTogetherMember.session_id)
+        .outerjoin(
+            partner,
+            and_(partner.session_id == TrainTogetherSession.id, partner.user_id != user_id),
         )
+        .where(TrainTogetherMember.user_id == user_id, TrainingWorkout.is_sample.is_(False))
         .distinct()
     )
     if eligible is None:
@@ -347,14 +385,53 @@ def trained_together(db: Session, user_id: str, eligible: set[str] | None = None
         eligible = {
             wid for _, _, wid in load_border_history(db, user, date.today()).counted_workouts
         }
-    rows = [row for row in db.execute(query) if row[0] in eligible]
-    workouts = {workout_id: day for workout_id, day, _ in rows}
-    with_friend: dict[str, list[date]] = defaultdict(list)
-    for _, day, friend in rows:
-        with_friend[friend].append(day)
+    kept = former_buddies(db, user_id)
+    workouts: dict[str, date] = {}
+    with_friend: dict[str, dict[str, date]] = defaultdict(dict)
+    for workout_id, day, friend, gone in db.execute(query):
+        if workout_id not in eligible or not (friend or gone or workout_id in kept):
+            continue
+        workouts[workout_id] = day
+        if friend:
+            with_friend[friend][workout_id] = day
     return Together(
-        sorted(workouts.values()), {friend: sorted(days) for friend, days in with_friend.items()}
+        sorted(workouts.values()),
+        dict(with_friend),
+        sorted((day, kept[wid]) for wid, day in workouts.items() if wid in kept),
     )
+
+
+def former_buddies(db: Session, user_id: str) -> dict[str, int]:
+    """Each of the account's workouts with a friend who has since deleted their account, and how
+    many the two had then trained together."""
+    stored = stored_setting(db, user_id, FORMER_BUDDIES_KEY)
+    return json.loads(stored) if stored else {}
+
+
+def keep_former_buddies(db: Session, user_id: str) -> None:
+    """Before an account is deleted: let everyone it trained with keep the badges that came of it.
+
+    Badges are worked out from the training they stand for, and the deleted account's side of it
+    goes. What stays is on the friend's own account and about their own workouts: that one was,
+    say, their 10th with the same friend. Not with whom, nor whether two such friends were one.
+    """
+    mine, theirs = aliased(TrainTogetherMember), aliased(TrainTogetherMember)
+    friends = db.scalars(
+        select(theirs.user_id)
+        .join(mine, mine.session_id == theirs.session_id)
+        .where(mine.user_id == user_id, theirs.user_id != user_id, theirs.workout_id.is_not(None))
+        .distinct()
+    ).all()
+    for friend in friends:
+        shared = trained_together(db, friend).with_friend.get(user_id)
+        if not shared:
+            continue
+        kept = former_buddies(db, friend)
+        in_order = sorted(shared, key=lambda workout_id: (shared[workout_id], workout_id))
+        for count, workout_id in enumerate(in_order, 1):
+            # Two such friends in one workout: the higher count is what earns a badge.
+            kept[workout_id] = max(count, kept.get(workout_id, 0))
+        set_setting(db, friend, FORMER_BUDDIES_KEY, json.dumps(kept))
 
 
 def bodyweight_bench_days(history: BorderHistory, sex: str | None = None) -> list[date]:
@@ -415,12 +492,7 @@ def history_days(
             for key, count in TOGETHER_WORKOUTS.items()
         },
         # The same with one friend: whichever friend's count got there first.
-        **{
-            key: _first_day(
-                days[count - 1] for days in together.with_friend.values() if len(days) >= count
-            )
-            for key, count in BUDDY_WORKOUTS.items()
-        },
+        **{key: together.day_with_one_friend(count) for key, count in BUDDY_WORKOUTS.items()},
         "one-year-strong": one_year_strong_day(day for day, *_ in history.workouts),
     }
     return {key: day for key, day in found.items() if day is not None}

@@ -708,6 +708,16 @@ who has shared a session with that account, in one statement; an account that ha
 in a session refreshes nobody. Restoring an account archive clears links to
 workouts the archive does not have, rather than removing the attendance.
 
+**Badges with a friend who left.** Trained Together and Gym Buddies count the attendances of
+friends, which go when a friend deletes their account. Just before that, `keep_former_buddies`
+(`backend/app/profile_badges.py`) stores on each friend's own account, in the setting
+`former_gym_buddies`, which of their own workouts those were and how many the two had trained
+together by each. That keeps the badges, their days and the count towards the next tier; it says
+nothing about who it was, or whether two workouts with a friend who left were with the same one.
+Deleting the training itself still takes the badges away. A session whose creator, or whoever used
+one of its codes, no longer exists counts as trained together too, which brings back Trained
+Together badges lost to accounts deleted before 1.5.0. A restore leaves the setting as it is.
+
 **Hooks and the socket.** The draft, save, friendship and account hooks change the session in
 the same transaction as the change that causes them, and notify after it commits.
 `{"type": "train_together"}`, with no contents, goes to every window of every member (and anyone

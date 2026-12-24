@@ -7,20 +7,23 @@ from pathlib import Path
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from conftest import make_user
+from conftest import TEST_PASSWORD, make_user
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text, update
+from sqlalchemy import create_engine, inspect, select, text, update
 from test_profile_borders import cardio, set_sex, weigh_in, workout
 from test_sharing import befriend, profile, share
 
 from app import profile_borders
-from app.database import SessionLocal
+from app.accounts import delete_account
+from app.config import get_settings
+from app.database import Base, SessionLocal
 from app.models import (
     BodyMeasurement,
     CardioSession,
     ProfileBadgeUnlock,
     ProfileChallengeRun,
     TrainingWorkout,
+    TrainTogetherInvite,
     TrainTogetherMember,
     TrainTogetherSession,
     User,
@@ -28,7 +31,9 @@ from app.models import (
 )
 from app.profile_badges import (
     BADGES,
+    BUDDY_WORKOUTS,
     FAMILIES,
+    TOGETHER_WORKOUTS,
     badges_for,
     bodyweight_bench_days,
     history_days,
@@ -806,13 +811,110 @@ def test_badge_rows_go_with_the_account(client):
     listing(client)
     with SessionLocal() as db:
         assert db.query(ProfileBadgeUnlock).count() == 1
-    from conftest import TEST_PASSWORD
-
     response = client.request("DELETE", "/api/profile", json={"password": TEST_PASSWORD})
     assert response.status_code == 204, response.text
     with SessionLocal() as db:
         assert db.query(ProfileBadgeUnlock).count() == 0
         assert db.query(ProfileChallengeRun).count() == 0
+
+
+def account_deleted(user_id: str) -> None:
+    with SessionLocal() as db:
+        delete_account(db, get_settings(), db.get(User, user_id))
+
+
+def everything_stored() -> str:
+    with SessionLocal() as db:
+        return repr([db.execute(select(table)).all() for table in Base.metadata.sorted_tables])
+
+
+def test_badges_earned_with_a_friend_outlive_the_friends_account(client, other_client):
+    friend = other_client.user
+    days = [date(2026, 7, 1) + timedelta(days=offset) for offset in range(12)]
+    train_with(client, [friend["id"]], days[:11])
+    before = listing(client)
+    assert before["gym-buddies-10"]["earned_on"] == str(days[9])
+    pinned = client.put("/api/profile/badges/pins", json={"badges": ["gym-buddies-10"]})
+    assert pinned.status_code == 200, pinned.text
+
+    response = other_client.request("DELETE", "/api/profile", json={"password": TEST_PASSWORD})
+    assert response.status_code == 204, response.text
+    # Days, progress to the next tiers and the pin.
+    keys = [*TOGETHER_WORKOUTS, *BUDDY_WORKOUTS]
+    after = client.get("/api/profile/badges").json()
+    listed = {item["key"]: item for item in after["badges"]}
+    assert [listed[key] for key in keys] == [
+        {**before[key], "pinned": key == "gym-buddies-10"} for key in keys
+    ]
+    assert listed["gym-buddies-50"]["progress"]["current"] == 11
+    assert after["pinned"] == ["gym-buddies-10"]
+
+    # Nothing says who it was.
+    stored = everything_stored()
+    assert client.user["id"] in stored
+    assert friend["id"] not in stored and friend["username"] not in stored
+
+    # Training goes on with someone else, who starts at one.
+    train_with(client, [make_user("third")], [days[11]])
+    badges = listing(client)
+    assert badges["trained-together-25"]["progress"]["current"] == 12
+    assert badges["gym-buddies-50"]["progress"]["current"] == 11
+
+
+def test_deleting_the_training_still_takes_a_kept_buddy_badge(client, other_client):
+    days = [date(2026, 7, 1) + timedelta(days=offset) for offset in range(10)]
+    train_with(client, [other_client.user["id"]], days)
+    account_deleted(other_client.user["id"])
+    assert listing(client)["gym-buddies-10"]["earned_on"] == str(days[9])
+    with SessionLocal() as db:
+        tenth = db.scalar(select(TrainingWorkout.id).where(TrainingWorkout.workout_date == days[9]))
+    warned = client.get(f"/api/workouts/{tenth}/border-impact").json()["badges"]
+    assert "gym-buddies-10" in [item["key"] for item in warned]
+    assert client.delete(f"/api/workouts/{tenth}").status_code == 204
+    badges = listing(client)
+    assert badges["gym-buddies-10"]["earned_on"] is None
+    assert badges["gym-buddies-10"]["progress"]["current"] == 9
+    assert badges["trained-together-25"]["progress"]["current"] == 9
+
+
+def test_two_friends_who_left_do_not_add_up_to_one(client):
+    first, second = make_user("first"), make_user("second")
+    days = [date(2026, 7, 1) + timedelta(days=offset) for offset in range(14)]
+    train_with(client, [first], days[:6])
+    train_with(client, [second], days[6:10])
+    train_with(client, [first, second], days[10:12])
+    account_deleted(first)
+    account_deleted(second)
+    badges = listing(client)
+    assert badges["gym-buddies-10"]["earned_on"] is None
+    assert badges["gym-buddies-10"]["progress"]["current"] == 8
+    assert badges["trained-together-25"]["progress"]["current"] == 12
+
+
+def test_badges_lost_to_an_account_deleted_earlier_come_back(client):
+    # Accounts deleted before friends kept anything: only the session shows someone is gone.
+    train_with(client, [], [date(2026, 7, day) for day in (1, 2, 3)])
+    with SessionLocal() as db:
+        alone, joined, made = db.scalars(
+            select(TrainTogetherSession).order_by(TrainTogetherSession.created_at)
+        )
+        made.created_by = None
+        for session, used_at in ((alone, None), (joined, datetime(2026, 7, 2))):
+            db.add(
+                TrainTogetherInvite(
+                    token_hash=session.id,
+                    session_id=session.id,
+                    created_by=client.user["id"],
+                    expires_at=datetime(2026, 7, 9),
+                    used_at=used_at,
+                )
+            )
+        db.commit()
+    badges = listing(client)
+    assert badges["trained-together"]["earned_on"] == "2026-07-02"
+    assert badges["trained-together-25"]["progress"]["current"] == 2
+    # Whether they were one friend is not known.
+    assert badges["gym-buddies-10"]["progress"]["current"] == 0
 
 
 def test_challenge_totals_round_only_for_display(client):
