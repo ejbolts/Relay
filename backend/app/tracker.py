@@ -4145,6 +4145,9 @@ def dashboard(
         volume_this_week_kg=round(volume_this_week, 1),
         current_streak=streak,
         total_cardio_sessions=len(cardio_sessions),
+        cardio_dates_without_workout=sorted(
+            session.session_date for session in cardio_sessions if not session.source_workout_id
+        ),
         cardio_minutes_this_week=cardio_minutes_this_week,
         cardio_energy_periods=cardio_energy_periods(cardio_sessions, today, preferences.week_start),
         heatmap=heatmap,

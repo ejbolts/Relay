@@ -366,9 +366,10 @@ export function TodayScreen({
   const layout = home.editing ? home.draft : home.layout;
   const workoutWeeks = activityCardSettings(layout, 'workouts').weeks;
   const cardioWeeks = activityCardSettings(layout, 'cardio_sessions').weeks;
+  const cardioDates = data?.cardio_dates_without_workout;
   const weeks = useMemo(
-    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12),
-    [today, weekStartDay, workouts],
+    () => weeklyTrainingTotals(workouts, today, weekStartDay, 12, cardioDates),
+    [cardioDates, today, weekStartDay, workouts],
   );
   const grid = useMemo(
     () => trainingDayGrid(workouts, today, weekStartDay, 12),

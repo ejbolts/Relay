@@ -518,6 +518,20 @@ describe('PR counts, workout counts and session list totals', () => {
     expect(isStrengthWorkout(workout('empty', '2026-10-05', 'lower', []))).toBe(true);
   });
 
+  it('counts cardio older apps saved without a workout in its week, on Home and Training', () => {
+    const lift = workout('s1', '2026-10-06', 'lower', [
+      { exercise: squat, sets: [trackedSet(100, 5)] },
+    ]);
+    // One this week, one in a week with nothing else, one after today.
+    const dates = ['2026-09-23', '2026-10-05', '2026-10-09'];
+    const totals = weeklyTrainingTotals([lift], '2026-10-07', 1, 3, dates);
+    expect(totals.map((week) => week.cardioSessions)).toEqual([1, 0, 1]);
+    const groups = groupWorkoutsByWeek([lift], 1, dates.slice(0, 2));
+    expect(groups.map((group) => weekGroupSummary(group))).toEqual([
+      '1 workout · 1 cardio · 1 set · 0.5 t',
+    ]);
+  });
+
   it("heads Training with Home's two totals, not their sum", () => {
     const history = {
       total_workouts: 3,

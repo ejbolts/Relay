@@ -122,12 +122,16 @@ export interface WeeklyTotals {
   volumeKg: number;
 }
 
-/** Totals for the last `weeks` weeks, oldest first, ending with the week containing `today`. */
+/**
+ * Totals for the last `weeks` weeks, oldest first, ending with the week containing `today`.
+ * `cardioDates` are the days of cardio without a workout (`cardio_dates_without_workout`).
+ */
 export function weeklyTrainingTotals(
   workouts: TrackedWorkout[],
   today: string,
   weekStartDay: number,
   weeks = 12,
+  cardioDates: readonly string[] = [],
 ): WeeklyTotals[] {
   const currentWeek = weekStartFor(today, weekStartDay);
   const buckets = Array.from({ length: weeks }, (_, index) => ({
@@ -146,6 +150,10 @@ export function weeklyTrainingTotals(
     bucket.cardioSessions += cardioSessionCount(workout);
     bucket.sets += strengthSets(workout).length;
     bucket.volumeKg += workoutVolumeKg(workout);
+  }
+  for (const date of cardioDates) {
+    const bucket = date <= today && byStart.get(weekStartFor(date, weekStartDay));
+    if (bucket) bucket.cardioSessions += 1;
   }
   return buckets;
 }
@@ -481,9 +489,14 @@ export interface WorkoutWeekGroup {
   volumeKg: number;
 }
 
+/**
+ * A list's workouts by week. `cardioDates` are the days of cardio without a workout: they have no
+ * entry to list, but count in the week they fall in, as on Home.
+ */
 export function groupWorkoutsByWeek(
   workouts: TrackedWorkout[],
   weekStartDay: number,
+  cardioDates: readonly string[] = [],
 ): WorkoutWeekGroup[] {
   const groups: WorkoutWeekGroup[] = [];
   for (const workout of workouts) {
@@ -505,6 +518,13 @@ export function groupWorkoutsByWeek(
     group.cardioSessions += cardioSessionCount(workout);
     group.sets += strengthSets(workout).length;
     group.volumeKg += workoutVolumeKg(workout);
+  }
+  if (cardioDates.length) {
+    const byStart = new Map(groups.map((group) => [group.weekStart, group]));
+    for (const date of cardioDates) {
+      const group = byStart.get(weekStartFor(date, weekStartDay));
+      if (group) group.cardioSessions += 1;
+    }
   }
   return groups;
 }

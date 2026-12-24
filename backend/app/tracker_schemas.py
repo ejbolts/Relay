@@ -1170,6 +1170,9 @@ class DashboardRead(BaseModel):
     volume_this_week_kg: float
     current_streak: int
     total_cardio_sessions: int
+    # Days of sessions older apps saved without a workout. Apps count a week's cardio from its
+    # workouts and add these.
+    cardio_dates_without_workout: list[date] = []
     cardio_minutes_this_week: int
     cardio_energy_periods: list[CardioEnergyPeriodRead]
     heatmap: list[HeatmapDay]

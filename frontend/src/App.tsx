@@ -3182,6 +3182,7 @@ function AppContent() {
                 initialMovementId={historyMovementId}
                 weekStartDay={weekStartDayFrom(dashboard?.weekly_sets?.week_start)}
                 cardioTotal={shownDashboard?.total_cardio_sessions ?? null}
+                cardioDates={shownDashboard?.cardio_dates_without_workout}
                 heatmap={shownDashboard?.heatmap ?? []}
                 trainingSplit={shownDashboard?.training_split ?? null}
                 historySummary={shownDashboard?.history ?? null}

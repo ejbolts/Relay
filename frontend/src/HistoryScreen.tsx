@@ -114,6 +114,7 @@ export function HistoryScreen({
   trainingSplit,
   historySummary,
   cardioTotal,
+  cardioDates,
   olderHistory,
   activeWorkout,
   activeWorkoutDate,
@@ -156,6 +157,8 @@ export function HistoryScreen({
   historySummary: WorkoutHistorySummary | null;
   /** Every cardio session logged, as Home counts them. */
   cardioTotal: number | null;
+  /** Days of cardio saved without a workout, which count in their week. */
+  cardioDates?: string[];
   olderHistory: OlderHistoryProps;
   activeWorkout: boolean;
   activeWorkoutDate: string | null;
@@ -281,8 +284,9 @@ export function HistoryScreen({
             !hiddenTypes.has(effectiveWorkoutType(workout, types).id),
         ),
         weekStartDay,
+        hiddenTypes.has('cardio') ? [] : cardioDates,
       ),
-    [hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
+    [cardioDates, hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
   );
   const recordCounts = useMemo(() => recordCountsByWorkout(personalRecords), [personalRecords]);
   const sectionIndicatorRef = useSlidingIndicator<HTMLDivElement>(section);

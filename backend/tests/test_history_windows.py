@@ -205,6 +205,15 @@ def test_history_counts_workouts_beside_cardio_without_cardio_only_sessions(clie
     assert (history["total_workouts"], history["strength_workouts"]) == (3, 2)
     assert dashboard["workouts_this_week"] == 3
     assert dashboard["strength_workouts_this_week"] == 2
+    assert dashboard["cardio_dates_without_workout"] == []
+    # Older apps could save cardio without a workout, which no workout list shows.
+    session = {"session_date": today, "activity_type": "Rowing", "duration_minutes": 20}
+    rowing = client.post("/api/cardio", json=session)
+    assert rowing.status_code == 201, rowing.text
+    dashboard = client.get("/api/dashboard").json()
+    assert dashboard["cardio_dates_without_workout"] == [today]
+    assert dashboard["total_cardio_sessions"] == 3
+    assert client.delete(f"/api/cardio/{rowing.json()['id']}").status_code == 204
     own = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
     assert (own["workout_count"], own["strength_workout_count"], own["cardio_count"]) == (3, 2, 2)
     assert (own["recent_workout_count"], own["recent_strength_workout_count"]) == (3, 2)

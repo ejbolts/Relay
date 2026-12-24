@@ -180,7 +180,8 @@ describe('Live Deck', () => {
       ),
     );
     expect(container.querySelector('.tt-deck-name')?.textContent).toBe('Sam Rivera');
-    expect(container.textContent).toContain('2 sets');
+    // A bench set and a run: cardio is not a set, as in Sam's own logger.
+    expect(container.querySelector('.tt-deck-sets-pill')?.textContent).toBe('1 set');
     expect(container.querySelector('.tt-deck-log-btn')?.textContent).toContain('Log for Sam');
     expect(container.querySelector('.tt-deck-log-btn')?.textContent).not.toContain('Rivera');
     const logBtn = [...container.querySelectorAll('button')].find((b) =>
@@ -633,9 +634,9 @@ describe('TrainTogetherPartnerView', () => {
         />,
       ),
     );
-    // Bench Press has 0 acknowledged done sets (cardio movement still has 1 acknowledged done set).
+    // Bench Press has 0 acknowledged done sets (the run still has 1).
     expect(container.textContent).toContain('0 done');
-    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 set');
+    expect(container.querySelector('.tt-partner-meta')?.textContent).toContain('1 cardio');
 
     // Case B: set 1 is already acknowledged done at 80 kg, locally edited to 85 kg (not yet acked).
     const ackDone = makePartnerDraft(true);

@@ -542,6 +542,8 @@ export interface DashboardData {
   volume_this_week_kg: number;
   current_streak: number;
   total_cardio_sessions: number;
+  /** Days of cardio saved without a workout by older apps; missing from older servers. */
+  cardio_dates_without_workout?: string[];
   cardio_minutes_this_week: number;
   cardio_energy_periods: CardioEnergyPeriod[];
   heatmap: HeatmapDay[];
