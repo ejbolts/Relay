@@ -3,6 +3,10 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 10:20 UTC:** 26 pull requests are open, #677 to #702, and all of them merge together, also with #676. Being
+  built: A10, A11, A12, A17, A18, B9, C7, C10, C13. In review: C6, C12. Not started: A5, A13, A14, A15, B2, B10, C4,
+  C5, C8. The machine stopped at 09:33 and nothing was lost. At the owner's request, a second sweep now looks for more:
+  speed, reliability, and the combined build as members use it.
 - **24 Dec, 08:20 UTC:** 24 pull requests are open, #677 to #700, counting these documents (#678). Each change's state is
   under **Status** in [`CHANGES.md`](CHANGES.md). In review: C6. Built, waiting for a review: A9, C12. Being built: A16,
   A18. Not started: A5, A10 to A15, A17, B2, B9, B10, C4, C5, C7, C8, C10, C13. The "− 2.5" and "+ 2.5" buttons in a
