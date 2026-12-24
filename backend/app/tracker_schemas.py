@@ -287,12 +287,24 @@ class WorkoutSetCreate(BaseModel):
         return self
 
 
+class WorkoutCardioMetrics(BaseModel):
+    """What the cardio form logs that no set has a place for."""
+
+    average_power_watts: int | None = Field(default=None, ge=1, le=3_000)
+    average_mets: float | None = Field(default=None, gt=0, le=50)
+    elevation_gain_m: float | None = Field(default=None, ge=0, le=30_000)
+
+
 class WorkoutMovementCreate(BaseModel):
     exercise_id: str
     notes: str | None = Field(default=None, max_length=2_000)
     machine_photo_ids: list[str] = Field(default_factory=list, max_length=20)
     machine_settings: list[NumericMachineSetting] = Field(default_factory=list, max_length=20)
     superset_key: str | None = Field(default=None, max_length=50)
+    # Sent by the cardio form, even with every metric empty: it marks the exercise as a session
+    # logged there. Only a session not saved before starts from it, so an edit that leaves it out
+    # or sends null keeps the saved metrics, whatever release it comes from.
+    cardio_metrics: WorkoutCardioMetrics | None = None
     sets: list[WorkoutSetCreate] = Field(min_length=1, max_length=100)
 
     @field_validator("notes", mode="before")

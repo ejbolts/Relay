@@ -182,6 +182,7 @@ from .tracker_schemas import (
     WeeklySetsRead,
     WeightRepsRead,
     WorkoutCacheRevisionRead,
+    WorkoutCardioMetrics,
     WorkoutHistorySummaryRead,
     WorkoutPhotoRead,
     WorkoutRecommendationRead,
@@ -810,6 +811,15 @@ def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
     return {movement.exercise_id for movement in workout.movements}
 
 
+def logged_cardio(payload: TrainingWorkoutCreate) -> dict[int, WorkoutCardioMetrics]:
+    """The metrics of sessions sent by the cardio form, by the exercise's place in the workout."""
+    return {
+        index: movement.cardio_metrics
+        for index, movement in enumerate(payload.movements)
+        if movement.cardio_metrics is not None
+    }
+
+
 def replace_workout_contents(
     db: Session,
     user_id: str,
@@ -819,8 +829,11 @@ def replace_workout_contents(
     is_new: bool = False,
 ) -> None:
     # New saves already have a reserved ID for retry recovery; that does not
-    # make them historical workouts eligible to keep an archived type.
-    assign_workout_type(db, user_id, workout, payload, allow_archived=not is_new)
+    # make them historical workouts eligible to keep an archived type. The cardio form has no
+    # type to choose, so its sessions stay cardio even when that type was removed.
+    assign_workout_type(
+        db, user_id, workout, payload, allow_archived=not is_new or bool(logged_cardio(payload))
+    )
     workout.name = payload.name
     workout.workout_date = payload.workout_date
     workout.category = payload.category
@@ -916,8 +929,13 @@ def sync_workout_cardio_sessions(
     *,
     existing_by_movement: dict[int | None, CardioSession] | None = None,
     personal_cardio: CardioPreferences | None = None,
+    logged: dict[int, WorkoutCardioMetrics] | None = None,
 ) -> None:
-    """Mirror completed cardio movements into the cardio-session ledger."""
+    """Mirror completed cardio movements into the cardio-session ledger.
+
+    ``logged`` holds the watts, METs and climb a new session starts from (see ``logged_cardio``);
+    a session saved before keeps its own.
+    """
     has_cardio_movement = any(
         movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
     )
@@ -970,7 +988,12 @@ def sync_workout_cardio_sessions(
         session.duration_minutes = duration_minutes
         session.source_exercise_id = movement.exercise_id
         completed_sets = [item for item in movement.sets if item.completed]
-        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id, {})
+        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id)
+        if manual_metrics is None:
+            logged_metrics = (logged or {}).get(movement.order_index)
+            manual_metrics = logged_metrics.model_dump() if logged_metrics else {}
+            if logged_metrics:
+                session.notes = movement.notes
         calorie_sets = [item for item in completed_sets if item.calories_kcal is not None]
         heart_rate_sets = [
             item for item in completed_sets if item.average_heart_rate_bpm is not None
@@ -1046,6 +1069,13 @@ def sync_workout_cardio_sessions(
                 else None
             )
         )
+        if len(completed_sets) == 1:
+            # One set needs no average: its numbers stay exactly as logged.
+            only = completed_sets[0]
+            session.distance_km = only.distance_km
+            session.average_speed_kph = only.speed_kph
+            session.average_steps_per_minute = only.steps_per_minute
+            session.incline_percent = only.incline_percent
         session.intensity = "Imported from workout"
         classify_session(session, personal_cardio or cardio_preferences(db, workout.user_id))
         session.notes = movement.notes
@@ -3331,6 +3361,16 @@ def insert_workout(
         "workouts_per_account",
         WORKOUT_NOT_SAVED,
     )
+    logged = logged_cardio(payload)
+    if logged:
+        check_account_total(
+            db,
+            user,
+            CardioSession,
+            limits.cardio_sessions_per_account,
+            "cardio_sessions_per_account",
+            CARDIO_NOT_SAVED,
+        )
     workout = TrainingWorkout(
         user_id=user.id,
         client_session_id=client_session_id,
@@ -3349,7 +3389,7 @@ def insert_workout(
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
     finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
     db.flush()
-    sync_workout_cardio_sessions(db, workout)
+    sync_workout_cardio_sessions(db, workout, logged=logged)
     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: remember who it was trained with and leave as finished, in this commit.
@@ -3739,7 +3779,7 @@ def replace_workout(
         payload.active_workout_revision,
     )
     db.flush()
-    sync_workout_cardio_sessions(db, workout)
+    sync_workout_cardio_sessions(db, workout, logged=logged_cardio(payload))
     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: a resumed draft saved from a session links the workout too.
