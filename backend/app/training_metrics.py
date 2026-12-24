@@ -22,7 +22,7 @@ Rules:
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
@@ -56,7 +56,6 @@ from .models import (
 )
 from .relative_strength import (
     KG_TO_LB,
-    BodyLoad,
     BodyweightHistory,
     body_load,
     estimated_max,
@@ -819,15 +818,12 @@ def personal_record_events(
     workouts: Sequence[TrainingWorkout] | Sequence[ReplayWorkout],
     bodyweights: BodyweightHistory | None = None,
     factors: dict[str, dict[str, float]] | None = None,
-    load_of: Callable[[str, str | None], BodyLoad] = body_load,
 ) -> Iterator[RecordEvent]:
     """Chronological records, with first attempts establishing each scope's baseline.
 
     For exercises with machine weights normalised (``factors``, from ``normalising_factors``),
     weights are compared in the reference machine's weights, as the progress chart shows them,
     so a heavier-feeling machine does not set or block a record.
-
-    ``load_of`` says how an exercise's logged weights count; only ``former_records`` replaces it.
     """
     # Per exercise: the best estimated 1RM / bodyweight, and the best estimated 1RM of any set,
     # which a set without a known bodyweight must beat.
@@ -852,7 +848,7 @@ def personal_record_events(
             if movement.exercise.kind != ExerciseKind.STRENGTH:
                 continue
             current = state[movement.exercise_id]
-            body = load_of(movement.exercise.name, movement.exercise.equipment)
+            body = body_load(movement.exercise.name, movement.exercise.equipment)
             for item in sorted(movement.sets, key=lambda row: row.order_index):
                 weight = body.weight(item.weight_kg)
                 if (

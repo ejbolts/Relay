@@ -23,8 +23,10 @@ from pathlib import Path
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
-from .former_records import mark_record_rule
-from .models import ServerSetting, User
+from .former_records import StrengthRecords, keep_former_records, stored_strength_records
+from .models import ServerSetting, User, utc_now
+from .profile_badges import sync_badges
+from .profile_borders import borders_for
 from .tracker import (
     seed_default_exercises,
     sync_all_workout_cardio_sessions,
@@ -35,6 +37,8 @@ from .training_metrics import rebuild_personal_records
 logger = logging.getLogger(__name__)
 
 FINGERPRINT_KEY = "derived_data_fingerprint"
+# When this server first ran the present record rule.
+RECORD_RULE_KEY = "record_rule_since"
 APP_DIR = Path(__file__).resolve().parent
 
 
@@ -69,11 +73,30 @@ def rebuild_derived_data(db: Session, user_id: str) -> None:
     rebuild_personal_records(db, user_id)
 
 
+def records_before_present_rule(db: Session) -> dict[str, StrengthRecords]:
+    """At the first start with the present record rule, each account's stored records, which are
+    still the former rule's; nothing at any later start. See former_records.
+
+    The borders and badges each account has by then are recorded with their days, as opening its
+    collection would, since the present rule can also add records from before those days.
+    """
+    if db.get(ServerSetting, RECORD_RULE_KEY) is not None:
+        return {}
+    db.add(ServerSetting(key=RECORD_RULE_KEY, value=utc_now().isoformat()))
+    before = {}
+    for user in db.scalars(select(User)).all():
+        if records := stored_strength_records(db, user.id):
+            before[user.id] = records
+            borders_for(db, user)
+            sync_badges(db, user)
+    return before
+
+
 def refresh_derived_data(db: Session) -> bool:
     """Seeds every account's default exercises, then rebuilds records and mirrored cardio
     sessions where they may be out of date. Returns whether every account was rebuilt. Commits.
     """
-    mark_record_rule(db)
+    former = records_before_present_rule(db)
     user_ids = list(db.scalars(select(User.id)))
     changed = []
     for user_id in user_ids:
@@ -87,6 +110,8 @@ def refresh_derived_data(db: Session) -> bool:
     # One account at a time, so memory holds one account's history rather than everyone's.
     for user_id in user_ids if full else changed:
         rebuild_derived_data(db, user_id)
+        if user_id in former:
+            keep_former_records(db, user_id, former[user_id])
     if stored is None:
         db.add(ServerSetting(key=FINGERPRINT_KEY, value=fingerprint))
     else:

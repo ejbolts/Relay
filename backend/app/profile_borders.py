@@ -1094,13 +1094,17 @@ def load_border_history(
         strength_records = [row for row in strength_records if row[1] != without]
     rival_days = old_rival_days(movement_rows, strength_records, skipped_workouts)
     # Training from before the present record rule keeps what its records earned then.
-    if former := former_records(db, user.id, today, without):
-        _, former_strength, former_sources = record_rows(former)
+    day_of = {row.id: row.workout_date for row in all_workout_rows}
+    if former_strength := [
+        (exercise_id, workout_id, day_of[workout_id])
+        for exercise_id, workout_id in former_records(db, user.id)
+        if workout_id in day_of
+    ]:
         every = {*strength_records, *former_strength}
         record_counts = [
             (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
         ]
-        pr_sources = sorted({*pr_sources, *former_sources})
+        pr_sources = sorted({*pr_sources, *((day, wid) for _, wid, day in former_strength)})
         rival_days += [
             day
             for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
