@@ -103,7 +103,8 @@ def save_random_history(db, seed):
     lifts = [
         Exercise(
             user_id=user_id,
-            name=f"Lift {number}",
+            # The help on an assisted lift is charted like any other weight.
+            name="Assisted Pull-Up" if number == 5 else f"Lift {number}",
             category="push",
             kind=ExerciseKind.CARDIO if number == 0 else ExerciseKind.STRENGTH,
             muscle_group="Chest",
@@ -150,6 +151,8 @@ def save_random_history(db, seed):
         days_ago = pick.choice([0, 1, pick.randint(-3, 80), pick.randint(-3, 1100)])
         # Lift 1 is trained rarely, lift 9 most of the time, and only lift 9 has machines.
         trained = [lift for place, lift in enumerate(lifts) if pick.random() < place**2 / 90]
+        # A lift can come twice in a session, which still counts once.
+        trained += pick.sample(trained, min(len(trained), pick.randint(0, 1)))
         pick.shuffle(trained)
         db.add(
             TrainingWorkout(

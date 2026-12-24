@@ -11,19 +11,7 @@ from typing import Annotated, Literal, NamedTuple
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import (
-    Row,
-    String,
-    and_,
-    case,
-    cast,
-    delete,
-    func,
-    literal,
-    select,
-    type_coerce,
-    update,
-)
+from sqlalchemy import Row, case, delete, func, select, update
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -211,9 +199,9 @@ from .training_metrics import (
     ReplayWorkout,
     SummaryMovement,
     SummaryWorkout,
+    charted_lifts,
     estimated_one_rep_max,
     get_setting,
-    has_estimate_rows,
     is_pr_eligible,
     is_working_set,
     muscle_credits,
@@ -4224,32 +4212,9 @@ def exercise_library_progress(
         days.append(TrainingWorkout.workout_date >= block.start_date)
         if block.end_date is not None:
             days.append(TrainingWorkout.workout_date < block.end_date)
-    # The database counts each lift's sessions. Set by set it hands over only the days the
-    # sparkline covers, or the last day trained when no set has an estimate.
-    last_trained = func.max(TrainingWorkout.workout_date)
-    last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
-    first_trained = func.min(
-        type_coerce(TrainingWorkout.workout_date, String)
-        + type_coerce(TrainingWorkout.created_at, String)
-        + cast(1000 + WorkoutMovement.order_index, String)
-    )
-    lifts = (
-        select(
-            literal(user.id).label("user_id"),
-            WorkoutMovement.exercise_id,
-            func.count(TrainingWorkout.id.distinct()).label("session_count"),
-            func.coalesce(func.date(last_estimate, "-56 days"), last_trained).label("shown_from"),
-            last_trained.label("last_date"),
-            first_trained.label("first_trained"),
-        )
-        .select_from(WorkoutSet)
-        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
-        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
-        .where(*conditions, *days, working_set_rows())
-        .group_by(WorkoutMovement.exercise_id)
-        .cte("lifts")
-    )
+    # The database counts each lift's sessions and hands over, set by set, only the days that its
+    # sparkline covers.
+    lifts = charted_lifts(user.id, *conditions, *days)
     rows = db.connection().execute(
         select(
             WorkoutSet.weight_kg,
@@ -4260,28 +4225,21 @@ def exercise_library_progress(
             WorkoutSet.failed,
             WorkoutSet.target_reps,
             WorkoutSet.machine_photo_id,
-            WorkoutMovement.exercise_id,
+            lifts.c.exercise_id,
+            lifts.c.session_count,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
-            lifts.c.session_count,
         )
         .select_from(lifts)
-        .join(
-            TrainingWorkout,
-            and_(
-                TrainingWorkout.user_id == lifts.c.user_id,
-                TrainingWorkout.workout_date.between(lifts.c.shown_from, lifts.c.last_date),
-            ),
-        )
-        .join(
-            WorkoutMovement,
-            and_(
-                WorkoutMovement.workout_id == TrainingWorkout.id,
-                WorkoutMovement.exercise_id == lifts.c.exercise_id,
-            ),
-        )
+        .join(TrainingWorkout, TrainingWorkout.user_id == lifts.c.user_id)
+        .join(WorkoutMovement, WorkoutMovement.workout_id == TrainingWorkout.id)
         .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
-        .where(*days, working_set_rows())
+        .where(
+            TrainingWorkout.workout_date.between(lifts.c.shown_from, lifts.c.last_date),
+            WorkoutMovement.exercise_id == lifts.c.exercise_id,
+            *days,
+            working_set_rows(),
+        )
         # Oldest lift first: Home follows the first of the lifts trained equally often.
         .order_by(lifts.c.first_trained)
     )
