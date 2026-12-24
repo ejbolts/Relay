@@ -1,37 +1,4 @@
-#### D17. Finishing a workout keeps what the other device logged
-
-- **Change:** A phone that never heard back about a workout's first save asks before it finishes over another device's sets.
-- **Why:** The save can arrive while its answer is lost. If another device then logs sets in that workout, finishing on the first phone drops them without a question. Confirmed on the real server.
-  Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
-- **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
-- **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Corrections half done.
-
-### D18. A refused save never stops half-way
-
-- **Change:** Restoring a backup, tidying up old safety backups and saving a forgotten workout each finish completely or not at all.
-- **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
-- **Plan:** One save for each; files are deleted only after it.
-- **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Pull request open: [#714](https://github.com/ejbolts/Relay/pull/714).
-
-### D19. The first start on a new device is filled in
-
-- **Change:** A planned workout started for the first time on another phone or browser has its weights and repetitions filled in.
-- **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
-- **Plan:** Rows and line read the same history.
-- **Done when:** The first start equals the second, online and with a slow server.
-- **Status:** Built, waiting for a review.
-
-### D20. Joining Train together never drops an edit
-
-- **Change:** Corrections typed into a saved workout stay when you join somebody's session while they are being saved.
-- **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
-- **Plan:** Joining waits for the answer, or the editor stays open behind it.
-- **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
-- **Status:** Planned.
-
-Changes
+# Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
 by two others and decided by the lead. Findings are in [`FINDINGS.md`](FINDINGS.md), ideas that were not built in
@@ -673,3 +640,44 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Plan:** Look at the files that hold the rules, found by following the code's own imports so none can be forgotten.
 - **Done when:** A changed rule still rebuilds; a changed text does not.
 - **Status:** Planned.
+
+### D17. Finishing a workout keeps what the other device logged
+
+- **Change:** A phone that never heard back about a workout's first save asks before it finishes over another device's sets.
+- **Why:** The save can arrive while its answer is lost. If another device then logs sets in that workout, finishing on the first phone drops them without a question. Confirmed on the real server.
+  Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
+- **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
+- **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
+- **Status:** Corrections half done.
+
+### D18. A refused save never stops half-way
+
+- **Change:** Restoring a backup, tidying up old safety backups and saving a forgotten workout each finish completely or not at all.
+- **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
+- **Plan:** One save for each; files are deleted only after it.
+- **Done when:** Refusing every step in turn leaves everything as it was, or complete.
+- **Status:** Pull request open: [#714](https://github.com/ejbolts/Relay/pull/714).
+
+### D19. The first start on a new device is filled in
+
+- **Change:** A planned workout started for the first time on another phone or browser has its weights and repetitions filled in.
+- **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
+- **Plan:** Rows and line read the same history.
+- **Done when:** The first start equals the second, online and with a slow server.
+- **Status:** Built, waiting for a review.
+
+### D20. Joining Train together never drops an edit
+
+- **Change:** Corrections typed into a saved workout stay when you join somebody's session while they are being saved.
+- **Why:** If that save fails, or asks a question, the corrections are gone without a word. The stored workout is safe.
+- **Plan:** Joining waits for the answer, or the editor stays open behind it.
+- **Done when:** Joining at any moment of a slow, refused or lost save keeps every typed number.
+- **Status:** Planned.
+
+### D21. The question about two devices says what each has
+
+- **Change:** When another device has ended a workout, the question lists the sets that only this device has, and says what each answer does.
+- **Why:** It says only "In progress" and "Ended", so choosing the other device drops sets nobody mentioned.
+- **Plan:** The list that already compares two open workouts also compares with the finished one. Builds on D17.
+- **Done when:** With one side ended, every set that would go is named before the choice, readable at every phone size.
+- **Status:** Building, after D17.
