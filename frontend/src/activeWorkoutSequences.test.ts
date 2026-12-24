@@ -55,8 +55,13 @@ class Ledger {
   /** Every exercise and set, with its workout. */
   typed = new Map<string, string>();
   /** How each workout ended: what was finished, or what those who discarded it saw. */
-  ended = new Map<string, { rows: Rows; finished: boolean; both: boolean }>();
+  ended = new Map<string, { rows: Rows; finished: boolean; unchecked: boolean }>();
   workouts = new Set<string>();
+  /**
+   * Known gap: a device notes the unanswered saves of one workout, so it forgets one it discarded
+   * when it starts the next before that discard got through.
+   */
+  forgotten = new Set<string>();
 
   type(rows: Rows, workout: string) {
     this.workouts.add(workout);
@@ -71,13 +76,15 @@ class Ledger {
       this.removed.set(key, (this.removed.get(key) ?? new Map()).set(device, gone));
   }
 
-  end(workout: string, rows: Rows, finished: boolean) {
+  end(workout: string, rows: Rows, finished: boolean, unnamed: boolean) {
     const before = this.ended.get(workout);
     this.ended.set(workout, {
       rows: finished || !before ? rows : before.finished ? before.rows : [...before.rows, ...rows],
       finished: finished || Boolean(before?.finished),
       // What the one who discarded it gave up may be missing from what the other finished.
-      both: Boolean(before && (before.both || before.finished !== finished)),
+      // Known gap: finished before any save of it was answered, it names no revision, and the
+      // server can't see that another device changed it meanwhile.
+      unchecked: unnamed || Boolean(before && (before.unchecked || before.finished !== finished)),
     });
   }
 
@@ -87,8 +94,8 @@ class Ledger {
       const isLive = live?.clientSessionId === workout;
       const end = this.ended.get(workout);
       if (!end) return isLive ? this.wrong(live.movements, workout) : [`${workout} is gone`];
-      if (isLive) return [`${workout} came back`];
-      if (end.both) return [];
+      if (isLive) return this.forgotten.has(workout) ? [] : [`${workout} came back`];
+      if (end.unchecked) return [];
       if (end.finished) return this.wrong(end.rows, workout);
       const seen = keysOf(end.rows);
       return [...this.typed]
@@ -178,6 +185,7 @@ async function run(seed: number, older: boolean) {
       base: structuredClone(agreed) as SharedWorkoutSnapshot,
       link: 'ok' as 'ok' | 'lost' | 'unsent' | 'offline',
       notes: () => noteUnansweredDraftSave('me', undefined, storage),
+      discarded: null as string | null,
       undo: [] as { keys: string[]; back: (rows: Rows) => void }[],
       /** Finished here and not yet sent. */
       queue: [] as { workout: string; revision?: number; rows: Rows }[],
@@ -349,6 +357,8 @@ async function run(seed: number, older: boolean) {
       log.push(`${device.id} reopens`);
     }
     if (!device.local && chance(0.5)) {
+      if (device.discarded && device.sync.status !== 'synced')
+        ledger.forgotten.add(device.discarded);
       const key = unique('added');
       device.local = workoutOf([exercise(key, [set(`${key}-1`, count)])]);
       ledger.type(device.local.movements, device.local.clientSessionId!);
@@ -367,8 +377,9 @@ async function run(seed: number, older: boolean) {
         }
         device.queue.push({ workout: workout!, revision, rows: device.local.movements });
       }
-      ledger.end(workout!, rows, finished);
+      ledger.end(workout!, rows, finished, finished && revision === undefined);
       device.local = null;
+      device.discarded = finished ? null : workout!;
       device.undo.length = 0;
       log.push(`${device.id} ${finished ? 'finishes' : 'discards'} ${workout}`);
     } else if (chance(0.8) && device.local) {

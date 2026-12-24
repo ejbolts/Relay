@@ -415,6 +415,120 @@ it.each([
   expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12']);
 });
 
+describe("another device's workout, live when one finished here waits to be sent", () => {
+  const theirs = { revision: 7, draft: workout([row('plank', [1])], 'their-session') };
+
+  it('is never ended with the next workout started here', async () => {
+    const { box, server, open } = device();
+    const sync = open();
+    box.queued = SESSION;
+    server.now = theirs;
+    box.local = workout([curl], 'next-session');
+    box.link = ['lost'];
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    // The next one ends here before the choice, and the app starts again.
+    box.local = null;
+    const again = open();
+    await again.sync();
+    expect(server.now).toEqual(theirs);
+    expect(box.local).toEqual(theirs.draft);
+  });
+
+  it('is never ended when the finished one has yet to leave the screen', async () => {
+    const { box, server, open } = device();
+    const sync = open();
+    box.queued = SESSION;
+    server.now = theirs;
+    await sync.sync();
+    box.local = null;
+    await sync.sync();
+    expect(server.now).toEqual(theirs);
+    expect(box.local).toEqual(theirs.draft);
+  });
+});
+
+describe('the size of a save on a weak connection', () => {
+  /** How many drafts each request carried, `tries` in a row without an answer. */
+  async function requests(tries: number, edit: boolean, moved: boolean) {
+    const phone = device();
+    const sync = phone.open();
+    phone.box.link = Array.from({ length: tries }, () => 'unsent');
+    phone.box.local = workout([squat, row('curl', [12, 1])]);
+    if (moved) {
+      await sync.sync();
+      phone.put.mockClear();
+      phone.server.now = { revision: 6, draft: workout([squat, curl, row('plank', [1])]) };
+    }
+    for (let count = 2; phone.box.link.length; count += 1) {
+      if (edit) phone.box.local = workout([squat, row('curl', [12, count])]);
+      await sync.sync();
+    }
+    const drafts = phone.put.mock.calls.map(
+      ([change]) => JSON.stringify(change).split('"movements"').length - 1,
+    );
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    return { drafts, ...phone };
+  }
+
+  it.each([false, true])(
+    'stays the same while the server has not moved on (edited in between: %s)',
+    async (edit) => {
+      const { drafts, server } = await requests(8, edit, false);
+      expect(drafts).toEqual(Array(8).fill(2));
+      expect(exercises(server.now.draft)).toEqual(['squat 8,8', `curl 12,${edit ? 9 : 1}`]);
+    },
+  );
+
+  it.each([false, true])(
+    'is limited when another device saved meanwhile (edited in between: %s)',
+    async (edit) => {
+      const { drafts, server } = await requests(9, edit, true);
+      expect(Math.max(...drafts)).toBe(edit ? 6 : 2);
+      expect(exercises(server.now.draft)).toEqual([
+        'squat 8,8',
+        `curl 12,${edit ? 9 : 1}`,
+        'plank 1',
+      ]);
+    },
+  );
+
+  it('sends the drafts after all when a save arrives between reading and sending', async () => {
+    const { box, server, open, read, put } = device();
+    const sync = open();
+    box.link = ['unsent'];
+    box.local = workout([curl]);
+    await sync.sync();
+    const [late] = put.mock.calls[0];
+    read.mockImplementationOnce(async () => {
+      const before = server.read();
+      server.put(late);
+      return before;
+    });
+    box.local = workout([squat, curl, row('press', [5])]);
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12', 'press 5']);
+  });
+
+  it('asks when the last save that arrived is older than the drafts it keeps', async () => {
+    const { box, server, open, put } = device();
+    const sync = open();
+    box.link = Array.from({ length: 5 }, () => 'unsent');
+    for (let count = 1; count <= 5; count += 1) {
+      box.local = workout([row('curl', [12, count])]);
+      await sync.sync();
+    }
+    server.put(put.mock.calls[0][0]);
+    server.now = { revision: 7, draft: workout([row('curl', [12, 1]), row('plank', [1])]) };
+    box.local = workout([squat, row('curl', [12, 1])]);
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    expect(exercises(box.local)).toContain('squat 8,8');
+  });
+});
+
 describe('discarding a workout whose first save lost its answer', () => {
   async function startedAndDiscarded() {
     const phone = device();

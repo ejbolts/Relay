@@ -89,14 +89,14 @@ export class SharedWorkoutServer {
     return structuredClone(this.now);
   }
 
-  private base({ revision, unanswered }: SharedWorkoutChange): Draft {
+  private base({ revision, base, unanswered }: SharedWorkoutChange): Draft {
     for (const sent of [...unanswered!.saves].reverse()) {
       const seen = this.recent.get(sent.device);
       if (!seen || seen.number < sent.number || seen.revision <= revision) continue;
       if (seen.number > sent.number || !sent.draft) throw new MergeConflict('unanswered');
       return sent.draft;
     }
-    return unanswered!.base;
+    return unanswered!.base ?? base;
   }
 
   /** Whether this device's newest save here is not on its list (`forgot_a_save`). */
