@@ -2460,6 +2460,7 @@ button.metric-card:focus-visible {
   border-radius: 10px;
   padding: 0.7rem;
   font-size: 0.78rem;
+  text-wrap: balance;
 }
 
 .weekly-insight {

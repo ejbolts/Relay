@@ -16,7 +16,7 @@
   --p-line-strong: rgb(16 24 32 / 16%);
   --p-ink: #14181c;
   --p-ink-2: #48515a;
-  /* The app's shade (mobile/src/ui/theme.ts): 4.5:1 on the raised surfaces and the Stained tints too. */
+  /* The app's shade (mobile/src/ui/theme.ts): 4.5:1 on the raised surfaces too. */
   --p-muted: #5d666e;
   --p-good: #1d8534;
   --p-gold: #a36800;
