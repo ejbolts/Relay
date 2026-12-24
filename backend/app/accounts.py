@@ -339,14 +339,13 @@ def claim_legacy_data(db: Session, user: User) -> None:
 
 
 def seed_new_account(db: Session, settings: Settings, user: User) -> None:
-    """Give a new account the default exercise catalog and, optionally, sample data."""
+    """Give a new account the default exercise catalog and, optionally, sample data (no commit)."""
     seed_default_exercises(db, user.id)
     if settings.seed_sample_data and seed_sample_workouts(db, user.id):
         seed_sample_body_measurements(db, user.id)
         sync_all_workout_cardio_sessions(db, user.id)
         rebuild_personal_records(db, user.id)
         bump_workout_cache_revision(db, user.id)
-        db.commit()
 
 
 def create_user(
@@ -389,9 +388,10 @@ def create_user(
         except IntegrityError as error:
             db.rollback()
             raise UsernameTakenError from error
-        # Saves the account together with its exercises: a sign-up the database refuses leaves
-        # nothing behind, so the username is still free when it is sent again.
         seed_new_account(db, settings, user)
+        # The only commit: a sign-up the database refuses at any step leaves nothing behind, so
+        # the username is still free when it is sent again.
+        db.commit()
     return user
 
 
