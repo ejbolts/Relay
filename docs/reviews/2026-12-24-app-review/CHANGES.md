@@ -62,7 +62,7 @@ another one to merge first.
   the editor does not grow. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
   Names for screen readers use the number you see.
 - **Done when:** Every control is measured at 320 to 440 px, no row moves on a tick, and ticking a set is not slower.
-- **Status:** Built; in review.
+- **Status:** Reviewed; fixes made, being checked.
 
 ### A4. Back closes the open menu first
 
@@ -95,7 +95,7 @@ another one to merge first.
 - **Plan:** The theme's own colours, one fix per colour. "Something went wrong on our side" only for the server's own
   faults, with the code still shown. A failed photo keeps its size, so nothing moves while you read.
 - **Done when:** Every changed colour reaches 4.5:1 in light, dark, OLED and tinted looks with all accents.
-- **Status:** Reviewed; fixes being made.
+- **Status:** Fixes made; being checked.
 
 ### A7. An exercise list that reads in one glance
 
@@ -461,7 +461,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The phone app has it and the shared code exists; the web does not.
 - **Plan:** One button on the session, the native app's label and rules, no server work.
 - **Done when:** Exercises come in the same order with weights filled in and nothing ticked.
-- **Status:** Built; in review.
+- **Status:** Reviewed; fixes being made.
 
 ### C10. A warning before an edit costs you a reward
 
