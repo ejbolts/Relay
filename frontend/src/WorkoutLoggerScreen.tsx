@@ -591,7 +591,8 @@ export function WorkoutLogger({
       defaultRest,
       newKey,
     });
-    return withTemplateSupersets(drafts, items, newKey);
+    const archivedIds = new Set(exercises.filter((item) => item.hidden).map((item) => item.id));
+    return withTemplateSupersets(drafts, items, archivedIds, newKey);
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);

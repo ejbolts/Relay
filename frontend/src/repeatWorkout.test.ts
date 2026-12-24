@@ -191,17 +191,22 @@ describe('repeating a past workout', () => {
 
 describe('supersets of the workout repeated', () => {
   /** The exercises that start together, by name, after a workout with these groups. */
-  function started(...exercises: [string, string | null, Partial<Exercise>?][]) {
+  function started(...exercises: [string, string | null, 'archived'?][]) {
     const past = session(
       '2026-12-01',
-      exercises.map(([id, , changes]) => [exercise(id, changes), [set({ reps: 5 })]]),
+      exercises.map(([id]) => [exercise(id), [set({ reps: 5 })]]),
     );
     past.movements.forEach((movement, index) => {
       movement.superset_group_id = exercises[index][1];
     });
     let key = 0;
     const { exercises: items } = sessionTemplateFromWorkout(past);
-    const movements = withTemplateSupersets(repeat(past, [past]), items, () => `new-${++key}`);
+    const movements = withTemplateSupersets(
+      repeat(past, [past]),
+      items,
+      new Set(exercises.filter((item) => item[2]).map(([id]) => id)),
+      () => `new-${++key}`,
+    );
     return movements.map(({ exercise: { id }, supersetKey }) => `${id}:${supersetKey ?? '-'}`);
   }
 
@@ -220,8 +225,8 @@ describe('supersets of the workout repeated', () => {
     // Its partner is gone, for example merged into this exercise.
     expect(started(['press', 'a'], ['row', null])).toEqual(['press:-', 'row:-']);
     // An archived exercise starts on its own, and leaves the rest of its group together.
-    expect(started(['press', 'a'], ['row', 'a', { hidden: true }])).toEqual(['press:-', 'row:-']);
-    expect(started(['press', 'a'], ['row', 'a', { hidden: true }], ['curl', 'a'])).toEqual([
+    expect(started(['press', 'a'], ['row', 'a', 'archived'])).toEqual(['press:-', 'row:-']);
+    expect(started(['press', 'a'], ['row', 'a', 'archived'], ['curl', 'a'])).toEqual([
       'press:new-1',
       'row:-',
       'curl:new-1',

@@ -341,11 +341,9 @@ describe('supersets', () => {
   });
 
   it('end when an exercise of the pair has been archived', async () => {
-    const archived = { ...pair.movements[1].exercise, hidden: true };
-    const past = { ...pair, movements: [pair.movements[0], { ...pair.movements[1] }] };
-    past.movements[1].exercise = archived;
-    vi.mocked(api.listExercises).mockResolvedValue([archived, press]);
-    vi.mocked(api.listWorkouts).mockResolvedValue([past]);
+    // Only the exercise list says so: the workout's own copy is from before.
+    vi.mocked(api.listExercises).mockResolvedValue([{ ...bench, hidden: true }, press]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([pair]);
     await openCard('Press day');
     await act(async () => repeatButton().click());
     expect(readActiveWorkoutDraft()?.movements.map((item) => item.exerciseId)).toEqual([
