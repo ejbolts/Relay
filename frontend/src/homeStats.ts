@@ -118,6 +118,8 @@ export function monthChangeTowardsGoal(
   return (
     latest !== null &&
     monthAgoKg !== null &&
+    // Shown as 0.0 kg, it went nowhere.
+    Math.abs(latest.weight_kg - monthAgoKg) >= 0.05 &&
     movedTowardsGoal(
       bodyGoalOn(goals, latest.measurement_date),
       monthAgoKg,
@@ -130,8 +132,9 @@ export function monthChangeTowardsGoal(
 
 /** A weight change with its sign, such as "+1.2 kg", "−0.4 lb" or "±0.0 kg". */
 export function signedWeightChange(changeKg: number, unit: WeightUnit): string {
-  const sign = changeKg > 0 ? '+' : changeKg < 0 ? '−' : '±';
-  return `${sign}${weightFromKg(Math.abs(changeKg), unit).toFixed(1)} ${unit}`;
+  const shown = weightFromKg(Math.abs(changeKg), unit).toFixed(1);
+  const sign = Number(shown) === 0 ? '±' : changeKg > 0 ? '+' : '−';
+  return `${sign}${shown} ${unit}`;
 }
 
 /** The Body weight stat card's caption. */
