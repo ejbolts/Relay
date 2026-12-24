@@ -281,21 +281,21 @@ def test_a_file_waits_while_another_is_being_reviewed(one_server, people, monkey
         assert importing.result(STUCK_SECONDS).json()["workouts_created"] == 1
 
 
-def test_an_import_never_comes_between_the_two_saves_of_a_restore(one_server, people, monkeypatch):
-    """The data is replaced first and its records are worked out in a second save."""
+def test_an_import_waits_until_a_restore_has_finished(one_server, people, monkeypatch):
+    """Held once the data is replaced, where the restore holds no lock itself."""
     restorer, importer = one_server
     import_file(restorer, csv_file(row(80), row(90, day="2026-07-18")))
     records = restorer.get("/api/personal-records").json()
     archive = download(restorer)
     replaced, finish = threading.Event(), threading.Event()
-    original = account_archive.rebuild_personal_records
+    original = account_archive.remove_photo_files
 
     def hold(*args):
         replaced.set()
         assert finish.wait(STUCK_SECONDS)
         return original(*args)
 
-    monkeypatch.setattr(account_archive, "rebuild_personal_records", hold)
+    monkeypatch.setattr(account_archive, "remove_photo_files", hold)
     with held_import(monkeypatch) as (entered, release):
         restoring = people.submit(send, restorer, archive)
         assert replaced.wait(STUCK_SECONDS)
