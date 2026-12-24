@@ -382,7 +382,7 @@
   font-size: 1rem;
 }
 .training-split-setting > span {
-  min-width: 6rem;
+  min-width: min(6rem, 45%);
   margin-left: auto;
   text-align: right;
   text-wrap: balance;

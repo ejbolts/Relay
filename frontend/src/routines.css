@@ -838,7 +838,7 @@
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
-/* The name runs to the card's edge, over the "?" and ⋮ buttons in the header's bottom corner. */
+/* On narrow phones the name runs to the card's edge, over the "?" and ⋮ buttons beside its muscles. */
 .routine-exercise-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -853,6 +853,7 @@
 }
 .routine-exercise-main {
   position: relative;
+  container: routine-exercise / inline-size;
   min-width: 0;
 }
 .routine-exercise-card-name {
@@ -907,6 +908,21 @@
   flex: none;
   display: flex;
   margin: -4px 0 0 -12px;
+}
+/* With room for most names, the buttons stand beside the name and the muscles run below both. */
+@container routine-exercise (min-width: 16.5rem) {
+  .routine-exercise-card-name {
+    margin-right: 78px;
+  }
+  .routine-exercise-actions {
+    position: absolute;
+    top: -10px;
+    right: 0;
+    margin: 0;
+  }
+  .routine-exercise-detail small {
+    margin-right: 8px;
+  }
 }
 .routine-exercise-lead {
   color: var(--p-accent-text);

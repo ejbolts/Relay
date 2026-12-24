@@ -266,6 +266,7 @@
 
 .settings-hub .training-preferences-grid :is(input, select),
 .settings-hub .body-trend-default-fields select {
+  min-width: 0;
   min-height: 2.75rem;
   border-color: var(--p-line-strong);
   background: var(--p-surface-2);
