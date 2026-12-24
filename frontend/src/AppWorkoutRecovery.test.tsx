@@ -542,14 +542,14 @@ describe('cross-device live workout updates', () => {
       container.querySelector<HTMLButtonElement>('[aria-label="Complete set 1"]')!.click(),
     );
     expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
-      'Heaviest 100 kg · 1.25× BW',
+      'Heaviest 100 kg · 1.25× BW (80 kg)',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
     await act(async () => root.unmount());
     root = createToastRoot(container);
     await mount();
     expect(container.querySelector('.heaviest-set-line')?.textContent).toBe(
-      'Heaviest 100 kg · 1.25× BW',
+      'Heaviest 100 kg · 1.25× BW (80 kg)',
     );
     expect(readActiveWorkoutDraft()?.movements[0].sets[0].bodyweight_kg).toBe(80);
   });

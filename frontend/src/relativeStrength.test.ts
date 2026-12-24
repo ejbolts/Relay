@@ -84,11 +84,13 @@ describe('heaviestSetLine', () => {
 
   it('names the heaviest logged set beside its ratio, in either unit', () => {
     const sets = [set('a', 80), set('b', 82.5), set('c', 90, false)];
-    expect(heaviestSetLine(sets, 83.3, 'kg')).toBe('Heaviest 82.5 kg · 0.99× BW');
-    expect(heaviestSetLine(sets, 83.3, 'lb')).toBe('Heaviest 181.9 lb · 0.99× BW');
+    expect(heaviestSetLine(sets, 83.3, 'kg')).toBe('Heaviest 82.5 kg · 0.99× BW (83.3 kg)');
+    expect(heaviestSetLine(sets, 83.3, 'lb')).toBe('Heaviest 181.9 lb · 0.99× BW (183.6 lb)');
   });
   it('goes by the bodyweight the set was logged at, before the current one', () => {
-    expect(heaviestSetLine([set('a', 80, true, 80)], 100, 'kg')).toBe('Heaviest 80 kg · 1.00× BW');
+    expect(heaviestSetLine([set('a', 80, true, 80)], 100, 'kg')).toBe(
+      'Heaviest 80 kg · 1.00× BW (80 kg)',
+    );
   });
   it('says the bodyweight alone when the set has no weight', () => {
     expect(heaviestSetLine([set('a', null)], 83.3, 'kg')).toBe('At 83.3 kg BW');

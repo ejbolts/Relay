@@ -283,11 +283,11 @@ describe('quieter set rows', () => {
     await tick(1);
     expect(
       [...container.querySelectorAll('.heaviest-set-line')].map((item) => item.textContent),
-    ).toEqual(['Heaviest 60 kg · 0.75× BW']);
+    ).toEqual(['Heaviest 60 kg · 0.75× BW (80 kg)']);
     await tick(2);
     await tick(3);
     const ratios = [...container.querySelectorAll('.heaviest-set-line')];
-    expect(ratios.map((item) => item.textContent)).toEqual(['Heaviest 80 kg · 1.00× BW']);
+    expect(ratios.map((item) => item.textContent)).toEqual(['Heaviest 80 kg · 1.00× BW (80 kg)']);
     // Under the last set, so that no row moves as sets are ticked.
     expect(ratios[0].closest('[data-set-key]')).toBeNull();
     expect(ratios[0]).toBe(container.querySelector('.set-grid')!.lastElementChild);
@@ -313,8 +313,28 @@ describe('quieter set rows', () => {
     expect(await tapTick(1499)).toBe(true);
     expect(labelled('Complete set 1').getAttribute('aria-pressed')).toBe('true');
     expect(await tapTick(1500)).toBe(false);
-    // Ticking again straight after an intended untick is never held back.
-    expect(await tapTick(1600)).toBe(true);
+    // A bounce of that tap doesn't tick it again either.
+    expect(await tapTick(1600)).toBe(false);
+    expect(await tapTick(2000)).toBe(true);
+  });
+
+  it('ignores the second half when something else has moved under the thumb', async () => {
+    liveDraft([60, 60, 60]);
+    await mount();
+    const tapAt = (target: HTMLElement, at: number, clientY: number) => {
+      const tap = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientY });
+      Object.defineProperty(tap, 'timeStamp', { value: at });
+      return act(async () => target.dispatchEvent(tap));
+    };
+    const logged = () =>
+      readActiveWorkoutDraft()!.movements[0].sets.map(({ completed }) => completed);
+    await tapAt(labelled('Complete set 1'), 1000, 400);
+    // As when a superset scrolls the partner's tick to the same place.
+    await tapAt(labelled('Complete set 2'), 1250, 405);
+    expect(logged()).toEqual([true, false, false]);
+    // The next set's tick is a row further down, and counts at once.
+    await tapAt(labelled('Complete set 3'), 1300, 492);
+    expect(logged()).toEqual([true, false, true]);
   });
 
   it('ignores a second tap after an edit is closed with its tick', async () => {

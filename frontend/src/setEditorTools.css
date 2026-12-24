@@ -1,6 +1,7 @@
 /* The last line of an open set: its weight steps, or its rest, and Delete at the end. */
 .logger-screen .set-editor-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.375rem;

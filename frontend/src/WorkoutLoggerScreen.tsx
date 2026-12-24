@@ -10,7 +10,12 @@ import {
   MAX_INACTIVE_WORKOUT_MS,
 } from './activeWorkoutTimeout';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  RefObject,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
@@ -112,7 +117,7 @@ import {
 } from './setFieldValues';
 import { MovementNoteDialog } from './MovementNoteDialog';
 import { SetEditorTools } from './SetEditorTools';
-import { isAccidentalUntick, type SetTickTap } from './setTickGuard';
+import { isSecondHalf, type Tap } from './setTickGuard';
 import { SwipeToDeleteSetRow } from './SwipeToDeleteSetRow';
 import { markSetAdded } from './setRowEntrance';
 import { selectInputValue } from './selectInputValue';
@@ -1889,6 +1894,18 @@ export function WorkoutLogger({
     );
   }
 
+  const lastTick = useRef<Tap | null>(null);
+  /** Keys and screen readers send a click without a tap count, and are never held back. */
+  function dropSecondHalf(event: ReactMouseEvent) {
+    if (event.detail === 0) return;
+    const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+    if (isSecondHalf(lastTick.current, tap)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (event.target instanceof Element && event.target.closest('.row-complete-button'))
+      lastTick.current = tap;
+  }
+
   // A live workout shows its type beside Workout details, so changing it takes no digging.
   const typeSelect = (
     <label className={initialWorkout ? undefined : 'workout-type-chip'}>
@@ -2274,7 +2291,7 @@ export function WorkoutLogger({
           categoryColor={categoryColors[initialWorkout.category]}
         />
       ) : (
-        <div className="movement-stack" ref={movementStackRef}>
+        <div className="movement-stack" ref={movementStackRef} onClickCapture={dropSecondHalf}>
           {movements.map((movement, movementIndex) => (
             <MovementCard
               skipHighRepWarning={skipHighRepWarning}
@@ -2985,7 +3002,6 @@ function MovementCard({
   const setNumbers = setNumberLabels(movement.sets);
   // Spoken names go by the number a row shows, not by its place in the list.
   const names = setNames(movement.sets);
-  const lastTickTap = useRef<SetTickTap | null>(null);
   // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
   // so ticking never moves a row, here or in the next exercise.
   const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
@@ -3104,16 +3120,9 @@ function MovementCard({
 
   /**
    * The tick logs an open set and folds it away; on a folded logged set it unticks and opens it.
-   * `tappedAt` is the tap's own time, or null for a key press, which never bounces.
    */
-  function checkSet(item: DraftSet, index: number, tappedAt: number | null) {
+  function checkSet(item: DraftSet, index: number) {
     const finishingEdit = item.completed && isSetOpen(item);
-    if (tappedAt !== null && item.completed && !finishingEdit) {
-      if (isAccidentalUntick(lastTickTap.current, item.key, tappedAt)) return;
-      lastTickTap.current = null;
-    } else {
-      lastTickTap.current = tappedAt === null ? null : { setKey: item.key, at: tappedAt };
-    }
     if (item.completed) setOpenOverride(item.key, null);
     if (finishingEdit) {
       if (!cardio) onUpdateSet(item.key, { rest_seconds: editedRestSeconds(item) });
@@ -3243,8 +3252,7 @@ function MovementCard({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // Keys and screen readers send a click without a tap count, and are never held back.
-          checkSet(item, index, event.detail > 0 ? event.timeStamp : null);
+          checkSet(item, index);
         }}
       >
         <Icon name="check" />

@@ -133,8 +133,8 @@ export function heaviestLoggedSetKey(
 
 /**
  * An exercise's bodyweight ratio as one line under its sets. It names the set it is about, since it
- * no longer sits on it: "Heaviest 82.5 kg · 0.99× BW", or "At 83.3 kg BW" when that set has no
- * weight. Null before a set is logged, or when no bodyweight is known.
+ * no longer sits on it: "Heaviest 82.5 kg · 0.99× BW (83.3 kg)", or "At 83.3 kg BW" when that
+ * set has no weight. Null before a set is logged, or when no bodyweight is known.
  */
 export function heaviestSetLine(
   sets: readonly {
@@ -153,7 +153,7 @@ export function heaviestSetLine(
   const ratio = relativeStrength(heaviest.weight_kg, loggedAt);
   return ratio === null || heaviest.weight_kg === null
     ? `At ${formatWeight(loggedAt, unit)} BW`
-    : `Heaviest ${formatWeight(heaviest.weight_kg, unit)} · ${ratio.toFixed(2)}× BW`;
+    : `Heaviest ${formatWeight(heaviest.weight_kg, unit)} · ${ratio.toFixed(2)}× BW (${formatWeight(loggedAt, unit)})`;
 }
 
 /**

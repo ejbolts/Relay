@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { isAccidentalUntick, SECOND_TAP_MS } from './setTickGuard';
+import { isSecondHalf, SAME_PLACE_PX, SECOND_TAP_MS } from './setTickGuard';
 
-describe('an accidental second tap on a tick', () => {
-  const ticked = { setKey: 'a', at: 1000 };
+describe('the second half of a double tap on a tick', () => {
+  const ticked = { at: 1000, x: 350, y: 400 };
 
-  it('is one on the same set within half a second', () => {
-    expect(isAccidentalUntick(ticked, 'a', 1000)).toBe(true);
-    expect(isAccidentalUntick(ticked, 'a', 1120)).toBe(true);
-    expect(isAccidentalUntick(ticked, 'a', 1000 + SECOND_TAP_MS - 1)).toBe(true);
+  it('lands in the same place within half a second, whatever has scrolled there', () => {
+    expect(isSecondHalf(ticked, ticked)).toBe(true);
+    expect(isSecondHalf(ticked, { at: 1120, x: 356, y: 391 })).toBe(true);
+    expect(isSecondHalf(ticked, { ...ticked, at: 1000 + SECOND_TAP_MS - 1 })).toBe(true);
   });
 
-  it('is never a later tap, one on another set, or the first tap', () => {
-    expect(isAccidentalUntick(ticked, 'a', 1000 + SECOND_TAP_MS)).toBe(false);
-    expect(isAccidentalUntick(ticked, 'b', 1120)).toBe(false);
-    expect(isAccidentalUntick(null, 'a', 1120)).toBe(false);
+  it('is never a later tap, one on the next set, or the first tap', () => {
+    expect(isSecondHalf(ticked, { ...ticked, at: 1000 + SECOND_TAP_MS })).toBe(false);
+    expect(isSecondHalf(ticked, { at: 1120, x: 350, y: 400 + SAME_PLACE_PX })).toBe(false);
+    expect(isSecondHalf(ticked, { at: 1120, x: 350 - SAME_PLACE_PX, y: 400 })).toBe(false);
+    expect(isSecondHalf(null, ticked)).toBe(false);
   });
 });

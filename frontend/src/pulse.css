@@ -4448,6 +4448,14 @@ html.edge-swipe-ready .edge-swipe-indicator {
   transform: scale(0.94);
 }
 
+/* The row would cut a ring around the whole button, so it goes around the box that is seen. */
+.row-complete-button:focus-visible {
+  outline: none;
+}
+.row-complete-button:focus-visible::before {
+  outline: 2px solid var(--p-focus-ring);
+}
+
 /* Suggested sets from last time read as faint until confirmed. */
 .logger-screen .set-details.previous-set-details > .completed-set-summary .completed-set-value {
   color: var(--p-muted);
@@ -4529,6 +4537,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
   min-width: 0;
   padding: 0 0.625rem 0 2px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-column: 2 / -1;
   gap: 0.375rem;
 }
