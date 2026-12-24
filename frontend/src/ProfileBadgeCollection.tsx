@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
-import { challengePace, challengeRestart } from './awardPace';
+import { challengePace, challengeRestart, holdUnits } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
 import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
@@ -173,7 +173,7 @@ export function ProfileBadgeCollection({
                 setError(null);
               }}
             />
-            <p className="border-preview-requirement">{selected.requirement}</p>
+            <p className="border-preview-requirement">{holdUnits(selected.requirement)}</p>
             {selected.earned_on && (
               <p className="border-preview-unlocked">
                 {badgeEarnedLabel(selected.earned_on)}

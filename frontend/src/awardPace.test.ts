@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { borderPace, chasePace, challengePace, challengeRestart, rollingChase } from './awardPace';
+import {
+  borderPace,
+  chasePace,
+  challengePace,
+  challengeRestart,
+  holdUnits,
+  rollingChase,
+} from './awardPace';
 import type { ChallengeRun, ProfileBorder } from './types';
 
 const border = (fields: Partial<ProfileBorder>): ProfileBorder => ({
@@ -315,5 +322,15 @@ describe('challengePace', () => {
     const reached = { ...run, tiers_reached: 1 };
     expect(challengePace(reached, run.goals[0], '2026-12-12')?.restart).toBeNull();
     expect(challengePace({ ...run, status: 'ended' }, run.goals[0], '2026-12-15')).toBeNull();
+  });
+});
+
+describe('holdUnits', () => {
+  it('keeps each number on the line of the word after it, and nothing else', () => {
+    expect(holdUnits('Log a workout on 100 days within any 200 days')).toBe(
+      'Log a workout on 100\u00a0days within any 200\u00a0days',
+    );
+    expect(holdUnits('Climb 8,849 m on foot')).toBe('Climb 8,849\u00a0m on foot');
+    expect(holdUnits('Tier 1, 2 or none')).toBe('Tier 1, 2\u00a0or none');
   });
 });

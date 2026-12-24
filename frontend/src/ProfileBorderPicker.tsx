@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
-import { borderPace } from './awardPace';
+import { borderPace, holdUnits } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
 import {
   cachedCollection,
@@ -262,7 +262,7 @@ export function ProfileBorderPicker({
                     setSaveError(null);
                   }}
                 />
-                <p className="border-preview-requirement">{preview.requirement}</p>
+                <p className="border-preview-requirement">{holdUnits(preview.requirement)}</p>
                 {borderTimeLabel(preview) && (
                   <p className={`border-preview-timer ${preview.status ?? ''}`}>
                     <Icon name="timer" />

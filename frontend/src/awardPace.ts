@@ -62,6 +62,9 @@ function withUnit(value: number, unit: string): string {
   return `${amount(value, unit)}${NBSP}${word}`;
 }
 
+/** A requirement such as "50 workouts within 60 days", with each number held to the word after it. */
+export const holdUnits = (text: string) => text.replace(/(\d) (?=\p{L})/gu, `$1${NBSP}`);
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function weekday(day: string): string {
