@@ -31,7 +31,6 @@ function readLiveWorkoutClock(startedAt: number | null): LiveWorkoutClock {
     timed:
       !draft ||
       usesLiveClock({
-        resumedWorkoutId: draft.resumingWorkoutId ?? null,
         startedAt,
         workoutDate: draft.workoutDate,
         durationOverrideMinutes: draft.durationOverrideMinutes ?? null,

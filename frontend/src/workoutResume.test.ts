@@ -159,9 +159,8 @@ describe('a workout the live clock did not time', () => {
     expect(clockTimedWorkout(at(25, 0, 20), '2026-11-23')).toBe(false);
   });
 
-  it('has a duration once one is set, or when it continues a saved workout', () => {
+  it('counts the clock once the time is set', () => {
     const missed = {
-      resumedWorkoutId: null,
       startedAt: at(25, 17),
       workoutDate: '2026-11-23',
       durationOverrideMinutes: null,
@@ -171,6 +170,5 @@ describe('a workout the live clock did not time', () => {
     expect(usesLiveClock({ ...missed, durationOverrideMinutes: 45 })).toBe(true);
     // The app corrects the clock instead of setting a fixed time.
     expect(usesLiveClock({ ...missed, pause: { ...missed.pause, adjustedMs: 60_000 } })).toBe(true);
-    expect(usesLiveClock({ ...missed, resumedWorkoutId: 'saved' })).toBe(true);
   });
 });

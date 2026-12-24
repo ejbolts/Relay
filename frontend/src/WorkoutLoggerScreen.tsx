@@ -1752,13 +1752,8 @@ export function WorkoutLogger({
   // Logged after its day: the time spent typing it in is not how long it took.
   const loggedLater =
     !initialWorkout &&
-    !usesLiveClock({
-      resumedWorkoutId,
-      startedAt,
-      workoutDate,
-      durationOverrideMinutes: null,
-      pause,
-    });
+    !usesLiveClock({ startedAt, workoutDate, durationOverrideMinutes: null, pause });
+  const loggedLaterMinutes = durationOverrideMinutes ?? (previousDurationMinutes || null);
   const liveClock = useMemo<LiveWorkoutClock | undefined>(
     () =>
       initialWorkout || loggedLater
@@ -1953,8 +1948,8 @@ export function WorkoutLogger({
           name={liveIdentity.name}
           dateLabel={workoutDate < localDate() ? shortDate(workoutDate) : null}
           durationLabel={
-            loggedLater && durationOverrideMinutes !== null
-              ? formatMinutesDuration(durationOverrideMinutes)
+            loggedLater && loggedLaterMinutes !== null
+              ? formatMinutesDuration(loggedLaterMinutes)
               : undefined
           }
           liveClock={liveClock}
@@ -2251,7 +2246,7 @@ export function WorkoutLogger({
                   {liveClock ? (
                     <LiveWorkoutDuration clock={liveClock} />
                   ) : loggedLater ? (
-                    formatMinutesDuration(durationOverrideMinutes)
+                    formatMinutesDuration(loggedLaterMinutes)
                   ) : (
                     formatSeconds(editedDurationMinutes * 60)
                   )}
@@ -2596,7 +2591,7 @@ export function WorkoutLogger({
           title={loggedLater ? 'Workout time' : undefined}
           elapsedSeconds={
             loggedLater
-              ? (durationOverrideMinutes ?? 0) * 60
+              ? (loggedLaterMinutes ?? 0) * 60
               : workoutTimeSoFarSeconds(
                   activeElapsedSeconds(startedAt, pause),
                   previousDurationMinutes,

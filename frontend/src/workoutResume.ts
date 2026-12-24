@@ -88,18 +88,16 @@ export function clockTimedWorkout(startedAt: number, workoutDate: string): boole
 }
 
 /**
- * Whether a live workout's running clock is its duration. A workout logged after its day has
- * none until the person sets its time.
+ * Whether a live workout's running clock counts towards its duration. In a workout logged after
+ * its day it doesn't, until the person sets the time.
  */
 export function usesLiveClock(workout: {
-  resumedWorkoutId: string | null;
   startedAt: number;
   workoutDate: string;
   durationOverrideMinutes: number | null;
   pause: WorkoutPause;
 }): boolean {
   return (
-    workout.resumedWorkoutId !== null ||
     workout.durationOverrideMinutes !== null ||
     workout.pause.adjustedMs !== undefined ||
     clockTimedWorkout(workout.startedAt, workout.workoutDate)

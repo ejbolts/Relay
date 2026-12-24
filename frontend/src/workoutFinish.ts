@@ -235,7 +235,7 @@ export function checkWorkoutFinish(
           clockOffsetMsAt(state.pause, finishedAt),
           cardioDurationSeconds,
         )
-      : cardioMinutes || null;
+      : Math.max(state.previousDurationMinutes, cardioMinutes) || null;
   const completed = movementsToSave
     .flatMap((movement) => movement.sets)
     .filter((item) => item.completed);
