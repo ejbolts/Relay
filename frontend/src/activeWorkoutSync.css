@@ -38,6 +38,8 @@
 }
 
 .workout-sync-differences {
+  --workout-sync-side: 6.5rem;
+
   display: grid;
   gap: 0.5rem;
   margin: 0 1rem 1rem;
@@ -47,13 +49,21 @@
 
 .workout-sync-differences li {
   display: grid;
-  /* Two sides next to each other while there is room, one below the other in larger text. */
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+  /* Two sides next to each other while each has room, otherwise one below the other. */
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--workout-sync-side), (100% - 0.75rem) / 2)), 1fr)
+  );
   gap: 0.25rem 0.75rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--p-line-strong);
   border-radius: 0.75rem;
   overflow-wrap: anywhere;
+}
+
+/* Lines of numbered sets, longer than one value. */
+.workout-sync-differences.has-ended {
+  --workout-sync-side: 12rem;
 }
 
 /* The name, and a side by itself, have the whole width. */

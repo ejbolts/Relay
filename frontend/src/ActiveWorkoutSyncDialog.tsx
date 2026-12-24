@@ -77,7 +77,7 @@ export function ActiveWorkoutSyncDialog({
         </p>
       )}
       {differences.length > 0 && (
-        <ul className="workout-sync-differences">
+        <ul className={`workout-sync-differences ${ended ? 'has-ended' : ''}`}>
           {differences.map((difference) => (
             <li key={difference.key}>
               <b>{difference.label}</b>
