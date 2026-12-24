@@ -60,6 +60,7 @@ export function HistoryWorkoutCard({
   onToggle,
   onOpenExercise,
   onRepeat,
+  repeatStarting,
   onOpenCurrentWorkout,
   onResume,
   onEdit,
@@ -95,6 +96,8 @@ export function HistoryWorkoutCard({
   onOpenExercise?: (exerciseId: string) => void;
   /** Starts a new workout with this one's exercises. */
   onRepeat?: () => void;
+  /** Repeat was pressed and waits for the latest training. */
+  repeatStarting?: boolean;
   /** Opens the workout in progress, which Repeat offers while there is one. */
   onOpenCurrentWorkout?: () => void;
   onResume?: () => void;
@@ -346,6 +349,7 @@ export function HistoryWorkoutCard({
             <RepeatWorkoutButton
               name={workoutDisplayName(workout)}
               activeWorkout={activeWorkout}
+              starting={repeatStarting}
               onRepeat={onRepeat}
               onOpenCurrent={onOpenCurrentWorkout}
             />

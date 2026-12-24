@@ -2303,7 +2303,8 @@ export function WorkoutLogger({
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
-                olderHistory?.get(movement.exercise.id)?.latest ?? null,
+                olderHistory?.get(movement.exercise.id)?.latest,
+                olderHistory?.get(movement.exercise.id)?.latest_working,
               )}
               onExerciseHistory={() => onExerciseHistory(movement.exercise.id)}
               onNotesChange={

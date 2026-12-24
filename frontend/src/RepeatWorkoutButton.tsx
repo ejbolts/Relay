@@ -10,11 +10,14 @@ import './repeatWorkout.css';
 export function RepeatWorkoutButton({
   name,
   activeWorkout,
+  starting = false,
   onRepeat,
   onOpenCurrent,
 }: {
   name: string;
   activeWorkout: boolean;
+  /** It was pressed, and waits for the latest training. The page's own line can be covered. */
+  starting?: boolean;
   onRepeat: () => void;
   onOpenCurrent: () => void;
 }) {
@@ -33,12 +36,14 @@ export function RepeatWorkoutButton({
       <button
         type="button"
         className="pulse-button secondary block"
-        aria-label={`Repeat workout: ${name}`}
+        aria-label={`${starting ? 'Starting…' : 'Repeat workout:'} ${name}`}
         aria-describedby={hintId}
-        onClick={onRepeat}
+        aria-busy={starting || undefined}
+        aria-disabled={starting || undefined}
+        onClick={starting ? undefined : onRepeat}
       >
         <Icon name="reset" />
-        Repeat workout
+        {starting ? 'Starting…' : 'Repeat workout'}
       </button>
       <small id={hintId}>Same exercises, with your latest sets</small>
     </div>

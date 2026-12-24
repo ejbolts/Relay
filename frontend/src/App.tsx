@@ -276,6 +276,8 @@ import {
 export { BodyCompositionScreen, CardioScreen, ProgressScreen, SharedWorkoutHistory };
 
 type BackgroundActivity = { id: number; label: string };
+/** A start on hold, and the saved workout it repeats, if it does. */
+type WaitingStart = { run: () => void; finish: () => void; workoutId: string | null };
 
 /** Set just before the reload that follows a backup restore, so it can be confirmed. */
 const BACKUP_RESTORED_KEY = 'relay-backup-restored';
@@ -639,7 +641,9 @@ function AppContent() {
   const homeConfirmedRef = useRef(homeConfirmed);
   homeConfirmedRef.current = homeConfirmed;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
-  const waitingStartRef = useRef<{ run: () => void; finish: () => void } | null>(null);
+  const waitingStartRef = useRef<WaitingStart | null>(null);
+  /** The saved workout that a waiting start repeats: its button says so. */
+  const [startingWorkoutId, setStartingWorkoutId] = useState<string | null>(null);
   // Reads nothing on Home needs (an administrator's counts) follow the opening refresh.
   useEffect(() => {
     setOpeningSettled(startupRefreshed);
@@ -1986,21 +1990,26 @@ function AppContent() {
   const startMenuUpNextRef = useRef(startMenuUpNext);
   startMenuUpNextRef.current = startMenuUpNext;
 
+  /** Puts a start on hold, in place of an earlier one, and shows that it waits. */
+  function holdStart(run: () => void, workoutId: string | null): WaitingStart {
+    waitingStartRef.current?.finish();
+    const endActivity = beginBackgroundActivity('Getting your latest training…');
+    setStartingWorkoutId(workoutId);
+    const finish = () => {
+      endActivity();
+      setStartingWorkoutId(null);
+    };
+    return (waitingStartRef.current = { run, finish, workoutId });
+  }
+
   /**
    * Runs a start that follows Home's figures (the recommended day, a split day, recent cardio).
    * Before those are confirmed current, Home may show an older copy, so the start waits and
    * then uses the confirmed figures rather than what was on screen when it was chosen.
    */
-  function startWhenHomeConfirmed(run: () => void) {
-    if (homeConfirmedRef.current) {
-      run();
-      return;
-    }
-    waitingStartRef.current?.finish();
-    waitingStartRef.current = {
-      run,
-      finish: beginBackgroundActivity('Getting your latest training…'),
-    };
+  function startWhenHomeConfirmed(run: () => void, workoutId: string | null = null) {
+    if (homeConfirmedRef.current) run();
+    else holdStart(run, workoutId);
   }
   useEffect(() => {
     if (!homeConfirmed) return;
@@ -2029,10 +2038,8 @@ function AppContent() {
    * exercises can be in the older history alone, so a missing summary is waited for, and asked for
    * again when it failed. Without it the workout starts with its own sets, and says so.
    */
-  async function startWithOlderHistory(run: () => void) {
-    const waiting = { run, finish: beginBackgroundActivity('Getting your latest training…') };
-    waitingStartRef.current?.finish();
-    waitingStartRef.current = waiting;
+  async function startWithOlderHistory(run: () => void, workoutId: string) {
+    const waiting = holdStart(run, workoutId);
     const read = async () =>
       (await baselinesReadRef.current) ||
       (baselinesReadRef.current ?? loadHistoryBaselines(historyStartRef.current));
@@ -2043,10 +2050,10 @@ function AppContent() {
         window.setTimeout(() => resolve(false), SAVED_COPY_AFTER_MS + 1000),
       ),
     ]);
-    waiting.finish();
     // Another start took its place, or the account's screens have gone.
     if (waitingStartRef.current !== waiting) return;
     waitingStartRef.current = null;
+    waiting.finish();
     const starts = !readActiveWorkoutDraft();
     run();
     if (starts && !loaded)
@@ -2066,16 +2073,19 @@ function AppContent() {
   workoutTypesRef.current = workoutTypes;
   /** Starts a workout today with these exercises, their type and each one's latest sets. */
   function startTemplate(saved: SessionTemplate) {
+    const { id, workout_date: savedOn } = saved.sourceWorkout;
+    // A second tap while it waits.
+    if (waitingStartRef.current?.workoutId === id) return;
     startWhenHomeConfirmed(() => {
       const start = () => {
         const { types, loading, error } = workoutTypesRef.current;
         const { template, category } = startUnderSavedType(saved, types, !loading && !error);
         startWorkoutRef.current(localDate(), false, template, category);
       };
-      const older = saved.sourceWorkout.workout_date < historyStartRef.current;
-      if (older && !historyBaselinesRef.current) void startWithOlderHistory(start);
+      const older = savedOn < historyStartRef.current;
+      if (older && !historyBaselinesRef.current) void startWithOlderHistory(start, id);
       else start();
-    });
+    }, id);
   }
 
   /** Starts the recommended day as it stands once Home's figures are confirmed. */
@@ -3225,6 +3235,7 @@ function AppContent() {
                 onEdit={editWorkout}
                 onResume={resumeWorkout}
                 onRepeat={startTemplate}
+                startingWorkoutId={startingWorkoutId}
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}

@@ -173,6 +173,11 @@ async function openCard(name: string) {
 
 const repeatButton = () =>
   container.querySelector<HTMLButtonElement>('.history-card.open .repeat-workout button')!;
+/** What the button itself says about the wait: the page's own line can lie under a dialog. */
+const waiting = () => {
+  const button = repeatButton();
+  return button.getAttribute('aria-busy') === 'true' ? button.textContent : null;
+};
 const plan = () =>
   readActiveWorkoutDraft()?.movements.map(({ exerciseId, sets }) => [
     exerciseId,
@@ -309,7 +314,15 @@ it("waits for the latest training, then fills in what this device's copy lacked"
   let answer!: (workouts: TrackedWorkout[]) => void;
   vi.mocked(api.listWorkouts).mockReturnValue(new Promise((resolve) => (answer = resolve)));
   await openCard('Press day');
+  expect(waiting()).toBeNull();
   await act(async () => repeatButton().click());
+  expect(waiting()).toBe('Starting…');
+  expect(repeatButton().getAttribute('aria-label')).toBe('Starting… Press day');
+  // It keeps the focus, and a second tap changes nothing.
+  expect(repeatButton().disabled).toBe(false);
+  await act(async () => repeatButton().click());
+  expect(waiting()).toBe('Starting…');
+  expect(container.querySelectorAll('.background-activity-bar')).toHaveLength(1);
   expect(window.location.hash).toBe('#training');
   expect(readActiveWorkoutDraft()).toBeNull();
   expect(container.querySelector('.background-activity-bar')?.textContent).toContain(
@@ -407,7 +420,12 @@ describe('a workout from before the loaded months', () => {
       new Promise((resolve) => (answer = resolve)),
     );
     await openFromMachine();
-    await act(async () => repeatButton().click());
+    await act(async () => {
+      const button = repeatButton();
+      button.click();
+      button.click();
+    });
+    expect(waiting()).toBe('Starting…');
     await act(async () => repeatButton().click());
     expect(readActiveWorkoutDraft()).toBeNull();
     expect(container.querySelector('.background-activity-bar')?.textContent).toContain(
@@ -441,6 +459,35 @@ describe('a workout from before the loaded months', () => {
       vi.useRealTimers();
     }
     expect(plan()).toEqual([['bench', [100, 8, false], [80, 8, false]]]);
+  });
+
+  it('lets a second workout take the place of the one that waits', async () => {
+    const other = session('Other day', 410, [[press, 30]]);
+    vi.mocked(api.machinePhotoWorkouts).mockResolvedValue([merged, other]);
+    vi.mocked(api.exerciseHistoryBaselines).mockReturnValue(new Promise(() => {}));
+    await openFromMachine();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => repeatButton().click());
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      await act(async () =>
+        [...container.querySelectorAll<HTMLButtonElement>('.history-card-summary')]
+          .find((item) => item.textContent?.includes('Other day'))!
+          .click(),
+      );
+      expect(waiting()).toBeNull();
+      await act(async () => repeatButton().click());
+      expect(waiting()).toBe('Starting…');
+      // The first one's time is up; the second one still waits.
+      await act(async () => vi.advanceTimersByTimeAsync(SAVED_COPY_AFTER_MS - 500));
+      expect(readActiveWorkoutDraft()).toBeNull();
+      expect(waiting()).toBe('Starting…');
+      await act(async () => vi.advanceTimersByTimeAsync(1500));
+    } finally {
+      vi.useRealTimers();
+    }
+    // The other day's exercise, with its sets from the loaded newer session.
+    expect(plan()).toEqual([['press', [40, 8, false]]]);
   });
 });
 

@@ -21,6 +21,7 @@ vi.mock('./api', async (importOriginal) => {
       ...original.api,
       workoutRevision: vi.fn().mockResolvedValue({ revision: 'initial' }),
       dashboard: vi.fn(),
+      exerciseHistoryBaselines: vi.fn(),
       listExercises: vi.fn(),
       listWorkouts: vi.fn(),
       listBodyMeasurements: vi.fn(),
@@ -212,6 +213,43 @@ describe('rep range target on a planned exercise', () => {
     expect(target()).toBe('Target 8–12 reps · try 82.5 kg');
     // The range stays with the workout in progress.
     expect(readActiveWorkoutDraft()?.movements[0].repRange).toEqual({ min: 8, max: 12 });
+  });
+
+  it('goes by the last working sets when an older last session had only warm-ups', async () => {
+    liveDraft({ min: 8, max: 12 });
+    const [{ sets }] = lastSession([12, 12, 12]).movements;
+    const older = (id: string, date: string, logged: typeof sets) => ({
+      workout_id: id,
+      workout_date: date,
+      workout_name: 'Push workout',
+      movement_notes: `Notes of ${id}`,
+      sets: logged,
+    });
+    vi.mocked(api.exerciseHistoryBaselines).mockResolvedValue([
+      {
+        exercise_id: bench.id,
+        best_weight_kg: 80,
+        reps_by_weight: [],
+        latest: older('warm-ups', '2025-06-10', [
+          { ...sets[0], weight_kg: 20, warmup: true, set_type: 'warmup' },
+        ]),
+        latest_working: older('working', '2025-06-01', sets),
+      },
+    ]);
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      history: {
+        total_workouts: 2,
+        first_workout_date: '2025-06-01',
+        last_workout_date: '2025-06-10',
+        has_sample: false,
+      },
+    } as unknown as DashboardData);
+    await mount();
+    expect(target()).toBe('Target 8–12 reps · try 82.5 kg');
+    // The date and the notes stay those of the last session.
+    expect(container.querySelector('time[datetime="2025-06-10"]')).not.toBeNull();
+    expect(container.textContent).toContain('Last time: Notes of warm-ups');
   });
 
   it('starts a planned day with its range and the suggested weight in the blank sets', async () => {
