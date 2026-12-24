@@ -104,20 +104,13 @@ def records_without(
         for other in replay_workouts(db, user_id, date.min, exercise_ids=exercises)
         if other.id != workout.id
     ]
-    samples = set(
-        db.scalars(
-            select(TrainingWorkout.id).where(
-                TrainingWorkout.user_id == user_id, TrainingWorkout.is_sample.is_(True)
-            )
-        )
-    )
     # (exercise id, workout id, day, sample, kind) for each counted record.
     rows = [
         (
             event.movement.exercise_id,
             event.workout.id,
             event.workout.workout_date,
-            event.workout.id in samples,
+            event.workout.is_sample,
             event.record_type,
         )
         for event in personal_record_events(others, bodyweights, factors)
