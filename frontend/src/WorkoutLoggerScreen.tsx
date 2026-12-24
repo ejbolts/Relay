@@ -2986,7 +2986,8 @@ function MovementCard({
   // Spoken names go by the number a row shows, not by its place in the list.
   const names = setNames(movement.sets);
   const lastTickTap = useRef<SetTickTap | null>(null);
-  // The bodyweight ratio is said once per exercise, under its sets, so ticking never moves a row.
+  // The bodyweight ratio is said once per exercise, under its sets. Its line is there from the start,
+  // so ticking never moves a row, here or in the next exercise.
   const heaviestLine = cardio ? null : heaviestSetLine(movement.sets, bodyweight, weightUnit);
 
   useEffect(() => {
@@ -4148,7 +4149,9 @@ function MovementCard({
             </Fragment>
           );
         })}
-        {heaviestLine && <p className="heaviest-set-line num">{heaviestLine}</p>}
+        {!cardio && (heaviestLine || bodyweight != null) && (
+          <p className="heaviest-set-line num">{heaviestLine}</p>
+        )}
       </div>
       {pendingSetCompletion && (
         <SetEntryConfirmationDialog

@@ -536,8 +536,8 @@ describe('cross-device live workout updates', () => {
       },
     ]);
     await mount();
-    // A set still to lift shows no ratio yet.
-    expect(container.querySelector('.heaviest-set-line')).toBeNull();
+    // A set still to lift shows no ratio yet, but its line is kept so that nothing moves on the tick.
+    expect(container.querySelector('.heaviest-set-line')?.textContent).toBe('');
     await act(async () =>
       container.querySelector<HTMLButtonElement>('[aria-label="Complete set 1"]')!.click(),
     );
