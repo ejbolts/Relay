@@ -272,7 +272,14 @@ require choosing a version in **Workout sync conflict**; both copies remain unti
 save whose answer is lost may still have arrived, so each device notes its saves until one is
 answered (`frontend/src/unansweredDraftSaves.ts`) and reads the server before sending the next: a
 copy there that is exactly its own save becomes the new base, not another device's edit, and a
-change made meanwhile, such as an Undo, goes on top of it. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
+change made meanwhile, such as an Undo, goes on top of it. When another device saved after it, the
+device cannot tell whether its own save arrived. Each save therefore carries `save` (a `device` id
+that is new each time the app starts, and a `number` counting up), the server keeps the last one
+applied per device (`recent_saves`), and a device with unanswered saves sends them as `unanswered`:
+the server merges from the last of them that arrived, or from the agreed base. The device then sends
+`base: null`, so a server from before these fields reports a conflict, and the workout is asked
+about instead of losing work; so does the current server when it cannot tell. Both fields are
+optional: without them the merge and the answer are as before. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
 Finishing consumes the shared revision in the workout-save transaction. Stale completions remain
 in the device's existing recovery queue, and ended drafts cannot be revived by reconnecting.
 The additive save fields `active_workout_revision` and `active_workout_session_id` are transient
