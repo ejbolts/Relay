@@ -856,17 +856,66 @@ it('says a load is still going after ten seconds, and asks again without doublin
   expect(host.textContent).toContain('43 workouts logged');
 });
 
-it('starts a workout that waited for Home once Home turns out to be slow', async () => {
-  vi.mocked(api.dashboard).mockReturnValue(held<DashboardData>().promise);
+it.each(['dashboard', 'workouts'] as const)(
+  'keeps a planned start waiting for the %s, however slow, but not an empty one',
+  async (read) => {
+    const slow = held<never>();
+    readMocks[read]().mockReturnValue(slow.promise);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await open(await signedIn('rev-1'));
+    await chooseStart('Cardio');
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(window.location.hash).toBe('#dashboard');
+    expect(waitingNotice()).toContain('Getting your latest training');
+
+    await act(async () => slow.answer((read === 'dashboard' ? trained : []) as never));
+    expect(window.location.hash).toBe('#log');
+    expect(waitingNotice()).not.toContain('Getting your latest training');
+  },
+);
+
+it('starts an empty workout at once from a Home that is still loading', async () => {
+  vi.mocked(api.listWorkouts).mockReturnValue(held<TrackedWorkout[]>().promise);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open(await signedIn('rev-1'));
+  await act(async () => vi.advanceTimersByTime(10_000));
+  await chooseStart('Empty');
+  expect(window.location.hash).toBe('#log');
+});
+
+it('lets a planned start go ahead of a slow read it does not use', async () => {
+  vi.mocked(api.listPersonalRecords).mockReturnValue(held<PersonalRecord[]>().promise);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   await open(await signedIn('rev-1'));
   await chooseStart('Cardio');
   expect(window.location.hash).toBe('#dashboard');
-  expect(waitingNotice()).toContain('Getting your latest training');
-
   await act(async () => vi.advanceTimersByTime(10_000));
   expect(window.location.hash).toBe('#log');
-  expect(waitingNotice()).not.toContain('Getting your latest training');
+});
+
+it('plans nothing from saved copies the server has yet to answer for, however slow it is', async () => {
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
+  vi.mocked(readDashboardCache).mockResolvedValue(trained);
+  vi.mocked(api.workoutRevision).mockReturnValue(held<{ revision: string }>().promise);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await open(await signedIn(null));
+  await chooseStart('Cardio');
+  await act(async () => vi.advanceTimersByTime(60_000));
+  expect(window.location.hash).toBe('#dashboard');
+});
+
+it('starts from what there is when the workouts fail, and waits while they are tried again', async () => {
+  trainedAccount();
+  vi.mocked(api.listWorkouts).mockRejectedValueOnce(new Error('Failed'));
+  await open(await signedIn('rev-1'));
+  const again = held<TrackedWorkout[]>();
+  vi.mocked(api.listWorkouts).mockReturnValue(again.promise);
+  await click(tryAgain());
+  await chooseStart('Cardio');
+  expect(window.location.hash).toBe('#dashboard');
+
+  await act(async () => again.answer([]));
+  expect(window.location.hash).toBe('#log');
 });
 
 it('clears the problem when a try again answers', async () => {

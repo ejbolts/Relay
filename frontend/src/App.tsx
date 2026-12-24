@@ -213,6 +213,7 @@ import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
 import {
   HOME_READS_WAITING,
+  missingRead,
   readsOnScreen,
   SCREEN_READS,
   STILL_LOADING_AFTER_MS,
@@ -660,8 +661,14 @@ function AppContent() {
    * an older copy, so nothing is started or recorded from it.
    */
   const [homeConfirmed, setHomeConfirmed] = useState(false);
-  // A start waits for the confirmed figures only while they can be expected shortly.
-  const startsReady = homeConfirmed || homeWait !== 'opening';
+  /** The server's answers for the dashboard and the workouts are in, or could not be had. */
+  const [planRead, setPlanRead] = useState(false);
+  // A planned workout keeps the sets it opens with, so it waits for the two reads they come from,
+  // however slow, and again when one is tried again. Once an opening is slow it waits for no other.
+  const startsReady =
+    homeReads.dashboard !== 'waiting' &&
+    homeReads.workouts !== 'waiting' &&
+    (homeConfirmed || (planRead && homeWait !== 'opening'));
   const startsReadyRef = useRef(startsReady);
   startsReadyRef.current = startsReady;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
@@ -1338,7 +1345,7 @@ function AppContent() {
           : load();
       const exerciseEditsBefore = exerciseEditsRef.current;
       let loadedWorkouts: TrackedWorkout[] = [];
-      const results = await Promise.allSettled([
+      const reading = [
         when('dashboard', () =>
           takeEarly('dashboard', () => api.dashboard(windowStart, signal)).then((nextDashboard) => {
             if (!current()) return;
@@ -1444,7 +1451,12 @@ function AppContent() {
             readFailed('records'),
           ),
         ),
-      ]);
+      ];
+      const [dashboardRead, , workoutsRead] = reading;
+      void Promise.allSettled([dashboardRead, workoutsRead]).then(() => {
+        if (current()) startTransition(() => setPlanRead(true));
+      });
+      const results = await Promise.allSettled(reading);
       if (!current()) return;
       // Whether a failure leaves anything unknown depends on this device's copies.
       if (results.some((result) => result.status === 'rejected')) await savedCopiesRef.current;
@@ -3103,6 +3115,7 @@ function AppContent() {
                                 }
                                 measurements={measurements}
                                 historicalWorkouts={workouts}
+                                historyMissing={missingRead(homeReads, 'workouts')}
                                 historyBaselines={historyBaselines}
                                 restTimerEnabled={restTimerEnabled}
                                 showRestTimes={showRestTimes}
