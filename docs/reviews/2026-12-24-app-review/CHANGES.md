@@ -487,7 +487,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One small read on the server (about 30 ms for 1,650 workouts, 60 to 70 ms with thousands of notes), opened from the head of the session list, where
   it takes no height.
 - **Done when:** Another person's notes can never appear, `%` and `_` are ordinary characters, and offline says so.
-- **Status:** Reviewed; fixes being made.
+- **Status:** Pull request open: [#703](https://github.com/ejbolts/Relay/pull/703).
 
 ### C13. Check-ins that notice typing slips and reached goals
 
