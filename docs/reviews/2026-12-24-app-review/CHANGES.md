@@ -48,7 +48,7 @@ another one to merge first.
   same. Shared rule, so both apps gain.
 - **Done when:** 14 kinds of session (straight, back-off, ramp, drop set, pounds, one bad day) start as expected, and
   "+2.5 kg on the first of three equal sets" still moves all three.
-- **Status:** Built, not reviewed (`feature/keep-back-off-weights`). Whether ticking a set got slower is still to be measured.
+- **Status:** In review.
 
 ### A3. A set row you can hit, and a heavier weight in one tap
 
