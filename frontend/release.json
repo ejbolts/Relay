@@ -18,6 +18,7 @@
     "**Splits:** Edit split opens the split you use, and a new split can be saved and started together.",
     "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
     "**Removing an exercise:** Undo brings back an exercise you removed by mistake, sets included, and a workout saves after you take an exercise out of a superset.",
+    "**Signing out:** Relay asks first when your latest sets or a comment may not have been saved yet, and keeps them for when you sign back in.",
     "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
     "**Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.",
     "**Borders:** Epic and higher borders glow and sparkle more clearly.",
