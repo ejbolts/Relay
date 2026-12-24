@@ -2796,6 +2796,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   .social-screen .friend-requests li:has(> .shared-connection-actions) > .friend-open {
     flex: 999 1 auto;
     max-width: 100%;
+    min-height: 2.75rem;
   }
 
   .social-screen .friend-requests .shared-connection-actions {
