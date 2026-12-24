@@ -337,6 +337,24 @@ describe('what ticking a set passes on', () => {
     expect(shown(tick(changed, 1, { weight_kg: 52.5 }))).toBe('42.5x8 52.5x10 52.5x10');
   });
 
+  it('fills sets whose loads were emptied, however far apart they were', () => {
+    // A change of machine without its history leaves the planned sets without a load.
+    const movement = startAfter('85x8 70x8 70x8');
+    const emptied = {
+      ...movement,
+      sets: movement.sets.map((item) => ({ ...item, weight_kg: null })),
+    };
+    const first = tick(emptied, 0, { weight_kg: 50 });
+    expect(shown(first)).toBe('50x8 50x8 -x8');
+    expect(shown(tick(first, 1))).toBe('50x8 50x8 50x8');
+  });
+
+  it('leaves a set done without added weight as it was', () => {
+    const movement = startAfter('20x5 -x8 -x8');
+    expect(shown(movement)).toBe('20x5 -x8 -x8');
+    expect(shown(tick(movement, 0, { weight_kg: 22.5 }))).toBe('22.5x5 -x8 -x8');
+  });
+
   it('follows the replacement’s weights after a swap, with the plan’s reps', () => {
     const movement = start([], plan('50x10 50x6 50x6'));
     const suggested = withSuggestedSets([], logged('60x8 50x10 50x10'), 'strength', newKey);

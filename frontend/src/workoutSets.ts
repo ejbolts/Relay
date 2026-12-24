@@ -86,7 +86,10 @@ export function suggestNextSetFromLoggedSet<
   }
   if (!isWorkingKind(logged) || !isWorkingKind(next)) return sets;
   if (next.machine_photo_id !== logged.machine_photo_id) return sets;
-  if (!suggestedAlike(logged, next, 'weight_kg')) return sets;
+  // A load emptied since, as after a change of machine, is no suggestion to keep; a set that was
+  // suggested without one, such as bodyweight after weighted sets, stays without.
+  const emptied = next.weight_kg == null && next.suggested?.weight_kg != null;
+  if (!emptied && !suggestedAlike(logged, next, 'weight_kg')) return sets;
   const { weight_kg } = logged;
   const reps = suggestedAlike(logged, next, 'reps') ? logged.reps : next.reps;
   if (next.weight_kg === weight_kg && next.reps === reps) return sets;
