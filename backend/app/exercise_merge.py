@@ -2,7 +2,6 @@
 
 import json
 import re
-from collections import Counter
 
 from fastapi import HTTPException
 from sqlalchemy import delete, select, update
@@ -19,13 +18,7 @@ from .models import (
     UserSetting,
     WorkoutMovement,
 )
-from .repeated_exercises import (
-    JoinRules,
-    join_in_workouts,
-    join_planned_exercise,
-    workouts_with_both,
-)
-from .tracker_schemas import TrainingWorkoutCreate
+from .repeated_exercises import join_in_workouts, join_planned_exercise, workouts_with_both
 from .training_metrics import (
     MUSCLE_GROUP_ALIASES,
     muscle_credits,
@@ -76,25 +69,6 @@ def exercise_aliases(db: Session, user_id: str) -> dict[str, str]:
 
 def resolve_exercise_id(db: Session, user_id: str, exercise_id: str) -> str:
     return exercise_aliases(db, user_id).get(exercise_id, exercise_id)
-
-
-def join_rules(
-    db: Session, settings: Settings, user_id: str, payload: TrainingWorkoutCreate
-) -> JoinRules:
-    """How the exercises of a workout to save come together (see repeated_exercises)."""
-    merged = exercise_aliases(db, user_id)
-    times = Counter(merged.get(item.exercise_id, item.exercise_id) for item in payload.movements)
-    repeated = [exercise_id for exercise_id, count in times.items() if count > 1]
-    if not repeated:
-        return JoinRules(merged)
-    cardio = select(Exercise.id).where(
-        Exercise.id.in_(repeated), Exercise.kind == ExerciseKind.CARDIO
-    )
-    return JoinRules(
-        merged,
-        cardio=set(db.scalars(cardio)),
-        note_characters=load_account_limits(db, settings).exercise_note_characters,
-    )
 
 
 def _move_planned(movements: list[dict], source_id: str, target: Exercise) -> list[dict]:

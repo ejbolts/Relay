@@ -19,7 +19,9 @@ from typing import Any, NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from .models import CardioSession, ExerciseKind, SupersetGroup, WorkoutMovement
+from .account_limits import load_account_limits
+from .config import Settings
+from .models import CardioSession, Exercise, ExerciseKind, SupersetGroup, WorkoutMovement
 from .tracker_schemas import (
     RoutineMovement,
     TrainingWorkoutCreate,
@@ -57,6 +59,23 @@ class JoinRules(NamedTuple):
     cardio: Collection[str] = ()
     # The account's limit for one exercise's notes.
     note_characters: int = NOTE_CHARACTERS
+
+
+def join_rules(
+    db: Session, settings: Settings, merged: Mapping[str, str], payload: TrainingWorkoutCreate
+) -> JoinRules:
+    times = Counter(merged.get(item.exercise_id, item.exercise_id) for item in payload.movements)
+    repeated = [exercise_id for exercise_id, count in times.items() if count > 1]
+    if not repeated:
+        return JoinRules(merged)
+    cardio = select(Exercise.id).where(
+        Exercise.id.in_(repeated), Exercise.kind == ExerciseKind.CARDIO
+    )
+    return JoinRules(
+        merged,
+        cardio=set(db.scalars(cardio)),
+        note_characters=load_account_limits(db, settings).exercise_note_characters,
+    )
 
 
 class _Entry(NamedTuple):

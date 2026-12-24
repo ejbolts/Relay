@@ -62,7 +62,7 @@ from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
-from .exercise_merge import exercise_aliases, join_rules, merge_exercise, resolve_exercise_id
+from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -107,7 +107,7 @@ from .relative_strength import (
     relative_strength,
     strength_for_size,
 )
-from .repeated_exercises import own_cardio_metrics, with_exercises_once
+from .repeated_exercises import join_rules, own_cardio_metrics, with_exercises_once
 from .tracker_csv import (
     CsvImportError,
     ImportPlan,
@@ -3317,7 +3317,8 @@ def exercises_once(
     db: Session, settings: Settings, user_id: str, payload: TrainingWorkoutCreate
 ) -> TrainingWorkoutCreate:
     """The workout as it is saved after a merge: no merged exercise, and none twice for nothing."""
-    return with_exercises_once(payload, join_rules(db, settings, user_id, payload))
+    rules = join_rules(db, settings, exercise_aliases(db, user_id), payload)
+    return with_exercises_once(payload, rules)
 
 
 def insert_workout(
