@@ -1,5 +1,5 @@
 import { hasExtraReps, withFullRepsCounted } from './extraReps';
-import { setKindOf } from './setFieldValues';
+import { setKindOf, setKindUpdate } from './setFieldValues';
 import type { ExerciseKind, TrackedSet, TrackedWorkout, WorkoutSetInput } from './types';
 
 /** `defaultRest` is the user's default rest, for a strength set with no rest to copy. */
@@ -9,8 +9,12 @@ export function createWorkoutSet(
   isFirstSet = previous === undefined,
   defaultRest: number | null = null,
 ): WorkoutSetInput {
+  // A new strength exercise starts with a warm-up. Cardio rows don't show or offer a set type, so a
+  // warm-up there would be one nobody can see, left out of records.
+  const startsWithWarmup = isFirstSet && kind !== 'cardio';
   // A set flagged only as a warm-up (older records keep set_type "normal") stays a warm-up.
-  const setType = isFirstSet || previous?.warmup ? 'warmup' : (previous?.set_type ?? 'normal');
+  const setType =
+    startsWithWarmup || previous?.warmup ? 'warmup' : (previous?.set_type ?? 'normal');
 
   return {
     reps: kind === 'strength' ? (previous?.reps ?? null) : null,
@@ -41,6 +45,8 @@ export function createSuggestedWorkoutSet(
   return {
     ...createWorkoutSet(kind, previous, false),
     rest_seconds: kind === 'strength' ? previous.rest_seconds : null,
+    // Older releases saved the first cardio set as such a hidden warm-up: don't repeat it.
+    ...(kind === 'cardio' && setKindUpdate('normal')),
   };
 }
 

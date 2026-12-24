@@ -10,7 +10,6 @@
 }
 
 .warmup-only-message {
-  margin: 0;
   padding: 1rem 1rem 0;
   color: var(--p-ink-2);
   font-size: 0.875rem;
@@ -18,10 +17,24 @@
   text-wrap: balance;
 }
 
+.warmup-only-message p {
+  margin: 0;
+}
+
+.warmup-only-message p + p {
+  margin-top: 0.25rem;
+}
+
 /* Three long labels don't fit one line on a wide screen either, so they stack as on a phone. */
 .warmup-only-finish-dialog .popup-dialog-footer {
   flex-flow: column-reverse nowrap;
   align-items: stretch;
+}
+
+/* With larger text a label takes a second line: its last words are the difference between them. */
+.warmup-only-finish-dialog .popup-dialog-footer > button {
+  padding-block: 0.5rem;
+  white-space: normal;
 }
 
 .warmup-only-finish-dialog .popup-dialog-footer > .popup-tertiary-action {

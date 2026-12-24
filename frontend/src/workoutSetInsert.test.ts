@@ -119,6 +119,19 @@ describe('adding a set', () => {
       expect(kinds(add(movement([warmup('a')]), 0))).toEqual(['warmup', 'warmup']);
     });
 
+    it('leaves the type of cardio alone, where nobody can see it', () => {
+      const run = (key: string, values: Partial<WorkoutDraftSet>) =>
+        set(key, { reps: null, weight_kg: null, duration_seconds: 1_800, ...values });
+      const cardio = (item: WorkoutDraftSet) => ({
+        ...movement([item]),
+        exercise: { ...exercise, kind: 'cardio' as const },
+      });
+      expect(kinds(add(cardio(run('a', {}))))).toEqual(['normal', 'normal']);
+      // Beside a run an older release saved as a warm-up, counting only the second would be wrong.
+      const older = run('a', { set_type: 'warmup', warmup: true });
+      expect(kinds(add(cardio(older)))).toEqual(['warmup', 'warmup']);
+    });
+
     it('still copies a drop or attempted set', () => {
       expect(kinds(add(movement([set('a', { set_type: 'drop' })])))[1]).toBe('drop');
     });

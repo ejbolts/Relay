@@ -1098,7 +1098,7 @@ describe('saved training splits on Home', () => {
   });
 
   it("prefills a ranged routine day's rows with last time's reps at last time's weight", async () => {
-    const last = { ...remoteWorkout(), workout_date: '2026-10-06' };
+    const last = remoteWorkout();
     last.movements[0].sets = [7, 6, 5].map((reps, index) => ({
       ...last.movements[0].sets[0],
       id: `last-set-${index}`,
@@ -1168,7 +1168,7 @@ describe('saved training splits on Home', () => {
   });
 
   it("fills what saved exercises leave blank from last time's sets, as a hand-added exercise", async () => {
-    const last = { ...remoteWorkout(), workout_date: '2026-10-06' };
+    const last = remoteWorkout();
     last.movements[0].sets = [
       [100, 7, 150],
       [100, 6, 120],
@@ -5058,6 +5058,7 @@ describe('no working sets warnings', () => {
       'Bench press',
     ]);
     expect(sections[0].querySelector('h3 img')).not.toBeNull();
+    expect(dialog()?.textContent).not.toContain('ticked');
     expect(
       [...sections[0].querySelectorAll('.warmup-only-set')].map((chip) => chip.textContent),
     ).toEqual(['WWarm-up: 40 kg × 8', 'WWarm-up: 80 kg × 8']);
@@ -5087,6 +5088,10 @@ describe('no working sets warnings', () => {
           .click(),
       );
     await press('Finish workout');
+    // The reminder stands in for the usual question, so it names the entered set left unticked.
+    expect(document.querySelector('.warmup-only-message')?.textContent).toContain(
+      "1 set isn't ticked and won't count.",
+    );
     await press('Finish as working sets');
     expect(document.querySelector('.warmup-only-finish-dialog')).toBeNull();
     const types = (sets: WorkoutSetInput[]) => sets.map((item) => [item.set_type, item.warmup]);

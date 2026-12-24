@@ -72,6 +72,20 @@ describe('new workout sets', () => {
     expect(firstSet.warmup).toBe(true);
   });
 
+  it('starts a cardio exercise with a normal set, as its rows show no set type', () => {
+    expect(createWorkoutSet('cardio')).toMatchObject({ set_type: 'normal', warmup: false });
+    expect(createWorkoutSet('cardio', previousSet, true)).toMatchObject({
+      set_type: 'normal',
+      warmup: false,
+    });
+    // The hidden warm-up an older release saved isn't repeated in the next session.
+    const hiddenWarmup = { ...previousSet, set_type: 'warmup' as const, warmup: true };
+    expect(createSuggestedWorkoutSet('cardio', hiddenWarmup)).toMatchObject({
+      set_type: 'normal',
+      warmup: false,
+    });
+  });
+
   it('prefills a first warm-up from a previous set without marking it complete', () => {
     const firstSet = createWorkoutSet('strength', previousSet, true);
 

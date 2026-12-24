@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   countWarmupsAsWorking,
   loggedOnlyWarmups,
+  untickedSetsNote,
   warmupOnlyMovements,
   warmupSetLabel,
 } from './workingSetCheck';
@@ -60,6 +61,12 @@ describe('the warm-ups-only reminder', () => {
     ]);
     expect(counted.slice(1)).toEqual(movements.slice(1));
     expect(warmupOnlyMovements(counted)).toEqual([]);
+  });
+
+  it('says how many entered sets are left unticked, and nothing when none are', () => {
+    expect(untickedSetsNote(0)).toBeNull();
+    expect(untickedSetsNote(1)).toBe("1 set isn't ticked and won't count.");
+    expect(untickedSetsNote(3)).toBe("3 sets aren't ticked and won't count.");
   });
 
   it('describes each warm-up by what was entered', () => {

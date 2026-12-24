@@ -9,6 +9,8 @@ import { emptyDraftSet } from './workoutStartMovements';
  *
  * A new exercise starts with one warm-up. The set after a warm-up on its own is a working set with
  * its values: copying the type too would save a first session as warm-ups that count for nothing.
+ * Cardio copies the type as it is: its rows don't show one, and beside a first set an older release
+ * saved as a warm-up, only the added set would count.
  */
 export function movementWithAddedSet(
   movement: WorkoutDraftMovement,
@@ -20,7 +22,12 @@ export function movementWithAddedSet(
   const copied = movement.sets[at === 0 ? 0 : at - 1];
   const added = emptyDraftSet(movement.exercise.kind, copied, defaultRest, key);
   if (position !== undefined) added.restRevealed = false;
-  if (at === 1 && movement.sets.length === 1 && setKindOf(copied) === 'warmup')
+  if (
+    movement.exercise.kind !== 'cardio' &&
+    at === 1 &&
+    movement.sets.length === 1 &&
+    setKindOf(copied) === 'warmup'
+  )
     Object.assign(added, setKindUpdate('normal'));
   return {
     ...movement,

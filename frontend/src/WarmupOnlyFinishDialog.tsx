@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { PopupDialog } from './PopupDialog';
 import type { WeightUnit } from './weightUnits';
-import { warmupSetLabel } from './workingSetCheck';
+import { untickedSetsNote, warmupSetLabel } from './workingSetCheck';
 import './warmupOnlyFinishDialog.css';
 
 type LoggedWarmup = {
@@ -23,6 +23,7 @@ export type WarmupOnlyMovement = {
  */
 export function WarmupOnlyFinishDialog({
   movements,
+  untickedSets,
   weightUnit,
   saving,
   onKeepWorkingOut,
@@ -30,6 +31,8 @@ export function WarmupOnlyFinishDialog({
   onFinishAsWorkingSets,
 }: {
   movements: WarmupOnlyMovement[];
+  /** Entered sets of the whole workout that aren't ticked, which finishing leaves out. */
+  untickedSets: number;
   weightUnit: WeightUnit;
   saving: boolean;
   onKeepWorkingOut: () => void;
@@ -37,6 +40,7 @@ export function WarmupOnlyFinishDialog({
   onFinishAsWorkingSets: () => void;
 }) {
   const messageId = useId();
+  const untickedNote = untickedSetsNote(untickedSets);
   return (
     <PopupDialog
       title="No working sets"
@@ -67,9 +71,10 @@ export function WarmupOnlyFinishDialog({
         </>
       }
     >
-      <p id={messageId} className="warmup-only-message">
-        Warm-ups don't count towards volume or records.
-      </p>
+      <div id={messageId} className="warmup-only-message">
+        <p>Warm-ups don't count towards volume or records.</p>
+        {untickedNote && <p>{untickedNote}</p>}
+      </div>
       <div className="warmup-only-movements">
         {movements.map((movement) => (
           <section key={movement.key} aria-label={movement.name}>

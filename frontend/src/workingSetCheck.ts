@@ -22,7 +22,7 @@ export function warmupOnlyMovements<
 }
 
 /**
- * That reminder's "Count as working sets": the logged warm-ups of those exercises as working sets.
+ * That reminder's "Finish as working sets": the logged warm-ups of those exercises as working sets.
  * Sets that aren't ticked, and every other exercise, stay as they are.
  */
 export function countWarmupsAsWorking<
@@ -39,6 +39,14 @@ export function countWarmupsAsWorking<
         }
       : movement,
   );
+}
+
+/** The line for entered sets left unticked at Finish, or null when every one is ticked. */
+export function untickedSetsNote(count: number): string | null {
+  if (count <= 0) return null;
+  return count === 1
+    ? "1 set isn't ticked and won't count."
+    : `${count} sets aren't ticked and won't count.`;
 }
 
 /** A logged warm-up in that reminder: "60 kg × 10", "10 reps", "60 kg", or "Set 2". */
