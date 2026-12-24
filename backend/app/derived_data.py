@@ -74,15 +74,12 @@ def rebuild_derived_data(db: Session, user_id: str) -> None:
 
 
 def records_before_present_rule(db: Session) -> dict[str, StrengthRecords]:
-    """At the first start with the present record rule, each account's stored records, which are
-    still the former rule's; nothing at any later start. See former_records.
+    """Each account's stored records at the first start with the present record rule, when they
+    are still the former rule's. See former_records.
 
     The borders and badges each account has by then are recorded with their days, as opening its
     collection would, since the present rule can also add records from before those days.
     """
-    if db.get(ServerSetting, RECORD_RULE_KEY) is not None:
-        return {}
-    db.add(ServerSetting(key=RECORD_RULE_KEY, value=utc_now().isoformat()))
     before = {}
     for user in db.scalars(select(User)).all():
         if records := stored_strength_records(db, user.id):
@@ -96,7 +93,8 @@ def refresh_derived_data(db: Session) -> bool:
     """Seeds every account's default exercises, then rebuilds records and mirrored cardio
     sessions where they may be out of date. Returns whether every account was rebuilt. Commits.
     """
-    former = records_before_present_rule(db)
+    new_rule = db.get(ServerSetting, RECORD_RULE_KEY) is None
+    former = records_before_present_rule(db) if new_rule else {}
     user_ids = list(db.scalars(select(User.id)))
     changed = []
     for user_id in user_ids:
@@ -112,6 +110,9 @@ def refresh_derived_data(db: Session) -> bool:
         rebuild_derived_data(db, user_id)
         if user_id in former:
             keep_former_records(db, user_id, former[user_id])
+    if new_rule:
+        # With the kept and the rebuilt records, so a start that is cut short does it all again.
+        db.add(ServerSetting(key=RECORD_RULE_KEY, value=utc_now().isoformat()))
     if stored is None:
         db.add(ServerSetting(key=FINGERPRINT_KEY, value=fingerprint))
     else:

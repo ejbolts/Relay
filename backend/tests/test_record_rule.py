@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import delete, select
 from test_profile_borders import borders, import_csv, named, stats, wear, weigh_in, workout
 
-from app import profile_borders
+from app import derived_data, profile_borders
 from app.database import SessionLocal
 from app.derived_data import FINGERPRINT_KEY, RECORD_RULE_KEY, refresh_derived_data
 from app.former_records import former_records
@@ -252,11 +252,26 @@ def test_kept_records_follow_a_merged_exercise(client):
     assert stats(client)["records"] == 3
     target = make(client, "Sample Pulldown")
     source = named(client, THREE[0])["id"]
-    merged = client.post(f"/api/exercises/{source}/merge", json={"target_id": target})
+    merged = client.post(f"/api/exercises/{source}/merge", json={"target_exercise_id": target})
     assert merged.status_code == 200, merged.text
     with SessionLocal() as db:
         kept = former_records(db, client.user["id"])
     assert (target, earning) in kept and source not in [exercise for exercise, _ in kept]
+
+
+def test_a_first_start_that_is_cut_short_keeps_them_at_the_next(client, monkeypatch):
+    earning = more_help(client)
+    with monkeypatch.context() as patched:
+
+        def stop(*_):
+            raise KeyboardInterrupt
+
+        patched.setattr(derived_data, "keep_former_records", stop)
+        with pytest.raises(KeyboardInterrupt):
+            start_server()
+    start_server()
+    assert record_values(client) == {}
+    assert borders(client)["hat-trick"]["unlocked_workout_id"] == earning
 
 
 def test_sample_workouts_keep_no_record(client):
