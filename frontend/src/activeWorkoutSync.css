@@ -9,10 +9,19 @@
 
 .workout-sync-dialog {
   max-width: 40rem;
+  container: workout-sync / inline-size;
 }
 
-/* With large text or a low screen the whole question scrolls, buttons and title included. */
+/* On a low screen or with large text the title and the buttons would cover the question, so
+   everything scrolls. */
 @media (max-height: 32em) {
+  .popup-dialog.workout-sync-dialog > header,
+  .popup-dialog.workout-sync-dialog > .popup-dialog-footer {
+    position: static;
+  }
+}
+
+@container workout-sync (max-width: 12rem) {
   .popup-dialog.workout-sync-dialog > header,
   .popup-dialog.workout-sync-dialog > .popup-dialog-footer {
     position: static;
