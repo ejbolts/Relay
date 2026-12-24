@@ -89,7 +89,7 @@ function MatchLine({ match, words }: { match: SessionSearchMatch; words: string[
   return (
     <span className="session-search-match">
       {match.exercise_name && <Marked text={match.exercise_name} words={words} />}
-      {match.other_name && (
+      {match.other_name && !match.note && (
         <>
           {' (also '}
           <Marked text={match.other_name} words={words} />)
@@ -361,9 +361,7 @@ export function SessionSearch({
                     />
                     <span className="history-card-copy">
                       <strong>
-                        <span>
-                          <Marked text={sessionName(result)} words={words} />
-                        </span>
+                        <Marked text={sessionName(result)} words={words} />
                         {result.is_sample && <em className="sample-tag">Sample</em>}
                       </strong>
                       <small>

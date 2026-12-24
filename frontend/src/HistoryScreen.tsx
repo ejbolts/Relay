@@ -32,6 +32,8 @@ import {
 } from './MachineHistoryFilter';
 import { CreateExerciseDialog } from './lazyScreens';
 import { CachedTabPanel } from './CachedTabPanel';
+import { usePanelShown } from './panelShown';
+import { useSessionSearch } from './useSessionSearch';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
 import { type ExerciseLibraryState } from './useExerciseLibrary';
 import { useSlidingIndicator } from './motionHooks';
@@ -66,17 +68,13 @@ import { cardioLibrary } from './cardioLibrary';
 import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
-import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
+import { CardioScreen, CardioWeekStrip, SessionSearch, WorkoutShareCard } from './lazyScreens';
 import { type ExerciseDetailHeader } from './ProgressScreen';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
-import { ProgressScreen, SessionSearch } from './lazyScreens';
-import { usePanelShown } from './panelShown';
-import { useSessionSearch } from './useSessionSearch';
-
-type HistoryWorkoutCardProps = ComponentProps<typeof HistoryWorkoutCard>;
+import { ProgressScreen } from './lazyScreens';
 
 const categoryNames: Record<WorkoutCategory, string> = {
   upper: 'Upper body',
@@ -87,6 +85,8 @@ const categoryNames: Record<WorkoutCategory, string> = {
   cardio: 'Cardio',
   other: 'Other',
 };
+
+type HistoryWorkoutCardProps = ComponentProps<typeof HistoryWorkoutCard>;
 
 export function HistoryScreen({
   exerciseLibrary,

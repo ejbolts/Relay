@@ -34,7 +34,7 @@
 .session-search-content {
   width: min(100%, 47.5rem);
   margin-inline: auto;
-  padding: 0.25rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom))
+  padding: 0.75rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom))
     max(1rem, env(safe-area-inset-left));
 }
 
@@ -130,14 +130,18 @@
   border-top: 1px solid var(--p-line);
 }
 
-.session-search-results .history-card-summary {
+.history-screen.session-search-results .history-card-summary {
   grid-template-columns: 0.25rem minmax(0, 1fr) 1rem;
   cursor: pointer;
 }
 
-.session-search-results .history-card-copy strong > span {
-  min-width: 0;
+.session-search-results .history-card-copy strong {
+  display: block;
   overflow-wrap: anywhere;
+}
+
+.session-search-results .sample-tag {
+  margin-left: 0.375rem;
 }
 
 .history-screen .history-card-summary .session-search-match {
