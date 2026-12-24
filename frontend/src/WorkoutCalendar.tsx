@@ -24,6 +24,7 @@ import {
   weekStartFor,
 } from './trainingSummary';
 import { dayRing, workoutTypeColor } from './dayColors';
+import { calendarDaySets, loggedSetsLabel } from './workoutSetCounts';
 import { usePanelShown } from './panelShown';
 const prettyDateFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -489,7 +490,7 @@ const CalendarMonth = memo(function CalendarMonth({
                           : inProgress
                             ? `${prettyDate(key)}: workout in progress`
                             : entry
-                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}, ${entry.set_count} ${entry.set_count === 1 ? 'set' : 'sets'}`
+                              ? `${prettyDate(key)}: ${entry.workout_count} ${entry.workout_count === 1 ? 'workout' : 'workouts'}${calendarDaySets(entry) ? `, ${loggedSetsLabel(calendarDaySets(entry))}` : ''}`
                               : scheduledNote
                                 ? `${prettyDate(key)}: ${scheduledNote}`
                                 : prettyDate(key)

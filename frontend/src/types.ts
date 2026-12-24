@@ -329,6 +329,9 @@ export interface HeatmapDay {
     duration_minutes: number | null;
     exercises: Array<{
       exercise_name: string;
+      /** Absent from older servers and cached days. */
+      kind?: ExerciseKind | null;
+      /** Working sets; a cardio exercise's entries, which are not sets. */
       set_count: number;
       bodyweight_kg: number | null;
     }>;

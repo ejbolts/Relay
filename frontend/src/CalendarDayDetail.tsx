@@ -5,6 +5,7 @@ import { useWeightUnit } from './trainingPreferencesContext';
 import type { DashboardData, WorkoutTypeColors } from './types';
 import { formatMinutesDuration } from './utils';
 import { formatWeight } from './weightUnits';
+import { calendarExerciseLabel } from './workoutSetCounts';
 import { effectiveWorkoutType } from './workoutTypes';
 import { useWorkoutTypes } from './workoutTypesContext';
 import './calendarDay.css';
@@ -77,9 +78,7 @@ export function CalendarDayDetail({
                       sharedBodyweight(workout.exercises) === null &&
                       ` · at ${formatWeight(exercise.bodyweight_kg, weightUnit)} BW`}
                   </span>
-                  <b>
-                    {exercise.set_count} {exercise.set_count === 1 ? 'set' : 'sets'}
-                  </b>
+                  <b>{calendarExerciseLabel(exercise)}</b>
                 </p>
               ))}
               <button

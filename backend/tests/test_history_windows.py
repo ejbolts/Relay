@@ -204,3 +204,33 @@ def test_history_counts_workouts_beside_cardio_without_cardio_only_sessions(clie
     assert (history["total_workouts"], history["strength_workouts"]) == (3, 2)
     own = client.get(f"/api/sharing/profiles/{client.user['id']}").json()
     assert (own["workout_count"], own["strength_workout_count"], own["cardio_count"]) == (3, 2, 2)
+
+
+def test_calendar_days_name_cardio_apart_from_sets(client):
+    today = date.today()
+    bench, run = exercise(client, "Barbell Bench Press"), exercise(client, "Running")
+    response = client.post(
+        "/api/workouts",
+        json={
+            "name": "Push and a run",
+            "workout_date": today.isoformat(),
+            "category": "push",
+            "movements": [
+                {"exercise_id": bench["id"], "sets": [{"weight_kg": 60, "reps": 5}] * 2},
+                {"exercise_id": run["id"], "sets": [{"duration_seconds": 1_800}]},
+            ],
+        },
+    )
+    assert response.status_code == 201, response.text
+    window = {"start": today.isoformat(), "end": today.isoformat()}
+    for days in (
+        client.get("/api/dashboard").json()["heatmap"],
+        client.get("/api/calendar", params=window).json(),
+    ):
+        lines = [
+            (item["exercise_name"], item["kind"], item["set_count"])
+            for item in days[0]["workouts"][0]["exercises"]
+        ]
+        assert lines == [("Barbell Bench Press", "strength", 2), ("Running", "cardio", 1)]
+        # Older apps show this count, so it keeps its meaning.
+        assert days[0]["set_count"] == 3

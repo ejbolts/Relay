@@ -4,7 +4,13 @@ import { buildFinishSummary } from './finishSummary';
 import { feedStats, friendSession } from './friendFeedData';
 import { groupWorkoutsByWeek, strengthSets } from './trainingSummary';
 import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
-import { finishQuestion, loggedSetsLabel, workoutSetCounts } from './workoutSetCounts';
+import {
+  calendarDaySets,
+  calendarExerciseLabel,
+  finishQuestion,
+  loggedSetsLabel,
+  workoutSetCounts,
+} from './workoutSetCounts';
 import { createWorkoutSet } from './workoutSets';
 
 const exercise = (id: string, kind: Exercise['kind'] = 'strength') =>
@@ -79,6 +85,34 @@ describe('the sets of a workout in progress', () => {
     expect(loggedSetsLabel(1)).toBe('1 set');
     expect(loggedSetsLabel(0, 2)).toBe('2 cardio');
     expect(loggedSetsLabel(3, 1)).toBe('3 sets');
+  });
+});
+
+describe('a calendar day', () => {
+  const line = (kind: Exercise['kind'] | undefined, set_count: number) => ({
+    exercise_name: kind ?? 'older',
+    kind,
+    set_count,
+    bodyweight_kg: null,
+  });
+  const day = (...exercises: ReturnType<typeof line>[]) => ({
+    set_count: exercises.reduce((sum, item) => sum + item.set_count, 0),
+    workouts: [
+      { id: 'w', name: 'Push', category: 'push' as const, duration_minutes: 45, exercises },
+    ],
+  });
+
+  it('names cardio and leaves its entries out of the sets', () => {
+    expect(calendarExerciseLabel(line('strength', 1))).toBe('1 set');
+    expect(calendarExerciseLabel(line('cardio', 4))).toBe('Cardio');
+    expect(calendarDaySets(day(line('strength', 3), line('cardio', 4)))).toBe(3);
+    expect(calendarDaySets(day(line('cardio', 4)))).toBe(0);
+  });
+
+  it("keeps the count of an older server, and of a friend's day without its workouts", () => {
+    expect(calendarExerciseLabel(line(undefined, 4))).toBe('4 sets');
+    expect(calendarDaySets(day(line(undefined, 4)))).toBe(4);
+    expect(calendarDaySets({ set_count: 5, workouts: [] })).toBe(5);
   });
 });
 

@@ -3910,6 +3910,7 @@ def build_heatmap(
                     exercises=[
                         CalendarExerciseRead(
                             exercise_name=movement.exercise.name,
+                            kind=movement.exercise.kind,
                             set_count=len(sets),
                             bodyweight_kg=bodyweight_on(item.workout_date)
                             or next(

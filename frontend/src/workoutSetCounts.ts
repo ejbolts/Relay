@@ -1,4 +1,4 @@
-import type { ExerciseKind, WorkoutSetInput } from './types';
+import type { ExerciseKind, HeatmapDay, WorkoutSetInput } from './types';
 import { setKindOf } from './setFieldValues';
 import { hasRecordedPerformance, isCompletedWorkingSet } from './workoutSets';
 
@@ -53,6 +53,22 @@ export function workoutSetCounts(movements: CountedMovement[]): WorkoutSetCounts
 export function loggedSetsLabel(sets: number, cardio = 0): string {
   if (!sets && cardio) return `${cardio} cardio`;
   return `${sets} ${sets === 1 ? 'set' : 'sets'}`;
+}
+
+type CalendarExercise = HeatmapDay['workouts'][number]['exercises'][number];
+
+/** An exercise's line on a calendar day: "4 sets", or "Cardio", whose entries are not sets. */
+export function calendarExerciseLabel({ kind, set_count }: CalendarExercise): string {
+  return kind === 'cardio' ? 'Cardio' : loggedSetsLabel(set_count);
+}
+
+/** A calendar day's working sets, without the cardio entries its `set_count` includes. */
+export function calendarDaySets(day: Pick<HeatmapDay, 'set_count' | 'workouts'>): number {
+  const cardio = (day.workouts ?? [])
+    .flatMap((workout) => workout.exercises ?? [])
+    .filter((exercise) => exercise.kind === 'cardio')
+    .reduce((sum, exercise) => sum + exercise.set_count, 0);
+  return Math.max(0, day.set_count - cardio);
 }
 
 const total = (count: TickedCount) => count.ticked + count.unticked;

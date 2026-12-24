@@ -212,6 +212,7 @@ function calendarDay(
         const sets = movement.sets.filter(isCompletedWorkingSet);
         return {
           exercise_name: movement.exercise.name,
+          kind: movement.exercise.kind,
           set_count: sets.length,
           bodyweight_kg: sets.find((item) => item.bodyweight_kg !== null)?.bodyweight_kg ?? null,
         };

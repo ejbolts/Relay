@@ -591,6 +591,8 @@ class ExerciseHistoryBaselineRead(CardioBestsRead):
 
 class CalendarExerciseRead(BaseModel):
     exercise_name: str
+    # Cardio entries are in set_count too, for older apps; newer ones name cardio instead.
+    kind: ExerciseKind | None = None
     set_count: int
     bodyweight_kg: float | None
 
