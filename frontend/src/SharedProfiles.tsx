@@ -1,16 +1,7 @@
 import { useWeightUnit } from './trainingPreferencesContext';
 import { bodyGoalTarget, maintenanceRange } from './bodyMeasurementHistory';
 import { formatWeight, weightFromKg, type WeightUnit } from './weightUnits';
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { authErrorMessage } from './authForm';
 import { clipBodyWeightGoalPath } from './bodyTrend';
@@ -21,6 +12,7 @@ import { SharedCollectionDialog } from './SharedCollectionDialog';
 import type { CollectionTab } from './ProfileBorderPicker';
 import { ProfileBadgeRow } from './ProfileBadgeRow';
 import { useCopyAccountId } from './useCopyAccountId';
+import { useMenuOnScreen } from './useMenuOnScreen';
 import { ProfileIdentity } from './ProfileIdentity';
 import { SexMark } from './SexMark';
 import { SharedBodySizesCard } from './SharedBodySizesCard';
@@ -263,22 +255,7 @@ function ProfileFriendControl({
     onFailed: () => setError('Could not remove this friend. You are still friends.'),
   });
 
-  // The menu starts under its button and moves left as far as it must to stay on the screen.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const box = menu.current;
-      if (!box) return;
-      // Measured from the button: with reduced motion every style has a very short transition, so
-      // the menu itself still reports the place it is about to leave.
-      const start = box.parentElement!.getBoundingClientRect().left;
-      const past = start + box.offsetWidth - (document.documentElement.clientWidth - 12);
-      box.style.left = past > 0 ? `${-past}px` : '';
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [open]);
+  useMenuOnScreen(menu, open);
 
   useEffect(() => {
     if (!open) return;

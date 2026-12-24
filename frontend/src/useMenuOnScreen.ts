@@ -1,0 +1,23 @@
+import { useLayoutEffect, type RefObject } from 'react';
+
+/** The room an open menu keeps to the edge of the screen, in px. */
+const EDGE = 12;
+
+/** Moves an open menu, which starts under its button, left as far as it must to stay on the screen. */
+export function useMenuOnScreen(menu: RefObject<HTMLElement | null>, open: boolean) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const box = menu.current;
+      if (!box) return;
+      // Measured from the button: with reduced motion every style has a very short transition, so
+      // the menu itself still reports the place it is about to leave.
+      const start = box.parentElement!.getBoundingClientRect().left;
+      const past = start + box.offsetWidth - (document.documentElement.clientWidth - EDGE);
+      box.style.left = past > 0 ? `${-past}px` : '';
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [menu, open]);
+}
