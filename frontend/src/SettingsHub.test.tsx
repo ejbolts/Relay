@@ -119,7 +119,6 @@ beforeEach(() => {
   );
   vi.stubGlobal('cancelAnimationFrame', clearTimeout);
   Element.prototype.scrollIntoView = vi.fn();
-  vi.stubGlobal('scrollTo', vi.fn());
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);

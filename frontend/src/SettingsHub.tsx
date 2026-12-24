@@ -43,6 +43,7 @@ export function SettingsHub({
   const navigation = useContext(SettingsNavigationContext);
   const shown = usePanelShown();
   const previousSelection = useRef(selected);
+  const hub = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const overviewButtons = useRef(new Map<SettingsGroupId, HTMLButtonElement>());
   const handled = useRef(0);
@@ -74,15 +75,18 @@ export function SettingsHub({
 
   function choose(id: SettingsGroupId) {
     onSelect(id);
-    // Search handles its own destination focus; category navigation focuses the panel title.
+    // Search handles its own destination focus; category navigation focuses the panel title and
+    // shows the page from its search field on.
     requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: 'instant' });
+      hub.current
+        ?.querySelector('.settings-search')
+        ?.scrollIntoView({ behavior: 'instant', block: 'start' });
     });
   }
 
   return (
-    <div className={`settings-hub${group ? ' has-selection' : ''}`}>
+    <div className={`settings-hub${group ? ' has-selection' : ''}`} ref={hub}>
       {includeAccount && (
         <button type="button" className="settings-profile-link" onClick={onOpenProfile}>
           <Icon name="user" />
