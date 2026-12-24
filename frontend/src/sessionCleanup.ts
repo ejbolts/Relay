@@ -275,8 +275,8 @@ function forgetAccount(id: string, storage: CleanupStorage | null): void {
 }
 
 /**
- * After the server deleted the account: drop the browser push subscription and everything this
- * device holds of the account. Nothing of it can be sent any more.
+ * After the server deleted the account: drop the browser push subscription and everything Relay
+ * stored for it on this device. Nothing of it can be sent any more.
  */
 export async function clearAfterAccountDeletion(
   deps: Pick<SignOutDeps, 'releasePush' | 'storage' | 'clearCache'> = browserSignOutDeps(),
