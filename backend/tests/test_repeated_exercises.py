@@ -8,11 +8,11 @@ from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
-from app import earlier_merges
+from app import repeated_exercise_repair
 from app.database import SessionLocal
 from app.derived_data import FINGERPRINT_KEY
-from app.earlier_merges import join_earlier_merges
 from app.models import CardioSession, ServerSetting, WorkoutMovement
+from app.repeated_exercise_repair import join_earlier_merges
 from app.repeated_exercises import MOVEMENT_LIMITS, joined_notes
 from app.tracker import sync_all_workout_cardio_sessions
 
@@ -216,8 +216,8 @@ def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch)
     ]
     for saved in days:
         doubled(saved, target)
-    monkeypatch.setattr(earlier_merges, "JOINED_AT_ONCE", 1)
-    join, calls = earlier_merges.join_repeated_exercises, []
+    monkeypatch.setattr(repeated_exercise_repair, "JOINED_AT_ONCE", 1)
+    join, calls = repeated_exercise_repair.join_repeated_exercises, []
 
     def stops_in_the_second(*args):
         calls.append(args)
@@ -226,12 +226,12 @@ def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch)
             raise RuntimeError("The server was stopped.")
 
     new_release()
-    monkeypatch.setattr(earlier_merges, "join_repeated_exercises", stops_in_the_second)
+    monkeypatch.setattr(repeated_exercise_repair, "join_repeated_exercises", stops_in_the_second)
     with SessionLocal() as db, pytest.raises(RuntimeError):
         join_earlier_merges(db)
     assert sorted(len(read(client, saved)["movements"]) for saved in days) == [1, 2, 2]
 
-    monkeypatch.setattr(earlier_merges, "join_repeated_exercises", join)
+    monkeypatch.setattr(repeated_exercise_repair, "join_repeated_exercises", join)
     for left in (2, 0):
         with SessionLocal() as db:
             assert join_earlier_merges(db) == left

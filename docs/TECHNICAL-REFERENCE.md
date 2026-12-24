@@ -516,7 +516,7 @@ other at the place of the first, with the notes, machines and machine settings o
 first one's value where both have one), and their cardio sessions become one. A superset of only
 those two ends. Saving a workout joins them too, so a draft from before the merge can be saved.
 Workouts an earlier release left with an exercise twice are joined on the first start of a new
-release (`earlier_merges.py`), a few per commit. Two entries that do not fit in one (over 100
+release (`repeated_exercise_repair.py`), a few per commit. Two entries that do not fit in one (over 100
 sets, or notes over 2,000 characters) stay apart. Test with
 `backend/tests/test_exercise_merge.py`, `backend/tests/test_repeated_exercises.py`,
 `ExerciseMergeDialog.test.tsx` and workout recovery tests.

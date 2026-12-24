@@ -52,7 +52,6 @@ from .client_versions import ClientVersion, ClientVersionGateMiddleware, normali
 from .config import Settings, get_settings
 from .database import Base, SessionLocal, engine, get_db
 from .derived_data import refresh_derived_data
-from .earlier_merges import join_earlier_merges
 from .errors import api_error, format_validation_errors
 from .expo_delivery import expo_dispatcher
 from .expo_push import expo_push_router
@@ -78,6 +77,7 @@ from .password_reset_requests import admin_request_router, request_router
 from .presence import presence_router
 from .processing import ProcessingValidationError, SessionProcessor, validate_batch_ready
 from .push_security import MAX_PUSH_SUBSCRIPTIONS
+from .repeated_exercise_repair import join_earlier_merges
 from .routines import router as routines_router
 from .schemas import (
     ActiveWorkoutReminderCreate,
