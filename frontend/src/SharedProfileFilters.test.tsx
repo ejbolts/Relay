@@ -241,6 +241,31 @@ describe('shared profile friend control', () => {
     }
   });
 
+  it('moves the menu left as far as it must to stay on the screen', async () => {
+    let start = 271;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const shift = Number.parseFloat(this.style.left) || 0;
+      return new DOMRect(start + shift, 200, 271, 104);
+    });
+    const width = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
+    const menu = () => container.querySelector<HTMLElement>('[role="menu"]')!;
+    await act(async () => button('Friends').click());
+    expect(menu().getBoundingClientRect().right).toBe(378);
+
+    // Turned on its side, the screen has room for it under its button.
+    width.mockReturnValue(844);
+    await act(async () => window.dispatchEvent(new Event('resize')));
+    expect(menu().style.left).toBe('');
+
+    await act(async () => button('Friends').click());
+    start = 20;
+    width.mockReturnValue(320);
+    await act(async () => button('Friends').click());
+    expect(menu().style.left).toBe('');
+  });
+
   it('copies the account UUID from the menu, which then closes', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

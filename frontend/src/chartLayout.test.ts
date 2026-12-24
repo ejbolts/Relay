@@ -119,4 +119,34 @@ describe('goal label placement', () => {
     expect(withSeries.y).toBeLessThan(falling.y2);
     expect(withSeries.y - 9).toBeGreaterThanOrEqual(0);
   });
+
+  it('moves further from the goal line when the plotted series runs through both sides of it', () => {
+    const falling = { x1: 180, y1: 80, x2: 330, y2: 100, label: 'Goal 81.3 kg' };
+    // A day above the goal's line, then the last days below it.
+    const series = [
+      { x: 250, y: 118 },
+      { x: 290, y: 78 },
+      { x: 330, y: 114 },
+    ];
+    const label = goalLabelPlacement(falling, chart, null, series);
+    const left = label.x - chartLabelWidth(falling.label);
+    for (let x = left; x <= label.x; x += 1) {
+      const [from, to] = x <= 290 ? [series[0], series[1]] : [series[1], series[2]];
+      const line = from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x);
+      expect(line < label.y - 9 || line > label.y + 3).toBe(true);
+    }
+    expect(label.y - 9).toBeGreaterThanOrEqual(0);
+    expect(label.y + 3).toBeLessThanOrEqual(chart.plotBottom);
+  });
+
+  it('keeps its usual place when no spot near the line is clear', () => {
+    const falling = { x1: 180, y1: 80, x2: 330, y2: 100, label: 'Goal 81.3 kg' };
+    const zigzag = Array.from({ length: 20 }, (_, index) => ({
+      x: 240 + index * 5,
+      y: index % 2 ? 0 : 160,
+    }));
+    expect(goalLabelPlacement(falling, chart, null, zigzag)).toEqual(
+      goalLabelPlacement(falling, chart),
+    );
+  });
 });
