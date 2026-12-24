@@ -224,7 +224,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** In review.
+- **Status:** Reviewed, last corrections under way.
 
 ### A19. Signing out never drops a workout without a word
 
