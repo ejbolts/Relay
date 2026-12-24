@@ -4,10 +4,10 @@ import json
 from datetime import date, timedelta
 
 import pytest
-from sqlalchemy import update
 
 from app.database import SessionLocal
-from app.models import ImportBatch
+from app.import_memory import PREFIX
+from app.models import ImportBatch, UserSetting
 
 HEAD = "Date Lifted,Exercise,Weight (kg),Reps\n"
 DAY = date(2026, 7, 1)
@@ -40,10 +40,15 @@ def workouts(client):
     return client.get("/api/workouts").json()
 
 
+def remembered():
+    with SessionLocal() as db:
+        return db.query(UserSetting).filter(UserSetting.key.startswith(PREFIX)).count()
+
+
 def forget_like_an_older_batch():
     """Imports saved before names and sessions were remembered."""
     with SessionLocal() as db:
-        db.execute(update(ImportBatch).values(exercise_names=None, sessions=None))
+        db.query(UserSetting).filter(UserSetting.key.startswith(PREFIX)).delete()
         db.commit()
 
 
@@ -191,6 +196,7 @@ def test_an_undone_import_can_be_imported_again(client):
     preview = send(client, [*FIRST, NEW], "/preview")
     assert (preview["workouts_to_create"], preview["workouts_deleted"]) == (10, 0)
     assert client.delete(f"{path}/{second['batch_id']}").status_code == 200
+    assert remembered() == 0
     assert send(client, [*FIRST, NEW])["workouts_created"] == 11
 
 

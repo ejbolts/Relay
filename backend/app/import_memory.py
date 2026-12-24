@@ -2,10 +2,12 @@
 
 An app's export always holds the whole history. After an import, the member may rename an
 exercise, merge it into another, correct a workout or delete it, and comparing names and sets
-alone would then add those workouts a second time. Each import batch therefore remembers which
-exercise every name in its file became, and which workout every session became.
+alone would then add those workouts a second time. Each import therefore remembers which exercise
+every name in its file became, and which workout every session became, in the account setting
+`import_memory:<batch id>`. Only imports read it: `user_settings.py` leaves keys with a colon out
+of what every request loads.
 
-Batches from before this was kept only know the exercises they created and the workouts they
+Imports from before this was kept only know the exercises they created and the workouts they
 added; `tracker_csv.recognise_sessions` compares the sets of those.
 """
 
@@ -20,7 +22,10 @@ from sqlalchemy.orm import Session
 
 from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases
-from .models import ImportBatch, TrainingWorkout
+from .models import ImportBatch, TrainingWorkout, UserSetting
+from .training_metrics import set_setting
+
+PREFIX = "import_memory:"
 
 
 def name_key(name: str) -> str:
@@ -70,6 +75,24 @@ class ImportMemory:
         return found
 
 
+def memory_rows(db: Session, user_id: str) -> list[UserSetting]:
+    return list(
+        db.scalars(
+            select(UserSetting).where(
+                UserSetting.user_id == user_id, UserSetting.key.startswith(PREFIX)
+            )
+        )
+    )
+
+
+def remember_import(
+    db: Session, batch: ImportBatch, exercises: dict[str, str], sessions: list[tuple[str, str]]
+) -> None:
+    """Keep the exercise each name in the file became, and (fingerprint, workout id) by session."""
+    value = json.dumps({"exercises": exercises, "sessions": sessions}, separators=(",", ":"))
+    set_setting(db, batch.user_id, PREFIX + batch.id, value)
+
+
 def load_import_memory(
     db: Session, user_id: str, source: str, owned: Collection[str]
 ) -> ImportMemory:
@@ -82,22 +105,19 @@ def load_import_memory(
         if exercise_id in owned:
             names[key] = exercise_id
 
-    for workout_ids, exercises, names, sessions in db.execute(
-        select(
-            ImportBatch.workout_ids,
-            ImportBatch.exercises,
-            ImportBatch.exercise_names,
-            ImportBatch.sessions,
-        )
+    saved = {row.key: json.loads(row.value) for row in memory_rows(db, user_id)}
+    for batch_id, workout_ids, exercises in db.execute(
+        select(ImportBatch.id, ImportBatch.workout_ids, ImportBatch.exercises)
         .where(ImportBatch.user_id == user_id, ImportBatch.source == source)
         .order_by(ImportBatch.created_at, ImportBatch.id)
     ):
         memory.imported.update(workout_ids or ())
         for snapshot in exercises or ():
             remember(memory.created, created_key(snapshot["name"]), snapshot["id"])
-        for name, exercise_id in (names or {}).items():
+        kept = saved.get(PREFIX + batch_id, {})
+        for name, exercise_id in kept.get("exercises", {}).items():
             remember(memory.names, name, exercise_id)
-        for fingerprint, workout_id in sessions or ():
+        for fingerprint, workout_id in kept.get("sessions", ()):
             if workout_id not in memory.sessions[fingerprint]:
                 memory.sessions[fingerprint].append(workout_id)
     if memory.imported or memory.sessions:
@@ -107,12 +127,14 @@ def load_import_memory(
     return memory
 
 
-def forget_workouts(db: Session, user_id: str, workout_ids: Collection[str]) -> None:
+def forget_import(db: Session, batch: ImportBatch) -> None:
     """An undone import can be imported again: its workouts do not count as deleted."""
-    gone = set(workout_ids)
-    for batch in db.scalars(
-        select(ImportBatch).where(ImportBatch.user_id == user_id, ImportBatch.sessions.is_not(None))
-    ):
-        kept = [item for item in batch.sessions if item[1] not in gone]
-        if len(kept) != len(batch.sessions):
-            batch.sessions = kept
+    gone = set(batch.workout_ids)
+    for row in memory_rows(db, batch.user_id):
+        if row.key == PREFIX + batch.id:
+            db.delete(row)
+            continue
+        saved = json.loads(row.value)
+        kept = [item for item in saved["sessions"] if item[1] not in gone]
+        if len(kept) != len(saved["sessions"]):
+            row.value = json.dumps({**saved, "sessions": kept}, separators=(",", ":"))

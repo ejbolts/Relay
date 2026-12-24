@@ -66,7 +66,7 @@ from .database import get_db
 from .errors import api_error
 from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
-from .import_memory import forget_workouts
+from .import_memory import forget_import
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
 from .models import (
@@ -3592,9 +3592,9 @@ def undo_import_batch(
         ):
             db.delete(exercise)
             exercises_removed += 1
+    forget_import(db, batch)
     db.delete(batch)
     db.flush()
-    forget_workouts(db, user.id, batch.workout_ids)
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)

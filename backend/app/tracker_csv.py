@@ -24,6 +24,7 @@ from .import_memory import (
     created_key,
     load_import_memory,
     name_key,
+    remember_import,
     session_fingerprint,
 )
 from .models import (
@@ -1320,25 +1321,29 @@ def import_workouts(
         batch.workout_ids = [item.id for item in created_workouts]
         batch.measurements = [measurement_snapshot(item) for item in created_measurements]
         batch.exercises = [exercise_snapshot(item) for item in created_exercises]
-        # What the next export of this app is compared with (import_memory.py).
-        batch.exercise_names = {
-            name: exercises[target].id if target in exercises else target
-            for name, target in plan.exercise_names.items()
-            if target in exercises or target in by_id
-        }
-        batch.sessions = [
-            *(
-                [item.fingerprint, item.recognised_as]
-                for item in plan.sessions
-                if item.recognised_as
-            ),
-            *(
-                [item.fingerprint, workout.id]
-                for item, workout in zip(sessions, created_workouts, strict=True)
-            ),
-        ]
         db.add(batch)
         db.flush()
+        # What the next export of this app is compared with.
+        remember_import(
+            db,
+            batch,
+            {
+                name: exercises[target].id if target in exercises else target
+                for name, target in plan.exercise_names.items()
+                if target in exercises or target in by_id
+            },
+            [
+                *(
+                    (item.fingerprint, item.recognised_as)
+                    for item in plan.sessions
+                    if item.recognised_as
+                ),
+                *(
+                    (item.fingerprint, workout.id)
+                    for item, workout in zip(sessions, created_workouts, strict=True)
+                ),
+            ],
+        )
     return ImportSummary(
         batch_id=batch.id if batch is not None else None,
         workouts_created=len(sessions),
