@@ -106,6 +106,9 @@ class RuleCode:
             if isinstance(node, ast.ImportFrom) and node.level:
                 self.follow_import(node, name)
                 continue
+            for item in ast.walk(node):
+                if isinstance(item, ast.ImportFrom) and item.level:  # Inside a function.
+                    self.follow_import(item, WHOLE_MODULE)
             for used in used_names(node):
                 if used in code.names and used != name:
                     self.waiting.append((module, used))

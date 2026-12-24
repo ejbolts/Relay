@@ -8,11 +8,16 @@ import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy import update
 from test_scoped_records import RandomAccount
 
 from app import derived_data
+from app.cardio_zones import CardioPreferences, HeartRateZone
 from app.database import SessionLocal
+from app.models import WorkoutSet
+from app.relative_strength import body_load
 from app.rule_fingerprint import APP_DIR, MIGRATIONS_DIR, RuleCode, rule_fingerprint
+from app.tracker import set_setting
 
 ROOT = "derived_data.rebuild_derived_data"
 
@@ -98,6 +103,34 @@ def test_only_a_migration_of_the_tables_in_use_changes_the_fingerprint(release):
     assert release.fingerprint() != derived_data.RULE_FINGERPRINT
 
 
+def test_every_way_to_import_a_rule_is_followed(tmp_path):
+    files = {
+        "start": "from . import whole\nfrom .named import rule as renamed\n\n\n"
+        "def root():\n    from .inside import late\n"
+        "    return renamed() + late() + whole.other()\n",
+        "named": "def rule():\n    return LIMIT\n\n\nLIMIT = 1\nUNUSED = 1\n",
+        "inside": "def late():\n    return 1\n",
+        "whole": "def other():\n    return 1\n",
+        "apart": "def rule():\n    return 1\n",
+    }
+    for module, source in files.items():
+        (tmp_path / f"{module}.py").write_text(source)
+    before = rule_fingerprint("start.root", tmp_path, tmp_path)
+
+    def changed(module: str, old: str, new: str) -> bool:
+        path = tmp_path / f"{module}.py"
+        path.write_text(files[module].replace(old, new))
+        after = rule_fingerprint("start.root", tmp_path, tmp_path)
+        path.write_text(files[module])
+        return after != before
+
+    assert changed("named", "LIMIT = 1", "LIMIT = 2")
+    assert changed("inside", "return 1", "return 2")
+    assert changed("whole", "return 1", "return 2")
+    assert not changed("named", "UNUSED = 1", "UNUSED = 2")
+    assert not changed("apart", "return 1", "return 2")
+
+
 def test_a_rebuild_calls_nothing_the_fingerprint_does_not_cover(client):
     """Follows the real work on random histories, so that a call no name leads to is noticed."""
     code, called = RuleCode(ROOT), set()
@@ -110,6 +143,19 @@ def test_a_rebuild_calls_nothing_the_fingerprint_does_not_cover(client):
     for seed in range(3):
         account = RandomAccount(client, seed, "followed")
         with SessionLocal() as db:
+            zones = [
+                HeartRateZone(zone=zone, min_bpm=60 + 20 * zone, max_bpm=79 + 20 * zone)
+                for zone in range(1, 6)
+            ]
+            preferences = CardioPreferences(heart_rate_zones=zones).model_dump_json()
+            set_setting(db, account.user_id, "cardio_preferences", preferences)
+            db.execute(
+                update(WorkoutSet)
+                .where(WorkoutSet.distance_km.is_not(None))
+                .values(average_heart_rate_bpm=120)
+            )
+            db.commit()
+            body_load.cache_clear()
             sys.setprofile(follow)
             try:
                 derived_data.rebuild_derived_data(db, account.user_id)
@@ -122,6 +168,9 @@ def test_a_rebuild_calls_nothing_the_fingerprint_does_not_cover(client):
         for node in nodes
         if hasattr(node, "name")
     }
-    assert called - runs <= code.reached.keys()
+    # These watch every save to clear caches and tell friends, and change no training data.
+    watchers = {"friend_activity", "read_cache"}
+    missed = called - runs - code.reached.keys()
+    assert {(module, name) for module, name in missed if module not in watchers} == set()
     # It did follow the work, down to the smallest rules.
-    assert {("relative_strength", "typed_weight"), ("cardio_zones", "stored_zone")} <= called
+    assert {("relative_strength", "is_assisted"), ("cardio_zones", "session_zone")} <= called
