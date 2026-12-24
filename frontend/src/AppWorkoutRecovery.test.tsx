@@ -2424,11 +2424,7 @@ describe('phantom workout prevention', () => {
     await confirmFinish();
 
     await vi.waitFor(() =>
-      expect(api.listWorkouts).toHaveBeenLastCalledWith(
-        expect.any(String),
-        'after-save',
-        expect.any(AbortSignal),
-      ),
+      expect(api.listWorkouts).toHaveBeenLastCalledWith(expect.any(String), 'after-save'),
     );
     expect(api.dashboard).toHaveBeenCalledTimes(2);
     expect(api.workoutRevision).toHaveBeenCalledTimes(revisionChecks);

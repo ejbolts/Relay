@@ -42,10 +42,7 @@ it('reads the layout once and shows real totals before background reads and the 
   expect(waitForFirstHome('/api/exercises')).toBeUndefined();
   startFirstHome('one', reads);
   startFirstHome('one', reads);
-  expect(reads.previewDashboard).toHaveBeenCalledExactlyOnceWith(
-    initialHistoryStart(),
-    expect.any(AbortSignal),
-  );
+  expect(reads.previewDashboard).toHaveBeenCalledExactlyOnceWith(initialHistoryStart());
   expect(reads.getHomeLayout).toHaveBeenCalledTimes(1);
   expect(await takeFirstLayout()).toBe(layout);
   expect(takeFirstLayout()).toBeUndefined();
@@ -97,13 +94,9 @@ it('unblocks the normal refresh on failure or a stalled preview', async () => {
   reads.previewDashboard.mockReturnValueOnce(new Promise(() => {}));
   startFirstHome('one', reads);
   const full = showFirstDashboard(initialHistoryStart(), show);
-  const [, stalled] = reads.previewDashboard.mock.lastCall as unknown as [string, AbortSignal];
-  expect(stalled.aborted).toBe(false);
   await vi.advanceTimersByTimeAsync(10_000);
   await full;
   expect(show).not.toHaveBeenCalled();
-  // The usual reads ask for the dashboard now, so the preview does not go on asking beside them.
-  expect(stalled.aborted).toBe(true);
   expect(waitForFirstHome('/api/exercises')).toBeUndefined();
 });
 

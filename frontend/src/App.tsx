@@ -475,8 +475,6 @@ function AppContent() {
   const backgroundActivityIdRef = useRef(0);
   const refreshGenerationRef = useRef(0);
   const refreshingDataRef = useRef(0);
-  /** Ends the reads of the last refresh once a newer one replaces it. */
-  const trainingReadsRef = useRef<AbortController | null>(null);
   const trainingRevisionRef = useRef<string | null>(null);
   /** The last refresh the server did not fully answer, until one is; see `readsToRequest`. */
   const unansweredRefreshRef = useRef<UnansweredRefresh | null>(null);
@@ -1275,12 +1273,6 @@ function AppContent() {
     const generation = ++refreshGenerationRef.current;
     const cacheScope = captureAccountCacheScope();
     const current = () => generation === refreshGenerationRef.current && cacheScope.isCurrent();
-    // The refresh this one replaces would have its answers ignored, so its reads end here
-    // instead of asking a slow server for the same things twice.
-    trainingReadsRef.current?.abort(new Error('A newer refresh replaced this one.'));
-    const reads = new AbortController();
-    trainingReadsRef.current = reads;
-    const { signal } = reads;
     // A read that failed has nothing more to wait for. This device's copies come first, so a
     // server that fails at once does not flash a problem they are about to answer.
     const readFailed = (read: TrainingRead) => (reason: unknown) => {
@@ -1291,7 +1283,7 @@ function AppContent() {
     };
     const refresh = async () => {
       const early =
-        opening && !knownRevision ? api.startOpeningReads(historyStartRef.current, signal) : null;
+        opening && !knownRevision ? api.startOpeningReads(historyStartRef.current) : null;
       const editsAtStart = exerciseEditsRef.current;
       // Read before the data: a change during this refresh must trigger another pass. A save's
       // revision already precedes these reads, so they start without asking again. Offline,
@@ -1302,7 +1294,7 @@ function AppContent() {
           ? null
           : knownRevision
             ? { revision: knownRevision }
-            : await api.workoutRevision(signal).catch(() => null);
+            : await api.workoutRevision().catch(() => null);
       if (!current()) return;
       if (revision) onRevision?.(revision.revision);
       const windowStart = historyStartRef.current;
@@ -1347,7 +1339,7 @@ function AppContent() {
       let loadedWorkouts: TrackedWorkout[] = [];
       const reading = [
         when('dashboard', () =>
-          takeEarly('dashboard', () => api.dashboard(windowStart, signal)).then((nextDashboard) => {
+          takeEarly('dashboard', () => api.dashboard(windowStart)).then((nextDashboard) => {
             if (!current()) return;
             fromServer('dashboard', nextDashboard);
             dashboardDateRef.current = dashboardRequestDate;
@@ -1385,7 +1377,7 @@ function AppContent() {
           }, readFailed('dashboard')),
         ),
         when('exercises', () =>
-          takeEarly('exercises', () => api.listExercises(signal))
+          takeEarly('exercises', () => api.listExercises())
             .then((nextExercises) => {
               if (!current()) return;
               // An exercise was added or changed here after this read began. Its answer may not
@@ -1410,8 +1402,8 @@ function AppContent() {
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
           (revision
-            ? api.listWorkouts(windowStart, revision.revision, signal)
-            : api.listWorkouts(windowStart, undefined, signal)
+            ? api.listWorkouts(windowStart, revision.revision)
+            : api.listWorkouts(windowStart)
           ).then((nextWorkouts) => {
             if (!current()) return;
             fromServer('workouts', nextWorkouts);
@@ -1427,7 +1419,7 @@ function AppContent() {
           }, readFailed('workouts')),
         ),
         when('checkIns', () =>
-          api.listBodyMeasurements(signal).then((nextMeasurements) => {
+          api.listBodyMeasurements().then((nextMeasurements) => {
             if (!current()) return;
             fromServer('checkIns', nextMeasurements);
             answeredRef.current.checkIns = true;
@@ -1438,18 +1430,15 @@ function AppContent() {
           }, readFailed('checkIns')),
         ),
         when('records', () =>
-          takeEarly('records', () => api.listPersonalRecords(undefined, signal)).then(
-            (nextRecords) => {
-              if (!current()) return;
-              fromServer('records', nextRecords);
-              answeredRef.current.records = true;
-              startTransition(() => {
-                setPersonalRecords(nextRecords);
-                markHomeReads('shown', 'records');
-              });
-            },
-            readFailed('records'),
-          ),
+          takeEarly('records', () => api.listPersonalRecords()).then((nextRecords) => {
+            if (!current()) return;
+            fromServer('records', nextRecords);
+            answeredRef.current.records = true;
+            startTransition(() => {
+              setPersonalRecords(nextRecords);
+              markHomeReads('shown', 'records');
+            });
+          }, readFailed('records')),
         ),
       ];
       const [dashboardRead, , workoutsRead] = reading;
@@ -1505,10 +1494,7 @@ function AppContent() {
               : 'Could not load all of your training data.',
           variant: 'error',
         });
-      // With the answers themselves: ahead of them, Home would show figures it does not have. The
-      // other tabs say what they still wait for, so nothing keeps them behind their outline.
-      if (currentTabRef.current === 'dashboard') startTransition(() => setLoading(false));
-      else setLoading(false);
+      setLoading(false);
     };
 
     refreshingDataRef.current += 1;

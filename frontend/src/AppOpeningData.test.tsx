@@ -248,11 +248,7 @@ it('starts every opening read at once when the session check reported the revisi
   expect(api.dashboard).toHaveBeenCalledOnce();
   expect(api.listPersonalRecords).toHaveBeenCalledOnce();
   expect(api.listBodyMeasurements).toHaveBeenCalledOnce();
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
-    expect.any(String),
-    'rev-1',
-    expect.any(AbortSignal),
-  );
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
   // The other tabs load beside Home's data rather than after it.
   expect(api.sharing.friends).toHaveBeenCalledOnce();
   expect(api.sharing.timeline).toHaveBeenCalledOnce();
@@ -271,11 +267,7 @@ it('asks for the revision once when the server did not report it', async () => {
   expect(api.workoutRevision).toHaveBeenCalledOnce();
   expect(api.savedStartupData).toHaveBeenCalledExactlyOnceWith(expect.any(String));
   // The workouts read reuses that answer instead of asking again.
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
-    expect.any(String),
-    'asked',
-    expect.any(AbortSignal),
-  );
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'asked');
   expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('asked', localDate());
 });
 
@@ -500,11 +492,7 @@ it('shows the saved copies before the revision is known, and starts nothing from
   await act(async () => revision.answer({ revision: 'rev-1' }));
   expect(window.location.hash).toBe('#log');
   expect(waitingNotice()).toBe('');
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
-    expect.any(String),
-    'rev-1',
-    expect.any(AbortSignal),
-  );
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
   expect(api.exerciseLibrary).toHaveBeenCalledOnce();
 
   // The same exercise as the server has it now: the list did not change, so the trends stand.
@@ -840,7 +828,7 @@ it('shows this device\u2019s copies, not a problem, however early every read fai
   expect(document.body.textContent).toContain('Request failed (500)');
 });
 
-it('says a load is still going after ten seconds, and asks again without doubling it', async () => {
+it('says a load is still going after ten seconds, and asks again', async () => {
   trainedAccount();
   vi.mocked(api.listWorkouts).mockReturnValue(held<TrackedWorkout[]>().promise);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -854,14 +842,13 @@ it('says a load is still going after ten seconds, and asks again without doublin
   );
   expect(host.textContent).not.toMatch(EMPTY_ACCOUNT);
 
-  const signals = () => vi.mocked(api.listWorkouts).mock.calls.map((call) => call[2]!);
-  expect(signals().map((signal) => signal.aborted)).toEqual([false]);
   const again = held<TrackedWorkout[]>();
   vi.mocked(api.listWorkouts).mockReturnValue(again.promise);
   tryAgain().focus();
   await click(tryAgain());
   await click(tryAgain());
-  expect(signals().map((signal) => signal.aborted)).toEqual([true, false]);
+  // Pressed twice, asked once more.
+  expect(api.listWorkouts).toHaveBeenCalledTimes(2);
   expect(problem()?.textContent).toContain('Loading your workouts again\u2026');
   // Pressing it with the keyboard leaves the focus where it was.
   expect(document.activeElement).toBe(tryAgain());
