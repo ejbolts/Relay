@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import delete, select
+from test_account_archive import download, send
 from test_profile_borders import borders, import_csv, named, stats, wear, weigh_in, workout
 
 from app import derived_data, profile_borders
@@ -19,8 +20,11 @@ from app.models import (
     Exercise,
     PersonalRecord,
     PersonalRecordType,
+    ProfileBadgeUnlock,
+    ProfileBorderUnlock,
     ServerSetting,
     TrainingWorkout,
+    UserSetting,
     WorkoutMovement,
 )
 
@@ -274,6 +278,99 @@ def test_a_first_start_that_is_cut_short_keeps_them_at_the_next(client, monkeypa
     assert borders(client)["hat-trick"]["unlocked_workout_id"] == earning
 
 
+def test_a_first_pr_from_cardio_keeps_its_day(client):
+    """An account with no strength record yet, whose empty weights now hold an earlier one."""
+    weigh_in(client, START, 80)
+    log(client, START, {"Pull-up": (None, 5)})
+    lifted = log(client, START + timedelta(days=2), {"Pull-up": (None, 8)})
+    ran = [START + timedelta(days=5), START + timedelta(days=20)]
+    workout(client, ran[0], "Running", [{"distance_km": 3, "duration_seconds": 1200}])
+    workout(client, ran[1], "Running", [{"distance_km": 5, "duration_seconds": 1800}])
+    with SessionLocal() as db:
+        strength = PersonalRecord.record_type == PersonalRecordType.RELATIVE_STRENGTH
+        db.execute(delete(PersonalRecord).where(strength))
+        db.execute(
+            delete(ServerSetting).where(ServerSetting.key.in_([RECORD_RULE_KEY, FINGERPRINT_KEY]))
+        )
+        db.commit()
+    start_server()
+    assert lifted in record_values(client)
+    assert badges(client)["first-pr"] == str(ran[1])
+
+
+@pytest.mark.parametrize("made", ["before the update", "after it"])
+def test_a_backup_restored_on_another_server_keeps_them(client, made):
+    earning = more_help(client)
+    day = str(START + timedelta(days=2))
+    if made == "before the update":
+        archive = download(client)
+        start_server()
+    else:
+        start_server()
+        archive = download(client)
+    # The same account on a new server, which holds nothing of it.
+    with SessionLocal() as db:
+        user_id = client.user["id"]
+        for model in (
+            UserSetting,
+            ProfileBadgeUnlock,
+            ProfileBorderUnlock,
+            PersonalRecord,
+            TrainingWorkout,
+        ):
+            db.execute(delete(model).where(model.user_id == user_id))
+        db.execute(
+            delete(Exercise).where(Exercise.user_id == user_id, Exercise.is_custom.is_(True))
+        )
+        db.commit()
+    assert borders(client)["hat-trick"]["unlocked"] is False
+    restored = send(client, archive)
+    assert restored.status_code == 200, restored.text
+    assert record_values(client) == {}
+    held = borders(client)["hat-trick"]
+    assert (held["unlocked_on"], held["unlocked_workout_id"]) == (day, earning)
+    assert badges(client)["first-pr"] == day
+
+
+def test_a_backup_from_before_restored_on_the_same_server_keeps_them(client):
+    more_help(client)
+    archive = download(client)
+    start_server()
+    assert send(client, archive).status_code == 200
+    assert borders(client)["hat-trick"]["unlocked_on"] == str(START + timedelta(days=2))
+
+
+def test_taking_the_lifts_out_of_the_workout_costs_them_like_deleting_it(client):
+    earning = more_help(client)
+    start_server()
+    make(client, "Sample Pulldown")
+
+    def edit(day: date, lifts: dict[str, float]) -> None:
+        saved = client.put(
+            f"/api/workouts/{earning}",
+            json={
+                "name": "Pull",
+                "workout_date": str(day),
+                "category": "pull",
+                "movements": [
+                    {
+                        "exercise_id": named(client, name)["id"],
+                        "sets": [{"weight_kg": weight, "reps": 8}],
+                    }
+                    for name, weight in lifts.items()
+                ],
+            },
+        )
+        assert saved.status_code == 200, saved.text
+
+    # Moved to another day, they are still there.
+    edit(START + timedelta(days=9), dict.fromkeys(THREE, 60))
+    assert borders(client)["hat-trick"]["unlocked"] is True
+    edit(START + timedelta(days=9), {"Sample Pulldown": 40})
+    assert borders(client)["hat-trick"]["unlocked"] is False
+    assert "first-pr" not in badges(client)
+
+
 def test_sample_workouts_keep_no_record(client):
     earning = more_help(client)
     start_server()
@@ -281,6 +378,40 @@ def test_sample_workouts_keep_no_record(client):
         db.get(TrainingWorkout, earning).is_sample = True
         db.commit()
     assert borders(client)["hat-trick"]["unlocked"] is False
+
+
+def test_the_exercise_page_and_list_take_the_least_help_as_best(client):
+    weigh_in(client, START, 80)
+    lift = make(client, "Assisted Pull-up")
+    workout(client, START, "Assisted Pull-up", [{"weight_kg": 30, "reps": 6}])
+    day = START + timedelta(days=2)
+    helped = [
+        {"weight_kg": 40, "reps": 6},
+        {"weight_kg": 20, "reps": 6},
+        {"weight_kg": None, "reps": 6},
+        {"weight_kg": 55, "reps": 6},
+    ]
+    workout(client, day, "Assisted Pull-up", helped)
+
+    progress = client.get(f"/api/progress/{lift}").json()
+    first, second = progress["points"]
+    assert (first["best_weight_kg"], first["estimated_1rm"]) == (30, 60)
+    # The body less the help, as the record's detail says it: (80 - 20) x (1 + 6 / 30).
+    assert (second["best_weight_kg"], second["best_reps"]) == (20, 6)
+    assert (second["estimated_1rm"], second["relative_strength"]) == (72, 0.75)
+    assert progress["machine_points"][1]["best_weight_kg"] == 20
+    assert progress["personal_best_weight_kg"] == 20
+    assert progress["personal_best_estimated_1rm"] == 72
+    (listed,) = client.get("/api/progress").json()
+    assert (listed["latest_estimated_1rm"], listed["change_kg"]) == (72, 12)
+
+
+def test_assisted_lifts_have_no_estimate_without_a_body_weight(client):
+    lift = make(client, "Assisted Pull-up")
+    workout(client, START, "Assisted Pull-up", [{"weight_kg": 30, "reps": 6}])
+    (point,) = client.get(f"/api/progress/{lift}").json()["points"]
+    assert (point["best_weight_kg"], point["estimated_1rm"]) == (30, 0)
+    assert point["relative_strength"] is None
 
 
 def test_a_warmup_or_missed_empty_set_is_still_no_record(client):

@@ -6,6 +6,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
+from math import inf
 from typing import Annotated, Literal, NamedTuple
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
@@ -4217,7 +4218,10 @@ def exercise_library_progress(
             WorkoutSet.failed,
             WorkoutSet.target_reps,
             WorkoutSet.machine_photo_id,
+            WorkoutSet.bodyweight_kg,
             WorkoutMovement.exercise_id,
+            Exercise.name.label("exercise_name"),
+            Exercise.equipment,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
         )
@@ -4229,15 +4233,20 @@ def exercise_library_progress(
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
+    bodyweights = BodyweightHistory(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
     for row in rows:
         if not is_working_set(row):
             continue
         exercise_id = row.exercise_id
         key = (row.workout_date, row.workout_id)
-        estimate = (
-            estimated_one_rep_max(row.weight_kg or 0, row.reps or 0) if is_pr_eligible(row) else 0.0
+        assisted = body_load(row.exercise_name, row.equipment).assisted
+        lifted = (
+            lifted_weight(row, row.workout_date, True, bodyweights)
+            if assisted
+            else (row.weight_kg or 0)
         )
+        estimate = estimated_one_rep_max(lifted, row.reps or 0) if is_pr_eligible(row) else 0.0
         if exercise_id in factors and row.machine_photo_id:
             estimate *= factors[exercise_id].get(row.machine_photo_id, 1.0)
         sessions[exercise_id][key] = max(sessions[exercise_id].get(key, 0), estimate)
@@ -4285,19 +4294,45 @@ def movement_machine_id(movement: WorkoutMovement) -> str | None:
     return machine_ids.pop() if len(machine_ids) == 1 else None
 
 
+def lifted_weight(
+    item: WorkoutSet | Row,
+    workout_date: date,
+    assisted: bool,
+    bodyweights: BodyweightHistory,
+) -> float:
+    """The weight a set's estimates count: the logged one, or on an assisted lift the body less
+    the help. That is 0 while either is unknown."""
+    if not assisted:
+        return item.weight_kg or 0
+    bodyweight = bodyweights.on(workout_date, item.bodyweight_kg)
+    if bodyweight is None or item.weight_kg is None:
+        return 0.0
+    return max(bodyweight - item.weight_kg, 0.0)
+
+
 def progress_point(
     workout_date: date,
     workout_id: str,
     sets: list[WorkoutSet],
-    bodyweights: BodyweightHistory | None = None,
+    bodyweights: BodyweightHistory,
+    assisted: bool,
 ) -> ProgressPoint:
-    # A set with a missed rep counts for volume but not as the heaviest set.
+    # A set with a missed rep counts for volume but not as the heaviest set. The best set of an
+    # assisted lift is the one with the least help.
     best_set = max(
-        top_set_candidates(sets), key=lambda item: ((item.weight_kg or 0), (item.reps or 0))
+        top_set_candidates(sets),
+        key=lambda item: (
+            -(inf if item.weight_kg is None else item.weight_kg)
+            if assisted
+            else (item.weight_kg or 0),
+            (item.reps or 0),
+        ),
     )
     best_e1rm = max(
         (
-            estimated_one_rep_max(item.weight_kg or 0, item.reps or 0)
+            estimated_one_rep_max(
+                lifted_weight(item, workout_date, assisted, bodyweights), item.reps or 0
+            )
             for item in sets
             if is_pr_eligible(item)
         ),
@@ -4306,10 +4341,8 @@ def progress_point(
     relative_sets = [
         (
             relative_strength(
-                item.weight_kg,
-                bodyweights.on(workout_date, item.bodyweight_kg)
-                if bodyweights
-                else item.bodyweight_kg,
+                lifted_weight(item, workout_date, assisted, bodyweights),
+                bodyweights.on(workout_date, item.bodyweight_kg),
             ),
             item,
         )
@@ -4322,13 +4355,7 @@ def progress_point(
         default=None,
     )
     relative_bodyweight = (
-        (
-            bodyweights.on(workout_date, best_relative[1].bodyweight_kg)
-            if bodyweights
-            else best_relative[1].bodyweight_kg
-        )
-        if best_relative
-        else None
+        bodyweights.on(workout_date, best_relative[1].bodyweight_kg) if best_relative else None
     )
     return ProgressPoint(
         relative_strength=best_relative[0] if best_relative else None,
@@ -4388,6 +4415,7 @@ def exercise_progress(
             movement_query = movement_query.where(TrainingWorkout.workout_date < block.end_date)
     movements = list(db.scalars(movement_query))
     bodyweights = BodyweightHistory(db, user.id)
+    assisted = body_load(exercise.name, exercise.equipment).assisted
     grouped: dict[tuple[date, str], list[WorkoutSet]] = defaultdict(list)
     by_machine: dict[tuple[date, str, str | None], list[WorkoutSet]] = defaultdict(list)
     for movement in movements:
@@ -4399,13 +4427,13 @@ def exercise_progress(
                 item
             )
     points = [
-        progress_point(workout_date, workout_id, sets, bodyweights)
+        progress_point(workout_date, workout_id, sets, bodyweights, assisted)
         for (workout_date, workout_id), sets in sorted(grouped.items())
         if sets
     ]
     machine_points = [
         MachineProgressPoint(
-            **progress_point(workout_date, workout_id, sets, bodyweights).model_dump(),
+            **progress_point(workout_date, workout_id, sets, bodyweights, assisted).model_dump(),
             machine_photo_id=machine_id,
         )
         for (workout_date, workout_id, machine_id), sets in sorted(
@@ -4417,6 +4445,8 @@ def exercise_progress(
         exercise=exercise,
         points=points,
         machine_points=machine_points,
-        personal_best_weight_kg=max((point.best_weight_kg for point in points), default=0),
+        personal_best_weight_kg=(min if assisted else max)(
+            (point.best_weight_kg for point in points), default=0
+        ),
         personal_best_estimated_1rm=max((point.estimated_1rm for point in points), default=0),
     )
