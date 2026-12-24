@@ -1003,10 +1003,15 @@
     white-space: normal;
   }
 }
-/* A third of a phone's width: "Tamarind" stays whole. */
-@container (max-width: 6.25rem) {
+/* A third of a phone's width: "Fairweather" stays whole. */
+@container (max-width: 7.5rem) {
   .friend-activity-copy b {
     font-size: 0.875rem;
+  }
+}
+@container (max-width: 6.25rem) {
+  .friend-activity-copy b {
+    font-size: 0.75rem;
   }
 }
 
