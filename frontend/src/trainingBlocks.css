@@ -128,7 +128,7 @@
 }
 /* That accent is pale in dark mode and deep in light mode; the page is always its opposite. */
 .training-block-segment.current {
-  color: var(--p-page);
+  color: var(--p-page-solid);
 }
 .training-block-segment.tone-0,
 .training-block-swatch.tone-0 {

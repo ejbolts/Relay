@@ -56,7 +56,8 @@
   --p-line: color-mix(in srgb, var(--p-accent) 16%, rgb(16 24 32 / 9%));
   --p-line-strong: color-mix(in srgb, var(--p-accent) 26%, rgb(16 24 32 / 16%));
   --p-ink-2: color-mix(in srgb, var(--p-accent) 14%, #48515a);
-  --p-muted: color-mix(in srgb, var(--p-accent) 14%, #5d666e);
+  /* A touch darker than the plain light theme's, as every surface here is too. */
+  --p-muted: color-mix(in srgb, var(--p-accent) 14%, #5a636b);
   --p-grid: color-mix(in srgb, var(--p-accent) 12%, #e4e8eb);
   --p-deemph: color-mix(in srgb, var(--p-accent) 18%, #cdd3d8);
   --paper: var(--p-page);

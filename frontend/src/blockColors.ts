@@ -60,7 +60,7 @@ const LIGHT_INK = '#ffffff';
  * in light mode, so its label takes the page's colour, which is always the opposite.
  */
 export function blockInk(color: string) {
-  if (!HEX.test(color)) return 'var(--p-page)';
+  if (!HEX.test(color)) return 'var(--p-page-solid)';
   const [r, g, b] = [1, 3, 5].map((at) => {
     const c = parseInt(color.slice(at, at + 2), 16) / 255;
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
