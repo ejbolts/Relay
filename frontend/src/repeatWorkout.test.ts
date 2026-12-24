@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { sessionTemplateFor, sessionTemplateFromWorkout } from './trainingSummary';
-import type { Exercise, TrackedSet, TrackedWorkout } from './types';
+import type { Exercise, TrackedSet, TrackedWorkout, WorkoutType } from './types';
 import { templateDraftMovements } from './workoutStartMovements';
 import { withTemplateSupersets } from './workoutSupersets';
+import { DEFAULT_WORKOUT_TYPES, startUnderSavedType } from './workoutTypes';
 
 // What Repeat workout fills in, in both apps: `sessionTemplateFromWorkout` for the exercises,
 // `templateDraftMovements` for their sets.
@@ -241,5 +242,99 @@ describe('supersets of the workout repeated', () => {
     past.movements.forEach((movement) => (movement.superset_group_id = 'pair'));
     const template = sessionTemplateFor([past], 'other', today);
     expect(template?.exercises.map((item) => item.supersetGroup)).toEqual(['pair', 'pair']);
+  });
+});
+
+describe('two exercises merged into one since', () => {
+  const past = session('2026-12-01', [
+    [press, [set({ weight_kg: 30, reps: 10 }), set({ weight_kg: 32, reps: 8 })]],
+    [row, [set({ weight_kg: 60, reps: 10 })]],
+    [press, [set({ weight_kg: 34, reps: 5 })]],
+  ]);
+  const started = (workout: TrackedWorkout) =>
+    repeat(workout, [workout]).map(({ exercise: { id }, sets }) => [
+      id,
+      ...sets.map((item) => item.weight_kg),
+    ]);
+
+  it('start once, where the first one was, with the sets of both', () => {
+    expect(started(past)).toEqual([
+      ['press', 30, 32, 34],
+      ['row', 60],
+    ]);
+    const [first] = sessionTemplateFromWorkout(past).exercises;
+    expect(first.topSet?.weight_kg).toBe(34);
+  });
+
+  it('start once from Up next too', () => {
+    const template = sessionTemplateFor([past], 'other', today);
+    expect(template?.exercises.map((item) => item.exercise.id)).toEqual(['press', 'row']);
+  });
+
+  it('count sets only the second one had', () => {
+    const [first, , second] = past.movements;
+    const warmedUp = {
+      ...past,
+      movements: [{ ...first, sets: [set({ set_type: 'warmup', weight_kg: 20 })] }, second],
+    };
+    expect(started(warmedUp)).toEqual([['press', 20, 34]]);
+  });
+
+  it('are no superset any more', () => {
+    const group = (...groups: (string | null)[]) => {
+      const { exercises: items } = sessionTemplateFromWorkout({
+        ...past,
+        movements: past.movements.map((item, index) => ({
+          ...item,
+          superset_group_id: groups[index],
+        })),
+      });
+      return withTemplateSupersets(repeat(past, [past]), items, new Set(), () => 'new').map(
+        (item) => item.supersetKey,
+      );
+    };
+    expect(group('a', null, 'a')).toEqual([null, null]);
+    expect(group(null, 'a', 'a')).toEqual([null, null]);
+    expect(group('a', 'a', 'a')).toEqual(['new', 'new']);
+  });
+});
+
+describe('the type a repeated workout starts under', () => {
+  const arms: WorkoutType = {
+    id: 'arms',
+    name: 'Arms',
+    color: '#000000',
+    is_custom: true,
+    archived: false,
+  };
+  const types = [...DEFAULT_WORKOUT_TYPES, arms];
+  const start = (changes: Partial<TrackedWorkout>, list: WorkoutType[], loaded = true) => {
+    const past = session('2026-12-01', [[press, [set({ reps: 5 })]]], changes);
+    const { template, category } = startUnderSavedType(
+      sessionTemplateFromWorkout(past),
+      list,
+      loaded,
+    );
+    return [category, template.sourceWorkout.workout_type_id ?? null];
+  };
+  const custom = { category: 'other', workout_type_id: 'arms', workout_type: arms } as const;
+  const archive = (id: string) =>
+    types.map((type) => (type.id === id ? { ...type, archived: true } : type));
+
+  it('is the one it was saved as', () => {
+    expect(start({ category: 'push' }, types)).toEqual(['push', null]);
+    expect(start(custom, types)).toEqual(['other', 'arms']);
+  });
+
+  it('is left to the exercises once that type is archived or removed', () => {
+    expect(start({ category: 'push' }, archive('push'))).toEqual([null, null]);
+    expect(start(custom, archive('arms'))).toEqual([null, null]);
+    expect(start(custom, DEFAULT_WORKOUT_TYPES)).toEqual([null, null]);
+  });
+
+  it("is the workout's own while the account's types have not loaded", () => {
+    expect(start(custom, DEFAULT_WORKOUT_TYPES, false)).toEqual(['other', 'arms']);
+    const archived = { ...custom, workout_type: { ...arms, archived: true } };
+    expect(start(archived, DEFAULT_WORKOUT_TYPES, false)).toEqual([null, null]);
   });
 });

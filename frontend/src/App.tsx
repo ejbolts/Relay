@@ -31,7 +31,7 @@ import { TrainingPreferencesProvider } from './TrainingPreferencesProvider';
 import { WorkoutTypesProvider } from './WorkoutTypesProvider';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { TrainingSplitEditor } from './lazyScreens';
-import { builtinTypeColors } from './workoutTypes';
+import { builtinTypeColors, startUnderSavedType } from './workoutTypes';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import type { PlannedStart } from './PlannedDaySheet';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -2008,9 +2008,15 @@ function AppContent() {
     else run();
   }
 
-  /** Starts a workout today with these exercises and each one's latest sets. */
-  function startTemplate(template: SessionTemplate) {
-    startWhenHomeConfirmed(() => startWorkoutRef.current(localDate(), false, template));
+  const workoutTypesRef = useRef(workoutTypes);
+  workoutTypesRef.current = workoutTypes;
+  /** Starts a workout today with these exercises, their type and each one's latest sets. */
+  function startTemplate(saved: SessionTemplate) {
+    startWhenHomeConfirmed(() => {
+      const { types, loading, error } = workoutTypesRef.current;
+      const { template, category } = startUnderSavedType(saved, types, !loading && !error);
+      startWorkoutRef.current(localDate(), false, template, category);
+    });
   }
 
   /** Starts the recommended day as it stands once Home's figures are confirmed. */

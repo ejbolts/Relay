@@ -444,24 +444,37 @@ export function sessionTemplateFor(
   return { ...sessionTemplateFromWorkout(source, unit), category };
 }
 
-/** Pre-fills a workout from one saved workout: its exercises, in order, with top sets and supersets. */
+/**
+ * Pre-fills a workout from one saved workout: its exercises, in order, with top sets and supersets.
+ * Two of its exercises can have been merged into one since. A workout holds an exercise once, so
+ * that one starts where it came first, with the sets of both.
+ */
 export function sessionTemplateFromWorkout(
   source: TrackedWorkout,
   unit: WeightUnit = 'kg',
 ): SessionTemplate {
+  const movements = [...source.movements].sort(
+    (left, right) => left.order_index - right.order_index,
+  );
   return {
     category: source.category,
     sourceWorkout: source,
-    exercises: [...source.movements]
-      .sort((left, right) => left.order_index - right.order_index)
+    exercises: movements
+      .filter(
+        ({ exercise }, index) =>
+          movements.findIndex((item) => item.exercise.id === exercise.id) === index,
+      )
       .map((movement) => {
-        const topSet = topWorkingSet(movement.sets);
+        const sets = movements
+          .filter((item) => item.exercise.id === movement.exercise.id)
+          .flatMap((item) => item.sets);
+        const topSet = topWorkingSet(sets);
         return {
           exercise: movement.exercise,
           topSet,
           summary:
             movement.exercise.kind === 'cardio'
-              ? cardioSummary(movement.sets)
+              ? cardioSummary(sets)
               : topSet
                 ? setLabel(topSet, unit)
                 : '–',

@@ -40,7 +40,7 @@ export function RepeatWorkoutButton({
         <Icon name="reset" />
         Repeat workout
       </button>
-      <small id={hintId}>Same exercises, with your latest weights</small>
+      <small id={hintId}>Same exercises, with your latest sets</small>
     </div>
   );
 }

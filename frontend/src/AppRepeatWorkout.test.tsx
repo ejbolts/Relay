@@ -15,7 +15,8 @@ import {
   type ActiveWorkoutDraft,
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
-import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
+import type { DashboardData, Exercise, TrackedWorkout, WorkoutType } from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -209,12 +210,12 @@ function liveDraft(changes: Partial<ActiveWorkoutDraft> = {}): ActiveWorkoutDraf
   };
 }
 
-it('starts today with the same exercises in order, their latest weights and nothing ticked', async () => {
+it('starts today with the same exercises in order, their latest sets and nothing ticked', async () => {
   await openCard('Press day');
   expect(repeatButton().textContent).toBe('Repeat workout');
   expect(repeatButton().getAttribute('aria-label')).toBe('Repeat workout: Press day');
   const hint = document.getElementById(repeatButton().getAttribute('aria-describedby')!);
-  expect(hint?.textContent).toBe('Same exercises, with your latest weights');
+  expect(hint?.textContent).toBe('Same exercises, with your latest sets');
 
   await act(async () => repeatButton().click());
   expect(window.location.hash).toBe('#log');
@@ -312,6 +313,59 @@ it("waits for the latest training, then fills in what this device's copy lacked"
     ['press', [40, 8, false]],
     ['bench', [90, 8, false]],
   ]);
+});
+
+describe('the workout type', () => {
+  const arms = {
+    id: 'arms',
+    name: 'Arms',
+    color: '#ef4444',
+    is_custom: true,
+    archived: false,
+  } as const;
+  /** Repeats a session of push exercises saved like this, with these types in the account. */
+  async function start(changes: Partial<TrackedWorkout>, types: WorkoutType[]) {
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue(types);
+    vi.mocked(api.listWorkouts).mockResolvedValue([newer, { ...older, ...changes }]);
+    await openCard('Press day');
+    await act(async () => repeatButton().click());
+    const { category, workoutTypeId } = readActiveWorkoutDraft()!;
+    return [
+      container.querySelector('.live-workout-header strong')?.textContent,
+      category,
+      workoutTypeId ?? null,
+    ];
+  }
+  const archive = (id: string) =>
+    [...DEFAULT_WORKOUT_TYPES, arms].map((type) =>
+      type.id === id ? { ...type, archived: true } : type,
+    );
+  const custom = { category: 'other', workout_type_id: 'arms', workout_type: arms } as const;
+
+  it('stays the one it was saved as', async () => {
+    expect(await start({ category: 'upper' }, DEFAULT_WORKOUT_TYPES)).toEqual([
+      'Upper body workout',
+      'upper',
+      null,
+    ]);
+  });
+
+  it('stays a type of your own', async () => {
+    expect(await start(custom, [...DEFAULT_WORKOUT_TYPES, arms])).toEqual([
+      'Arms workout',
+      'other',
+      'arms',
+    ]);
+  });
+
+  it.each([
+    ['archived', { category: 'upper' }, archive('upper')],
+    ['your own and archived', custom, archive('arms')],
+    ['your own and removed', custom, DEFAULT_WORKOUT_TYPES],
+  ] as const)('comes from the exercises when it is %s', async (_, changes, types) => {
+    const [title, , typeId] = await start(changes, [...types]);
+    expect([title, typeId]).toEqual(['Push workout', null]);
+  });
 });
 
 describe('supersets', () => {
