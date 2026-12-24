@@ -129,6 +129,12 @@ const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
     ),
   );
 
+/** The message is above the form and Add at its end, so it has to come into view. */
+const messageScrolledTo = () =>
+  expect(vi.mocked(HTMLElement.prototype.scrollIntoView).mock.contexts).toContain(
+    container.querySelector('.inline-error'),
+  );
+
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   onSaveSession.mockClear();
@@ -282,11 +288,22 @@ describe('cardio log form', () => {
     await enter(field('Minutes'), '52');
     await click(named('Add cardio session'));
     expect(container.querySelector('.inline-error')?.textContent).toContain('Free some storage');
+    await vi.waitFor(messageScrolledTo);
     expect(field('Minutes').value).toBe('52');
     expect(onClose).not.toHaveBeenCalled();
     await click(named('Add cardio session'));
     expect(onSaveSession.mock.calls[1]).toEqual(onSaveSession.mock.calls[0]);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+  it('goes to its message when the minutes are missing', async () => {
+    await show({ view: 'log' });
+    await enter(field('Minutes'), '');
+    await click(named('Add cardio session'));
+    expect(onSaveSession).not.toHaveBeenCalled();
+    expect(container.querySelector('.inline-error')?.textContent).toBe(
+      'Enter whole minutes from 1 to 1,440.',
+    );
+    await vi.waitFor(messageScrolledTo);
   });
   it('marks a number the server would refuse instead of storing it', async () => {
     await show({ view: 'log' });

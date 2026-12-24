@@ -188,6 +188,7 @@ export function CardioScreen({
   const formOpen = view === 'log';
   // One filled-in form is one session, however often Add is tapped or the save is sent.
   const sessionId = useRef<string>(undefined);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const savedDraft = useRef<CardioSessionInput>(undefined);
   const [range, setRange] = useState<TimeRange>('3m');
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
@@ -301,6 +302,11 @@ export function CardioScreen({
       setScanning(false);
     }
   }
+  /** Add is at the end of the form and the message above it, so go to the message. */
+  function showProblem(message: string) {
+    setError(message);
+    window.requestAnimationFrame(() => errorRef.current?.scrollIntoView({ block: 'center' }));
+  }
   /** Keeps a new session on this device, to be sent now or once Relay can be reached. */
   function saveNew() {
     // The form can still take a second tap before it has closed or cleared.
@@ -308,13 +314,16 @@ export function CardioScreen({
     const problem = cardioFormProblem(draft);
     const outOfRange = cardioFormMetricErrors(draft);
     setMetricErrors(outOfRange);
-    if (problem || Object.keys(outOfRange).length) {
-      setError(problem ?? 'Check the marked fields.');
-      // Add is below the numbers, so the marked one can be off the screen.
-      if (!problem)
-        window.requestAnimationFrame(() =>
-          cardioFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-        );
+    if (problem) {
+      showProblem(problem);
+      return;
+    }
+    if (Object.keys(outOfRange).length) {
+      setError('Check the marked fields.');
+      // The marked one can be off the screen.
+      window.requestAnimationFrame(() =>
+        cardioFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+      );
       return;
     }
     sessionId.current ??= crypto.randomUUID();
@@ -322,7 +331,7 @@ export function CardioScreen({
     try {
       finished = onSaveSession(cardioSessionPayload(draft), sessionId.current);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not save cardio.');
+      showProblem(reason instanceof Error ? reason.message : 'Could not save cardio.');
       return;
     }
     savedDraft.current = draft;
@@ -616,7 +625,11 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {sharing}
-        {error && <p className="inline-error">{error}</p>}
+        {error && (
+          <p ref={errorRef} className="inline-error">
+            {error}
+          </p>
+        )}
         {form}
       </div>
     );
@@ -704,7 +717,11 @@ export function CardioScreen({
     <div className="cardio-screen cardio-machine-page">
       {sharing}
       {metricsEditor}
-      {error && <p className="inline-error">{error}</p>}
+      {error && (
+        <p ref={errorRef} className="inline-error">
+          {error}
+        </p>
+      )}
       {form}
       <section
         className="pulse-card exercise-progress-chart cardio-minutes-card"
