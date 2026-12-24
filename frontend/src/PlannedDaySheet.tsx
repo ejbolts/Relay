@@ -125,7 +125,9 @@ export function PlannedDaySheet({
       onClose={onClose}
     >
       <div className="calendar-day-body">
-        {missed && split && <p className="planned-day-status">{missedDayNote(split)}</p>}
+        {missed && split && (
+          <p className="planned-day-status">{missedDayNote(split, missed.date)}</p>
+        )}
         {shownDay &&
           (loading ? (
             <p className="planned-day-status" role="status">

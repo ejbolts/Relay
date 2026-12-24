@@ -205,8 +205,14 @@ describe('missed split days', () => {
   });
 
   it('says how the day was planned and names its workout on the button', () => {
-    expect(missedDayNote({ ...split, progression: 'calendar' })).toMatch(/^Planned for this day/);
-    expect(missedDayNote(split)).toMatch(/^Up next on this day/);
+    const at = (hour: number) => new Date(2026, 10, 24, hour).getTime();
+    expect(missedDayNote({ ...split, progression: 'calendar' }, '2026-11-23', at(17))).toBe(
+      'Planned for this day but not logged. It is saved on this day, without a time unless you add one.',
+    );
+    // Shortly after midnight the clock still times it.
+    expect(missedDayNote(split, '2026-11-23', at(1))).toBe(
+      'Up next on this day but not logged. It is saved on this day.',
+    );
     const missed = missedDayOn(missing(3), monday, today, types)!;
     expect(trainingDayTitle(missed)).toBe('Upper body day');
     expect(missedDayButtons(missed).start.label).toBe('Log Upper body');

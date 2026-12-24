@@ -19,6 +19,7 @@ import type {
 } from './types';
 import { splitDayTemplate } from './upNextSession';
 import type { WeightUnit } from './weightUnits';
+import { clockTimedWorkout } from './workoutResume';
 
 /** What the split plans on a day from today on. */
 export type PlannedDay =
@@ -171,11 +172,15 @@ export function trainingDayTitle(day: Pick<MissedDay, 'type' | 'extraTypes'>): s
 
 /**
  * What a missed day says above its exercises. A split that follows workouts has no fixed dates:
- * the same workout can be up next on several missed days.
+ * the same workout can be up next on several missed days. Just after midnight the clock still
+ * times yesterday's workout.
  */
-export function missedDayNote(split: TrainingSplit): string {
+export function missedDayNote(split: TrainingSplit, date: string, now = Date.now()): string {
   const missed = followsWorkouts(split) ? 'Up next on this day' : 'Planned for this day';
-  return `${missed} but not logged. It is saved on this day, without a time unless you add one.`;
+  const saved = clockTimedWorkout(now, date)
+    ? 'It is saved on this day.'
+    : 'It is saved on this day, without a time unless you add one.';
+  return `${missed} but not logged. ${saved}`;
 }
 
 /** The planned-day sheet's title. */
