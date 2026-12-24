@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { refillStart, rememberStart, type StartedExercises } from './startRefill';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
 import type { SessionTemplateExercise } from './trainingSummary';
 import type { Exercise, RoutineSet, TrackedSet, TrackedWorkout } from './types';
 import type { WorkoutDraftMovement } from './workoutMovements';
@@ -76,14 +76,18 @@ function start(items: SessionTemplateExercise[], known: TrackedWorkout[] = []) {
       defaultRest: null,
       newKey: () => `key-${++next}`,
     });
-  const started: StartedExercises = new Map();
+  const started: StartedRows = new WeakMap();
   const movements = fill(items);
   rememberStart(started, items, movements);
   return {
     movements,
-    arrive(current: WorkoutDraftMovement[], history: TrackedWorkout[]) {
+    arrive(
+      current: WorkoutDraftMovement[],
+      history: TrackedWorkout[],
+      inHand: string | null = null,
+    ) {
       workouts = history;
-      return refillStart(current, started, fill);
+      return refillStart(current, started, fill, inHand);
     },
   };
 }
@@ -142,14 +146,14 @@ describe('a workout started before the newest history had arrived', () => {
     expect(rows(arrive(typed, [newest]))).toEqual(['-x5 -x-', '50x10 50x9']);
   });
 
-  it('leaves a ticked, completed, swapped or later added exercise alone', () => {
+  it('leaves a ticked, completed or swapped exercise, or one with a set added, alone', () => {
     const { movements, arrive } = start([planned(bench)]);
     const [movement] = movements;
     for (const current of [
       { ...movement, sets: movement.sets.map((set) => ({ ...set, completed: true })) },
       { ...movement, isComplete: true },
       { ...movement, exercise: press },
-      { ...movement, key: 'added' },
+      { ...movement, sets: [...movement.sets, { ...movement.sets[0], key: 'added' }] },
     ])
       expect(arrive([current], [newest])[0]).toBe(current);
   });
@@ -159,6 +163,27 @@ describe('a workout started before the newest history had arrived', () => {
     const [filled] = arrive([{ ...movements[0], notes: 'Pause' }], [newest]);
     expect(filled.notes).toBe('Pause');
     expect(rows([filled])).toEqual(['80x10 80x9']);
+  });
+
+  it('leaves the exercise somebody is typing in until it is let go', () => {
+    const { movements, arrive } = start([planned(bench), planned(press)]);
+    const waiting = arrive(movements, [newest], movements[0].key);
+    expect(rows(waiting)).toEqual(['-x- -x-', '50x10 50x9']);
+    expect(waiting[0]).toBe(movements[0]);
+    expect(rows(arrive(waiting, [newest]))).toEqual(['80x10 80x9', '50x10 50x9']);
+  });
+
+  it('gives the same answer when React runs the update twice', () => {
+    const { movements, arrive } = start([planned(bench)]);
+    expect(rows(arrive(movements, [newest]))).toEqual(['80x10 80x9']);
+    expect(rows(arrive(movements, [newest]))).toEqual(['80x10 80x9']);
+  });
+
+  it('leaves rows typed back to an earlier suggestion alone', () => {
+    const { movements, arrive } = start([asLastTime(bench)], [older]);
+    const [filled] = arrive(movements, [newest, older]);
+    const typedBack = { ...filled, sets: movements[0].sets.map((set) => ({ ...set })) };
+    expect(arrive([typedBack], [newest, older])[0]).toBe(typedBack);
   });
 
   it('changes nothing when the history says the same, and follows each newer one', () => {

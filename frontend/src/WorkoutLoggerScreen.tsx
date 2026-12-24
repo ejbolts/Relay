@@ -184,7 +184,8 @@ import {
   type WorkoutFinishState,
 } from './workoutFinish';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
-import { refillStart, rememberStart, type StartedExercises } from './startRefill';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
+import { useHeldWhileTyping, useStartRefill } from './useExerciseInHand';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -564,7 +565,7 @@ export function WorkoutLogger({
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
-  const [started] = useState<StartedExercises>(() => new Map());
+  const [started] = useState<StartedRows>(() => new WeakMap());
   function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
     const drafts = templateMovements(items);
     rememberStart(started, items, drafts);
@@ -1078,11 +1079,9 @@ export function WorkoutLogger({
 
   // A start on a slow connection fills its rows from an older saved copy of the history. When the
   // newer history arrives, the rows nobody has changed follow it, like the line above them.
-  useEffect(() => {
-    setMovements((current) => refillStart(current, started, templateMovements));
-    // Only the history: a change of units or rest time leaves the rows of a started workout alone.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [historicalWorkouts, historyBaselines]);
+  const holdExercise = useStartRefill(historicalWorkouts, historyBaselines, (inHand) =>
+    setMovements((current) => refillStart(current, started, templateMovements, inHand)),
+  );
 
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
   function suggestedSetsForExercise(exercise: Exercise, machineId?: string): DraftSet[] {
@@ -2335,6 +2334,7 @@ export function WorkoutLogger({
               onSwitch={() => setSwapSheetMovementKey(movement.key)}
               machineTipEligible={machineTipEligible(movement.exercise, historicalWorkouts)}
               onRemove={() => removeMovement(movement.key)}
+              onHold={(held) => holdExercise(movement.key, held)}
               onReorder={() => setReorderFromKey(movement.key)}
               canReorder={movements.length > 1}
               onMoveSet={(fromIndex, toIndex) => moveSet(movement.key, fromIndex, toIndex)}
@@ -2862,6 +2862,7 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
+  onHold,
   onReorder,
   canReorder,
   onMoveSet,
@@ -2901,6 +2902,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
+  /** A field of this exercise took the focus, or the focus left the exercise. */
+  onHold: (held: boolean) => void;
   onReorder: () => void;
   canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
@@ -2946,10 +2949,14 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
+    exerciseHistory,
+    onHold,
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
-    () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
-    [exerciseHistory, pinnedMachinePhotoId, savedMachineAliases],
+    () => movementHistory(heldHistory, pinnedMachinePhotoId, savedMachineAliases),
+    [heldHistory, pinnedMachinePhotoId, savedMachineAliases],
   );
   const lastSessionSets = useMemo(() => lastWorkingSessionSets(history), [history]);
   const machineSettingsUnloaded = movement.machineSettings === undefined;
@@ -3676,6 +3683,7 @@ function MovementCard({
 
   return (
     <article
+      {...holdWhileTyping}
       ref={cardRef}
       className={`movement-card panel ${expanded ? '' : 'is-collapsed'} ${supersetLabel ? 'superset-card' : ''}`}
       data-flip-key={movement.key}

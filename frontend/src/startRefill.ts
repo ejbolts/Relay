@@ -5,56 +5,55 @@ import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
 // saved copy by then. The line above an exercise follows the history as it arrives, and with
 // these rules so do the rows below it. No packages or browser APIs, for the native app too.
 
-/** What a start filled an exercise in from, and the rows it gave it. */
-export interface StartedExercise {
-  item: SessionTemplateExercise;
-  rows: string;
-}
+/**
+ * What each list of rows was filled in from. Any change to a row makes a new list, which is not in
+ * here, so rows somebody changed are never filled in again. Entries are only ever added: React may
+ * run a state update twice, and the second run must find what the first one found.
+ */
+export type StartedRows = WeakMap<WorkoutDraftSet[], SessionTemplateExercise>;
 
-/** The exercises a start filled in, by their key in the workout. */
-export type StartedExercises = Map<string, StartedExercise>;
-
-const rowsOf = (sets: WorkoutDraftSet[]) => JSON.stringify(sets.map((set) => ({ ...set, key: 0 })));
+const valuesOf = (sets: WorkoutDraftSet[]) =>
+  JSON.stringify(sets.map((set) => ({ ...set, key: 0 })));
 
 /** Notes how a start filled in `drafts`, made from `items` in the same order. */
 export function rememberStart(
-  started: StartedExercises,
+  started: StartedRows,
   items: SessionTemplateExercise[],
   drafts: WorkoutDraftMovement[],
 ): void {
-  drafts.forEach((draft, index) =>
-    started.set(draft.key, { item: items[index], rows: rowsOf(draft.sets) }),
-  );
+  drafts.forEach((draft, index) => started.set(draft.sets, items[index]));
 }
 
 /**
  * The exercises with the rows the newest history gives them, where nobody has changed a row since
- * the start. Rows keep their keys. Answers `movements` itself when every row stays as it is.
+ * the start. The exercise with the key `inHand`, which somebody is typing in, waits. Rows keep
+ * their keys. Answers `movements` itself when every row stays as it is.
  */
 export function refillStart(
   movements: WorkoutDraftMovement[],
-  started: StartedExercises,
+  started: StartedRows,
   fill: (items: SessionTemplateExercise[]) => WorkoutDraftMovement[],
+  inHand: string | null = null,
 ): WorkoutDraftMovement[] {
   let changed = false;
   const next = movements.map((movement) => {
-    const start = started.get(movement.key);
+    const item = started.get(movement.sets);
     if (
-      !start ||
+      !item ||
+      movement.key === inHand ||
       movement.isComplete ||
-      start.item.exercise.id !== movement.exercise.id ||
-      start.rows !== rowsOf(movement.sets)
+      item.exercise.id !== movement.exercise.id
     )
       return movement;
-    const [draft] = fill([start.item]);
-    const rows = rowsOf(draft.sets);
-    if (rows === start.rows) return movement;
+    const [draft] = fill([item]);
+    if (valuesOf(draft.sets) === valuesOf(movement.sets)) return movement;
     changed = true;
-    started.set(movement.key, { ...start, rows });
-    return {
-      ...movement,
-      sets: draft.sets.map((set, index) => ({ ...set, key: movement.sets[index]?.key ?? set.key })),
-    };
+    const sets = draft.sets.map((set, index) => ({
+      ...set,
+      key: movement.sets[index]?.key ?? set.key,
+    }));
+    started.set(sets, item);
+    return { ...movement, sets };
   });
   return changed ? next : movements;
 }

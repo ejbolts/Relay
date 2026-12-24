@@ -15,7 +15,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 | Training: Exercises                           | ✅     |                                                                                                                     |
 | Training: Cardio in Sessions and Exercises    | ✅     |                                                                                                                     |
 | Training blocks                               | ✅     |                                                                                                                     |
-| Workout logging                               | 🟡     | Plate calculator (below). A started workout's untouched rows filling in when newer history arrives (`refillStart` in `frontend/src/startRefill.ts`) |
+| Workout logging                               | 🟡     | Plate calculator (below). Untouched rows filling in when the newest history arrives, except while a field is in use (`frontend/src/startRefill.ts`) |
 | Social: Feed                                  | ✅     |                                                                                                                     |
 | Social: Friends and notifications             | ✅     |                                                                                                                     |
 | Social: Profiles                              | ✅     |                                                                                                                     |
