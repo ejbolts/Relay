@@ -43,19 +43,6 @@
   stroke-width: 2.4;
 }
 
-/* The dialogs open outside the app shell, so in light mode their fields take the light input
-   surface the app's other fields use. */
-:root[data-colour-mode='light']
-  :is(.body-entry-form input, .body-entry-form textarea, .body-goal-form input) {
-  border-color: var(--p-line-strong);
-  background: var(--p-surface-2);
-  color: var(--p-ink);
-}
-
-:root[data-colour-mode='light'] :is(.body-entry-form, .body-goal-form) ::placeholder {
-  color: var(--p-muted);
-}
-
 /* A narrow phone has no room beside the buttons for "43 check-ins · latest 21 Dec": it goes above. */
 @media (max-width: 23.4rem) {
   .body-screen > .page-header {
@@ -71,7 +58,21 @@
     margin: 0;
   }
 }
+
 /* Edit weigh-in: "Save changes" on one line beside Cancel. */
 .body-screen .body-edit-actions button {
   padding-inline: 0.25rem;
+}
+
+/* The dialogs open outside the app shell, so in light mode their fields take the light input
+   surface the app's other fields use. */
+:root[data-colour-mode='light']
+  :is(.body-entry-form input, .body-entry-form textarea, .body-goal-form input) {
+  border-color: var(--p-line-strong);
+  background: var(--p-surface-2);
+  color: var(--p-ink);
+}
+
+:root[data-colour-mode='light'] :is(.body-entry-form, .body-goal-form) ::placeholder {
+  color: var(--p-muted);
 }

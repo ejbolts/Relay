@@ -256,6 +256,16 @@
   padding: 0 0.5rem;
   font-size: 0.8125rem;
 }
+/* Log cardio: the activity's name needs more than half a phone's width. The date takes a row of its
+   own too, so the numbers below stay in pairs. */
+.cardio-fields label:nth-child(2) {
+  grid-column: span 2;
+}
+@media (max-width: 30.5rem) {
+  .cardio-fields label:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+}
 .cardio-trend-card .cardio-trend-metrics {
   margin: -0.25rem -0.35rem 0.75rem;
 }
@@ -520,15 +530,4 @@
 .exercise-list-icon.cardio {
   background: var(--p-accent-soft);
   color: var(--p-accent-text);
-}
-
-/* Log cardio: the activity's name needs more than half a phone's width. The date takes a row of its
-   own too, so the numbers below stay in pairs. */
-.cardio-fields label:nth-child(2) {
-  grid-column: span 2;
-}
-@media (max-width: 30.5rem) {
-  .cardio-fields label:nth-child(-n + 2) {
-    grid-column: 1 / -1;
-  }
 }
