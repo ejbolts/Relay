@@ -18,8 +18,9 @@ export function WeightInput({
   const [draft, setDraft] = useState<{ value: string; unit: WeightUnit; kg: number | null } | null>(
     null,
   );
-  // A remote update replaces the value immediately, even while focused. The temporary string
-  // belongs only to the canonical value it produced and must never overwrite a newer value.
+  // A new value from the parent shows immediately, even while focused: a form that holds an unsaved
+  // entry must keep it itself, as Home's check-in does. The temporary string belongs only to the
+  // canonical value it produced and must never overwrite a newer value.
   const currentDraft = draft?.unit === unit && draft.kg === weightKg ? draft : null;
   return (
     <input

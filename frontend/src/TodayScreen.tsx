@@ -1181,6 +1181,9 @@ export function DashboardQuickBodyweight({
   const fatFormId = useId();
   const [weight, setWeight] = useState<number | null>(initialWeight);
   const [bodyFat, setBodyFat] = useState<string>(() => String(todayBodyFat ?? latestBodyFat ?? ''));
+  // Entered here since the last save: a late server answer fills only a field nobody has touched.
+  const weightEntered = useRef(false);
+  const bodyFatEntered = useRef(false);
   const [saving, setSaving] = useState(false);
   const [undo, setUndo] = useState<{
     run: UndoBodyweightCheckIn;
@@ -1203,12 +1206,11 @@ export function DashboardQuickBodyweight({
   const saveLabel = saving ? `Saving ${saveKind}` : `${hasToday ? 'Update' : 'Log'} ${saveKind}`;
 
   useEffect(() => {
-    setBodyFat(String(todayBodyFat ?? latestBodyFat ?? ''));
+    if (!bodyFatEntered.current) setBodyFat(String(todayBodyFat ?? latestBodyFat ?? ''));
   }, [todayBodyFat, latestBodyFat]);
 
   useEffect(() => {
-    const nextWeight = todayBodyweight ?? latestBodyweight;
-    setWeight(nextWeight);
+    if (!weightEntered.current) setWeight(todayBodyweight ?? latestBodyweight);
   }, [latestBodyweight, todayBodyweight]);
 
   function submitWeight() {
@@ -1223,12 +1225,7 @@ export function DashboardQuickBodyweight({
     setError(entry.error);
     if (entry.error !== null) return;
     const weighIn = { measurement_date: localDate(), weight_kg: entry.weightKg };
-    weighInQuestion.askThenSave(
-      weighIn,
-      weightField,
-      () => void save(weighIn, fatValue),
-      () => setWeight(selectedWeight),
-    );
+    weighInQuestion.askThenSave(weighIn, weightField, () => void save(weighIn, fatValue));
   }
 
   async function save(weighIn: WeighIn, fatValue: number) {
@@ -1245,6 +1242,8 @@ export function DashboardQuickBodyweight({
       const run = singleButton
         ? await onSave(weighIn.weight_kg, fatValue)
         : await onSave(weighIn.weight_kg);
+      weightEntered.current = false;
+      if (singleButton) bodyFatEntered.current = false;
       setUndo({
         run,
         attempt: 0,
@@ -1275,6 +1274,7 @@ export function DashboardQuickBodyweight({
     setUndo(null);
     try {
       const run = await onSaveBodyFat(value);
+      bodyFatEntered.current = false;
       setUndo({
         run,
         attempt: 0,
@@ -1290,6 +1290,7 @@ export function DashboardQuickBodyweight({
   }
 
   function nudgeFat(delta: number) {
+    bodyFatEntered.current = true;
     setBodyFat(nudgedBodyFat(bodyFat, latestBodyFat, delta));
     setError(null);
   }
@@ -1310,6 +1311,7 @@ export function DashboardQuickBodyweight({
   }
 
   function nudge(delta: number) {
+    weightEntered.current = true;
     setWeight(nudgedBodyweightKg(selectedWeight, latestBodyweight, delta, weightUnit));
     setError(null);
   }
@@ -1404,6 +1406,9 @@ export function DashboardQuickBodyweight({
                     '--bw-chars': `${Math.max(weightInputValue(weight, weightUnit).length, 1)}ch`,
                   } as CSSProperties
                 }
+                onInput={() => {
+                  weightEntered.current = true;
+                }}
                 onWeightChange={(kg) => {
                   setWeight(kg);
                   setError(null);
@@ -1472,6 +1477,9 @@ export function DashboardQuickBodyweight({
                 disabled={saving || busy}
                 value={bodyFat}
                 style={{ '--bw-chars': `${Math.max(bodyFat.length, 1)}ch` } as CSSProperties}
+                onInput={() => {
+                  bodyFatEntered.current = true;
+                }}
                 onChange={(event) => {
                   setBodyFat(event.target.value);
                   setError(null);
