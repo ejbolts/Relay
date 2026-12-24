@@ -207,9 +207,38 @@ def test_a_friends_page_goes_by_the_readers_day(client, other_client):
     workout(client, TOMORROW)
     path = f"/api/sharing/profiles/{client.user['id']}"
     here = on(other_client, TOMORROW).get(path).json()
-    assert here["consistency"]["current_streak"] == 1
-    # Someone still in yesterday sees that day's training once it begins for them.
-    assert on(other_client, YESTERDAY).get(path).json()["consistency"]["current_streak"] == 0
+    assert here["consistency"]["training_days"] == 1
+    # Someone still in yesterday counts that day once it begins for them.
+    assert on(other_client, YESTERDAY).get(path).json()["consistency"]["training_days"] == 0
+
+
+@pytest.mark.parametrize("reader", [TOMORROW, TODAY, YESTERDAY, None])
+def test_a_friend_in_another_day_sees_a_live_streak(client, other_client, reader):
+    path = f"/api/sharing/profiles/{client.user['id']}"
+
+    def streak():
+        return on(other_client, reader).get(path).json()["consistency"]["current_streak"]
+
+    # The owner trained up to yesterday and still has all of today.
+    on(client, TODAY)
+    made = [workout(client, TODAY - timedelta(days=days)) for days in (3, 2, 1)]
+    assert streak() == 3
+    # Past midnight for the owner, who trains on.
+    workout(client, TODAY)
+    workout(on(client, TOMORROW), TOMORROW)
+    assert streak() == 5
+    # A missed day ends it, whoever looks.
+    assert client.delete(f"/api/workouts/{made[2]['id']}").status_code == 204
+    assert streak() == 2
+
+
+def test_a_streak_that_is_over_is_over_for_every_reader(client, other_client):
+    for days in (5, 4, 3):
+        workout(client, TODAY - timedelta(days=days))
+    path = f"/api/sharing/profiles/{client.user['id']}"
+    for reader in (TOMORROW, TODAY, YESTERDAY, None):
+        read = on(other_client, reader).get(path).json()["consistency"]
+        assert read["current_streak"] == 0, reader
 
 
 def test_new_years_morning_and_the_week_start(monkeypatch):
@@ -286,6 +315,46 @@ def test_deleting_the_training_still_takes_the_award_back(client, behind):
     assert client.get("/api/auth/me").json()["profile_border"] is None
     assert client.get("/api/profile/badges").json()["pinned"] == []
     assert stored(client) == {}
+
+
+@pytest.mark.parametrize("behind", [TODAY, None])
+def test_a_challenge_with_a_tier_reached_on_a_later_day_cannot_be_stopped(client, behind):
+    path = "/api/profile/badges/there-and-back/run"
+
+    def run():
+        badges = client.get("/api/profile/badges").json()["badges"]
+        # Shown with the tier the run is on: the next one, once a tier is reached.
+        return next(item["run"] for item in badges if item["run"])
+
+    assert on(client, TODAY).post(path).is_success
+    cardio(on(client, TOMORROW), TOMORROW, 20, distance_km=3.1)
+    assert run()["tiers_reached"] == 1
+    before = stored(client)
+    assert before["there-and-back"][0] == TOMORROW
+
+    # The app offers Stop only while no tier is reached.
+    on(client, behind)
+    assert run()["tiers_reached"] == 1
+    refused = client.delete(path)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "challenge_tier_reached"
+    assert stored(client) == before
+
+
+@pytest.mark.parametrize("behind", [TODAY, None])
+def test_the_delete_warning_covers_older_training_a_later_award_needs(client, behind, monkeypatch):
+    monkeypatch.setattr("app.profile_borders.BACKDATES_PER_WEEK", 10_000)
+    on(client, TOMORROW)
+    made = [workout(client, TOMORROW - timedelta(days=days)) for days in range(6, -1, -1)]
+    assert "seven-straight" in unlocks(client)
+    assert wear(client, "seven-straight").is_success
+
+    path = f"/api/workouts/{made[3]['id']}"
+    impact = on(client, behind).get(f"{path}/border-impact").json()
+    assert "seven-straight" in {item["key"] for item in impact["borders"] if item["worn"]}
+    # The warning is right: the delete does take it.
+    assert client.delete(path).status_code == 204
+    assert client.get("/api/auth/me").json()["profile_border"] is None
 
 
 def test_taking_a_second_look_costs_nothing_until_an_award_would_go(client, monkeypatch):

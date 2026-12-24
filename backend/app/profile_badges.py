@@ -655,10 +655,12 @@ def sync_badges(
     earned = earned_days(db, [user.id]).get(user.id, {})
     found = found_badges(db, user, history)
     lost = [key for key in earned if key not in found.days]
+    reached = found.reached
     if lost:
         # Another device, or a friend abroad, can be in a later day already: see still_earned.
-        later = found_badges(db, user, load_border_history(db, user, latest_day())).days
-        lost = [key for key in lost if key not in later]
+        later = found_badges(db, user, load_border_history(db, user, latest_day()))
+        lost = [key for key in lost if key not in later.days]
+        reached = later.reached
     if lost:
         db.execute(
             delete(ProfileBadgeUnlock).where(
@@ -688,7 +690,7 @@ def sync_badges(
         {key: result for key, result in found.progress.items() if key not in earned},
         len(found.together.days),
         found.together.most_with_one_friend(),
-        found.reached,
+        reached,
     )
 
 
@@ -902,7 +904,8 @@ def stop_challenge(db: Session, user: User, key: str, today: date | None = None)
     run = latest_runs(db, user.id).get(badge.family or badge.key)
     if run is None or run.ends_on < today:
         raise api_error(404, "challenge_not_running", "This challenge is not running.")
-    history = load_border_history(db, user, today)
+    # A tier reached on another device's later day counts too (see member_day).
+    history = load_border_history(db, user, max(today, latest_day()))
     if any(result.done for result in challenge_progress(history, run, user.sex).values()):
         raise api_error(
             409, "challenge_tier_reached", "This run has reached a tier, so it runs to its end."

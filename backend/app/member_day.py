@@ -43,6 +43,11 @@ def latest_day() -> date:
     return datetime.now(UTC).date() + FURTHEST
 
 
+def earlier_day() -> date:
+    """The reader's day or the server's, whichever is earlier: another member can still be in it."""
+    return min(member_today(), date.today())
+
+
 def believed_day(value: str | None) -> date | None:
     """The day an app says it is, when it can be: today somewhere on earth."""
     if not value or not _DAY.fullmatch(value):

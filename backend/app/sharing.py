@@ -43,7 +43,7 @@ from .cardio_zones import CardioGoalWeek, cardio_goal_weeks, cardio_preferences,
 from .database import get_db
 from .errors import api_error
 from .imported_entries import imported_workout_ids
-from .member_day import member_today
+from .member_day import earlier_day, latest_day, member_today
 from .models import (
     BodyMeasurement,
     BodyWeightGoal,
@@ -1153,12 +1153,14 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
             )
         )
     today = member_today()
-    dates = {row.workout_date for row in workout_rows if row.workout_date <= today}
-    cursor = today if today in dates else today - timedelta(days=1)
+    # The owner can be in a later day than the reader, or in an earlier one with time left to train.
+    dates = {row.workout_date for row in workout_rows if row.workout_date <= latest_day()}
+    cursor = max(dates, default=date.min)
     streak = 0
-    while cursor in dates:
-        streak += 1
-        cursor -= timedelta(days=1)
+    if cursor >= earlier_day() - timedelta(days=1):
+        while cursor in dates:
+            streak += 1
+            cursor -= timedelta(days=1)
     first_day = start_of_week(today, training_preferences(db, user_id).week_start) - timedelta(
         weeks=11
     )
