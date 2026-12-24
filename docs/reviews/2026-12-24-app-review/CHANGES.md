@@ -104,7 +104,7 @@ another one to merge first.
 - **Plan:** Two layouts were compared and a third is tried first: name on the first line with the full width, the grey line
   below, the number and chart beside it.
 - **Done when:** No date or number breaks at 320 to 440 px, and rows are no taller than today.
-- **Status:** Built; in review.
+- **Status:** Pull request open: [#694](https://github.com/ejbolts/Relay/pull/694).
 
 ### A8. Home, the calendar and training blocks stay in one piece
 
