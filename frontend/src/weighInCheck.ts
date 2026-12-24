@@ -68,6 +68,9 @@ export function unlikelyWeighIn(
   return { comparedWith: nearest };
 }
 
+/** Keeps a number with its unit, and a day with its month, when a line breaks. */
+const unbroken = (text: string) => text.replaceAll(' ', '\u00a0');
+
 export interface WeighInQuestion {
   title: string;
   message: string;
@@ -92,14 +95,14 @@ export function weighInQuestion(
     ? likelyPair(converted, comparedWith)
     : likelyFirst(converted.weight_kg);
   return {
-    title: `Is ${formatWeight(weighIn.weight_kg, unit)} right?`,
+    title: `Is ${unbroken(formatWeight(weighIn.weight_kg, unit))} right?`,
     message: [
       comparedWith
-        ? `Your check-in on ${goalStartLabel(comparedWith.measurement_date)} was ${formatWeight(comparedWith.weight_kg, unit)}.`
+        ? `Your check-in on ${unbroken(goalStartLabel(comparedWith.measurement_date))} was ${unbroken(formatWeight(comparedWith.weight_kg, unit))}.`
         : `Your weights are in ${weightUnitName(unit)}.`,
       ...(fitsOtherUnit
         ? [
-            `If you typed ${weightUnitName(otherUnit)}, that is ${formatWeight(converted.weight_kg, unit, 1)}.`,
+            `If you typed ${weightUnitName(otherUnit)}, that is ${unbroken(formatWeight(converted.weight_kg, unit, 1))}.`,
           ]
         : []),
     ].join(' '),
@@ -150,6 +153,6 @@ export function goalReachedMessage(
 ): string | null {
   const goal = goals.find((item) => item.active);
   return goal && weightGoalJustReached(goal, weighIn, history, sex)
-    ? `Goal reached: ${bodyGoalTarget(goal, unit)}`
+    ? `Goal reached: ${unbroken(bodyGoalTarget(goal, unit))}`
     : null;
 }

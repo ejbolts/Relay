@@ -7,6 +7,12 @@ const at = (measurement_date: string, weight_kg: number): WeighIn => ({
   weight_kg,
 });
 const TODAY = '2026-12-24';
+/** Numbers keep to their unit with a space that never breaks; the words are read with plain ones. */
+const plain = (text?: string | null) => text?.replaceAll('\u00a0', ' ') ?? null;
+const ask = (weighIn: WeighIn, history: WeighIn[], unit: 'kg' | 'lb' = 'kg') => {
+  const question = weighInQuestion(weighIn, history, unit);
+  return question && { title: plain(question.title), message: plain(question.message)! };
+};
 const daily = [at('2026-12-23', 83.3), at('2026-12-22', 83.6), at('2026-12-16', 84.1)];
 const asks = (kg: number, history: WeighIn[], date = TODAY) =>
   unlikelyWeighIn(at(date, kg), history) !== null;
@@ -75,27 +81,32 @@ describe('unlikelyWeighIn', () => {
 
 describe('weighInQuestion', () => {
   it('names the number, the check-in it is far from and its date', () => {
-    expect(weighInQuestion(at('2026-12-24', 38.1), [at('2026-12-16', 83.3)], 'kg')).toEqual({
+    expect(ask(at('2026-12-24', 38.1), [at('2026-12-16', 83.3)])).toEqual({
       title: 'Is 38.1 kg right?',
       message: expect.stringMatching(/^Your check-in on .*16.* was 83\.3 kg\.$/),
     });
-    expect(weighInQuestion(at(TODAY, 83.5), daily, 'kg')).toBeNull();
+    expect(ask(at(TODAY, 83.5), daily)).toBeNull();
   });
 
   it('says what the number is when it looks like the other unit', () => {
-    expect(weighInQuestion(at(TODAY, 183.6), daily, 'kg')?.message).toMatch(
+    expect(ask(at(TODAY, 183.6), daily)?.message).toMatch(
       /was 83\.3 kg\. If you typed pounds, that is 83\.3 kg\.$/,
     );
-    const typed = weighInQuestion(at(TODAY, weightToKg(83.3, 'lb')), daily, 'lb');
+    const typed = ask(at(TODAY, weightToKg(83.3, 'lb')), daily, 'lb');
     expect(typed?.title).toBe('Is 83.3 lb right?');
     expect(typed?.message).toMatch(/was 183\.6 lb\. If you typed kilograms, that is 183\.6 lb\.$/);
   });
 
+  it('never breaks a line between a number and its unit', () => {
+    const question = weighInQuestion(at(TODAY, 183.6), daily, 'kg')!;
+    expect(question.title).toContain('183.6\u00a0kg');
+    expect(question.message.match(/83\.3\u00a0kg/g)).toHaveLength(2);
+    expect(question.message).not.toMatch(/\d (kg|lb)/);
+  });
+
   it('has nothing to compare a first check-in with', () => {
-    expect(weighInQuestion(at(TODAY, 8.3), [], 'kg')?.message).toBe(
-      'Your weights are in kilograms.',
-    );
-    expect(weighInQuestion(at(TODAY, 330), [], 'kg')?.message).toBe(
+    expect(ask(at(TODAY, 8.3), [])?.message).toBe('Your weights are in kilograms.');
+    expect(ask(at(TODAY, 330), [])?.message).toBe(
       'Your weights are in kilograms. If you typed pounds, that is 149.7 kg.',
     );
   });
@@ -117,14 +128,14 @@ describe('goalReachedMessage', () => {
     history = daily,
     sex: 'male' | 'female' | null = null,
     date = TODAY,
-  ) => goalReachedMessage(goals, at(date, kg), history, sex, 'kg');
+  ) => plain(goalReachedMessage(goals, at(date, kg), history, sex, 'kg'));
 
   it('says so for the check-in that reaches a loss or gain goal', () => {
     expect(reached([losing], 82)).toBe('Goal reached: 82 kg');
     expect(reached([losing], 82.1)).toBeNull();
     expect(reached([goal(80, 84.5)], 84.6)).toBe('Goal reached: 84.5 kg');
     expect(reached([goal(80, 84.5)], 84.4)).toBeNull();
-    expect(goalReachedMessage([losing], at(TODAY, 81.5), daily, null, 'lb')).toBe(
+    expect(plain(goalReachedMessage([losing], at(TODAY, 81.5), daily, null, 'lb'))).toBe(
       'Goal reached: 180.78 lb',
     );
   });

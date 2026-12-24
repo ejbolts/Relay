@@ -117,7 +117,11 @@ async function body(onSave = vi.fn().mockResolvedValue(undefined)) {
 }
 
 const question = () => document.querySelector<HTMLDialogElement>('.weigh-in-question-dialog');
-const toast = () => document.querySelector('.toast')?.textContent ?? '';
+/** Read with plain spaces: a number keeps to its unit with one that never breaks. */
+const words = (selector: string) =>
+  document.querySelector(selector)?.textContent?.replaceAll('\u00a0', ' ') ?? '';
+const toast = () => words('.toast');
+const asked = () => words('.weigh-in-question-dialog');
 
 async function press(text: string, within: ParentNode = document) {
   const found = [...within.querySelectorAll('button')].find(
@@ -148,8 +152,8 @@ describe('A weight that looks like a typing slip on Home', () => {
     await logOnHome('38.1');
     expect(save).not.toHaveBeenCalled();
     expect(question()?.getAttribute('role')).toBe('alertdialog');
-    expect(question()?.querySelector('h2')?.textContent).toBe('Is 38.1 kg right?');
-    expect(question()?.textContent).toContain('was 83.3 kg.');
+    expect(asked()).toContain('Is 38.1 kg right?');
+    expect(asked()).toContain('was 83.3 kg.');
 
     await press('Change it', question()!);
     expect(question()).toBeNull();
@@ -198,8 +202,8 @@ describe('A weight that looks like a typing slip on Home', () => {
   it('is compared in the unit it was typed in', async () => {
     const save = await home({ unit: 'lb' });
     await logOnHome('83.3');
-    expect(question()?.querySelector('h2')?.textContent).toBe('Is 83.3 lb right?');
-    expect(question()?.textContent).toContain('If you typed kilograms, that is 183.6 lb.');
+    expect(asked()).toContain('Is 83.3 lb right?');
+    expect(asked()).toContain('If you typed kilograms, that is 183.6 lb.');
     await press('Change it', question()!);
     await logOnHome('183.4');
     expect(question()).toBeNull();
