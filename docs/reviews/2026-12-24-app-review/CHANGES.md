@@ -347,7 +347,7 @@ training, "regular" the one with a year. They show the difference between two ve
   three. The next try worked, and nothing wrong was stored.
 - **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
 - **Done when:** The forced test answers every time, and reading the list costs what it costs today.
-- **Status:** Reviewed; pull request being opened.
+- **Status:** Pull request open: [#696](https://github.com/ejbolts/Relay/pull/696).
 
 ### B12. Undoing an import takes a moment
 
@@ -358,7 +358,7 @@ training, "regular" the one with a year. They show the difference between two ve
   told once. Merged after B5.
 - **Done when:** The same rows are left in every table as with the old way, on every sample account, in under a second
   of processor time.
-- **Status:** Reviewed; pull request being opened.
+- **Status:** Pull request open: [#697](https://github.com/ejbolts/Relay/pull/697).
 
 ## C. Features and engagement
 
