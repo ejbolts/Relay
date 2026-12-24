@@ -239,6 +239,9 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .cardio-screen .cardio-session-actions > .pulse-button {
+    padding-inline: 0.25rem;
+  }
   .cardio-session-actions .inline-confirmation {
     grid-column: 1 / -1;
   }

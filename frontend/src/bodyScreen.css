@@ -46,16 +46,17 @@
 /* A narrow phone has no room beside the buttons for "43 check-ins · latest 21 Dec": it goes above. */
 @media (max-width: 23.4rem) {
   .body-screen > .page-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.3125rem 0.5rem;
   }
   .body-screen > .page-header > div:first-child {
     display: contents;
   }
   .body-screen > .page-header .page-eyebrow {
-    grid-column: 1 / -1;
+    flex: 0 0 100%;
     margin: 0;
+  }
+  .body-screen > .page-header h1 {
+    flex: 1 0 auto;
   }
 }
 
