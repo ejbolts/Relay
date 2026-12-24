@@ -583,7 +583,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Going from 20 to 60 kg of help counts as a new record, while 6, 8 and 12 pull-ups with the weight left empty never do.
 - **Plan:** One shared rule for app and server; earned borders and badges stay.
 - **Done when:** Both sides give the same records for the same cases, and no sample account loses a reward.
-- **Status:** Corrected, waiting for a second look.
+- **Status:** Built and reviewed twice, last steps before its pull request.
 
 ### D10. After finishing without signal, Home moves on
 
