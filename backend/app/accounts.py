@@ -6,7 +6,7 @@ import hmac
 import re
 import shutil
 import threading
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
@@ -53,6 +53,7 @@ from .config import Settings
 from .database import get_db
 from .errors import api_error
 from .expo_push import remove_account_tokens, remove_session_tokens
+from .member_day import member_today
 from .models import (
     AccountBackup,
     ActiveWorkoutReminder,
@@ -750,7 +751,7 @@ def update_profile(
 def profile_borders(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today = member_today()
     return conditional_read(
         request,
         response,
@@ -805,7 +806,7 @@ class BadgePins(BaseModel):
 def profile_badges(
     request: Request, response: Response, user: CurrentUser, db: DbDependency
 ) -> Response:
-    today = date.today()
+    today = member_today()
     return conditional_read(
         request,
         response,

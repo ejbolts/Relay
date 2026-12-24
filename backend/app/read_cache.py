@@ -33,7 +33,7 @@ its key.
 
 A read's key combines the endpoint and its query, the account, its generations and the shared
 ones, the account's stored workout revision (bumped by every training save, so a save made by
-another process still changes the key), the account row as signed in, the server's date (reads
+another process still changes the key), the account row as signed in, the member's date (reads
 count days, weeks and event windows from it) and the app release asking. The generations live in
 this process, which is right for Relay's single worker (the presence hub makes the same
 assumption); a key also names the process, so nothing a previous process cached is confirmed
@@ -50,7 +50,6 @@ import zlib
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
 from typing import Any
 
 from fastapi import Request, Response
@@ -66,6 +65,7 @@ from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClau
 
 from .client_versions import CLIENT_VERSION_HEADER
 from .database import Base
+from .member_day import member_today
 from .models import User
 from .training_metrics import get_setting
 
@@ -608,7 +608,7 @@ def read_key(
         str(account),
         get_setting(db, user.id, "workout_cache_revision", "0"),
         _account_row(user),
-        date.today().isoformat(),
+        member_today().isoformat(),
     )
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
     # Do not retain arbitrary URL/query/header strings in memory for each cache entry.

@@ -35,6 +35,7 @@ from .cardio_records import (
     record_distance,
     time_over,
 )
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -407,7 +408,7 @@ def muscle_credits(
             muscle_name = MUSCLE_GROUP_ALIASES.get(item.muscle_name, item.muscle_name)
             credits[muscle_name] = max(credits.get(muscle_name, 0), item.contribution_factor)
         if include_partial is None:
-            include_partial = partial_sets_enabled_on(exercise, on_date or date.today())
+            include_partial = partial_sets_enabled_on(exercise, on_date or member_today())
         return [(name, sets) for name, sets in credits.items() if sets >= 1 or include_partial]
     # Custom exercises retain the user's explicit muscle field until they edit detailed credits.
     muscle_name = exercise.muscle_group.strip()

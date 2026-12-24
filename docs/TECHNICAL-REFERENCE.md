@@ -728,6 +728,8 @@ releases that are already deployed. The rules for changing it are in `AGENTS.md`
   signed-in session stores the latest one, and **Admin > App versions in use** lists the
   releases seen in the last 30 days (sessions not used since the header existed show as
   _Not reported_).
+- The web app also sends the date where the device is, in `X-Relay-Day`, and the server counts
+  that member's days, weeks and awards from it (see [Whose day it is](#whose-day-it-is)).
 - `MIN_WRITE_CLIENT_VERSION` (default `None`) makes the API refuse saves from older or
   unreported releases with `426 client_outdated`. Reads and `/api/auth/*` stay open. The app
   then shows **Update needed to save**, keeps a finished workout or body check-in queued on
@@ -743,6 +745,24 @@ releases that are already deployed. The rules for changing it are in `AGENTS.md`
 - An update downloaded within a minute of opening the app applies by itself when nothing is
   in progress (see [Detailed app behavior](#detailed-app-behavior)), so most devices move to
   a new release the next time they are opened.
+
+### Whose day it is
+
+Weeks, streaks, awards, "today" and "not in the future" go by the day where the member is.
+`backend/app/member_day.py` reads it from `X-Relay-Day` for the length of one request, and server
+code asks `member_today()`, never `date.today()` (a test checks this).
+
+- A date is believed only within a day of the server's date in UTC, which covers every time zone.
+  Otherwise (a phone clock that is further out, older releases, the native app) the server's own
+  day counts. For those, set the service's `TZ` to where the members are
+  (`deploy/env.production.example`); a new Ubuntu server runs on UTC.
+- Work outside a request, such as auto-saving a workout, goes by the server's day.
+- Another member's profile goes by the reader's day, like the rest of the reader's screen.
+- The day is part of every read's ETag and of the cached award history, so an answer worked out for
+  one day is never given for another.
+- Two devices of one account, or its owner and a friend abroad, can ask in different days. An award
+  is therefore taken back only when training up to the latest day anywhere (`latest_day()`) no
+  longer earns it, and until then every device shows it as earned.
 
 ## Switching to real YouTube uploads
 
@@ -842,7 +862,7 @@ Open **Settings > Help & about > App guide > Replay guide** to see the tour agai
 
 Four things can open by themselves when the app is opened: the first-run tour with its import step, **What's new**, the Home Screen guide and the weekly review. Only the first of them to open does so on a visit (`launchPrompts.ts`); the others keep their place and open on a later visit. Opening one on request, from Settings or the notifications inbox, is not limited.
 
-`GET` and `PUT /api/app-notices` hold what an account has already seen, in `user_settings.app_notices`: `release_seen` (the newest release whose What's new was dismissed) and `weekly_review_seen` (the first day of the latest week whose review was shown). A `PUT` may send either field and only ever moves a value forward, so a device on an older release cannot bring a notice back. Because values only move forward, a `PUT` is refused with 422 when its week starts more than two days after the server's date (a device clock set ahead) or its release is newer than the app sending it (`X-Relay-Version`); the app then keeps the notice in this browser only. Saves take the database write lock before reading, so two devices recording at once are merged. The app reads it at sign-in and waits up to four seconds for the answer before going by this browser's own memory, which is also what it uses offline. What's new is skipped when `release_seen` covers the running release, and for an account created on or after the release's date.
+`GET` and `PUT /api/app-notices` hold what an account has already seen, in `user_settings.app_notices`: `release_seen` (the newest release whose What's new was dismissed) and `weekly_review_seen` (the first day of the latest week whose review was shown). A `PUT` may send either field and only ever moves a value forward, so a device on an older release cannot bring a notice back. Because values only move forward, a `PUT` is refused with 422 when its week starts more than two days after [the member's day](#whose-day-it-is) (a device clock set ahead) or its release is newer than the app sending it (`X-Relay-Version`); the app then keeps the notice in this browser only. Saves take the database write lock before reading, so two devices recording at once are merged. The app reads it at sign-in and waits up to four seconds for the answer before going by this browser's own memory, which is also what it uses offline. What's new is skipped when `release_seen` covers the running release, and for an account created on or after the release's date.
 
 ## Exercise catalogue upgrades
 

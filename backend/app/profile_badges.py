@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, aliased
 
 from .cardio_estimates import is_on_foot
 from .errors import api_error
+from .member_day import latest_day, member_today
 from .models import (
     ProfileBadgeUnlock,
     ProfileChallengeRun,
@@ -345,7 +346,7 @@ def trained_together(db: Session, user_id: str, eligible: set[str] | None = None
         if not user:
             return Together()
         eligible = {
-            wid for _, _, wid in load_border_history(db, user, date.today()).counted_workouts
+            wid for _, _, wid in load_border_history(db, user, member_today()).counted_workouts
         }
     rows = [row for row in db.execute(query) if row[0] in eligible]
     workouts = {workout_id: day for workout_id, day, _ in rows}
@@ -627,7 +628,7 @@ def reconcile_profile_awards(db: Session, user: User) -> None:
     if not user.profile_border and not user.profile_badges:
         return
     db.flush()
-    today = date.today()
+    today = member_today()
     history = load_border_history(db, user, today)
     reconcile_worn_border(db, user, history)
     if user.profile_badges:
@@ -649,11 +650,15 @@ def sync_badges(
     a new day (and is celebrated again). A caller that already loaded the account's history to
     `today` can pass it in.
     """
-    today = today or date.today()
+    today = today or member_today()
     history = history or load_border_history(db, user, today)
     earned = earned_days(db, [user.id]).get(user.id, {})
     found = found_badges(db, user, history)
     lost = [key for key in earned if key not in found.days]
+    if lost:
+        # Another device, or a friend abroad, can be in a later day already: see still_earned.
+        later = found_badges(db, user, load_border_history(db, user, latest_day())).days
+        lost = [key for key in lost if key not in later]
     if lost:
         db.execute(
             delete(ProfileBadgeUnlock).where(
@@ -778,7 +783,7 @@ def badges_for(
 ) -> BadgesRead:
     """Every badge, for the account's collection. A caller that already loaded the account's
     history to `today` can pass it in."""
-    today = today or date.today()
+    today = today or member_today()
     history = history or load_border_history(db, user, today)
     state = sync_badges(db, user, today, history)
     sources = workout_sources(history)
@@ -865,7 +870,7 @@ def pin_badges(db: Session, user: User, keys: list[str]) -> BadgesRead:
 
 
 def start_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
-    today = today or date.today()
+    today = today or member_today()
     badge = _badge(key)
     if badge.kind != "challenge" or badge.days is None:
         raise api_error(400, "not_a_challenge", "Only challenges can be started.")
@@ -892,7 +897,7 @@ def start_challenge(db: Session, user: User, key: str, today: date | None = None
 def stop_challenge(db: Session, user: User, key: str, today: date | None = None) -> BadgesRead:
     """Give up a running challenge; it can be started again from day one. A run that has
     reached a tier runs to its end instead, as the tier is checked against it."""
-    today = today or date.today()
+    today = today or member_today()
     badge = _badge(key)
     run = latest_runs(db, user.id).get(badge.family or badge.key)
     if run is None or run.ends_on < today:

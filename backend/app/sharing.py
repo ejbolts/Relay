@@ -43,6 +43,7 @@ from .cardio_zones import CardioGoalWeek, cardio_goal_weeks, cardio_preferences,
 from .database import get_db
 from .errors import api_error
 from .imported_entries import imported_workout_ids
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     BodyWeightGoal,
@@ -606,7 +607,7 @@ def workout_stats(db: Session, user_ids: list[str]) -> dict[str, ActivityStats]:
     how many of the strength and recent workouts came from a CSV import."""
     if not user_ids:
         return {}
-    cutoff = date.today() - timedelta(days=RECENT_DAYS)
+    cutoff = member_today() - timedelta(days=RECENT_DAYS)
     rows = db.execute(
         select(
             TrainingWorkout.user_id,
@@ -812,7 +813,7 @@ def shared_goals(db: Session, user_id: str) -> SharedGoals:
         .limit(1)
     )
     preferences = training_preferences(db, user_id)
-    week = start_of_week(date.today(), preferences.week_start)
+    week = start_of_week(member_today(), preferences.week_start)
     sessions = list(
         db.scalars(
             select(CardioSession).where(
@@ -824,7 +825,7 @@ def shared_goals(db: Session, user_id: str) -> SharedGoals:
     )
     return SharedGoals(
         cardio_goals=cardio_goal_weeks(
-            sessions, week, cardio_preferences(db, user_id), date.today()
+            sessions, week, cardio_preferences(db, user_id), member_today()
         ),
         body_weight=SharedBodyWeightGoal.model_validate(goal) if goal else None,
         zone2=zone2_week(
@@ -1151,7 +1152,7 @@ def shared_consistency(db: Session, user_id: str) -> SharedConsistencyRead:
                 workouts=[],
             )
         )
-    today = date.today()
+    today = member_today()
     dates = {row.workout_date for row in workout_rows if row.workout_date <= today}
     cursor = today if today in dates else today - timedelta(days=1)
     streak = 0
@@ -1221,7 +1222,7 @@ def shared_profile_data(user_id: str, user: User, db: Session) -> SharedProfileR
         else None
     )
     cardio = shared_cardio(db, member.id, sharing)
-    all_time, past_year = training_time_totals_pair(db, member.id, past_year_start(date.today()))
+    all_time, past_year = training_time_totals_pair(db, member.id, past_year_start(member_today()))
     return SharedProfileRead(
         **summary.model_dump(),
         profile_border_requirement=border_requirement,
@@ -1248,7 +1249,7 @@ def get_shared_collection(
 
 def shared_collection_data(user_id: str, user: User, db: Session) -> SharedCollectionRead:
     member, _ = viewable_member(db, user, user_id)
-    today = date.today()
+    today = member_today()
     history = read_border_history(db, member, today)
     earned = sync_badges(db, member, today, history).earned
     sex = known_sex(member.sex)
@@ -2134,7 +2135,7 @@ def friend_requests(db: Session, user: User) -> list[tuple[User, Friendship]]:
 def training_dates(db: Session, user_ids: list[str]) -> dict[str, list[date]]:
     if not user_ids:
         return {}
-    cutoff = date.today() - timedelta(days=ACTIVITY_DAYS - 1)
+    cutoff = member_today() - timedelta(days=ACTIVITY_DAYS - 1)
     dates: dict[str, list[date]] = {user_id: [] for user_id in user_ids}
     for user_id, day in db.execute(
         select(TrainingWorkout.user_id, TrainingWorkout.workout_date)

@@ -59,6 +59,7 @@ from .feedback import admin_feedback_router, feedback_router
 from .frontend import FrontendFiles
 from .home_layout import router as home_layout_router
 from .machine_settings import router as machine_settings_router
+from .member_day import MemberDayMiddleware
 from .models import (
     Clip,
     ClipUploadStatus,
@@ -246,6 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_throttle = LoginThrottle()
     app.state.save_rate_limiter = SaveRateLimiter()
     app.state.push_rate_limiter = SaveRateLimiter()
+    app.add_middleware(MemberDayMiddleware)
     app.add_middleware(ClientVersionGateMiddleware)
     app.add_middleware(CsrfOriginMiddleware)
 

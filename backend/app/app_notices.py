@@ -14,6 +14,7 @@ from .account_limits import limit_save_rate
 from .auth import CurrentUser
 from .client_versions import ClientVersion, parse_version
 from .database import get_db
+from .member_day import member_today
 from .training_metrics import get_setting, set_setting
 
 NOTICES_KEY = "app_notices"
@@ -72,7 +73,7 @@ def save_app_notices(
     client_version: ClientVersion = None,
 ) -> AppNotices:
     week = payload.weekly_review_seen
-    if week is not None and week > date.today() + CLOCK_TOLERANCE:
+    if week is not None and week > member_today() + CLOCK_TOLERANCE:
         raise HTTPException(422, "That week has not started yet.")
     # An app cannot have shown the notes of a release newer than itself.
     running = parse_version(client_version)

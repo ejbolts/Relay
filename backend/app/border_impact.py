@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .member_day import latest_day, member_today
 from .models import (
     ExerciseKind,
     PersonalRecord,
@@ -153,7 +154,8 @@ def border_impact(
 ) -> BorderImpactRead:
     """The borders and badges the account has now and would not have once this workout is
     deleted."""
-    today = today or date.today()
+    # A workout from a later day somewhere else already counts there (see member_day).
+    today = today or max(member_today(), min(workout.workout_date, latest_day()))
     # A workout dated after today counts for nothing yet and comes after every record.
     if workout.workout_date > today:
         return BorderImpactRead(borders=[])
