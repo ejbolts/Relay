@@ -156,7 +156,7 @@ another one to merge first.
   belongs to the day it was started, or just after midnight. "Duration not known" is an added mark in the phone's queue,
   so that no older release throws the entry away.
 - **Done when:** Both kinds of split, midnight, an offline finish and an older release's queue are tested.
-- **Status:** Being built.
+- **Status:** Built, in review.
 
 ### A13. Body history that belongs to the app
 
@@ -166,7 +166,7 @@ another one to merge first.
 - **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
   weekly review.
 - **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
-- **Status:** Half built.
+- **Status:** Built, in review.
 
 ### A14. Menus that look like one app
 
