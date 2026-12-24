@@ -162,8 +162,8 @@ export function AccountArchivePanel({ onRestore }: { onRestore: (file: File) => 
             </tbody>
           </table>
           {skipped && <p className="account-archive-note">{skipped}</p>}
-          {sharing && <p className="account-archive-note">{sharing}</p>}
           <p className="account-archive-warning">{ARCHIVE_RESTORE_WARNING}</p>
+          {sharing && <p className="account-archive-note">{sharing}</p>}
           {restoreError && (
             <p className="inline-error" role="alert">
               {restoreError}
