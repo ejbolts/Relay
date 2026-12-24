@@ -145,6 +145,23 @@ describe("a finish refused because of this device's own lost save", () => {
     expect(readFinishedWorkouts(storage)).toEqual([item]);
   });
 
+  it('is recognised when it was the first of the workout, so no revision was agreed', async () => {
+    const storage = memoryStorage();
+    const local = draft('Bench, set 1 done');
+    // The last agreed state was another workout's end.
+    noteUnansweredDraftSave('me', { revision: 6, draft: local }, storage);
+    const fields = { active_workout_session_id: SESSION, active_workout_unanswered: true };
+    const item = finished(draft('Bench, all sets done'), fields);
+    const read = vi.fn(async (): Promise<SharedWorkoutSnapshot> => ({ revision: 7, draft: local }));
+    const again = await finishAfterOwnLostSave(item, read, storage);
+    expect(again?.pendingSave.payload.active_workout_revision).toBe(7);
+    // Another device logged a set in it, or ended it.
+    read.mockResolvedValue({ revision: 8, draft: draft('Bench, set 1 done; one more') });
+    await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
+    read.mockResolvedValue({ revision: 8, draft: null });
+    await expect(finishAfterOwnLostSave(item, read, storage)).resolves.toBeNull();
+  });
+
   it('is not checked for a finish against another revision or account', async () => {
     const storage = memoryStorage();
     const { item } = await finishAfterLostAnswer(storage);

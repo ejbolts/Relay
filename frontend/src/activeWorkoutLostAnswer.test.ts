@@ -448,6 +448,90 @@ describe("another device's workout, live when one finished here waits to be sent
   });
 });
 
+describe('the next workout, started on this device alone', () => {
+  const next = () => workout([row('press', [5])], 'next-session');
+  /** `started` ended here as `end` says, and the next one began before the server heard of it. */
+  function nextStarted(end: 'finished' | 'discarded') {
+    const phone = device();
+    phone.box.local = null;
+    if (end === 'finished') phone.box.queued = SESSION;
+    return { ...phone, sync: phone.open() };
+  }
+
+  it.each(['lost', 'unsent'] as const)(
+    'takes the place of one whose discard got no answer (%s)',
+    async (fate) => {
+      const { box, server, sync } = nextStarted('discarded');
+      box.link = [fate];
+      await sync.sync();
+      box.local = next();
+      await sync.sync();
+      expect(sync.status).toBe('synced');
+      expect(exercises(server.now.draft)).toEqual(['press 5']);
+      expect(exercises(box.local)).toEqual(['press 5']);
+    },
+  );
+
+  it('asks when another device went on with the discarded one', async () => {
+    const { box, server, sync } = nextStarted('discarded');
+    box.link = ['unsent'];
+    await sync.sync();
+    const theirs = { revision: 6, draft: workout([squat, row('curl', [12, 10])]) };
+    server.now = theirs;
+    box.local = next();
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    expect(server.now).toEqual(theirs);
+  });
+
+  it('asks when another device started one', async () => {
+    const { box, server, sync } = nextStarted('discarded');
+    box.link = ['lost'];
+    await sync.sync();
+    const theirs = { revision: 7, draft: workout([row('plank', [1])], 'their-session') };
+    server.now = theirs;
+    box.local = next();
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    expect(server.now).toEqual(theirs);
+  });
+
+  it.each([true, false])(
+    'follows one whose finish was just accepted (heard of it first: %s)',
+    async (announced) => {
+      const { box, server, sync } = nextStarted('finished');
+      box.local = next();
+      await sync.sync();
+      // Not sent while the finished one is still live there.
+      expect(server.now.draft?.clientSessionId).toBe(SESSION);
+      server.finish(SESSION, { active_workout_revision: 5 }, []);
+      if (announced) await sync.sync();
+      box.queued = null;
+      await sync.sync();
+      expect(sync.status).toBe('synced');
+      expect(exercises(server.now.draft)).toEqual(['press 5']);
+    },
+  );
+
+  it('leaves the note of the lost save which the finish before it has to name', async () => {
+    const { box, server, open, storage } = device();
+    server.now = { revision: 5, draft: null };
+    box.base = structuredClone(server.now);
+    box.link = ['lost'];
+    const sync = open();
+    await sync.sync();
+    box.queued = SESSION;
+    box.local = next();
+    await sync.sync();
+    expect(noteUnansweredDraftSave('me', undefined, storage)?.sessionId).toBe(SESSION);
+    server.finish(SESSION, { active_workout_revision: 6 }, []);
+    box.queued = null;
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(exercises(server.now.draft)).toEqual(['press 5']);
+  });
+});
+
 describe('the size of a save on a weak connection', () => {
   /** How many drafts each request carried, `tries` in a row without an answer. */
   async function requests(tries: number, edit: boolean, moved: boolean) {

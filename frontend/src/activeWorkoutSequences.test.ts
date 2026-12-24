@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { ActiveWorkoutSynchronizer, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
+import {
+  ActiveWorkoutSynchronizer,
+  type FinishFields,
+  type SharedWorkoutSnapshot,
+} from './activeWorkoutSynchronizer';
 import { SharedWorkoutServer } from './sharedWorkoutTestServer';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { noteUnansweredDraftSave, ownLostSaveRevision } from './unansweredDraftSaves';
@@ -76,14 +80,14 @@ class Ledger {
       this.removed.set(key, (this.removed.get(key) ?? new Map()).set(device, gone));
   }
 
-  end(workout: string, rows: Rows, finished: boolean, unnamed: boolean) {
+  end(workout: string, rows: Rows, finished: boolean, unnamed = false) {
     const before = this.ended.get(workout);
     this.ended.set(workout, {
       rows: finished || !before ? rows : before.finished ? before.rows : [...before.rows, ...rows],
       finished: finished || Boolean(before?.finished),
       // What the one who discarded it gave up may be missing from what the other finished.
-      // Known gap: finished before any save of it was answered, it names no revision, and the
-      // server can't see that another device changed it meanwhile.
+      // Known gap: finished before any save of it was answered, it names no revision, and an
+      // older server doesn't see that another device changed it meanwhile.
       unchecked: unnamed || Boolean(before && (before.unchecked || before.finished !== finished)),
     });
   }
@@ -188,7 +192,7 @@ async function run(seed: number, older: boolean) {
       discarded: null as string | null,
       undo: [] as { keys: string[]; back: (rows: Rows) => void }[],
       /** Finished here and not yet sent. */
-      queue: [] as { workout: string; revision?: number; rows: Rows }[],
+      queue: [] as { workout: string; fields: FinishFields; rows: Rows }[],
       open: () =>
         new ActiveWorkoutSynchronizer(
           {
@@ -330,19 +334,18 @@ async function run(seed: number, older: boolean) {
   async function sync(device: (typeof devices)[number]) {
     if (device.link === 'ok')
       for (const item of [...device.queue]) {
-        const send = (revision?: number) => server.finish(item.workout, revision, item.rows);
+        const send = (fields: FinishFields) => server.finish(item.workout, fields, item.rows);
         // Refused because of this device's own save that lost its answer: sent again against it.
         const own = async () => {
-          const payload = {
-            active_workout_revision: item.revision,
-            active_workout_session_id: item.workout,
-          };
-          const refused = { pendingSave: { userId: 'me', payload } } as FinishedWorkout;
-          return ownLostSaveRevision(refused, device.notes(), await server.read()) ?? undefined;
+          const refused = {
+            pendingSave: { userId: 'me', payload: item.fields },
+          } as FinishedWorkout;
+          const revision = ownLostSaveRevision(refused, device.notes(), await server.read());
+          return revision !== null && { active_workout_revision: revision };
         };
-        if ((await send(item.revision)) || (await send((await own()) ?? item.revision))) {
-          // The server announces the end before its answer empties the queue.
-          await device.sync.sync();
+        if ((await send(item.fields)) || (await send({ ...item.fields, ...(await own()) }))) {
+          // The server mostly announces the end before its answer empties the queue.
+          if (chance(0.5)) await device.sync.sync();
           device.queue = device.queue.filter((other) => other !== item);
         } else review = true;
       }
@@ -366,18 +369,19 @@ async function run(seed: number, older: boolean) {
     } else if (device.local && chance(0.15)) {
       const { clientSessionId: workout, movements: rows } = device.local;
       const finished = chance(0.5);
-      let revision: number | undefined;
+      let unnamed = false;
       if (finished) {
         device.link = pick(LINKS);
         try {
-          revision = (await device.sync.finishFields()).active_workout_revision;
+          const fields = await device.sync.finishFields();
+          unnamed = older && fields.active_workout_revision === undefined;
+          device.queue.push({ workout: workout!, fields, rows: device.local.movements });
         } catch {
           log.push(`${device.id} can't finish: ${device.link}`);
           continue;
         }
-        device.queue.push({ workout: workout!, revision, rows: device.local.movements });
       }
-      ledger.end(workout!, rows, finished, finished && revision === undefined);
+      ledger.end(workout!, rows, finished, unnamed);
       device.local = null;
       device.discarded = finished ? null : workout!;
       device.undo.length = 0;

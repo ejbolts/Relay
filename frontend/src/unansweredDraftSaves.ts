@@ -134,8 +134,9 @@ export function noteUnansweredDraftSave(
 
 /**
  * The revision a refused finish can use instead: the server's, when its live copy of this workout
- * is exactly a save this device sent against the finish's revision and never heard back about, so
- * nothing changed anywhere else. Null otherwise, and the finish waits for review as before.
+ * is exactly a save this device sent against the finish's revision (or, without one, before it
+ * agreed any) and never heard back about, so nothing changed anywhere else. Null otherwise, and the
+ * finish waits for review as before.
  */
 export function ownLostSaveRevision(
   item: FinishedWorkout,
@@ -144,21 +145,24 @@ export function ownLostSaveRevision(
 ): number | null {
   const { active_workout_revision: revision, active_workout_session_id: sessionId } =
     item.pendingSave.payload;
-  if (!mayBeOwnLostSave(item, saves) || revision == null) return null;
-  if (remote.revision <= revision || remote.draft?.clientSessionId !== sessionId) return null;
+  if (!mayBeOwnLostSave(item, saves)) return null;
+  if (remote.revision <= (revision ?? 0) || remote.draft?.clientSessionId !== sessionId)
+    return null;
   return saves!.signatures.includes(draftSignature(remote.draft)) ? remote.revision : null;
 }
 
 function mayBeOwnLostSave(item: FinishedWorkout, saves: UnansweredDraftSaves | null) {
-  const { active_workout_revision: revision, active_workout_session_id: sessionId } =
-    item.pendingSave.payload;
+  const {
+    active_workout_revision: revision,
+    active_workout_session_id: sessionId,
+    active_workout_unanswered: unanswered,
+  } = item.pendingSave.payload;
   return Boolean(
     saves &&
-    revision != null &&
     sessionId &&
     saves.userId === item.pendingSave.userId &&
     saves.sessionId === sessionId &&
-    saves.revision === revision,
+    (revision == null ? unanswered : saves.revision === revision),
   );
 }
 

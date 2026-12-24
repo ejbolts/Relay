@@ -3341,7 +3341,7 @@ def insert_workout(
     # second device/tab or a retry after a lost response must not insert another workout.
     db.flush()
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
-    finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
+    finish_shared_draft(db, user.id, client_session_id, payload)
     db.flush()
     sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, exercise_ids_in(workout))
@@ -3730,7 +3730,7 @@ def replace_workout(
         db,
         user.id,
         str(payload.active_workout_session_id) if payload.active_workout_session_id else None,
-        payload.active_workout_revision,
+        payload,
     )
     db.flush()
     sync_workout_cardio_sessions(db, workout)

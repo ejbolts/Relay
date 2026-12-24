@@ -344,6 +344,8 @@ class TrainingWorkoutCreate(BaseModel):
     client_session_id: UUID | None = None
     active_workout_revision: int | None = Field(default=None, ge=1)
     active_workout_session_id: UUID | None = None
+    # Set when no save of this live workout was ever answered, so there is no revision to name.
+    active_workout_unanswered: bool = False
     name: str = Field(min_length=1, max_length=200)
     workout_date: date
     category: WorkoutCategory

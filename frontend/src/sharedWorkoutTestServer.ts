@@ -1,4 +1,5 @@
 import type {
+  FinishFields,
   SharedWorkoutChange,
   SharedWorkoutSnapshot,
   SyncDependencies,
@@ -156,10 +157,14 @@ export class SharedWorkoutServer {
   }
 
   /** Saves a finished workout, unless another device changed or finished it otherwise. */
-  finish(workout: string, revision: number | undefined, rows: Value): boolean {
-    if (this.finished.has(workout)) return this.finished.get(workout) === text(rows);
+  finish(workout: string, fields: FinishFields, rows: Value): boolean {
+    const revision = fields.active_workout_revision;
+    const unanswered = !this.older && fields.active_workout_unanswered;
+    if (this.finished.has(workout))
+      return (revision === undefined && !unanswered) || this.finished.get(workout) === text(rows);
     const live = this.now.draft?.clientSessionId === workout;
-    if (revision !== undefined && (!live || revision !== this.now.revision)) return false;
+    if (revision === undefined ? live && unanswered : !live || revision !== this.now.revision)
+      return false;
     if (live) this.now = { revision: this.now.revision + 1, draft: null };
     this.finished.set(workout, text(rows));
     return true;
