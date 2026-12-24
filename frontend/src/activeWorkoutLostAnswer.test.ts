@@ -347,3 +347,24 @@ describe('a lost answer when something else happened too', () => {
     }
   });
 });
+
+it('keeps an undone removal or asks when a second device adds a set after the lost reply', async () => {
+  const { box, server, open } = device();
+  const sync = open();
+  box.link = ['lost'];
+  box.local = workout([curl]);
+  await sync.sync();
+  expect(server.now.revision).toBe(6);
+  // The phone undoes the removal and logs another exercise while offline.
+  box.local = workout([squat, curl, row('press', [5])]);
+  // Another device, starting from revision 6, logs a curl set.
+  server.now = { revision: 7, draft: workout([row('curl', [12, 10])]) };
+  await sync.sync();
+  expect(exercises(box.local)).toContain('squat 8,8');
+  if (sync.status !== 'conflict') {
+    expect(sync.status).toBe('synced');
+    expect(exercises(server.now.draft)).toEqual(
+      expect.arrayContaining(['squat 8,8', 'curl 12,10', 'press 5']),
+    );
+  }
+});
