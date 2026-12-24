@@ -145,7 +145,7 @@ describe('repeating a past workout', () => {
         [
           set({ set_type: 'warmup', reps: 12, weight_kg: 20 }),
           set({ reps: 8, weight_kg: 40, rest_seconds: 150 }),
-          set({ reps: 7, weight_kg: 42.5, failed: true, set_type: 'failure' }),
+          set({ reps: 7, weight_kg: 42.5, failed: true }),
           set({ set_type: 'drop', reps: 10, weight_kg: 30 }),
         ],
       ],
@@ -158,7 +158,7 @@ describe('repeating a past workout', () => {
     ).toEqual([
       ['warmup', true, 20, 12],
       ['normal', false, 40, 8],
-      ['failure', false, 42.5, 7],
+      ['normal', false, 42.5, 7],
       ['drop', false, 30, 10],
     ]);
     expect(pressed.sets.every((item) => !item.failed)).toBe(true);

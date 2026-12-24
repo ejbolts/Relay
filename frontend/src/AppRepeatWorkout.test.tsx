@@ -6,6 +6,7 @@ import { App } from './App';
 import { api } from './api';
 import { browserBack } from './historyTestUtils';
 import { createToastRoot } from './toastTestUtils';
+import { addDays } from './trainingSummary';
 import { localDate } from './utils';
 import { readDashboardCache } from './workoutCache';
 import {
@@ -57,7 +58,7 @@ const bench: Exercise = {
 };
 const press: Exercise = { ...bench, id: 'press', name: 'Overhead press' };
 
-const daysAgo = (days: number) => localDate(new Date(Date.now() - days * 86_400_000));
+const daysAgo = (days: number) => addDays(localDate(), -days);
 
 function session(
   id: string,
