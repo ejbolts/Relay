@@ -510,6 +510,7 @@ training, "regular" the one with a year. They show the difference between two ve
 
 After the first 26 pull requests, three fresh investigators looked again: one at speed, one at how data can go wrong, and one
 by using everything together as four different members. The faults below were there before this review, except D12.
+They were not debated: each one was shown with a failing test or a repeatable script instead.
 
 ### D1. The day is yours, not the server's
 
