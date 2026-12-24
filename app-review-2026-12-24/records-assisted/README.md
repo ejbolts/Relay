@@ -2,7 +2,7 @@
 
 Pictures for [#720](https://github.com/ejbolts/Relay/pull/720), with its full text.
 
-**Merge #714 and #716 first**, and #695. Their own order: #691 before #714; #682, #686, #696 and #713 before #716. This branch contains all their commits and already settles where they meet, so no conflict is left to solve by hand. Planned as [D9 in the review's change list](https://github.com/ejbolts/Relay/blob/9bf6d875dda7fb6a0ef4084bdbc0989f52f40174/docs/reviews/2026-12-24-app-review/CHANGES.md#d9-right-records-on-assisted-and-bodyweight-lifts).
+**Merge #714 and #716 first**, and #695. Their own order: #691 before #714; #682, #686, #696 and #713 before #716. This branch contains all their commits and already settles where they meet, so no conflict is left to solve by hand. Planned as {{plan:D9|D9 in the review's change list}}.
 
 ## What changed and why
 
@@ -22,8 +22,8 @@ Two more faults in records:
 
 | | Before | After |
 | --- | --- | --- |
-| 60 kg of help, after 30 kg the day before | <img width="250" alt="Before: 60 kg of help is an all-time record at 0.72 times body weight" src="logger-ratio-60-before-390x844-light.jpg"> | <img width="250" alt="After: no record, and the line says least help 60 kg, 0.28 times body weight" src="logger-ratio-60-after-390x844-light.jpg"> |
-| The lift's page, same training | <img width="250" alt="Before: the top set is the one with 55 kg of help" src="page-top-before-390x844-light.jpg"> | <img width="250" alt="After: the top set is the one with 20 kg of help, and the line falls as you improve" src="page-top-after-390x844-light.jpg"> |
+| 60 kg of help, after 30 kg the day before | {{img:/tmp/relay-review/media/records-assisted/logger-ratio-60-before-390x844-light.png|Before: 60 kg of help is an all-time record at 0.72 times body weight}} | {{img:/tmp/relay-review/media/records-assisted/logger-ratio-60-after-390x844-light.png|After: no record, and the line says least help 60 kg, 0.28 times body weight}} |
+| The lift's page, same training | {{img:/tmp/relay-review/media/records-assisted/page-top-before-390x844-light.png|Before: the top set is the one with 55 kg of help}} | {{img:/tmp/relay-review/media/records-assisted/page-top-after-390x844-light.png|After: the top set is the one with 20 kg of help, and the line falls as you improve}} |
 
 ## Earned borders and badges are kept
 
@@ -37,6 +37,7 @@ An independent reviewer went through it three times, the last time on exactly th
 - **All changed records are right:** 248 on assisted lifts, 23 with empty weights, 22 in the mix, 1 in pounds. They were compared with a second way of working them out: none missing, none extra.
 - 50 accounts from version 1.4.2: nothing lost or moved. The phone and the server agree on 400 random histories.
 - **In the logger:** 60 kg of help reads "0.23× BW", and added weight, pounds, last time's sets and the record message are right. The question before a correction costs you an award came once in six edits, for the one that really costs one.
+- **One test corrected on the way:** a cardio test on `develop` could fail the whole web run by chance, because the test browser cannot scroll. It now has a stand-in for that and checks that the form is scrolled to. The app did not change for it.
 
 **To try it:** you need a body weight on file. Add an exercise called "Assisted Pull-up" and save 30 kg x 8. Then log 60 kg x 8 (no record) and 20 kg x 8 (record).
 
