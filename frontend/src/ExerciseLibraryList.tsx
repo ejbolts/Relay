@@ -8,6 +8,7 @@ import { ExerciseMuscleHelp } from './ExerciseMuscleHelp';
 import { ExerciseAddMenu, type ExerciseAddAction } from './ExerciseAddMenu';
 import { isCardioSummary } from './cardioLibrary';
 import { exerciseInitials } from './exerciseInitials';
+import { formatLastDoneDay } from './exerciseLastDone';
 import { PaginationControls } from './PaginationControls';
 import { PopupDialog } from './PopupDialog';
 import {
@@ -45,6 +46,16 @@ function savePageSize(size: number) {
     // The choice still applies until the list is closed.
   }
 }
+/**
+ * Short parts stay whole, so "Mid / Upper Back · Cable" breaks only after its dot. A longer one,
+ * such as typed equipment, may break at its spaces, so that it never has to break inside a word.
+ */
+function groupAndEquipment(...parts: (string | null)[]) {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .map((part) => (part.length > 16 ? part : part.replaceAll(' ', '\u00a0')))
+    .join('\u00a0· ');
+}
 /** Lifts chart their estimated 1RM; cardio rows chart minutes. */
 function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined }) {
   const cardio = isCardioSummary(summary);
@@ -52,7 +63,7 @@ function Sparkline({ summary }: { summary: ExerciseLibrarySummary | undefined })
     ? summary.minutes_trend
     : (summary?.trend.map((p) => p.estimated_1rm) ?? []);
   const change = (cardio ? summary.minutes_change : summary?.change_kg) ?? 0;
-  if (values.length < 2) return <span className="exercise-list-spark" aria-hidden="true" />;
+  if (values.length < 2) return null;
   const minimum = Math.min(...values),
     span = Math.max(...values) - minimum || 1;
   const points = values
@@ -177,45 +188,35 @@ export function ExerciseLibraryList({
             <span className={`exercise-list-icon${cardio ? ' cardio' : ''}`} aria-hidden="true">
               {exerciseInitials(exercise.name)}
             </span>
-            <div className="exercise-list-copy">
-              <div className="exercise-list-name">
-                <button
-                  type="button"
-                  className="exercise-list-open"
-                  data-exercise-id={exercise.id}
-                  onMouseEnter={() => actions.current.onIntent?.(exercise.id)}
-                  onPointerDown={() => actions.current.onIntent?.(exercise.id)}
-                  onFocus={() => actions.current.onIntent?.(exercise.id)}
-                  onClick={() => actions.current.onOpen(exercise.id)}
-                >
-                  <strong>{exercise.name}</strong>
-                </button>
-              </div>
-              <small>
-                {[
-                  cardio ? 'Cardio' : exercise.muscle_group,
-                  exercise.equipment,
-                  summary
-                    ? new Date(`${summary.last_date}T12:00:00`).toLocaleDateString(undefined, {
-                        day: 'numeric',
-                        month: 'short',
-                      })
-                    : loading || error
-                      ? null
-                      : 'Not trained',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+            <div className="exercise-list-name">
+              <button
+                type="button"
+                className="exercise-list-open"
+                data-exercise-id={exercise.id}
+                onMouseEnter={() => actions.current.onIntent?.(exercise.id)}
+                onPointerDown={() => actions.current.onIntent?.(exercise.id)}
+                onFocus={() => actions.current.onIntent?.(exercise.id)}
+                onClick={() => actions.current.onOpen(exercise.id)}
+              >
+                <strong>{exercise.name}</strong>
+              </button>
+              {!cardio && <ExerciseMuscleHelp exercise={exercise} />}
             </div>
-            {cardio ? <span aria-hidden="true" /> : <ExerciseMuscleHelp exercise={exercise} />}
             <Sparkline summary={summary} />
-            <span className="exercise-list-value">
-              {summary?.latest_estimated_1rm != null && (
-                <small className="exercise-list-metric">
-                  <abbr title="Estimated one-rep max">e1RM</abbr>
-                </small>
+            <small className="exercise-list-meta">
+              {groupAndEquipment(
+                cardio ? 'Cardio' : exercise.muscle_group,
+                exercise.equipment,
+                summary || loading || error ? null : 'Not trained',
               )}
+              {summary && <span>{formatLastDoneDay(summary.last_date, localDate())}</span>}
+            </small>
+            {summary?.latest_estimated_1rm != null && (
+              <small className="exercise-list-metric">
+                <abbr title="Estimated one-rep max">e1RM</abbr>
+              </small>
+            )}
+            <span className="exercise-list-value">
               <b title={summary?.normalised ? 'In your reference machine’s weights' : undefined}>
                 {minutes ? (
                   <>
