@@ -12,10 +12,16 @@ const asked = new Set<string>();
 
 /**
  * Saves a check-in at once, unless its weight looks like a typing slip: then `dialog` asks first,
- * and either saves it as typed or goes back to `field` with the number still there.
+ * and either saves it as typed or goes back to `field` with the number still there. `keep` puts
+ * the number back in a field that follows the server, as an answer can land while the popup is open.
  */
 export function useWeighInQuestion(history: readonly WeighIn[]): {
-  askThenSave: (weighIn: WeighIn, field: RefObject<HTMLElement | null>, save: () => void) => void;
+  askThenSave: (
+    weighIn: WeighIn,
+    field: RefObject<HTMLElement | null>,
+    save: () => void,
+    keep?: () => void,
+  ) => void;
   dialog: ReactNode;
 } {
   const unit = useWeightUnit();
@@ -24,6 +30,7 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
     question: WeighInQuestion;
     field: RefObject<HTMLElement | null>;
     save: () => void;
+    keep?: () => void;
   } | null>(null);
   const goBackTo = useRef<RefObject<HTMLElement | null> | null>(null);
 
@@ -35,13 +42,13 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
   }, [open]);
 
   return {
-    askThenSave(weighIn, field, save) {
+    askThenSave(weighIn, field, save, keep) {
       const key = `${user?.id ?? ''}:${weighIn.weight_kg.toFixed(2)}`;
       if (!asked.has(key)) {
         const question = weighInQuestion(weighIn, history, unit);
         if (question) {
           asked.add(key);
-          setOpen({ question, field, save });
+          setOpen({ question, field, save, keep });
           return;
         }
         asked.clear();
@@ -52,6 +59,7 @@ export function useWeighInQuestion(history: readonly WeighIn[]): {
       <WeighInQuestionDialog
         question={open.question}
         onChange={() => {
+          open.keep?.();
           goBackTo.current = open.field;
           setOpen(null);
         }}

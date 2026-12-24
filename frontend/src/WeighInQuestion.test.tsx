@@ -166,6 +166,15 @@ describe('A weight that looks like a typing slip on Home', () => {
     expect(save).toHaveBeenCalledExactlyOnceWith(83.1);
   });
 
+  it('stays in the field when the server answers late with another weight', async () => {
+    const save = await home();
+    await logOnHome('38.1');
+    await home({ save, history: [check(daysAgo(0), 83.1), ...HISTORY] });
+    await press('Change it', question()!);
+    expect(homeWeight().value).toBe('38.1');
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('is saved as typed, and says nothing about a goal', async () => {
     const save = await home();
     await logOnHome('38.1');

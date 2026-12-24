@@ -1223,7 +1223,12 @@ export function DashboardQuickBodyweight({
     setError(entry.error);
     if (entry.error !== null) return;
     const weighIn = { measurement_date: localDate(), weight_kg: entry.weightKg };
-    weighInQuestion.askThenSave(weighIn, weightField, () => void save(weighIn, fatValue));
+    weighInQuestion.askThenSave(
+      weighIn,
+      weightField,
+      () => void save(weighIn, fatValue),
+      () => setWeight(selectedWeight),
+    );
   }
 
   async function save(weighIn: WeighIn, fatValue: number) {
