@@ -852,7 +852,11 @@ function AppContent() {
     const windowStart = historyStartRef.current;
     const { revision } = await api.workoutRevision();
     const answer = await api.listWorkouts(windowStart, revision);
-    if (accountScope.isCurrent() && !isSavedCopy(answer)) showWorkouts(answer, windowStart);
+    if (!accountScope.isCurrent() || isSavedCopy(answer)) return;
+    setWorkouts((current) => [
+      ...answer,
+      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+    ]);
   };
   const syncQuestion = useWorkoutSyncQuestion(
     workoutSync.conflict,
@@ -1230,14 +1234,6 @@ function AppContent() {
     }
   }
 
-  /** Shows the workouts read from `windowStart` on, with the older ones already loaded. */
-  function showWorkouts(read: TrackedWorkout[], windowStart: string) {
-    setWorkouts((current) => [
-      ...read,
-      ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-    ]);
-  }
-
   async function refreshData({
     silent = false,
     manual = false,
@@ -1381,7 +1377,10 @@ function AppContent() {
             answeredRef.current.workouts = true;
             loadedWorkouts = nextWorkouts;
             startTransition(() => {
-              showWorkouts(nextWorkouts, windowStart);
+              setWorkouts((current) => [
+                ...nextWorkouts,
+                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+              ]);
               showHomeReads('workouts');
             });
             delivered.add('workouts');
