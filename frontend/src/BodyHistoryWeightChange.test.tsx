@@ -301,6 +301,26 @@ describe('Body history goal-aware arrows', () => {
     );
   });
 
+  it('names the year of older rows only, and says once that body fat is an estimate', async () => {
+    const year = new Date().getFullYear();
+    const checkIns = [
+      { ...measurement(`${year}-01-06`, 84), body_fat_pct: 18 },
+      { ...measurement(`${year - 1}-12-30`, 84.4), body_fat_pct: 18.4 },
+      measurement(`${year - 1}-11-02`, 85),
+    ];
+    await render(checkIns, []);
+    const years = () =>
+      rows().map((row) => row.querySelector('.body-history-date small')?.textContent ?? null);
+    expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);
+    expect(container.textContent?.match(/estimate/g)).toHaveLength(1);
+
+    await selectTab('Avg Monthly');
+    expect(years()).toEqual([null, `${year - 1}`, `${year - 1}`]);
+
+    await render([measurement(`${year}-01-06`, 84)], []);
+    expect(container.textContent).not.toContain('estimate');
+  });
+
   it('converts the amount to pounds and never shows a zero change beside an arrow', async () => {
     await render(
       [
