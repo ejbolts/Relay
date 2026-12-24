@@ -664,7 +664,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
 - **Plan:** Rows and line read the same history.
 - **Done when:** The first start equals the second, online and with a slow server.
-- **Status:** Built, in review.
+- **Status:** Reviewed, corrections being made.
 
 ### D20. Joining Train together never drops an edit
 
