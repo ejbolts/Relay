@@ -505,3 +505,104 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One shared rule each. No confetti, no reward and nothing about speed: body weight never earns anything.
 - **Done when:** Tests cover losing, gaining, keeping a range, pounds and a first check-in.
 - **Status:** Being built.
+
+## D. Found in a second sweep
+
+After the first 26 pull requests, three fresh investigators looked again: one at speed, one at how data can go wrong, and one
+by using everything together as four different members. The faults below were there before this review, except D12.
+
+### D1. The day is yours, not the server's
+
+- **Change:** The app tells the server which day it is where you are, and the server goes by that.
+- **Why:** The server uses its own clock. If that runs on UTC, it is still yesterday there until 10:00 in Brisbane: starting a training block "today" is refused, a first workout's rewards come a day late, and the Cardio page shows 0 minutes while Home shows 40.
+- **Plan:** One date per request, accepted only within a day of the server's own; older apps keep the server's day.
+- **Done when:** The same tests pass with the server's clock at UTC and twelve hours behind, and nothing is slower.
+- **Status:** Planned.
+
+### D2. Undoing an import never breaks Home
+
+- **Change:** Undo keeps an exercise that a split still uses.
+- **Why:** Import, put one of its exercises in a split, undo the import: Home and Splits fail to load from then on.
+- **Plan:** Keep what is in use, and let accounts that already have the fault open again.
+- **Done when:** The failing case opens, also for an account broken before the update.
+- **Status:** Planned.
+
+### D3. A newer export never doubles workouts
+
+- **Change:** Importing a newer Strong, Hevy or CSV export recognises exercises you renamed, merged or matched by hand.
+- **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
+- **Plan:** Remember what each imported name became.
+- **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
+- **Status:** Planned.
+
+### D4. A workout stays editable after merging exercises
+
+- **Change:** Merging two exercises that were done in the same workout leaves one exercise with all sets.
+- **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
+- **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
+- **Done when:** Such a workout, old or new, can be edited and saved.
+- **Status:** Planned.
+
+### D5. Restoring a backup never shares more than now
+
+- **Change:** A restore keeps your present sharing choices where they are stricter, and says so.
+- **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
+- **Plan:** One rule and one line in the preview.
+- **Done when:** No setting that shares something comes back wider than it is.
+- **Status:** Planned.
+
+### D6. Cleared cardio numbers stay cleared
+
+- **Change:** Calories or heart rate you empty stay empty everywhere.
+- **Why:** Cleared in the workout, they come back on the Cardio tab: 3,000 kcal and 240 bpm in the test.
+- **Plan:** Find why the old value is kept and stop it in both directions.
+- **Done when:** Workout, session and totals agree after clearing.
+- **Status:** Planned.
+
+### D7. You see every comment on your own workouts
+
+- **Change:** A workout's owner sees and can delete every comment on it.
+- **Why:** A comment by somebody whose profile you cannot see is hidden from you but not from their friends. You get no notice, and deleting it answers "not found".
+- **Plan:** One rule for who sees a comment, written down.
+- **Done when:** Tests cover friends, former friends, private and blocked members.
+- **Status:** Planned.
+
+### D8. A friend who leaves takes no reward with them
+
+- **Change:** Trained Together and Gym Buddies stay when the other person deletes their account.
+- **Why:** Both badges vanish, also from your profile, with their dates.
+- **Plan:** Keep the reward and its date, and nothing about the person who left.
+- **Done when:** The badge is still pinned after the friend's account is gone, and no trace of them is stored.
+- **Status:** Planned.
+
+### D9. Right records on assisted and bodyweight lifts
+
+- **Change:** More help on an assisted machine is never a record. Pull-ups with an empty weight can be one.
+- **Why:** Going from 20 to 60 kg of help counts as a new record, while 6, 8 and 12 pull-ups with the weight left empty never do.
+- **Plan:** One shared rule for app and server; earned borders and badges stay.
+- **Done when:** Both sides give the same records for the same cases, and no sample account loses a reward.
+- **Status:** Planned.
+
+### D10. After finishing without signal, Home moves on
+
+- **Change:** Home stops offering the workout you have just done.
+- **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
+- **Plan:** Use what the phone already knows, and one line for the reason.
+- **Done when:** Finished offline, Home shows the day as done.
+- **Status:** Planned.
+
+### D11. Finishing touches
+
+- **Change:** Small things that look unfinished: a nearly black line in opened workouts, "· 23 Dec 2026", a tour that names a tab that does not exist, three names for the profile name, no message after pinning a badge, and keyboard focus that gets lost or hides under the tab bar.
+- **Why:** Found by using the whole app as four different members.
+- **Plan:** Each is a line or two.
+- **Done when:** Each is checked in the running app, light and dark.
+- **Status:** Planned.
+
+### D12. Closest swaps first
+
+- **Change:** Among equal matches, Swap exercise lists the lift with the fewest other muscles first.
+- **Why:** With the 60 new exercises of #676, Clean and Jerk is the second-best swap for a Romanian Deadlift, because extra muscles cost nothing and ties go by name.
+- **Plan:** Order only; the match itself stays.
+- **Done when:** For the lifts affected, the simple swaps come first.
+- **Status:** Planned.
