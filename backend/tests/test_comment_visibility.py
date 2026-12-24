@@ -13,6 +13,9 @@ from test_sharing import befriend, share
 from test_workout_comments import post
 from test_workout_reactions import log_workout
 
+from app.database import SessionLocal
+from app.models import User
+
 BODY = "Nice ego lifting"
 
 
@@ -117,10 +120,36 @@ def test_a_member_who_turned_private_is_hidden_from_everyone_but_the_owner(peopl
     share(author, "private")
     assert bodies(owner, owner.discussion) == [BODY]
     assert bodies(witness, owner.discussion) == bodies(admin, owner.discussion) == []
-    # Their profile and photo stay private.
+    # Their profile stays private.
     profile = f"/api/sharing/profiles/{author.user['id']}"
     assert owner.get(profile).status_code == owner.get(f"{profile}/photo").status_code == 404
     assert owner.delete(f"/api/sharing/comments/{comment['id']}").status_code == 204
+
+
+def test_only_the_name_of_a_private_author_comes_with_their_comment(people):
+    owner, author, witness, admin = people
+    comment = post(author, owner.discussion, BODY)
+    post(owner, owner.discussion, "Thanks", reply_to_id=comment["id"])
+    with SessionLocal() as db:
+        member = db.get(User, author.user["id"])
+        member.profile_photo_filename, member.profile_border = "face.webp", "first-steps"
+        db.commit()
+
+    def shown(viewer: TestClient) -> list[dict]:
+        """The author as the comment, the answer to it and any notice show them."""
+        items = viewer.get(owner.discussion).json()["items"]
+        found = viewer.get("/api/sharing/notifications").json()["comments"]
+        mine = [notice for notice in found if notice["id"] == author.user["id"]]
+        return [items[0]["author"], items[1]["reply_to"], *mine]
+
+    assert len(shown(owner)) == 3
+    for card in shown(owner):
+        assert card["profile_photo_url"] and card["profile_border"] == "first-steps"
+    share(author, "private")
+    assert len(shown(owner)) == 3
+    for card in shown(owner):
+        assert card["display_name"] == "Author"
+        assert card["profile_photo_url"] is None and card["profile_border"] is None
 
 
 def test_an_owner_who_turned_private_keeps_the_comments_on_their_workout(people):
@@ -159,6 +188,32 @@ def test_a_block_hides_the_comments_from_everyone_until_it_ends(people, blocked_
     assert blocker.delete(block).status_code == 204
     for viewer in (owner, witness, admin):
         assert bodies(viewer, owner.discussion) == [BODY, "Leave it"]
+
+
+@pytest.mark.parametrize("blocked_by", ["owner", "witness"])
+def test_a_block_with_the_owner_hides_reactions_to_comments_too(people, blocked_by):
+    owner, author, witness, admin = people
+    comment = post(author, owner.discussion, BODY)
+    reaction = f"/api/sharing/comments/{comment['id']}/reaction"
+    assert witness.put(reaction, json={"reaction": "fire"}).status_code == 200
+
+    def seen(viewer: TestClient) -> list[dict]:
+        [item] = viewer.get(owner.discussion).json()["items"]
+        return item["reactions"]["counts"]
+
+    fire = [{"reaction": "fire", "count": 1}]
+    assert seen(owner) == seen(author) == fire
+    assert notices(author) == [("comment_reaction", BODY)]
+    blocker, blocked = (owner, witness) if blocked_by == "owner" else (witness, owner)
+    block = f"/api/sharing/blocks/{blocked.user['id']}"
+    assert blocker.post(block).status_code == 204
+    # The author has no block with anyone: what they see agrees with their notices.
+    assert seen(owner) == seen(author) == []
+    assert notices(author) == []
+
+    assert blocker.delete(block).status_code == 204
+    assert seen(owner) == seen(author) == fire
+    assert notices(author) == [("comment_reaction", BODY)]
 
 
 def test_a_block_between_two_others_hides_only_from_those_two(people):
