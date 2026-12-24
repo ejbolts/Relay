@@ -243,6 +243,10 @@
   margin-top: 1rem;
 }
 
+.settings-hub .training-preferences-grid + .notification-setting-row {
+  margin-top: 0.75rem;
+}
+
 /* A panel's title never sits directly on its first field or button. Vertical margins
    collapse, so content with its own larger top margin keeps it. */
 .settings-hub .settings-panel:not(.is-collapsed) > header,
@@ -257,8 +261,16 @@
   font-weight: 550;
 }
 
+/* Alone on its row where phones show two columns, the last field takes the whole row. */
+@media (max-width: 620px) {
+  .settings-hub .training-preferences-grid label:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
 .settings-hub .training-preferences-grid :is(input, select),
 .settings-hub .body-trend-default-fields select {
+  min-width: 0;
   min-height: 2.75rem;
   border-color: var(--p-line-strong);
   background: var(--p-surface-2);

@@ -69,6 +69,8 @@ function button(text: string) {
 async function click(text: string) {
   await act(async () => button(text).click());
 }
+const goBack = () =>
+  act(async () => document.querySelector<HTMLButtonElement>('.popup-dialog-back')!.click());
 /** The split editor is a full screen, closed with its back button. */
 async function closeEditor() {
   const back = document.querySelector<HTMLButtonElement>(
@@ -204,7 +206,8 @@ it('makes templates available only after a saved day change and blocks them agai
   await editCopy();
   await click('Add rest day');
   expect(button('Full body / Rest').disabled).toBe(true);
-  await closeEditor();
+  await goBack();
+  await click('Discard');
   expect(button('Full body / Rest').disabled).toBe(true);
   await editCopy();
   await click('Add rest day');
@@ -285,6 +288,105 @@ it('goes back without a message, or on to the library from All splits', async ()
   expect(document.querySelector('.split-editor-all')).toBeNull();
   await closeEditor();
   expect(edited).toHaveBeenCalledOnce();
+});
+const editor = () => document.querySelector<HTMLDialogElement>('dialog.routine-editor-screen');
+const question = () => document.querySelector<HTMLDialogElement>('dialog.discard-changes-dialog');
+const nameField = '.routine-editor input[aria-label="Split name"]';
+/** What Escape, phone Back and the edge swipe send to the dialog on top. */
+const cancel = (dialog: HTMLDialogElement) =>
+  act(async () => void dialog.dispatchEvent(new Event('cancel', { cancelable: true })));
+it.each([
+  ['the arrow', goBack],
+  ['Escape and phone Back', () => cancel(editor()!)],
+  ['All splits', () => click('All splits')],
+])('asks before %s drops changes to a split', async (_, leave) => {
+  await mount(undefined, true);
+  await input(nameField, 'Mine');
+  await leave();
+  expect(question()?.querySelector('h2')?.textContent).toBe('Discard changes?');
+  expect(question()?.querySelector('p')?.textContent).toBe(
+    'Your changes to this split will be lost.',
+  );
+  await click('Keep editing');
+  expect(question()).toBeNull();
+  expect(document.querySelector<HTMLInputElement>(nameField)?.value).toBe('Mine');
+
+  // Leaving the question itself keeps the changes too.
+  await leave();
+  await cancel(question()!);
+  expect(question()).toBeNull();
+  expect(document.querySelector<HTMLInputElement>(nameField)?.value).toBe('Mine');
+  expect(edited).not.toHaveBeenCalled();
+
+  await leave();
+  await click('Discard');
+  expect(question()).toBeNull();
+  expect(editor()).toBeNull();
+  expect(api.routines.save).not.toHaveBeenCalled();
+});
+it.each([
+  ['the arrow', goBack],
+  ['Escape and phone Back', () => cancel(editor()!)],
+  ['All splits', () => click('All splits')],
+])('does not ask when %s leaves a split as it was', async (_, leave) => {
+  await mount(undefined, true);
+  // Changed and put back: what counts is what would be saved.
+  await input(nameField, 'Mine');
+  await input(nameField, plan.name);
+  await click('Add rest day');
+  await click('Remove day 3');
+  await act(async () => useSwitch().click());
+  await act(async () => useSwitch().click());
+  await leave();
+  expect(question()).toBeNull();
+  expect(editor()).toBeNull();
+});
+it('counts using a split and its start date as changes, but not a date it will not use', async () => {
+  await mount();
+  await click('Edit split');
+  await input('.split-editor-start input', '2026-11-03');
+  await goBack();
+  expect(question()).not.toBeNull();
+  await click('Discard');
+
+  await click('Edit split');
+  await act(async () => useSwitch().click());
+  await goBack();
+  expect(question()).not.toBeNull();
+  await click('Discard');
+  expect(editor()).toBeNull();
+
+  await click('Push / Pull / Legs');
+  await act(async () => useSwitch().click());
+  await input('.split-editor-start input', '2026-11-03');
+  await act(async () => useSwitch().click());
+  await goBack();
+  expect(question()).toBeNull();
+  expect(editor()).toBeNull();
+});
+it('asks before a typed workout type that was never added is lost', async () => {
+  await mount(undefined, true);
+  await input('.split-new-type input', 'Full body A');
+  await goBack();
+  expect(question()).not.toBeNull();
+  await click('Keep editing');
+  await input('.split-new-type input', ' ');
+  await goBack();
+  expect(question()).toBeNull();
+  expect(editor()).toBeNull();
+});
+
+it('still asks after a failed save, and not once a save has gone through', async () => {
+  await mount(undefined, true);
+  await input(nameField, 'Mine');
+  vi.mocked(api.routines.save).mockRejectedValueOnce(new Error('Offline'));
+  await submit();
+  await goBack();
+  expect(question()).not.toBeNull();
+  await click('Keep editing');
+  await submit();
+  expect(question()).toBeNull();
+  expect(edited).toHaveBeenCalledExactlyOnceWith('Split saved.');
 });
 it('opens the library from Edit split when no split is in use', async () => {
   vi.mocked(api.getTrainingSplit).mockResolvedValue(null);

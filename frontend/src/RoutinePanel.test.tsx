@@ -519,6 +519,12 @@ it("explains each exercise's set credits and charts partial-set changes made the
   expect(document.querySelector('.routine-exercise-main small')?.textContent).toBe(
     'Chest · Triceps ½',
   );
+  // Each muscle is one piece, so a narrow card breaks the line between them.
+  expect(
+    [...document.querySelectorAll('.routine-exercise-main small > span')].map(
+      (muscle) => muscle.textContent,
+    ),
+  ).toEqual(['Chest ·', 'Triceps ½']);
   await click('Muscle set credits for Bench press');
   const credits = document.querySelector('.exercise-muscle-dialog')!;
   expect(credits.textContent).toContain('Direct work');

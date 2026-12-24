@@ -90,18 +90,13 @@
   background: var(--p-accent-soft);
   border-color: var(--p-accent);
 }
-.split-template > span:first-child {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem;
-  min-height: 20px;
-}
 .split-template strong {
+  display: block;
   font-size: 0.78rem;
   font-weight: 650;
 }
 .split-template .pulse-icon {
+  margin-left: auto;
   width: 16px;
   height: 16px;
   color: var(--p-accent-text);
@@ -109,11 +104,13 @@
 }
 .split-template-pattern {
   display: flex;
+  align-items: center;
   gap: 4px;
-  margin-top: 0.6rem;
+  margin-top: 0.4rem;
 }
 .split-template-pattern i {
   display: block;
+  min-width: 0;
   width: 25px;
   height: 5px;
   border-radius: 4px;
@@ -235,9 +232,10 @@
   height: 14px;
 }
 .split-new-type {
-  margin-top: 0.85rem;
+  margin-top: 0;
 }
 .split-new-type summary {
+  padding-block: 0.9rem;
   color: var(--p-accent-text);
   font-size: 0.75rem;
   cursor: pointer;
@@ -246,7 +244,6 @@
 .split-new-type > div {
   display: flex;
   gap: 0.5rem;
-  margin-top: 0.65rem;
 }
 .split-new-type input {
   flex: 1;
@@ -268,14 +265,15 @@
   font-size: 0.65rem;
   color: var(--p-muted);
 }
+/* 44 px to touch, reaching over the blank space around the row so its dates keep their room. */
 .routine-panel .split-preview-controls .split-icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: 44px;
+  height: 44px;
+  margin: -6px;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -283,7 +281,7 @@
   color: var(--p-ink-2);
 }
 .routine-panel .split-preview-controls .split-calendar-toggle {
-  margin-right: 0.2rem;
+  margin-right: 4px;
 }
 .routine-panel .split-calendar-toggle[aria-pressed='true'] {
   background: var(--p-accent-soft);
@@ -308,7 +306,7 @@
   background: var(--p-surface);
   border: 1px solid var(--p-line);
   border-radius: 10px;
-  padding: 0.65rem 0.15rem;
+  padding: 0.65rem 0;
   /* A mixed day's extra line must not push the other tiles' contents down. */
   align-content: start;
 }
@@ -368,7 +366,8 @@
 }
 .training-split-setting {
   margin-bottom: 1rem;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(min(6rem, 45%), 1fr) auto;
   align-items: center;
   gap: 0.7rem;
   width: 100%;
@@ -379,11 +378,14 @@
   padding: 1.1rem;
   text-align: left;
 }
+/* The label keeps its line until the split's name would have less than a few words' room. */
 .training-split-setting strong {
   font-size: 1rem;
 }
 .training-split-setting > span {
-  margin-left: auto;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   color: var(--p-ink-2);
   font-size: 0.75rem;
 }
