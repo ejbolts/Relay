@@ -745,8 +745,10 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
             )
     if renamed_default or equipment_backfilled or promoted_custom:
         bump_workout_cache_revision(db, user_id)
-    db.commit()
+    db.flush()
+    # Commits the exercises together with their muscles, if it changes any.
     seed_muscle_mappings(db, user_id)
+    db.commit()
 
 
 def workout_options():

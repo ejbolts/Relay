@@ -69,19 +69,29 @@ OPENING_GRACE_SECONDS = 1.0
 # Another request that has waited this long takes the next free turn regardless.
 OTHER_MAX_WAIT_SECONDS = 5.0
 
-# Requests that hold a whole uploaded file in memory. They run one at a time.
-IMPORT_PREVIEW_PATH = "/api/workouts/import/preview"
-IMPORT_PATHS = frozenset(
-    {IMPORT_PREVIEW_PATH, "/api/workouts/import", "/api/body-measurements/import"}
-)
-# Undoing an import (DELETE) holds the database as long as the import did.
+# Requests that hold a whole uploaded file in memory, or the database for long. One at a time.
+IMPORT_PATHS = frozenset({"/api/workouts/import", "/api/body-measurements/import"})
+# Undoing an import (DELETE) holds the database longer than the import did: it deletes row by row.
 IMPORT_BATCH_PREFIX = "/api/workouts/import/batches/"
+# These take the same turn, while other saves carry on. Reviewing a file saves nothing. Restoring
+# an archive replaces the account's data in one save and works out its records in the next, and no
+# import may take the database in between.
+SHARED_IMPORT_PATHS = frozenset({"/api/workouts/import/preview", "/api/account-archive/restore"})
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-# Sent as a POST for its upload, but saves nothing.
-READ_ONLY_POSTS = frozenset({"/api/cardio/scan"})
+# Sent as a POST or PUT, but these save nothing: rest timers live in memory.
+READ_ONLY_POSTS = frozenset(
+    {
+        "/api/account-archive/preview",
+        "/api/cardio/scan",
+        "/api/notifications/push/rest-timer",
+        "/api/notifications/push/rest-timer/cancel",
+    }
+)
 # How long a save waits for an import before it is refused, as for any other save.
 SAVE_WAIT_SECONDS = BUSY_TIMEOUT_SECONDS
-# After an import that kept saves waiting, the next import lets them go first for this long.
+# After an import that kept saves waiting, the next import lets them go first for this long. An
+# import that starts at once takes the database before they do, and five of them then hold every
+# request turn until they are refused: nobody can read anything meanwhile.
 IMPORT_GAP_SECONDS = 1.0
 
 
@@ -350,7 +360,7 @@ class ImportLane:
 
     @asynccontextmanager
     async def turn(self, *, saves: bool) -> AsyncGenerator[None, None]:
-        """The one import turn; `saves` is False for the review of a file, which only reads."""
+        """The one import turn; while `saves` is False other members' saves need not wait for it."""
         imports = self.on_this_loop()
         loop = asyncio.get_running_loop()
         async with imports.one_at_a_time:
@@ -393,8 +403,9 @@ async def request_session_turn(connection: HTTPConnection) -> AsyncGenerator[Non
     """
     path = connection.scope["path"]
     if connection.scope.get("method") not in READ_METHODS and path not in READ_ONLY_POSTS:
-        if path in IMPORT_PATHS or path.startswith(IMPORT_BATCH_PREFIX):
-            async with import_lane.turn(saves=path != IMPORT_PREVIEW_PATH):
+        shared = path in SHARED_IMPORT_PATHS
+        if shared or path in IMPORT_PATHS or path.startswith(IMPORT_BATCH_PREFIX):
+            async with import_lane.turn(saves=not shared):
                 yield
             return
         await import_lane.wait_to_save()

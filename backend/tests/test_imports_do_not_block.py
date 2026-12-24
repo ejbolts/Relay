@@ -19,10 +19,11 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from conftest import register_user
+from conftest import TEST_INVITE_CODE, create_session, register_user, upload
 from fastapi.testclient import TestClient
 from sqlalchemy import event, func, select, text, update
 from sqlalchemy.exc import OperationalError
+from test_account_archive import download, send
 from test_active_workouts import PATH as LIVE_WORKOUT
 from test_active_workouts import draft
 from test_csv_import_safety import csv_file, row
@@ -31,7 +32,7 @@ from test_workout_auto_save import enable, prepared, put, save_due, stored
 from test_workout_reactions import log_workout
 from test_workout_save_sessions import payload_for
 
-from app import database, tracker
+from app import account_archive, database, tracker
 from app.auth import LAST_SEEN_WRITE_INTERVAL, as_utc
 from app.config import get_settings
 from app.database import (
@@ -45,8 +46,12 @@ from app.models import (
     ActiveWorkoutSync,
     BodyMeasurement,
     CardioSession,
+    Clip,
+    Exercise,
     LiveWorkout,
+    PushSubscription,
     TrainingWorkout,
+    User,
     UserSession,
     WorkoutComment,
     WorkoutReaction,
@@ -54,6 +59,7 @@ from app.models import (
 
 IMPORT = "/api/workouts/import"
 PREVIEW = "/api/workouts/import/preview"
+PUSH = "/api/notifications/push"
 # Long enough for a busy machine; only a request that is stuck ever waits for it.
 STUCK_SECONDS = 20
 
@@ -271,6 +277,87 @@ def test_a_file_waits_while_another_is_being_reviewed(one_server, people, monkey
         assert importing.result(STUCK_SECONDS).json()["workouts_created"] == 1
 
 
+def test_an_import_never_comes_between_the_two_saves_of_a_restore(one_server, people, monkeypatch):
+    """The data is replaced first and its records are worked out in a second save."""
+    restorer, importer = one_server
+    import_file(restorer, csv_file(row(80), row(90, day="2026-07-18")))
+    records = restorer.get("/api/personal-records").json()
+    archive = download(restorer)
+    replaced, finish = threading.Event(), threading.Event()
+    original = account_archive.rebuild_personal_records
+
+    def hold(*args):
+        replaced.set()
+        assert finish.wait(STUCK_SECONDS)
+        return original(*args)
+
+    monkeypatch.setattr(account_archive, "rebuild_personal_records", hold)
+    with held_import(monkeypatch) as (entered, release):
+        restoring = people.submit(send, restorer, archive)
+        assert replaced.wait(STUCK_SECONDS)
+        importing = people.submit(import_file, importer, csv_file(row()))
+        assert not entered.wait(0.5)
+        # Anybody else's saves carry on.
+        weigh_in = {"measurement_date": "2026-11-24", "weight_kg": 84}
+        saving = people.submit(importer.post, "/api/body-measurements", json=weigh_in)
+        assert saving.result(STUCK_SECONDS).status_code == 200
+        finish.set()
+        assert restoring.result(STUCK_SECONDS).status_code == 200
+        release.set()
+        assert importing.result(STUCK_SECONDS).json()["workouts_created"] == 1
+    assert records
+    assert len(restorer.get("/api/personal-records").json()) == len(records)
+
+
+def test_a_restore_sent_during_an_import_waits_for_it(one_server, people, monkeypatch):
+    restorer, importer = one_server
+    import_file(restorer, csv_file(row(80), row(90, day="2026-07-18")))
+    archive = download(restorer)
+    monkeypatch.setattr(database, "SAVE_WAIT_SECONDS", 0.1)
+    with held_import(monkeypatch) as (entered, release):
+        importing = people.submit(import_file, importer, csv_file(row()))
+        assert entered.wait(STUCK_SECONDS)
+        restoring = people.submit(send, restorer, archive)
+        time.sleep(0.5)  # Longer than a save may wait here.
+        assert not restoring.done()
+        release.set()
+        assert importing.result(STUCK_SECONDS).status_code == 201
+        assert restoring.result(STUCK_SECONDS).status_code == 200
+    assert restorer.get("/api/personal-records").json()
+
+
+def test_requests_that_save_nothing_are_answered_during_an_import(one_server, people, monkeypatch):
+    """The import holds the database here, so one that did save something would be refused."""
+    importer, other = one_server
+    timers = importer.app.state.rest_timer_notifications
+    scheduled, cancelled = [], []
+    monkeypatch.setattr(timers, "schedule", lambda **timer: scheduled.append(timer["timer_id"]))
+    monkeypatch.setattr(timers, "cancel", lambda **timer: cancelled.append(timer["timer_id"]))
+    phone = {"endpoint": "https://web.push.apple.com/phone"}
+    keys = {"p256dh": "public-key", "auth": "auth-key"}
+    assert other.post(f"{PUSH}/subscriptions", json=phone | keys).status_code == 204
+    archive = {"file": ("relay-archive.zip", download(other), "application/zip")}
+    not_a_picture = {"file": ("run.txt", b"5 km", "text/plain")}
+    timer = phone | {"timer_id": "timer-1"}
+    requests = [
+        ("PUT", f"{PUSH}/rest-timer", {"json": timer | {"delay_seconds": 90}}, 204),
+        ("POST", f"{PUSH}/rest-timer/cancel", {"json": timer}, 204),
+        ("POST", "/api/account-archive/preview", {"files": archive}, 200),
+        ("POST", "/api/cardio/scan", {"files": not_a_picture}, 422),
+    ]
+    assert {path for _, path, *_ in requests} == database.READ_ONLY_POSTS
+    with held_import(monkeypatch) as (entered, release):
+        importing = people.submit(import_file, importer, csv_file(row()))
+        assert entered.wait(STUCK_SECONDS)
+        for method, path, content, expected in requests:
+            answer = people.submit(other.request, method, path, **content).result(STUCK_SECONDS)
+            assert answer.status_code == expected, answer.text
+        assert scheduled == cancelled == ["timer-1"]
+        assert not importing.done()
+        release.set()
+        assert importing.result(STUCK_SECONDS).status_code == 201
+
+
 async def settled() -> None:
     """Lets every task that can run get as far as it can."""
     for _ in range(10):
@@ -370,6 +457,81 @@ def test_every_kind_of_save_is_refused_whole_and_saved_once_when_sent_again(
     for method, path, body, _ in saves:
         assert other_client.request(method, path, json=body).status_code in (200, 201), path
     assert [count(model) for *_, model in saves] == [number + 1 for number in before]
+
+
+def test_a_clip_that_could_not_be_recorded_leaves_no_file(client, fake_upload, impatient):
+    session = create_session(client)["id"]
+    folder = get_settings().uploads_dir / session
+    with another_save_under_way():
+        assert_busy(upload(client, session, "clip-1", 0))
+    assert list(folder.iterdir()) == []
+    assert upload(client, session, "clip-1", 0).status_code == 200
+    assert len(list(folder.iterdir())) == 1
+
+
+def test_a_clip_refused_at_its_last_step_leaves_no_file(client, fake_upload, monkeypatch):
+    session = create_session(client)["id"]
+    folder = get_settings().uploads_dir / session
+
+    def disk_full(*_):
+        raise OperationalError("INSERT", {}, sqlite3.OperationalError("database or disk is full"))
+
+    event.listen(Clip, "before_insert", disk_full)
+    try:
+        with pytest.raises(OperationalError, match="disk is full"):
+            upload(client, session, "clip-1", 0)
+    finally:
+        event.remove(Clip, "before_insert", disk_full)
+    assert list(folder.iterdir()) == []
+    assert upload(client, session, "clip-1", 0).status_code == 200
+
+
+def test_a_refused_sign_up_leaves_nothing_behind(client, monkeypatch):
+    """Or its name would be taken when it is sent again, by an account without exercises."""
+
+    def busy(*_):
+        raise OperationalError("INSERT", {}, sqlite3.OperationalError("database is locked"))
+
+    account = {
+        "username": "newcomer",
+        "password": "sample-data-only-1",
+        "display_name": "Newcomer",
+        "invite_code": TEST_INVITE_CODE,
+    }
+    with monkeypatch.context() as refused:
+        refused.setattr(tracker, "seed_muscle_mappings", busy)
+        assert_busy(client.post("/api/auth/register", json=account))
+    assert count(User) == 1
+    assert client.post("/api/auth/register", json=account).status_code == 201
+    with SessionLocal() as db:
+        exercises = (
+            select(func.count()).select_from(Exercise).join(User, User.id == Exercise.user_id)
+        )
+        newcomers, first = (
+            db.scalar(exercises.where(User.username == name)) for name in ("newcomer", "owner")
+        )
+    assert newcomers == first > 0
+
+
+def test_a_browser_that_registers_twice_at_once_is_registered_once(one_server, people):
+    client, _ = one_server
+    both = threading.Barrier(2)
+    phone = {"endpoint": "https://web.push.apple.com/phone", "p256dh": "key", "auth": "auth"}
+
+    def meet(_, __, statement, *___):
+        # Both have looked and found nothing by now. The second try of one of them updates.
+        if statement.startswith("INSERT INTO push_subscriptions"):
+            both.wait(STUCK_SECONDS)
+
+    event.listen(engine, "before_cursor_execute", meet)
+    try:
+        sending = [
+            people.submit(client.post, f"{PUSH}/subscriptions", json=phone) for _ in range(2)
+        ]
+        assert [answer.result(STUCK_SECONDS).status_code for answer in sending] == [204, 204]
+    finally:
+        event.remove(engine, "before_cursor_execute", meet)
+    assert count(PushSubscription) == 1
 
 
 def train(client, seed: int, refused: list) -> None:

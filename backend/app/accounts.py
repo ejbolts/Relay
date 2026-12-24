@@ -385,11 +385,13 @@ def create_user(
             # A unique starting revision stops one account's cached snapshot from ever being
             # mistaken for another's on a shared browser.
             bump_workout_cache_revision(db, user.id)
-            db.commit()
+            db.flush()
         except IntegrityError as error:
             db.rollback()
             raise UsernameTakenError from error
-    seed_new_account(db, settings, user)
+        # Saves the account together with its exercises: a sign-up the database refuses leaves
+        # nothing behind, so the username is still free when it is sent again.
+        seed_new_account(db, settings, user)
     return user
 
 

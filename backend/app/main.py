@@ -178,6 +178,32 @@ def owns_subscription(db: Session, user_id: str, endpoint: str) -> bool:
     )
 
 
+def save_subscription(db: Session, user_id: str, payload: PushSubscriptionCreate) -> bool:
+    """Whether the browser's alerts were another account's until now."""
+    subscription = db.scalar(
+        select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)
+    )
+    if subscription is None or subscription.user_id != user_id:
+        count = db.scalar(
+            select(func.count())
+            .select_from(PushSubscription)
+            .where(PushSubscription.user_id == user_id)
+        )
+        if count >= MAX_PUSH_SUBSCRIPTIONS:
+            raise api_error(409, "push_device_limit", "The alert device limit has been reached.")
+    reassigned = False
+    if subscription:
+        # A browser endpoint belongs to whoever registered it last (shared device, new login).
+        reassigned = subscription.user_id != user_id
+        subscription.user_id = user_id
+        subscription.p256dh = payload.p256dh
+        subscription.auth = payload.auth
+    else:
+        db.add(PushSubscription(user_id=user_id, **payload.model_dump()))
+    db.commit()
+    return reassigned
+
+
 # Python looks for reference cycles each time this many more objects are alive (2,000 by default).
 # One dashboard makes far more than that, so most of its searches found an answer half built.
 GARBAGE_THRESHOLD = 50_000
@@ -354,29 +380,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: CurrentUser,
         db: Session = Depends(get_db),
     ) -> None:
-        subscription = db.scalar(
-            select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)
-        )
-        reassigned = False
-        if subscription is None or subscription.user_id != user.id:
-            count = db.scalar(
-                select(func.count())
-                .select_from(PushSubscription)
-                .where(PushSubscription.user_id == user.id)
-            )
-            if count >= MAX_PUSH_SUBSCRIPTIONS:
-                raise api_error(
-                    409, "push_device_limit", "The alert device limit has been reached."
-                )
-        if subscription:
-            # A browser endpoint belongs to whoever registered it last (shared device, new login).
-            reassigned = subscription.user_id != user.id
-            subscription.user_id = user.id
-            subscription.p256dh = payload.p256dh
-            subscription.auth = payload.auth
-        else:
-            db.add(PushSubscription(user_id=user.id, **payload.model_dump()))
-        db.commit()
+        try:
+            reassigned = save_subscription(db, user.id, payload)
+        except IntegrityError:
+            # The same browser registered twice at once, and the other request was first.
+            db.rollback()
+            reassigned = save_subscription(db, user.id, payload)
         if reassigned:
             # Rest timers are tasks of the event loop, so they are cancelled there.
             from_thread.run_sync(
@@ -579,7 +588,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # The session was checked before the clip streamed. Record the clip only if it still
         # accepts uploads: a cancel or delete that landed meanwhile wins, and the file goes.
-        if not move_if_accepting(db, session_id, SessionStatus.UPLOADING):
+        try:
+            accepted = move_if_accepting(db, session_id, SessionStatus.UPLOADING)
+        except Exception:
+            # The app sends a refused clip again, as a new file.
+            db.rollback()
+            stored.path.unlink(missing_ok=True)
+            raise
+        if not accepted:
             db.rollback()
             stored.path.unlink(missing_ok=True)
             if db.scalar(select(WorkoutSession.id).where(WorkoutSession.id == session_id)) is None:
@@ -613,8 +629,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 or 0
             )
             db.commit()
-            db.refresh(clip)
-            return clip
         except IntegrityError as error:
             db.rollback()
             stored.path.unlink(missing_ok=True)
@@ -630,6 +644,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise api_error(
                 409, "duplicate_order", "Another clip already uses this order position."
             ) from error
+        except Exception:
+            db.rollback()
+            stored.path.unlink(missing_ok=True)
+            raise
+        db.refresh(clip)
+        return clip
 
     @video.patch("/{session_id}/clips/{clip_id}", response_model=ClipRead)
     def patch_clip(
