@@ -134,7 +134,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Reviewed, corrections being made.
+- **Status:** Corrected after its review; last checks in progress.
 
 ### A11. Popups wait their turn
 
@@ -156,7 +156,7 @@ another one to merge first.
   belongs to the day it was started, or just after midnight. "Duration not known" is an added mark in the phone's queue,
   so that no older release throws the entry away.
 - **Done when:** Both kinds of split, midnight, an offline finish and an older release's queue are tested.
-- **Status:** Reviewed; two small corrections in progress.
+- **Status:** Pull request open: [#724](https://github.com/ejbolts/Relay/pull/724).
 
 ### A13. Body history that belongs to the app
 
@@ -166,7 +166,7 @@ another one to merge first.
 - **Plan:** The table moves to its own stylesheet and the old rules go. One shared colour rule for Body, Home and the
   weekly review.
 - **Done when:** Compared side by side in both themes at 360 and 390 px, for losing, gaining, keeping and no goal.
-- **Status:** Reviewed; corrections in progress.
+- **Status:** Corrected; second look in progress.
 
 ### A14. Menus that look like one app
 
@@ -615,7 +615,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Two thirds of the work of an opening after a change: about 1,600 ms of processor time and 114,000 rows for five years of training. All other changes together hardly helped here.
 - **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). The second step, keeping the answers about old blocks and months, was left out: it would save about 0.6 seconds at most, only for the longest histories, and a mistake would show old records. Personal records and the logger's history summary still read the whole history after a save.
 - **Done when:** Every answer equals a freshly worked-out one after every kind of save, and Home appears no later than before.
-- **Status:** Built, in review.
+- **Status:** In review, half done; no difference found so far.
 
 ### D14. Nothing unchanged is downloaded again, the workouts included
 
@@ -631,7 +631,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It blocks every other save for about half a second on a long history; a prototype took 0.11 s with the same records.
 - **Plan:** The same idea as B7 (#683), with the same random-history test.
 - **Done when:** Records are identical to a full rebuild over many random histories.
-- **Status:** Built, in review.
+- **Status:** Reviewed; one small correction in progress.
 
 ### D16. A new release starts without rebuilding everything
 
@@ -639,7 +639,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Every release makes the server work out everybody's records before it answers: 8 s of processor time for 17 sample accounts, and it grows with everyone's history.
 - **Plan:** Look at the files that hold the rules, found by following the code's own imports so none can be forgotten.
 - **Done when:** A changed rule still rebuilds; a changed text does not.
-- **Status:** Planned.
+- **Status:** Built, waiting for a review.
 
 ### D17. Finishing a workout keeps what the other device logged
 

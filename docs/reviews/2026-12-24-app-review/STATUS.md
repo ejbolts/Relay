@@ -3,6 +3,11 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 22:30 UTC:** 47 pull requests are open, #677 to #723, counting these documents, and all of them pass their
+  checks. New: D9 (#720), A17 (#721), D14 (#722) and A18 (#723). Stopped safely near the 5-hour usage limit, which renews
+  on 25 Dec at 00:20 UTC; everything is committed and pushed. Reviewed, with corrections being made: A10, A12, A13, C8,
+  D19. In review: D13, D15. Being built: A5, A15, B2, D11, D16, D21. Paused: A11, C5. Not started: A14, B10, C4, D10,
+  D12, D20. The rehearsal of 21:30 UTC does not cover the four new ones yet.
 - **24 Dec, 21:30 UTC:** work went on at 19:23 UTC. D17 is open (#719), which makes 43. A rehearsal merged all open pull
   requests, #676 included, into `develop` one after another: by number, from low to high and #678 last, there is no
   conflict in any file, as long as each is merged with a merge commit and not squashed. Six other orders that respect
