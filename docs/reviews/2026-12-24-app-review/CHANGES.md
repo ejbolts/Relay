@@ -348,7 +348,7 @@ training, "regular" the one with a year. They show the difference between two ve
   three. The next try worked, and nothing wrong was stored.
 - **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
 - **Done when:** The forced test answers every time, and reading the list costs what it costs today.
-- **Status:** Built; Home is being added, then review.
+- **Status:** Built; in review.
 
 ### B12. Undoing an import takes a moment
 
@@ -359,7 +359,7 @@ training, "regular" the one with a year. They show the difference between two ve
   told once. Merged after B5.
 - **Done when:** The same rows are left in every table as with the old way, on every sample account, in under a second
   of processor time.
-- **Status:** Building. Found in the review of B5.
+- **Status:** Built; in review.
 
 ## C. Features and engagement
 
