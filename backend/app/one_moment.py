@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
+from .user_settings import settings_of_one_moment
+
 
 def one_moment[T](db: Session, read: Callable[[], T]) -> T:
     """Answer ``read()`` from one moment of the database. Saves by others carry on meanwhile.
@@ -24,7 +26,8 @@ def one_moment[T](db: Session, read: Callable[[], T]) -> T:
     saved_before = connection.total_changes
     connection.execute("BEGIN")
     try:
-        answer = read()
+        with settings_of_one_moment(db):
+            answer = read()
         if connection.total_changes != saved_before:
             raise RuntimeError("A read of one moment must not save anything.")
         return answer

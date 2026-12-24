@@ -2605,8 +2605,11 @@ def list_personal_records(
         response,
         db,
         user,
-        lambda: personal_records(
-            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        lambda: one_moment(
+            db,
+            lambda: personal_records(
+                db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+            ),
         ),
     )
 
@@ -3777,7 +3780,7 @@ def replace_workout(
 @router.get("/workouts/{workout_id}/border-impact", response_model=BorderImpactRead)
 def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> BorderImpactRead:
     """The borders deleting this workout would take away, for the delete confirmation."""
-    return border_impact(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(db, lambda: border_impact(db, user, load_workout(db, user.id, workout_id)))
 
 
 @router.delete("/workouts/{workout_id}", status_code=204)
@@ -3994,7 +3997,11 @@ def read_dashboard(
     """
     # Read on every opening; it changes with the account's data and the date (both in the key).
     return conditional_read(
-        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date, compact)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: dashboard(db, user, calendar_start, on_date, compact)),
     )
 
 

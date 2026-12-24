@@ -75,12 +75,20 @@ def save_workout(client, exercises: list[dict], **movement) -> dict:
     return response.json()
 
 
-@pytest.mark.parametrize("path", ["/api/workouts", "/api/workouts/snapshot?compact=1"])
-def test_a_merge_between_any_two_queries_leaves_the_list_whole(client, other_device, path):
+# With each read, the number of merges: more than its queries, so that every gap gets one.
+@pytest.mark.parametrize(
+    ("path", "merges"),
+    [
+        ("/api/workouts", 16),
+        ("/api/workouts/snapshot?compact=1", 16),
+        ("/api/dashboard?compact=1", 40),
+    ],
+)
+def test_a_merge_between_any_two_queries_leaves_the_list_whole(client, other_device, path, merges):
     target = official(client)
-    # More than the queries of the read, so that every gap between two of them gets a merge.
-    exercises = [custom(client, f"My press {index}") for index in range(16)]
-    save_workout(client, exercises)
+    exercises = [custom(client, f"My press {index}") for index in range(merges)]
+    for first in range(0, merges, 20):
+        save_workout(client, exercises[first : first + 20])
 
     before = client.get(path).json()
     older = 0
@@ -112,6 +120,7 @@ def test_a_merge_between_any_two_queries_leaves_the_list_whole(client, other_dev
         ("owner", "/api/workouts/export.csv?workout_id={workout}"),
         ("owner", "/api/machine-photos/{photo}/workouts"),
         ("owner", "/api/muscle-volume"),
+        ("owner", "/api/workouts/{workout}/border-impact"),
         ("friend", "/api/sharing/profiles/{owner}/workouts"),
         ("friend", "/api/sharing/feed"),
         ("friend", "/api/sharing/timeline"),
@@ -139,23 +148,28 @@ def test_other_reads_of_workouts_survive_a_merge(client, other_client, other_dev
     assert read.text == before.text
 
 
-def test_an_exercises_history_survives_the_deletion_of_a_workout(client, other_device):
+@pytest.mark.parametrize(
+    ("path", "query"),
+    [
+        # Reads the workouts of the sets found by the queries before it.
+        ("/api/progress/{exercise}", "WHERE training_workouts.id IN"),
+        # Reads the sets of the records found by the query before it.
+        ("/api/personal-records", "WHERE workout_sets.id IN"),
+        ("/api/dashboard", "WHERE training_workouts.id IN"),
+    ],
+)
+def test_other_reads_survive_the_deletion_of_a_workout(client, other_device, path, query):
     exercise = official(client)
     workout = save_workout(client, [exercise])
-    path = f"/api/progress/{exercise['id']}"
+    path = path.format(exercise=exercise["id"])
 
     before = client.get(path).json()
-    gap = Between(
-        lambda: other_device.delete(f"/api/workouts/{workout['id']}"),
-        # Reads the workouts of the sets found by the queries before it.
-        query="WHERE training_workouts.id IN",
-    )
+    gap = Between(lambda: other_device.delete(f"/api/workouts/{workout['id']}"), query=query)
     read = gap.get(client, path)
 
     assert gap.answer.status_code == 204, gap.answer.text
     assert read.status_code == 200, read.text
-    assert read.json() == before
-    assert before["points"] and not client.get(path).json()["points"]
+    assert read.json() == before != client.get(path).json()
 
 
 def test_a_read_of_one_moment_cannot_save():
