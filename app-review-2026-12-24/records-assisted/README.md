@@ -2,7 +2,7 @@
 
 Pictures for [#720](https://github.com/ejbolts/Relay/pull/720), with its full text.
 
-**Merge #714 and #716 first**, and #695. Their own order: #691 before #714; #682, #686, #696 and #713 before #716. This branch contains all their commits and already settles where they meet, so no conflict is left to solve by hand. Planned as {{plan:D9|D9 in the review's change list}}.
+**Merge #714 and #716 first**, and #695. Their own order: #691 before #714; #682, #686, #696 and #713 before #716. This branch contains all their commits and already settles where they meet, so no conflict is left to solve by hand. Planned as [D9 in the review's change list](https://github.com/ejbolts/Relay/blob/30bc502417e241ec975dd6eeda0841c88408f992/docs/reviews/2026-12-24-app-review/CHANGES.md#d9-right-records-on-assisted-and-bodyweight-lifts).
 
 ## What changed and why
 
@@ -22,8 +22,8 @@ Two more faults in records:
 
 | | Before | After |
 | --- | --- | --- |
-| 60 kg of help, after 30 kg the day before | {{img:/tmp/relay-review/media/records-assisted/logger-ratio-60-before-390x844-light.png|Before: 60 kg of help is an all-time record at 0.72 times body weight}} | {{img:/tmp/relay-review/media/records-assisted/logger-ratio-60-after-390x844-light.png|After: no record, and the line says least help 60 kg, 0.28 times body weight}} |
-| The lift's page, same training | {{img:/tmp/relay-review/media/records-assisted/page-top-before-390x844-light.png|Before: the top set is the one with 55 kg of help}} | {{img:/tmp/relay-review/media/records-assisted/page-top-after-390x844-light.png|After: the top set is the one with 20 kg of help, and the line falls as you improve}} |
+| 60 kg of help, after 30 kg the day before | <img width="250" alt="Before: 60 kg of help is an all-time record at 0.72 times body weight" src="logger-ratio-60-before-390x844-light.jpg"> | <img width="250" alt="After: no record, and the line says least help 60 kg, 0.28 times body weight" src="logger-ratio-60-after-390x844-light.jpg"> |
+| The lift's page, same training | <img width="250" alt="Before: the top set is the one with 55 kg of help" src="page-top-before-390x844-light.jpg"> | <img width="250" alt="After: the top set is the one with 20 kg of help, and the line falls as you improve" src="page-top-after-390x844-light.jpg"> |
 
 ## Earned borders and badges are kept
 
