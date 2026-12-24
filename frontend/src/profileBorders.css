@@ -489,6 +489,14 @@
   scrollbar-width: thin;
 }
 
+/* CollectionScroll measures these as they change. The reduced-motion rule gives everything a 0.01 ms
+   transition, which would leave the old height in place while it measures. */
+.border-details,
+.border-preview,
+.border-groups {
+  transition: none;
+}
+
 /* The details brought down over the list, after a choice further down, and put away again. Taller
    than the list's room, they scroll by themselves. */
 .border-scroll:is(.is-called, .is-leaving) {
