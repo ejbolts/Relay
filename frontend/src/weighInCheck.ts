@@ -126,9 +126,9 @@ const LOWEST_SAID_KG: Record<Sex, number> = { male: 60, female: 50 };
 const FAR_PAST_RATIO = 0.03;
 /**
  * The fastest loss that is said out loud: 1% a week, about where advice on losing weight safely
- * ends, on top of what water moves within days. Losing 1.5% a week mostly stays unsaid, 2% always.
+ * ends, on top of what water moves within days. Losing 2% a week stays unsaid from the third week on.
  */
-const WATER_RATIO = 0.03;
+const WATER_RATIO = 0.025;
 const SAID_LOSS_PER_WEEK = 0.01;
 
 /**

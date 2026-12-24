@@ -183,6 +183,9 @@ describe('goalReachedMessage', () => {
     expect(reached([slowStart], 81.4, falling(83.8, 83.4, 83.7, 82.6))).toBe(
       'Goal reached: 81.5 kg',
     );
+    // Three weeks at 2% a week.
+    const threeWeeks = { ...goal(85, 80), start_date: '2026-12-03' };
+    expect(reached([threeWeeks], 80, [at('2026-12-17', 81.7)])).toBeNull();
     // Gaining quickly is not a loss.
     expect(reached([{ ...fast, start_weight_kg: 76 }], 81.6, falling(76, 77, 79, 81))).toBe(
       'Goal reached: 81.5 kg',
