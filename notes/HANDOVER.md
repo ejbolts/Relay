@@ -39,3 +39,6 @@ A11 also: the weekly review popup opens although seen today when answers are slo
 05:22: B5 fixes by a421edc1e712f11db, then B11.
 05:30: #689 (B3) open. B6: lead fixes tests in wt/unchanged (uncommitted until green), then PR. C6: a1425f70d556b95a9 makes Collection details scroll (takes that point off A16).
 05:35: #690 (B6) open.
+06:02: #691 (B5) open. B11 gets Home, then B12 (cheaper undo) by a421edc1e712f11db.
+06:07: A19 review started (ports 8329-30).
+06:14: B1 fixed and checked by lead (bddc6c9d); pr/no-false-empty.md ready, replace #A6NUMBER, title 'Say what could not be loaded instead of looking empty'.

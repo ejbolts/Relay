@@ -1,0 +1,2 @@
+# the same two files, develop and this branch, taking turns
+O=/tmp/relay-review/no-false-empty; for n in 1 2; do for w in dev:$O/dev-copy branch:/home/user/wt/no-false-empty; do cd ${w#*:}/frontend; timeout 400 taskset -c 2,3 npx vitest run src/AppExerciseSwap.test.tsx src/CardioScreen.test.tsx -t "asks every time|cardio|Cardio" --maxWorkers=1 --testTimeout=60000 --reporter=verbose > $O/cmp-${w%%:*}-$n.log 2>&1; echo "${w%%:*} $n exit $?"; done; done; echo end

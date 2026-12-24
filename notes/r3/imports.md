@@ -1,10 +1,29 @@
 # B5. An import no longer freezes everybody
 
-Branch `feature/imports-do-not-block`, worktree `/home/user/wt/imports`, one commit on `origin/develop` 6b2d36a1. Pushed (5e2c3d81). No PR opened.
+Branch `feature/imports-do-not-block`, worktree `/home/user/wt/imports`, four commits on `origin/develop` 6b2d36a1. Pushed (36fb922d). No PR opened.
+
+## After the review (f839d6bf to 36fb922d)
+| Point | Done |
+| --- | --- |
+| 1. Archive restore | Takes the import turn, other saves carry on (`SHARED_IMPORT_PATHS`). The reviewer's `restore3.py 8303 8` on the fixed branch: restore 200, 43 workouts, 99 records before and after, the import waited and then stored its 2,029. Two new tests: an import sent between the two saves of a restore, and a restore sent during an import. TECHNICAL-REFERENCE now says what is true, with the restore as the exception. |
+| 2. Clips | Any failure after the file is stored rolls back and deletes it: at the first write and at the last. Two tests. The other upload paths were read: machine photos, workout photos, profile photos and archive photos already clean up on any failure. |
+| 3. Requests that save nothing | Rest timer set and cancel and `account-archive/preview` no longer wait. I went through all 135 routes that are not reads: no others save nothing. The two "send a test alert" requests still wait, because they can remove a phone that is no longer registered. |
+| 4. Push registration | The second of two simultaneous requests updates the row. Test with both past their check. |
+| 5, 6. Undo, sign-in | Comment, docs and PR text corrected. |
+| 7. Sign-up | Fixed, it was simple: account, exercises and muscles are one save. Test: refused in the middle, nothing is left, the same sign-up then works. |
+| Simpler: review out of the turn | **Kept, measured.** Peak memory with five members reviewing a 19.3 MB file at once: 493 MB in the turn, 896 MB without. One file: 324 and 322 MB, two: 380 and 457 MB. Five at once would leave a 1 GB server little room. |
+| Simpler: the 1 s gap | **Kept, measured.** Two imports back to back with six saves waiting, three tries each. With the gap all six are stored before the second import, and a read during it takes 0.1-0.2 s. Without it, in two of three tries only one of six was stored, the other five held every request turn, and the read got no answer within 6 s: everybody is frozen again. The reason is now in the comment. |
+
+**Other paths that commit twice** (listed, not changed):
+- Saving a workout: the second save only links a video that was already finished for that day. If refused, the workout is stored, the app sends it again under the same id, and the link is also made at the next start.
+- Choosing a border, pinning badges, starting or stopping a challenge: the first save only records what was earned. Sending it again is right.
+- Archive restore: an ordinary save of more than 8 s between its two saves could still refuse the second. Imports and their undo were the long ones and can no longer get in.
+
+**Making the undo cheaper** (not built). Nearly all of its time goes into deleting the workouts one at a time in Python, with one cardio delete per workout. Two `DELETE ... WHERE id IN (...)` statements do the same, because the tables already cascade: 0.5 s of processor time instead of 27.3 s for 1,652 workouts, and the same number of rows left in every table (`build-imports/undo_cost.py`, `undo-cost.txt`). About 10 lines in `undo_import_batch`. It must also call `friend_activity.mark(db, user.id)`, since friends' feeds learn of a deletion from the one-by-one deletes.
 
 ## What changed
 - `tracker.py`: importing, reviewing a file and importing weigh-ins run in a worker thread. Size limits (20 MB, 5 MB) and answers are the same.
-- `database.py`, `ImportLane`: files are worked on one at a time for the whole server, outside the five request turns. While one is being saved, other saves wait on the event loop, without a thread or a turn, for up to 8 s. Saves that waited get one second before the next import starts. Undoing an import counts as an import.
+- `database.py`, `ImportLane`: files are worked on one at a time for the whole server, outside the five request turns. While one is being saved, other saves wait on the event loop, without a thread or a turn, for up to 8 s. Saves that waited get one second before the next import starts. Undoing an import counts as an import and holds the database longer than the import did.
 - `errors.py`, `main.py`: a save that could not get the database answers `503 database_busy` with `Retry-After: 5` and a plain message. Nothing of it is saved. Any other database error is still a 500.
 - `auth.py`: the note "last active" (and the sliding sign-in expiry) is written only if the database is free at that moment, otherwise by a later request. **Found on the way, not in the proposal:** this note is written on any first request after 5 minutes, so every member opening the app during an import would have waited 8 s and failed, reads included.
 - `presence.py`: a busy database no longer closes the live socket; the app's next report is stored. `workout_auto_save.py`: a workout due for auto-save during an import is kept for the next check instead of being given up.
@@ -40,37 +59,36 @@ Simulated small server (quarter core, 1 GB), another member's view while one mem
 - Memory, two reviews of a 19.3 MB file at once: 167 MB above rest on base, 182 MB on the branch; one file 135 and 131 MB. The branch's resting figure in those runs was about 50 MB higher. Loading the code alone takes the same memory on both; the likely cause is the full record rebuild any release with changed code does at its first start.
 
 ## Tests
-- `backend/tests/test_imports_do_not_block.py`: 21 pass. Imports are held half-way with events, not timing. Covers reads during each kind of import, more waiting saves than request turns, refusal and retry for workout, live workout, comment, reaction, check-in and cardio (refused whole, then saved once), double tap, two people, review plus import, idle sign-in, expired sign-in, auto-save, presence, cancelled requests, and that no `async` function saves.
+- `backend/tests/test_imports_do_not_block.py`: 28 pass (7 new after the review). Imports are held half-way with events, not timing. Covers reads during each kind of import, more waiting saves than request turns, refusal and retry for workout, live workout, comment, reaction, check-in and cardio (refused whole, then saved once), double tap, two people, review plus import, idle sign-in, expired sign-in, auto-save, presence, cancelled requests, and that no `async` function saves.
 - Seeded comparison, 3 seeds: two members import, undo, save, repeat and delete at the same time with refusals, and must end with exactly what each gets alone.
-- Broken on purpose: 8 of 8 changes caught. The first version of the tests missed three (no lane, no gap, a cancelled import that keeps the lane); I rewrote those tests. A ninth change turned out to alter nothing (the database's own wait takes over), so it is not counted.
-- Related backend tests: 427 in 26 files pass on the pushed code. Merged with B6 (no conflicts), the new tests of both pass together. The full suite was not run (AGENTS.md).
+- Broken on purpose: 8 of 8 changes caught. The first version of the tests missed three (no lane, no gap, a cancelled import that keeps the lane); I rewrote those tests. A ninth change turned out to alter nothing (the database's own wait takes over), so it is not counted. After the review 9 of 9 more are caught; leaving out the 1 s gap got through at first, so that test now checks a fixed time.
+- Related backend tests: 427 in 26 files passed on the first commit; 357 in 17 files (accounts, archive, sign-in, uploads, push, imports, catalogue) after the review. It merges without conflicts with develop, B6, B11 and #683, and the new tests of all four pass together (77). The full suite was not run (AGENTS.md).
 - Five release-notes Vitest files (29 tests), `ruff check`, `ruff format --check` and prettier: clean.
 
 ## Checked in the running app
 Web 1.5.0, `sample-regular`, 390x844, with the write lock held by a second program. Home with friends' activity opened as fast as without it (5.1 and 6.8 s on this loaded machine). A reaction and a comment got 503, showed as waiting, and sent themselves after release: one of each in the database. Of 80-85 reads per account, for three accounts, none was refused. Not checked in a browser: 1.4.2 and the native app.
 Evidence: `/tmp/relay-review/media/imports/` (`kept.png`, `sent.png`), scripts and logs in `/tmp/relay-review/build-imports/`.
 
-## Your second question: GET /api/workouts can answer 500 during a merge
-A small, safe fix exists. The list is read in several queries, each seeing the database at its own moment. Starting the read with `BEGIN` in `list_workouts` and `get_workout_snapshot` makes them all see one moment: 5 lines (`build-imports/one-read.diff`). With the reviewers' forced merge, base answers 500 three times out of three, the patched copy 200 three times. Not in this branch.
-Risk: low for these two, which only read. It must not be copied to a read that also saves (the award pages), since a save after someone else's save would then be refused at once.
-
 ## What a reviewer should attack
-- A handler that saves something outside the database before its commit is refused (photos and clips clean up after themselves; read it again).
+- The archive restore in the import turn: a restore now waits, without a limit, for an import in progress, and the reverse.
+- `seed_default_exercises` now saves once, at its end; the start-up check and the command line use it too.
 - `begin_write_now`: it changes the connection's wait to 0 and back. A path that leaves it at 0 would make later saves fail at once.
 - Phones that send the same save twice around the 8 s mark.
 
 ## Known gaps
 - A read that records a new award waits 8 s during an import, then answers 503. It is recorded at a later read with the right date. This only happens when something was earned since the last opening.
-- Restoring a whole account archive is not in the lane. Others then wait in the database and get the same 503.
+- Signing in, signing up and signing out are saves: during a long import they answer 503 after 8 s (seen for signing in; from the code for the others).
+- Five saves that passed the turn just before an import starts hold all five request turns for up to 8 s (the reviewer forced it: another member's read took 8.1 s). Rare.
+- Undoing a whole history holds saves longer than the import (the reviewer measured 37 s of processor time against 10 s). As before this change, but see above.
 - An import holds the database from start to end. Writing its rows in bulk would shorten that; it is the next step if 8 s refusals bother people.
 - Several server processes: each has its own lane, and SQLite's lock with the 503 covers the rest. Relay runs one.
 
 ## Draft PR text
-**What changed and why.** While somebody imported a file, Relay stood still for everyone: about 10 seconds for a year of training on a small server, 50 for a whole history. Imports now run beside other requests, one at a time. A save that cannot be stored meanwhile is refused after 8 seconds with a "busy" answer that released apps treat as "try again", instead of a bare error.
+**What changed and why.** While somebody imported a file, Relay stood still for everyone: about 10 seconds for a year of training on a small server, 50 for a whole history. Imports now run beside other requests, one at a time. A save that cannot be stored meanwhile is refused after 8 seconds with a "busy" answer that released apps treat as "try again", instead of a bare error. A refused sign-up or video clip leaves nothing behind, and an import can no longer come between the two steps of restoring an account archive.
 
 **How it was verified and how to try it.** `python -m pytest backend/tests/test_imports_do_not_block.py`. On a simulated small server the slowest Home during a whole-history import went from 52 to 1.7 seconds, with the same data imported. To try it: import a large file in one account and open Home and react to a workout in another.
 
-**Risks.** Saves are still held up while an import runs, and are now refused after 8 seconds where they used to wait to the end. Finished workouts, live workouts, check-ins and reactions are kept on the device and sent again. In app versions before 1.5.0 a comment has to be sent again by hand, and so does a cardio session in every version.
+**Risks.** Saves are still held up while an import runs, and are now refused after 8 seconds where they used to wait to the end. That includes signing in. Undoing the import of a whole history holds saves longer than the import itself did. Finished workouts, live workouts, check-ins and reactions are kept on the device and sent again. In app versions before 1.5.0 a comment has to be sent again by hand, and so does a cardio session in every version.
 
 **Android and iOS.** Suggestion, not tested on Android/iOS: finish a workout while another account imports, and check that it appears once.
 

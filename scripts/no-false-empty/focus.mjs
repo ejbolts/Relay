@@ -1,0 +1,10 @@
+// Try again by keyboard: where is the focus while it asks, when it fails again, and once it answers?
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const o = await open({ port: 8269, device: '390x844', context: { serviceWorkers: 'block' } }); const { page, context, base } = o; o.problems.length = 0;
+await page.goto('about:blank'); const cdp = await context.newCDPSession(page); await cdp.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'indexeddb,cache_storage' });
+let mode = 'fail'; let asked = 0; await context.route('**/api/workouts/snapshot**', async (r) => { asked++; if (mode === 'ok') return r.continue(); await new Promise((f) => setTimeout(f, asked > 1 ? 2500 : 0)); return r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); });
+await page.goto(`${base}/#history`); const b = page.locator('.load-problem button'); await b.waitFor({ timeout: 40000 });
+const say = async (t) => console.log(t, await page.evaluate(() => `focus on: ${document.activeElement?.textContent?.slice(0, 20) || document.activeElement?.tagName} | ${[...document.querySelectorAll('.load-problem')].map((e) => e.innerText.replace(/\n+/g, ' | ')).join()} | aria-disabled ${document.querySelector('.load-problem button')?.getAttribute('aria-disabled')}`), 'asked', asked);
+await b.focus(); await say('before'); await page.keyboard.press('Enter'); await page.waitForTimeout(700); await say('asking'); await page.keyboard.press('Enter'); await page.waitForTimeout(500); await say('pressed again while asking');
+await page.waitForFunction(() => /Could not/.test(document.querySelector('.load-problem')?.textContent ?? ''), null, { timeout: 30000 }); await say('failed again'); mode = 'ok'; await page.keyboard.press('Enter'); await page.waitForFunction(() => !document.querySelector('.load-problem'), null, { timeout: 30000 }); await say('answered');
+console.log(o.problems.filter((p) => !/Failed to load/.test(p)).join('|') || 'no errors'); await o.browser.close();

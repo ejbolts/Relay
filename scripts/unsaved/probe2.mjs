@@ -1,0 +1,13 @@
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+import { ready } from './ready.mjs';
+const s = await open({ port: 8283, account: 'sample-regular', device: '390x844', context: { serviceWorkers: 'block' } });
+const { page } = s; await ready(page); await page.waitForTimeout(2000);
+await page.clock.install({ time: new Date(Date.now() + 86400000) });
+const log = []; const t0 = Date.now();
+page.on('request', (r) => r.url().includes('/api/') && log.push([Date.now() - t0, 'req', r.url().split('/api/')[1].slice(0, 60)]));
+page.on('response', (r) => r.url().includes('/api/') && log.push([Date.now() - t0, r.status(), r.url().split('/api/')[1].slice(0, 60)]));
+await page.context().route(/\/api\/personal-records/, () => {});
+await page.reload(); await page.waitForTimeout(6000);
+console.log(await page.evaluate(() => [String(new Date()), location.hash, document.querySelector('.background-activity-bar')?.textContent, document.querySelector('.app-tab-start')?.outerHTML.slice(0, 200)]));
+console.log(log.map((l) => l.join(' ')).join('\n'));
+await s.close();

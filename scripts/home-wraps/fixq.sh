@@ -1,0 +1,2 @@
+T=/home/user/Relay/docs/reviews/2026-12-24-app-review/tools; O=/tmp/relay-review/home-wraps/wrap; acc=$1; w=$2; f=${3:-$2}
+for s in home home-all feed; do ww=$w; [ $s = feed ] && ww=$f; timeout 900 taskset -c 2,3 node $T/wrap-check.mjs --port 8282 --jobs 1 --no-crops --out $O/fix-$s-$acc --accounts sample-$acc --screens $s --widths $ww > $O/fix-$s-$acc.log 2>&1; echo "fix-$s-$acc $?" >> $O/fix.log; done
