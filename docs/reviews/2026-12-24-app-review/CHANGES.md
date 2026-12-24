@@ -485,7 +485,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Use the existing working-set rule everywhere, name cardio and warm-ups separately, and add a chip that shows
   the list is limited to a block and clears it with one tap.
 - **Done when:** One test per pair: same data, same number.
-- **Status:** Planned. After the workout-data fixes (A).
+- **Status:** Being built.
 
 ### C9. Repeat a past workout
 
