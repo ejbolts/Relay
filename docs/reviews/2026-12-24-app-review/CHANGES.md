@@ -95,7 +95,7 @@ another one to merge first.
 - **Plan:** The theme's own colours, one fix per colour. "Something went wrong on our side" only for the server's own
   faults, with the code still shown. A failed photo keeps its size, so nothing moves while you read.
 - **Done when:** Every changed colour reaches 4.5:1 in light, dark, OLED and tinted looks with all accents.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A7. An exercise list that reads in one glance
 
@@ -124,7 +124,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** Paused while building. Some browser checks are left (`feature/keep-unsaved-split`).
+- **Status:** Building.
 
 ### A10. Cardio saves without signal
 
@@ -227,7 +227,7 @@ training, "regular" the one with a year. They show the difference between two ve
   blinking "Start a block" card gets its own one-line fix.
 - **Done when:** No flash in 18 reopenings; every read failing alone, all failing, and one that never answers give a true
   sentence on every tab; a new account sees what it sees today.
-- **Status:** Built on top of C1; waiting for its review.
+- **Status:** Built on top of C1; being reviewed.
 
 ### B2. Quicker answers in a live workout
 
@@ -274,7 +274,7 @@ training, "regular" the one with a year. They show the difference between two ve
   instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
   instead of a bare error.
 - **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
-- **Status:** Built; waiting for its review.
+- **Status:** Built; being reviewed.
 
 ### B6. Nothing unchanged is downloaded twice, or worked out twice
 
@@ -287,7 +287,7 @@ training, "regular" the one with a year. They show the difference between two ve
   memory was full, which the debate found. The second asker waits for the first.
 - **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
   once, and a settled opening costs what it costs today.
-- **Status:** Built; waiting for its review.
+- **Status:** Built; being reviewed.
 
 ### B7. Only the exercise that changed is worked out again
 
@@ -338,7 +338,7 @@ training, "regular" the one with a year. They show the difference between two ve
   three. The next try worked, and nothing wrong was stored.
 - **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
 - **Done when:** The forced test answers every time, and reading the list costs what it costs today.
-- **Status:** Planned. Found while testing B7; the fix is tried out.
+- **Status:** Building.
 
 ## C. Features and engagement
 
@@ -440,7 +440,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The phone app has it and the shared code exists; the web does not.
 - **Plan:** One button on the session, the native app's label and rules, no server work.
 - **Done when:** Exercises come in the same order with weights filled in and nothing ticked.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### C10. A warning before an edit costs you a reward
 
