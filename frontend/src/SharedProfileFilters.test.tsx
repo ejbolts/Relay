@@ -262,11 +262,17 @@ describe('shared profile friend control', () => {
     await turn(844);
     expect(left()).toBe('');
     // The button gets to its own place two frames after the turn.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback),
+    );
     start = 109;
     await turn(320);
     expect(left()).toBe('-72px');
+    frames.shift()!(0);
     start = 252;
-    await vi.waitFor(() => expect(left()).toBe('-215px'));
+    frames.shift()!(0);
+    expect(left()).toBe('-215px');
   });
 
   it('copies the account UUID from the menu, which then closes', async () => {
