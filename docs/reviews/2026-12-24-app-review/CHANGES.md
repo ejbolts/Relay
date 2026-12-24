@@ -21,7 +21,7 @@
 - **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
 - **Plan:** Rows and line read the same history.
 - **Done when:** The first start equals the second, online and with a slow server.
-- **Status:** Being built.
+- **Status:** Built, waiting for a review.
 
 ### D20. Joining Train together never drops an edit
 
