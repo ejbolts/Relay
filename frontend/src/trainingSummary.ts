@@ -456,7 +456,7 @@ export function sessionTemplateFromWorkout(
     exercises: [...source.movements]
       .sort((left, right) => left.order_index - right.order_index)
       .map((movement) => {
-        const topSet = topWorkingSet(movement.sets, loadKind(movement.exercise));
+        const topSet = topWorkingSet(movement.sets);
         return {
           exercise: movement.exercise,
           topSet,

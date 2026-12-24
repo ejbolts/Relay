@@ -58,6 +58,7 @@ import './exerciseReorder.css';
 import './restTimeSelect.css';
 import './setRestControl.css';
 import './setInsertButton.css';
+import './setEditorTools.css';
 import './profileSex.css';
 import './profileBorders.css';
 import './profileBadges.css';
