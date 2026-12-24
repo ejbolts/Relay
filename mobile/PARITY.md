@@ -68,6 +68,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 - **Rest timer on iPhone:** in an installed build on iOS 16.4 or later, it also shows as a Live Activity on the Lock Screen, and in the Dynamic Island on iPhones that have one, beside the rest pill and the rest alert.
 - **Opening:** the web page draws the Relay logo with a blue light running around its edge until the first screen is ready. The app has its own launch screen.
 - **Offline notice:** the app shows the web's offline notice, except over the workout logger, where logging carries on offline and syncs later.
+- **Errors, coming days and missing photos:** the light theme's red text is `#b03030` on the web and `#c53b3b` in the app; the muted grey is now the same in both. When the server's fault gives no reason, the web says "Something went wrong on our side" and the code, while the app says "Relay could not complete this request." outside sign-in. In the calendar, the app draws a coming day's planned outline at full strength; the web keeps it fainter than a logged day. A workout photo that can't load keeps its size in both, and on the web its tile says so and offers Try again.
 - **Chart zoom:** both apps zoom and pan the exercise progress chart (Block included), the Body trend and a shared profile's body weight with two fingers, show the dates in view in a pill that zooms back out, and zoom out on a double tap. The web also zooms with a trackpad pinch, a sideways scroll and the plus and minus keys. The machine weights preview stays still in both.
 
 ## Known gaps

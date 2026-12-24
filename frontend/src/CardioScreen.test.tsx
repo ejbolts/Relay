@@ -279,6 +279,15 @@ describe('cardio log form', () => {
     expect(onSaveSession).toHaveBeenCalledOnce();
     expect(toastText()).toBe('Cardio saved on this device');
   });
+  it('keeps the form when the week behind it could not be loaded', async () => {
+    vi.mocked(api.cardioOverview).mockRejectedValue(new TypeError('Failed to fetch'));
+    await act(async () => root.render(null));
+    await show({ view: 'week', dataRevision: 'offline' });
+    await show({ view: 'log', dataRevision: 'offline' });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await click(named('Add cardio session'));
+    expect(onSaveSession).toHaveBeenCalledOnce();
+  });
   it('keeps the form and its id when the session could not be stored', async () => {
     const onClose = vi.fn();
     onSaveSession.mockImplementationOnce(() => {
@@ -432,6 +441,47 @@ describe('cardio this week, in Sessions', () => {
     expect(container.querySelector('.cardio-week-strip-value')!.textContent).toBe(
       '0 min · 0 sessions',
     );
+  });
+});
+
+describe('cardio that cannot be loaded', () => {
+  it('says so instead of loading for ever, and Retry reads it again', async () => {
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    const read = vi.mocked(api.cardioOverview);
+    read.mockReset();
+    read.mockRejectedValueOnce(new Error('Could not load cardio.'));
+    await show({ view: 'trend' });
+    const problem = () => container.querySelector('[role="alert"]');
+    expect(problem()!.textContent).toContain('Could not load cardio.');
+    // It fails once more: the button waits in place, asks only once and keeps the keyboard focus.
+    let fail!: (reason: Error) => void;
+    read.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const retry = named('Retry');
+    retry.focus();
+    await click(retry);
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async () => fail(new Error('Still not.')));
+    expect(problem()!.textContent).toContain('Still not.');
+    expect(document.activeElement).toBe(retry);
+    read.mockResolvedValueOnce(structuredClone(overview));
+    await click(retry);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(problem()).toBeNull();
+    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('50 min');
+  });
+
+  it('offers no Retry beside a session that could not be saved: its form is still there', async () => {
+    await show({ view: 'log' });
+    onSaveSession.mockImplementationOnce(() => {
+      throw new Error('Could not save.');
+    });
+    await click(named('Add cardio session'));
+    const problem = container.querySelector('[role="alert"]')!;
+    expect(problem.textContent).toBe('Could not save.');
+    expect(problem.querySelector('button')).toBeNull();
   });
 });
 

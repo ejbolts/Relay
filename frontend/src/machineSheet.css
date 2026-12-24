@@ -19,6 +19,7 @@
   margin: 0;
   color: var(--p-danger);
   font-size: 0.8125rem;
+  text-wrap: balance;
 }
 
 .machine-list {
