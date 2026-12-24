@@ -4,6 +4,7 @@ import {
   bodyGoalOn,
   bodyGoalName,
   maintenanceStatus,
+  movedTowardsGoal,
   bodyHistoryWithWeightChanges,
   summarizeBodyHistory,
   weightChangeAmount,
@@ -246,6 +247,36 @@ describe('bodyweight goal kinds', () => {
     expect(bodyGoalOn(goals, '2026-08-31')).toBeNull();
     expect(bodyGoalOn(goals, '2026-10-16')).toBe(goals[0]);
     expect(bodyGoalOn(goals, '2026-10-17')).toBe(goals[1]);
+  });
+
+  it('knows a change towards the goal, whichever way the goal goes', () => {
+    const goal = (start: number, target: number, range?: [number, number]) => ({
+      start_date: '2026-09-01',
+      start_weight_kg: start,
+      target_weight_kg: target,
+      maintenance_min_kg: range?.[0] ?? null,
+      maintenance_max_kg: range?.[1] ?? null,
+    });
+    const lose = goal(90, 82);
+    expect(movedTowardsGoal(lose, 86, 85)).toBe(true);
+    expect(movedTowardsGoal(lose, 85, 86)).toBe(false);
+    // The check-in that reaches the goal still counts; losing more after it does not.
+    expect(movedTowardsGoal(lose, 82.4, 81.8)).toBe(true);
+    expect(movedTowardsGoal(lose, 81.8, 81)).toBe(false);
+
+    const gain = goal(80, 84);
+    expect(movedTowardsGoal(gain, 81, 82)).toBe(true);
+    expect(movedTowardsGoal(gain, 82, 81)).toBe(false);
+    expect(movedTowardsGoal(gain, 84.2, 85)).toBe(false);
+
+    const keep = goal(83, 83, [82, 84]);
+    expect(movedTowardsGoal(keep, 85, 84.4)).toBe(true);
+    expect(movedTowardsGoal(keep, 81, 81.6)).toBe(true);
+    expect(movedTowardsGoal(keep, 82.5, 83.5)).toBe(false);
+    expect(movedTowardsGoal(keep, 83, 85)).toBe(false);
+
+    expect(movedTowardsGoal(lose, 85, 85)).toBe(false);
+    expect(movedTowardsGoal(null, 86, 85)).toBe(false);
   });
 });
 
