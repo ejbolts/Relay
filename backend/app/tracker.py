@@ -3316,7 +3316,11 @@ def create_workout(
 def exercises_once(
     db: Session, settings: Settings, user_id: str, payload: TrainingWorkoutCreate
 ) -> TrainingWorkoutCreate:
-    """The workout as it is saved after a merge: no merged exercise, and none twice for nothing."""
+    """The workout as it is saved after a merge: no merged exercise, and none twice for nothing.
+
+    A save calls it after its first write, which takes the lock: another device can merge an
+    exercise away until then.
+    """
     rules = join_rules(db, settings, exercise_aliases(db, user_id), payload)
     return with_exercises_once(payload, rules)
 
@@ -3325,7 +3329,6 @@ def insert_workout(
     db: Session, user: User, settings: Settings, payload: TrainingWorkoutCreate
 ) -> TrainingWorkout:
     """Save a new workout and end its live draft; shared by the API and auto-save."""
-    payload = exercises_once(db, settings, user.id, payload)
     client_session_id = str(payload.client_session_id) if payload.client_session_id else None
     limits = load_account_limits(db, settings)
     check_workout_size(payload, limits, user)
@@ -3352,6 +3355,7 @@ def insert_workout(
     # Reserve the session before writing its contents (IntegrityError for a duplicate). A
     # second device/tab or a retry after a lost response must not insert another workout.
     db.flush()
+    payload = exercises_once(db, settings, user.id, payload)
     replace_workout_contents(db, user.id, workout, payload, is_new=True)
     finish_shared_draft(db, user.id, client_session_id, payload.active_workout_revision)
     db.flush()

@@ -9,6 +9,7 @@ from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
+from app import tracker
 from app.database import SessionLocal
 from app.derived_data import FINGERPRINT_KEY, refresh_derived_data
 from app.models import CardioSession, ServerSetting, WorkoutMovement
@@ -210,6 +211,30 @@ def test_a_workout_in_progress_with_both_exercises_can_be_finished_and_sent_agai
     assert shape(first.json()) == [(target["name"], [50, 60])]
     assert again.status_code in (200, 201), again.text
     assert again.json()["id"] == first.json()["id"]
+
+
+@pytest.mark.parametrize("change", ["finish", "edit"])
+def test_exercises_merged_on_another_device_right_before_a_save(client, monkeypatch, change):
+    source, target = custom(client), official(client)
+    data = workout((source, sets(50)), (target, sets(60)))
+    saved = client.post("/api/workouts", json=data).json() if change == "edit" else None
+    # The last step of each save before its first write.
+    step = "advance_workout_revision" if saved else "check_account_total"
+    real, waiting = getattr(tracker, step), [merge]
+
+    def merged_first(*args, **kwargs):
+        if waiting:
+            assert waiting.pop()(client, source, target).status_code == 200
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tracker, step, merged_first)
+    if saved:
+        response = client.put(f"/api/workouts/{saved['id']}", json=edited(saved))
+    else:
+        response = client.post("/api/workouts", json=data)
+    assert response.is_success, response.text
+    assert not waiting
+    assert shape(read(client, response.json())) == [(target["name"], [50, 60])]
 
 
 @pytest.mark.parametrize("third", [False, True])
