@@ -10,12 +10,7 @@ import {
   MAX_INACTIVE_WORKOUT_MS,
 } from './activeWorkoutTimeout';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type {
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactNode,
-  RefObject,
-} from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
@@ -116,7 +111,6 @@ import {
   setNumberLabels,
 } from './setFieldValues';
 import { MovementNoteDialog } from './MovementNoteDialog';
-import { SetEditorTools } from './SetEditorTools';
 import { isSecondHalf, type Tap } from './setTickGuard';
 import { SwipeToDeleteSetRow } from './SwipeToDeleteSetRow';
 import { markSetAdded } from './setRowEntrance';
@@ -183,7 +177,6 @@ import {
 } from './workoutDraft';
 import { completeRemainingSets, hasRecordedPerformance } from './workoutSets';
 import { restIsSuggestion, restRowShown, restToAdd } from './workoutRestHistory';
-import { weightStepsPlace } from './weightSteps';
 import { movementWithAddedSet } from './workoutSetInsert';
 import {
   checkWorkoutFinish,
@@ -1896,7 +1889,7 @@ export function WorkoutLogger({
 
   const lastTick = useRef<Tap | null>(null);
   /** Keys and screen readers send a click without a tap count, and are never held back. */
-  function dropSecondHalf(event: ReactMouseEvent) {
+  function dropSecondHalf(event: React.MouseEvent) {
     if (event.detail === 0) return;
     const tap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
     if (isSecondHalf(lastTick.current, tap)) {
@@ -3086,14 +3079,6 @@ function MovementCard({
       ?.focus();
   }
 
-  /** Keeps the weight field ready to type over, as it was before the step. */
-  function stepWeight(setKey: string, weight_kg: number) {
-    onUpdateSet(setKey, { weight_kg });
-    const field = document.activeElement;
-    if (field instanceof HTMLInputElement && field.dataset.setField === 'weight')
-      selectInputValue(field);
-  }
-
   function completeSet(item: DraftSet) {
     onUpdateSet(item.key, { completed: !item.completed, rest_seconds: item.rest_seconds });
     clearRestEdit(item.key);
@@ -3552,14 +3537,10 @@ function MovementCard({
               ))}
             </div>
           )}
-          <SetEditorTools
-            setName={names[index]}
-            weightKg={item.weight_kg}
-            unit={weightUnit}
-            stepsPlace={weightStepsPlace(item, cardio, showRestTimes)}
-            onWeightChange={(weight_kg) => stepWeight(item.key, weight_kg)}
-            rest={
-              !cardio && (
+          <div className="set-editor-tools">
+            {!cardio && (
+              <label className="set-editor-rest">
+                Rest after
                 <RestTimeSelect
                   seconds={restEdits[item.key] ?? item.rest_seconds ?? 0}
                   label={`Rest time for ${names[index]}`}
@@ -3567,13 +3548,21 @@ function MovementCard({
                     setRestEdits((current) => ({ ...current, [item.key]: seconds }))
                   }
                 />
-              )
-            }
-            onDelete={() => {
-              if (movement.sets.length > 1) tips.event('menu-delete', 'swipe', 3);
-              onDeleteSet(index);
-            }}
-          />
+              </label>
+            )}
+            <button
+              type="button"
+              className="set-editor-delete"
+              aria-label={`Delete ${names[index]}`}
+              onClick={() => {
+                if (movement.sets.length > 1) tips.event('menu-delete', 'swipe', 3);
+                onDeleteSet(index);
+              }}
+            >
+              <Icon name="trash" />
+              Delete
+            </button>
+          </div>
           {cardio && (
             <div className="set-editor-metrics">
               <label>

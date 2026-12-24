@@ -48,12 +48,9 @@ export type ProgressionTarget =
   | { kind: 'hold'; weightKg: number };
 
 /** The smallest usual jump: 2.5 kg, or 5 lb for people who train in pounds. */
-export const USUAL_WEIGHT_STEP: Record<WeightUnit, number> = { kg: 2.5, lb: 5 };
-
-/** The weight one usual jump up, or down with `direction` -1. Never goes below zero. */
-export function nextWeightKg(weightKg: number, unit: WeightUnit, direction: 1 | -1 = 1): number {
-  const stepped = weightFromKg(weightKg, unit) + direction * USUAL_WEIGHT_STEP[unit];
-  return weightToKg(Math.max(0, Math.round(stepped * 100) / 100), unit);
+function nextWeightKg(weightKg: number, unit: WeightUnit): number {
+  if (unit === 'kg') return Math.round((weightKg + 2.5) * 100) / 100;
+  return weightToKg(Math.round((weightFromKg(weightKg, 'lb') + 5) * 100) / 100, 'lb');
 }
 
 /**

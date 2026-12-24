@@ -1930,13 +1930,8 @@ describe('rest time controls', () => {
     await click('Done editing set 1');
     expect(restControl()?.value).toBe('30');
     expect(container.querySelector('[role="timer"]')).toBeNull();
-    // Shown below the set, the rest is changed there: the open set has weight steps in its place.
     await click('Edit weight for set 1');
-    expect(container.querySelector('[aria-label="Rest time for set 1"]')).toBeNull();
-    expect(container.querySelectorAll('.set-weight-step')).toHaveLength(2);
-    await choose('Rest after set 1', '0');
-    expect(restControl()).toBeNull();
-    expect(container.querySelectorAll('.set-weight-step')).toHaveLength(2);
+    await choose('Rest time for set 1', '0');
     await click('Done editing set 1');
     expect(restControl()).toBeNull();
     expect(toastText()).toContain('Rest time removed');

@@ -358,24 +358,6 @@ describe('quieter set rows', () => {
     expect(await tapTick(null)).toBe(false);
   });
 
-  it('logs last time plus 2.5 kg with two taps and nothing typed', async () => {
-    liveDraft([82.5, 60]);
-    await mount();
-    await click(labelled('Edit weight for set 1'));
-    const weight = container.querySelector<HTMLInputElement>('[data-set-field="weight"]')!;
-    expect(document.activeElement).toBe(weight);
-    await click(labelled('Add 2.5 kg, to 85 kg, set 1'));
-    expect(weight.value).toBe('85');
-    // Still selected, so typing replaces the number rather than adding digits to it.
-    expect(document.activeElement).toBe(weight);
-    expect([weight.selectionStart, weight.selectionEnd]).toEqual([0, 2]);
-    await tick(1);
-    expect(readActiveWorkoutDraft()!.movements[0].sets[0]).toMatchObject({
-      weight_kg: 85,
-      completed: true,
-    });
-  });
-
   it('names a warm-up by its kind and working sets by the number shown', async () => {
     liveDraft([40, 60, 60]);
     await mount();
