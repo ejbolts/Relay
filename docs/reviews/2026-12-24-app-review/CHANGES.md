@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A comment by somebody whose profile you cannot see is hidden from you but not from their friends. You get no notice, and deleting it answers "not found".
 - **Plan:** One rule for who sees a comment, written down.
 - **Done when:** Tests cover friends, former friends, private and blocked members.
-- **Status:** In review.
+- **Status:** Reviewed, last corrections under way.
 
 ### D8. A friend who leaves takes no reward with them
 
@@ -590,7 +590,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Both badges vanish, also from your profile, with their dates.
 - **Plan:** Keep the reward and its date, and nothing about the person who left.
 - **Done when:** The badge is still pinned after the friend's account is gone, and no trace of them is stored.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Pull request open: [#709](https://github.com/ejbolts/Relay/pull/709).
 
 ### D9. Right records on assisted and bodyweight lifts
 
