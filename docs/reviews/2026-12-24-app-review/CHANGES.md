@@ -209,7 +209,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Built and corrected, second look running.
+- **Status:** Built and reviewed twice, two small fixes left.
 
 ### A19. Signing out never drops a workout without a word
 
@@ -462,7 +462,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Use the existing working-set rule everywhere, name cardio and warm-ups separately, and add a chip that shows
   the list is limited to a block and clears it with one tap.
 - **Done when:** One test per pair: same data, same number.
-- **Status:** Built, in review.
+- **Status:** Reviewed, corrections being made.
 
 ### C9. Repeat a past workout
 
