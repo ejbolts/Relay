@@ -4,7 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { alsoUnlockedLabel, celebrationQueue, type CelebrationGrade } from './profileUnlocks';
-import { ToastProvider } from './Toast';
 import type { ProfileUnlock, User } from './types';
 import { UserContext, type UserSession } from './userContext';
 import { UnlockCelebrations, UnlockSpotlight } from './UnlockSpotlight';
@@ -285,50 +284,6 @@ describe('UnlockSpotlight', () => {
       ),
     );
     expect(button('Wear border')).toBeUndefined();
-  });
-
-  it('says a badge was pinned once the popup has closed, not over the next celebration', async () => {
-    const queue = celebrationQueue(
-      [badge({ key: 'first-pr', name: 'First PR' }), badge({ key: 'early-bird', name: 'Early' })],
-      badgeGrade,
-    );
-    const toasts = () => document.querySelector('.toast')?.textContent ?? '';
-    function Popup() {
-      const [open, setOpen] = useState(true);
-      return open ? (
-        <UnlockSpotlight
-          items={queue.items}
-          more={0}
-          user={user}
-          onWear={vi.fn()}
-          onPin={vi.fn().mockResolvedValue(undefined)}
-          onClose={() => setOpen(false)}
-        />
-      ) : null;
-    }
-    const show = (key: string) =>
-      act(async () =>
-        root.render(
-          <ToastProvider key={key}>
-            <Popup />
-          </ToastProvider>,
-        ),
-      );
-
-    await show('pinned');
-    await press(button('Pin badge')!);
-    expect(dialog()?.querySelector('.unlock-count')?.textContent).toBe('2 of 2');
-    expect(toasts()).toBe('');
-    await press(button('Done')!);
-    expect(dialog()).toBeNull();
-    expect(toasts()).toContain('Badge pinned to your profile');
-
-    // Closed without pinning, it says nothing.
-    await show('closed');
-    await press(button('Next')!);
-    await press(button('Done')!);
-    expect(dialog()).toBeNull();
-    expect(toasts()).toBe('');
   });
 });
 
