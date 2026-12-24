@@ -486,6 +486,10 @@
   background: var(--p-accent-soft);
   color: var(--p-accent-text);
 }
+/* A field beside one with an error keeps its own height. */
+.cardio-fields label {
+  align-content: start;
+}
 /* Under its own field, so it is clear which number to correct. */
 .cardio-field-error {
   font-size: 0.75rem;

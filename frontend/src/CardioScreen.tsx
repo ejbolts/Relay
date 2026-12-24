@@ -310,6 +310,11 @@ export function CardioScreen({
     setMetricErrors(outOfRange);
     if (problem || Object.keys(outOfRange).length) {
       setError(problem ?? 'Check the marked fields.');
+      // Add is below the numbers, so the marked one can be off the screen.
+      if (!problem)
+        window.requestAnimationFrame(() =>
+          cardioFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+        );
       return;
     }
     sessionId.current ??= crypto.randomUUID();

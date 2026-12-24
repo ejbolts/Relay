@@ -295,6 +295,7 @@ describe('cardio log form', () => {
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Enter a whole number from 20 to 250.',
     );
+    await vi.waitFor(() => expect(document.activeElement).toBe(input));
     await enter(input, '120');
     expect(container.querySelector('[aria-invalid="true"]')).toBeNull();
     await click(named('Add cardio session'));
