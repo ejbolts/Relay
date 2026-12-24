@@ -1,0 +1,95 @@
+/**
+ * How the screen is being used, so nothing opens by itself under a finger, in the middle of a
+ * scroll or after someone has started on something. Kept outside React: a touch or a scroll
+ * notes a time and draws nothing.
+ */
+let fingerDown = false;
+/** The latest scroll, key press or lifted finger. */
+let movedAt = 0;
+let visitStartedAt = 0;
+let controlUsedAt = 0;
+let ignoreTapsUntil = 0;
+/** The press now on the screen began just as something opened under it. */
+let aimedElsewhere = false;
+
+/** How long after something opens by itself a tap is taken to be meant for what was there before. */
+export const AIMED_TAP_MS = 400;
+
+const CONTROL =
+  'button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], ' +
+  '[role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [contenteditable="true"]';
+
+const moved = () => {
+  movedAt = Date.now();
+};
+
+function pressed(event: PointerEvent) {
+  aimedElsewhere = Date.now() < ignoreTapsUntil;
+  // A finger is followed by its touches: the browser ends its pointer when a scroll begins.
+  if (event.pointerType !== 'touch') fingerDown = true;
+}
+
+function released(event?: Event) {
+  if ((event as PointerEvent | undefined)?.pointerType === 'touch' && event?.type !== 'click')
+    return;
+  fingerDown = false;
+  moved();
+}
+
+function touched(event: TouchEvent) {
+  fingerDown = event.touches.length > 0;
+  moved();
+}
+
+function clicked(event: MouseEvent) {
+  released();
+  if (aimedElsewhere) {
+    aimedElsewhere = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  const target = event.target;
+  // A tap inside a popup belongs to the popup; what opened it was a control already.
+  if (target instanceof Element && target.closest(CONTROL) && !target.closest('dialog'))
+    controlUsedAt = Date.now();
+}
+
+let tracking = false;
+function track() {
+  if (tracking || typeof document === 'undefined' || !document.addEventListener) return;
+  tracking = true;
+  const options = { capture: true, passive: true };
+  document.addEventListener('pointerdown', pressed, options);
+  document.addEventListener('pointerup', released, options);
+  document.addEventListener('pointercancel', released, options);
+  document.addEventListener('touchstart', touched, options);
+  document.addEventListener('touchend', touched, options);
+  document.addEventListener('touchcancel', touched, options);
+  document.addEventListener('scroll', moved, options);
+  document.addEventListener('keydown', moved, options);
+  document.addEventListener('visibilitychange', released);
+  document.addEventListener('click', clicked, true);
+}
+track();
+
+/** Starts counting afresh: the app was opened, or came back on another day. */
+export function startVisit(): void {
+  visitStartedAt = Date.now();
+}
+
+/** Whether a control was used since `since`, or since this visit began. */
+export function controlUsed(since = visitStartedAt): boolean {
+  return controlUsedAt > since;
+}
+
+/** How long the screen has been left alone: 0 with a finger on it, and while typing. */
+export function screenStillMs(): number {
+  if (fingerDown || document.activeElement?.matches('input, textarea, select')) return 0;
+  return Date.now() - movedAt;
+}
+
+/** Something has just opened by itself: a tap already on its way must not land in it. */
+export function ignoreAimedTaps(): void {
+  ignoreTapsUntil = Date.now() + AIMED_TAP_MS;
+}
