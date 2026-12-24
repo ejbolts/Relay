@@ -104,7 +104,7 @@ another one to merge first.
 - **Plan:** Two layouts were compared and a third is tried first: name on the first line with the full width, the grey line
   below, the number and chart beside it.
 - **Done when:** No date or number breaks at 320 to 440 px, and rows are no taller than today.
-- **Status:** Building.
+- **Status:** Built; in review.
 
 ### A8. Home, the calendar and training blocks stay in one piece
 
@@ -488,7 +488,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** One small read on the server (about 20 ms for 1,650 workouts), opened from the head of the session list, where
   it takes no height.
 - **Done when:** Another person's notes can never appear, `%` and `_` are ordinary characters, and offline says so.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### C13. Check-ins that notice typing slips and reached goals
 
