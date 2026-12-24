@@ -3,16 +3,14 @@ total; a number only the session has is kept until it is cleared there."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import pytest
-from sqlalchemy import select
 from test_cardio_csv import csv_content, upload
 from test_cardio_energy import period
 
 from app.database import SessionLocal
-from app.derived_data import SETS_HOLD_CARDIO_SINCE, rebuild_derived_data
-from app.models import CardioSession, TrainingWorkout, WorkoutMovement, WorkoutSet
+from app.derived_data import rebuild_derived_data
 
 NUMBERS = {"calories_kcal": 3000, "average_heart_rate_bpm": 240}
 EMPTY = {"calories_kcal": None, "average_heart_rate_bpm": None}
@@ -180,41 +178,44 @@ def test_an_imported_session_total_survives_edits_until_it_is_cleared_there(clie
     assert numbers(session(client)) == EMPTY
 
 
-def left_behind(client, *, made=None, **emptied) -> None:
-    """The state older releases left: emptied on the workout's sets, still on its session."""
-    with SessionLocal() as db:
-        workout_id = db.scalar(select(CardioSession.source_workout_id))
-        for item in db.scalars(
-            select(WorkoutSet)
-            .join(WorkoutMovement, WorkoutMovement.id == WorkoutSet.movement_id)
-            .where(WorkoutMovement.workout_id == workout_id)
-        ):
-            for key, value in emptied.items():
-                setattr(item, key, value)
-        if made:
-            db.get(TrainingWorkout, workout_id).created_at = made
-        db.commit()
+def test_emptying_one_exercise_keeps_the_imported_total_of_another(client):
+    rows = [
+        {
+            "Date Lifted": date.today().isoformat(),
+            "Exercise": name,
+            "Exercise kind": "cardio",
+            "Duration (seconds)": 1800,
+            "Cardio session calories (kcal)": 320,
+        }
+        for name in ("Custom ergometer", "Custom ski")
+    ]
+    assert upload(client, csv_content(rows)).status_code == 201
+    ergometer = session(client, "Custom ergometer")
+    workout = client.get(f"/api/workouts/{ergometer['source_workout_id']}").json()
+    exercises = [movement["exercise"] for movement in workout["movements"]]
+    assert len(exercises) == 2
+    # One exercise gets calories in the workout and loses them again; the other never had any.
+    first, second = exercises
+    for sets in ([cardio_set(calories_kcal=250)], [cardio_set()]):
+        workout = save(client, (first, sets), (second, [cardio_set()]), workout=workout)
+    assert session(client, first["name"])["calories_kcal"] is None
+    assert session(client, second["name"])["calories_kcal"] == 320
 
 
-def test_numbers_emptied_before_the_update_are_cleared_by_it(client):
+def test_a_workout_open_elsewhere_cannot_bring_cleared_numbers_back(client):
     run = cardio_exercises(client)[0]
-    save(client, (run, [cardio_set(**NUMBERS)]))
-    after_an_update(client)
-    assert numbers(session(client)) == NUMBERS
-
-    left_behind(client, calories_kcal=None)
-    assert numbers(session(client)) == NUMBERS
-    after_an_update(client)
-    assert numbers(session(client)) == {**NUMBERS, "calories_kcal": None}
-    assert energy(client) == (0, 0)
-    left_behind(client, average_heart_rate_bpm=None)
-    after_an_update(client)
+    opened = save(client, (run, [cardio_set(**NUMBERS)]))
+    path = f"/api/cardio/{session(client)['id']}/metrics"
+    assert client.patch(path, json=EMPTY).status_code == 200
+    late = client.put(
+        f"/api/workouts/{opened['id']}",
+        json={
+            "name": "Cardio",
+            "workout_date": opened["workout_date"],
+            "category": "cardio",
+            "movements": [{"exercise_id": run["id"], "sets": [cardio_set(**NUMBERS)]}],
+            "base_revision": opened["revision"],
+        },
+    )
+    assert late.status_code == 409
     assert numbers(session(client)) == EMPTY
-
-
-def test_sessions_from_before_sets_had_these_fields_keep_their_numbers(client):
-    run = cardio_exercises(client)[0]
-    save(client, (run, [cardio_set(**NUMBERS)]))
-    left_behind(client, made=SETS_HOLD_CARDIO_SINCE - timedelta(days=1), **EMPTY)
-    after_an_update(client)
-    assert numbers(session(client)) == NUMBERS

@@ -910,34 +910,32 @@ def replace_workout_contents(
         workout.movements.append(movement)
 
 
-# Numbers a cardio session can hold while its workout's sets have none: an import gives the
-# session its own totals, and an older app can leave them out of its sets.
-SESSION_ONLY_METRICS = ("calories_kcal", "average_heart_rate_bpm")
+def clear_emptied_cardio_metrics(
+    db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
+) -> None:
+    """Before a save, clear the calories and heart rate that a cardio session has from its sets.
 
-
-def clearable_cardio_metrics(
-    workout: TrainingWorkout, payload: TrainingWorkoutCreate
-) -> dict[str, set[str]]:
-    """Each cardio exercise's numbers that its saved finished sets show, read before a save.
-
-    When no finished set has one after the save, the member emptied it. An app that doesn't send
-    the field can't have, and a number only the session has was never shown to be emptied.
+    The sync after the save adds them up again from what is left, so emptied ones stay empty. A
+    number that only the session has (an imported total) stays, because the workout never showed
+    it, and so does one the app didn't send.
     """
     sent = {
-        metric
+        field
         for movement in payload.movements
         for item in movement.sets
-        for metric in SESSION_ONLY_METRICS
-        if metric in item.model_fields_set
+        for field in item.model_fields_set
     }
-    shown: dict[str, set[str]] = defaultdict(set)
-    for movement in workout.movements:
-        for item in movement.sets:
-            if item.completed:
-                shown[movement.exercise_id].update(
-                    metric for metric in sent if getattr(item, metric) is not None
-                )
-    return shown
+    metrics = sent & {"calories_kcal", "average_heart_rate_bpm"}
+    movements = {movement.order_index: movement for movement in workout.movements}
+    if not metrics or all(item.exercise.kind != ExerciseKind.CARDIO for item in movements.values()):
+        return
+    for session in db.scalars(
+        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    ):
+        movement = movements.get(session.source_movement_index)
+        for metric in metrics if movement else ():
+            if any(item.completed and getattr(item, metric) is not None for item in movement.sets):
+                setattr(session, metric, None)
 
 
 def sync_workout_cardio_sessions(
@@ -946,13 +944,8 @@ def sync_workout_cardio_sessions(
     *,
     existing_by_movement: dict[int | None, CardioSession] | None = None,
     personal_cardio: CardioPreferences | None = None,
-    clearable: dict[str, set[str]] | None = None,
 ) -> None:
-    """Mirror completed cardio movements into the cardio-session ledger.
-
-    ``clearable`` (see ``clearable_cardio_metrics``) names the numbers that go when no finished
-    set has them any more; others stay as the session has them.
-    """
+    """Mirror completed cardio movements into the cardio-session ledger."""
     has_cardio_movement = any(
         movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
     )
@@ -1005,11 +998,7 @@ def sync_workout_cardio_sessions(
         session.duration_minutes = duration_minutes
         session.source_exercise_id = movement.exercise_id
         completed_sets = [item for item in movement.sets if item.completed]
-        manual_metrics = {
-            metric: value
-            for metric, value in manual_metrics_by_exercise.get(movement.exercise_id, {}).items()
-            if metric not in (clearable or {}).get(movement.exercise_id, ())
-        }
+        manual_metrics = manual_metrics_by_exercise.get(movement.exercise_id, {})
         calorie_sets = [item for item in completed_sets if item.calories_kcal is not None]
         heart_rate_sets = [
             item for item in completed_sets if item.average_heart_rate_bpm is not None
@@ -3770,7 +3759,7 @@ def replace_workout(
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
-    clearable = clearable_cardio_metrics(workout, payload)
+    clear_emptied_cardio_metrics(db, workout, payload)
     replace_workout_contents(db, user.id, workout, payload)
     finish_shared_draft(
         db,
@@ -3779,7 +3768,7 @@ def replace_workout(
         payload.active_workout_revision,
     )
     db.flush()
-    sync_workout_cardio_sessions(db, workout, clearable=clearable)
+    sync_workout_cardio_sessions(db, workout)
     rebuild_personal_records(db, user.id, replaced | exercise_ids_in(workout))
     bump_workout_cache_revision(db, user.id)
     # Train together: a resumed draft saved from a session links the workout too.
