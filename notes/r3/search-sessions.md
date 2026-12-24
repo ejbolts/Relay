@@ -3,6 +3,29 @@
 Branch `feature/search-sessions`, folder `/home/user/wt/search-sessions`, pushed (last commit ff969525). Base `develop` 6b2d36a1. No migration, no new index,
 no new package, nothing under `mobile/` but one line in PARITY.md.
 
+## Outside review (findings, number 3: #703)
+**Confirmed.** Offline, a session that is on the phone could not be opened when its week starts before the first saved day.
+
+- **Root cause:** `FoundSession` in `SessionSearch.tsx` asked one question, "is the whole week loaded, with this session in it?", and treated "no" as "this
+  session is not on the phone". With the first saved day in the middle of a week (always possible: saved history starts on the first of a month), every session
+  of that week needed the server.
+- **Now two questions** (`loadedDays` in the shared `frontend/src/historyWindow.ts`): is this session here, and is the whole week here?
+
+| Case | What happens |
+| --- | --- |
+| Session here, week whole | as before, nothing is read |
+| Session here, week partly here | it opens at once; the rest of the week is read; until then the week shows **no totals**, and one line says "Loading the rest of this week…" |
+| The rest cannot be read, no connection | it stays open: "Only part of this week is saved on this device. The rest needs a connection." and **Try again**. It asks again by itself when the connection returns |
+| The rest cannot be read, server fault | it stays open: "Could not load the rest of this week." and **Try again** |
+| Session not here | "This session is not saved on this device. Opening it needs a connection.", as before; it now also opens by itself when the connection returns |
+
+- **Files:** `SessionSearch.tsx`, `SessionSearch.test.tsx`, `historyWindow.ts`, `historyWindow.test.ts`, one passage in `docs/TECHNICAL-REFERENCE.md`. No server change, no release text, version untouched.
+- **Tests added: 11.** Session search 6: opened offline in a partly saved week (from Monday and over two months, from Sunday, over two years), each then
+  reconnected and taken back to the results; opened before the rest with a server fault, Try again and a delete; a week that starts with the first saved day; a session that is
+  missing while another one of its week is saved. `historyWindow` 5.
+- **Proof:** on the old code 4 of the 6 failed (the other two guard what already worked): no week was drawn, only the message that the session is not saved. All pass now.
+RESULTS
+
 ## After the review
 | Point | Now |
 | --- | --- |

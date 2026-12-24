@@ -1,4 +1,5 @@
 # A18 handover, 24 Dec 10:05 UTC
+**Superseded: A18 is finished, see split-wraps.md.**
 Branch `feature/split-editor-in-one-piece`, `/home/user/wt/split-wraps`, head `2b9d853a` (A9 `acc5b0b0` merged in), pushed, clean. No servers running (my ports 8283, 8284).
 
 ## Done

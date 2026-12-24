@@ -84,3 +84,10 @@ Next: A16 PR (all fixes verified), text from r3/profile-wraps.md.
 10:35: #705 (C6) open; C5 started.
 10:48: second sweep: member done (s2/member.md), reliable has F1-F10 (s2/reliable.md), speed running. New section D in CHANGES.md, table WAVE4.md. #692 needs a fix for enlarged text (M3). Release text: write a short draft of the 1.5.0 notes at the end (M2).
 10:55: started: C5 a5aec8aeea05d9113; D2-D4 a20e054eedb33122c (8369-70); D5,D7,D6 a87c8d4afe98645b0 (8379-80); D1 aa5f7902c2afad8c9 (8367-68). member sweep a35fb64814056848f done. Running now 16. Load ~50: start nothing until some end. Then: D8+D9 (after reliable's report; profile_badges), D10-D12, B2, A14, A15, C4, C8, A13, B10; #692 fix for 115 % text (M3).
+10:58: B9 built (5d2cbd5c), in review (8391-92). reliable sweep done.
+10:59: D9+D8 a87042b40223eec4a (8387-88); B9 reviewer aa52881d681bb980b. I fix M3 on #692 (wt/home-wraps).
+11:10: A18 built (7125ef1b), in review (8283-84). C4's release bullet must go elsewhere: after 'Rest days' conflicts with A17, after 'Imported training' is A18's.
+11:18: #692 fixed (e6668791, one row at large text). usage 57 %.
+11:25: OWNER sent an outside review of #684, #695, #700, #703 (codex/findings.md): FIRST PRIORITY. #700 -> a83c80d91d95ed5e4, #703 -> a03a9c89c5cb57353, #684 -> me.
+11:24: D2 built (c9046cd2), in review (8393-94). #684 fix: tests+fix in wt/back-off, tsc running, then commit+push+PR text.
+11:28: #684 fix pushed (5285018d), PR text updated; tsc result pending.

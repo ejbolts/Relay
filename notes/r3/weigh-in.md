@@ -39,15 +39,71 @@ Branch `feature/weigh-in-check`, on `origin/develop` 6b2d36a1, pushed. No pull r
 | Check | Result |
 | --- | --- |
 | `npm run build` (with `tsc -b`), eslint, prettier on changed files | pass |
-| `weighInCheck` (17), `WeighInQuestion` (10, new, Home and Body mounted) | pass |
-| 28 related files, 241 tests, machine load 40 | 238 passed; 3 in `AppLaunchPrompts` failed there (one is its 5 s limit), all 4 pass when run alone |
-| 12 mutations of the rules | each caught |
+| `weighInCheck` (18), `WeighInQuestion` (10, new, Home and Body mounted) | pass on the final code |
+| 28 related files, 241 tests, machine load 40, before the last commit (it only changes the spaces in the words) | 238 passed; 3 in `AppLaunchPrompts` failed there (one is its 5 s limit), all 4 pass when run alone |
+| 12 mutations of the rules (before the last commit) | each caught |
 | Rule run over the 2,498 check-ins of the sample accounts | 0 questions; made-up slips asked: pounds and lost point 100%, first digits swapped 99%, first digit one off 99% |
 | `merge-tree` with C11 (#679), B1 (#699), A6 (#698), A1, A19 and every other open review branch | no conflict |
-@@DRIVEN@@
+| Driven in the app, 390x844, `drive.mjs` | losing (Home, Body, old check-in), gaining, a range, pounds, a first check-in, offline and sent once back online, Enter, Escape, tap outside, Undo: all ok |
+| Popup at 320 to 440 in steps of 10, 344, 375, 384, 393, 402, 412, 466, 669, 690, 1440 and 568x320, kilos and pounds | one-line title and buttons, 48 px high (47 at 1440), no number split from its unit, no sideways scroll |
+| Goal right after opening, with the server's answer held up | said, from the phone's copy. A browser that never read the goals says "Check-in saved" |
+@@REST@@
 
 ## Pictures (`media/weigh-in/`, 360x780, 390x844, 440x956)
 1. `body-home-slip-before-` / `-after-`: 38.1 kg on Home. Best pair.
 2. `body-home-goal-before-` / `-after-`: the toast.
 3. `body-body-slip-before-` / `-after-`: the same on Body.
 4. `body-home-pounds-after-`, `body-edit-slip-after-`, `body-body-goal-after-`.
+
+## What a reviewer should attack
+- The limits: 10% on a day, 1.5% a week, 1.8 times at most, 15 and 300 kg for a first check-in. They are my judgement, not measured on real people.
+- A slip inside the limits (83.3 typed as 85.3 or 88.3) is saved without a question. So is a first check-in of 38.1 instead of 83.1.
+- The 60 and 50 kg limits for saying a loss goal. A tall woman with a goal of 52 kg still reads "Goal reached: 52 kg"; without a height Relay cannot know.
+- A slip that was saved below the goal and never corrected counts as "already reached", so the real moment is not announced later.
+- A new phone that has not read the goals yet says "Check-in saved" when the goal is reached. Waiting for the server would hold up the save.
+- Changing the number of a day that is the account's only check-in is never questioned: it is usually a correction.
+- Focus: "Change it" puts the cursor back in the weight field, so a phone's keyboard opens. Not tried on a real phone.
+
+## For A13
+`BodyCompositionScreen` now saves through its own `saveCheckIn`. A quiet history table can reuse `unlikelyWeighIn` to mark an odd row, if wanted.
+
+## PR text
+Title: **Ask about a weigh-in that looks like a typing slip**
+
+Can be merged on its own, in any order. Planned as C13 in the review's change list. A13 (body history) builds on it.
+
+### What changed and why
+
+Typing 38.1 kg after 83.3 kg was saved without a word and flattened the chart. Now Relay asks first: "Is 38.1 kg right? Your check-in on Dec 21 was 83.3 kg." You choose **Change it** or **Yes, save it**. The number you typed stays, and the same number is not asked about twice.
+
+- It asks on Home, in Body's weigh-in form and when you edit an old check-in, also without a connection.
+- It compares with your own check-in nearest to that day. The longer ago that was, the more it may differ. Small and large people are treated alike.
+- If you typed pounds as kilograms, or the other way round, it tells you what the number would be.
+- A first check-in is only questioned below 15 kg or above 300 kg.
+
+The check-in that reaches your weight goal now says "Goal reached: 81.3 kg" instead of "Check-in saved". On Home, **Undo** stays beside it. There is no confetti and no reward, and nothing about how fast it went. It is said once per goal. It is not said for a range to stay in, or for losing weight to a low target: under 60 kg, or under 50 kg if your profile says female. Relay knows no heights, so it stays quiet when in doubt.
+
+### Before and after
+
+Best pairs, each at 360 x 780, 390 x 844 and 440 x 956: `body-home-slip-before` / `body-home-slip-after`, `body-home-goal-before` / `body-home-goal-after`.
+
+### How it was checked
+
+- In the running app, from Home, Body and an old check-in: losing, gaining, keeping a range, kilograms, pounds, a first check-in and offline.
+- The popup at every width from 320 to 440 pixels, on folding phones, sideways, on a desktop, and in light and dark.
+- 28 new tests. Twelve deliberate mistakes in the rules were each caught by a test.
+- None of the 2,498 check-ins in the made-up accounts would have been questioned. Real accounts can differ.
+
+**To try it:** on Home, type half your weight and save it. Choose **Change it**: your number is still there.
+
+### Risks
+
+- The limits are a judgement. Someone whose weight really changed a lot in a few days is asked once.
+- A small slip, such as 85.3 instead of 83.3, is not noticed.
+- Weights in an imported file are not questioned. The import already shows a review before it saves.
+
+### Android and iOS
+
+_Suggestion, not tested on Android/iOS:_ both rules and their words are in one shared file, `weighInCheck.ts`, so the native app can show the same popup later. Until then it saves without asking. This is recorded in `mobile/PARITY.md`.
+
+Platforms: web (mobile gap recorded in mobile/PARITY.md)

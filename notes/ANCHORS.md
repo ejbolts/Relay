@@ -33,7 +33,7 @@ docs/RELEASE-NOTES.md 1.5.0). mobile/PARITY.md: in "## Differences by design", d
 | C1 | This week | Today on the calendar… |
 | C2 (then C6, C5 stacked) | Badge progress | Christmas border lights |
 | C3 | Borders | Known gaps (second) |
-| C4 | Imported training | Finished workout |
+| C4 | (own bullet) directly before the one starting "**Small changes" (after "Rest days" conflicts with A17, after "Imported training" is A18's) | Finished workout |
 | C5 | Collection | All-time PR halo ring |
 | C6 | Friends' collections | Christmas border lights (stacked) |
 | C7 (stacked on A3) | Partial and assisted reps, after A3's | Rest timer on iPhone |
