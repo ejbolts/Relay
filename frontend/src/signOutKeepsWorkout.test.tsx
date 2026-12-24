@@ -13,7 +13,11 @@ import {
   rememberUser,
   signOutAndClear,
 } from './sessionCleanup';
+import { BODY_MEASUREMENT_QUEUE_KEY } from './bodyMeasurementQueue';
+import { LIVE_REST_TIMER_KEY } from './liveRestTimer';
+import { addPendingComment, pendingComment, readPendingComments } from './pendingCommentQueue';
 import type { User } from './types';
+import { noteUnansweredDraftSave, readUnansweredDraftSaves } from './unansweredDraftSaves';
 import {
   clearActiveWorkoutDraft,
   readActiveWorkoutDraft,
@@ -181,16 +185,60 @@ describe('signing out after an Undo, before the next successful sync', () => {
     expect(onServer()).toEqual(['squat', 'curl']);
   });
 
-  it('never shows it to another account, and deleting the account removes it', async () => {
+  it('never shows it to another account', async () => {
     await undoAfterLostAnswer();
     await closeApp();
     await signOut();
     await reconcileSignedInUser(user('b'), deps);
     expect(onPhone()).toBeNull();
+  });
+});
 
-    writeActiveWorkoutDraft(workout('squat'));
+describe('deleting the account', () => {
+  const comment = (userId: string) =>
+    pendingComment(
+      { id: `from-${userId}`, userId, workoutId: 'w1', body: `By ${userId}`, now: startedAt },
+      null,
+    );
+  /** What is stored under a key of its own for each account, and for the device. */
+  const perAccount = (id: string) => [
+    `relay:finished-workout:v1:${id}`,
+    `relay:tips:v1:${id}`,
+    `relay:tips:sync-hold:v1:${id}`,
+    `gym-logger-release-seen:${id}:1.4.0`,
+    `gym-logger-body-figure:${id}`,
+  ];
+  const kept = ['gym-logger-colour-mode', `${BODY_MEASUREMENT_QUEUE_KEY}.held`];
+
+  // The server also closes the socket, and the app may hear that before the answer.
+  it.each([false, true])(
+    'leaves nothing of it here, only of others (session seen to end first: %s)',
+    async (endedFirst) => {
+      await undoAfterLostAnswer();
+      await closeApp();
+      for (const id of ['a', 'b']) {
+        addPendingComment(localStorage, comment(id));
+        for (const key of perAccount(id)) localStorage.setItem(key, '1');
+      }
+      localStorage.setItem(LIVE_REST_TIMER_KEY, '{}');
+      localStorage.setItem(BODY_MEASUREMENT_QUEUE_KEY, '{"owner":"a","changes":[{}]}');
+      for (const key of kept) localStorage.setItem(key, 'kept');
+
+      if (endedFirst) await endExpiredSession(deps).cleaned;
+      await clearAfterAccountDeletion({ ...deps, releasePush: () => Promise.resolve() });
+
+      expect(Object.keys(localStorage).sort()).toEqual(
+        [...perAccount('b'), ...kept, 'relay.pending-comments.v1'].sort(),
+      );
+      expect(readPendingComments(localStorage, 'a')).toEqual([]);
+      expect(readPendingComments(localStorage, 'b')).toHaveLength(1);
+    },
+  );
+
+  it('keeps the notes of another account’s unanswered saves', async () => {
+    noteUnansweredDraftSave('b', { revision: 3, draft: workout('row') });
     await clearAfterAccountDeletion({ ...deps, releasePush: () => Promise.resolve() });
-    expect(onPhone()).toBeNull();
+    expect(readUnansweredDraftSaves()?.userId).toBe('b');
   });
 });
 

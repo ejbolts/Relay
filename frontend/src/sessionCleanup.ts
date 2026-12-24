@@ -20,8 +20,13 @@ import {
   readActiveWorkoutDraft,
 } from './workoutDraft';
 import { clearWorkoutCache } from './workoutCache';
-import { readUnansweredDraftSaves, savedCopyInDoubt } from './unansweredDraftSaves';
-import { readPendingComments } from './pendingCommentQueue';
+import {
+  noteUnansweredDraftSave,
+  readUnansweredDraftSaves,
+  savedCopyInDoubt,
+} from './unansweredDraftSaves';
+import { forgetPendingComments, readPendingComments } from './pendingCommentQueue';
+import { writeStoredRestTimer } from './liveRestTimer';
 import {
   clearBodyMeasurementQueue,
   hasQueuedBodyMeasurements,
@@ -101,7 +106,7 @@ export function hasUnsyncedWorkout(
 
 /** True when a comment by the account signed in here waits to be sent. */
 function hasPendingComments(storage: CleanupStorage | null): boolean {
-  const account = readLastUser(storage);
+  const account = endedSessionAccount(storage);
   return Boolean(storage && account && readPendingComments(storage, account.id).length);
 }
 
@@ -249,10 +254,36 @@ export function restartApp(): void {
   window.location.reload();
 }
 
-/** After the server deleted the account: drop the browser push subscription and local data. */
+/**
+ * Removes what signing out leaves for an account's next sign-in here, for one that won't have any:
+ * its waiting comments, the notes of its unanswered workout saves, its running rest, and every
+ * entry kept under its id, such as its last finished workout, tips and guides. Other accounts'
+ * entries and this device's own settings stay.
+ */
+function forgetAccount(id: string, storage: CleanupStorage | null): void {
+  if (!storage) return;
+  try {
+    forgetPendingComments(storage, id);
+    if (readUnansweredDraftSaves(storage)?.userId === id)
+      noteUnansweredDraftSave(id, null, storage);
+    writeStoredRestTimer(null, storage);
+    for (const key of Object.keys(storage))
+      if (key.split(':').includes(encodeURIComponent(id))) storage.removeItem(key);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
+/**
+ * After the server deleted the account: drop the browser push subscription and everything this
+ * device holds of the account. Nothing of it can be sent any more.
+ */
 export async function clearAfterAccountDeletion(
   deps: Pick<SignOutDeps, 'releasePush' | 'storage' | 'clearCache'> = browserSignOutDeps(),
 ): Promise<void> {
+  // Read first: the session's end, noticed meanwhile, forgets who was signed in.
+  const account = endedSessionAccount(deps.storage);
   await withTimeout(deps.releasePush(), 4000);
   await clearUserDeviceData(deps);
+  if (account) forgetAccount(account.id, deps.storage);
 }
