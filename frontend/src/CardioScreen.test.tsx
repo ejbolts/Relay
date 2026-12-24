@@ -132,6 +132,8 @@ const show = (props: Partial<ScreenProps> & Pick<ScreenProps, 'view'>) =>
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   onSaveSession.mockClear();
+  // Editing scrolls to the form in a frame that can run after its test; jsdom cannot scroll.
+  HTMLElement.prototype.scrollIntoView = vi.fn();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-24T12:00:00'));
   vi.spyOn(api, 'cardioOverview').mockResolvedValue(structuredClone(overview));

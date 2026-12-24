@@ -127,6 +127,39 @@ def test_the_same_save_twice_is_one_session(client):
     assert metrics_of(sessions(client)[0]) == METRICS
 
 
+def test_a_repeat_after_a_lost_answer_keeps_what_another_device_changed_since(client):
+    payload = cardio_save(client)
+    workout = client.post("/api/workouts", json=payload).json()
+    # The phone never heard the answer. Meanwhile another device changes the session.
+    edit = {key: value for key, value in payload.items() if key != "client_session_id"}
+    edit["duration_minutes"] = 50
+    edit["movements"] = [{**payload["movements"][0], "sets": [{**SET, "calories_kcal": 999}]}]
+    edited = client.put(f"/api/workouts/{workout['id']}", json=edit)
+    assert edited.status_code == 200, edited.text
+    path = f"/api/cardio/{sessions(client)[0]['id']}/metrics"
+    changed = client.patch(path, json={**METRICS, "average_power_watts": 201})
+    assert changed.status_code == 200, changed.text
+    before = sessions(client)
+
+    again = client.post("/api/workouts", json=payload)
+    assert again.status_code == 201
+    assert again.json()["id"] == workout["id"]
+    assert again.json()["duration_minutes"] == 50
+    assert sessions(client) == before
+    assert before[0]["average_power_watts"] == 201
+
+
+def test_logging_cardio_leaves_a_live_workout_alone(client):
+    put(client, draft())
+    live = client.get(PATH).json()
+    assert live["draft"]
+    payload = cardio_save(client)
+    for _ in range(2):
+        assert client.post("/api/workouts", json=payload).status_code == 201
+        now = client.get(PATH).json()
+        assert (now["revision"], now["draft"]) == (live["revision"], live["draft"])
+
+
 def test_a_reviewed_save_that_repeats_is_not_a_conflict(client):
     """A refused session reopens as a live draft, so its save is compared with the stored copy."""
     value = draft()
