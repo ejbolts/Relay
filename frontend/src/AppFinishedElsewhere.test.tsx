@@ -131,7 +131,7 @@ const payloadOf = (draft: ActiveWorkoutDraft, fields: Partial<WorkoutInput>) =>
       exercise_id: movement.exerciseId,
       notes: null,
       machine_photo_ids: [],
-      sets: movement.sets.map(({ key: _key, ...set }) => set),
+      sets: movement.sets,
     })),
   }) as unknown as WorkoutInput;
 
