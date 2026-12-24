@@ -19,7 +19,7 @@
   white-space: normal;
 }
 /* The smallest phones: "Barbell Bench Press" still fits one line. */
-@media (max-width: 21rem) {
+@media (max-width: 21.4rem) {
   .exercise-header-view .overlay-header-copy > strong {
     font-size: 1rem;
   }

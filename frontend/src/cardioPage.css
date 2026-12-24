@@ -139,7 +139,7 @@
 }
 @media (max-width: 22.4rem) {
   .cardio-screen .cardio-progress-grid article {
-    padding-inline: 0.45rem;
+    padding-inline: 0.4rem;
   }
 }
 .cardio-screen .cardio-progress-grid article > small {

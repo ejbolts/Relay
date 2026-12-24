@@ -120,6 +120,11 @@
     margin-right: 6px;
     padding-inline: 10px;
   }
+
+  .workout-share-stats {
+    column-gap: 6px;
+    font-size: 0.875rem;
+  }
 }
 
 /* Large text on a phone: one stat to a row. */
