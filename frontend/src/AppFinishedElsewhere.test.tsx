@@ -293,6 +293,33 @@ it('waits for the finished workout and never asks when it holds everything', asy
       </UserContext.Provider>,
     ),
   );
+  await settle(10_000);
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
+  deliver();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(seen).toEqual([]);
+});
+
+it('asks no sooner when the other device finishes while the app is open', async () => {
+  const seen = watchForQuestion();
+  writeActiveWorkoutDraft(workout([8]));
+  await open();
+  await settle();
+  const offline = async () => Promise.reject(new TypeError('Failed to fetch'));
+  vi.mocked(api.activeWorkout).mockImplementation(offline);
+  vi.mocked(api.syncActiveWorkout).mockImplementation(offline);
+  writeActiveWorkoutDraft(workout([8, 9]));
+  await settle();
+  const deliver = slowWorkouts();
+  server.put({
+    ...{ revision: server.read().revision, base: server.read().draft, draft: workout([8, 9]) },
+    save: { device: 'other', number: 1 },
+  });
+  finishedElsewhere([8, 9]);
+  vi.mocked(api.activeWorkout).mockImplementation(async () => server.read());
+  vi.mocked(api.syncActiveWorkout).mockImplementation(async (change) => server.put(change));
+  await act(async () => window.dispatchEvent(new Event('online')));
   await settle(3000);
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9]);
   deliver();
@@ -306,7 +333,8 @@ it('asks without the finished workout when that takes too long', async () => {
   const deliver = slowWorkouts();
   finishedElsewhere([8]);
   await open();
-  await settle(6000);
+  expect(document.querySelector('.workout-sync-dialog')).toBeNull();
+  await settle(15_000);
   expect(document.querySelector('.workout-sync-dialog')?.textContent).toContain('ended elsewhere');
   deliver();
   await settle();

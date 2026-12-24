@@ -305,7 +305,7 @@ both devices had are then in both workouts. When one device has ended the workou
 lists what only one side has and says what each button does (`endedWorkoutQuestion` in
 `frontend/src/activeWorkoutSyncDiff.ts`): compared with the saved workout when the app has it by its
 `client_session_id`, otherwise everything entered in the version that is still open. When the
-other device ended it, the web first reads the workouts again, for at most five seconds
+other device ended it, the web first reads the workouts again, for some seconds at most
 (`useWorkoutSyncQuestion`), and doesn't ask when the saved one is the same. Open the updated
 app on each device to participate in live draft sync.
 

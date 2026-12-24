@@ -847,13 +847,19 @@ function AppContent() {
   useEffect(() => {
     if (!workoutSync.conflict) setSyncConflictDismissed(false);
   }, [workoutSync.conflict]);
-  const syncQuestion = useWorkoutSyncQuestion(workoutSync.conflict, workouts, async () => {
+  const readWorkouts = async () => {
     const accountScope = captureAccountCacheScope();
     const windowStart = historyStartRef.current;
     const { revision } = await api.workoutRevision();
     const answer = await api.listWorkouts(windowStart, revision);
     if (accountScope.isCurrent() && !isSavedCopy(answer)) showWorkouts(answer, windowStart);
-  });
+  };
+  const syncQuestion = useWorkoutSyncQuestion(
+    workoutSync.conflict,
+    workouts,
+    startupRefreshed,
+    readWorkouts,
+  );
   useEffect(() => {
     // A URL (including an old phone notification) is navigation, never a Start action.
     if (tab !== 'log' || editingWorkout || activeWorkoutStartedAt !== null) return;
