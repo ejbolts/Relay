@@ -1,0 +1,148 @@
+[
+  {
+    "name": "less help is a record and more help is not",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Machine" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [40, 8],
+      [20, 8],
+      [60, 8]
+    ],
+    "records": [null, 0.95, null]
+  },
+  {
+    "name": "more reps with the same help is a record, and a tie is not",
+    "exercise": { "name": "Pull Up (Assisted)", "equipment": null },
+    "bodyweight_kg": 80,
+    "sets": [
+      [20, 8],
+      [20, 8],
+      [20, 9]
+    ],
+    "records": [null, null, 0.975]
+  },
+  {
+    "name": "no help at all counts as the whole body",
+    "exercise": { "name": "Band-assisted Dips", "equipment": "Resistance band" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [20, 10],
+      [0, 10]
+    ],
+    "records": [null, 1.3333]
+  },
+  {
+    "name": "help that is not logged is unknown, not none",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Bodyweight" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [40, 8],
+      [null, 8],
+      [30, 8]
+    ],
+    "records": [null, null, 0.7917]
+  },
+  {
+    "name": "help as heavy as the body leaves nothing to compare",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Machine" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [80, 5],
+      [90, 12],
+      [70, 5],
+      [65, 5]
+    ],
+    "records": [null, null, null, 0.2188]
+  },
+  {
+    "name": "help says nothing without a bodyweight",
+    "exercise": { "name": "Assisted Pull-up", "equipment": "Machine" },
+    "bodyweight_kg": null,
+    "sets": [
+      [40, 8],
+      [20, 8],
+      [60, 8]
+    ],
+    "records": [null, null, null]
+  },
+  {
+    "name": "on a barbell the logged weight is lifted, whatever helped",
+    "exercise": { "name": "Band-Assisted Bench Press", "equipment": "Barbell" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [100, 5],
+      [90, 5],
+      [110, 5]
+    ],
+    "records": [null, null, 1.6042]
+  },
+  {
+    "name": "an unassisted lift is not an assisted one",
+    "exercise": { "name": "Unassisted Pull-up", "equipment": "Bodyweight" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [0, 5],
+      [10, 5]
+    ],
+    "records": [null, 1.3125]
+  },
+  {
+    "name": "an empty weight on a bodyweight exercise is 0",
+    "exercise": { "name": "Ring Push-up", "equipment": "Bodyweight" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [null, 6],
+      [null, 8],
+      [0, 8],
+      [null, 12],
+      [5, 12]
+    ],
+    "records": [null, 1.2667, null, 1.4, 1.4875]
+  },
+  {
+    "name": "an empty weight elsewhere is unknown",
+    "exercise": { "name": "Chest-supported Row", "equipment": "Machine" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [null, 6],
+      [null, 12],
+      [40, 8],
+      [42.5, 8]
+    ],
+    "records": [null, null, null, 0.6729]
+  },
+  {
+    "name": "185 lb imported after 185 lb typed is the same weight",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": null,
+    "sets": [
+      [83.91458845185656, 8],
+      [83.915, 8],
+      [84, 8]
+    ],
+    "records": [null, null, 106.4]
+  },
+  {
+    "name": "100 lb typed after 100 lb imported is the same weight",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": null,
+    "sets": [
+      [45.359, 9],
+      [45.35923700100354, 9],
+      [45, 10]
+    ],
+    "records": [null, null, 60]
+  },
+  {
+    "name": "imported pounds compare for size as typed ones do",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [83.91458845185656, 8],
+      [83.915, 8],
+      [86.183, 7],
+      [84, 8]
+    ],
+    "records": [null, null, null, 1.33]
+  }
+]

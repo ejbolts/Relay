@@ -1,5 +1,6 @@
 import { dateRangeForDates, type TimeRange } from './dateRanges';
-import type { ProgressPoint } from './types';
+import { loadKind } from './relativeStrength';
+import type { Exercise, ProgressPoint } from './types';
 
 export type ProgressMetric = 'estimated_1rm' | 'best_weight_kg' | 'volume_kg';
 
@@ -10,14 +11,23 @@ export const PROGRESS_METRICS: Array<{ value: ProgressMetric; label: string; ser
   { value: 'volume_kg', label: 'Volume', series: 'Session volume' },
 ];
 
+/** Whether a smaller value is the better one: the weight on a lift that logs help. */
+export function lowerIsBetter(
+  exercise: Pick<Exercise, 'name' | 'equipment'>,
+  metric: ProgressMetric,
+): boolean {
+  return metric === 'best_weight_kg' && loadKind(exercise) === 'help';
+}
+
 export function personalBestProgressPoint(
   points: ProgressPoint[],
   metric: ProgressMetric,
+  lowest = false,
 ): ProgressPoint | null {
   return points.reduce<ProgressPoint | null>((best, point) => {
     const value = point[metric];
     if (!Number.isFinite(value) || value <= 0) return best;
-    if (!best || value > best[metric]) return point;
+    if (!best || (lowest ? value < best[metric] : value > best[metric])) return point;
     if (value === best[metric] && point.workout_date > best.workout_date) return point;
     return best;
   }, null);

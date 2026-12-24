@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import gc
 import logging
+import sqlite3
 from contextlib import AsyncExitStack, asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
+from anyio import from_thread
 from fastapi import (
     APIRouter,
     Depends,
@@ -20,7 +23,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, selectinload
 
 from . import (
@@ -50,15 +53,16 @@ from .auth import (
 )
 from .client_versions import ClientVersion, ClientVersionGateMiddleware, normalized_version
 from .config import Settings, get_settings
-from .database import Base, SessionLocal, engine, get_db
+from .database import Base, SessionLocal, database_is_busy, engine, get_db
 from .derived_data import refresh_derived_data
-from .errors import api_error, format_validation_errors
+from .errors import api_error, database_busy, format_validation_errors
 from .expo_delivery import expo_dispatcher
 from .expo_push import expo_push_router
 from .feedback import admin_feedback_router, feedback_router
 from .frontend import FrontendFiles
 from .home_layout import router as home_layout_router
 from .machine_settings import router as machine_settings_router
+from .member_day import MemberDayMiddleware
 from .models import (
     Clip,
     ClipUploadStatus,
@@ -175,6 +179,32 @@ def owns_subscription(db: Session, user_id: str, endpoint: str) -> bool:
     )
 
 
+def save_subscription(db: Session, user_id: str, payload: PushSubscriptionCreate) -> bool:
+    """Whether the browser's alerts were another account's until now."""
+    subscription = db.scalar(
+        select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)
+    )
+    if subscription is None or subscription.user_id != user_id:
+        count = db.scalar(
+            select(func.count())
+            .select_from(PushSubscription)
+            .where(PushSubscription.user_id == user_id)
+        )
+        if count >= MAX_PUSH_SUBSCRIPTIONS:
+            raise api_error(409, "push_device_limit", "The alert device limit has been reached.")
+    reassigned = False
+    if subscription:
+        # A browser endpoint belongs to whoever registered it last (shared device, new login).
+        reassigned = subscription.user_id != user_id
+        subscription.user_id = user_id
+        subscription.p256dh = payload.p256dh
+        subscription.auth = payload.auth
+    else:
+        db.add(PushSubscription(user_id=user_id, **payload.model_dump()))
+    db.commit()
+    return reassigned
+
+
 # Python looks for reference cycles each time this many more objects are alive (2,000 by default).
 # One dashboard makes far more than that, so most of its searches found an answer half built.
 GARBAGE_THRESHOLD = 50_000
@@ -246,6 +276,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_throttle = LoginThrottle()
     app.state.save_rate_limiter = SaveRateLimiter()
     app.state.push_rate_limiter = SaveRateLimiter()
+    app.add_middleware(MemberDayMiddleware)
     app.add_middleware(ClientVersionGateMiddleware)
     app.add_middleware(CsrfOriginMiddleware)
 
@@ -276,6 +307,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 }
             },
         )
+
+    # Most saves wait for the database through SQLAlchemy; an archive restore uses SQLite directly.
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(sqlite3.OperationalError)
+    async def database_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        if not database_is_busy(exc):
+            raise exc
+        logger.warning("Gave up waiting to save: %s %s", request.method, request.url.path)
+        return await http_exception_handler(request, database_busy())
 
     # Public routes are registered directly on the app (health) or through the auth router.
     # Everything else hangs off a router that requires a signed-in user, so a new endpoint is
@@ -336,41 +376,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_code=204,
         dependencies=[Depends(limit_push_changes)],
     )
-    async def save_push_subscription(
+    def save_push_subscription(
         payload: PushSubscriptionCreate,
         request: Request,
         user: CurrentUser,
         db: Session = Depends(get_db),
     ) -> None:
-        subscription = db.scalar(
-            select(PushSubscription).where(PushSubscription.endpoint == payload.endpoint)
-        )
-        reassigned = False
-        if subscription is None or subscription.user_id != user.id:
-            count = db.scalar(
-                select(func.count())
-                .select_from(PushSubscription)
-                .where(PushSubscription.user_id == user.id)
-            )
-            if count >= MAX_PUSH_SUBSCRIPTIONS:
-                raise api_error(
-                    409, "push_device_limit", "The alert device limit has been reached."
-                )
-        if subscription:
-            # A browser endpoint belongs to whoever registered it last (shared device, new login).
-            reassigned = subscription.user_id != user.id
-            subscription.user_id = user.id
-            subscription.p256dh = payload.p256dh
-            subscription.auth = payload.auth
-        else:
-            db.add(PushSubscription(user_id=user.id, **payload.model_dump()))
-        db.commit()
+        try:
+            reassigned = save_subscription(db, user.id, payload)
+        except IntegrityError:
+            # The same browser registered twice at once, and the other request was first.
+            db.rollback()
+            reassigned = save_subscription(db, user.id, payload)
         if reassigned:
-            request.app.state.rest_timer_notifications.cancel_endpoint(payload.endpoint)
+            # Rest timers are tasks of the event loop, so they are cancelled there.
+            from_thread.run_sync(
+                request.app.state.rest_timer_notifications.cancel_endpoint, payload.endpoint
+            )
             request.app.state.workout_reminders.cancel(endpoint=payload.endpoint)
 
     @protected.delete("/api/notifications/push/subscriptions", status_code=204)
-    async def delete_push_subscription(
+    def delete_push_subscription(
         payload: PushSubscriptionDelete,
         request: Request,
         user: CurrentUser,
@@ -385,7 +411,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if subscription:
             db.delete(subscription)
             db.commit()
-            request.app.state.rest_timer_notifications.cancel_endpoint(payload.endpoint)
+            from_thread.run_sync(
+                request.app.state.rest_timer_notifications.cancel_endpoint, payload.endpoint
+            )
             request.app.state.workout_reminders.cancel(endpoint=payload.endpoint, user_id=user.id)
 
     @protected.post(
@@ -501,7 +529,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         remove_session_files(session_id, settings)
 
     @video.post("/{session_id}/clips", response_model=ClipRead)
-    async def upload_clip(
+    def upload_clip(
         session_id: str,
         user: CurrentUser,
         client_clip_id: Annotated[str, Form(min_length=1, max_length=100)],
@@ -538,11 +566,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         )
         try:
-            stored = await stream_upload_to_disk(
-                upload=file,
-                session_id=session_id,
-                existing_session_bytes=int(existing_bytes or 0),
-                settings=settings,
+            # This handler waits for the database, so it keeps to a worker thread.
+            stored = from_thread.run(
+                partial(
+                    stream_upload_to_disk,
+                    upload=file,
+                    session_id=session_id,
+                    existing_session_bytes=int(existing_bytes or 0),
+                    settings=settings,
+                )
             )
         except UploadValidationError as error:
             # Marks the batch failed unless it was cancelled or deleted while the clip streamed.
@@ -558,7 +590,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # The session was checked before the clip streamed. Record the clip only if it still
         # accepts uploads: a cancel or delete that landed meanwhile wins, and the file goes.
-        if not move_if_accepting(db, session_id, SessionStatus.UPLOADING):
+        try:
+            accepted = move_if_accepting(db, session_id, SessionStatus.UPLOADING)
+        except Exception:
+            # The app sends a refused clip again, as a new file.
+            db.rollback()
+            stored.path.unlink(missing_ok=True)
+            raise
+        if not accepted:
             db.rollback()
             stored.path.unlink(missing_ok=True)
             if db.scalar(select(WorkoutSession.id).where(WorkoutSession.id == session_id)) is None:
@@ -592,8 +631,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 or 0
             )
             db.commit()
-            db.refresh(clip)
-            return clip
         except IntegrityError as error:
             db.rollback()
             stored.path.unlink(missing_ok=True)
@@ -609,6 +646,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise api_error(
                 409, "duplicate_order", "Another clip already uses this order position."
             ) from error
+        except Exception:
+            db.rollback()
+            stored.path.unlink(missing_ok=True)
+            raise
+        db.refresh(clip)
+        return clip
 
     @video.patch("/{session_id}/clips/{clip_id}", response_model=ClipRead)
     def patch_clip(

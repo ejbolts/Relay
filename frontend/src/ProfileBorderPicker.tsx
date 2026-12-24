@@ -17,7 +17,7 @@ import { useToast } from './Toast';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeCollection } from './ProfileBadgeCollection';
 import { pinnedBadges } from './profileBadges';
-import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
+import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLabels';
 import {
   borderProgressLabel,
   borderProgressPercent,
@@ -262,7 +262,7 @@ export function ProfileBorderPicker({
                     setSaveError(null);
                   }}
                 />
-                <p className="border-preview-requirement">{preview.requirement}</p>
+                <p className="border-preview-requirement">{holdUnits(preview.requirement)}</p>
                 {borderTimeLabel(preview) && (
                   <p className={`border-preview-timer ${preview.status ?? ''}`}>
                     <Icon name="timer" />

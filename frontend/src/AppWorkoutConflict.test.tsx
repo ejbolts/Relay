@@ -31,6 +31,7 @@ vi.mock('./api', async (importOriginal) => {
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
       createWorkout: vi.fn(),
       updateWorkout: vi.fn(),
+      updateWorkoutUnlessAwardsLost: vi.fn(),
       getWorkout: vi.fn(),
     },
     revisionAfterSave: vi.fn(() => null),
@@ -173,10 +174,12 @@ async function editSavedWorkout() {
   await act(async () => button('Edit', container.querySelector('.workout-actions')!).click());
 }
 
+const saveButton = () => container.querySelector<HTMLButtonElement>('.finish-workout-bottom')!;
+
 async function saveEdit() {
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('.finish-workout-bottom')!.click(),
-  );
+  // A tap or Enter on a button focuses it first, unlike click() here.
+  saveButton().focus();
+  await act(async () => saveButton().click());
 }
 
 async function finishResumedWorkout() {
@@ -330,6 +333,144 @@ describe('editing a saved workout that changed on another device', () => {
     expect(container.querySelector('.logger-screen')?.textContent).toContain(
       'Edit imported cardio in its workout.',
     );
+  });
+});
+
+function atStake() {
+  return new ApiError(
+    'These changes would take away a border or badge you have.',
+    'awards_at_stake',
+    409,
+    undefined,
+    {
+      borders: [{ key: 'bench-club-2', name: 'Bench Club II', rarity: 'rare', worn: true }],
+      badges: [{ key: 'first-pull-up', name: 'First Pull-up', kind: 'badge', pinned: false }],
+    },
+  );
+}
+
+const awardsDialog = () => document.querySelector<HTMLDialogElement>('.border-loss-dialog');
+const repsField = () => container.querySelector<HTMLInputElement>('[data-set-field="reps"]')!;
+
+async function enterReps(value: string) {
+  // A saved set opens with a tap on one of its values.
+  if (!repsField())
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.completed-set-reps')!.click(),
+    );
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      repsField(),
+      value,
+    );
+    repsField().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/** Corrects the saved 8 reps to 3, which the server says would cost an award, and saves. */
+async function saveLess() {
+  vi.mocked(api.updateWorkoutUnlessAwardsLost).mockRejectedValueOnce(atStake());
+  await editSavedWorkout();
+  await enterReps('3');
+  await saveEdit();
+  await vi.waitFor(() => expect(awardsDialog()).not.toBeNull());
+}
+
+describe('correcting a saved workout that holds up a border or badge', () => {
+  it('asks once with what would go, then saves on Save anyway', async () => {
+    await saveLess();
+    expect(awardsDialog()?.querySelector('h2')?.textContent).toBe('Save these changes?');
+    expect(awardsDialog()?.textContent).toContain("You'll lose 1 border and 1 badge.");
+    expect(awardsDialog()?.textContent).toContain('Bench Club II');
+    expect(awardsDialog()?.textContent).toContain('First Pull-up');
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+
+    vi.mocked(api.updateWorkout).mockResolvedValueOnce(savedWorkout({ revision: 4 }));
+    await act(async () => button('Save anyway', awardsDialog()!).click());
+    expect(awardsDialog()).toBeNull();
+    expect(api.updateWorkoutUnlessAwardsLost).toHaveBeenCalledOnce();
+    expect(vi.mocked(api.updateWorkout).mock.calls).toEqual(
+      vi.mocked(api.updateWorkoutUnlessAwardsLost).mock.calls,
+    );
+    await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
+  });
+
+  it('keeps the changes open on Keep editing, with no error, and asks again next time', async () => {
+    await saveLess();
+    await act(async () => button('Keep editing', awardsDialog()!).click());
+    expect(awardsDialog()).toBeNull();
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe('#log');
+    expect(repsField().value).toBe('3');
+    expect(container.querySelector('.logger-screen [role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(saveButton());
+
+    vi.mocked(api.updateWorkoutUnlessAwardsLost).mockRejectedValueOnce(atStake());
+    await saveEdit();
+    expect(awardsDialog()).not.toBeNull();
+  });
+
+  it.each([
+    ['went back', () => undefined],
+    ['went back and on to another tab', () => button('Social', container).click()],
+  ])('returns to the editor on Keep editing after the person %s', async (_, goOn) => {
+    // The server takes its time, so there is time to leave.
+    let refuse: (reason: ApiError) => void = () => undefined;
+    vi.mocked(api.updateWorkoutUnlessAwardsLost).mockReturnValueOnce(
+      new Promise((_resolve, reject) => (refuse = reject)),
+    );
+    await editSavedWorkout();
+    await enterReps('3');
+    await saveEdit();
+    await act(async () => {
+      window.history.back();
+      await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
+    });
+    await act(async () => goOn());
+    expect(container.querySelector('.logger-screen')?.closest('[hidden]')).not.toBeNull();
+
+    await act(async () => refuse(atStake()));
+    await vi.waitFor(() => expect(awardsDialog()).not.toBeNull());
+    await act(async () => button('Keep editing', awardsDialog()!).click());
+    expect(window.location.hash).toBe('#log');
+    expect(container.querySelector('.logger-screen')?.closest('[hidden]')).toBeNull();
+    expect(repsField().value).toBe('3');
+    expect(document.activeElement).toBe(saveButton());
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+  });
+
+  it('keeps the changes open with the error when the second save cannot be sent', async () => {
+    await saveLess();
+    vi.mocked(api.updateWorkout).mockRejectedValueOnce(new ApiError('No connection.'));
+    await act(async () => button('Save anyway', awardsDialog()!).click());
+    expect(window.location.hash).toBe('#log');
+    expect(repsField().value).toBe('3');
+    expect(container.querySelector('.logger-screen')?.textContent).toContain('No connection.');
+  });
+
+  it('settles a change on another device first, against the version kept over', async () => {
+    vi.mocked(api.updateWorkoutUnlessAwardsLost)
+      .mockRejectedValueOnce(conflict())
+      .mockRejectedValueOnce(atStake());
+    vi.mocked(api.getWorkout).mockResolvedValueOnce(savedWorkout({ revision: 5 }));
+    vi.mocked(api.updateWorkout).mockResolvedValueOnce(savedWorkout({ revision: 6 }));
+    await editSavedWorkout();
+    await enterReps('3');
+    await saveEdit();
+    expect(awardsDialog()).toBeNull();
+    await act(async () => button('Keep my version', conflictDialog()!).click());
+    await vi.waitFor(() => expect(awardsDialog()).not.toBeNull());
+    await act(async () => button('Save anyway', awardsDialog()!).click());
+    expect(vi.mocked(api.updateWorkout).mock.calls[0][1].base_revision).toBe(5);
+  });
+
+  it('does not ask the server to look when nothing got smaller', async () => {
+    vi.mocked(api.updateWorkout).mockResolvedValueOnce(savedWorkout({ revision: 4 }));
+    await editSavedWorkout();
+    await enterReps('9');
+    await saveEdit();
+    expect(api.updateWorkout).toHaveBeenCalledOnce();
+    expect(api.updateWorkoutUnlessAwardsLost).not.toHaveBeenCalled();
   });
 });
 

@@ -24,7 +24,7 @@ from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 from .models import TrainingWorkout, User, WorkoutPhoto
-from .presence import hub
+from .presence import after_commit_notice, hub
 
 _PENDING_KEY = "pending_friend_activity"
 
@@ -76,7 +76,8 @@ def _note_written_activity(session: Session, _context, _instances) -> None:
 def _announce(session: Session) -> None:
     pending = session.info.pop(_PENDING_KEY, None)
     if pending:
-        hub.friend_activity(pending)
+        with after_commit_notice():
+            hub.friend_activity(pending)
 
 
 @event.listens_for(Session, "after_rollback")

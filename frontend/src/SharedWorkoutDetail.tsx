@@ -3,7 +3,7 @@ import { setKindOf, setNumberLabels, type SetKind } from './setFieldValues';
 import { useWeightUnit } from './trainingPreferencesContext';
 import type { MachinePhoto, PersonalRecord, TrackedSet } from './types';
 import './sharedWorkout.css';
-import { bodyweightContext } from './relativeStrength';
+import { bodyweightContext, type LoadKind } from './relativeStrength';
 
 type FormatSet = (item: TrackedSet) => string;
 
@@ -28,6 +28,7 @@ export function SharedSetList({
   machinePhotos = [],
   formatSet,
   describeRecord,
+  loadKind,
 }: {
   sets: TrackedSet[];
   personalRecords: PersonalRecord[];
@@ -35,6 +36,8 @@ export function SharedSetList({
   formatSet: FormatSet;
   /** Names a record for the badge's tooltip, such as “All time Relative strength PR”. */
   describeRecord?: (record: PersonalRecord) => string;
+  /** How the exercise's weights count: help on an assisted lift is taken off the body. */
+  loadKind?: LoadKind;
 }) {
   const weightUnit = useWeightUnit();
   const completed = sets.filter((item) => item.completed);
@@ -85,7 +88,7 @@ export function SharedSetList({
               </span>
               {item.bodyweight_kg != null && (
                 <small className="shared-set-detail num">
-                  {bodyweightContext(item.weight_kg, item.bodyweight_kg, weightUnit)}
+                  {bodyweightContext(item.weight_kg, item.bodyweight_kg, weightUnit, loadKind)}
                 </small>
               )}
               {(machine || item.notes) && (
