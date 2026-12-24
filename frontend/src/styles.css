@@ -3668,7 +3668,8 @@ body:has(.popup-dialog[open]) {
 }
 
 .workout-finish-dialog > p.workout-finish-summary + p {
-  padding-top: 0.35rem;
+  padding: 0.35rem 1rem 1rem;
+  text-wrap: balance;
 }
 
 .workout-finish-dialog > p.workout-finish-blocker {
