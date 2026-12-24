@@ -46,9 +46,11 @@ import {
   groupWorkoutsByWeek,
   mostTrainedExerciseId,
   recordCountsByWorkout,
+  sessionTemplateFromWorkout,
   weekGroupLabel,
   weekGroupSummary,
   workoutDisplayName,
+  type SessionTemplate,
 } from './trainingSummary';
 import { localDate } from './utils';
 import type { SharedWorkoutListProps } from './SharedProfiles';
@@ -94,6 +96,7 @@ export function HistoryScreen({
   exercises,
   onEdit,
   onResume,
+  onRepeat,
   onDelete,
   personalRecords,
   onDataChange,
@@ -134,6 +137,8 @@ export function HistoryScreen({
   exercises: Exercise[];
   onEdit: (workout: TrackedWorkout) => void;
   onResume: (workout: TrackedWorkout) => void;
+  /** Starts a new workout, today, with a saved one's exercises. */
+  onRepeat: (template: SessionTemplate) => void;
   onDelete: (workout: TrackedWorkout) => void;
   personalRecords: PersonalRecord[];
   onDataChange: () => Promise<void>;
@@ -419,6 +424,8 @@ export function HistoryScreen({
         }}
         onOpenExercise={onOpenExercise}
         {...(!syncingWorkoutIds.includes(workout.id) && {
+          onRepeat: () => onRepeat(sessionTemplateFromWorkout(workout, weightUnit)),
+          onOpenCurrentWorkout: onResumeWorkout,
           onResume: () => onResume(workout),
           onEdit: () => onEdit(workout),
           onDelete: () => onDelete(workout),

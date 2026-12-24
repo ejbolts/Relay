@@ -2008,6 +2008,11 @@ function AppContent() {
     else run();
   }
 
+  /** Starts a workout today with these exercises and each one's latest sets. */
+  function startTemplate(template: SessionTemplate) {
+    startWhenHomeConfirmed(() => startWorkoutRef.current(localDate(), false, template));
+  }
+
   /** Starts the recommended day as it stands once Home's figures are confirmed. */
   function startUpNext(source: 'home' | 'menu') {
     startWhenHomeConfirmed(() => {
@@ -2851,11 +2856,7 @@ function AppContent() {
                       };
                     })
                   }
-                  onStartTemplate={(template) =>
-                    startWhenHomeConfirmed(() =>
-                      startWorkoutRef.current(localDate(), false, template),
-                    )
-                  }
+                  onStartTemplate={startTemplate}
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
@@ -3158,6 +3159,7 @@ function AppContent() {
                 exercises={exercises}
                 onEdit={editWorkout}
                 onResume={resumeWorkout}
+                onRepeat={startTemplate}
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
