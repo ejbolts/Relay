@@ -18,6 +18,7 @@ from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from . import friend_activity
 from .account_limits import (
     CARDIO_NOT_SAVED,
     EXERCISE_NOT_CREATED,
@@ -3520,23 +3521,29 @@ def undo_import_batch(
     batch = get_owned(db, ImportBatch, batch_id, user.id)
     if batch is None:
         raise HTTPException(status_code=404, detail="Import batch was not found.")
-    workouts = list(
+    workout_ids = list(
         db.scalars(
-            select(TrainingWorkout).where(
+            select(TrainingWorkout.id).where(
                 TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(batch.workout_ids)
             )
         )
     )
-    photo_files = workout_photo_files(
-        db, WorkoutPhoto.workout_id.in_([workout.id for workout in workouts])
-    )
-    for workout in workouts:
+    photo_files = workout_photo_files(db, WorkoutPhoto.workout_id.in_(workout_ids))
+    if workout_ids:
+        # Everybody's saves wait for this, so a whole history goes in two statements rather than
+        # row by row. The database deletes what belongs to a workout with it (ON DELETE CASCADE).
         db.execute(
             delete(CardioSession).where(
-                CardioSession.user_id == user.id, CardioSession.source_workout_id == workout.id
+                CardioSession.user_id == user.id, CardioSession.source_workout_id.in_(workout_ids)
             )
         )
-        db.delete(workout)
+        db.execute(
+            delete(TrainingWorkout).where(
+                TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(workout_ids)
+            )
+        )
+        # Friends' windows learn by themselves only of workouts deleted one by one.
+        friend_activity.mark(db, user.id)
     removed = preserved = exercises_removed = 0
     for snapshot in batch.measurements:
         item = get_owned(db, BodyMeasurement, snapshot["id"], user.id)
@@ -3568,7 +3575,7 @@ def undo_import_batch(
     db.commit()
     delete_workout_photo_files(settings, photo_files)
     return ImportUndoRead(
-        workouts_removed=len(workouts),
+        workouts_removed=len(workout_ids),
         body_measurements_removed=removed,
         body_measurements_preserved=preserved,
         exercises_removed=exercises_removed,

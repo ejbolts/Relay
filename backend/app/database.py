@@ -71,7 +71,8 @@ OTHER_MAX_WAIT_SECONDS = 5.0
 
 # Requests that hold a whole uploaded file in memory, or the database for long. One at a time.
 IMPORT_PATHS = frozenset({"/api/workouts/import", "/api/body-measurements/import"})
-# Undoing an import (DELETE) holds the database longer than the import did: it deletes row by row.
+# Undoing an import (DELETE) is quick, but one sent during an import waits for its turn too, rather
+# than being refused.
 IMPORT_BATCH_PREFIX = "/api/workouts/import/batches/"
 # These take the same turn, while other saves carry on. Reviewing a file saves nothing. Restoring
 # an archive replaces the account's data in one save and works out its records in the next, and no
