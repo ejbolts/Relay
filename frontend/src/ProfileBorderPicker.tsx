@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
-import { borderPace, holdUnits } from './awardPace';
+import { borderPace } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
 import {
   cachedCollection,
@@ -17,7 +17,7 @@ import { useToast } from './Toast';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeCollection } from './ProfileBadgeCollection';
 import { pinnedBadges } from './profileBadges';
-import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
+import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLabels';
 import {
   borderProgressLabel,
   borderProgressPercent,

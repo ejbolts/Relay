@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { authErrorMessage } from './authForm';
-import { challengePace, challengeRestart, holdUnits } from './awardPace';
+import { challengePace, challengeRestart } from './awardPace';
 import { AwardPaceNote } from './AwardPaceNote';
 import { CollectionTiers } from './CollectionTiers';
 import { Icon } from './Icon';
@@ -27,6 +27,7 @@ import {
   shownBadgeTier,
   togglePinned,
 } from './profileBadges';
+import { holdUnits } from './profileBorderLabels';
 import { useToast } from './Toast';
 import { isoLocalDate } from './trainingSummary';
 import type { ProfileBadge as Badge, ProfileBadges } from './types';
