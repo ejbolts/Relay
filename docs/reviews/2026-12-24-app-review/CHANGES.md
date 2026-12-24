@@ -526,7 +526,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Import, put one of its exercises in a split, undo the import: Home and Splits fail to load from then on.
 - **Plan:** Keep what is in use, and let accounts that already have the fault open again.
 - **Done when:** The failing case opens, also for an account broken before the update.
-- **Status:** Built and reviewed, last corrections under way.
+- **Status:** Pull request open: [#707](https://github.com/ejbolts/Relay/pull/707).
 
 ### D3. A newer export never doubles workouts
 
