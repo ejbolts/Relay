@@ -6,6 +6,14 @@
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
 - **Status:** Being built, after #688.
 
+### D18. A refused save never stops half-way
+
+- **Change:** Restoring a backup, tidying up old safety backups and saving a forgotten workout each finish completely or not at all.
+- **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
+- **Plan:** One save for each; files are deleted only after it.
+- **Done when:** Refusing every step in turn leaves everything as it was, or complete.
+- **Status:** Being built.
+
  Changes
 
 What this review decided to change, why, and where each change stands. Every entry was proposed by one agent, attacked
