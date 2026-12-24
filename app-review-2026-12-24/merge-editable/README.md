@@ -20,7 +20,7 @@ An edit of a workout after its two pulldown exercises were merged (390 x 844):
 
 | Before | After |
 | --- | --- |
-| <img width="250" alt="Before: the save is refused, "An exercise can only be added once per workout."" src="workout-saved-before-390x844.jpg"> | <img width="250" alt="After: saved, with all six sets and both notes under Lat Pulldown" src="workout-saved-after-390x844.jpg"> |
+| <img width="250" alt="Before: the save is refused, because an exercise can only be added once per workout" src="workout-saved-before-390x844.jpg"> | <img width="250" alt="After: saved, with all six sets and both notes under Lat Pulldown" src="workout-saved-after-390x844.jpg"> |
 
 | A merged hill walk and easy walk |
 | --- |
