@@ -8,13 +8,27 @@ import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 // The synchronizer notes each such save here; when a finish is refused, the queue checks whether
 // the server's copy is exactly one of them, and if so finishes against the server's revision. The
 // synchronizer reads them too, so it never takes its own save for another device's edit and
-// replaces what was changed here since.
+// replaces what was changed here since; when another device saved after it, it sends them along and
+// the server, which remembers the last save of each device, tells which one arrived.
 // Plain functions with no React or browser APIs, for the web and the native app (mobile/).
 // `storage` is the device storage; left out, the browser's localStorage.
 
 export const UNANSWERED_DRAFT_SAVES_KEY = 'relay.active-workout.unanswered.v1';
-/** Saves kept per agreed revision; a longer run of unanswered saves keeps the newest. */
+/** Drafts kept; a longer run of unanswered saves keeps the newest. */
 const MAX_KEPT = 10;
+/** Saves whose number is kept, so the server can still tell that an older one arrived. */
+const MAX_NUMBERED = 100;
+
+/** Names one save: `device` is new each time the app starts, and counts its saves from 1. */
+export interface DraftSaveId {
+  device: string;
+  number: number;
+}
+
+/** A save without an answer; the oldest of a long run no longer keep their draft. */
+export interface UnansweredDraftSave extends DraftSaveId {
+  draft?: ActiveWorkoutDraft;
+}
 
 /** This device's live-workout saves since the last answer, all sent against one revision. */
 export interface UnansweredDraftSaves {
@@ -26,6 +40,11 @@ export interface UnansweredDraftSaves {
   signatures: string[];
   /** The server's copy has been read since the last of them, so what it holds is known. */
   copyRead?: true;
+  /**
+   * Every save since the last answer, oldest first, whatever revision it was sent against. Left
+   * out of a note made by a release from before saves had a number.
+   */
+  saves?: UnansweredDraftSave[];
 }
 
 function target(storage?: DraftStorage | null): DraftStorage | null {
@@ -52,20 +71,20 @@ export function readUnansweredDraftSaves(
       !value.signatures.every((item) => typeof item === 'string')
     )
       return null;
-    return value;
+    return Array.isArray(value.saves) ? value : { ...value, saves: undefined };
   } catch {
     return null;
   }
 }
 
 /**
- * Notes a live-workout save about to be sent, or with `null` that an answer arrived, which settles
+ * Notes a live-workout save about to be sent, or with `null` that one was accepted, which settles
  * every earlier one (the synchronizer sends one at a time). Returns this account's saves still
  * without an answer; with no save at all it only returns them.
  */
 export function noteUnansweredDraftSave(
   userId: string | null,
-  put?: SharedWorkoutSnapshot | null,
+  put?: (SharedWorkoutSnapshot & { save?: DraftSaveId }) | null,
   storage?: DraftStorage | null,
 ): UnansweredDraftSaves | null {
   const store = target(storage);
@@ -82,11 +101,22 @@ export function noteUnansweredDraftSave(
     const signature = draftSignature(put.draft);
     const same = current?.sessionId === sessionId && current.revision === put.revision;
     const earlier = same ? current.signatures.filter((item) => item !== signature) : [];
+    // An older note that can't be numbered stays without, so the next save still asks.
+    const unnumbered = current?.sessionId === sessionId && !current.saves;
+    const saves = current?.sessionId === sessionId ? (current.saves ?? []) : [];
     const next: UnansweredDraftSaves = {
       userId,
       sessionId,
       revision: put.revision,
       signatures: [...earlier, signature].slice(-MAX_KEPT),
+      ...(put.save &&
+        !unnumbered && {
+          saves: [...saves, { ...put.save, draft: put.draft! }]
+            .slice(-MAX_NUMBERED)
+            .map(({ device, number, draft }, index, all) =>
+              index < all.length - MAX_KEPT ? { device, number } : { device, number, draft },
+            ),
+        }),
     };
     store.setItem(UNANSWERED_DRAFT_SAVES_KEY, JSON.stringify(next));
     return next;

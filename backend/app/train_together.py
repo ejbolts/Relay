@@ -544,12 +544,16 @@ def allowed_partner_change(stored: dict, change: DraftChange) -> bool:
     """Whether a partner may make this change to the owner's stored draft (contract rule 7).
 
     Only the movements and the activity times may change. The partner can never create,
-    discard or replace a draft, send a prepared auto-save, or edit another workout session.
+    discard or replace a draft, send a prepared auto-save or a device's own save details, or edit
+    another workout session.
     """
     if change.base is None or change.draft is None or change.replace:
         return False
     # Even an invalid copy (which the draft sync drops silently) means the caller meant to send one.
     if "autoSave" in change.model_fields_set:
+        return False
+    # The owner's own unanswered saves pick another merge base than the one checked here.
+    if change.save is not None or change.unanswered is not None:
         return False
     session = stored.get("clientSessionId")
     if (

@@ -1,5 +1,9 @@
 import { inactiveWorkoutFinishAt } from './activeWorkoutTimeout';
-import type { UnansweredDraftSaves } from './unansweredDraftSaves';
+import type {
+  DraftSaveId,
+  UnansweredDraftSave,
+  UnansweredDraftSaves,
+} from './unansweredDraftSaves';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 
 // How the workout in progress stays the same on every device signed in to an account, through
@@ -29,11 +33,21 @@ export function draftSignature(value: ActiveWorkoutDraft | null): string {
   });
 }
 
+/**
+ * A save of the live workout: `draft`, changed from `base`. With `unanswered` the server picks what
+ * it was changed from: the last of those saves that arrived, or their `base`. `base` is then null
+ * when only the server can tell, which a server from before `unanswered` reports as a conflict.
+ */
+export interface SharedWorkoutChange extends SharedWorkoutSnapshot {
+  base: ActiveWorkoutDraft | null;
+  replace?: boolean;
+  save: DraftSaveId;
+  unanswered?: { base: ActiveWorkoutDraft | null; saves: UnansweredDraftSave[] };
+}
+
 export interface SyncDependencies {
   read: () => Promise<SharedWorkoutSnapshot>;
-  put: (
-    change: SharedWorkoutSnapshot & { base: ActiveWorkoutDraft | null; replace?: boolean },
-  ) => Promise<SharedWorkoutSnapshot & { conflict: boolean }>;
+  put: (change: SharedWorkoutChange) => Promise<SharedWorkoutSnapshot & { conflict: boolean }>;
   local: () => ActiveWorkoutDraft | null;
   apply: (draft: ActiveWorkoutDraft | null) => boolean;
   saveBase: (base: SharedWorkoutSnapshot) => void;
@@ -48,12 +62,14 @@ export interface SyncDependencies {
   /** A new session id, for keeping a workout another device already ended. */
   newId: () => string;
   /**
-   * Hears each save as it is sent, and `null` once an answer arrives: a save with no answer may
+   * Hears each save as it is sent, and `null` once one is accepted: a save with no answer may
    * still have reached the server, and a finish made meanwhile needs to know it was this device's.
    * Returns the saves still without an answer, which outlive a reload; called with nothing, it
    * only returns them.
    */
-  unanswered?: (put?: SharedWorkoutSnapshot | null) => UnansweredDraftSaves | null;
+  unanswered?: (
+    put?: (SharedWorkoutSnapshot & { save: DraftSaveId }) | null,
+  ) => UnansweredDraftSaves | null;
 }
 
 /** One request at a time; keep the acknowledged base durable for offline three-way merging. */
@@ -68,6 +84,9 @@ export class ActiveWorkoutSynchronizer {
   private lastError: string | null = null;
   /** How many times the server's copy has replaced a different one on this device. */
   private remoteEdits = 0;
+  /** This start of the app and how many saves it sent, to name each one. */
+  private device: string | null = null;
+  private saves = 0;
   status: WorkoutSyncStatus = 'syncing';
 
   constructor(
@@ -100,10 +119,27 @@ export class ActiveWorkoutSynchronizer {
     this.remember(remote);
   }
 
-  /** What this device sent since `base` without hearing back, as draft signatures. */
-  private unansweredSince(base: SharedWorkoutSnapshot): string[] {
-    const saves = this.deps.unanswered?.();
-    return saves && saves.revision >= base.revision ? saves.signatures : [];
+  /** What this device sent since `base` without hearing back; null when there is nothing. */
+  private unansweredSince(base: SharedWorkoutSnapshot): UnansweredDraftSaves | null {
+    const kept = this.deps.unanswered?.();
+    const sessions = [this.deps.local()?.clientSessionId, base.draft?.clientSessionId];
+    if (!kept || !sessions.includes(kept.sessionId)) return null;
+    // Without numbers (a note from an older release) only those after `base` can matter.
+    return kept.saves || kept.revision >= base.revision ? kept : null;
+  }
+
+  /**
+   * Whether the server's copy, newer than `base`, is surely this device's own save: the newest one,
+   * or any of them when only one save was made since. Otherwise another device may have put an
+   * earlier version back.
+   */
+  private isOwnSave(
+    remote: SharedWorkoutSnapshot,
+    base: SharedWorkoutSnapshot,
+    { revision, signatures }: UnansweredDraftSaves,
+  ): boolean {
+    const at = revision >= base.revision ? signatures.indexOf(draftSignature(remote.draft)) : -1;
+    return at >= 0 && (at === signatures.length - 1 || remote.revision === base.revision + 1);
   }
 
   sync(): Promise<void> {
@@ -186,20 +222,24 @@ export class ActiveWorkoutSynchronizer {
         }
         if (sent?.pendingSave) return;
         const inStep = () => draftSignature(sent) === draftSignature(base.draft);
-        const unanswered = this.replacement ? [] : this.unansweredSince(base);
-        if (!this.replacement && (inStep() || unanswered.length)) {
+        const unanswered = this.replacement ? null : this.unansweredSince(base);
+        // Whether only the server can tell which of them it holds, below others' changes.
+        let unclear = false;
+        if (!this.replacement && (inStep() || unanswered)) {
           const remote = await this.deps.read();
           if (this.stopped) return;
-          if (
-            remote.revision > base.revision &&
-            unanswered.includes(draftSignature(remote.draft))
-          ) {
-            // A save whose answer was lost did arrive: the server's copy is this device's own,
-            // not an edit made elsewhere. What changed here since, such as an Undo, goes on top.
-            this.remember(remote);
-            base = remote;
+          if (unanswered && remote.revision > base.revision) {
+            if (this.isOwnSave(remote, base, unanswered)) {
+              // A save whose answer was lost did arrive: the server's copy is this device's own,
+              // not an edit made elsewhere. What changed here since, such as an Undo, goes on top.
+              this.remember(remote);
+              base = remote;
+              if (draftSignature(remote.draft) === unanswered.signatures.at(-1))
+                this.deps.unanswered?.(null);
+            } else unclear = true;
           }
-          if (inStep()) {
+          // While it is unclear, a workout that looks unchanged may hold an Undo of what arrived.
+          if (inStep() && !unclear) {
             if (draftSignature(this.deps.local()) !== draftSignature(sent)) {
               this.again = true;
               continue;
@@ -222,15 +262,19 @@ export class ActiveWorkoutSynchronizer {
         }
         const replacing = this.replacement;
         this.replacement = null;
-        const against = (replacing ?? base).revision;
-        this.deps.unanswered?.({ revision: against, draft: sent });
+        const { revision: against, draft: agreed } = replacing ?? base;
+        const save = { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+        this.deps.unanswered?.({ revision: against, draft: sent, save });
         const response = await this.deps.put({
           revision: against,
-          base: (replacing ?? base).draft,
+          base: unclear ? null : agreed,
           draft: sent,
           ...(replacing && { replace: true }),
+          save,
+          ...(unanswered?.saves && { unanswered: { base: agreed, saves: unanswered.saves } }),
         });
-        this.deps.unanswered?.(null);
+        // A refused save settles nothing: until the choice is made, the app may start again.
+        if (!response.conflict) this.deps.unanswered?.(null);
         if (this.stopped) return;
         if (
           response.conflict &&
@@ -274,6 +318,7 @@ export class ActiveWorkoutSynchronizer {
     if (!conflict) return;
     if (!useLocal) {
       this.accept(conflict.remote);
+      this.deps.unanswered?.(null);
       this.conflict = null;
       this.report('synced');
     } else {
