@@ -12,6 +12,7 @@ import {
   archiveCountRows,
   archiveFileName,
   archiveKicker,
+  archiveSharingNote,
   archiveSkippedNote,
 } from './accountArchive';
 import { downloadFile as saveFile } from './downloadFile';
@@ -69,6 +70,7 @@ export function AccountArchivePanel({ onRestore }: { onRestore: (file: File) => 
   }
 
   const skipped = pending ? archiveSkippedNote(pending.preview.photos_skipped) : null;
+  const sharing = pending ? archiveSharingNote(pending.preview) : null;
 
   return (
     <section
@@ -160,6 +162,7 @@ export function AccountArchivePanel({ onRestore }: { onRestore: (file: File) => 
             </tbody>
           </table>
           {skipped && <p className="account-archive-note">{skipped}</p>}
+          {sharing && <p className="account-archive-note">{sharing}</p>}
           <p className="account-archive-warning">{ARCHIVE_RESTORE_WARNING}</p>
           {restoreError && (
             <p className="inline-error" role="alert">

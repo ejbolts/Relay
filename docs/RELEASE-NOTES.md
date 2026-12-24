@@ -38,6 +38,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Borders:** Epic and higher borders glow and sparkle more clearly.
 - **Opening Relay:** The Relay logo shows while the web app opens, instead of a blank screen.
 - **Animations:** Reduce animations is gone from Settings. Relay follows your device's own setting.
+- **Backups:** Restoring an older backup never shares more of your profile than you share now.
 - **Neck exercises:** Neck curls, side curls and extensions have their own icons, and every exercise icon is centred.
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
