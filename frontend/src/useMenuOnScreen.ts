@@ -10,14 +10,26 @@ export function useMenuOnScreen(menu: RefObject<HTMLElement | null>, open: boole
     const place = () => {
       const box = menu.current;
       if (!box) return;
-      // Measured from the button: with reduced motion every style has a very short transition, so
-      // the menu itself still reports the place it is about to leave.
+      // Measured from the button: the menu itself may still report the place it is about to leave.
       const start = box.parentElement!.getBoundingClientRect().left;
       const past = start + box.offsetWidth - (document.documentElement.clientWidth - EDGE);
       box.style.left = past > 0 ? `${-past}px` : '';
     };
+    // With reduced motion every style has a very short transition, so after a turn of the phone
+    // the button reaches its own place two frames later.
+    let frame = 0;
+    const turned = () => {
+      place();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(place);
+      });
+    };
     place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    window.addEventListener('resize', turned);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', turned);
+    };
   }, [menu, open]);
 }

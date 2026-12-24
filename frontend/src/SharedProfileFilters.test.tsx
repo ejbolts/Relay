@@ -261,9 +261,12 @@ describe('shared profile friend control', () => {
     // Turned on its side, the screen has room for the menu under its button.
     await turn(844);
     expect(left()).toBe('');
-    start = 252;
+    // The button gets to its own place two frames after the turn.
+    start = 109;
     await turn(320);
-    expect(left()).toBe('-215px');
+    expect(left()).toBe('-72px');
+    start = 252;
+    await vi.waitFor(() => expect(left()).toBe('-215px'));
   });
 
   it('copies the account UUID from the menu, which then closes', async () => {
