@@ -357,8 +357,7 @@ training, "regular" the one with a year. They show the difference between two ve
   true: Seven Strong and Monday Club.
 - **Done when:** For every changed border a test shows an old holder with a stored date, an old holder without one, and a
   new holder. Nothing is lost or re-dated.
-- **Status:** Paused while building. The server rules are written; screens, texts and checks are left (`feature/rewards-allow-rest`, on top
-  of B8).
+- **Status:** In review.
 
 ### C3. No reward is lost when you close the popup
 
@@ -402,7 +401,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** The existing art system with five new emblems, on measures that are already worked out.
 - **Done when:** The simulation shows the wait shrink, the art holds up at 40 px in light and dark, and six level buttons
   fit on one line at 320 px.
-- **Status:** Planned. After C2.
+- **Status:** Building.
 
 ### C7. A first workout that counts
 
