@@ -2,7 +2,7 @@ import { SexMark } from './SexMark';
 import { AppEditionBadge } from './AppEditionBadge';
 import { HomeTips } from './HomeTips';
 import { api } from './api';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import './liveSession.css';
 import { Toast } from './Toast';
@@ -47,6 +47,7 @@ import {
 } from './trainingSummary';
 import type {
   BodyMeasurement,
+  BodyWeightGoal,
   DashboardData,
   Exercise,
   ExerciseLibrarySummary,
@@ -58,6 +59,10 @@ import type {
   WorkoutTypeColors,
 } from './types';
 import { localDate } from './utils';
+import { shownBodyWeightGoals } from './bodyScreenData';
+import { useUserSession } from './userContext';
+import { useWeighInQuestion } from './useWeighInQuestion';
+import { goalReachedMessage, type WeighIn } from './weighInCheck';
 import { useTrainingPreferences, useWeightUnit } from './trainingPreferencesContext';
 import { WeekCard } from './WeekCard';
 import { WeightInput } from './WeightInput';
@@ -821,6 +826,8 @@ export function TodayScreen({
             : undefined
         }
         latestBodyweight={latest?.weight_kg ?? null}
+        measurements={measurements}
+        weightGoals={() => shownBodyWeightGoals(dataRevision) ?? []}
         todayBodyweight={todayBodyweight}
         todayBodyFat={todayBodyFat}
         priorBodyweight={priorBodyweight}
@@ -1135,6 +1142,8 @@ export function DashboardQuickBodyweight({
   busy = false,
   undoVersion = 0,
   undoVersionRef,
+  measurements = [],
+  weightGoals,
   latestBodyweight,
   priorBodyweight = null,
   priorBodyFat = null,
@@ -1149,6 +1158,10 @@ export function DashboardQuickBodyweight({
   busy?: boolean;
   undoVersion?: number;
   undoVersionRef?: { current: number };
+  /** Every check-in, to notice a typing slip and the one that reaches the weight goal. */
+  measurements?: BodyMeasurement[];
+  /** Read when a weight is saved, so Home never waits for the goals. */
+  weightGoals?: () => BodyWeightGoal[];
   latestBodyweight: number | null;
   priorBodyweight?: number | null;
   priorBodyFat?: number | null;
@@ -1160,6 +1173,9 @@ export function DashboardQuickBodyweight({
 }) {
   const weightUnit = useWeightUnit();
   const initialWeight = todayBodyweight ?? latestBodyweight;
+  const { user } = useUserSession();
+  const weightField = useRef<HTMLInputElement>(null);
+  const weighInQuestion = useWeighInQuestion(measurements);
   const titleId = useId();
   const weightFormId = useId();
   const fatFormId = useId();
@@ -1169,7 +1185,9 @@ export function DashboardQuickBodyweight({
   const [undo, setUndo] = useState<{
     run: UndoBodyweightCheckIn;
     attempt: number;
-    kind: 'weight' | 'fat' | 'combined';
+    /** What the toast says was saved. */
+    message: string;
+    dismissLabel: string;
     version: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1193,7 +1211,7 @@ export function DashboardQuickBodyweight({
     setWeight(nextWeight);
   }, [latestBodyweight, todayBodyweight]);
 
-  async function save() {
+  function submitWeight() {
     if (saving || busy) return;
     const fatValue = bodyFatEntry(bodyFat);
     const entry = quickCheckInEntry({
@@ -1202,21 +1220,31 @@ export function DashboardQuickBodyweight({
       requireBodyFat: singleButton,
       unit: weightUnit,
     });
-    if (entry.error !== null) {
-      setError(entry.error);
-      return;
-    }
+    setError(entry.error);
+    if (entry.error !== null) return;
+    const weighIn = { measurement_date: localDate(), weight_kg: entry.weightKg };
+    weighInQuestion.askThenSave(weighIn, weightField, () => void save(weighIn, fatValue));
+  }
+
+  async function save(weighIn: WeighIn, fatValue: number) {
+    const goalReached = goalReachedMessage(
+      weightGoals?.() ?? [],
+      weighIn,
+      measurements,
+      user?.sex,
+      weightUnit,
+    );
     setSaving(true);
-    setError(null);
     setUndo(null);
     try {
       const run = singleButton
-        ? await onSave(entry.weightKg, fatValue)
-        : await onSave(entry.weightKg);
+        ? await onSave(weighIn.weight_kg, fatValue)
+        : await onSave(weighIn.weight_kg);
       setUndo({
         run,
         attempt: 0,
-        kind: singleButton ? 'combined' : 'weight',
+        message: goalReached ?? checkInSavedMessage(singleButton ? 'combined' : 'weight'),
+        dismissLabel: 'Dismiss body weight notification',
         version: undoVersionRef?.current ?? 0,
       });
     } catch (saveError) {
@@ -1242,7 +1270,13 @@ export function DashboardQuickBodyweight({
     setUndo(null);
     try {
       const run = await onSaveBodyFat(value);
-      setUndo({ run, attempt: 0, kind: 'fat', version: undoVersionRef?.current ?? 0 });
+      setUndo({
+        run,
+        attempt: 0,
+        message: checkInSavedMessage('fat'),
+        dismissLabel: 'Dismiss body fat notification',
+        version: undoVersionRef?.current ?? 0,
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save today’s body fat.');
     } finally {
@@ -1319,7 +1353,7 @@ export function DashboardQuickBodyweight({
           id={weightFormId}
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            submitWeight();
           }}
         />
       )}
@@ -1355,6 +1389,7 @@ export function DashboardQuickBodyweight({
             <label>
               <span className="sr-only">Bodyweight in {weightUnitName(weightUnit)}</span>
               <WeightInput
+                ref={weightField}
                 form={weightFormId}
                 weightKg={weight}
                 disabled={saving || busy}
@@ -1476,17 +1511,14 @@ export function DashboardQuickBodyweight({
       {undo && undo.version === undoVersion && (
         <Toast
           id={undo.attempt}
-          message={saving ? 'Undoing check-in…' : checkInSavedMessage(undo.kind)}
+          message={saving ? 'Undoing check-in…' : undo.message}
           action={{ label: 'Undo', run: undoSave }}
           busy={saving || busy}
-          dismissLabel={
-            undo.kind === 'fat'
-              ? 'Dismiss body fat notification'
-              : 'Dismiss body weight notification'
-          }
+          dismissLabel={undo.dismissLabel}
           onDismiss={() => setUndo(null)}
         />
       )}
+      {weighInQuestion.dialog}
       {error && (
         <p className="inline-error" role="alert">
           {error}

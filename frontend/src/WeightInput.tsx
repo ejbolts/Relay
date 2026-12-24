@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { selectInputValue } from './selectInputValue';
 import { useWeightUnit } from './trainingPreferencesContext';
 import { weightInputKg, weightInputValue, type WeightUnit } from './weightUnits';
@@ -9,7 +9,7 @@ export function WeightInput({
   onWeightChange,
   selectOnFocus = false,
   ...props
-}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+}: Omit<ComponentProps<'input'>, 'value' | 'onChange'> & {
   weightKg: number | null;
   onWeightChange: (kg: number | null) => void;
   selectOnFocus?: boolean;

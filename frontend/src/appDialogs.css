@@ -2,7 +2,8 @@
 
 /* Short confirmations: one paragraph under the header. */
 .calendar-create-dialog > p,
-.set-entry-confirmation-dialog > p {
+.set-entry-confirmation-dialog > p,
+.weigh-in-question-dialog > p {
   margin: 0;
   padding: var(--popup-pad, 1rem);
   color: var(--p-ink-2);

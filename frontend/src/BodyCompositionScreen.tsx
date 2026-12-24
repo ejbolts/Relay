@@ -34,7 +34,7 @@ import {
 import type { BodyGoalKind, BodyHistoryPeriod } from './bodyMeasurementHistory';
 import { BodyHistoryGoalDivider, BodyHistoryWeightChange } from './BodyHistoryWeightChange';
 import { useGoalRemoval } from './useGoalRemoval';
-import { Toast } from './Toast';
+import { Toast, useToast } from './Toast';
 import { bodyHistoryPeriodLabel } from './bodyTrend';
 import { DEFAULT_BODY_TREND_PREFERENCE, type BodyTrendPreference } from './bodyTrendPreference';
 import { PopupDialog } from './PopupDialog';
@@ -51,6 +51,10 @@ import { HISTORY_PAGE_SIZE, RANGE_LABELS, prettyDate } from './appShared';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { WeighInDialog } from './WeighInDialog';
+import type { BodyCheckInPayload } from './bodyCheckInUndo';
+import { useWeighInQuestion } from './useWeighInQuestion';
+import { useUserSession } from './userContext';
+import { goalReachedMessage } from './weighInCheck';
 import './bodyScreen.css';
 
 export function BodyCompositionScreen({
@@ -104,6 +108,10 @@ export function BodyCompositionScreen({
   const [editBodyFat, setEditBodyFat] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const editWeightField = useRef<HTMLInputElement>(null);
+  const weighInQuestion = useWeighInQuestion(measurements);
+  const { show: showToast } = useToast();
+  const { user } = useUserSession();
   const [checkInPage, setCheckInPage] = useState(1);
   const historyPanelRef = useRef<HTMLElement>(null);
   const [historyView, setHistoryView] = useState<'daily' | BodyHistoryPeriod>('daily');
@@ -340,17 +348,26 @@ export function BodyCompositionScreen({
     setEditError(null);
   }
 
-  async function submitMeasurementEdit() {
+  /** Saves a check-in, new or edited, and says so when it is the one that reaches the goal. */
+  async function saveCheckIn(payload: BodyCheckInPayload) {
+    const goalReached = goalReachedMessage(goals, payload, measurements, user?.sex, weightUnit);
+    await onSave(payload);
+    if (goalReached) showToast(goalReached);
+  }
+
+  function submitMeasurementEdit() {
     if (!editingMeasurement) return;
     const checked = checkInEditPayload(editingMeasurement, editWeight, editBodyFat, weightUnit);
-    if (checked.error !== null) {
-      setEditError(checked.error);
-      return;
-    }
+    setEditError(checked.error);
+    if (checked.error !== null) return;
+    const { payload } = checked;
+    weighInQuestion.askThenSave(payload, editWeightField, () => void saveMeasurementEdit(payload));
+  }
+
+  async function saveMeasurementEdit(payload: BodyCheckInPayload) {
     setEditSaving(true);
-    setEditError(null);
     try {
-      await onSave(checked.payload);
+      await saveCheckIn(payload);
       setEditingMeasurement(null);
     } catch (saveError) {
       setEditError(
@@ -574,10 +591,11 @@ export function BodyCompositionScreen({
       {entryOpen && (
         <WeighInDialog
           measurements={measurements}
-          onSave={onSave}
+          onSave={saveCheckIn}
           onClose={() => setEntryOpen(false)}
         />
       )}
+      {weighInQuestion.dialog}
 
       <div
         ref={historyViewIndicatorRef}
@@ -678,7 +696,7 @@ export function BodyCompositionScreen({
                   aria-label={`Edit check-in for ${prettyDate(editingMeasurement.measurement_date)}`}
                   onSubmit={(event) => {
                     event.preventDefault();
-                    void submitMeasurementEdit();
+                    submitMeasurementEdit();
                   }}
                 >
                   <header>
@@ -691,7 +709,11 @@ export function BodyCompositionScreen({
                     <div className="body-edit-fields">
                       <label>
                         Weight ({weightUnit})
-                        <WeightInput weightKg={editWeight} onWeightChange={setEditWeight} />
+                        <WeightInput
+                          ref={editWeightField}
+                          weightKg={editWeight}
+                          onWeightChange={setEditWeight}
+                        />
                       </label>
                       <label>
                         Body fat %
