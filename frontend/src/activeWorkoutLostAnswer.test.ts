@@ -532,6 +532,48 @@ describe('the next workout, started on this device alone', () => {
   });
 });
 
+describe('finishing a workout whose first save lost its answer', () => {
+  /** Finished offline, and the server refused it: another device logged a set there meanwhile. */
+  async function refused() {
+    const { box, server, open } = device();
+    server.now = { revision: 5, draft: null };
+    box.base = structuredClone(server.now);
+    box.link = ['lost'];
+    const sync = open();
+    await sync.sync();
+    box.online = false;
+    const fields = await sync.finishFields();
+    box.queued = SESSION;
+    box.local = null;
+    const theirs = { revision: 7, draft: workout([squat, row('curl', [12, 10])]) };
+    server.now = theirs;
+    box.online = true;
+    await sync.sync();
+    expect(server.finish(SESSION, fields, started.movements)).toBe(false);
+    return { box, server, sync, theirs };
+  }
+
+  it('asks before the other device’s workout ends with the refused one thrown away here', async () => {
+    const { box, server, sync, theirs } = await refused();
+    box.queued = null;
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    expect(server.now).toEqual(theirs);
+    await sync.resolve(false);
+    expect(box.local).toEqual(theirs.draft);
+  });
+
+  it('has the sets of both devices when it is opened again for review', async () => {
+    const { box, server, sync } = await refused();
+    box.queued = null;
+    box.local = workout([squat, curl, row('press', [5])]);
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12,10', 'press 5']);
+    expect(exercises(box.local)).toEqual(exercises(server.now.draft));
+  });
+});
+
 describe('the size of a save on a weak connection', () => {
   /** How many drafts each request carried, `tries` in a row without an answer. */
   async function requests(tries: number, edit: boolean, moved: boolean) {

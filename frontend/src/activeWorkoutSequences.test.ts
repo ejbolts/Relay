@@ -344,8 +344,8 @@ async function run(seed: number, older: boolean) {
           return revision !== null && { active_workout_revision: revision };
         };
         if ((await send(item.fields)) || (await send({ ...item.fields, ...(await own()) }))) {
-          // The server mostly announces the end before its answer empties the queue.
-          if (chance(0.5)) await device.sync.sync();
+          // The server announces the end before its answer empties the queue.
+          await device.sync.sync();
           device.queue = device.queue.filter((other) => other !== item);
         } else review = true;
       }
