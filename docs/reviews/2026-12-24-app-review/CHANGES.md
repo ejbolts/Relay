@@ -208,7 +208,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Building.
+- **Status:** Built, in review.
 
 ### A19. Signing out never drops a workout without a word
 
@@ -328,7 +328,7 @@ training, "regular" the one with a year. They show the difference between two ve
   notifications need.
 - **Done when:** Faces are sharp at three times density, animated photos still move, a share card works offline, and the
   bytes are measured.
-- **Status:** Being built.
+- **Status:** Built, in review.
 
 ### B10. Ticking a set redraws only its exercise
 
@@ -450,7 +450,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Small rules in the shared set modules. The choice that a first set is a warm-up stays, because it was made on
   purpose, and so does "no default rest"; the setting now says what None means.
 - **Done when:** The beginner run saves its sets, and calf raises ask once instead of every time.
-- **Status:** Being built.
+- **Status:** Built, waiting for its review.
 
 ### C8. One number, one meaning
 
@@ -518,7 +518,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** The server uses its own clock. If that runs on UTC, it is still yesterday there until 10:00 in Brisbane: starting a training block "today" is refused, a first workout's rewards come a day late, and the Cardio page shows 0 minutes while Home shows 40.
 - **Plan:** One date per request, accepted only within a day of the server's own; older apps keep the server's day.
 - **Done when:** The same tests pass with the server's clock at UTC and twelve hours behind, and nothing is slower.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D2. Undoing an import never breaks Home
 
@@ -526,7 +526,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Import, put one of its exercises in a split, undo the import: Home and Splits fail to load from then on.
 - **Plan:** Keep what is in use, and let accounts that already have the fault open again.
 - **Done when:** The failing case opens, also for an account broken before the update.
-- **Status:** Planned.
+- **Status:** Built and reviewed, last corrections under way.
 
 ### D3. A newer export never doubles workouts
 
@@ -534,7 +534,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D4. A workout stays editable after merging exercises
 
@@ -542,7 +542,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
 - **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
 - **Done when:** Such a workout, old or new, can be edited and saved.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D5. Restoring a backup never shares more than now
 
@@ -550,7 +550,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
 - **Plan:** One rule and one line in the preview.
 - **Done when:** No setting that shares something comes back wider than it is.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D6. Cleared cardio numbers stay cleared
 
@@ -566,7 +566,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A comment by somebody whose profile you cannot see is hidden from you but not from their friends. You get no notice, and deleting it answers "not found".
 - **Plan:** One rule for who sees a comment, written down.
 - **Done when:** Tests cover friends, former friends, private and blocked members.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D8. A friend who leaves takes no reward with them
 
@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Going from 20 to 60 kg of help counts as a new record, while 6, 8 and 12 pull-ups with the weight left empty never do.
 - **Plan:** One shared rule for app and server; earned borders and badges stay.
 - **Done when:** Both sides give the same records for the same cases, and no sample account loses a reward.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D10. After finishing without signal, Home moves on
 
@@ -606,4 +606,36 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** With the 60 new exercises of #676, Clean and Jerk is the second-best swap for a Romanian Deadlift, because extra muscles cost nothing and ties go by name.
 - **Plan:** Order only; the match itself stays.
 - **Done when:** For the lifts affected, the simple swaps come first.
+- **Status:** Planned.
+
+### D13. Long histories are read once, not three times
+
+- **Change:** After a saved workout or weigh-in, the server no longer reads every set of a long history three times over.
+- **Why:** Two thirds of the work of an opening after a change: about 1,600 ms of processor time and 114,000 rows for five years of training. All other changes together hardly helped here.
+- **Plan:** First the exercise list (27,761 sets read for a 14 KB answer; about 200 to 60 ms in a prototype). Then answers about blocks and months that ended long ago stay valid until something in them changes.
+- **Done when:** Every answer equals a freshly worked-out one after every kind of save, and Home appears no later than before.
+- **Status:** Planned.
+
+### D14. Nothing unchanged is downloaded again, the workouts included
+
+- **Change:** A weigh-in no longer makes the phone fetch the same workouts again, looking back in the calendar once no longer enlarges every later refresh, and your own profile is fetched only when it changed.
+- **Why:** 95 KB of identical workouts after each weigh-in, 293 to 486 KB per refresh after looking back, and 44 of the 57 KB of an opening where nothing changed.
+- **Plan:** Three small gaps left by B6 (#690).
+- **Done when:** Byte counts before and after for the same journeys, and an edit on another device in an old month still arrives.
+- **Status:** Planned.
+
+### D15. A weigh-in on a training day holds nobody up
+
+- **Change:** Only the exercises trained around that weigh-in are worked out again.
+- **Why:** It blocks every other save for about half a second on a long history; a prototype took 0.11 s with the same records.
+- **Plan:** The same idea as B7 (#683), with the same random-history test.
+- **Done when:** Records are identical to a full rebuild over many random histories.
+- **Status:** Planned.
+
+### D16. A new release starts without rebuilding everything
+
+- **Change:** Records are rebuilt at the first start only when the rules for records changed.
+- **Why:** Every release makes the server work out everybody's records before it answers: 8 s of processor time for 17 sample accounts, and it grows with everyone's history.
+- **Plan:** Look at the files that hold the rules, found by following the code's own imports so none can be forgotten.
+- **Done when:** A changed rule still rebuilds; a changed text does not.
 - **Status:** Planned.
