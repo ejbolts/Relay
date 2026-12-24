@@ -57,7 +57,9 @@ def test_award_pages_load_the_history_once_then_follow_changes(client, other_cli
 
 
 def test_expiry_and_memory_limits(client, other_client, monkeypatch):
-    assert histories.HISTORY_BYTES + read_cache.CACHE_BUDGET_BYTES <= 8 * 1024 * 1024
+    labels = read_cache.MAX_LABELS * 600  # test_unchanged_answers measures one.
+    kept = histories.HISTORY_BYTES + read_cache.CACHE_BUDGET_BYTES + labels
+    assert kept <= 8 * 1024 * 1024
     monkeypatch.setattr(histories, "MAX_ACCOUNTS", 1)
     monkeypatch.setattr(histories, "monotonic", lambda: 1)
     first = read(client)
