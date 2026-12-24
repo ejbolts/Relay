@@ -7,7 +7,7 @@ const [rounds = '5', order = 'base,new', trace] = process.argv.slice(2); const a
 const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs')('playwright');
 const kids = (root) => { const par = new Map(); for (const d of readdirSync('/proc')) if (/^\d+$/.test(d)) try { const s = readFileSync(`/proc/${d}/stat`, 'utf8'); par.set(+d, +s.slice(s.lastIndexOf(')') + 2).split(' ')[1]); } catch {} const out = [root]; for (let i = 0; i < out.length; i++) for (const [k, v] of par) if (v === out[i]) out.push(k); return out; };
 const S = [];
-const freeze = (s, stop) => { for (const p of kids(s.pid)) try { process.kill(p, stop ? 'SIGSTOP' : 'SIGCONT'); } catch {} };
+const freeze = (s, stop) => { if (process.env.AWAKE) return; for (const p of kids(s.pid)) try { process.kill(p, stop ? 'SIGSTOP' : 'SIGCONT'); } catch {} };
 for (const tag of order.split(',')) { const v = V[tag]; const browser = await chromium.launch(); const p = await open({ port: tag.startsWith('base') ? 8265 : 8266, account, device: '390x844', browser }); const { page } = p;
   await page.waitForSelector('.week-strip-day', { timeout: 60000 }); await page.waitForTimeout(2500); await dismissPrompts(page); await page.addStyleTag({ content: '[class*=toast],.relay-tip-nudge,.relay-tip-popover{display:none!important}' + (v?.css ?? '') });
   await page.waitForSelector('.week-strip-day', { timeout: 60000 }); await page.waitForTimeout(1500);

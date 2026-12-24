@@ -43,7 +43,7 @@ Simulated small server (quarter core, 1 GB), another member's view while one mem
 - `backend/tests/test_imports_do_not_block.py`: 21 pass. Imports are held half-way with events, not timing. Covers reads during each kind of import, more waiting saves than request turns, refusal and retry for workout, live workout, comment, reaction, check-in and cardio (refused whole, then saved once), double tap, two people, review plus import, idle sign-in, expired sign-in, auto-save, presence, cancelled requests, and that no `async` function saves.
 - Seeded comparison, 3 seeds: two members import, undo, save, repeat and delete at the same time with refusals, and must end with exactly what each gets alone.
 - Broken on purpose: 8 of 8 changes caught. The first version of the tests missed three (no lane, no gap, a cancelled import that keeps the lane); I rewrote those tests. A ninth change turned out to alter nothing (the database's own wait takes over), so it is not counted.
-- Related backend tests: 427 in 26 files pass on the pushed code. The full suite was not run (AGENTS.md).
+- Related backend tests: 427 in 26 files pass on the pushed code. Merged with B6 (no conflicts), the new tests of both pass together. The full suite was not run (AGENTS.md).
 - Five release-notes Vitest files (29 tests), `ruff check`, `ruff format --check` and prettier: clean.
 
 ## Checked in the running app

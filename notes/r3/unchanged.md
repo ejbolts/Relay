@@ -64,14 +64,14 @@ Peak memory over those runs: 218 MB base, 210 MB branch (heavy); 190 and 189 MB 
 
 ## Tests
 - New `backend/tests/test_unchanged_answers.py`, 19 pass. "One answer for several windows" is proven by counting how often the answer is worked out: once for three windows, both when they wait for each other and when they queue for a request turn.
-- Seeded comparison, 3 seeds: two phones that keep their labels, with random saves, friendships, blocks, days, restarts and full memory. After every step, what each phone shows equals what a server that remembers nothing sends. SWEEP
+- Seeded comparison, 3 seeds: two phones that keep their labels, with random saves, friendships, blocks, days, restarts and full memory. After every step, what each phone shows equals what a server that remembers nothing sends. 22 further seeds, run once and not committed: no difference.
 - Broken on purpose: 8 of 8 caught (account or address left out, labels dropped with bodies, no waiting, waiting for an older answer, fingerprint ignored, stale label accepted, unbounded labels).
 - `test_read_cache.py`: the tests of the cache's inner shape were adapted; the comparison of labels is now tested over HTTP. The two guards that a label follows its window and account are untouched. The 8 MB memory guard now counts the labels.
-- Related backend tests: RELATED Full suite not run (AGENTS.md).
+- Related backend tests: 165 in 17 files pass. Merged with the import branch (no conflicts), the new tests of both plus the read-cache file pass together: 60. Full suite not run (AGENTS.md).
 - Five release-notes Vitest files (29), `ruff check`, `ruff format --check`, prettier: clean.
 
 ## Checked in the running app
-Web 1.5.0, `sample-regular`, 390x844, reopened after a server restart. On base none of 13 labelled reads was confirmed (708 KB sent). On the branch 11 of 17 and 9 of 10 in two runs; what was sent were pages asked for the first time and the check-ins. Then signed in as `sample-new` in the same browser: nothing confirmed, nothing of the first account shown. After the restart the text of Home differed by one number in the header that was not there in the reading before; I did not trace it. Base also differed. All 12 copies kept through the restart equal what a phone without copies is sent.
+Web 1.5.0, `sample-regular`, 390x844, reopened after a server restart. On base none of 13 labelled reads was confirmed (708 KB sent). On the branch 11 of 17 and 9 of 10 in two runs; what was sent were pages asked for the first time and the check-ins. Then signed in as `sample-new` in the same browser: nothing confirmed, nothing of the first account shown. The text of Home before and after the restart differed only by a "3" next to the date, the spot of the Home tips button, which does not come from these reads; base differed too. All 12 copies kept through the restart equal what a phone without copies is sent.
 Scripts and logs: `/tmp/relay-review/build-unchanged/`.
 
 ## What a reviewer should attack

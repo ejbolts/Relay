@@ -20,3 +20,8 @@ Text sent to GitHub from this machine arrives with image tags and links to githu
 
 ## Usage limits (24 Dec, asked for by the user)
 Read them with list_events (this session, kinds ["rate_limit_event"]): `unifiedWindows.five_hour` and `.seven_day` with `utilization` and `resetsAt`. Log in /tmp/relay-review/usage.log. An hourly scheduled task ("Relay review: usage check and resume", minute 23) wakes this session, also after a reset. Stop safely when the pace would reach 95%; otherwise use what is there. Delete the scheduled task when the review is done.
+QUEUE after the reset (24 Dec 03:41): reviews of B5 (imports) and B1 (no-false-empty, contains #680); A4 recheck running
+A6 also takes two light-mode faults seen on develop: the red error box is drawn dark in the light theme; the tab bar's ringing bell is white on pale blue (`lightMode.css:279` wins over `.ringing`).
+C11/#679 or a later change: the weekly review popup can open although it is marked as seen today when answers are slow (seen by B1's builder on develop; check first).
+Paused at 03:46 because of the 5-hour limit, resume after 04:20: C6 builder a1425f70d556b95a9 (rewards-years), B6 builder a421edc1e712f11db (unchanged).
+03:50: B6 finished as well (feature/unchanged-stays-on-phone 7076c936, r3/unchanged.md); review queue: B5, B6 (privacy: another person's answer must never be reused), B1. Its builder a421edc1e712f11db is free: next B11 (build-imports/one-read.diff).
