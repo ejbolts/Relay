@@ -13,7 +13,8 @@
 .body-history-table-head,
 .body-history-panel > article {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 0.8fr) 1.75rem;
+  /* The second fits "103.05 kg" with its change on one line. */
+  grid-template-columns: minmax(3.25rem, 1fr) minmax(7.25rem, 1.5fr) minmax(3rem, 0.8fr) 1.75rem;
   gap: 0.5rem;
   align-items: baseline;
   align-content: center;
@@ -231,7 +232,7 @@
 }
 
 /* With large text the columns don't fit: a row's values stand below each other instead. */
-@container body-history (max-width: 16.4rem) {
+@container body-history (max-width: 17.25rem) {
   .body-history-table-head,
   .body-history-goal-dots,
   .body-history-fat.none {
