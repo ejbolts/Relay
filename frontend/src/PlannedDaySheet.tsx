@@ -2,12 +2,16 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { workoutTypeColor } from './dayColors';
 import { Icon } from './Icon';
 import {
+  missedDayButtons,
+  missedDayNote,
   plannedDayButtons,
   plannedDayKicker,
   plannedDayOn,
   plannedDayStart,
   plannedDayTitle,
   plannedStartPlan,
+  trainingDayTitle,
+  type MissedDay,
   type PlannedStart,
 } from './plannedDay';
 import { PopupDialog } from './PopupDialog';
@@ -22,11 +26,13 @@ export type { PlannedStart } from './plannedDay';
 
 /**
  * Today or a later day in the calendar: what the split plans there and a way to start it now.
- * Workouts always start today, so a later day never gets a workout dated ahead.
+ * Workouts always start today, so a later day never gets a workout dated ahead. A missed day
+ * shows what it planned the same way, to log on that day.
  */
 export function PlannedDaySheet({
   date,
   today,
+  missed = null,
   split,
   workouts,
   categoryColors,
@@ -38,6 +44,8 @@ export function PlannedDaySheet({
 }: {
   date: string;
   today: string;
+  /** The workout a past `date` missed. */
+  missed?: MissedDay | null;
   split: TrainingSplit | null | undefined;
   workouts: TrackedWorkout[];
   categoryColors: WorkoutTypeColors;
@@ -53,9 +61,12 @@ export function PlannedDaySheet({
   const plan = useMemo(() => plannedDayOn(split, date, today, types), [split, date, today, types]);
   // From today, a rest day can start the next training day early.
   const startPlan = useMemo(
-    () => plannedStartPlan(plan, split, today, types),
-    [plan, split, today, types],
+    () => missed ?? plannedStartPlan(plan, split, today, types),
+    [missed, plan, split, today, types],
   );
+  const shownDay = missed ?? (plan.kind === 'training' ? plan : null);
+  // A missed day is filled in from what came before it, never from training done since.
+  const workoutDate = missed ? date : today;
   const needsRoutine = Boolean(startPlan && split?.routine_id);
   const [routine, setRoutine] = useState<Routine | null | 'loading'>(
     needsRoutine ? 'loading' : null,
@@ -78,34 +89,46 @@ export function PlannedDaySheet({
     () =>
       !startPlan || routine === 'loading'
         ? null
-        : plannedDayStart({ startPlan, routine, workouts, savedExercises, today, weightUnit }),
-    [routine, savedExercises, startPlan, today, weightUnit, workouts],
+        : plannedDayStart({
+            startPlan,
+            routine,
+            workouts,
+            savedExercises,
+            today: workoutDate,
+            weightUnit,
+          }),
+    [routine, savedExercises, startPlan, workoutDate, weightUnit, workouts],
   );
-  const latestSets = useMemo(() => latestTopSets(workouts, today), [workouts, today]);
+  const latestSets = useMemo(() => latestTopSets(workouts, workoutDate), [workouts, workoutDate]);
   const loading = needsRoutine && routine === 'loading';
-  const shownTemplate = plan.kind === 'training' ? start?.template : null;
+  const shownTemplate = shownDay ? start?.template : null;
 
   const kicker = plannedDayKicker(date, today);
-  const buttons = plannedDayButtons({ plan, startPlan, today, activeWorkout });
+  const buttons = missed
+    ? missedDayButtons
+    : plannedDayButtons({ plan, startPlan, today, activeWorkout });
 
   return (
     <PopupDialog
       variant="sheet"
-      title={plannedDayTitle(plan)}
+      title={missed ? trainingDayTitle(missed) : plannedDayTitle(plan)}
       kicker={kicker}
-      className={`calendar-day-detail planned-day-sheet${plan.kind === 'training' ? ' has-type-dot' : ''}`}
+      className={`calendar-day-detail planned-day-sheet${shownDay ? ' has-type-dot' : ''}`}
       // The kicker's dot shows the training day's type colour.
       style={
-        plan.kind === 'training'
+        shownDay
           ? ({
-              '--planned-day-color': workoutTypeColor(plan.type, categoryColors),
+              '--planned-day-color': workoutTypeColor(shownDay.type, categoryColors),
             } as CSSProperties)
           : undefined
       }
       onClose={onClose}
     >
       <div className="calendar-day-body">
-        {plan.kind === 'training' &&
+        {missed && split && (
+          <p className="planned-day-status">{missedDayNote(split, missed.date)}</p>
+        )}
+        {shownDay &&
           (loading ? (
             <p className="planned-day-status" role="status">
               Loading…
@@ -145,7 +168,7 @@ export function PlannedDaySheet({
                 aria-label={buttons.start.accessibilityLabel}
                 onClick={() => start && onStart(start)}
               >
-                <Icon name="play" filled />
+                {missed ? <Icon name="plus" /> : <Icon name="play" filled />}
                 {buttons.start.label}
               </button>
             )}
@@ -153,7 +176,7 @@ export function PlannedDaySheet({
               <button
                 className={`pulse-button primary${buttons.empty.compact ? ' next-session-empty' : ''}`}
                 type="button"
-                aria-label="Start empty workout"
+                aria-label={missed ? 'Log an empty workout on this day' : 'Start empty workout'}
                 onClick={() => onStart(null)}
               >
                 {buttons.empty.compact ? (

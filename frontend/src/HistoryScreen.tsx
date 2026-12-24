@@ -157,7 +157,7 @@ export function HistoryScreen({
   activeWorkoutDate: string | null;
   onResumeWorkout: () => void;
   onStartWorkout: (workoutDate?: string, start?: PlannedStart) => void;
-  onReplaceActiveWorkout: (workoutDate: string) => void;
+  onReplaceActiveWorkout: (workoutDate: string, start?: PlannedStart) => void;
   onEditSplit?: () => void;
   onOpenSettings: () => void;
   accountActions?: ReactNode;

@@ -76,6 +76,7 @@ def test_mixed_days_are_missed_with_every_type_only_when_none_was_logged(client)
             "workout_date": "2026-10-27",
             "workout_type_id": "lower",
             "workout_type_ids": ["lower", "cardio"],
+            "step": 1,
         }
     ]
     assert missed_days(client, "2026-10-28") == [("2026-10-27", "lower")]
