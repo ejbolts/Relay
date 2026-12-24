@@ -134,7 +134,9 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
         # training days, then of five, the climbs and the logged days count over longer
         # windows, and the seasons count a year of months in a row, then all there are.
         metrics = list(dict.fromkeys(border.metric for border in tiers))
-        assert len(metrics) == {"iron": 2, "climb": 2, "streak": 3, "seasons": 2}.get(family, 1), family
+        assert len(metrics) == {"iron": 2, "climb": 2, "streak": 3, "seasons": 2}.get(family, 1), (
+            family
+        )
         for metric in metrics:
             same = [border for border in tiers if border.metric == metric]
             for lower, higher in zip(same, same[1:], strict=False):
