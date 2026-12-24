@@ -11,7 +11,19 @@ from typing import Annotated, Literal, NamedTuple
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import Row, case, delete, func, select, update
+from sqlalchemy import (
+    Row,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    func,
+    literal,
+    select,
+    type_coerce,
+    update,
+)
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -201,6 +213,7 @@ from .training_metrics import (
     SummaryWorkout,
     estimated_one_rep_max,
     get_setting,
+    has_estimate_rows,
     is_pr_eligible,
     is_working_set,
     muscle_credits,
@@ -216,6 +229,7 @@ from .training_metrics import (
     start_of_week,
     summary_workouts,
     top_set_candidates,
+    working_set_rows,
     working_sets,
     workout_query,
 )
@@ -4204,13 +4218,39 @@ def exercise_library_progress(
         Exercise.user_id == user.id,
         TrainingWorkout.user_id == user.id,
         Exercise.kind == ExerciseKind.STRENGTH,
-        TrainingWorkout.workout_date <= today,
     ]
+    days = [TrainingWorkout.workout_date <= today]
     if block is not None:
-        conditions.append(TrainingWorkout.workout_date >= block.start_date)
+        days.append(TrainingWorkout.workout_date >= block.start_date)
         if block.end_date is not None:
-            conditions.append(TrainingWorkout.workout_date < block.end_date)
-    rows = db.execute(
+            days.append(TrainingWorkout.workout_date < block.end_date)
+    # The database counts each lift's sessions. Set by set it hands over only the days the
+    # sparkline covers, or the last day trained when no set has an estimate.
+    last_trained = func.max(TrainingWorkout.workout_date)
+    last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
+    first_trained = func.min(
+        type_coerce(TrainingWorkout.workout_date, String)
+        + type_coerce(TrainingWorkout.created_at, String)
+        + cast(1000 + WorkoutMovement.order_index, String)
+    )
+    lifts = (
+        select(
+            literal(user.id).label("user_id"),
+            WorkoutMovement.exercise_id,
+            func.count(TrainingWorkout.id.distinct()).label("session_count"),
+            func.coalesce(func.date(last_estimate, "-56 days"), last_trained).label("shown_from"),
+            last_trained.label("last_date"),
+            first_trained.label("first_trained"),
+        )
+        .select_from(WorkoutSet)
+        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
+        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
+        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
+        .where(*conditions, *days, working_set_rows())
+        .group_by(WorkoutMovement.exercise_id)
+        .cte("lifts")
+    )
+    rows = db.connection().execute(
         select(
             WorkoutSet.weight_kg,
             WorkoutSet.reps,
@@ -4223,20 +4263,36 @@ def exercise_library_progress(
             WorkoutMovement.exercise_id,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
+            lifts.c.session_count,
         )
-        .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
-        .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
-        .join(Exercise, WorkoutMovement.exercise_id == Exercise.id)
-        .where(*conditions)
+        .select_from(lifts)
+        .join(
+            TrainingWorkout,
+            and_(
+                TrainingWorkout.user_id == lifts.c.user_id,
+                TrainingWorkout.workout_date.between(lifts.c.shown_from, lifts.c.last_date),
+            ),
+        )
+        .join(
+            WorkoutMovement,
+            and_(
+                WorkoutMovement.workout_id == TrainingWorkout.id,
+                WorkoutMovement.exercise_id == lifts.c.exercise_id,
+            ),
+        )
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(*days, working_set_rows())
+        # Oldest lift first: Home follows the first of the lifts trained equally often.
+        .order_by(lifts.c.first_trained)
     )
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
+    session_counts: dict[str, int] = {}
     for row in rows:
-        if not is_working_set(row):
-            continue
         exercise_id = row.exercise_id
+        session_counts[exercise_id] = row.session_count
         key = (row.workout_date, row.workout_id)
         estimate = (
             estimated_one_rep_max(row.weight_kg or 0, row.reps or 0) if is_pr_eligible(row) else 0.0
@@ -4268,7 +4324,7 @@ def exercise_library_progress(
         summaries.append(
             ExerciseLibrarySummaryRead(
                 exercise_id=exercise_id,
-                session_count=len(points),
+                session_count=session_counts[exercise_id],
                 last_date=last_date,
                 latest_estimated_1rm=latest,
                 change_kg=change,

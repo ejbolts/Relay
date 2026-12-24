@@ -370,6 +370,17 @@ def is_pr_eligible(item: WorkoutSet) -> bool:
     return True
 
 
+def has_estimate_rows():
+    """Working ``WorkoutSet`` rows (``working_set_rows``) whose estimated 1RM is above 0: those
+    ``is_pr_eligible`` accepts, with a weight and 1 to 30 reps."""
+    return and_(
+        WorkoutSet.weight_kg > 0,
+        WorkoutSet.reps.between(1, 30),
+        WorkoutSet.set_type != SetType.DROP,
+        or_(WorkoutSet.failed.is_(False), WorkoutSet.reps >= WorkoutSet.target_reps),
+    )
+
+
 def top_set_candidates(sets: list[WorkoutSet]) -> list[WorkoutSet]:
     """The sets a session's top set is chosen from: a missed rep does not make a set the top one.
 
