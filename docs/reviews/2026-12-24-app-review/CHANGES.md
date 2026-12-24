@@ -474,7 +474,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Plan:** Small rules in the shared set modules. The choice that a first set is a warm-up stays, because it was made on
   purpose, and so does "no default rest"; the setting now says what None means.
 - **Done when:** The beginner run saves its sets, and calf raises ask once instead of every time.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Pull request open: [#712](https://github.com/ejbolts/Relay/pull/712).
 
 ### C8. One number, one meaning
 
