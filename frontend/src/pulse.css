@@ -1846,10 +1846,8 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
     linear-gradient(#000 0 0);
 }
 
-/* A day the split plans with nothing logged: a faint outline in that workout's colour. Future
-   days on the calendar are already faded as a whole; its today and missed past days, and every
-   day of the week strip, fade the outline to match. */
-.calendar-panel .calendar-day.scheduled:not(.future)::before,
+/* A day the split plans with nothing logged: a faint outline in that workout's colour. */
+.calendar-panel .calendar-day.scheduled::before,
 .week-strip-day.scheduled::before {
   opacity: 0.32;
 }
@@ -1861,7 +1859,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 }
 
 .calendar-panel .calendar-day.future {
-  color: #4a5157;
+  color: var(--p-muted);
 }
 
 .calendar-panel .calendar-day.in-progress {
@@ -1996,7 +1994,7 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   gap: 2px;
 }
 
-/* Planned dates reuse the calendar without completed-workout borders or faded future days. */
+/* Planned dates reuse the calendar without completed-workout borders or quieter future days. */
 .calendar-panel .calendar-preview .calendar-day.planned {
   color: var(--p-ink-2);
 }

@@ -836,10 +836,6 @@ button.metric-card:focus-visible {
   outline-offset: 1px;
 }
 
-.calendar-day.future {
-  opacity: 0.32;
-}
-
 .calendar-range {
   display: grid;
   gap: 0.15rem;
@@ -9484,9 +9480,8 @@ html {
   }
 }
 
-/* Shared calendars keep empty dates readable without offering workout creation. Days ahead
-   still fade as they do on Home, with any planned split outline. */
-.calendar-day:disabled:not(.future) {
+/* Shared calendars keep empty dates readable without offering workout creation. */
+.calendar-day:disabled {
   opacity: 1;
   cursor: default;
 }
