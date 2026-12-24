@@ -558,7 +558,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
 - **Plan:** One rule and one line in the preview.
 - **Done when:** No setting that shares something comes back wider than it is.
-- **Status:** In review.
+- **Status:** Reviewed, last corrections under way.
 
 ### D6. Cleared cardio numbers stay cleared
 
@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Both badges vanish, also from your profile, with their dates.
 - **Plan:** Keep the reward and its date, and nothing about the person who left.
 - **Done when:** The badge is still pinned after the friend's account is gone, and no trace of them is stored.
-- **Status:** In review.
+- **Status:** Reviewed, last corrections under way.
 
 ### D9. Right records on assisted and bodyweight lifts
 
