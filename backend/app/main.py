@@ -52,6 +52,7 @@ from .client_versions import ClientVersion, ClientVersionGateMiddleware, normali
 from .config import Settings, get_settings
 from .database import Base, SessionLocal, engine, get_db
 from .derived_data import refresh_derived_data
+from .earlier_merges import join_earlier_merges
 from .errors import api_error, format_validation_errors
 from .expo_delivery import expo_dispatcher
 from .expo_push import expo_push_router
@@ -203,6 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.ensure_directories()
         Base.metadata.create_all(bind=engine)
         with SessionLocal() as db:
+            join_earlier_merges(db)
             refresh_derived_data(db)
         removed = clean_abandoned_partials(settings)
         if removed:

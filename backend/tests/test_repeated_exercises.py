@@ -8,9 +8,10 @@ from test_routines import payload as routine_payload
 from test_tracker import upload_machine_photo
 from test_workout_type_exercises import BASE as TYPE_EXERCISES
 
-from app import derived_data
+from app import earlier_merges
 from app.database import SessionLocal
-from app.derived_data import FINGERPRINT_KEY, join_earlier_merges, refresh_derived_data
+from app.derived_data import FINGERPRINT_KEY
+from app.earlier_merges import join_earlier_merges
 from app.models import CardioSession, ServerSetting, WorkoutMovement
 from app.repeated_exercises import MOVEMENT_LIMITS, joined_notes
 from app.tracker import sync_all_workout_cardio_sessions
@@ -195,9 +196,11 @@ def test_the_next_start_of_a_new_release_joins_what_was_left_double(client):
     doubled(saved, target)
     untouched = read(client, save(client, (target, sets(70)), workout_date="2026-11-03"))
     revision = client.get("/api/workouts/revision").json()
+    with SessionLocal() as db:
+        assert join_earlier_merges(db) == 0
     new_release()
     with SessionLocal() as db:
-        assert refresh_derived_data(db) is True
+        assert join_earlier_merges(db) == 1
     after = read(client, saved)
     assert shape(after) == [(target["name"], [60, 50])]
     assert after["revision"] == saved["revision"]
@@ -213,8 +216,8 @@ def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch)
     ]
     for saved in days:
         doubled(saved, target)
-    monkeypatch.setattr(derived_data, "JOINED_AT_ONCE", 1)
-    join, calls = derived_data.join_repeated_exercises, []
+    monkeypatch.setattr(earlier_merges, "JOINED_AT_ONCE", 1)
+    join, calls = earlier_merges.join_repeated_exercises, []
 
     def stops_in_the_second(*args):
         calls.append(args)
@@ -223,16 +226,15 @@ def test_a_start_that_was_interrupted_goes_on_with_the_rest(client, monkeypatch)
             raise RuntimeError("The server was stopped.")
 
     new_release()
-    monkeypatch.setattr(derived_data, "join_repeated_exercises", stops_in_the_second)
+    monkeypatch.setattr(earlier_merges, "join_repeated_exercises", stops_in_the_second)
     with SessionLocal() as db, pytest.raises(RuntimeError):
-        refresh_derived_data(db)
+        join_earlier_merges(db)
     assert sorted(len(read(client, saved)["movements"]) for saved in days) == [1, 2, 2]
 
-    monkeypatch.setattr(derived_data, "join_repeated_exercises", join)
-    for again in range(2):
+    monkeypatch.setattr(earlier_merges, "join_repeated_exercises", join)
+    for left in (2, 0):
         with SessionLocal() as db:
-            assert refresh_derived_data(db) is not bool(again)
-            assert join_earlier_merges(db, [client.user["id"]]) == 0
+            assert join_earlier_merges(db) == left
     for saved in days:
         assert shape(read(client, saved)) == [(target["name"], [60, 50])]
 
