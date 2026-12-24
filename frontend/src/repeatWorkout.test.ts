@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+import { sessionTemplateFromWorkout } from './trainingSummary';
+import type { Exercise, TrackedSet, TrackedWorkout } from './types';
+import { templateDraftMovements } from './workoutStartMovements';
+
+// What Repeat workout fills in, in both apps: `sessionTemplateFromWorkout` for the exercises,
+// `templateDraftMovements` for their sets.
+
+const today = '2026-12-24';
+
+function exercise(id: string, changes: Partial<Exercise> = {}): Exercise {
+  return {
+    id,
+    name: id,
+    category: 'push',
+    kind: 'strength',
+    muscle_group: 'Chest',
+    equipment: 'Barbell',
+    is_custom: false,
+    is_favorite: false,
+    muscle_contributions: [],
+    ...changes,
+  };
+}
+
+let nextSet = 0;
+function set(values: Partial<TrackedSet>): TrackedSet {
+  nextSet += 1;
+  return {
+    id: `set-${nextSet}`,
+    order_index: nextSet,
+    reps: null,
+    weight_kg: null,
+    rpe: null,
+    rest_seconds: null,
+    duration_seconds: null,
+    distance_km: null,
+    incline_percent: null,
+    speed_kph: null,
+    bodyweight_kg: null,
+    percentile: null,
+    warmup: values.set_type === 'warmup',
+    set_type: 'normal',
+    failed: false,
+    target_reps: null,
+    notes: null,
+    completed: true,
+    ...values,
+  };
+}
+
+function session(
+  date: string,
+  movements: [Exercise, TrackedSet[]][],
+  changes: Partial<TrackedWorkout> = {},
+): TrackedWorkout {
+  return {
+    id: `workout-${date}`,
+    name: 'Leg day',
+    workout_date: date,
+    category: 'other',
+    notes: 'Tired',
+    duration_minutes: 60,
+    start_time: null,
+    end_time: null,
+    is_sample: false,
+    created_at: `${date}T08:00:00Z`,
+    updated_at: `${date}T08:00:00Z`,
+    movements: movements.map(([item, sets], index) => ({
+      id: `${date}-${index}`,
+      order_index: index,
+      notes: 'Slow on the way down',
+      exercise: item,
+      machine_photos: [],
+      superset_group_id: null,
+      superset_name: null,
+      sets,
+    })),
+    ...changes,
+  };
+}
+
+function repeat(workout: TrackedWorkout, history: TrackedWorkout[], baselines = new Map()) {
+  let key = 0;
+  return templateDraftMovements(sessionTemplateFromWorkout(workout, 'lb').exercises, {
+    workouts: history,
+    historyBaselines: { before: '2026-06-01', byExercise: baselines },
+    date: today,
+    weightUnit: 'lb',
+    defaultRest: 120,
+    newKey: () => `key-${++key}`,
+  });
+}
+
+const squat = exercise('squat');
+const press = exercise('press');
+const row = exercise('row');
+
+describe('repeating a past workout', () => {
+  it('brings the exercises in their order with nothing ticked, noted or grouped', () => {
+    const past = session('2026-12-01', [
+      [squat, [set({ reps: 5, weight_kg: 100, notes: 'Belt on', rpe: 9 })]],
+      [press, [set({ reps: 8, weight_kg: 40 })]],
+      [row, [set({ reps: 10, weight_kg: 60 })]],
+    ]);
+    // The server may send them in any order, and a superset belongs to the day it was done.
+    past.movements.reverse();
+    past.movements.forEach((movement) => (movement.superset_group_id = 'pair'));
+    const started = repeat(past, [past]);
+    expect(started.map((movement) => movement.exercise.id)).toEqual(['squat', 'press', 'row']);
+    expect(started.every((movement) => movement.notes === '' && !movement.supersetKey)).toBe(true);
+    const sets = started.flatMap((movement) => movement.sets);
+    expect(sets.map(({ weight_kg, reps }) => [weight_kg, reps])).toEqual([
+      [100, 5],
+      [40, 8],
+      [60, 10],
+    ]);
+    expect(sets.every((item) => !item.completed && item.fromPrevious)).toBe(true);
+    expect(sets[0]).toMatchObject({ notes: null, rpe: null });
+  });
+
+  it('fills each exercise in from its own latest session, not the one repeated', () => {
+    const past = session('2026-10-01', [
+      [squat, [set({ reps: 5, weight_kg: 100 })]],
+      [press, [set({ reps: 8, weight_kg: 40 })]],
+    ]);
+    const newer = session('2026-12-20', [
+      [squat, [set({ reps: 5, weight_kg: 120 }), set({ reps: 6, weight_kg: 105 })]],
+    ]);
+    const planned = session('2026-12-30', [[squat, [set({ reps: 1, weight_kg: 200 })]]]);
+    const [first, second] = repeat(past, [planned, newer, past]);
+    expect(first.sets.map((item) => [item.weight_kg, item.reps])).toEqual([
+      [120, 5],
+      [105, 6],
+    ]);
+    expect(second.sets.map((item) => [item.weight_kg, item.reps])).toEqual([[40, 8]]);
+  });
+
+  it('keeps warm-ups, drop sets, bodyweight and cardio, and clears a failed mark', () => {
+    const pullUp = exercise('pull-up', { equipment: 'Bodyweight' });
+    const run = exercise('run', { kind: 'cardio', category: 'cardio' });
+    const past = session('2026-12-01', [
+      [
+        press,
+        [
+          set({ set_type: 'warmup', reps: 12, weight_kg: 20 }),
+          set({ reps: 8, weight_kg: 40, rest_seconds: 150 }),
+          set({ reps: 7, weight_kg: 42.5, failed: true, set_type: 'failure' }),
+          set({ set_type: 'drop', reps: 10, weight_kg: 30 }),
+        ],
+      ],
+      [pullUp, [set({ reps: 9, partial_reps: 2, assisted_reps: 1 })]],
+      [run, [set({ duration_seconds: 1800, distance_km: 5, average_heart_rate_bpm: 150 })]],
+    ]);
+    const [pressed, pulled, ran] = repeat(past, [past]);
+    expect(
+      pressed.sets.map((item) => [item.set_type, item.warmup, item.weight_kg, item.reps]),
+    ).toEqual([
+      ['warmup', true, 20, 12],
+      ['normal', false, 40, 8],
+      ['failure', false, 42.5, 7],
+      ['drop', false, 30, 10],
+    ]);
+    expect(pressed.sets.every((item) => !item.failed)).toBe(true);
+    expect(pressed.sets[1].rest_seconds).toBe(150);
+    expect(pulled.sets).toEqual([expect.objectContaining({ reps: 9, weight_kg: null })]);
+    expect(pulled.sets[0].partial_reps ?? pulled.sets[0].assisted_reps ?? null).toBeNull();
+    expect(ran.sets).toEqual([
+      expect.objectContaining({ duration_seconds: 1800, distance_km: 5, reps: null }),
+    ]);
+  });
+
+  it('uses older history for an exercise the loaded months lack, and blanks one never done', () => {
+    const skipped = session('2025-02-01', [
+      [squat, [set({ reps: 5, weight_kg: 90, completed: false })]],
+      [press, [set({ reps: 5, weight_kg: 90, completed: false })]],
+    ]);
+    const latest = { workout_id: 'old', workout_date: '2025-01-01' };
+    const [older, never] = repeat(
+      skipped,
+      [skipped],
+      new Map([['squat', { latest: { ...latest, sets: [set({ reps: 3, weight_kg: 110 })] } }]]),
+    );
+    expect(older.sets.map((item) => [item.weight_kg, item.reps])).toEqual([[110, 3]]);
+    expect(never.sets).toHaveLength(1);
+    expect(never.sets[0]).toMatchObject({ weight_kg: null, reps: null, completed: false });
+  });
+});
