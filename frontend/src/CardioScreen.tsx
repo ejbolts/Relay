@@ -150,7 +150,7 @@ export function CardioScreen({
   useEffect(() => {
     if (!editingId) return;
     const frame = window.requestAnimationFrame(() =>
-      cardioFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      cardioFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
     );
     return () => window.cancelAnimationFrame(frame);
   }, [editingId]);
