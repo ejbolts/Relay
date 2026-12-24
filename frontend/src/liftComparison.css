@@ -644,8 +644,10 @@ html[data-reduce-motion] .lift-picker-check .pulse-icon {
     gap: 0.5rem;
   }
 
-  .lift-picker-body > .pagination-controls {
-    padding-inline: 0.25rem;
+  .lift-picker-body > .pagination-controls,
+  .lift-picker-body .pagination-pages {
+    gap: 0;
+    padding-inline: 0;
   }
 
   .lift-picker-body .pagination-page {
