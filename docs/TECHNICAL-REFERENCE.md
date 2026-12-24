@@ -382,7 +382,7 @@ python -m app.manage import-legacy-backup --username yourname --source <backup f
 
 A restore runs in one transaction after taking a server-side snapshot labelled **Before restore**; the two newest are kept and appear in `list-backups`. Each account runs one archive operation at a time. The app reloads once after a restore so splits, blocks, layout and preferences are read again. A restore also starts a new tip generation, committed with the restored rows: every device adopts the restored tips, so tip changes a device made offline and had not yet synced are lost. Test with `backend/tests/test_account_archive.py` and `frontend/src/AccountArchivePanel.test.tsx`.
 
-One commit saves everything a restore changes: the rows, the personal records worked out from them, the revision that tells other devices to reload, and the end of safety backups older than the two newest. A restore refused at any step changes nothing. Its own safety backup is removed again, so failed attempts never push out the copy from before an earlier restore. Replaced photos and old backups lose their files only after the commit.
+One commit saves everything a restore changes: the rows, the personal records worked out from them, the revision that tells other devices to reload, and the end of safety backups older than the two newest. A restore refused at any step changes nothing. Its safety backup is listed by that same commit too, so failed attempts never push out the copy from before an earlier restore. Replaced photos and old backups lose their files only after the commit.
 
 ## Hidden account limits
 

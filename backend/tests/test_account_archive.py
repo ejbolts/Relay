@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event, select
-from sqlalchemy.orm import Session
 from test_auth import upload_photo
 from test_sharing import befriend, share
 from test_workout_reactions import log_workout
@@ -252,7 +251,9 @@ def to_restore(client) -> bytes:
         "start_tip_state_generation",
         "rebuild_personal_records",
         "set_setting",
+        "last flush",
         "commit",
+        "commit on a full disk",
     ],
 )
 def test_a_refused_restore_changes_nothing_and_can_be_sent_again(
@@ -265,18 +266,30 @@ def test_a_refused_restore_changes_nothing_and_can_be_sent_again(
 
     def refuse_commit(connection):
         if connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 0:
+            if step == "commit on a full disk":
+                # SQLite ends the transaction itself then.
+                connection.exec_driver_sql("ROLLBACK")
             refuse()
 
+    def refuse_flush(connection, cursor, statement, *_):
+        if statement.startswith("DELETE FROM account_backups"):
+            refuse()
+
+    listener = {
+        "last flush": ("before_cursor_execute", refuse_flush),
+        "commit": ("commit", refuse_commit),
+        "commit on a full disk": ("commit", refuse_commit),
+    }.get(step)
     with monkeypatch.context() as refused:
-        if step == "commit":
-            event.listen(engine, "commit", refuse_commit)
+        if listener:
+            event.listen(engine, *listener)
         else:
             refused.setattr(account_archive, step, refuse)
         try:
             assert send(quiet, to_restore).status_code == 500
         finally:
-            if step == "commit":
-                event.remove(engine, "commit", refuse_commit)
+            if listener:
+                event.remove(engine, *listener)
     assert everything() == before
     assert_foreign_keys_on()
 
@@ -303,26 +316,45 @@ def other_save():
     engine.dispose()
 
 
-def test_a_restore_that_meets_another_save_leaves_every_backup_whole(
-    client, quiet, to_restore, other_save
+def test_restores_that_meet_another_save_never_push_out_an_older_backup(
+    client, quiet, to_restore, other_save, monkeypatch
 ):
-    names, revision = workout_names(client), client.get("/api/workouts/revision").json()
+    before = everything()
+    prepare = account_archive.prepare_photos
 
-    def take(_):
-        # Right after the safety backup, the restore's first save.
-        if not other_save.in_transaction:
-            other_save.execute("BEGIN IMMEDIATE")
+    def take_database(*args):
+        # Right after the safety backup.
+        other_save.execute("BEGIN IMMEDIATE")
+        return prepare(*args)
 
-    event.listen(Session, "after_commit", take)
-    try:
-        assert send(quiet, to_restore).status_code >= 500
-    finally:
-        event.remove(Session, "after_commit", take)
-        other_save.execute("ROLLBACK")
-    assert workout_names(client) == names
-    assert client.get("/api/workouts/revision").json() == revision
-    assert_backups_have_their_files()
+    with monkeypatch.context() as busy:
+        busy.setattr(account_archive, "prepare_photos", take_database)
+        for _ in range(3):
+            assert send(quiet, to_restore).status_code == 503
+            other_save.execute("ROLLBACK")
+    assert everything() == before
     assert_foreign_keys_on()
+
+    listed = {row.split(",")[0] for row in before[0]["account_backups"]}
+    assert send(client, to_restore).status_code == 200
+    kept = {row.split(",")[0] for row in everything()[0]["account_backups"]}
+    assert (len(listed), len(kept), len(listed & kept)) == (2, 2, 1)
+    assert_backups_have_their_files()
+
+
+def test_a_full_disk_is_not_blamed_on_the_archive(client, quiet, to_restore, monkeypatch):
+    before = everything()
+
+    def fill(*_):
+        error = sqlite3.OperationalError("database or disk is full")
+        error.sqlite_errorcode = sqlite3.SQLITE_FULL
+        raise error
+
+    monkeypatch.setattr(account_archive, "insert_rows", fill)
+    response = send(quiet, to_restore)
+    assert response.status_code == 500
+    assert "Nothing was restored, and your archive is fine." in response.text
+    assert everything() == before
 
 
 def test_a_restore_is_complete_with_its_one_save(client, to_restore, other_save, monkeypatch):

@@ -43,7 +43,6 @@ from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
@@ -100,6 +99,10 @@ SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
+NOT_SAVED = (
+    "The server could not save this just now, for example because its disk is full. Nothing was "
+    "restored, and your archive is fine."
+)
 OTHER_VERSION = (
     "This archive was made by a newer version of Relay than this server runs, so it cannot be "
     "restored here yet."
@@ -721,22 +724,6 @@ def drop_old_safety_snapshots(db: Session, settings: Settings, user_id: str) -> 
     return [backup_folder(settings, user_id, snapshot.id) for snapshot in dropped]
 
 
-def discard_snapshot(db: Session, settings: Settings, user_id: str, snapshot_id: str) -> None:
-    """Remove the safety snapshot of a restore that changed nothing.
-
-    Otherwise a few refused restores would push out the copy from before an earlier one.
-    """
-    try:
-        db.delete(db.get_one(AccountBackup, snapshot_id))
-        db.commit()
-    except SQLAlchemyError:
-        # It stays listed with its files; the next restore drops it when it is old enough.
-        db.rollback()
-        logger.warning("Could not remove the snapshot of a refused restore", exc_info=True)
-        return
-    shutil.rmtree(backup_folder(settings, user_id, snapshot_id), ignore_errors=True)
-
-
 @contextmanager
 def restoring_session(db: Session) -> Iterator[tuple[Session, sqlite3.Connection]]:
     """A session that already holds the write lock, with its plain connection to copy rows.
@@ -758,6 +745,18 @@ def restoring_session(db: Session) -> Iterator[tuple[Session, sqlite3.Connection
             live.execute("PRAGMA foreign_keys = ON")
 
 
+def is_listed(live: sqlite3.Connection, backup_id: str) -> bool:
+    found = live.execute("SELECT 1 FROM main.account_backups WHERE id = ?", (backup_id,))
+    return found.fetchone() is not None
+
+
+def server_cannot_save(error: sqlite3.Error) -> bool:
+    """Whether the server's disk or database refused, rather than something in the archive."""
+    # The low byte is the plain code; the rest says more about where it happened.
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return code in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_BUSY)
+
+
 def restore_archive(
     db: Session, settings: Settings, user: User, staged: StagedArchive
 ) -> ArchiveRestored:
@@ -765,9 +764,9 @@ def restore_archive(
     user_id, username = user.id, user.username
     check_limits(db, settings, user, staged.counts)
     try:
-        snapshot_id = create_account_snapshot(
-            db, settings, user, f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
-        ).id
+        label = f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
+        # Listed by the restore's own save, so a refused restore never pushes out an older one.
+        snapshot = create_account_snapshot(db, settings, user, label, save=False)
     except BackupError as error:
         raise ArchiveError(
             "Your current data could not be backed up first, so nothing was restored.",
@@ -841,7 +840,11 @@ def restore_archive(
                 except sqlite3.IntegrityError as error:
                     raise ArchiveError(OTHER_ACCOUNT) from error
                 except sqlite3.Error as error:
+                    if server_cannot_save(error):
+                        raise ArchiveError(NOT_SAVED, status_code=500) from error
                     raise ArchiveError(DAMAGED) from error
+                restoring.add(snapshot)
+                restoring.flush()
                 rebuild_personal_records(restoring, user_id)
                 # A new revision tells this account's other devices to reload their training data.
                 set_setting(restoring, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
@@ -849,15 +852,20 @@ def restore_archive(
                 # on this account's old workouts, through the plain connection.
                 note_external_write(restoring, everyone=True)
                 old_snapshots = drop_old_safety_snapshots(restoring, settings, user_id)
+                # Until the database says otherwise: a missing photo is worse than a spare file.
+                committed = True
                 try:
                     restoring.commit()
-                finally:
-                    # What runs right after a commit can fail, too. The new photos stay then.
-                    committed = not live.in_transaction
+                except BaseException:
+                    # What runs right after a commit can fail, too, and a full disk ends the
+                    # transaction by itself. Only the rows tell whether this was saved.
+                    live.rollback()
+                    committed = is_listed(live, snapshot.id)
+                    raise
     finally:
         if not committed:
             remove_photo_files(settings, new_files)
-            discard_snapshot(db, settings, user_id, snapshot_id)
+            shutil.rmtree(backup_folder(settings, user_id, snapshot.id), ignore_errors=True)
 
     # Saved: only files that nothing names any more are left to delete.
     remove_photo_files(settings, set(old_files) - set(new_files))
