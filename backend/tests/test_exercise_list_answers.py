@@ -232,6 +232,64 @@ def test_a_long_history_is_not_read_set_by_set(monkeypatch):
     assert len(looked_at) == 15 * 3
 
 
+def test_a_session_of_warm_ups_does_not_hide_the_latest_estimate():
+    with SessionLocal() as db:
+        user_id = make_user("careful")
+        lift = Exercise(user_id=user_id, name="Press", category="push", muscle_group="Chest")
+        # The same day, and in the order the sessions are compared in, the warm-up comes last.
+        for workout_id, warmup in (("a", False), ("b", True)):
+            movement = WorkoutMovement(
+                exercise=lift,
+                order_index=0,
+                sets=[WorkoutSet(order_index=0, weight_kg=60, reps=30, warmup=warmup)],
+            )
+            db.add(
+                TrainingWorkout(
+                    id=workout_id,
+                    user_id=user_id,
+                    name="Session",
+                    workout_date=date.today(),
+                    category="push",
+                    movements=[movement],
+                )
+            )
+        db.commit()
+        [summary] = answer(db, user_id)
+        assert [summary] == from_every_set(db, user_id)
+    assert (summary["session_count"], summary["latest_estimated_1rm"]) == (1, 120)
+
+
+def test_lifts_come_in_the_order_they_were_first_trained():
+    """Within a day too, whichever session was saved first."""
+    with SessionLocal() as db:
+        user_id = make_user("orderly")
+        lifts = {
+            name: Exercise(user_id=user_id, name=name, category="push", muscle_group="Chest")
+            for name in ("Evening", "Morning second", "Morning first")
+        }
+        for hour, names in ((18, ["Evening"]), (8, ["Morning first", "Morning second"])):
+            db.add(
+                TrainingWorkout(
+                    user_id=user_id,
+                    name="Session",
+                    workout_date=date.today(),
+                    category="push",
+                    created_at=datetime(2026, 1, 1, hour),
+                    movements=[
+                        WorkoutMovement(
+                            exercise=lifts[name],
+                            order_index=place,
+                            sets=[WorkoutSet(order_index=0, weight_kg=60, reps=5)],
+                        )
+                        for place, name in enumerate(names)
+                    ],
+                )
+            )
+            db.commit()
+        order = [lifts[name].id for name in ("Morning first", "Morning second", "Evening")]
+        assert [summary["exercise_id"] for summary in answer(db, user_id)] == order
+
+
 def test_the_answer_follows_every_kind_of_save(client):
     """Nothing is carried over from the answer before a save, wherever in the history it lands."""
     lifts = [item for item in client.get("/api/exercises").json() if item["kind"] == "strength"]
