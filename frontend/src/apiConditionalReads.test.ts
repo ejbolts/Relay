@@ -391,14 +391,13 @@ describe('workouts read again', () => {
 
   it('keeps one whole copy on this device under the revision asked for before', async () => {
     await api.listWorkouts('2025-09-01', 'two', '2026-09-01');
+    fetchMock.mockClear();
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     // Current at that revision, although the answers name none, and offline whatever it is.
-    expect(await api.listWorkouts('2025-09-01', 'two', '2026-09-01')).toEqual([
-      recent,
-      older,
-      oldest,
-    ]);
-    expect(await api.listWorkouts('2025-09-01', 'three', '2026-09-01')).toHaveLength(3);
+    const kept = [recent, older, oldest];
+    expect(await api.listWorkouts('2025-09-01', 'two', '2026-09-01')).toEqual(kept);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await api.listWorkouts('2025-09-01', 'three', '2026-09-01')).toEqual(kept);
   });
 
   it('keeps no part of a history of which one piece failed', async () => {
