@@ -2,6 +2,8 @@ import json
 
 import pytest
 from sqlalchemy import func, select, text
+from test_active_workouts import draft
+from test_active_workouts import put as save_live
 from test_csv_import_safety import csv_file, row, snapshot
 from test_friend_activity import announced  # noqa: F401
 from test_performance_optimizations import SqlCounter
@@ -19,8 +21,10 @@ from app.models import (
     Exercise,
     ImportBatch,
     SupersetGroup,
+    TrainingWorkout,
     TrainTogetherMember,
     TrainTogetherSession,
+    UserSetting,
     movement_machine_photos,
     utc_now,
 )
@@ -195,6 +199,112 @@ def test_undo_preserves_edited_checkins_and_reused_custom_exercise(client):
     assert undo(client, second["batch_id"]).status_code == 200
     # The exercise belonged to the first batch but is retained once used elsewhere.
     assert exercise(client, "Reusable press")
+
+
+def split_with(*exercise_ids):
+    """A split that starts today with these exercises on its first day."""
+    return {
+        "name": "Mine",
+        "days": [
+            {
+                "workout_type_id": "push",
+                "movements": [
+                    {"exercise_id": item, "sets": [{"reps": 8, "weight_kg": 40}]}
+                    for item in exercise_ids
+                ],
+            },
+            {"workout_type_id": None, "movements": []},
+        ],
+        "schedule": {"start_date": "2026-07-20", "progression": "calendar"},
+    }
+
+
+def use_in_split(client, exercise_id):
+    assert client.post("/api/routines", json=split_with(exercise_id)).status_code == 201
+
+
+def use_in_workout_type(client, exercise_id):
+    movements = split_with(exercise_id)["days"][0]["movements"]
+    response = client.put("/api/workout-type-exercises/push", json={"movements": movements})
+    assert response.status_code == 200, response.text
+
+
+def use_in_live_workout(client, exercise_id):
+    value = draft()
+    value["movements"][0]["exerciseId"] = exercise_id
+    save_live(client, value)
+
+
+def use_machine_settings(client, exercise_id):
+    response = client.put(
+        f"/api/exercises/{exercise_id}/machine-settings",
+        json={"settings": [{"name": "Seat", "value": "4"}]},
+    )
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    "use", [use_in_split, use_in_workout_type, use_in_live_workout, use_machine_settings]
+)
+def test_undo_keeps_an_exercise_that_is_in_use(client, use):
+    content = csv_file(row(exercise="Hammer thing"), row(exercise="Unused thing"))
+    batch = upload(client, content).json()
+    use(client, exercise(client, "Hammer thing")["id"])
+
+    result = undo(client, batch["batch_id"])
+
+    assert result.status_code == 200, result.text
+    assert result.json()["exercises_removed"] == 1
+    assert {"Hammer thing"} == {
+        item["name"] for item in client.get("/api/exercises").json() if item["is_custom"]
+    }
+    assert client.get("/api/workouts").json() == []
+    assert client.get("/api/dashboard").status_code == 200
+    assert client.get("/api/routines").status_code == 200
+
+
+def test_a_split_that_lost_an_exercise_to_an_earlier_undo_opens_again(client, other_client):
+    """Accounts broken by the undo of an earlier version, which deleted the exercise."""
+    share(client)
+    befriend(client, other_client)
+    assert upload(client, csv_file(row(exercise="Hammer thing"))).status_code == 201
+    kept, lost = exercise(client), exercise(client, "Hammer thing")
+    split = client.post("/api/routines", json=split_with(lost["id"], kept["id"])).json()
+    alone = client.post("/api/routines", json=split_with(lost["id"])).json()
+    with SessionLocal() as db:
+        for workout in db.query(TrainingWorkout):
+            db.delete(workout)
+        db.flush()
+        db.delete(db.get(Exercise, lost["id"]))
+        db.commit()
+
+    def exercises_of(split):
+        return [item["exercise"]["name"] for item in split["days"][0]["movements"]]
+
+    # The split that is in use now, on Home and in both lists.
+    home = client.get("/api/dashboard?on_date=2026-07-20")
+    assert home.status_code == 200, home.text
+    assert home.json()["recommendation"]["routine_day"]["movements"] == []
+    listed = {item["id"]: item for item in client.get("/api/routines").json()}
+    assert exercises_of(listed[split["id"]]) == [kept["name"]]
+    assert exercises_of(listed[alone["id"]]) == []
+    shown = other_client.get(f"/api/routines/profile/{client.user['id']}")
+    assert shown.status_code == 200, shown.text
+
+    # It can be started, copied by a friend and saved.
+    base = f"/api/routines/{split['id']}"
+    started = client.post(f"{base}/use", json={"start_date": "2026-07-20"})
+    assert started.status_code == 200, started.text
+    home = client.get("/api/dashboard?on_date=2026-07-20").json()
+    assert exercises_of({"days": [home["recommendation"]["routine_day"]]}) == [kept["name"]]
+    copied = other_client.post(f"/api/routines/profile/{client.user['id']}/{split['id']}/copy")
+    assert copied.status_code == 201, copied.text
+    assert exercises_of(copied.json()) == [kept["name"]]
+    saved = client.put(base, json={**listed[split["id"]], "name": "Mine again"})
+    assert saved.status_code == 200, saved.text
+    with SessionLocal() as db:
+        stored = db.get(UserSetting, (client.user["id"], f"routine:{split['id']}")).value
+    assert lost["id"] not in stored and kept["id"] in stored
 
 
 def test_undo_preserves_preexisting_checkin_and_handles_deleted_session(client):

@@ -66,6 +66,15 @@ def routine_content(db: Session, user_id: str, routine_id: str) -> RoutineInput:
     return RoutineInput.model_validate_json(row.value)
 
 
+def usable_content(db: Session, user_id: str, routine_id: str) -> RoutineInput:
+    """A saved split as ``read_routine`` shows it: without exercises the account no longer has."""
+    content = routine_content(db, user_id, routine_id)
+    owned = set(db.scalars(select(Exercise.id).where(Exercise.user_id == user_id)))
+    for day in content.days:
+        day.movements = [item for item in day.movements if item.exercise_id in owned]
+    return content
+
+
 @dataclass
 class RoutineContext:
     """An account's workout types and the exercises its routines use, each read once."""
@@ -106,6 +115,12 @@ def read_routine(
     content: RoutineInput,
     context: RoutineContext | None = None,
 ) -> RoutineRead:
+    """A split with its workout types and exercises filled in.
+
+    Undoing an import used to delete exercises a split still used, and only their ids are left in
+    such a split. They are skipped, so that the split, Home and the profile open again; the next
+    save leaves them out.
+    """
     context = context or routine_context(db, user_id, [content])
     types = context.types
     return RoutineRead(
@@ -125,6 +140,7 @@ def read_routine(
                         exercise=context.exercises[movement.exercise_id],
                     )
                     for movement in day.movements
+                    if movement.exercise_id in context.exercises
                 ],
             )
             for day in content.days
@@ -301,7 +317,7 @@ def update_routine(
     user: CurrentUser,
     client_version: ClientVersion = None,
 ):
-    stored = routine_content(db, user.id, routine_id)
+    stored = usable_content(db, user.id, routine_id)
     for day, saved_day in zip(payload.days, stored.days, strict=False):
         preserve_rep_ranges(day.movements, saved_day.movements, client_version)
     preserve_day_types(payload.days, stored.days, client_version)
@@ -332,7 +348,7 @@ def use_routine(
     user: CurrentUser,
     on_date: date | None = None,
 ):
-    content = routine_content(db, user.id, routine_id)
+    content = usable_content(db, user.id, routine_id)
     validate_content(db, user.id, content)
     split = TrainingSplit(
         name=content.name,
@@ -353,7 +369,7 @@ def copy_routine(user_id: str, routine_id: str, db: Db, user: CurrentUser):
     source = (
         legacy_plan(db, user_id)
         if routine_id == "current-split"
-        else routine_content(db, user_id, routine_id)
+        else usable_content(db, user_id, routine_id)
     )
     if source is None:
         raise HTTPException(404, "Split not found.")

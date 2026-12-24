@@ -190,9 +190,13 @@ export function importBatchDetails(batch: ImportBatch): string {
 
 /** What undoing a batch removes and keeps, for its confirmation. */
 export function importUndoWarning(batch: ImportBatch): string {
-  return `${batch.workouts > 0 ? 'Sessions are permanently deleted, including later edits. ' : ''}${
-    batch.body_measurements > 0 ? 'Edited check-ins are kept.' : ''
-  }`.trim();
+  return [
+    batch.workouts > 0 &&
+      'Sessions are permanently deleted, including later edits. Borders and badges you earned only with these sessions go too.',
+    batch.body_measurements > 0 && 'Edited check-ins are kept.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export const NO_IMPORTS = 'No imports yet.';

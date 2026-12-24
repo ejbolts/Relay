@@ -13,7 +13,7 @@ from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import Row, case, delete, func, select, update
+from sqlalchemy import Row, case, delete, func, or_, select, update
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -3512,6 +3512,25 @@ def list_import_batches(db: DbSession, user: CurrentUser) -> list[ImportBatchRea
     ]
 
 
+# What a member sets up with an exercise is saved by its id: splits, a workout type's exercises,
+# machine settings and matched weights.
+EXERCISE_SETUP_PREFIXES = ("routine:", "type_exercises:", "machine_settings:", "weight_mapping:")
+
+
+def saved_exercise_setup(db: Session, user_id: str) -> str:
+    """Everything an account set up with exercises and its live workout, as text to find an
+    exercise's id in, so that an undo never removes one that something still points at."""
+    saved = db.execute(
+        select(UserSetting.key, UserSetting.value).where(
+            UserSetting.user_id == user_id,
+            or_(*(UserSetting.key.startswith(prefix) for prefix in EXERCISE_SETUP_PREFIXES)),
+        )
+    )
+    active = db.get(ActiveWorkoutSync, user_id)
+    live = json.dumps([active.draft, active.auto_save]) if active else ""
+    return "\n".join([live, *(f"{key} {value}" for key, value in saved)])
+
+
 @router.delete("/workouts/import/batches/{batch_id}", response_model=ImportUndoRead)
 def undo_import_batch(
     batch_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
@@ -3555,11 +3574,13 @@ def undo_import_batch(
                 preserved += 1
     db.flush()
     merged_targets = set(exercise_aliases(db, user.id).values())
+    setup = saved_exercise_setup(db, user.id) if batch.exercises else ""
     for snapshot in batch.exercises:
         exercise = get_owned(db, Exercise, snapshot["id"], user.id)
         if (
             exercise is not None
             and exercise.id not in merged_targets
+            and exercise.id not in setup
             and exercise_snapshot(exercise) == snapshot
             and not exercise.is_favorite
             and not exercise.movements
