@@ -1010,6 +1010,10 @@ def plan_import(
                 )
         if target and row.exercise_kind and target.kind != row.exercise_kind:
             raise CsvImportError("Exercise kind disagrees with the selected exercise.")
+        if by_name and target is remembered and by_name is not remembered:
+            # Workouts logged in Relay under the exercise that has this name now.
+            row = replace(row, earlier_exercise_key=by_name.id)
+        names[name_key(file_name)] = target.id if target else created_key(row.exercise_name)
         matches[row.exercise_name] = {
             "incoming_name": row.exercise_name,
             "exercise_id": target.id if target else None,
@@ -1023,10 +1027,6 @@ def plan_import(
                 if earlier
                 else canonical_exercise_name(row.earlier_exercise_name).casefold(),
             )
-        elif by_name and target is remembered and by_name is not remembered:
-            # Workouts logged in Relay under the exercise that has this name now.
-            row = replace(row, earlier_exercise_key=by_name.id)
-        names[name_key(file_name)] = target.id if target else created_key(row.exercise_name)
         resolved_rows.append(
             replace(row, exercise_name=target.name, exercise_id=target.id) if target else row
         )
