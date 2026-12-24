@@ -566,7 +566,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
 - **Plan:** One rule and one line in the preview.
 - **Done when:** No setting that shares something comes back wider than it is.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Pull request open: [#708](https://github.com/ejbolts/Relay/pull/708).
 
 ### D6. Cleared cardio numbers stay cleared
 
