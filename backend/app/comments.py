@@ -234,17 +234,24 @@ def checked_comment(db, user, comment_id):
     raise api_error(404, "comment_not_found", "That comment is not available.")
 
 
-def _friend_from_user(member: User) -> FeedFriend:
-    return FeedFriend(
-        id=member.id,
-        display_name=member.display_name,
-        profile_photo_url=photo_url(member),
-        profile_border=worn_border(member),
-    )
-
-
-def person(db, user_id):
-    return _friend_from_user(db.get(User, user_id))
+def member_cards(db, viewer: User, member_ids: Iterable[str]) -> dict[str, FeedFriend]:
+    """The members as ``viewer`` sees them beside what they wrote: always their name, but their
+    photo and border only when the viewer can find their profile, as in ``visible_member``."""
+    locked = sharing_choices(db, viewer.id).visibility == PRIVATE
+    cards = {}
+    for member, visibility in db.execute(
+        select(User, ProfileSharing.visibility)
+        .outerjoin(ProfileSharing, ProfileSharing.user_id == User.id)
+        .where(User.id.in_(set(member_ids)))
+    ):
+        found = member.id == viewer.id or not (locked or visibility in (None, PRIVATE))
+        cards[member.id] = FeedFriend(
+            id=member.id,
+            display_name=member.display_name,
+            profile_photo_url=photo_url(member) if found else None,
+            profile_border=worn_border(member) if found else None,
+        )
+    return cards
 
 
 def read_comments(
@@ -259,7 +266,24 @@ def read_comments(
     if not rows:
         return []
     comment_ids = [row.id for row in rows]
-    blocked = blocked_member_ids(db, user.id)
+    if workout_owner_id is not None:
+        workout_owners = {row.workout_id: workout_owner_id for row in rows}
+    else:
+        workout_owners = dict(
+            db.execute(
+                select(TrainingWorkout.id, TrainingWorkout.user_id).where(
+                    TrainingWorkout.id.in_({row.workout_id for row in rows})
+                )
+            ).all()
+        )
+    # Reactions follow the rule for comments: a block with the workout's owner hides them too.
+    blocked_with = {
+        member_id: blocked_member_ids(db, member_id)
+        for member_id in {user.id, *workout_owners.values()}
+    }
+    hidden_from_comment = {
+        row.id: blocked_with[user.id] | blocked_with[workout_owners[row.workout_id]] for row in rows
+    }
     counts_by_comment: dict[str, Counter[str]] = {cid: Counter() for cid in comment_ids}
     yours_by_comment: dict[str, str | None] = {cid: None for cid in comment_ids}
     for comment_id, actor_id, reaction_kind in db.execute(
@@ -268,9 +292,10 @@ def read_comments(
         .where(
             CommentReaction.comment_id.in_(comment_ids),
             User.disabled_at.is_(None),
-            User.id.not_in(blocked),
         )
     ):
+        if actor_id in hidden_from_comment[comment_id]:
+            continue
         counts_by_comment[comment_id][reaction_kind] += 1
         if actor_id == user.id:
             yours_by_comment[comment_id] = reaction_kind
@@ -290,22 +315,7 @@ def read_comments(
         target = targets.get(row.reply_to_id) if row.reply_to_id else None
         if target is not None:
             user_ids.add(target.user_id)
-    users_by_id = {
-        member.id: member for member in db.scalars(select(User).where(User.id.in_(user_ids)))
-    }
-
-    workout_owners: dict[str, str | None] = {}
-    if workout_owner_id is not None:
-        for row in rows:
-            workout_owners[row.workout_id] = workout_owner_id
-    else:
-        workout_ids = {row.workout_id for row in rows}
-        for wid, owner_id in db.execute(
-            select(TrainingWorkout.id, TrainingWorkout.user_id).where(
-                TrainingWorkout.id.in_(workout_ids)
-            )
-        ):
-            workout_owners[wid] = owner_id
+    cards = member_cards(db, user, user_ids)
 
     result = []
     for row in rows:
@@ -313,11 +323,11 @@ def read_comments(
         result.append(
             dict(
                 id=row.id,
-                author=_friend_from_user(users_by_id[row.user_id]),
+                author=cards[row.user_id],
                 body=row.body,
                 reaction=row.reaction,
                 parent_id=row.parent_id,
-                reply_to=_friend_from_user(users_by_id[target.user_id]) if target else None,
+                reply_to=cards[target.user_id] if target else None,
                 created_at=as_utc(row.created_at),
                 edited_at=as_utc(row.edited_at) if row.edited_at else None,
                 can_edit=row.user_id == user.id,
@@ -545,6 +555,7 @@ def comment_notices(db, user):
         wid: {row.id for row in _filter_visible_comments(rows, workouts[wid].user_id, audience)}
         for wid, rows in comments_by_workout.items()
     }
+    cards = member_cards(db, user, {notice.actor_id for notice in notices})
     result = []
     for notice in notices:
         row = target_comments.get(notice.comment_id)
@@ -559,10 +570,9 @@ def comment_notices(db, user):
             continue
         if not audience.sees(workout.user_id, notice.actor_id):
             continue
-        actor = _friend_from_user(audience.members[notice.actor_id])
         result.append(
             dict(
-                **actor.model_dump(),
+                **cards[notice.actor_id].model_dump(),
                 notice_id=notice.id,
                 kind=notice.kind,
                 since=as_utc(notice.created_at),

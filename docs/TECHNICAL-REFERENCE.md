@@ -114,10 +114,11 @@ deletion removes blocks in both directions.
 everyone else sees only those by members whose profile they can see. A disabled member's comments,
 and those of a member blocked by or blocking the workout's owner, are hidden from everyone (and
 come back when that ends), so nobody ever sees a comment on your workout that you don't. A reply
-shows only with the comments it answers. Seeing a comment shows its author's name, as a reaction
-does; their profile and photo stay as private as they were. The rule is in one place,
-`CommentAudience` in `backend/app/comments.py`, for the discussion, its count, notices, reactions
-and deletion; `backend/tests/test_comment_visibility.py` covers each kind of member.
+shows only with the comments it answers, and a reaction to a comment by a member blocked by or
+blocking the workout's owner isn't counted. A comment comes with its author's name; their photo and
+border come along only when the viewer can find their profile (`member_cards`). The rule is in one
+place, `CommentAudience` in `backend/app/comments.py`, for the discussion, its count, notices and
+deletion; `backend/tests/test_comment_visibility.py` covers each kind of member.
 
 A reaction to a workout or comment is any single emoji, chosen from a searchable emoji sheet or
 typed into its search from the keyboard. The seven original reactions keep their stored names
