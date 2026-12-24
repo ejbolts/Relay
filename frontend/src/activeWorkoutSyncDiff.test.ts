@@ -61,7 +61,7 @@ describe('workout sync differences', () => {
       {
         key: 'row',
         label: 'Barbell Row',
-        local: 'Set\u00a01: 70\u00a0kg × 8\u00a0reps',
+        local: 'Set\u00a01: 70\u00a0kg\u00a0× 8\u00a0reps',
         remote: '–',
       },
       { key: 'notes', label: 'Workout notes', local: 'Gym busy', remote: '–' },
