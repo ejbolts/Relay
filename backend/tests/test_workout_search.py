@@ -183,3 +183,31 @@ def test_too_many_searches_wait(client, other_client, monkeypatch):
     # Another account is not held up, and neither are this one's saves.
     assert search(other_client, "legs")["total"] == 0
     log(client, name="Still saves")
+
+
+def test_search_during_an_import_with_a_new_exercise(client, monkeypatch):
+    from fastapi.testclient import TestClient
+    from test_csv_import_safety import csv_file, row, upload
+
+    original = workout_search.exercise_names
+    content = csv_file(row(), row(exercise="Sample cable movement"))
+
+    def import_after_catalogue(*args):
+        names = original(*args)
+        device = TestClient(client.app)
+        device.cookies = client.cookies
+        try:
+            result = upload(device, content)
+            assert result.status_code == 201, result.text
+            assert result.json()["exercises_created"] == 1
+        finally:
+            device.close()
+        return names
+
+    before = search(client, "bench")
+    with monkeypatch.context() as during:
+        during.setattr(workout_search, "exercise_names", import_after_catalogue)
+        response = search(client, "bench")
+    after = search(client, "bench")
+    assert (before["total"], after["total"]) == (0, 1)
+    assert response in (before, after)

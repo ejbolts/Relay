@@ -27,6 +27,7 @@ from .models import (
     WorkoutSet,
     WorkoutType,
 )
+from .one_moment import one_moment
 from .workout_types import DEFAULT_NAMES
 
 MIN_SEARCH_LETTERS = 2
@@ -229,24 +230,10 @@ def search_result(
     )
 
 
-@router.get("", response_model=WorkoutSearchRead)
-def search_workouts(
-    request: Request,
-    user: CurrentUser,
-    db: Annotated[Session, Depends(get_db)],
-    q: Annotated[str, Query(max_length=MAX_SEARCH_LENGTH)],
-    page: Annotated[int, Query(ge=1)] = 1,
-) -> WorkoutSearchRead:
-    """The signed-in account's own workouts that have every word of ``q``, newest first."""
-    words = search_words(q)
-    if words and not request.app.state.save_rate_limiter.allow(
-        f"workout-search:{user.id}", SEARCHES_PER_MINUTE
-    ):
-        raise api_error(
-            429, "search_rate_limited", "That was a lot of searches. Try again in a moment."
-        )
-    exercises = exercise_names(db, user.id, words) if words else {}
-    found = matching_workouts(db, user.id, words, exercises) if words else []
+def search_page(db: Session, user_id: str, words: Sequence[str], page: int) -> WorkoutSearchRead:
+    """One page of the account's workouts that have every word. Its reads must share one moment."""
+    exercises = exercise_names(db, user_id, words)
+    found = matching_workouts(db, user_id, words, exercises)
     shown = found[(page - 1) * RESULTS_PER_PAGE : page * RESULTS_PER_PAGE]
     workouts = {
         workout.id: workout
@@ -273,9 +260,27 @@ def search_workouts(
         total=len(found),
         page=page,
         page_size=RESULTS_PER_PAGE,
-        results=[
-            search_result(workouts[workout_id], words, exercises)
-            for workout_id in shown
-            if workout_id in workouts
-        ],
+        results=[search_result(workouts[workout_id], words, exercises) for workout_id in shown],
     )
+
+
+@router.get("", response_model=WorkoutSearchRead)
+def search_workouts(
+    request: Request,
+    user: CurrentUser,
+    db: Annotated[Session, Depends(get_db)],
+    q: Annotated[str, Query(max_length=MAX_SEARCH_LENGTH)],
+    page: Annotated[int, Query(ge=1)] = 1,
+) -> WorkoutSearchRead:
+    """The signed-in account's own workouts that have every word of ``q``, newest first."""
+    words = search_words(q)
+    if not words:
+        return WorkoutSearchRead(total=0, page=page, page_size=RESULTS_PER_PAGE, results=[])
+    if not request.app.state.save_rate_limiter.allow(
+        f"workout-search:{user.id}", SEARCHES_PER_MINUTE
+    ):
+        raise api_error(
+            429, "search_rate_limited", "That was a lot of searches. Try again in a moment."
+        )
+    # An import can add a workout and its new exercise while the search reads.
+    return one_moment(db, lambda: search_page(db, user.id, words, page))
