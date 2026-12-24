@@ -90,8 +90,8 @@ READ_ONLY_POSTS = frozenset(
 # How long a save waits for an import before it is refused, as for any other save.
 SAVE_WAIT_SECONDS = BUSY_TIMEOUT_SECONDS
 # After an import that kept saves waiting, the next import lets them go first for this long. An
-# import that starts at once takes the database before they do, and five of them then hold every
-# request turn until they are refused: nobody can read anything meanwhile.
+# import that starts at once can take the database before they do, and five of them then hold
+# every request turn until they are refused: nobody can read anything meanwhile.
 IMPORT_GAP_SECONDS = 1.0
 
 
