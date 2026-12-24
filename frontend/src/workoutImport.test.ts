@@ -11,6 +11,7 @@ import {
   importUndoWarning,
   mappedExerciseId,
   mappingChoices,
+  leaveOutSimilarLabel,
   restoreDeletedLabel,
   reviewSessionAction,
   reviewSessionDetails,
@@ -67,6 +68,30 @@ describe('workout import rules', () => {
       distance_unit: 'mi',
       exercise_mappings: '{"Bench":"e1"}',
     });
+  });
+
+  it('names sessions that look like ones already in Relay and lets the member leave them out', () => {
+    const [session] = preview().sessions;
+    const similar = { ...session, similar: true };
+    const added = preview({ sessions: [session, similar], workouts_similar: 1 });
+    expect(importReviewTotals(added).sessions?.skipped).toBeNull();
+    expect(added.sessions.map(reviewSessionAction)).toEqual([
+      'Add session',
+      'Looks like one you have',
+    ]);
+    expect(leaveOutSimilarLabel(added)).toBe('Leave out 1 session that looks like one you have');
+
+    const leftOut = preview({
+      sessions: [session, { ...similar, duplicate: true }, { ...similar, duplicate: true }],
+      workouts_to_skip: 2,
+      workouts_similar: 2,
+    });
+    expect(importReviewTotals(leftOut).sessions?.skipped).toBe(
+      '2 sessions that look like ones you have are left out.',
+    );
+    expect(reviewSessionAction(leftOut.sessions[1])).toBe('Left out');
+    expect(leaveOutSimilarLabel(leftOut)).not.toBeNull();
+    expect(leaveOutSimilarLabel(preview())).toBeNull();
   });
 
   it('says which sessions stay deleted and offers to add them again', () => {

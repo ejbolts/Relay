@@ -109,6 +109,33 @@ describe('workout CSV review flow', () => {
     await vi.waitFor(() => expect(onImport).toHaveBeenCalledWith(file, mapped));
   });
 
+  it('adds sessions that look like ones in Relay unless the member leaves them out', async () => {
+    const [added, skipped] = preview.sessions;
+    const withSimilar = {
+      ...preview,
+      sessions: [added, { ...skipped, duplicate: false, similar: true }],
+      workouts_similar: 1,
+    };
+    vi.mocked(api.previewWorkoutImport).mockResolvedValue(withSimilar);
+    const onImport = vi.fn().mockResolvedValue(undefined);
+    const file = { name: 'newer.csv' } as File;
+    select(render(onImport), file);
+    await vi.waitFor(() => expect(hooks.values[0]).not.toBeNull());
+    const current = () => render(onImport).find((node) => node.type === WorkoutImportReview)!;
+    const markup = renderToStaticMarkup(current());
+    expect(markup).toContain('Looks like one you have');
+    expect(markup).toContain('Leave out 1 session that looks like one you have');
+    expect(markup).not.toContain('checked=""');
+
+    (current().props.onLeaveOutSimilarChange as (leaveOut: boolean) => void)(true);
+    const chosen = { ...options, leave_out_similar: true };
+    await vi.waitFor(() => expect(api.previewWorkoutImport).toHaveBeenLastCalledWith(file, chosen));
+    await vi.waitFor(() => expect(current().props.reviewStale).toBe(false));
+    expect(renderToStaticMarkup(current())).toContain('checked=""');
+    (current().props.onSave as () => void)();
+    await vi.waitFor(() => expect(onImport).toHaveBeenCalledWith(file, chosen));
+  });
+
   it('leaves deleted sessions out until the member asks for them again', async () => {
     const [added, skipped] = preview.sessions;
     const withDeleted = {

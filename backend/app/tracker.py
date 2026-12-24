@@ -120,6 +120,7 @@ from .tracker_csv import (
     import_workouts,
     measurement_snapshot,
     plan_import,
+    review_order,
 )
 from .tracker_schemas import (
     BlockHistoryBaselineRead,
@@ -3621,6 +3622,7 @@ def preview_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
     restore_deleted: Annotated[bool, Form()] = False,
+    leave_out_similar: Annotated[bool, Form()] = False,
 ) -> CsvImportPreviewRead:
     raw = read_workout_csv(file)
     try:
@@ -3633,6 +3635,7 @@ def preview_workout_csv(
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
             restore_deleted=restore_deleted,
+            leave_out_similar=leave_out_similar,
         )
     except CsvImportError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
@@ -3657,12 +3660,14 @@ def preview_workout_csv(
                 sets=len(session.rows),
                 duplicate=session.duplicate,
                 deleted=session.deleted,
+                similar=session.similar,
             )
-            for session in plan.sessions
+            for session in review_order(plan.sessions)
         ],
         workouts_to_create=sum(not session.duplicate for session in plan.sessions),
         workouts_to_skip=sum(session.duplicate for session in plan.sessions),
         workouts_deleted=sum(session.deleted for session in plan.sessions),
+        workouts_similar=sum(session.similar for session in plan.sessions),
         sets_to_import=sum(len(session.rows) for session in plan.sessions if not session.duplicate),
         new_exercises=plan.new_exercises,
         warnings=plan.warnings,
@@ -3682,6 +3687,7 @@ def import_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
     restore_deleted: Annotated[bool, Form()] = False,
+    leave_out_similar: Annotated[bool, Form()] = False,
 ) -> CsvImportRead:
     raw = read_workout_csv(file)
     try:
@@ -3696,6 +3702,7 @@ def import_workout_csv(
             distance_unit=distance_unit,
             exercise_mappings=parse_exercise_mappings(exercise_mappings),
             restore_deleted=restore_deleted,
+            leave_out_similar=leave_out_similar,
         )
         check_import_plan(db, user, load_account_limits(db, settings), plan)
         summary = import_workouts(

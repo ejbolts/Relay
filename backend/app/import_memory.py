@@ -8,7 +8,8 @@ every name in its file became, and which workout every session became, in the ac
 of what every request loads.
 
 Imports from before this was kept only know the exercises they created and the workouts they
-added; `tracker_csv.recognise_sessions` compares the sets of those.
+added. A session that has only its day and sets in common with one of those is never taken for it:
+the review says so and the member decides (`tracker_csv.similar_sessions`).
 """
 
 import hashlib
@@ -16,6 +17,7 @@ import json
 from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -54,10 +56,12 @@ class ImportMemory:
     created: dict[str, str] = field(default_factory=dict)
     # A session's fingerprint: the workouts it became, deleted ones too.
     sessions: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
-    # The workouts these imports added.
+    # The workouts that imports added, whichever app they were from.
     imported: set[str] = field(default_factory=set)
     # Which of all these workouts the account still has.
     present: set[str] = field(default_factory=set)
+    # The day of the last import from this app.
+    last_import: date | None = None
 
     def exercise_id(self, file_name: str, read_as: str) -> str | None:
         return (
@@ -106,21 +110,31 @@ def load_import_memory(
             names[key] = exercise_id
 
     saved = {row.key: json.loads(row.value) for row in memory_rows(db, user_id)}
-    for batch_id, workout_ids, exercises in db.execute(
-        select(ImportBatch.id, ImportBatch.workout_ids, ImportBatch.exercises)
-        .where(ImportBatch.user_id == user_id, ImportBatch.source == source)
+    for batch_id, batch_source, created_at, workout_ids, exercises in db.execute(
+        select(
+            ImportBatch.id,
+            ImportBatch.source,
+            ImportBatch.created_at,
+            ImportBatch.workout_ids,
+            ImportBatch.exercises,
+        )
+        .where(ImportBatch.user_id == user_id)
         .order_by(ImportBatch.created_at, ImportBatch.id)
     ):
-        memory.imported.update(workout_ids or ())
-        for snapshot in exercises or ():
-            remember(memory.created, created_key(snapshot["name"]), snapshot["id"])
         kept = saved.get(PREFIX + batch_id, {})
-        for name, exercise_id in kept.get("exercises", {}).items():
-            remember(memory.names, name, exercise_id)
+        memory.imported.update(workout_ids or ())
+        # Names mean something only within one app; the same day, names and sets are the same
+        # session whichever app the member said the file is from.
+        if batch_source == source:
+            memory.last_import = created_at.date()
+            for snapshot in exercises or ():
+                remember(memory.created, created_key(snapshot["name"]), snapshot["id"])
+            for name, exercise_id in kept.get("exercises", {}).items():
+                remember(memory.names, name, exercise_id)
         for fingerprint, workout_id in kept.get("sessions", ()):
             if workout_id not in memory.sessions[fingerprint]:
                 memory.sessions[fingerprint].append(workout_id)
-    if memory.imported or memory.sessions:
+    if memory.sessions:
         memory.present = set(
             db.scalars(select(TrainingWorkout.id).where(TrainingWorkout.user_id == user_id))
         )

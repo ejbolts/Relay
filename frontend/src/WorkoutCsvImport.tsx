@@ -14,6 +14,7 @@ import {
   importAddsAnything,
   importReviewTotals,
   importSourceSummary,
+  leaveOutSimilarLabel,
   mappedExerciseId,
   mappingChoices,
   restoreDeletedLabel,
@@ -36,6 +37,7 @@ export function WorkoutImportReview({
   reviewStale = false,
   onMappingChange,
   onRestoreDeletedChange,
+  onLeaveOutSimilarChange,
   onUpdateReview,
 }: {
   fileName: string;
@@ -50,6 +52,8 @@ export function WorkoutImportReview({
   onMappingChange?: (name: string, id: string) => void;
   /** Adds sessions deleted after an earlier import again, or leaves them out. */
   onRestoreDeletedChange?: (restore: boolean) => void;
+  /** Leaves out sessions that look like ones already in Relay, or adds them. */
+  onLeaveOutSimilarChange?: (leaveOut: boolean) => void;
   /** Tries the review again after a mapping's update failed. */
   onUpdateReview?: () => void;
 }) {
@@ -57,6 +61,7 @@ export function WorkoutImportReview({
   const totals = importReviewTotals(preview);
   const overflow = reviewSessionsOverflow(preview.sessions.length);
   const restoreDeleted = restoreDeletedLabel(preview);
+  const leaveOutSimilar = leaveOutSimilarLabel(preview);
   return (
     <PopupDialog
       title="Review import"
@@ -137,8 +142,19 @@ export function WorkoutImportReview({
             {totals.sessions.skipped && <> {totals.sessions.skipped}</>}
           </p>
         )}
+        {leaveOutSimilar && onLeaveOutSimilarChange && (
+          <label className="import-choice">
+            <input
+              type="checkbox"
+              checked={!!options?.leave_out_similar}
+              disabled={saving || reviewing}
+              onChange={(event) => onLeaveOutSimilarChange(event.target.checked)}
+            />
+            <span>{leaveOutSimilar}</span>
+          </label>
+        )}
         {restoreDeleted && onRestoreDeletedChange && (
-          <label className="import-restore-deleted">
+          <label className="import-choice">
             <input
               type="checkbox"
               checked={!!options?.restore_deleted}
@@ -319,6 +335,9 @@ export function WorkoutCsvImport({
           onMappingChange={(name, id) => reviewWith(withExerciseMapping(review.options, name, id))}
           onRestoreDeletedChange={(restore) =>
             reviewWith({ ...review.options, restore_deleted: restore })
+          }
+          onLeaveOutSimilarChange={(leaveOut) =>
+            reviewWith({ ...review.options, leave_out_similar: leaveOut })
           }
           onUpdateReview={() => void selectFile(review.file, review.options)}
           options={review.options}

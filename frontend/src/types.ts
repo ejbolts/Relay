@@ -954,6 +954,8 @@ export interface WorkoutImportOptions {
   distance_unit: 'km' | 'mi';
   /** Add sessions the member deleted after an earlier import again. */
   restore_deleted?: boolean;
+  /** Leave out sessions that look like ones already in Relay. */
+  leave_out_similar?: boolean;
 }
 
 export interface CsvImportPreview {
@@ -967,11 +969,15 @@ export interface CsvImportPreview {
     duplicate: boolean;
     /** Deleted by the member after an earlier import; older servers leave it out. */
     deleted?: boolean;
+    /** Same day and sets as an imported workout, under another exercise. */
+    similar?: boolean;
   }[];
   workouts_to_create: number;
   workouts_to_skip: number;
   /** Sessions the member deleted, whether they are skipped or added again. */
   workouts_deleted?: number;
+  /** Sessions that look like ones already in Relay, whether they are added or left out. */
+  workouts_similar?: number;
   sets_to_import: number;
   new_exercises: string[];
   warnings: string[];

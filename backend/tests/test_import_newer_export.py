@@ -122,10 +122,25 @@ def test_a_match_chosen_before_matches_were_remembered_gives_no_doubles(client):
     send(client, FIRST, mappings={NAME: target["id"]})
     forget_like_an_older_batch()
 
+    # Only the day and the sets still fit. The member says whether they are the same.
     preview = send(client, [*FIRST, NEW], "/preview")
-    # The new workout's exercise has to be matched once more; then it is remembered.
-    assert (preview["workouts_to_create"], preview["workouts_to_skip"]) == (1, 10)
-    assert preview["new_exercises"] == [NAME]
+    assert (preview["workouts_to_create"], preview["workouts_similar"]) == (11, 10)
+    assert preview["warnings"][0] == (
+        "10 sessions look like ones you already have: same day and sets, under another exercise. "
+        "If they are the same, match that exercise or leave them out."
+    )
+    left_out = send(client, [*FIRST, NEW], "/preview", leave_out_similar="true")
+    assert (left_out["workouts_to_create"], left_out["workouts_similar"]) == (1, 10)
+    assert not any("look like" in warning for warning in left_out["warnings"])
+    # Matching the exercise once more says the same, in every version of the app.
+    matched = send(client, [*FIRST, NEW], "/preview", mappings={NAME: target["id"]})
+    assert (matched["workouts_to_create"], matched["workouts_similar"]) == (1, 0)
+
+    assert send(client, [*FIRST, NEW], leave_out_similar="true")["workouts_created"] == 1
+    assert len(workouts(client)) == 11
+    # The answer is remembered.
+    after = send(client, [*FIRST, NEW], "/preview")
+    assert (after["workouts_to_create"], after["workouts_similar"]) == (0, 0)
 
 
 def test_a_corrected_or_moved_workout_is_still_known(client):
@@ -204,6 +219,7 @@ def test_doubled_workouts_go_with_the_undo_of_the_second_import(client):
     """How a member whose history was doubled before gets it right."""
     send(client, FIRST)
     tidied = rename(client)
+    forget_like_an_older_batch()
     with SessionLocal() as db:
         db.query(ImportBatch).update({"source": "hevy"})
         db.commit()
@@ -255,3 +271,68 @@ def test_a_remembered_exercise_that_is_gone_is_made_again(client):
     client.delete(f"/api/workouts/import/batches/{batch['batch_id']}")
     assert send(client, [*FIRST[:3]])["workouts_created"] == 2
     assert len(workouts(client)) == 3
+
+
+@pytest.mark.parametrize("older_batch", [False, True])
+def test_a_file_with_another_exercise_is_not_taken_for_an_earlier_one(client, older_batch):
+    """One file per exercise: the same day and numbers do not make them the same workout."""
+
+    def days(name):
+        return [line(day, 40, name=name) for day in range(4)]
+
+    assert send(client, days("Leg Press"))["workouts_created"] == 4
+    if older_batch:
+        forget_like_an_older_batch()
+    assert send(client, days("Lat Pulldown"), "/preview")["workouts_similar"] == 0
+    assert send(client, days("Lat Pulldown"))["workouts_created"] == 4
+    # Under a name nobody knows it could be either, so it is said and still added.
+    assert send(client, days(NAME), "/preview")["workouts_similar"] == 4
+    assert send(client, days(NAME))["workouts_created"] == 4
+    assert len(workouts(client)) == 12
+    assert send(client, [*days(NAME), NEW])["workouts_created"] == 1
+
+
+def test_an_exercise_renamed_in_the_other_app_is_named_in_the_review(client):
+    send(client, [*FIRST, line(11, 20, name="Leg Press")])
+    renamed = [row.replace(NAME, "Hammer Row") for row in FIRST]
+    rows = [*renamed, line(11, 20, name="Leg Press"), NEW]
+    assert send(client, rows, "/preview")["workouts_similar"] == 10
+    saved = send(client, rows, leave_out_similar="true")
+    assert (saved["workouts_created"], saved["workouts_skipped"]) == (1, 11)
+
+
+def test_the_review_says_what_an_older_import_cannot_tell(client):
+    """An import from before sessions were remembered does not know what was deleted since."""
+
+    def said(preview):
+        return [item for item in preview["warnings"] if "last import" in item]
+
+    assert said(send(client, FIRST, "/preview")) == []
+    send(client, FIRST)
+    assert said(send(client, [*FIRST, line(400, 60)], "/preview")) == []
+    forget_like_an_older_batch()
+    oldest = min(workouts(client), key=lambda item: item["workout_date"])
+    client.delete(f"/api/workouts/{oldest['id']}")
+    preview = send(client, [*FIRST, line(400, 60)], "/preview")
+    assert (preview["workouts_to_create"], preview["workouts_deleted"]) == (2, 0)
+    assert said(preview) == [
+        "1 session to add is from before your last import from this app. If you corrected or "
+        "deleted it since, it comes in again."
+    ]
+
+
+def test_the_review_starts_with_what_is_new(client):
+    send(client, FIRST)
+    oldest = min(workouts(client), key=lambda item: item["workout_date"])
+    client.delete(f"/api/workouts/{oldest['id']}")
+    sessions = send(client, [*FIRST, NEW, line(21, 60)], "/preview")["sessions"]
+    assert [item["workout_date"] for item in sessions[:2]] == ["2026-07-22", "2026-07-21"]
+    assert [item["duplicate"] for item in sessions[:3]] == [False, False, True]
+    assert (sessions[2]["deleted"], sessions[3]["deleted"]) == (True, False)
+
+
+def test_the_same_file_chosen_as_another_app_is_not_doubled(client):
+    send(client, FIRST)
+    rename(client)
+    preview = send(client, [*FIRST, NEW], "/preview", source="strengthlevel")
+    assert (preview["workouts_to_create"], preview["workouts_to_skip"]) == (1, 10)

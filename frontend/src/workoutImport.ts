@@ -113,11 +113,15 @@ const count = (value: number, one: string, many: string) => `${value} ${value ==
 
 /** Which of a file's sessions are left out, or null when all of them are added. */
 function skippedSessions(preview: CsvImportPreview): string | null {
-  const deleted = preview.sessions.filter((session) => session.deleted && session.duplicate).length;
-  const present = preview.workouts_to_skip - deleted;
+  const skipped = preview.sessions.filter((session) => session.duplicate);
+  const deleted = skipped.filter((session) => session.deleted).length;
+  const similar = skipped.filter((session) => session.similar).length;
+  const present = preview.workouts_to_skip - deleted - similar;
   return (
     [
       present > 0 && `${count(present, 'session', 'sessions')} already in Relay will be skipped.`,
+      similar > 0 &&
+        `${count(similar, 'session that looks like one you have is', 'sessions that look like ones you have are')} left out.`,
       deleted > 0 &&
         `${count(deleted, 'session you deleted stays', 'sessions you deleted stay')} deleted.`,
     ]
@@ -130,6 +134,14 @@ function skippedSessions(preview: CsvImportPreview): string | null {
 export function restoreDeletedLabel(preview: CsvImportPreview): string | null {
   const deleted = preview.workouts_deleted ?? 0;
   return deleted > 0 ? `Add ${count(deleted, 'deleted session', 'deleted sessions')} again` : null;
+}
+
+/** The choice to leave out sessions that look like ones already in Relay, if there are any. */
+export function leaveOutSimilarLabel(preview: CsvImportPreview): string | null {
+  const similar = preview.workouts_similar ?? 0;
+  return similar > 0
+    ? `Leave out ${count(similar, 'session that looks like one you have', 'sessions that look like ones you have')}`
+    : null;
 }
 
 export interface ImportReviewTotals {
@@ -176,8 +188,15 @@ export function reviewSessionDetails(session: CsvImportPreview['sessions'][numbe
   return `${session.workout_date} · ${count(session.sets, 'set', 'sets')} · ${session.exercises.join(', ')}`;
 }
 
-export const reviewSessionAction = (session: { duplicate: boolean; deleted?: boolean }) =>
-  !session.duplicate ? 'Add session' : session.deleted ? 'Stays deleted' : 'Skip duplicate';
+export function reviewSessionAction(session: {
+  duplicate: boolean;
+  deleted?: boolean;
+  similar?: boolean;
+}): string {
+  if (session.similar) return session.duplicate ? 'Left out' : 'Looks like one you have';
+  if (!session.duplicate) return 'Add session';
+  return session.deleted ? 'Stays deleted' : 'Skip duplicate';
+}
 
 export function reviewSessionsOverflow(total: number): string | null {
   return total > REVIEW_SESSION_LIMIT
