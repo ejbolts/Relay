@@ -702,7 +702,6 @@ export function WorkoutLogger({
   const autoSaveMinutes = useWorkoutAutoSaveMinutes();
   const autoSaveMinutesRef = useRef(autoSaveMinutes);
   const preparingFinishRef = useRef(false);
-  const finishWorkoutRef = useRef<() => Promise<boolean>>(async () => false);
   const skipRemotePersistRef = useRef(false);
   useEffect(() => {
     if (initialWorkout) return;
@@ -1678,6 +1677,7 @@ export function WorkoutLogger({
     }
   }
 
+  const finishWorkoutRef = useRef(finishWorkout);
   finishWorkoutRef.current = finishWorkout;
 
   /** Turns the warm-ups named in the finish reminder into working sets, then finishes. */
