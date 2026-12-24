@@ -1,6 +1,30 @@
 # A1: Removing an exercise never loses training
 
-Branch `feature/safe-exercise-removal` (worktree `/home/user/wt/safe-removal`), 3 commits on `6b2d36a1`, last `946e0979`. Not pushed. Version stays 1.5.0.
+Branch `feature/safe-exercise-removal` (worktree `/home/user/wt/safe-removal`), 5 commits on `6b2d36a1`, last `c22f7dec` (the final build), pushed. `develop` is still at that base commit. Version stays 1.5.0.
+
+## Fixes after the independent review
+1. **Lost answer, then Undo** (`activeWorkoutSynchronizer.ts`, both apps). While a save has no answer, the sync reads the server before it sends or compares. If the server holds exactly what this phone sent, that becomes the new base and later changes go on top. It uses the notes `unansweredDraftSaves.ts` already keeps, so it survives a reload, in the native app too, with no change in `mobile/`.
+   - It must also run when more was changed after the Undo: with one more set ticked, the server's merge would still drop the exercise.
+   - **The disputed test** (`unansweredDraftSaves.test.ts:111`, 3 or 4): 4 is right when the server can be read, because the server accepts only its current revision; 3 costs a refusal and a second send. 3 is right when the phone is offline, which is what that test says it is about, but its `read` still worked. I made the phone in the test really offline and left every assertion as it was. It passes on the old code too. A new test covers the readable case (4).
+   - **Thought through and tested:** another phone's edit wins or merges as before; a workout ended elsewhere stays ended; one finished here is left to the queue; discarding works; several lost answers in a row; another account on the phone; a save that never arrived; no server for four attempts (one request each).
+   - **Old servers:** nothing new is asked of the server.
+   - **Limit:** if another phone's edit was merged with the lost save, the server's copy is no longer only ours and is taken as before.
+2. **Race with another phone's edit** (`WorkoutLoggerScreen.tsx`). The logger now keeps one always-current list, and removing, swapping and changing type work from it. I found a second fault here, also on the base: a change made in the same moment as another phone's edit was shown but not stored until the next change. Fixed.
+3. **Undo after adding the exercise again.** The old row comes back when nothing is logged on the new one. If something is, the new row stays and takes over the old row's logged sets with their machines.
+4. **Test that raced the 2.5 s toast:** the swap and removal tests now stop the clock before the toast appears.
+5. **Late tap on Undo** (`Toast.tsx`, a few lines): a toast stays at least 1 second after a press, hover or focus ends. Applies to every toast.
+6. **Small ones:** focus returns to the exercise's menu button after Keep, Escape, phone Back and a tap outside. Names over 36 characters are shortened so "removed" shows. At 200% text the question's title gets its own line on screens at least 704 px tall.
+
+My own fix for 2 first broke something: Remove fired twice in one go replaced the Undo with an empty one. The reviewer's `dialog.mjs` caught it. Fixed for removal and the type change (which could also add an exercise twice), with tests.
+
+| Repeated on the final build | Result |
+| --- | --- |
+| `lost.mjs` remove and swap | exercise, both sets and superset stay on phone and server |
+| `lost.mjs` set, and lost answer + Undo + reload (`rev/lostreload.mjs`); on the build before the double-tap fix | the same |
+| `race.mjs` | the other phone's set `*77` is kept |
+| `late.mjs`, real touches from 60 to 4980 ms | 14 of 14 undone |
+| Early Undo misses, waiting on the screen, 360x780, 390x844, 440x956 | none: 4 of 4 back on this build, 0.6 to 1.0 s after the tap; 3 of 3 at 390x844 on the build before, 0.7 to 1.5 s |
+| Random sequences of changes with Undo (the rule alone, not the app; its file has not changed since) | 180,000, no logged set lost (the old rule lost some in 838 of 60,000) |
 
 ## What changed
 - **The fault.** Removing one exercise of a pair left the other in a superset of one. The server refused that workout (422 "A superset must contain at least two exercises."), so Finish failed. Reproduced on the base first, online and offline.
@@ -15,12 +39,14 @@ Branch `feature/safe-exercise-removal` (worktree `/home/user/wt/safe-removal`), 
 | `npx tsc -b`, eslint and prettier on changed files, `npm run build` | passed |
 | `ruff format --check backend`, `ruff check backend` | passed |
 | pytest: test_active_workouts, test_workout_save_sessions, test_workout_auto_save; test_client_versions, test_train_together and test_tracker with `-k "superset or workout"` | passed |
-| vitest, 16 changed and related files | 389 of 395 at first; the other 6 passed on a rerun, see below |
-| mobile: typecheck; jest in `workout` and `train` | typecheck passed; 415 of 420, see below |
+| vitest, changed and related files (25 files) | all passed; one only with its own time limit raised, see below |
+| mobile: typecheck; jest in `workout` and `train` | typecheck passed; 422 of 425, the 3 fail on the base too |
 
-- **5 vitest failures were caused by this change.** The helper `expiredSuggestions` in `AppWorkoutRecovery.test.tsx` kept one exercise of a pair, a superset of one, which a reopened draft now ends. I set its key to null; the assertions are unchanged. Please check that you agree.
-- **1 vitest failure is a time limit:** "asks every time, from every type to every other" has its own 30 s and needs more on this busy machine. It passed with the limit raised for one run; the file was restored.
-- **3 mobile tests fail the same way on the base commit** (two in `savedWorkouts.test.tsx`, one in `swapMachine.test.tsx`). I did not look for their cause. 2 more failed under load and passed when run alone.
+- **One existing test helper changed.** The helper `expiredSuggestions` in `AppWorkoutRecovery.test.tsx` kept one exercise of a pair, a superset of one, which a reopened draft now ends. I set its key to null; the assertions are unchanged. Please check that you agree.
+- **A time limit:** "asks every time, from every type to every other" has its own 30 s and needs more on this busy machine. It passed with 180 s in a temporary copy, since deleted. The App tests ran with a 60 s limit instead of 5 s, for these runs only.
+- **The new tests fail on the previous code:** 15 for the lost answer, 5 for the race, the focus and the late tap.
+- pytest was not run again: no backend file changed since.
+- **3 mobile tests fail the same way on the base commit** (two in `savedWorkouts.test.tsx`, one in `swapMachine.test.tsx`). I did not look for their cause.
 - I did not run the full suites; CI does.
 
 ## In the running app (sample accounts)
@@ -40,6 +66,8 @@ Branch `feature/safe-exercise-removal` (worktree `/home/user/wt/safe-removal`), 
 - **Console:** the 404 on `sample-edge` is a friend's workout photo; the base answers 404 for the same address. No other errors while online.
 
 ## Speed
+Not measured again after the review fixes, as asked. With no lost answer, a sync does one more small storage read.
+
 No clear slowdown, but Add set is not fully settled.
 
 | `sample-heavy`, median (range) | Base | This change |
@@ -57,17 +85,19 @@ No clear slowdown, but Add set is not fully settled.
 
 ## Known gaps
 - **Saving an edit to an old workout while offline** shows "Failed to fetch". The edit stays open and saved once online. Such edits are not queued; this change does not touch that.
-- **Early Undo misses.** In the first screenshot run, Undo did nothing at two sizes. The likely cause is my script pressing a button whose toast had just closed, but I never caught that directly. Afterwards 15 of 15 presses on a visible Undo worked, also with sync answers held back 2.5 s, and so did every later run.
-- **Very long names:** the toast stops at three lines, so on a narrow phone "removed" can be cut off. The question's title stops at two lines.
-- **Native app:** gains the finish, reopen and partner fixes through shared modules. Its Undo still puts the whole list back; recorded in `mobile/PARITY.md`. Its "Superset with…" can still pull an exercise out of another pair; the leftover ends at finish or reopen.
+- **Early Undo misses.** Not seen again. The exercise can take up to 1.5 s to show on this machine, so my old 1.5 s check may simply have looked too early; I cannot prove that was the cause.
+- **Very long names:** at 130% text and more, "removed" can still be cut off on phones, because every toast stops at three lines. On screens under 704 px tall the question's title stays squeezed at 200% text, to keep the message in view.
+- **Native app:** gains the lost-answer, finish, reopen and partner fixes through shared modules. Its Undo still puts the whole list back; recorded in `mobile/PARITY.md`. Its "Superset with…" can still pull an exercise out of another pair; the leftover ends at finish or reopen.
 
 ## What a reviewer should attack
+- The new read before a send in `activeWorkoutSynchronizer.ts`, above all finishing while it waits.
+- `setMovements` in the logger: it now runs each change at once on the current list.
 - `undoMovementChange`: swap, then log, reorder or regroup, then Undo.
 - Ending a superset when a draft is reopened: one phone may regroup while another removes.
 - The validator changes what the server stores compared with what was sent; `base_revision` and `active_workout_revision` repeats are tested.
 
 ## Evidence
-- Pictures, before and after, all from 23 December: `/tmp/relay-review/media/safe-removal/` (`logger-removed-*`, `logger-remove-question-*`, `logger-undone-*`; 360x780, 390x844, 440x956, and dark at 390x844).
+- Pictures, before and after, all taken again on 24 December, without the ring around ×: `/tmp/relay-review/media/safe-removal/` (`logger-removed-*`, `logger-remove-question-*`, `logger-undone-*`; 360x780, 390x844, 440x956, and dark at 390x844).
 - Scripts and logs: `/tmp/relay-review/safe-removal/`.
 
 ---
@@ -81,16 +111,20 @@ Taking one exercise out of a superset pair left a superset of one, and the serve
 
 Removing an exercise with logged sets asks first, and every removal offers Undo for 5 seconds. Undo after removing or swapping an exercise now reverts only that change and keeps sets ticked since.
 
+A weak connection could also lose an undone removal: the save arrived, its answer did not, and the phone then took its own old save for another phone's edit. It now recognises its own save.
+
 ## How it was verified and how to try it
 Start a workout, group two exercises, tick a set, remove one from its menu, press Undo, remove it again and finish. Checked online, offline, with a lost answer, with two phones, and when editing an old workout. New tests cover the rule, Undo, sending the same save twice, and the automatic save of an abandoned workout.
 
-One existing test helper changed: `expiredSuggestions` in `AppWorkoutRecovery.test.tsx` held a superset of one by accident. Its assertions are unchanged.
+Two existing test helpers changed. The phone in `unansweredDraftSaves.test.ts` is now really offline, as its comment says. `expiredSuggestions` in `AppWorkoutRecovery.test.tsx` held a superset of one by accident. All their assertions are unchanged.
 
 ## Risks
+- After a save without an answer, the sync reads the server once before it sends again.
+- Every toast now stays at least a second after a press ends.
 - The server now stores such an exercise on its own instead of refusing the workout.
 - Reopening a workout in progress ends a superset of one it may hold.
 
 ## Android and iOS
-Suggestion, not tested on Android/iOS: the shared fixes for finishing, reopening and training together reach the app. Its Undo still restores the whole list and could use `undoMovementChange`.
+Suggestion, not tested on Android/iOS: the shared fixes for lost answers, finishing, reopening and training together reach the app. Its Undo still restores the whole list and could use `undoMovementChange`.
 
 Platforms: web (mobile gap recorded in mobile/PARITY.md)

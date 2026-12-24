@@ -27,3 +27,6 @@ Paused at 03:46 because of the 5-hour limit, resume after 04:20: C6 builder a142
 03:50: B6 finished as well (feature/unchanged-stays-on-phone 7076c936, r3/unchanged.md); review queue: B5, B6 (privacy: another person's answer must never be reused), B1. Its builder a421edc1e712f11db is free: next B11 (build-imports/one-read.diff).
 A16 also: in the Collection the details above the border list do not scroll; from 150 % text (or 320x568) the list is mostly out of reach, on develop too (r3/review-rest-rewards.md).
 24 Dec 04:05: open and checked: #684 (A2), #685 (A4), #686 (C2, after #682). C6 builder must merge feature/rewards-allow-rest (312e8297) into feature/rewards-for-years: both C2 review fixes are already in it; `holdUnits` now lives in profileBorderLabels.ts.
+04:14: A1 second look by a3e028b33a09c7c85 running (c22f7dec)
+04:25: running: A1 second look, A3, A8, B3, B4, B5 review, C6, B11, A9 (then A18), and new: B6 review, B1 review, A6 builder (wt/readable, 8321-22), C9 builder (wt/repeat, 8323-24). Next free ports 8325+. Next builders: A7 then C12; A10; C13 then A13; A12 after B1's review; B2 after A3.
+agents: B5 review ae9839f51918db444, B6 review a358fd7138cbc9094, B1 review ac7c1ccceaf935777, A6 a436515825d1049e3, C9 a83c80d91d95ed5e4, A9/A18 a53293f9c64551476, C6 a1425f70d556b95a9, B11 a421edc1e712f11db, A1 review a3e028b33a09c7c85

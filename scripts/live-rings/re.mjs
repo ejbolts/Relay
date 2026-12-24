@@ -3,7 +3,7 @@
 import { open, dismissPrompts } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
 import { readdirSync, readFileSync, appendFileSync } from 'node:fs';
 import { V } from './variants.mjs';
-const [rounds = '5', order = 'base,new', trace] = process.argv.slice(2); const account = 'sample-heavy';
+const [rounds = '5', order = 'base,new', trace] = process.argv.slice(2); const account = process.env.ACCOUNT ?? 'sample-heavy';
 const { createRequire } = await import('node:module'); const { chromium } = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs')('playwright');
 const kids = (root) => { const par = new Map(); for (const d of readdirSync('/proc')) if (/^\d+$/.test(d)) try { const s = readFileSync(`/proc/${d}/stat`, 'utf8'); par.set(+d, +s.slice(s.lastIndexOf(')') + 2).split(' ')[1]); } catch {} const out = [root]; for (let i = 0; i < out.length; i++) for (const [k, v] of par) if (v === out[i]) out.push(k); return out; };
 const S = [];
