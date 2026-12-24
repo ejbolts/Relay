@@ -95,14 +95,15 @@ it('keeps the batch and shows a retryable undo error', async () => {
 
 it('reads the imports again from Retry when they could not be loaded', async () => {
   vi.mocked(api.importBatches)
-    .mockRejectedValueOnce(new Error('Something went wrong on our side (500). Try again.'))
+    .mockRejectedValueOnce(new Error('Could not load imports.'))
     .mockResolvedValueOnce([batch]);
   const onUndo = vi.fn().mockResolvedValue(undefined);
+  const failed = () => render(onUndo).some((node) => node.props.role === 'alert');
   click(render(onUndo), 'Import history');
-  await vi.waitFor(() =>
-    expect(render(onUndo).some((node) => node.props.role === 'alert')).toBe(true),
-  );
+  await vi.waitFor(() => expect(failed()).toBe(true));
   click(render(onUndo), 'Retry');
+  // The error waits for the answer, so its button is still there to hold the keyboard focus.
+  expect(failed()).toBe(true);
   await vi.waitFor(() => expect(hooks.values[0]).toEqual([batch]));
   expect(render(onUndo).some((node) => node.props.role === 'alert')).toBe(false);
 });

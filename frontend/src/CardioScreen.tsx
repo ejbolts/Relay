@@ -139,6 +139,7 @@ export function CardioScreen({
   const [actionError, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const error = actionError ?? loadError;
+  const [retrying, setRetrying] = useState(false);
   const formOpen = view === 'log';
   const [range, setRange] = useState<TimeRange>('3m');
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
@@ -232,6 +233,12 @@ export function CardioScreen({
     void importScreenshot(screenshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- each picked file is scanned once
   }, [screenshot]);
+  /** The error stays until the answer is there, so its button keeps the keyboard focus. */
+  async function retryLoad() {
+    setRetrying(true);
+    await load(true);
+    setRetrying(false);
+  }
   const problem = error && (
     <p className="inline-error" role="alert">
       {error}
@@ -239,10 +246,9 @@ export function CardioScreen({
         <button
           type="button"
           className="pulse-button secondary small"
-          onClick={() => {
-            setLoadError(null);
-            void load(true);
-          }}
+          aria-disabled={retrying}
+          aria-busy={retrying}
+          onClick={retrying ? undefined : () => void retryLoad()}
         >
           Retry
         </button>
