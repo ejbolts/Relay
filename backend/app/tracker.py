@@ -3593,6 +3593,7 @@ def undo_import_batch(
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     delete_workout_photo_files(settings, photo_files)
     return ImportUndoRead(
