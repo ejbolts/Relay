@@ -29,7 +29,17 @@ Read this honestly: with a workout open the work is nearly gone (1,590 to 90 ms)
 
 Pausing a ring that is scrolled away would save another 110 ms per 5 s here. Left out: it needs an observer per ring.
 
-BENCH_PLACEHOLDER
+Logger (`bench.mjs --only workout`, `sample-heavy`, processor slowed 4 times, one pass at a time, taking turns, 6 a side, load near 35). Milliseconds, median (range):
+
+| | base | new |
+| --- | --- | --- |
+| Tick a set, until shown | 414 (310-490) | 354 (289-422) |
+| Tick a set, input to next frame | 444 (340-528) | 390 (332-436) |
+| Add a set, until shown | 360 (265-581) | 362 (260-580) |
+| Add a set, input to next frame | 360 (272-552) | 332 (256-552) |
+| Fixed sum (is the machine equal?) | 708 (687-740) | 703 (697-741) |
+
+No slower; the ranges overlap, so no gain is claimed. One of the six pairs ran across midnight UTC. Without it the picture is the same (tick 424 and 369, add 371 and 354).
 
 ## All endless loops in the CSS
 | Loop | Moves | Now |

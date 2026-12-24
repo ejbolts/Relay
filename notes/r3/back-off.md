@@ -57,16 +57,38 @@ Last time: squat 60 W, 100x8, 90x10, 90x10; Romanian deadlift 80x10 three times;
   and no `suggested`.
 - 24 sizes (320-440 in steps of 10, the brief's phones, 1440x900): no sideways scroll. Light and dark. No new console errors (sample-edge logs the same 404 on
   the base).
-- Pictures: `/tmp/relay-review/media/back-off/`, 23 files, before and after at 360x780, 390x844 and 440x956, plus dark at 390x844. All taken on 23 December.
+- Pictures: `/tmp/relay-review/media/back-off/`, 21 pictures, before and after at 360x780, 390x844 and 440x956, plus dark at 390x844. All taken on 23 December.
 
 ## Does ticking get slower?
-@@TIMING@@
+No, not measurably. Eight pairs on 24 December in the timing lane (order alternating inside each lane hold), `sample-heavy`, 4x slowed CPU, load 20-50:
+
+| Median (range), ms | Base | This branch | Pooled | Pairs slower here |
+| --- | --- | --- | --- | --- |
+| Tick, until shown (64 a side) | 394 (248-871) | 384 (255-608) | -3% | 4 of 8 |
+| Tick, input to next paint | 368 (224-912) | 360 (240-552) | -2% | 5 of 8 |
+| Add set, until shown (24 a side) | 338 (215-455) | 332 (250-906) | -2% | 3 of 8 |
+| Add set, input to next paint | 296 (184-432) | 292 (232-768) | -1% | 4 of 8 |
+| Start workout, until shown (8 a side) | 703 (673-1002) | 791 (610-892) | +13% | 3 of 8 |
+
+- **How far to trust it.** One pair can differ by 30% either way, so 5% cannot be shown by the clock on this machine. Start is not settled by timing: pooled it is slower here, but 5 of 8 pairs were not.
+- **Counting instead of timing.** V8's exact call counts do not depend on speed. Runs differ by how many background re-renders fall in the 5 s window, but both builds give the same values: with equal rows
+  (`sample-regular`, 3 runs a side) the commonest result per tick is 685 set-row calls and 1740 muscle-help calls on both, and per added set 607 and 1450 on both. On `sample-heavy` as it is (2 runs a side) start makes 646,000 and 723,000 calls on base,
+  662,000 and 735,000 here, and ticks and added sets overlap. Sync is the same: one PUT and one GET per tick, then silence. The changed function takes under 0.2 microseconds;
+  `suggested` makes a 50-set draft 17% larger, about 0.01 ms more per write and 0.02 ms per read, with 16 to 40 writes and 28 to 69 reads per tick.
+- **CPU time, not conclusive.** Ticks on `sample-regular`: 302 ms base, 274 here (36 a side). Start: one run had base higher (283 against 250), the next had this branch higher (310 against 409), 6 to 7 starts a side each.
+- **The extra style passes and layouts reported earlier are gone** with equal rows: 27.0 and 23.7 per tap on base, 26.2 and 22.3 here (12 taps a side). They came from the two builds showing different rows.
+- **What was changed in the method.** `bench-ticks.mjs`/`bench-more.mjs` are `bench.mjs` without typing, picker and minimise; the final set has 8 ticks and 3 added sets per pass, and both private copies of `sample-heavy`
+  were given equal last sets.
+- **Pairs left out.** Before that I ran 5 complete pairs on the unedited account: ticks were slower here in all 5 (3 on 23 December, 1 with the ports swapped, 1 longer one). There the two builds show different rows, and in the longer one two taps did not tick a set, probably because the record popup was over them (a replay showed it just then).
+  Two more swapped pairs did not finish under load. The unedited runs are in `pairs/`, `swapped/` and `more/*-1`, the final set in `more/`, pooled in `pooled-final.txt`, all under `/tmp/relay-review/back-off/`.
 
 ## What a reviewer should attack
 - **The price of "no percentage":** 80/80/77.5 no longer becomes 80/80/80, and after one bad day a lighter set stays lighter until the person changes it.
 - Three equal weights with falling reps (80x8, 80x7): the weight still passes on, the reps no longer do.
 - `latestExerciseSets` pads a short session with its last set, so doing only the top set of 40/35/35 suggests 40/40/40 next time. Existing rule, not touched.
 - Sets with no weight (pull-ups without a belt) count as lighter than any weight.
+- **Record popup:** ticking a set that repeats last time can show "All time PR" when body weight has dropped since (95 kg x 12 on `sample-heavy`). The base shows the same popup when 95 x 12 is typed in, so the rule is
+  not new, but lighter sets now start with those numbers, so it can appear without typing. It covers the bottom of the list for a moment.
 - Resumed workouts and Train together partners' blank sets carry no `suggested`, so they pass numbers on as before.
 
 ## Not verified

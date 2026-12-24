@@ -1,6 +1,6 @@
 # A4 · Back closes the open menu first
 
-Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `origin/develop` 6b2d36a1. No PR opened. Evidence and scripts in `/tmp/relay-review/back-menus/`, media in `/tmp/relay-review/media/back-menus/`.
+Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `origin/develop` 6b2d36a1, head a69ad308, pushed. No PR opened. Evidence and scripts in `/tmp/relay-review/back-menus/`, media in `/tmp/relay-review/media/back-menus/`.
 
 ## What changed
 - `frontend/src/overlayBack.ts`: a list of open layers beside the dialogs. `useBackLayer(open, close, place)` registers a menu while it is open. `closeTopOverlay()` closes a menu inside the top dialog, then the dialog, then the newest menu under it. Focus returns to the button that opened the menu, without a ring after a tap.
@@ -14,7 +14,7 @@ Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `o
 - Release note after "Opening Relay" in `frontend/release.json` and `docs/RELEASE-NOTES.md`.
 
 ## Results
-**Every menu by Back, Escape and tap outside** (`walk.mjs`, final build, 390x844)
+**Every menu by Back, Escape and tap outside** (`walk.mjs`, 390x844; base with `sample-regular`)
 | | Base | Mine |
 | --- | --- | --- |
 | Back with a menu open | leaves the screen or puts the workout away for all 16 menus tried; in the split editor it left the editor, and at the plate bubble it closed the whole plate dialog | closes the menu, stays, focus on its button |
@@ -22,12 +22,12 @@ Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `o
 | Tap outside | exercise menu stayed open; the rest closed | closes all |
 | Nothing open | Back and Escape minimise | same |
 
-The workout menus were also run at 360x780, 440x956 dark, 1440x900, with `sample-edge` and with `sample-heavy` dark: all ok.
+On the final build the workout menus ran at 390x844 with `sample-edge`, 360x780, 440x956 dark, 1440x900, and 360x780 dark with `sample-heavy`; the other menus at 390x844. One Back on the Start menu read as failed on a cold first launch: the weekly review popup had opened over the menu and Back closed the popup first, as it should. Two later runs passed. The tip bubble was not reached in the browser; a unit test covers it.
 
 **Layered cases** (`layers.mjs`, final build)
 | Case | Base | Mine |
 | --- | --- | --- |
-| Exercise menu over details, Back x3 or Escape x3 | first press goes Home, both still open | menu, details, then Home |
+| Exercise menu over details, Back x3 or Escape x3 | first press goes Home (after Back, both are still open there) | menu, details, then Home |
 | Plate dialog over details | dialog, then Home with details open | dialog, details, then Home |
 | Back twice at once | not comparable: script had other menus open | menu closes, workout stays |
 | Back twice 60 ms apart | not comparable, same reason | menu, then Home |
@@ -37,16 +37,30 @@ The workout menus were also run at 360x780, 440x956 dark, 1440x900, with `sample
 | Simulated Android swipe, simulated iPhone edge swipe | menu stays open or the screen is left | menu closes, stays |
 
 **Tests**
-- 57 related files: 785 passed, 2 failed under load. Both also fail on unchanged base under the same load, and pass on both sides with longer time limits:
+- 57 related files at e7e5d827: 785 passed, 2 failed under load. The two also fail on unchanged base under the same load, and pass on both sides with longer time limits:
   - `SharedWorkoutHistory`: 1 s wait for the reaction picker. Failed on base and mine in both rounds; with a 20 s wait 7 of 7 on both.
-  - `AppExerciseSwap`: time limits. Default limits: base 9 of 12 failed, mine 12 of 12. Long limits: 12 of 12 on both, twice. Mine looked slower one after the other (211 and 224 s against 190 and 106 s), so I ran both at the same time: base 264 s, mine 266 s.
-- `npm run build` (with `tsc -b`), eslint on changed files and prettier pass on the final code. No full suite was run locally.
+  - `AppExerciseSwap`: time limits. Default limits: base 9 of 12 failed, mine 12 of 12. Long limits: 12 of 12 on both, twice. Mine looked slower one after the other (211 and 224 s against 190 and 106 s), so I ran both at the same time: base 264 s and 296 s, mine 266 s and 285 s.
+- After that run only `Tips.test.tsx` changed (Back closes an open tip and the Home tips); it and `overlayBack.test.tsx` pass, 61 tests.
+- `npm run build` passes on the final app code; types (`tsconfig.app.json`), eslint on changed files and prettier pass on the final commit. No full suite was run locally.
 
 **Wrap check, logger, 6 widths, base and mine on the same day:** the same 74 findings, none on one side only. Two are new against the old baseline ("10" on the plate drawing, "Lower" on Home at 320) and are on base too. Not reached on either side: "picker selected", "PR details".
 
 **Console:** no new errors. `sample-edge` logs three 404s for a sample photo on base and mine alike.
 
-BENCH_PLACEHOLDER
+**Bench** (`bench.mjs --only workout`, `sample-heavy`, CPU slowed 4x, 6 single passes a side, taking turns, timing lane; median ms with range)
+| | Base | Mine |
+| --- | --- | --- |
+| Tick a set, ready | 401 (356-529) | 428 (366-452) |
+| Tick a set, input to paint | 428 (376-568) | 444 (384-488) |
+| Add a set, ready | 436 (289-955) | 380 (312-531) |
+| Add a set, input to paint | 364 (256-808) | 360 (296-456) |
+| Start workout, ready | 734 (672-831) | 902 (652-1040) |
+| Minimise, ready | 94 (75-141) | 106 (48-112) |
+
+Tick and add set: no difference beyond the noise. Start workout was slower on mine in 5 of 6 pairs, so I checked it further:
+- 8 more cold starts a side, with builds and servers swapped halfway: mine was slower in 3 of 8 pairs. In 7 of 8 the slower one was whichever ran second.
+- A count of DOM reads, writes and listeners on start found the same work in both builds, apart from background preloading, which varies on both.
+- So I found no slowdown from this change, but these runs are too noisy to rule out a small one.
 
 ## Media
 Before and after Back on the exercise menu at 360x780, 390x844 (light and dark) and 440x956, the open menu at the same sizes, and `workout-menus-back-before/after-360x780.gif` (0.9 and 1.3 MB).
@@ -66,7 +80,7 @@ With a menu open, Back left the screen or put the workout away, and Escape minim
 Menus register themselves in `overlayBack.ts` while open, next to the dialogs it already handled. A menu inside a dialog closes before the dialog; one under a dialog waits. A tap outside now also closes the exercise menu.
 
 ### How it was verified and how to try it
-Every menu was closed by Back, Escape and a tap outside on the old and new build, plus two menus at once, a dialog over a menu, quick double Back and simulated Back swipes. Related tests, build, lint and types pass; two tests hit time limits on a busy machine, on the old code as well.
+The menus were closed by Back, Escape and a tap outside on the old and new build (the tip bubble by a unit test only), plus two menus at once, a dialog over a menu, quick double Back and simulated Back swipes. Related tests, build, lint and types pass. Two existing tests hit their time limits on a busy machine, on the old code as well, and pass on both with longer limits. Ticking and adding a set take as long as before.
 
 Try it: start a workout, open an exercise's menu and press Back. The menu closes and the workout stays. Press Back again and the workout is put away.
 

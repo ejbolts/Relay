@@ -39,4 +39,9 @@ known = {slug(h) for h in re.findall(r'^#+ (.+)$', heads, re.M)}
 assert all(a in known for a in anchor), (anchor, 'unknown anchor')
 if dry: print(path); sys.exit()
 subprocess.run(['git', 'push', '-u', '-q', 'origin', branch], check=True, cwd='/home/user/Relay')
-subprocess.run([f'{R}/open-pr.sh', branch, title, path], check=True)
+import pictures
+clean = f'{R}/pr/{change}.text.md'; open(clean, 'w').write(pictures.text(change, path))
+opened = subprocess.run([f'{R}/open-pr.sh', branch, title, clean], check=True, capture_output=True, text=True).stdout.strip()
+print(opened); number = opened.split()[0]
+if files: pictures.page(change, path, title, number)
+sys.exit(1 if pictures.check(number, change if files else '-') else 0)

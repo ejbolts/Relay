@@ -14,3 +14,6 @@ Lost with the old machine: the resumable agents above (start fresh ones with BUI
 screenshots and recordings that are not in a pull request (retake), measurements' raw logs (the reports hold the numbers).
 The sample data is made relative to the day it is created. A new set does not match pictures, timings or the wrapping
 baseline of 23 December: take "before" again from relay-base on the same new set.
+
+## Pictures in pull requests (24 Dec)
+Text sent to GitHub from this machine arrives with image tags and links to github.com / raw.githubusercontent.com turned into plain text (undocumented). Do not disguise them. `pr.py` now posts text without pictures and links, pushes `README.md` with the full text and pictures to `pr-media/app-review-2026-12-24/<change>/`, and `pictures.py check <number> <change>` reads both back as GitHub renders them. Always run that check. In chat, links work.

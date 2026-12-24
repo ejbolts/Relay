@@ -53,7 +53,7 @@ pulse.css, styles.css, lightMode.css; one bullet in frontend/release.json and do
 | Widths 320 to 440, 568x320, 1024, 1440; dark; 200% text | looked at, nothing cut |
 | wrap-check regular, final build, 320/344/360 | 12 fixed, 3 at fewer widths, **4 new** (below) |
 | wrap-check sample-edge, six widths, earlier build | 0 new; 143 of its 157 findings are on screens the baseline never visited, so it cannot say if they are new |
-| bench.mjs tick and add set | BENCH_RESULT |
+| Tick and add set, 4x, lane, 4 rounds in turns, 16 samples each (`picker/tickadd.mjs`) | unchanged: tick 388 / 376 ms, add set 305 / 315 (base / new); fixed sum 754 / 709 |
 
 **The 4 "new" wraps.** Two are mine and intended: the date alone on its line in the picker and its search, because items no longer split.
 Two are outside this change: plate calculator "10" and week strip "Lower".
@@ -69,11 +69,15 @@ Two are outside this change: plate calculator "10" and week strip "Lower".
 - The first timer and the first touch arriving together (`allRowsAskedRef`).
 
 ## Gaps
-No real phone or screen reader. The picker with a real on-screen keyboard was only imitated by a shorter window. The wrap tool's "picker selected" state never
-opens (wrong selector, also in the baseline); I checked it with my own pictures.
+- bench.mjs itself stopped with an error in all four turns, on base and on mine: its touch on "Start workout" misses while Home is still
+  moving. It left 1 or 2 samples (add set 295 base, 587 new), so I measured again with its own `tap()` and a start that cannot miss.
+- No real phone or screen reader. The on-screen keyboard was only imitated by a shorter window.
+- The wrap tool's "picker selected" state never opens (wrong selector, also in the baseline); I checked it with my own pictures.
+- The timing builds predate a last CSS edit for phones up to 350 px; the timings ran at 390 px and the TypeScript is the same.
 
 ## For the lead
-- CHANGES.md B3 says "less than half the time" and "971 to about 440": true only together with B2 and B4.
+- CHANGES.md B3 says "less than half the time" and "971 to about 440". Not true for this change alone (about a third). With the other speed changes
+  it opened in 501 and 329 ms, but plain base and the full set were never timed in the same turns, so do not promise a half yet.
 - A6 must keep the lightMode.css colour rule for `.exercise-option-tags em`.
 - `wrap-screens.mjs` near line 990 looks for "Add selected"; it is now "Add 2 exercises".
 - `feature/app-review-working-notes` conflicts with this branch in the picker files (it carries an older copy).
