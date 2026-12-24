@@ -810,6 +810,34 @@ def exercise_ids_in(workout: TrainingWorkout) -> set[str]:
     return {movement.exercise_id for movement in workout.movements}
 
 
+def clear_emptied_cardio_metrics(
+    db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
+) -> None:
+    """Before a save replaces the sets, clear the calories and heart rate a session has from them.
+
+    The sync after the save adds them up again from what is left, so emptied ones stay empty. A
+    number that only the session has (an imported total) stays, because the workout never showed
+    it, and so does one the app didn't send.
+    """
+    sent = {
+        field
+        for movement in payload.movements
+        for item in movement.sets
+        for field in item.model_fields_set
+    }
+    metrics = sent & {"calories_kcal", "average_heart_rate_bpm"}
+    movements = {movement.order_index: movement for movement in workout.movements}
+    if not metrics or all(item.exercise.kind != ExerciseKind.CARDIO for item in movements.values()):
+        return
+    for session in db.scalars(
+        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
+    ):
+        movement = movements.get(session.source_movement_index)
+        for metric in metrics if movement else ():
+            if any(item.completed and getattr(item, metric) is not None for item in movement.sets):
+                setattr(session, metric, None)
+
+
 def replace_workout_contents(
     db: Session,
     user_id: str,
@@ -828,6 +856,7 @@ def replace_workout_contents(
     workout.duration_minutes = payload.duration_minutes
     workout.start_time = payload.start_time
     workout.end_time = payload.end_time
+    clear_emptied_cardio_metrics(db, workout, payload)
     workout.movements.clear()
     workout.superset_groups.clear()
     db.flush()
@@ -908,34 +937,6 @@ def replace_workout_contents(
                 values["machine_photo_id"] = movement.machine_photos[0].id
             movement.sets.append(WorkoutSet(order_index=set_index, **values))
         workout.movements.append(movement)
-
-
-def clear_emptied_cardio_metrics(
-    db: Session, workout: TrainingWorkout, payload: TrainingWorkoutCreate
-) -> None:
-    """Before a save, clear the calories and heart rate that a cardio session has from its sets.
-
-    The sync after the save adds them up again from what is left, so emptied ones stay empty. A
-    number that only the session has (an imported total) stays, because the workout never showed
-    it, and so does one the app didn't send.
-    """
-    sent = {
-        field
-        for movement in payload.movements
-        for item in movement.sets
-        for field in item.model_fields_set
-    }
-    metrics = sent & {"calories_kcal", "average_heart_rate_bpm"}
-    movements = {movement.order_index: movement for movement in workout.movements}
-    if not metrics or all(item.exercise.kind != ExerciseKind.CARDIO for item in movements.values()):
-        return
-    for session in db.scalars(
-        select(CardioSession).where(CardioSession.source_workout_id == workout.id)
-    ):
-        movement = movements.get(session.source_movement_index)
-        for metric in metrics if movement else ():
-            if any(item.completed and getattr(item, metric) is not None for item in movement.sets):
-                setattr(session, metric, None)
 
 
 def sync_workout_cardio_sessions(
@@ -3757,7 +3758,6 @@ def replace_workout(
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
     payload = preserve_unknown_workout_fields(payload, workout, client_version)
-    clear_emptied_cardio_metrics(db, workout, payload)
     check_workout_size(payload, load_account_limits(db, settings), user, existing=workout)
     replaced = exercise_ids_in(workout)
     replace_workout_contents(db, user.id, workout, payload)
