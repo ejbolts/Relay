@@ -43,6 +43,28 @@
   stroke-width: 2.4;
 }
 
+/* A narrow phone has no room beside the buttons for "43 check-ins · latest 21 Dec": it goes above. */
+@media (max-width: 23.4rem) {
+  .body-screen > .page-header {
+    gap: 0.3125rem 0.5rem;
+  }
+  .body-screen > .page-header > div:first-child {
+    display: contents;
+  }
+  .body-screen > .page-header .page-eyebrow {
+    flex: 0 0 100%;
+    margin: 0;
+  }
+  .body-screen > .page-header h1 {
+    flex: 1 0 auto;
+  }
+}
+
+/* Edit weigh-in: "Save changes" on one line beside Cancel. */
+.body-screen .body-edit-actions button {
+  padding-inline: 0.25rem;
+}
+
 /* The dialogs open outside the app shell, so in light mode their fields take the light input
    surface the app's other fields use. */
 :root[data-colour-mode='light']

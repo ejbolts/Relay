@@ -124,6 +124,11 @@ export interface GoalPath {
 }
 
 const defaultFormat = (value: number) => Number(value.toFixed(1)).toLocaleString('en-GB');
+/** A value beside the grid lines. Millions are shortened ("3.1M"): the axis has room for six digits. */
+const axisLabel = (value: number) =>
+  Math.abs(value) < 1_000_000
+    ? value.toLocaleString('en-GB')
+    : `${(value / 1_000_000).toLocaleString('en-GB', { maximumFractionDigits: 3 })}M`;
 /** Room above the plot for the year pills. */
 const YEAR_PILL_SPACE = 40;
 const PAD = { left: 40, right: 12, top: 12, bottom: 26 };
@@ -965,7 +970,7 @@ const TrendBase = memo(function TrendBase({
             y2={tick.y}
           />
           <text className="pulse-chart-tick" x={PAD.left - 7} y={tick.y + 3.5} textAnchor="end">
-            {tick.value.toLocaleString('en-GB')}
+            {axisLabel(tick.value)}
           </text>
         </g>
       ))}

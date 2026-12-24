@@ -970,9 +970,16 @@ export function ProgressScreen({
                           : '–'}
                       </b>
                       <small>
-                        {relativeBest?.bodyweight_kg != null
-                          ? `at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · ${shortDate(relativeBest.workout_date)}`
-                          : 'No bodyweight recorded'}
+                        {relativeBest?.bodyweight_kg != null ? (
+                          <>
+                            {`at ${formatWeight(relativeBest.bodyweight_kg, weightUnit)} BW · `}
+                            <time dateTime={relativeBest.workout_date}>
+                              {shortDate(relativeBest.workout_date)}
+                            </time>
+                          </>
+                        ) : (
+                          'No bodyweight recorded'
+                        )}
                       </small>
                     </div>
                   </section>

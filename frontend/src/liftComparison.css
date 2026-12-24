@@ -298,16 +298,19 @@ html[data-reduce-motion] .head-to-head-lifts li.is-new .head-to-head-bar i {
 }
 
 .lift-leaderboard-name strong {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 0.875rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .lift-leaderboard-name small {
   color: var(--p-muted);
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .lift-leaderboard li b {
@@ -321,6 +324,35 @@ html[data-reduce-motion] .head-to-head-lifts li.is-new .head-to-head-bar i {
   width: 1rem;
   height: 1rem;
   color: var(--p-muted);
+}
+
+@media (max-width: 23.4rem) {
+  .lift-leaderboard li > button,
+  .lift-leaderboard li > div {
+    column-gap: 0.5rem;
+  }
+}
+
+/* Large text on a phone: the best goes under the name. */
+@media (max-width: 19rem) {
+  .lift-leaderboard li > button,
+  .lift-leaderboard li > div {
+    grid-template-columns: 1.25rem 2.25rem minmax(0, 1fr) 1rem;
+    row-gap: 0.125rem;
+  }
+
+  .lift-leaderboard li b {
+    grid-area: 2 / 3;
+    text-align: left;
+  }
+
+  .lift-leaderboard li :is(.lift-leaderboard-rank, .profile-avatar, .pulse-icon) {
+    grid-row: 1 / 3;
+  }
+
+  .lift-leaderboard li .pulse-icon {
+    grid-column: 4;
+  }
 }
 
 /* Lifts to compare: the bottom sheet that chooses which lifts a head to head shows. Its search

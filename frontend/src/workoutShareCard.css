@@ -96,18 +96,40 @@
 
   .workout-share-stats {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 16px;
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
+    column-gap: 10px;
   }
 
+  /* The tick box, then the name with its value below it. */
   .workout-share-stats label {
-    flex-wrap: wrap;
-    gap: 6px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    gap: 2px 6px;
     padding-block: 4px;
   }
 
   .workout-share-stats small {
-    width: 100%;
-    padding-left: 23px;
+    grid-column: 2;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 22rem) {
+  .workout-share-styles label {
+    margin-right: 6px;
+    padding-inline: 10px;
+  }
+
+  .workout-share-stats {
+    column-gap: 6px;
+    font-size: 0.875rem;
+  }
+}
+
+/* Large text on a phone: one stat to a row. */
+@media (max-width: 19rem) {
+  .workout-share-stats {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
