@@ -1241,8 +1241,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  /* While its height glides, the rows keep theirs instead of sharing out the difference. */
-  align-content: start;
+  /* While its height glides, the rows keep theirs: neither squeezed nor stretched. */
+  grid-auto-rows: max-content;
   gap: 0.4rem 0.5rem;
   min-width: 0;
   container-type: inline-size;
