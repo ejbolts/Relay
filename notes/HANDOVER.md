@@ -42,3 +42,6 @@ A11 also: the weekly review popup opens although seen today when answers are slo
 06:02: #691 (B5) open. B11 gets Home, then B12 (cheaper undo) by a421edc1e712f11db.
 06:07: A19 review started (ports 8329-30).
 06:14: B1 fixed and checked by lead (bddc6c9d); pr/no-false-empty.md ready, replace #A6NUMBER, title 'Say what could not be loaded instead of looking empty'.
+06:17: A3 built (aa2ce80d), review started (ports 8331-32). Notes for A15/B10/C7/C8 in r3/set-rows.md.
+06:25: C9 built (c60223db), builder adds supersets, then review. Follow-up candidate: reloading before the server answered a NEW workout can show a false "Workout sync conflict" (on base too; /tmp/relay-review/repeat-workout/lost-answer.mjs). #688 (A1) may fix it already: check there first.
+06:22: A7 built (4df92243), review (ports 8335-36). C12 started by a03a9c89c5cb57353. patch-pr.sh changes a sentence of an open PR safely. #688 also fixes the false sync conflict.

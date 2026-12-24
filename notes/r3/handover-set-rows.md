@@ -1,4 +1,2 @@
-# A3 set rows, running notes. Branch feature/bigger-set-rows, /home/user/wt/set-rows, ports 8295 (base) and 8296 (mine). Scripts and logs in /tmp/relay-review/set-rows/.
-DONE and pushed: code, tests, docs, release bullet, parity line. tsc, eslint, prettier, mobile typecheck, related Vitest (308 of 309, the one left also fails on base under load), wrap-check (0 new, 68 fixed), tap areas, double tap, no moves on a tick, pictures, GIF.
-RUNNING: bench-own.sh (8 passes a side, taking turns; results in bench/, "bench/done" when finished; needs both ports).
-LEFT: medians from bench/, final pictures with the last build (media.mjs before/after light/dark), tap-area rerun (measure.mjs 8296 final), report set-rows.md, stop servers, remove worktree /tmp/relay-review/set-rows/basewt (git worktree remove --force).
+# A3 set rows: finished. Branch feature/bigger-set-rows, head aa2ce80d, pushed. Report: /tmp/relay-review/r3/set-rows.md. Servers on 8295 and 8296 stopped.
+Left for the lead: open the pull request (text in the report), one more speed run on a quiet machine, CI for AppExerciseSwap "asks every time" and mobile loggerTools "changing type asks every time" (both also run out of time on base here).

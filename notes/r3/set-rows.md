@@ -29,29 +29,53 @@ Branch `feature/bigger-set-rows`, folder `/home/user/wt/set-rows`, on develop `6
 ## Results (base and mine on the same day, sample accounts)
 | | Base | Now |
 | --- | --- | --- |
-| Controls under 44 px, one exercise with a set open, 320 to 440 px in steps of 10, 690, 1440 | 33 of 39 (folded) | **0** at every width |
+| Controls under 44 px in one exercise, 320 to 440 px in steps of 10, 690, 1440 | 33 of 39, 34 of 42 with a set open | **0** at every width |
 | Double taps (80 to 480 ms) that left the set done | 0 of 5 | **5 of 5** |
 | Second tap after 700 ms unticks | yes | yes |
 | Ticks that moved a row, "Add set" or another exercise | 9 of 9 | **0 of 9** |
 | "Same as last time plus 2.5 kg", 5 exercises x 3 sets | 20 taps + 15 typed characters | **25 taps + 0 characters** |
 | wrap-check, logger and cardio-logger, 2 accounts | | **0 new, 68 fixed** |
-BENCH_TABLE
 A workout with every kind of set (302 controls: superset, drop, attempted, warm-ups, 12 sets, notes, extra reps, cardio) has 2 under 44 px: see gaps.
 
 wrap-check also lists 9 "at more widths": the record badge under the weight (344 to 390, was 360 to 390) and two muscle names in the weekly sets shelf.
+
+**Speed** (sample-heavy). The machine was never quiet (load 20 to 50), so there are two measures.
+
+Bench, 8 single passes a side taking turns, timing lane, 4x CPU, medians in ms (range). Fixed work 676 / 680, so both sides had the same machine:
+| | Base | Now |
+| --- | --- | --- |
+| Tick a set, until it answers | 332 (296-376) | 362 (296-464) |
+| Tick a set, until it shows done | 313 (276-354) | 328 (287-482) |
+| Add a set, until it answers | 276 (224-312) | 260 (240-496) |
+| Add a set, until it shows | 314 (258-332) | 282 (252-618) |
+| Start the workout, until it shows | 646 (545-923) | 706 (543-801) |
+
+CPU time, which other work on the machine does not count towards; three runs, 17 rounds a side, medians per run in ms:
+| | Base | Now |
+| --- | --- | --- |
+| Main thread, tick a set | 153, 155, 178 | 146, 166, 173 |
+| Main thread, add a set | 155, 148, 219 | 149, 160, 194 |
+| Main thread, start the workout | 289, 255, 288 | 262, 294, 322 |
+| Whole browser, tick a set (two runs) | 515, 605 | 590, 630 |
+| Whole browser, add a set (two runs) | 470, 605 | 555, 680 |
+
+Reading: the main thread does the same work. The whole browser used 4 to 18% more in both runs for a tick and an added set, probably for drawing the taller
+card; the ranges overlap. The bench shows no clear difference: a tick is 15 to 30 ms slower, adding a set 16 to 32 ms faster. So "not slower" is
+likely but **not proven**; measure once more on a quiet machine before the merge. The plain `b-browser/bench.mjs` compares different sets here (see "stacked"), so
+use `/tmp/relay-review/set-rows/bench-rows.mjs` and `cpu.mjs`.
 
 ## Commands
 - `npx tsc -b`, `npx eslint` and `npx prettier --check` on the changed files: exit 0. `vite build`: fine.
 - Vitest, 15 files (logger controls, recovery, extra reps, exercise swap, the new modules): 308 of 309 pass. The one left, AppExerciseSwap "asks every
   time, from every type to every other", has its own 30 s limit. Alone, taking turns: base and mine each failed 2 of 3, at 30 s. So it is not this change, but CI must confirm.
-- `mobile/`: `npm run typecheck` 0. Jest, 6 files: 84 of 86 pass; two tests in loggerTools ran out of their 30 s and 60 s limits under load. No `mobile/` source changed.
-- No console errors in any run.
+- `mobile/`: `npm run typecheck` 0. Jest, 6 files: 84 of 86 pass; two loggerTools tests ran out of their 30 s and 60 s limits. Alone, one passes; the other ("changing type asks every time") also runs out on base. No `mobile/` source changed.
+- No console errors on sample-regular. One early run on sample-edge showed a single 404; I did not check whether base has it too.
 - Not run locally: full suites (CI's job).
 
 ## Looked at
 Light, dark, OLED, Stained light and dark; 320, 360, 390, 440, 690, 1440, landscape 844x390 and 740x360; 200% text; reduced motion; kg and lb; a
 94-character name; swiping, dragging by the corner of the handle, arrow keys on the handle, swipe-delete and undo.
-Evidence: `/tmp/relay-review/media/set-rows/` (36 pictures and `workout-logger-three-sets-one-thumb-after-360x780.gif`, 0.4 MB; stalls of the busy test
+Evidence: `/tmp/relay-review/media/set-rows/` (36 pictures and `workout-logger-three-sets-one-thumb-after-360x780.gif`, 0.5 MB; stalls of the busy test
 machine over 0.6 s are shortened). Scripts and logs: `/tmp/relay-review/set-rows/`.
 
 ## Known gaps

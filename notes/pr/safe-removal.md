@@ -9,7 +9,7 @@ Can be merged on its own, in any order. Planned as {{plan:a1-removing-an-exercis
 - An exercise with logged sets asks first. Every removal offers Undo for 5 seconds.
 - Undo puts back only that exercise and keeps every set ticked since. The same goes for Undo after a swap, which used to put the whole old list back.
 
-**A lost answer on a weak connection.** When a save arrived but its answer did not, the phone took its own save for another phone's edit and could drop an undone removal. It now recognises its own save.
+**A lost answer on a weak connection.** When a save arrived but its answer did not, the phone took its own save for another phone's edit and could drop an undone removal. It now recognises its own save. The same fault showed a false "Workout sync conflict" when the app was reloaded right after starting a workout; that is gone too.
 
 ## Before and after
 
