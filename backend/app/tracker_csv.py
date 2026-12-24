@@ -33,6 +33,7 @@ from .models import (
     WorkoutSet,
     WorkoutType,
 )
+from .relative_strength import ASSISTED_WORD
 from .workout_category import infer_workout_category
 from .workout_types import DEFAULT_NAMES, MAX_CUSTOM_TYPES
 
@@ -92,7 +93,6 @@ IMPORTED_BODYWEIGHT_NOTE = "Imported from workout CSV."
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?")
 # A decimal comma, such as 82,5. Three digits after a comma read as thousands, so are refused.
 DECIMAL_COMMA = re.compile(r"[+-]?\d+,\d{1,2}")
-ASSISTED_WORD = re.compile(r"\bassisted\b", re.IGNORECASE)
 
 
 def assisted_exercise_name(name: str) -> str:

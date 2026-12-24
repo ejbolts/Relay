@@ -343,6 +343,8 @@
   color: var(--p-ink-2);
   font-size: 0.875rem;
   line-height: 1.4;
+  /* No single word left on the last line. */
+  text-wrap: pretty;
 }
 
 .border-preview-unlocked {

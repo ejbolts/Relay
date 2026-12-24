@@ -25,6 +25,7 @@ from app.models import (
     WorkoutMovement,
     WorkoutSet,
 )
+from app.relative_strength import BodyweightHistory, body_load
 from app.training_blocks import training_blocks
 from app.training_metrics import estimated_one_rep_max, is_pr_eligible, is_working_set
 from app.weight_factors import normalising_factors
@@ -33,6 +34,7 @@ from app.weight_factors import normalising_factors
 def from_every_set(db, user_id, start=date.min, end=date.max):
     """The exercise list, worked out the long way."""
     factors = normalising_factors(db, user_id)
+    bodyweights = BodyweightHistory(db, user_id)
     sessions = defaultdict(list)
     for saved in db.scalars(
         select(TrainingWorkout)
@@ -47,7 +49,9 @@ def from_every_set(db, user_id, start=date.min, end=date.max):
             if movement.exercise.kind != ExerciseKind.STRENGTH:
                 continue
             for item in filter(is_working_set, movement.sets):
-                estimate = estimated_one_rep_max(item.weight_kg or 0, item.reps or 0)
+                assisted = body_load(movement.exercise.name, movement.exercise.equipment).assisted
+                weight = tracker.lifted_weight(item, saved.workout_date, assisted, bodyweights)
+                estimate = estimated_one_rep_max(weight, item.reps or 0)
                 estimate *= factors.get(lift, {}).get(item.machine_photo_id, 1)
                 best[lift] = max(best.get(lift, 0), estimate if is_pr_eligible(item) else 0)
         for lift, estimate in best.items():
@@ -86,6 +90,7 @@ def random_set(pick, index, photos):
         order_index=index,
         weight_kg=pick.choice([None, 0, 0, 20, 42.5, 60, 61.3, 80]),
         reps=pick.choice([None, 0, 1, 5, 8, 12, 30, 31]),
+        bodyweight_kg=pick.choice([None, None, 50, 70]),
         completed=pick.random() < 0.9,
         warmup=pick.random() < 0.1,
         set_type=pick.choice([SetType.NORMAL, SetType.NORMAL, *SetType]),
@@ -103,7 +108,7 @@ def save_random_history(db, seed):
     lifts = [
         Exercise(
             user_id=user_id,
-            # The help on an assisted lift is charted like any other weight.
+            # An assisted lift is charted as the body less the help, where both are known.
             name="Assisted Pull-Up" if number == 5 else f"Lift {number}",
             category="push",
             kind=ExerciseKind.CARDIO if number == 0 else ExerciseKind.STRENGTH,
@@ -366,3 +371,31 @@ def test_the_answer_follows_every_kind_of_save(client):
     assert check().keys() == {bench, own_lift["id"]}
     save("DELETE", f"/api/training-blocks/{block['blocks'][0]['id']}")
     check()
+
+
+def test_an_assisted_lift_keeps_its_chart_when_its_latest_sets_have_no_estimate():
+    """Its last sessions name no bodyweight, so the chart still ends at the one before them."""
+    with SessionLocal() as db:
+        user_id = make_user("assisted")
+        lift = Exercise(
+            user_id=user_id, name="Assisted Pull-Up", category="pull", muscle_group="Lats"
+        )
+        for days, bodyweight in ((120, 80), (100, 80), (70, 80), (10, None), (0, None)):
+            movement = WorkoutMovement(
+                exercise=lift,
+                order_index=0,
+                sets=[WorkoutSet(order_index=0, weight_kg=20, reps=5, bodyweight_kg=bodyweight)],
+            )
+            db.add(
+                TrainingWorkout(
+                    user_id=user_id,
+                    name="Session",
+                    workout_date=date.today() - timedelta(days=days),
+                    category="pull",
+                    movements=[movement],
+                )
+            )
+        db.commit()
+        [summary] = answer(db, user_id)
+        assert [summary] == from_every_set(db, user_id)
+    assert len(summary["trend"]) == 3

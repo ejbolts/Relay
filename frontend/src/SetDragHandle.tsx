@@ -5,7 +5,7 @@ const HOLD_MS = 500;
 const HOLD_SLOP_PX = 8;
 
 export function SetDragHandle({
-  setNumber,
+  setName,
   disabled,
   onStart,
   onPointerMove,
@@ -14,7 +14,8 @@ export function SetDragHandle({
   onMoveEarlier,
   onMoveLater,
 }: {
-  setNumber: number;
+  /** What the set is called, such as "set 2" or "warm-up". */
+  setName: string;
   disabled: boolean;
   onStart: (handle: HTMLButtonElement, pointerId: number) => void;
   onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
@@ -126,7 +127,7 @@ export function SetDragHandle({
       ref={handleRef}
       type="button"
       className="set-drag-handle"
-      aria-label={`Drag set ${setNumber} to reorder`}
+      aria-label={`Drag ${setName} to reorder`}
       title="Hold for 0.5 seconds to drag. Use arrow keys to reorder."
       disabled={disabled}
       onPointerDown={begin}
