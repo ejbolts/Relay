@@ -273,7 +273,7 @@ training, "regular" the one with a year. They show the difference between two ve
   instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
   instead of a bare error.
 - **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### B6. Nothing unchanged is downloaded twice, or worked out twice
 
@@ -286,7 +286,7 @@ training, "regular" the one with a year. They show the difference between two ve
   memory was full, which the debate found. The second asker waits for the first.
 - **Done when:** An equal answer for another account or address is never accepted, removing or blocking a friend shows at
   once, and a settled opening costs what it costs today.
-- **Status:** Planned.
+- **Status:** Next, after B5.
 
 ### B7. Only the exercise that changed is worked out again
 
