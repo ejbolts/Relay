@@ -30,14 +30,14 @@ Where this review stands, so a new session can continue from here. Base: `develo
   A2, B3, B4) and the fixes that reviewers asked for (B7, B8, C1, C3); then the half-built changes; then new ones.
 - **23 Dec, night: paused at a usage limit, nothing is running.** Everything is committed and pushed.
 
-  | State | Changes |
-  | --- | --- |
-  | Pull request open, checks green | S1 [#677](https://github.com/ejbolts/Relay/pull/677), C11 [#679](https://github.com/ejbolts/Relay/pull/679), this folder [#678](https://github.com/ejbolts/Relay/pull/678) |
-  | Reviewed, fixes under way | C1, C3 |
-  | Review half done | B7, B8 |
-  | Built, waiting for a measurement and a review | A1, A2 |
-  | Half built | A4, A8, A9, A18, B1, B3, B4, C2 |
-  | Not started | A3, A5, A6, A7, A10 to A17, B2, B5, B6, B9, B10, C4 to C10, C12, C13 |
+  | State                                         | Changes                                                                                                                                                                    |
+  | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Pull request open, checks green               | S1 [#677](https://github.com/ejbolts/Relay/pull/677), C11 [#679](https://github.com/ejbolts/Relay/pull/679), this folder [#678](https://github.com/ejbolts/Relay/pull/678) |
+  | Reviewed, fixes under way                     | C1, C3                                                                                                                                                                     |
+  | Review half done                              | B7, B8                                                                                                                                                                     |
+  | Built, waiting for a measurement and a review | A1, A2                                                                                                                                                                     |
+  | Half built                                    | A4, A8, A9, A18, B1, B3, B4, C2                                                                                                                                            |
+  | Not started                                   | A3, A5, A6, A7, A10 to A17, B2, B5, B6, B9, B10, C4 to C10, C12, C13                                                                                                       |
 
   **To continue:** the working files are on `feature/app-review-working-notes` (no pull request, never merge it). Copy its
   `notes/`, `scripts/` and `patches/` to `/tmp/relay-review/`. Each paused change has a `notes/r3/handover-<change>.md`
@@ -48,6 +48,7 @@ Where this review stands, so a new session can continue from here. Base: `develo
 
   **The interactive preview** works for all four accounts and the sign-up. Its source is `preview/` on the same branch. It
   still needs the pull requests combined under it, new recorded data, and publishing.
+
 - **23 Dec, night:** Round 2 is finished for all three categories: 18 experience, 10 performance and 13 feature changes in
   [`CHANGES.md`](CHANGES.md). The wrapping sweep is in [`FINDINGS.md`](FINDINGS.md).
 - **23 Dec, evening:** Round 3 has started for features nobody else is touching: weekly streak (C1), unlock popup (C3)
