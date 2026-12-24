@@ -72,6 +72,7 @@ What the native app covers compared with the web app, which it will replace. Upd
 ## Known gaps
 
 - **Plate calculator:** web only. On the web, a barbell set's plate button opens it: tapping a plate opens a bubble with − and +, a tap anywhere else closes the bubble, and choosing a bar uses its standard weight. Its rules are already shared (`frontend/src/plateLoading.ts`), so the app needs only the screen.
+- **Unchanged workouts and profile:** after a weigh-in the web gets "not modified" for its workouts, because it asks for them with `include_revision=false`, and for older months and your own profile, because it sends their labels. The app does not do this yet.
 
 ## Known platform gaps
 
