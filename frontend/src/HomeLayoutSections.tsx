@@ -258,6 +258,8 @@ export function HomeLayoutSections({
                       aria-describedby="home-drag-help"
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') {
+                          // Without a drag, Escape ends the editing.
+                          if (dragRef.current) event.preventDefault();
                           stopDrag();
                           return;
                         }

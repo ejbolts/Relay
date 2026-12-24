@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import { createAppHistoryState } from './appNavigation';
-import { browserBack } from './historyTestUtils';
+import { browserBack, browserForward } from './historyTestUtils';
+import { writeActiveWorkoutDraft } from './activeWorkoutDraft';
 import { readDashboardCache, writeDashboardCache } from './workoutCache';
 import { createWorkoutSet } from './workoutSets';
 import type { DashboardData, Exercise, TrackedWorkout } from './types';
@@ -26,6 +27,8 @@ vi.mock('./api', async (importOriginal) => {
       getWorkoutTypeColors: vi.fn().mockResolvedValue({}),
       listMachinePhotos: vi.fn().mockResolvedValue([]),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
+      exerciseProgress: vi.fn(),
+      saveHomeLayout: vi.fn(),
     },
   };
 });
@@ -107,6 +110,33 @@ async function tap(label: string) {
   await act(async () => tabButton(label).click());
 }
 
+/** Does something after which the app steps back through its own entries, and waits for that. */
+async function stepping(press: () => void) {
+  await act(async () => {
+    const moved = new Promise((resolve) =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
+    press();
+    await moved;
+  });
+}
+
+/** What can be seen and pressed: screens the app keeps mounted are hidden. */
+const seen = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].filter((item) => !item.closest('[hidden]'));
+async function press(selector: string, text?: string) {
+  const target = seen(selector).find(
+    (item) => text === undefined || item.textContent?.trim() === text,
+  );
+  if (!target) throw new Error(`${selector} ${text ?? ''} is not on screen`);
+  await act(async () => target.click());
+}
+const header = () => seen('.overlay-screen-header strong')[0]?.textContent ?? null;
+const arrow = () => seen('.overlay-header-back')[0];
+const section = () => seen('[role="tab"][aria-selected="true"]')[0]?.textContent?.trim();
+const question = () =>
+  seen('dialog[open]').find((item) => item.textContent?.includes('Discard changes?'));
+
 const machineFilter = () =>
   [...document.querySelectorAll('dialog[open]')].find((item) =>
     item.textContent?.includes('Filter by machine'),
@@ -150,9 +180,54 @@ afterEach(async () => {
 describe('the tab bar', () => {
   it('switches main screens in place, so Back does not replay each tab', async () => {
     await mount();
-    for (const label of ['Training', 'Social', 'Body', 'Training', 'Home']) await tap(label);
+    for (const label of ['Training', 'Social', 'Body', 'Training']) await tap(label);
+    await stepping(() => tabButton('Home').click());
     expect(window.location.hash).toBe('#dashboard');
     expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+  });
+
+  it('leaves Home one Back away from any tab', async () => {
+    await mount();
+    for (const label of ['Training', 'Social', 'Body']) await tap(label);
+    await browserBack();
+    expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
+    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+  });
+
+  it('does not add an entry for a section of Training', async () => {
+    await mount();
+    await tap('Training');
+    for (const label of ['Sessions', 'Exercises', 'Sessions', 'Exercises'])
+      await press('[role="tab"]', label);
+    expect(section()).toBe('Exercises');
+    await browserBack();
+    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+  });
+
+  it('keeps the tab of a second tap that comes before the step back to Home has landed', async () => {
+    await mount();
+    await tap('Training');
+    await stepping(() => {
+      flushSync(() => tabButton('Home').click());
+      flushSync(() => tabButton('Body').click());
+    });
+    expect(window.location.hash).toBe('#body');
+    expect(tabButton('Body').getAttribute('aria-current')).toBe('page');
+    await browserBack();
+    expect(window.location.hash).toBe('#dashboard');
+  });
+
+  it('leaves a popup open that appears while the app steps back to Home', async () => {
+    await mount();
+    await tap('Training');
+    const popup = document.createElement('dialog');
+    await stepping(() => {
+      tabButton('Home').click();
+      document.body.append(popup);
+      popup.showModal();
+    });
+    expect(popup.open).toBe(true);
+    popup.remove();
   });
 
   it('brings each main screen back where it was left', async () => {
@@ -197,6 +272,176 @@ describe('the tab bar', () => {
     await tap('Home');
     expect(window.scrollTo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ top: 0 }));
     expect(window.location.hash).toBe('#dashboard');
+  });
+});
+
+describe('an exercise and a settings page', () => {
+  const openBench = async () => {
+    await tap('Training');
+    await press('[role="tab"]', 'Exercises');
+    scrollY = 640;
+    await press('[data-exercise-id="bench"]');
+    expect(header()).toBe('Bench press');
+  };
+
+  it('returns from an exercise to the list, at its place, and Forward opens it again', async () => {
+    await mount();
+    await openBench();
+    await browserBack();
+    expect(header()).toBeNull();
+    expect(section()).toBe('Exercises');
+    await vi.waitFor(() =>
+      expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 640, behavior: 'instant' }),
+    );
+    await browserForward();
+    expect(header()).toBe('Bench press');
+    expect(arrow().getAttribute('aria-label')).toBe('Back to exercises');
+    await stepping(() => arrow().click());
+    expect(section()).toBe('Exercises');
+    await browserBack();
+    expect(window.location.hash).toBe('#dashboard');
+  });
+
+  it('shows the same exercise when Training is chosen again, and its arrow leads to the list', async () => {
+    await mount();
+    await openBench();
+    await stepping(() => tabButton('Home').click());
+    await tap('Training');
+    expect(header()).toBe('Bench press');
+    await act(async () => arrow().click());
+    expect(section()).toBe('Exercises');
+    expect(window.history.state).toMatchObject({ tab: 'progress', index: 1 });
+    expect(window.history.state.view).toBeUndefined();
+  });
+
+  it('opens the exercise again after a reload, once the exercises are there', async () => {
+    let answer: (exercises: Exercise[]) => void = () => undefined;
+    vi.mocked(api.listExercises).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    window.history.replaceState(createAppHistoryState('dashboard', 0), '', '#dashboard');
+    window.history.pushState(
+      { ...createAppHistoryState('progress', 1), home: 0, view: 'bench', from: 'dashboard' },
+      '',
+      '#progress',
+    );
+    await mount();
+    await act(async () => answer([bench]));
+    expect(header()).toBe('Bench press');
+    expect(arrow().getAttribute('aria-label')).toBe('Go back');
+    await stepping(() => arrow().click());
+    expect(window.location.hash).toBe('#dashboard');
+  });
+
+  it('returns from a settings page to Settings, under the name of each', async () => {
+    await mount();
+    await press('button[aria-label="Settings"]');
+    await vi.waitFor(() => expect(seen('.settings-category-card').length).toBeGreaterThan(0));
+    expect(header()).toBe('Settings');
+    await press('.settings-category-card strong', 'Appearance');
+    expect(header()).toBe('Appearance');
+    await browserBack();
+    expect(header()).toBe('Settings');
+    await press('.settings-category-card strong', 'Appearance');
+    await stepping(() => arrow().click());
+    expect(header()).toBe('Settings');
+    await browserBack();
+    expect(window.location.hash).toBe('#dashboard');
+  });
+});
+
+describe('a workout under way', () => {
+  beforeEach(() => {
+    const startedAt = Date.now() - 60_000;
+    writeActiveWorkoutDraft({
+      version: 1,
+      startedAt,
+      updatedAt: startedAt,
+      lastActiveAt: startedAt,
+      inactiveFinishAt: startedAt + 3 * 60 * 60 * 1000,
+      name: 'Push workout',
+      workoutDate: '2026-11-16',
+      category: 'push',
+      notes: '',
+      movements: [
+        {
+          key: 'movement-0',
+          exerciseId: 'bench',
+          notes: '',
+          machinePhotoIds: [],
+          supersetKey: null,
+          isComplete: false,
+          sets: [{ ...createWorkoutSet('strength'), key: 'set-0', reps: 8, weight_kg: 80 }],
+        },
+      ],
+    });
+  });
+  const inWorkout = () => seen('.live-workout-sheet').length > 0;
+  const minimise = () => stepping(() => seen('.workout-sheet-grab')[0].click());
+
+  it('does not come back on Back after it was put away', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    await mount();
+    for (let round = 0; round < 2; round += 1) {
+      await press('.app-tab-start');
+      expect(inWorkout()).toBe(true);
+      await minimise();
+      expect(inWorkout()).toBe(false);
+      expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+    }
+  });
+
+  it('is where the arrow of an exercise opened from it leads', async () => {
+    await mount();
+    await press('.app-tab-start');
+    await press('.movement-history-link');
+    expect(header()).toBe('Bench press');
+    expect(arrow().getAttribute('aria-label')).toBe('Back to workout');
+    await stepping(() => arrow().click());
+    expect(inWorkout()).toBe(true);
+  });
+});
+
+describe('editing Home', () => {
+  const editing = () => seen('[aria-label="Save Home layout"]').length > 0;
+  const escape = () =>
+    act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+  it('ends on Back, and Cancel leaves no entry behind', async () => {
+    await mount();
+    await press('[aria-label="Edit Home layout"]');
+    expect(editing()).toBe(true);
+    await browserBack();
+    expect(editing()).toBe(false);
+    expect(question()).toBeUndefined();
+
+    await press('[aria-label="Edit Home layout"]');
+    await stepping(() =>
+      seen('button')
+        .find((item) => item.textContent === 'Cancel')!
+        .click(),
+    );
+    expect(editing()).toBe(false);
+    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+  });
+
+  it('asks before Back or Escape drops a change', async () => {
+    await mount();
+    await press('[aria-label="Edit Home layout"]');
+    await press('button[aria-label^="Hide "]');
+    await browserBack();
+    expect(question()?.textContent).toContain('Your changes to Home will be lost.');
+    await press('dialog[open] button', 'Keep editing');
+    expect(editing()).toBe(true);
+    await escape();
+    await vi.waitFor(() => expect(question()).toBeDefined());
+    await stepping(() =>
+      seen('dialog[open] button')
+        .find((item) => item.textContent === 'Discard')!
+        .click(),
+    );
+    expect(editing()).toBe(false);
+    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
   });
 });
 

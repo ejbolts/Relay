@@ -37,7 +37,8 @@ export function SettingsHub({
   revealData: boolean;
   revealHelp?: boolean;
   selected: SettingsGroupId | null;
-  onSelect: (group: SettingsGroupId | null) => void;
+  /** `inPlace` when the app chose the page, so that Back does not stop at what was there. */
+  onSelect: (group: SettingsGroupId, inPlace?: boolean) => void;
 }) {
   const navigation = useContext(SettingsNavigationContext);
   const shown = usePanelShown();
@@ -52,15 +53,15 @@ export function SettingsHub({
     if (!active || !request || handled.current === request.serial) return;
     if (request.destination.page !== 'settings' || !request.destination.group) return;
     handled.current = request.serial;
-    onSelect(request.destination.group);
+    onSelect(request.destination.group, true);
   }, [active, navigation?.request, onSelect]);
 
   useEffect(() => {
-    if (revealData) onSelect('data');
+    if (revealData) onSelect('data', true);
   }, [revealData, onSelect]);
 
   useEffect(() => {
-    if (revealHelp) onSelect('help');
+    if (revealHelp) onSelect('help', true);
   }, [revealHelp, onSelect]);
 
   useEffect(() => {

@@ -1,0 +1,151 @@
+import {
+  createAppHistoryState,
+  isAppHistoryState,
+  isHomePlace,
+  type AppHistoryState,
+  type AppPlace,
+  type AppTab,
+} from './appNavigation';
+
+/** A step the browser has not taken after this long is given up. */
+const STEP_LOST_MS = 2000;
+
+/**
+ * How a place comes on screen: opened from the one before it, chosen in the tab bar, or instead of
+ * the one before it.
+ */
+export type ShowPlace = 'open' | 'tab' | 'replace';
+
+/**
+ * The app's entries in the browser's history, so that Back goes one place back. Home lies at the
+ * bottom, once; a tab is the entry above it, and what is opened from there follows. Going Home or
+ * to another tab therefore steps back over the entries above, which the browser does a moment
+ * later. Until then the entry being left shows the new place, and only one step runs at a time.
+ */
+export class AppHistory {
+  /** The entry the app is at. */
+  entry: AppHistoryState;
+  private shown: { place: AppPlace; how: ShowPlace };
+  /** The app's own step on its way. The screen follows one the person asked for with `back`. */
+  private step: { to: number; follows: boolean; timer: number } | null = null;
+
+  constructor() {
+    const { state } = window.history;
+    this.entry = isAppHistoryState(state) ? state : createAppHistoryState('dashboard', 0);
+    this.shown = { place: this.entry, how: 'replace' };
+  }
+
+  /** Puts the place now on screen in the history. */
+  show(place: AppPlace, how: ShowPlace) {
+    this.shown = { place, how };
+    const { entry, step } = this;
+    const { tab, view } = place;
+    if (step) {
+      // `settle` puts it in order. A tap after the header's arrow counts more than the arrow.
+      if (how !== 'replace') step.follows = false;
+      this.write({ ...entry, tab, view, leftFor: step.to });
+      return;
+    }
+    const home = isHomePlace(entry) ? entry.index : entry.home;
+    if (!isHomePlace(place) && (how === 'open' || (how === 'tab' && isHomePlace(entry)))) {
+      const from = how === 'open' ? entry.tab : undefined;
+      this.write({ ...createAppHistoryState(tab, entry.index + 1), view, home, from }, 'add');
+      return;
+    }
+    let { index } = entry;
+    if (isHomePlace(place)) index = entry.home ?? 0;
+    else if (how === 'tab') index = home === undefined ? 0 : home + 1;
+    const leftFor = index < entry.index ? index : undefined;
+    const from = how === 'tab' ? undefined : entry.from;
+    this.write({ ...entry, tab, view, from, leftFor });
+    if (leftFor !== undefined) this.go(leftFor, false);
+  }
+
+  /** Goes one entry back, and the screen follows. Returns false at the app's first entry. */
+  back(): boolean {
+    if (this.entry.index === 0) return false;
+    // A second tap must not go further than the first.
+    if (!this.step) this.go(this.entry.index - 1, true);
+    return true;
+  }
+
+  /**
+   * Called when the browser has come to another entry. `settled`: by a step of the app's own, or
+   * at an entry it had stepped back from, so the screen stays. `asked`: by `back`. `moved`: by the
+   * browser's Back or Forward, or by a link.
+   */
+  arrived(state: unknown): 'settled' | 'asked' | 'moved' {
+    const { step } = this;
+    if (step) {
+      window.clearTimeout(step.timer);
+      this.step = null;
+    }
+    if (!isAppHistoryState(state)) return 'moved';
+    if (step?.to === state.index) {
+      if (step.follows) return 'asked';
+      this.settle(state);
+      return 'settled';
+    }
+    if (state.leftFor === undefined || state.index <= this.entry.index) return 'moved';
+    this.entry = state;
+    this.go(state.leftFor, false);
+    return 'settled';
+  }
+
+  /** The screen goes along to the entry the browser came to. */
+  follow(state: unknown, tab: AppTab) {
+    if (isAppHistoryState(state)) this.entry = state;
+    // A link or a typed address added an entry, still without its place.
+    else this.write({ ...createAppHistoryState(tab, 0), ...this.above(this.entry) }, 'keep');
+    this.shown = { place: this.entry, how: 'replace' };
+  }
+
+  /** The screen stays although the browser has gone to another entry. */
+  stay(state: unknown) {
+    const { entry } = this;
+    this.shown = { place: entry, how: 'replace' };
+    if (!isAppHistoryState(state)) {
+      this.write({ ...entry, ...this.above(entry) }, 'keep');
+    } else if (state.index > entry.index) {
+      this.entry = state;
+      this.go(entry.index, false);
+    } else {
+      const from = state.index === entry.index - 1 ? entry.from : undefined;
+      this.write({ ...entry, ...this.above(state), from }, 'add');
+    }
+  }
+
+  private above(below: AppHistoryState) {
+    return { index: below.index + 1, home: isHomePlace(below) ? below.index : below.home };
+  }
+
+  /** The app's own step has ended: the entry there becomes, or carries, the place on screen. */
+  private settle(state: AppHistoryState) {
+    const { place, how } = this.shown;
+    this.entry = state;
+    if (state.tab === place.tab && state.view === place.view) return;
+    if (isHomePlace(state)) this.show(place, how === 'replace' ? 'tab' : how);
+    else if (state.tab === place.tab && state.view === undefined) this.show(place, 'open');
+    else this.show(place, how === 'tab' ? 'tab' : 'replace');
+  }
+
+  private go(to: number, follows: boolean) {
+    const timer = window.setTimeout(() => (this.step = null), STEP_LOST_MS);
+    this.step = { to, follows, timer };
+    window.history.go(to - this.entry.index);
+  }
+
+  /** `keep` leaves the address as it is, for the code that reads an invite from it. */
+  private write(entry: AppHistoryState, how: 'add' | 'replace' | 'keep' = 'replace') {
+    const { index, tab, view, home, from, leftFor } = entry;
+    this.entry = {
+      ...createAppHistoryState(tab, index),
+      ...(view !== undefined && { view }),
+      ...(home !== undefined && { home }),
+      ...(from !== undefined && { from }),
+      ...(leftFor !== undefined && { leftFor }),
+    };
+    if (how === 'add') window.history.pushState(this.entry, '', `#${tab}`);
+    else window.history.replaceState(this.entry, '', how === 'keep' ? undefined : `#${tab}`);
+  }
+}

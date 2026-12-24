@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { api } from './api';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { builtinTypeColors, effectiveWorkoutType } from './workoutTypes';
@@ -67,7 +67,7 @@ import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
 import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
-import { type ExerciseDetailHeader } from './ProgressScreen';
+import { type ExerciseDetailHeader, type ShowExercise } from './ProgressScreen';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
@@ -102,6 +102,11 @@ export function HistoryScreen({
   section,
   onSectionChange,
   onOpenExercise,
+  onExerciseOpened,
+  onExerciseShown,
+  showExercise,
+  onLeaveExercise,
+  exerciseBackLabel = 'Back to exercises',
   onOpenMember,
   onOpenWorkout,
   initialExerciseId,
@@ -140,8 +145,18 @@ export function HistoryScreen({
   onCreateExercise: (input: ExerciseCreateInput) => Promise<Exercise>;
   initialOpenId: string | null;
   section: HistorySection;
-  onSectionChange: (section: HistorySection) => void;
+  /** `opened` when something on this screen led there, rather than its tab. */
+  onSectionChange: (section: HistorySection, opened?: boolean) => void;
   onOpenExercise: (exerciseId: string) => void;
+  /** An exercise was opened from the list of exercises. */
+  onExerciseOpened?: (exerciseId: string) => void;
+  /** The exercise whose page is open, whichever way it was opened, or null. */
+  onExerciseShown?: (exerciseId: string | null) => void;
+  /** Lets Back and Forward open and close an exercise's page. */
+  showExercise?: RefObject<ShowExercise | null>;
+  /** The arrow over an exercise's page, and where it leads. */
+  onLeaveExercise?: () => void;
+  exerciseBackLabel?: string;
   onOpenMember?: (member: Pick<SharedProfileSummary, 'id' | 'display_name'>) => void;
   onOpenWorkout: (workoutId: string, exerciseId: string | null) => void;
   initialExerciseId: string | null;
@@ -161,7 +176,7 @@ export function HistoryScreen({
   onEditSplit?: () => void;
   onOpenSettings: () => void;
   accountActions?: ReactNode;
-  /** Each increase returns from an exercise's detail to the list (the tab bar's re-tap). */
+  /** Each increase closes cardio's pages (the tab bar's re-tap). */
   rootRequest?: number;
   /** Each increase opens the cardio trend page, where heart-rate zones are edited. */
   cardioTrendRequest?: number;
@@ -198,12 +213,10 @@ export function HistoryScreen({
     () => (cardioSessions ? cardioLibrary(exercises, cardioSessions) : null),
     [cardioSessions, exercises],
   );
-  const exerciseHeaderRef = useRef(exerciseHeader);
-  exerciseHeaderRef.current = exerciseHeader;
+  const openExerciseId = exerciseHeader?.exercise.id ?? null;
+  useEffect(() => onExerciseShown?.(openExerciseId), [onExerciseShown, openExerciseId]);
   useEffect(() => {
-    if (!rootRequest) return;
-    exerciseHeaderRef.current?.onBack();
-    setCardioPage(null);
+    if (rootRequest) setCardioPage(null);
   }, [rootRequest]);
   const [createExerciseOpen, setCreateExerciseOpen] = useState(false);
   const [createdExercise, setCreatedExercise] = useState<Exercise | null>(null);
@@ -494,8 +507,8 @@ export function HistoryScreen({
           ]
             .filter(Boolean)
             .join(' \u00b7 ')}
-          onBack={exerciseHeader.onBack}
-          backLabel="Back to exercises"
+          onBack={onLeaveExercise ?? exerciseHeader.onBack}
+          backLabel={exerciseBackLabel}
           actions={
             <>
               {exerciseHeader.exercise.kind !== 'cardio' && (
@@ -623,12 +636,14 @@ export function HistoryScreen({
             embedded
             browseFirst
             onDetailChange={setExerciseHeader}
+            onDetailOpened={onExerciseOpened}
+            showDetail={showExercise}
             onCreateExercise={openExerciseCreation}
             onExercisesMerged={onDataChange}
             onRecordsChange={onDataChange}
             onShowMachineHistory={(machine) => {
               filterByMachine(machine);
-              onSectionChange('history');
+              onSectionChange('history', true);
             }}
             onOpenMember={onOpenMember}
             initialExerciseId={initialExerciseId}
