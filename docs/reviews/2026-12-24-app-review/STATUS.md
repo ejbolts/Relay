@@ -3,10 +3,10 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
-- **24 Dec, 07:30 UTC:** 19 pull requests are open, counting these documents (#678): #677, #679 to #694. Each change's
-  state is under **Status** in [`CHANGES.md`](CHANGES.md). In review: A3, B11, B12, C9. Fixes after a review: A6; B1 follows
-  it, because its text names A6's pull request. Built, waiting for a review: C6. Being built: A9, A16, A18, C12. Not started: A5, A10 to A15,
-  A17, B2, B9, B10, C4, C5, C7, C8, C10, C13.
+- **24 Dec, 07:30 UTC:** 18 pull requests are open, #677 to #694, counting these documents (#678). Each change's state is
+  under **Status** in [`CHANGES.md`](CHANGES.md). In review: A3, B11, B12, C9. Fixes after a review: A6; B1 follows it,
+  because its text names A6's pull request. Built, waiting for a review: C6. Being built: A9, A16, A18, C12. Not started:
+  A5, A10 to A15, A17, B2, B9, B10, C4, C5, C7, C8, C10, C13.
 - **24 Dec, 01:40 UTC:** six pull requests from this review are open: #677 sign-up, #678 these documents, #679 weekly
   review, #680 weekly streak, #681 reward popup, #682 faster awards. In review: A1, B7. Being finished: A2, A4, A8, B1,
   B3, B4, C2. Being built: A3.
