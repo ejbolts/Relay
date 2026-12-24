@@ -65,16 +65,26 @@
   height: 1rem;
 }
 
-/* The collection's Borders and Badges switch, which stays put above both lists. */
+/* The collection's Borders and Badges switch, which stays put above both lists. With large text
+   a count goes under its word, so neither tab leaves the dialog. */
 .border-picker .collection-tabs {
   flex-shrink: 0;
-  margin: 0.25rem 1rem 0.25rem;
+  margin: min(0.25rem, 4px) min(1rem, 16px);
+  padding: 3px;
+}
+
+.border-picker .collection-tabs button {
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  line-height: 1.15;
+  white-space: normal;
 }
 
 /* Your pinned badges and how many of the four are used, above the selected badge. */
 .badge-pins {
-  flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -95,6 +105,7 @@
 
 .badge-pins ul {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
   margin: 0;
@@ -151,8 +162,8 @@
 }
 
 .badge-preview-art.badge-medal {
-  width: 6.6rem;
-  height: 6.6rem;
+  width: min(6.6rem, 105.6px);
+  height: min(6.6rem, 105.6px);
 }
 
 .badge-kind {

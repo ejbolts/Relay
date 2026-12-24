@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { holdUnits } from './profileBorderLabels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { alsoUnlockedLabel, celebrationQueue, type CelebrationGrade } from './profileUnlocks';
@@ -189,7 +190,9 @@ describe('UnlockSpotlight', () => {
     expect(dialog()?.querySelector('h2')?.textContent).toBe('New border unlocked');
     expect(dialog()?.querySelector('.unlock-name')?.textContent).toBe('Bench Club IV');
     expect(dialog()?.querySelector('.border-rarity')?.textContent).toBe('Legendary');
-    expect(dialog()?.querySelector('.unlock-requirement')?.textContent).toBe('Bench press 160 kg');
+    expect(dialog()?.querySelector('.unlock-requirement')?.textContent).toBe(
+      holdUnits('Bench press 160 kg'),
+    );
     expect(dialog()?.querySelector('.unlock-also')?.textContent).toBe(
       'Also unlocked: Bench Club III',
     );

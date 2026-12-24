@@ -71,6 +71,7 @@ from .database import get_db
 from .errors import api_error
 from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
 from .photo_storage import PhotoValidationError, _write_machine_variants
+from .profile_badges import FORMER_BUDDIES_KEY
 from .read_cache import note_external_write
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
 from .training_metrics import rebuild_personal_records, set_setting
@@ -93,7 +94,9 @@ NOT_RESTORED = frozenset(
 )
 # Settings this server manages for the account. Mirrors tracker.WORKOUT_CACHE_REVISION_KEY.
 CACHE_REVISION_KEY = "workout_cache_revision"
-SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
+SERVER_MANAGED_SETTINGS = frozenset(
+    {CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY, FORMER_BUDDIES_KEY}
+)
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
 

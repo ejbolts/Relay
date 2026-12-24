@@ -1,7 +1,12 @@
 import { useRef, useState } from 'react';
 import { PopupDialog } from './PopupDialog';
 import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
-import { RARITY_BY_GRADE, RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
+import {
+  RARITY_BY_GRADE,
+  RARITY_LABELS,
+  borderUnlockedLabel,
+  holdUnits,
+} from './profileBorderLabels';
 import { profileBorderGrade } from './profileBorderShapes';
 
 /**
@@ -58,7 +63,7 @@ export function SharedBorderAvatar({
               viewable
               animated
             />
-            {requirement && <p className="border-info-requirement">{requirement}</p>}
+            {requirement && <p className="border-info-requirement">{holdUnits(requirement)}</p>}
             {unlocked && <p className="border-info-unlocked">{unlocked}</p>}
           </div>
         </PopupDialog>
