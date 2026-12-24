@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from test_profile_borders import borders, named, stats, wear, weigh_in, workout
+from test_profile_borders import borders, import_csv, named, stats, wear, weigh_in, workout
 
 from app import profile_borders
 from app.database import SessionLocal
@@ -176,11 +176,10 @@ def test_a_holder_who_never_opened_the_collection_keeps_it_too(client):
 
 
 def test_a_record_over_the_same_pounds_is_corrected_and_its_badge_kept(client):
-    # 185 lb typed in the app, then imported, which rounds it to grams.
+    # 100 lb imported, which rounds it down to grams, then typed in the app.
     rule_since(later())
-    make(client, "Sample Press")
-    log(client, START, {"Sample Press": (185 / 2.2046226218, 8)})
-    log(client, START + timedelta(days=1), {"Sample Press": (83.915, 8)})
+    import_csv(client, f"{START},Sample Press,,100,9,,,,FALSE\n")
+    log(client, START + timedelta(days=1), {"Sample Press": (100 / 2.2046226218, 9)})
     assert record_values(client) == {}
     rule_since(datetime.now(UTC))
     assert badges(client)["first-pr"] == str(START + timedelta(days=1))

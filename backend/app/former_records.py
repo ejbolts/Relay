@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from .models import (
     Exercise,
     ExerciseKind,
+    ImportBatch,
     PersonalRecordType,
     ServerSetting,
     TrainingWorkout,
@@ -61,22 +62,33 @@ def _naive(moment: datetime) -> datetime:
 def _changed_exercises(db: Session, user_id: str) -> set[str]:
     """The account's exercises whose records can differ between the two rules: those with a weight
     the rules count differently."""
-    rows = db.execute(
-        select(Exercise.id, Exercise.name, Exercise.equipment, WorkoutSet.weight_kg)
-        .join(WorkoutMovement, WorkoutMovement.exercise_id == Exercise.id)
-        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
-        .where(
-            Exercise.user_id == user_id,
-            Exercise.kind == ExerciseKind.STRENGTH,
-            WorkoutSet.reps > 0,
+    exercises = {
+        row.id: row
+        for row in db.execute(
+            select(Exercise.id, Exercise.name, Exercise.equipment).where(
+                Exercise.user_id == user_id, Exercise.kind == ExerciseKind.STRENGTH
+            )
         )
+    }
+    # Only an import rounds pounds; without one, most exercises need no look at their sets.
+    if db.scalar(select(ImportBatch.id).where(ImportBatch.user_id == user_id).limit(1)) is None:
+        exercises = {
+            key: row
+            for key, row in exercises.items()
+            if body_load(row.name, row.equipment).carries_body
+        }
+    weights = db.execute(
+        select(WorkoutMovement.exercise_id, WorkoutSet.weight_kg)
+        .join(WorkoutSet, WorkoutSet.movement_id == WorkoutMovement.id)
+        .where(WorkoutMovement.exercise_id.in_(exercises), WorkoutSet.reps > 0)
         .distinct()
     )
-    return {
-        exercise_id
-        for exercise_id, name, equipment, weight in rows
-        if body_load(name, equipment).weight(weight) != former_load(name, equipment).weight(weight)
-    }
+    changed = set()
+    for exercise_id, weight in weights:
+        described = exercises[exercise_id].name, exercises[exercise_id].equipment
+        if body_load(*described).weight(weight) != former_load(*described).weight(weight):
+            changed.add(exercise_id)
+    return changed
 
 
 def former_records(
