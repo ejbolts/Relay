@@ -201,7 +201,7 @@ another one to merge first.
   "Personal records" fell onto a row of their own.
 - **Plan:** As in A8.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Corrected, review going on.
+- **Status:** Pull request open: [#721](https://github.com/ejbolts/Relay/pull/721).
 
 ### A18. The split editor and Settings stay in one piece
 
@@ -623,7 +623,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** 95 KB of identical workouts after each weigh-in, 293 to 486 KB per refresh after looking back, and 44 of the 57 KB of an opening where nothing changed.
 - **Plan:** Three small gaps left by B6 (#690).
 - **Done when:** Byte counts before and after for the same journeys, and an edit on another device in an old month still arrives.
-- **Status:** Reviewed, one small change left.
+- **Status:** Pull request open: [#722](https://github.com/ejbolts/Relay/pull/722).
 
 ### D15. A weigh-in on a training day holds nobody up
 
@@ -631,7 +631,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** It blocks every other save for about half a second on a long history; a prototype took 0.11 s with the same records.
 - **Plan:** The same idea as B7 (#683), with the same random-history test.
 - **Done when:** Records are identical to a full rebuild over many random histories.
-- **Status:** Building.
+- **Status:** Built, in review.
 
 ### D16. A new release starts without rebuilding everything
 
