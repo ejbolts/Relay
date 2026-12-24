@@ -2,7 +2,7 @@ import { historyOnMachine, recentExerciseHistory, withSuggestedSets } from './ex
 import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
 import { progressionTarget, progressionWeightKg } from './repProgression';
 import { setKindOf } from './setFieldValues';
-import type { SessionTemplate } from './trainingSummary';
+import type { SavedExerciseSession, SessionTemplate } from './trainingSummary';
 import type {
   Exercise,
   ExerciseHistoryBaseline,
@@ -13,7 +13,13 @@ import type {
 } from './types';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
-import { createSuggestedWorkoutSet, createWorkoutSet, latestExerciseSets } from './workoutSets';
+import {
+  createSuggestedWorkoutSet,
+  createWorkoutSet,
+  isLoggedWorkingSet,
+  latestExerciseSets,
+  withWorkingSetsOf,
+} from './workoutSets';
 
 // How a live workout's exercises and sets are pre-filled: from a plan, the last session or
 // nothing. Plain functions with no React or browser APIs: the web logger and the native app
@@ -34,6 +40,38 @@ export function emptyDraftSet(
   };
 }
 
+/**
+ * The sets of the exercise's latest session. The loaded workouts are the newest, so theirs come
+ * first. Before them it is the condensed older history's, or the repeated workout's own when that
+ * is newer or the history is missing: still loading, not answered, or saved here before a merge.
+ */
+function latestSessionSets(
+  exerciseId: string,
+  workouts: TrackedWorkout[],
+  onOrBeforeDate: string,
+  excludedWorkoutId: string | undefined,
+  olderHistory: ReadonlyMap<string, ExerciseHistoryBaseline> | null | undefined,
+  saved?: SavedExerciseSession,
+): TrackedSet[] {
+  const loaded = latestExerciseSets(workouts, exerciseId, onOrBeforeDate, excludedWorkoutId);
+  if (loaded.length) return loaded;
+  const baseline = olderHistory?.get(exerciseId);
+  const latest = baseline?.latest_working ?? baseline?.latest;
+  const older =
+    latest?.sets.some(isLoggedWorkingSet) &&
+    latest.workout_id !== excludedWorkoutId &&
+    latest.workout_date <= onOrBeforeDate
+      ? latest
+      : null;
+  const own = saved?.sets.length && saved.workoutDate <= onOrBeforeDate ? saved : null;
+  if (own && (!older || own.workoutDate > older.workout_date)) return own.sets;
+  if (!older) return [];
+  return withWorkingSetsOf(
+    own?.workoutId === older.workout_id ? own.sets : older.sets,
+    baseline?.working_sets_before ?? 0,
+  );
+}
+
 /** Sets pre-filled from the exercise's most recent session, marked as suggestions. */
 export function suggestedSetsFromHistory(
   workouts: TrackedWorkout[],
@@ -43,18 +81,16 @@ export function suggestedSetsFromHistory(
   olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
   defaultRest: number | null,
   newKey: () => string,
+  saved?: SavedExerciseSession,
 ): WorkoutDraftSet[] {
-  let previousSets = latestExerciseSets(workouts, exercise.id, onOrBeforeDate, excludedWorkoutId);
-  // Not logged in the loaded window: fall back to its latest session from older history.
-  const older = olderHistory?.get(exercise.id)?.latest;
-  if (
-    !previousSets.length &&
-    older &&
-    older.workout_id !== excludedWorkoutId &&
-    older.workout_date <= onOrBeforeDate
-  ) {
-    previousSets = older.sets;
-  }
+  const previousSets = latestSessionSets(
+    exercise.id,
+    workouts,
+    onOrBeforeDate,
+    excludedWorkoutId,
+    olderHistory,
+    saved,
+  );
   if (!previousSets.length) return [emptyDraftSet(exercise.kind, undefined, defaultRest, newKey())];
   return previousSets.map((previous) => ({
     key: newKey(),
@@ -132,15 +168,19 @@ export interface TemplateMovementContext {
   weightUnit: WeightUnit;
   defaultRest: number | null;
   newKey: () => string;
+  /** The exercises' own sets in the workout being repeated, by exercise. */
+  savedSessions?: ReadonlyMap<string, SavedExerciseSession>;
+}
+
+/** Older history, for a workout that starts after it. */
+function olderHistoryOf({ historyBaselines, date }: TemplateMovementContext) {
+  return historyBaselines && date >= historyBaselines.before ? historyBaselines.byExercise : null;
 }
 
 /** The exercise's latest session, from older history when the loaded window lacks it. */
 function latestSessionOf(exerciseId: string, context: TemplateMovementContext): TrackedSet[] {
-  const { workouts, historyBaselines, date } = context;
-  const loaded = latestExerciseSets(workouts, exerciseId, date);
-  if (loaded.length || !historyBaselines || date < historyBaselines.before) return loaded;
-  const older = historyBaselines.byExercise.get(exerciseId)?.latest;
-  return older && older.workout_date <= date ? older.sets : [];
+  const { workouts, date } = context;
+  return latestSessionSets(exerciseId, workouts, date, undefined, olderHistoryOf(context));
 }
 
 /**
@@ -173,7 +213,7 @@ function templateMovement(
   lastSession: TrackedSet[],
   context: TemplateMovementContext,
 ): WorkoutDraftMovement {
-  const { workouts, historyBaselines, date, defaultRest, newKey } = context;
+  const { workouts, date, defaultRest, newKey, savedSessions } = context;
   return {
     key: newKey(),
     exercise,
@@ -215,9 +255,10 @@ function templateMovement(
           exercise,
           date,
           undefined,
-          historyBaselines && date >= historyBaselines.before ? historyBaselines.byExercise : null,
+          olderHistoryOf(context),
           defaultRest,
           newKey,
+          savedSessions?.get(exercise.id),
         ),
   };
 }
@@ -225,8 +266,13 @@ function templateMovement(
 /** Draft rows for planned or last-session exercises, with sets suggested from history. */
 export function templateDraftMovements(
   items: SessionTemplate['exercises'],
-  context: TemplateMovementContext,
+  shared: TemplateMovementContext,
 ): WorkoutDraftMovement[] {
+  const savedSessions = new Map(
+    items.flatMap((item) => (item.saved ? [[item.exercise.id, item.saved] as const] : [])),
+  );
+  const context = { ...shared, savedSessions };
+
   return items.map(({ exercise, plannedSets, repRange }) => {
     const ranged = repRange && plannedSets && exercise.kind !== 'cardio';
     const lastSession =

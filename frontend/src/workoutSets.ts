@@ -115,9 +115,14 @@ export function latestExerciseSets(
 
   const [latest, before] = sessions;
   if (!latest) return [];
+  return withWorkingSetsOf(latest, before?.filter(isLoggedWorkingSet).length ?? 0);
+}
+
+/** A session's sets, its last working set repeated until there are `count` working sets. */
+export function withWorkingSetsOf(latest: TrackedSet[], count: number): TrackedSet[] {
   const working = latest.filter(isLoggedWorkingSet);
-  const missing = (before?.filter(isLoggedWorkingSet).length ?? 0) - working.length;
-  if (missing <= 0) return latest;
+  const missing = count - working.length;
+  if (missing <= 0 || !working.length) return latest;
   const last = working[working.length - 1];
   const lastIndex = latest.lastIndexOf(last);
   const repeats = Array.from({ length: missing }, (_, offset) => ({

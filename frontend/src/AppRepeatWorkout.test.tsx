@@ -3,9 +3,9 @@ import { act } from 'react';
 import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { api } from './api';
+import { api, SAVED_COPY_AFTER_MS } from './api';
 import { browserBack } from './historyTestUtils';
-import { createToastRoot } from './toastTestUtils';
+import { createToastRoot, toastText } from './toastTestUtils';
 import { addDays } from './trainingSummary';
 import { localDate } from './utils';
 import { readDashboardCache } from './workoutCache';
@@ -16,7 +16,14 @@ import {
 } from './workoutDraft';
 import { createWorkoutSet } from './workoutSets';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
-import type { DashboardData, Exercise, TrackedWorkout, WorkoutType } from './types';
+import type {
+  DashboardData,
+  Exercise,
+  ExerciseHistoryBaseline,
+  MachinePhoto,
+  TrackedWorkout,
+  WorkoutType,
+} from './types';
 
 vi.mock('./api', async (importOriginal) => {
   const original = await importOriginal<typeof import('./api')>();
@@ -33,6 +40,8 @@ vi.mock('./api', async (importOriginal) => {
       savedStartupData: vi.fn(),
       getWorkoutTypeColors: vi.fn().mockResolvedValue({}),
       listMachinePhotos: vi.fn().mockResolvedValue([]),
+      machinePhotoWorkouts: vi.fn(),
+      exerciseHistoryBaselines: vi.fn(),
       lastUsedMachinePhotos: vi.fn().mockResolvedValue([]),
       createWorkout: vi.fn(),
       updateWorkout: vi.fn(),
@@ -313,6 +322,126 @@ it("waits for the latest training, then fills in what this device's copy lacked"
     ['press', [40, 8, false]],
     ['bench', [90, 8, false]],
   ]);
+});
+
+describe('a workout from before the loaded months', () => {
+  const machine = {
+    id: 'machine',
+    exercise_id: 'bench',
+    caption: 'Old press machine',
+    thumbnail_url: '/thumb.jpg',
+    full_url: '/full.jpg',
+    is_default: false,
+    created_at: '2025-01-01T00:00:00Z',
+  } as unknown as MachinePhoto;
+  /** Two exercises that were merged later, the first one on the machine. */
+  const merged = session('Merged day', 400, [
+    [bench, 100],
+    [bench, 80],
+  ]);
+  merged.movements[0].machine_photos = [machine];
+  const recent = session('Recent day', 1, [[press, 40]]);
+  recent.movements[0].machine_photos = [machine];
+  /** The server's summary of the exercise, with these weights in its last older workout. */
+  const summary = (workout: TrackedWorkout, ...weights: number[]) =>
+    [
+      {
+        exercise_id: 'bench',
+        best_weight_kg: 100,
+        reps_by_weight: [],
+        latest: {
+          workout_id: workout.id,
+          workout_date: workout.workout_date,
+          workout_name: workout.name,
+          movement_notes: null,
+          sets: weights.map((weight) => ({ ...merged.movements[0].sets[0], weight_kg: weight })),
+        },
+      },
+    ] as ExerciseHistoryBaseline[];
+
+  beforeEach(() => {
+    vi.mocked(api.listWorkouts).mockResolvedValue([recent]);
+    vi.mocked(api.machinePhotoWorkouts).mockResolvedValue([merged]);
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: null,
+      heatmap: [],
+      history: {
+        total_workouts: 2,
+        first_workout_date: merged.workout_date,
+        last_workout_date: recent.workout_date,
+        has_sample: false,
+      },
+    } as unknown as DashboardData);
+  });
+
+  /** Opens it from the machine's own history: the months between are never loaded. */
+  async function openFromMachine() {
+    await openCard('Recent day');
+    const press = (label: string) =>
+      act(async () =>
+        [...document.querySelectorAll<HTMLButtonElement>('button')]
+          .find((item) => (item.getAttribute('aria-label') ?? item.textContent)?.includes(label))!
+          .click(),
+      );
+    await press('Old press machine');
+    await press('All workouts on this machine');
+    await vi.waitFor(() =>
+      expect(container.querySelector('.history-card.open')?.textContent).toContain('Merged day'),
+    );
+  }
+
+  it.each([
+    ['the server’s summary', [100, 80]],
+    ['a summary with only the first one, as saved here before', [100]],
+  ])('starts with the sets of both merged exercises, once, from %s', async (_, weights) => {
+    vi.mocked(api.exerciseHistoryBaselines).mockResolvedValue(summary(merged, ...weights));
+    await openFromMachine();
+    await act(async () => repeatButton().click());
+    expect(plan()).toEqual([['bench', [100, 8, false], [80, 8, false]]]);
+    expect(toastText()).toBeNull();
+  });
+
+  it('waits for the older history, which can hold a newer session', async () => {
+    let answer!: (baselines: ExerciseHistoryBaseline[]) => void;
+    vi.mocked(api.exerciseHistoryBaselines).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    await openFromMachine();
+    await act(async () => repeatButton().click());
+    await act(async () => repeatButton().click());
+    expect(readActiveWorkoutDraft()).toBeNull();
+    expect(container.querySelector('.background-activity-bar')?.textContent).toContain(
+      'Getting your latest training',
+    );
+    await act(async () => answer(summary(session('Later day', 200, []), 110)));
+    expect(plan()).toEqual([['bench', [110, 8, false]]]);
+    expect(api.exerciseHistoryBaselines).toHaveBeenCalledTimes(1);
+    expect(toastText()).toBeNull();
+  });
+
+  it('asks again for older history that failed, and then starts with its own sets', async () => {
+    vi.mocked(api.exerciseHistoryBaselines).mockRejectedValue(new Error('No answer'));
+    await openFromMachine();
+    expect(api.exerciseHistoryBaselines).toHaveBeenCalledTimes(1);
+    await act(async () => repeatButton().click());
+    expect(api.exerciseHistoryBaselines).toHaveBeenCalledTimes(2);
+    expect(plan()).toEqual([['bench', [100, 8, false], [80, 8, false]]]);
+    expect(toastText()).toContain('Newer ones could not be checked');
+  });
+
+  it('does not wait longer than a few seconds', async () => {
+    vi.mocked(api.exerciseHistoryBaselines).mockReturnValue(new Promise(() => {}));
+    await openFromMachine();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => repeatButton().click());
+      expect(readActiveWorkoutDraft()).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(SAVED_COPY_AFTER_MS + 1000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(plan()).toEqual([['bench', [100, 8, false], [80, 8, false]]]);
+  });
 });
 
 describe('the workout type', () => {

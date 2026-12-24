@@ -21,6 +21,7 @@ import {
   api,
   revisionAfterSave,
   revisionAtSignIn,
+  SAVED_COPY_AFTER_MS,
   type OpeningRead,
   type SavedStartupData,
 } from './api';
@@ -506,6 +507,10 @@ function AppContent() {
   });
   const loadingOlderHistoryRef = useRef(false);
   const [historyBaselines, setHistoryBaselines] = useState<HistoryBaselines | null>(null);
+  const historyBaselinesRef = useRef(historyBaselines);
+  historyBaselinesRef.current = historyBaselines;
+  /** The read of them under way. */
+  const baselinesReadRef = useRef<Promise<boolean> | null>(null);
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const bodyMeasurementSync = useBodyMeasurementSync(user?.id ?? null, setMeasurements);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
@@ -1216,6 +1221,28 @@ function AppContent() {
     }
   }
 
+  /** Reads the summary of everything before `windowStart`. False when it could not be used. */
+  function loadHistoryBaselines(windowStart: string, current = () => true): Promise<boolean> {
+    const read = api
+      .exerciseHistoryBaselines(windowStart)
+      .then(
+        (baselines) => {
+          if (!current()) return false;
+          setHistoryBaselines({
+            before: windowStart,
+            byExercise: new Map(baselines.map((baseline) => [baseline.exercise_id, baseline])),
+          });
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => {
+        if (baselinesReadRef.current === read) baselinesReadRef.current = null;
+      });
+    baselinesReadRef.current = read;
+    return read;
+  }
+
   async function refreshData({
     silent = false,
     manual = false,
@@ -1311,18 +1338,7 @@ function AppContent() {
             );
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
-              void api
-                .exerciseHistoryBaselines(windowStart)
-                .then((baselines) => {
-                  if (!current()) return;
-                  setHistoryBaselines({
-                    before: windowStart,
-                    byExercise: new Map(
-                      baselines.map((baseline) => [baseline.exercise_id, baseline]),
-                    ),
-                  });
-                })
-                .catch(() => undefined);
+              void loadHistoryBaselines(windowStart, current);
             } else setHistoryBaselines(null);
           }),
         ),
@@ -2008,14 +2024,57 @@ function AppContent() {
     else run();
   }
 
+  /**
+   * Runs a start that repeats a workout from before the loaded months. A newer session of its
+   * exercises can be in the older history alone, so a missing summary is waited for, and asked for
+   * again when it failed. Without it the workout starts with its own sets, and says so.
+   */
+  async function startWithOlderHistory(run: () => void) {
+    const waiting = { run, finish: beginBackgroundActivity('Getting your latest training…') };
+    waitingStartRef.current?.finish();
+    waitingStartRef.current = waiting;
+    const read = async () =>
+      (await baselinesReadRef.current) ||
+      (baselinesReadRef.current ?? loadHistoryBaselines(historyStartRef.current));
+    const loaded = await Promise.race([
+      read(),
+      // A little longer than a slow answer takes to be replaced by the copy saved here.
+      new Promise<false>((resolve) =>
+        window.setTimeout(() => resolve(false), SAVED_COPY_AFTER_MS + 1000),
+      ),
+    ]);
+    waiting.finish();
+    // Another start took its place, or the account's screens have gone.
+    if (waitingStartRef.current !== waiting) return;
+    waitingStartRef.current = null;
+    const starts = !readActiveWorkoutDraft();
+    run();
+    if (starts && !loaded)
+      showToast({
+        message: 'Started with the sets of that session. Newer ones could not be checked.',
+        variant: 'warning',
+      });
+  }
+  useEffect(
+    () => () => {
+      waitingStartRef.current = null;
+    },
+    [],
+  );
+
   const workoutTypesRef = useRef(workoutTypes);
   workoutTypesRef.current = workoutTypes;
   /** Starts a workout today with these exercises, their type and each one's latest sets. */
   function startTemplate(saved: SessionTemplate) {
     startWhenHomeConfirmed(() => {
-      const { types, loading, error } = workoutTypesRef.current;
-      const { template, category } = startUnderSavedType(saved, types, !loading && !error);
-      startWorkoutRef.current(localDate(), false, template, category);
+      const start = () => {
+        const { types, loading, error } = workoutTypesRef.current;
+        const { template, category } = startUnderSavedType(saved, types, !loading && !error);
+        startWorkoutRef.current(localDate(), false, template, category);
+      };
+      const older = saved.sourceWorkout.workout_date < historyStartRef.current;
+      if (older && !historyBaselinesRef.current) void startWithOlderHistory(start);
+      else start();
     });
   }
 

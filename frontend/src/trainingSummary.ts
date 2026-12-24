@@ -8,7 +8,7 @@ import type {
   TrackedWorkout,
   WorkoutCategory,
 } from './types';
-import { isCompletedWorkingSet } from './workoutSets';
+import { isCompletedWorkingSet, latestExerciseSets } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 
 const DAY_MS = 86_400_000;
@@ -390,6 +390,15 @@ export interface SessionTemplateExercise {
   summary: string;
   /** Its superset in the saved workout it comes from; exercises with the same one belong together. */
   supersetGroup?: string | null;
+  /** Its own sets there, for when no newer session of the exercise is known on this device. */
+  saved?: SavedExerciseSession;
+}
+
+/** An exercise's sets in one saved workout. */
+export interface SavedExerciseSession {
+  workoutId: string;
+  workoutDate: string;
+  sets: TrackedSet[];
 }
 
 function cardioSummary(sets: TrackedSet[]): string {
@@ -479,6 +488,11 @@ export function sessionTemplateFromWorkout(
                 ? setLabel(topSet, unit)
                 : '–',
           supersetGroup: movement.superset_group_id,
+          saved: {
+            workoutId: source.id,
+            workoutDate: source.workout_date,
+            sets: latestExerciseSets([source], movement.exercise.id, source.workout_date),
+          },
         };
       }),
   };

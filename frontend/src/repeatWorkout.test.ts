@@ -299,6 +299,93 @@ describe('two exercises merged into one since', () => {
   });
 });
 
+describe('a workout from before the loaded months', () => {
+  const weights = (...args: Parameters<typeof repeat>) =>
+    repeat(...args).map((movement) => movement.sets.map((item) => item.weight_kg));
+  /** What the server condenses `history` to, by the exercise ids it had when it answered. */
+  function condensed(...history: TrackedWorkout[]) {
+    const ids = new Set(history.flatMap((item) => item.movements.map((row) => row.exercise.id)));
+    const working = ({ sets }: { sets: TrackedSet[] }) => sets.filter((item) => !item.warmup);
+    const sessions = (id: string) =>
+      history
+        .map((item) => ({
+          workout_id: item.id,
+          workout_date: item.workout_date,
+          sets: item.movements.filter((row) => row.exercise.id === id).flatMap((row) => row.sets),
+        }))
+        .filter((item) => item.sets.length);
+    return new Map(
+      [...ids].map((id) => {
+        const [latest] = sessions(id);
+        const [last, before] = sessions(id).filter((item) => working(item).length);
+        const more = before && working(before).length > working(last).length;
+        return [
+          id,
+          {
+            latest,
+            latest_working: last === latest ? null : (last ?? null),
+            working_sets_before: more ? working(before).length : null,
+          },
+        ];
+      }),
+    );
+  }
+  const lift = (weight_kg: number, reps = 5) => set({ weight_kg, reps });
+  const warmup = () => set({ weight_kg: 20, reps: 10, set_type: 'warmup' });
+  const old = session('2025-03-10', [
+    [press, [warmup(), lift(100, 6)]],
+    [row, [lift(70)]],
+    [press, [lift(80, 8)]],
+    [press, [lift(60, 12)]],
+  ]);
+
+  it('starts with the same sets as a loaded one, all of the merged exercises included', () => {
+    const before = session('2025-03-01', [
+      [press, [lift(90), lift(90), lift(90), lift(90), lift(90)]],
+      [row, [lift(65), lift(65), lift(65)]],
+    ]);
+    const warmedUp = session('2025-03-20', [[row, [warmup()]]]);
+    for (const history of [[old], [old, before], [warmedUp, old, before]]) {
+      const loaded = weights(old, history);
+      expect(weights(old, [], condensed(...history))).toEqual(loaded);
+      expect(loaded[0].slice(0, 4)).toEqual([20, 100, 80, 60]);
+    }
+    expect(weights(old, [], condensed(old, before))).toEqual([
+      [20, 100, 80, 60, 60, 60],
+      [70, 70, 70],
+    ]);
+  });
+
+  it('gives way to a newer session, loaded or condensed', () => {
+    const newer = session('2025-06-01', [[press, [lift(110)]]]);
+    expect(weights(old, [], condensed(newer, old))).toEqual([[110, 110, 110], [70]]);
+    expect(weights(old, [newer], condensed(old))).toEqual([[110], [70]]);
+  });
+
+  it('starts with its own sets while the older history is missing', () => {
+    expect(weights(old, [])).toEqual([[20, 100, 80, 60], [70]]);
+    // Newer loaded training still comes first.
+    const newer = session('2026-12-01', [[row, [lift(75)]]]);
+    expect(weights(old, [newer])).toEqual([[20, 100, 80, 60], [75]]);
+  });
+
+  it('is not cut short by a copy of the older history from before the merge', () => {
+    const [first, , second] = old.movements;
+    const unmerged = { ...old, movements: [{ ...first, exercise: squat }, second] };
+    expect(weights(old, [], condensed(unmerged))[0]).toEqual([20, 100, 80, 60]);
+    const earlier = session('2025-01-01', [[press, [lift(50)]]]);
+    expect(weights(old, [], condensed(earlier))[0]).toEqual([20, 100, 80, 60]);
+  });
+
+  it('has no sets to start with when none were ticked, or only warm-ups', () => {
+    const empty = session('2025-03-10', [
+      [press, [set({ weight_kg: 100, reps: 5, completed: false })]],
+      [row, [warmup()]],
+    ]);
+    expect(weights(empty, [])).toEqual([[null], [null]]);
+  });
+});
+
 describe('the type a repeated workout starts under', () => {
   const arms: WorkoutType = {
     id: 'arms',
