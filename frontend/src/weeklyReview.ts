@@ -1,4 +1,3 @@
-import { zoneMinutesUnknown } from './cardioZones';
 import { muscleSetGoal, type MuscleSetGoals } from './muscleSetGoals';
 import type { MuscleSetsWeek } from './liveMuscleSets';
 import type { BodyMeasurement, CardioWeek, PersonalRecord, TrackedWorkout } from './types';
@@ -14,6 +13,7 @@ import {
   weekStartFor,
   workoutVolumeKg,
 } from './trainingSummary';
+import { zoneMinutesUnknown } from './cardioZones';
 
 export interface WeeklyTrainingTotals {
   workouts: number;

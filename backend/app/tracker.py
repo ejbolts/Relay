@@ -203,6 +203,7 @@ from .training_metrics import (
     get_setting,
     is_pr_eligible,
     is_working_set,
+    logged_only_cardio,
     muscle_credits,
     muscle_volume,
     personal_record_events,
@@ -227,7 +228,7 @@ from .training_split import (
     split_recommendation,
     validate_split_types,
 )
-from .training_time import is_cardio_only_workout, logged_only_cardio, training_time_totals
+from .training_time import is_cardio_only_workout, training_time_totals
 from .weight_factors import normalising_factors
 from .workout_photos import (
     MAX_PHOTOS_PER_WORKOUT,

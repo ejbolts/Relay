@@ -1,7 +1,7 @@
+import { loggedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 import { inactiveWorkoutFinishAt, RECENT_WORKOUT_ACTIVITY_MS } from './activeWorkoutTimeout';
 import type { ColourThemeId } from './appearanceChoices';
 import type { ActiveWorkoutDraft, StoredDraftMovement, StoredDraftSet } from './workoutDraft';
-import { loggedSetsLabel, workoutSetCounts } from './workoutSetCounts';
 
 // Train together: friends at the gym link their live workouts with a code, and either phone can
 // log sets for either person. The server applies a partner's edit to the owner's live draft

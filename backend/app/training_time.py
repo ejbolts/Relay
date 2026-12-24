@@ -44,13 +44,6 @@ def is_cardio_only_workout():
     return and_(has_movement.exists(), ~has_strength_movement())
 
 
-def logged_only_cardio(workout) -> bool:
-    """``is_cardio_only_workout`` for a loaded workout."""
-    return bool(workout.movements) and all(
-        movement.exercise.kind == ExerciseKind.CARDIO for movement in workout.movements
-    )
-
-
 def training_time_totals(db: Session, user_id: str, since: date | None = None) -> TrainingTimeRead:
     """Exclude sample records and count cardio inside each workout once in Combined.
 
