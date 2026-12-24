@@ -36,7 +36,7 @@ another one to merge first.
   exercise and keeps everything logged since. A question comes first only when sets were ticked.
 - **Done when:** The saved workout survives removal from pairs and groups of three, a repeated send after a lost answer,
   and an edit of an old workout, online and offline.
-- **Status:** Reviewed and corrected; a second look at the sync is running.
+- **Status:** Pull request open: [#688](https://github.com/ejbolts/Relay/pull/688).
 
 ### A2. Lighter sets keep their own weight
 
@@ -210,6 +210,15 @@ another one to merge first.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
 - **Status:** Paused while building. Final tests and pictures are left (`feature/split-editor-in-one-piece`, on top of A9).
+
+### A19. Signing out never drops a workout without a word
+
+- **Change:** Signing out while a workout has not reached the server says so first and offers to wait or to stay.
+- **Why:** The phone clears the workout on sign-out. When the last save has no answer yet, for example after Undo on a
+  weak connection, the check for "not sent yet" says all is well and the only copy is lost.
+- **Plan:** The check also counts saves without an answer. The app's existing question is used, nothing new.
+- **Done when:** Offline, with a lost answer and after a reload, signing out asks; with everything sent it does not.
+- **Status:** Building. Found in the review of A1.
 
 ## B. Performance
 
