@@ -179,6 +179,19 @@ def test_a_saved_workout_is_reported_even_if_its_video_could_not_be_linked(clien
     assert save_due(client) == []
 
 
+def test_a_workout_its_owner_saves_at_that_moment_is_left_to_them(client, monkeypatch):
+    running(client)
+    insert, mine = workout_auto_save.insert_workout, stored(client).auto_save
+
+    def after_the_owner(*args):
+        assert client.post("/api/workouts", json=mine).status_code == 201
+        insert(*args)
+
+    monkeypatch.setattr(workout_auto_save, "insert_workout", after_the_owner)
+    assert save_due(client) == []
+    assert len(client.get("/api/workouts").json()) == 1
+
+
 def test_an_owner_is_told_even_if_the_next_members_save_goes_wrong(
     client, other_client, monkeypatch
 ):

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
 
 from .active_workouts import AUTO_SAVE_SETTING, auto_save_minutes
@@ -66,6 +66,8 @@ def _save(db: Session, settings: Settings, row: ActiveWorkoutSync) -> AutoSavedW
     if live is not None:
         db.delete(live)
     user_id, resuming = user.id, row.draft.get("resumingWorkoutId")
+    stored: list[Session] = []
+    event.listen(db, "after_commit", stored.append)
     try:
         if resuming:
             workout = load_workout(db, user_id, resuming)
@@ -83,11 +85,11 @@ def _save(db: Session, settings: Settings, row: ActiveWorkoutSync) -> AutoSavedW
                 raise ValueError("This workout session was already saved.")
             insert_workout(db, user, settings, payload)
     except Exception:
-        db.rollback()
-        # The draft ends in the same commit as the save. Once it has, the workout is stored and
-        # only linking a finished video to it failed, which the next start makes up for.
-        if row.draft is not None:
+        if not stored:
             raise
+        # The workout is saved. Only linking a finished video to it failed, which the next start
+        # makes up for.
+        db.rollback()
         logger.exception("Could not link a video to an auto-saved workout")
     if live is not None:
         hub.notify(user_id)

@@ -23,7 +23,8 @@ from app.account_archive import BUSY, DAMAGED, OTHER_ACCOUNT, OTHER_VERSION, one
 from app.account_backups import BACKUP_DATABASE, MANIFEST, backup_folder, sha256_of
 from app.config import get_settings
 from app.database import POOL_SIZE, Base, SessionLocal, engine
-from app.models import AccountBackup
+from app.models import AccountBackup, MachinePhoto
+from app.presence import hub
 
 BACKEND = Path(__file__).parents[1]
 ROOT = BACKEND.parent
@@ -343,6 +344,22 @@ def test_a_restore_is_complete_with_its_one_save(client, to_restore, other_save,
     assert client.get("/api/personal-records").json()
     assert client.get("/api/workouts/revision").json() != revision
     assert_backups_have_their_files()
+
+
+def test_an_error_right_after_the_save_keeps_the_restored_photos(
+    client, quiet, to_restore, monkeypatch
+):
+    def fail(*_):
+        raise RuntimeError("No such window")
+
+    monkeypatch.setattr(hub, "training_revision_changed", fail)
+    send(quiet, to_restore)
+    assert workout_names(client) == ["Archived", "Archived"]
+    folder = get_settings().machine_photos_dir
+    with SessionLocal() as db:
+        photos = db.scalars(select(MachinePhoto)).all()
+    assert photos and all((folder / photo.full_filename).is_file() for photo in photos)
+    assert_foreign_keys_on()
 
 
 def test_restore_keeps_friends_reactions_on_workouts_it_brings_back(client, other_client):

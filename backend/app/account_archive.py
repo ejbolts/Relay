@@ -849,8 +849,11 @@ def restore_archive(
                 # on this account's old workouts, through the plain connection.
                 note_external_write(restoring, everyone=True)
                 old_snapshots = drop_old_safety_snapshots(restoring, settings, user_id)
-                restoring.commit()
-                committed = True
+                try:
+                    restoring.commit()
+                finally:
+                    # What runs right after a commit can fail, too. The new photos stay then.
+                    committed = not live.in_transaction
     finally:
         if not committed:
             remove_photo_files(settings, new_files)
