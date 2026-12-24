@@ -192,6 +192,15 @@ export function keepFinishedWorkoutsFor(
   if (returning.length && moved) writeItems(store, HELD_FINISHED_WORKOUTS_KEY, staying);
 }
 
+/** Removes a deleted account's finished workouts, queued or set aside; other accounts' stay. */
+export function forgetFinishedWorkouts(userId: string, storage: DraftStorage): void {
+  for (const key of [FINISHED_WORKOUTS_KEY, HELD_FINISHED_WORKOUTS_KEY]) {
+    const items = readStored(storage, key);
+    const others = items.filter((item) => item.pendingSave.userId !== userId);
+    if (others.length !== items.length) writeItems(storage, key, others);
+  }
+}
+
 /**
  * Sets every account's finished workouts aside, before this device's data is cleared for another
  * account signing in: they wait for their own account's next sign-in here.

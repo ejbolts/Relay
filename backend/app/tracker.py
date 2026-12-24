@@ -831,17 +831,11 @@ def replace_workout_contents(
     workout.movements.clear()
     workout.superset_groups.clear()
     db.flush()
-    group_counts: dict[str, int] = defaultdict(int)
-    for movement_payload in payload.movements:
-        if movement_payload.superset_key:
-            group_counts[movement_payload.superset_key] += 1
-    if any(count < 2 for count in group_counts.values()):
-        raise HTTPException(
-            status_code=422, detail="A superset must contain at least two exercises."
-        )
+    # The payload's own checks have ended any superset of one exercise.
+    group_keys = dict.fromkeys(item.superset_key for item in payload.movements if item.superset_key)
     groups = {
         key: SupersetGroup(order_index=index, name=f"Superset {index + 1}")
-        for index, key in enumerate(group_counts)
+        for index, key in enumerate(group_keys)
     }
     workout.superset_groups.extend(groups.values())
     db.flush()

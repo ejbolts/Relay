@@ -1,3 +1,4 @@
+import type { SharedWorkoutChange } from './activeWorkoutSynchronizer';
 import type { AppNotices } from './appNotices';
 import type { BodySizeLog } from './bodySizes';
 import { freshStartPath, type FreshStartKind } from './freshStartView';
@@ -149,6 +150,7 @@ import {
   type ReadTag,
 } from './conditionalReads';
 import { answerTagged, offerSavedAnswer, recallAnswer, rememberAnswer } from './confirmedAnswers';
+import { readLastUser } from './deviceAccount';
 import {
   deleteLocalBodyMeasurement,
   listLocalBodyMeasurements,
@@ -183,6 +185,11 @@ export function isWorkoutConflict(reason: unknown): reason is ApiError {
 interface RequestOptions {
   /** Public auth endpoints handle their own 401s (for example a wrong password). */
   signalExpiredSession?: boolean;
+  /**
+   * The request itself ends the session. The socket can report that before the answer arrives, so
+   * the answer still counts once nobody is signed in.
+   */
+  endsSession?: boolean;
   /** Reads headers from a successful answer before its body is returned. */
   onHeaders?: (headers: Headers) => void;
   /**
@@ -296,7 +303,7 @@ async function changeAllowed(path: string): Promise<void> {
 async function request<T>(
   path: string,
   init?: RequestInit,
-  { signalExpiredSession = true, onHeaders, ifNoneMatch, send }: RequestOptions = {},
+  { signalExpiredSession = true, endsSession, onHeaders, ifNoneMatch, send }: RequestOptions = {},
 ): Promise<T> {
   // A first visit asked for this read while the app downloaded. That request ran these checks.
   const early = init === undefined && takeOpeningRead(path);
@@ -304,6 +311,9 @@ async function request<T>(
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
     if (!scope.isCurrent()) throw new ApiError('The signed-in account changed.', 'account_changed');
+  };
+  const checkAnswer = () => {
+    if (!endsSession || readLastUser()) checkAccount();
   };
   const method = init?.method?.toUpperCase() ?? 'GET';
   const changes = method !== 'GET' && method !== 'HEAD';
@@ -338,7 +348,7 @@ async function request<T>(
   // The proxy answered, but Relay behind it did not.
   const serverDown = GATEWAY_FAILURES.has(response.status);
   if (serverDown) reportConnectionFailure('down');
-  checkAccount();
+  checkAnswer();
   if (!serverDown) reportServerReached();
   if (ifNoneMatch && response.status === 304) {
     onHeaders?.(response.headers);
@@ -348,7 +358,7 @@ async function request<T>(
     const body = (await response.json().catch(() => null)) as {
       error?: { code?: string; message?: string; member?: unknown };
     } | null;
-    checkAccount();
+    checkAnswer();
     if (isClientOutdated(response.status, body?.error?.code)) reportClientOutdated();
     if (
       signalExpiredSession &&
@@ -376,7 +386,7 @@ async function request<T>(
     );
   }
   const value = response.status === 204 ? (undefined as T) : ((await response.json()) as T);
-  checkAccount();
+  checkAnswer();
   onHeaders?.(response.headers);
   return value;
 }
@@ -857,13 +867,7 @@ export const api = {
     request<{ revision: number; draft: ActiveWorkoutDraft | null }>('/api/active-workout', {
       signal: AbortSignal.timeout(10_000),
     }),
-  syncActiveWorkout: (change: {
-    revision: number;
-    base: ActiveWorkoutDraft | null;
-    draft: ActiveWorkoutDraft | null;
-    replace?: boolean;
-    autoSave?: WorkoutInput;
-  }) =>
+  syncActiveWorkout: (change: SharedWorkoutChange & { autoSave?: WorkoutInput }) =>
     request<{ revision: number; draft: ActiveWorkoutDraft | null; conflict: boolean }>(
       '/api/active-workout',
       {
@@ -925,13 +929,17 @@ export const api = {
       ),
     /** Ends every session the account has, on all devices. */
     logout: () =>
-      request<void>('/api/auth/logout', { method: 'POST' }, { signalExpiredSession: false }),
+      request<void>(
+        '/api/auth/logout',
+        { method: 'POST' },
+        { signalExpiredSession: false, endsSession: true },
+      ),
     /** Ends this device's session only. */
     logoutSession: () =>
       request<void>(
         '/api/auth/logout-session',
         { method: 'POST' },
-        { signalExpiredSession: false },
+        { signalExpiredSession: false, endsSession: true },
       ),
     requestPasswordReset: (username: string) =>
       request<void>(
@@ -1235,11 +1243,11 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   deleteAccount: (password: string) =>
-    request<void>('/api/profile', {
-      method: 'DELETE',
-      headers: jsonHeaders,
-      body: JSON.stringify({ password }),
-    }),
+    request<void>(
+      '/api/profile',
+      { method: 'DELETE', headers: jsonHeaders, body: JSON.stringify({ password }) },
+      { endsSession: true },
+    ),
   health: () => request<Health>('/api/health'),
   pushConfig: () => request<PushConfig>('/api/notifications/push/config'),
   savePushSubscription: (payload: { endpoint: string; p256dh: string; auth: string }) =>

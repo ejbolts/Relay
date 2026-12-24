@@ -27,6 +27,7 @@ import {
   readFinishedWorkouts,
   type FinishedWorkout,
 } from './finishedWorkoutQueue';
+import { addPendingComment, pendingComment, readPendingComments } from './pendingCommentQueue';
 import type { User } from './types';
 
 class MemoryStorage implements CleanupStorage {
@@ -392,6 +393,24 @@ describe('signOutAndClear', () => {
       await signedOut(storage);
       expect(storage.getItem(key)).toBe(value);
     }
+  });
+
+  it('counts and keeps a comment waiting to send, only for the account that wrote it', async () => {
+    const storage = new MemoryStorage();
+    const deps = { storage, clearCache: () => Promise.resolve() };
+    storage.setItem(LAST_USER_KEY, JSON.stringify(user('a')));
+    const values = { id: 'c1', userId: 'a', workoutId: 'w1', body: 'Strong session', now: 1000 };
+    addPendingComment(storage, pendingComment(values, null));
+    expect(hasUnsentChanges(storage)).toBe(true);
+
+    await signedOut(storage);
+    await reconcileSignedInUser(user('b'), deps);
+    expect(hasUnsentChanges(storage)).toBe(false);
+    await signedOut(storage);
+
+    await reconcileSignedInUser(user('a'), deps);
+    expect(hasUnsentChanges(storage)).toBe(true);
+    expect(readPendingComments(storage, 'a').map((item) => item.body)).toEqual(['Strong session']);
   });
 
   it('releases push, logs out, then clears local data in that order', async () => {
