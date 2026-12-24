@@ -32,8 +32,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.
 - **Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.
 - **Splits:** Edit split opens the split you use, and a new split can be saved and started together.
-- **Unsaved changes:** Leaving the split editor asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
-- **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
+- **Unsaved changes:** Leaving the split editor, an exercise's note or a workout's name asks before your changes are lost, and a new choice of who can see your profile says that it waits for you to confirm.
 - **Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.
 - **Weak signal:** Finishing on a poor connection no longer stops with a false "changed on another device" message, and a finished workout never comes back as a live one.
 - **Offline:** Social opens with the last feed you saw, comments you write are sent when you're back online, and Home counts a finished workout straight away.
@@ -56,6 +55,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
+- **Split editor and Settings:** A long workout type no longer pushes the set and move buttons off the screen, exercise names and their muscles show in full, and button labels in Settings stay on one line.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
 ## 1.4.0
