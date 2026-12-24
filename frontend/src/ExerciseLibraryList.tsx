@@ -46,11 +46,14 @@ function savePageSize(size: number) {
     // The choice still applies until the list is closed.
   }
 }
-/** "Mid / Upper Back · Cable" breaks only after its dot; only a long typed part may break inside. */
+/**
+ * Short parts stay whole, so "Mid / Upper Back · Cable" breaks only after its dot. A longer one,
+ * such as typed equipment, may break at its spaces, so that it never has to break inside a word.
+ */
 function groupAndEquipment(...parts: (string | null)[]) {
   return parts
-    .filter((part) => part != null && part !== '')
-    .map((part) => (part!.length > 24 ? part! : part!.replaceAll(' ', '\u00a0')))
+    .filter((part): part is string => Boolean(part))
+    .map((part) => (part.length > 16 ? part : part.replaceAll(' ', '\u00a0')))
     .join('\u00a0· ');
 }
 /** Lifts chart their estimated 1RM; cardio rows chart minutes. */

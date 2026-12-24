@@ -369,7 +369,7 @@ it('keeps each part of the line under the name whole, with the date on a line of
     formatLastDone('2026-11-12', localDate()),
   );
   expect(line('typed').querySelector('span')!.textContent).toContain('2019');
-  // A part that can be longer than the line may still break at its spaces.
+  // A part that may be longer than a narrow line can still break at its spaces.
   expect(line('typed').firstChild!.textContent).toBe(`Chest\u00a0· ${typed}`);
   expect(line('untrained').textContent).toBe('Chest\u00a0· Not\u00a0trained');
   // One session makes no chart, and leaves no empty column for it either.
