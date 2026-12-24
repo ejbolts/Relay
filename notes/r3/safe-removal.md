@@ -131,6 +131,40 @@ Platforms: web (mobile gap recorded in mobile/PARITY.md)
 
 ## Outside review, round 2: fixed
 
+### State after the second review (`review-round2-688.md`), paused 24 Dec at the usage limit
+
+**All pushed on #688, head `a96ffea8`; #693 is still at `aaa4493b` and has none of this. The tables and PR sentences further down are from before these changes.**
+
+| Point | State |
+| --- | --- |
+| 1. A discarded workout came back (my regression) | Fixed, `dfd1c119`. The reviewer's 1,728 orders: 0 come back; 276 ask, the same as `c22f7dec`. If another device went on with it, the app asks, also after a restart |
+| Generator hole | Closed, `862f674d`: one to three devices, start, discard, finish, next workout. It finds fault 1 at sequence 61 of the 200 in the suite |
+| 2a. Stopped while a save is on its way | Fixed with a test |
+| 2b. Tab with an older base | Fixed with tests (web only; the native app has one instance) |
+| 2c. List missing, server knows a newer save | Fixed, `0e456196`; asks only if that save arrived. Placed after the "nothing to store" check, so a repeated discard asks nothing |
+| 3. Size | In `a96ffea8`, **work in progress**: no drafts while the server has not moved on; the same draft sent again keeps its number; at most 4 earlier drafts otherwise, past that it asks |
+| New, found by the generator, not from this PR | In `a96ffea8`: a phone finishes A (not sent yet), starts B, another device has C live. The phone stored C as its base; ending B then **deleted C without a question**. Same lines in `c22f7dec`. Asks now, two tests |
+
+**Checked on `a96ffea8`:** 85 of 85 in the related sync test files; generated sequences: new server 12,000 passed, older server 12,000 passed. **Not run on it:** pytest (one line of `active_workouts.py` changed: `unanswered.base` may be left out), `tsc -b` after the last edit, eslint, the wider vitest files, mobile, the real API.
+
+**Known gaps, not fixed (both in `c22f7dec` too, both named in the generator)**
+- A phone that never got an answer to a workout's first save finishes without naming a revision. The server then ends the shared workout, so sets another device logged in it are gone without a question. Confirmed on the real endpoints (201; `/tmp/relay-review/safe-removal/test_unnamed_finish.py`). Deserves its own change.
+- A phone notes the unanswered saves of one workout only. If it starts another before a discard got through, the discarded one can come back if another device had taken it up (about 1 in 10,000 sequences).
+- Left out as asked: a training partner's correction after a lost answer (`PartnerWorkoutSync`, own follow-up), and the 512 kB limit (those drafts are not stored).
+
+**Commits:** `dfd1c119` Keep a workout discarded before its first save was answered away; `862f674d` Generate workouts that are started, discarded and finished too; `a5acd054` Keep a save noted when the app is signed out before its answer; `29773d5c` Sync every open tab from the newest version one of them agreed; `0e456196` Ask when a phone forgot a save that arrived; `a96ffea8` Keep live saves small, and never end another device's workout (work in progress)
+
+**Next commands**
+1. `cd /home/user/wt/safe-removal && source .venv/bin/activate && ruff check backend && ruff format --check backend && (cd frontend && npx tsc -b && npx eslint src/activeWorkout*.ts src/sharedWorkoutTestServer.ts src/unansweredDraftSaves.ts)`
+2. `(cd backend && taskset -c 2,3 python -m pytest -q tests/test_active_workout_unanswered_saves.py tests/test_active_workouts.py tests/test_workout_save_sessions.py tests/test_train_together.py)`; add one case there with `unanswered` without `base` and without drafts.
+3. Save size with the reviewer's `reviewSize.test.ts` (before: 16.6 kB to 108 kB) and write the new numbers here.
+4. `VITE_SEQUENCES=12000 /tmp/relay-review/safe-removal/vt.sh /tmp/relay-review/safe-removal/r5.log src/activeWorkoutSequences.test.ts --testTimeout=95000`; real API again with `/tmp/relay-review/safe-removal/r2-real/` (needs `finish` in the adapter).
+5. Compare the questions on one phone with the code before (was 295 of 1,288 against 292), so none of the fixes asks more in an ordinary session.
+6. `/tmp/relay-review/safe-removal/r2-big.sh`; `docs/TECHNICAL-REFERENCE.md` (drafts only when needed, limit of 4).
+7. `cd /home/user/wt/sign-out && git merge feature/safe-exercise-removal`, then `/tmp/relay-review/sign-out/tests.sh`, push; `/tmp/relay-review/safe-removal/ci.sh` waits for GitHub's checks.
+8. Update the tables and PR sentences below.
+
+
 **Found:** `688.patch`, "keeps an undone removal or asks when a second device adds a set after the lost reply" in `frontend/src/activeWorkoutLostAnswer.test.ts`. Before: `expected [ 'curl 12,10', 'press 5' ] to include 'squat 8,8'` (1 failed, 18 passed). Now it passes.
 
 **Cause:** the phone merges from the draft it last agreed with the server. If a save arrived without an answer, the right base is that save. The phone noticed this only while the server's copy was exactly its own save. After another device's save it used the older draft, so an undone removal looked unchanged and the server's merge took the removal.
