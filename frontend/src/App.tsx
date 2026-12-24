@@ -224,6 +224,7 @@ import {
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
 import { useConfirmedSaves } from './useConfirmedSaves';
+import { primeBodyGoalsFromDevice } from './bodyScreenData';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
@@ -1708,6 +1709,7 @@ function AppContent() {
       api.savedStartupData(historyStartRef.current).catch(() => null),
       // Saves confirmed after those copies were made.
       confirmedSaves.restore().catch(() => undefined),
+      primeBodyGoalsFromDevice(),
     ]).then(([cachedDashboard, saved]) => {
       if (cancelled) return;
       // The server's dashboard can arrive first; this device's older copy never replaces it.

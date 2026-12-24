@@ -101,7 +101,7 @@ describe('daily bodyweight check-in', () => {
     expect(container.querySelector('h2')?.textContent).toBe('Check-in');
     expect(container.querySelector('.quick-check-in-trend')).toBeNull();
     await act(async () =>
-      root.render(view({ weights: [86, 84.2], change: -1.8, checkIns: 2, onOpen: openBody })),
+      root.render(view({ weights: [86, 84.2], caption: '−1.8 kg in 30 days', onOpen: openBody })),
     );
     expect(container.querySelector('h2')?.textContent).toBe('Body weight');
     const trend = container.querySelector<HTMLButtonElement>('.quick-check-in-trend')!;
@@ -421,5 +421,129 @@ describe('combined single-button check-in', () => {
     expect(toast()).toBeNull();
     await submit();
     expect(save).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('A server answer that lands late on Home', () => {
+  const both = vi.fn<(weight: number, bodyFat?: number) => Promise<() => Promise<void>>>();
+  const fat = vi.fn<(bodyFat: number) => Promise<() => Promise<void>>>();
+  beforeEach(() => {
+    both.mockReset().mockResolvedValue(undo);
+    fat.mockReset().mockResolvedValue(undo);
+  });
+
+  /** Home as the server last answered: today's weight and body fat. */
+  async function answer(
+    weight: number | null,
+    bodyFat: number | null,
+    mode: 'combined' | 'combined-single' = 'combined-single',
+  ) {
+    await act(async () =>
+      root.render(
+        <DashboardQuickBodyweight
+          mode={mode}
+          latestBodyweight={weight ?? 84.2}
+          todayBodyweight={weight}
+          latestBodyFat={bodyFat ?? 18}
+          todayBodyFat={bodyFat}
+          onSave={both}
+          onSaveBodyFat={fat}
+        />,
+      ),
+    );
+  }
+  const weightField = () =>
+    container.querySelector<HTMLInputElement>('input[aria-label^="Bodyweight"]')!;
+  const fatField = () =>
+    container.querySelector<HTMLInputElement>('input[aria-label="Body fat percentage"]')!;
+  const shown = () => [weightField().value, fatField().value];
+  async function enter(input: HTMLInputElement, value: string) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  const press = (label: string) =>
+    act(async () => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+
+  it('fills fields nobody has touched', async () => {
+    await answer(null, null);
+    await answer(83.1, 17.5);
+    expect(shown()).toEqual(['83.1', '17.5']);
+  });
+
+  it('never replaces what is being typed, and what is on the screen is saved', async () => {
+    await answer(null, null);
+    await enter(weightField(), '84.6');
+    await enter(fatField(), '18.4');
+    await answer(83.1, 17.5);
+    expect(shown()).toEqual(['84.6', '18.4']);
+    await submit();
+    expect(both).toHaveBeenCalledExactlyOnceWith(84.6, 18.4);
+  });
+
+  it('keeps emptied fields', async () => {
+    await answer(null, null);
+    await enter(weightField(), '');
+    await enter(fatField(), '');
+    await answer(83.1, 17.5);
+    expect(shown()).toEqual(['', '']);
+  });
+
+  it('keeps the same number entered again', async () => {
+    await answer(84, 18);
+    await enter(weightField(), '84');
+    await enter(fatField(), '18');
+    await answer(83.1, 17.5);
+    expect(shown()).toEqual(['84', '18']);
+  });
+
+  it('keeps what was set with − and +', async () => {
+    await answer(83, 18);
+    await press('Increase by 0.1 kg');
+    await press('Increase body fat by 0.1%');
+    await answer(82, 17.5);
+    expect(shown()).toEqual(['83.1', '18.1']);
+  });
+
+  it('keeps what was entered after a failed save', async () => {
+    both.mockRejectedValueOnce(new Error('Check-in failed'));
+    await answer(null, null);
+    await enter(weightField(), '84.6');
+    await submit();
+    await answer(83.1, 17.5);
+    expect(weightField().value).toBe('84.6');
+  });
+
+  it('fills the fields again once they are saved, as after Undo', async () => {
+    await answer(null, null);
+    await enter(weightField(), '84.6');
+    await enter(fatField(), '18.4');
+    await submit();
+    await answer(84.6, 18.4);
+    await answer(83.1, 17.5);
+    expect(shown()).toEqual(['83.1', '17.5']);
+  });
+
+  it('keeps an entered body fat when only the weight is saved', async () => {
+    await answer(84, 18, 'combined');
+    await enter(fatField(), '18.4');
+    await press('Update weight');
+    await answer(83.1, 17.5, 'combined');
+    expect(shown()).toEqual(['83.1', '18.4']);
+  });
+
+  it('counts only the field that was saved, when each has its own button', async () => {
+    await answer(84, 18, 'combined');
+    await enter(weightField(), '84.6');
+    await enter(fatField(), '18.4');
+    await press('Update body fat');
+    expect(fat).toHaveBeenCalledExactlyOnceWith(18.4);
+    await answer(83.1, 17.5, 'combined');
+    expect(shown()).toEqual(['84.6', '17.5']);
+    await press('Update weight');
+    expect(both).toHaveBeenCalledExactlyOnceWith(84.6);
+    await answer(82.9, 17.5, 'combined');
+    expect(shown()).toEqual(['82.9', '17.5']);
   });
 });
