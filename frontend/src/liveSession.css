@@ -1,6 +1,8 @@
-/* Home's Up next slot while a workout is running: Up next's top row, then the name and Resume. */
+/* Home's Up next slot while a workout is running: Up next's top row, then the name and Resume.
+   A name too long to share the row takes it whole, with Resume below at full width. */
 .live-session-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
@@ -22,7 +24,7 @@
 }
 
 .pulse-card.live-session .live-session-row h2 {
-  flex: 1 1 auto;
+  flex: 999 1 auto;
   min-width: 0;
   margin: 0;
   overflow-wrap: break-word;
@@ -31,8 +33,15 @@
 }
 
 .pulse-card.live-session .live-session-row .pulse-button {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   width: auto;
   min-height: 2.75rem;
   padding-inline: 1.125rem;
+}
+
+/* A half-width card on a small phone is narrower than Resume with its usual side padding. */
+@container (max-width: 10.5rem) {
+  .pulse-card.live-session .live-session-row .pulse-button {
+    padding-inline: 0.75rem;
+  }
 }
