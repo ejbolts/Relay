@@ -37,6 +37,7 @@ import './splitVolume.css';
 import './trainingSplit.css';
 import './calendarDay.css';
 import './historySetTable.css';
+import './sessionSearch.css';
 import './restAlertReminder.css';
 import './appDialogs.css';
 import './borderLossDialog.css';

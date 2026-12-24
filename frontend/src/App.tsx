@@ -3153,6 +3153,7 @@ function AppContent() {
                 key={`${historyOpenId ?? 'history'}-${historyExerciseId ?? 'all'}-${historyMovementId ?? 'any'}-${historyOpenCount}`}
                 workouts={shownWorkouts}
                 syncingWorkoutIds={syncingWorkoutIds}
+                deletingWorkoutId={deletingWorkoutId}
                 categoryColors={workoutTypeColors}
                 measurements={measurements}
                 exercises={exercises}

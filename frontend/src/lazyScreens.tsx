@@ -79,6 +79,10 @@ export const HistoryScreen = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.HistoryScreen),
   { ...screen, soon: true },
 );
+export const SessionSearch = lazyComponent(
+  () => import('./SessionSearch').then((module) => module.SessionSearch),
+  dialog(),
+);
 export const SharedWorkoutHistory = lazyComponent(
   () => import('./HistoryScreen').then((module) => module.SharedWorkoutHistory),
   panel,

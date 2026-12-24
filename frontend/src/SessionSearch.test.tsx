@@ -1,0 +1,375 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { api, ApiError } from './api';
+import type { ConnectionPhase } from './connectionStatus';
+import { SessionSearch } from './SessionSearch';
+import type { SessionSearchAnswer, SessionSearchMatch, SessionSearchResult } from './workoutSearch';
+import type { Exercise, TrackedWorkout, WorkoutTypeColors } from './types';
+import type { SessionSearchView } from './useSessionSearch';
+
+let phase: ConnectionPhase = 'online';
+vi.mock('./connectionStatus', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./connectionStatus')>()),
+  useConnectionState: () => ({ phase }),
+}));
+
+const match = (changes: Partial<SessionSearchMatch> = {}): SessionSearchMatch => ({
+  movement_id: null,
+  exercise_id: null,
+  exercise_name: null,
+  other_name: null,
+  note: null,
+  ...changes,
+});
+const result = (id: string, changes: Partial<SessionSearchResult> = {}): SessionSearchResult => ({
+  id,
+  name: id,
+  workout_date: '2026-10-12',
+  category: 'push',
+  workout_type_id: null,
+  duration_minutes: 65,
+  is_sample: false,
+  exercise_ids: ['press'],
+  matches: [],
+  ...changes,
+});
+const answer = (results: SessionSearchResult[], total = results.length, page = 1) => ({
+  total,
+  page,
+  page_size: 10,
+  results,
+});
+const press = {
+  id: 'press',
+  name: 'Overhead Press',
+  category: 'push',
+  kind: 'strength',
+  alternative_names: ['Military Press'],
+} as Exercise;
+const workout = (id: string, date: string, notes: string | null = null) =>
+  ({
+    id,
+    name: id,
+    workout_date: date,
+    category: 'push',
+    notes,
+    duration_minutes: 65,
+    is_sample: false,
+    movements: [
+      { id: `${id}-press`, order_index: 0, notes: null, exercise: press, sets: [] },
+    ] as unknown,
+  }) as TrackedWorkout;
+
+let container: HTMLDivElement;
+let root: Root;
+let kept: SessionSearchView;
+const onClose = vi.fn();
+const asked = vi.spyOn(api, 'searchWorkouts');
+const readWeek = vi.spyOn(api, 'listOlderHistory');
+const loaded = [
+  workout('Garage day', '2026-10-14', 'Slept badly'),
+  workout('Push day', '2026-10-12'),
+];
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  phase = 'online';
+  kept = { query: '', outcome: null, found: null, scroll: 0 };
+  container = document.body.appendChild(document.createElement('div'));
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const show = (changes: Partial<Parameters<typeof SessionSearch>[0]> = {}) =>
+  act(async () =>
+    root.render(
+      <SessionSearch
+        view={kept}
+        onChange={(view) => (kept = view)}
+        workouts={loaded}
+        exercises={[press]}
+        loadedFrom="2026-09-01"
+        deletingWorkoutId={null}
+        categoryColors={{} as WorkoutTypeColors}
+        weekStartDay={1}
+        today="2026-10-16"
+        renderCard={(item, card) => (
+          <article key={item.id}>
+            <button ref={card.summaryRef} aria-expanded={card.open} onClick={card.onToggle}>
+              {item.name}
+            </button>
+            {card.open &&
+              item.movements.map((movement) => (
+                <div
+                  key={movement.id}
+                  tabIndex={-1}
+                  ref={movement.id === card.targetMovementId ? card.targetExerciseRef : null}
+                >
+                  {movement.exercise.name}
+                </div>
+              ))}
+          </article>
+        )}
+        onClose={onClose}
+        {...changes}
+      />,
+    ),
+  );
+const field = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;
+async function type(value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
+    field().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const wait = (ms = 250) => act(async () => vi.advanceTimersByTime(ms));
+const search = async (value: string) => {
+  await type(value);
+  await wait();
+};
+const said = () => document.querySelector('[role="status"]')!.textContent;
+const listed = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="Sessions found"] button')].map(
+    (item) => item.querySelector('strong')!.textContent,
+  );
+const button = (name: string) =>
+  [...document.querySelectorAll('button')].find(
+    (item) => (item.getAttribute('aria-label') ?? item.textContent) === name,
+  )!;
+const click = (element: HTMLElement) => act(async () => element.click());
+const frames = () =>
+  act(async () => {
+    for (let index = 0; index < 2; index += 1)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
+it('searches once typing rests, and shows where the words were found', async () => {
+  asked.mockResolvedValue(
+    answer([
+      result('Garage press', {
+        matches: [
+          match({ note: 'Pressed for time' }),
+          match({
+            movement_id: 'one',
+            exercise_name: 'Overhead Press',
+            other_name: 'Military Press',
+          }),
+          match({ movement_id: 'two', exercise_name: 'Squat', note: 'Then a slow leg press' }),
+          match({ movement_id: 'three', exercise_name: 'Bench Press' }),
+          match({ movement_id: 'four', exercise_name: 'Leg Press' }),
+        ],
+      }),
+    ]),
+  );
+  await show();
+  expect(document.activeElement).toBe(field());
+  await type('pre');
+  await wait(100);
+  await type('press');
+  await wait(100);
+  expect(asked).not.toHaveBeenCalled();
+  expect(said()).toBe('Searching…');
+  await wait(150);
+  expect(asked).toHaveBeenCalledTimes(1);
+  expect(asked).toHaveBeenCalledWith('press', 1, expect.any(AbortSignal));
+
+  expect(said()).toBe('1 session');
+  expect(listed()).toEqual(['Garage press']);
+  const [card] = document.querySelectorAll('ul[aria-label="Sessions found"] li');
+  expect(card.querySelector('small')!.textContent).toBe('Mon 12 Oct 2026 · 1h 5min');
+  expect(
+    [...card.querySelectorAll('.session-search-match')].map((item) => item.textContent),
+  ).toEqual([
+    'Pressed for time',
+    'Overhead Press (also Military Press)',
+    'Squat: Then a slow leg press',
+    'and 2 more',
+  ]);
+  expect([...card.querySelectorAll('mark')].map((item) => item.textContent)).toEqual([
+    'press',
+    'Press',
+    'Press',
+    'Press',
+    'press',
+  ]);
+
+  // Another space is not another search.
+  await search('press ');
+  expect(asked).toHaveBeenCalledTimes(1);
+});
+
+it('asks for two letters, and says when nothing matches', async () => {
+  asked.mockResolvedValue(answer([]));
+  await show();
+  await search('a');
+  expect(asked).not.toHaveBeenCalled();
+  expect(said()).toBe('Type at least 2 letters.');
+  await search('incline%');
+  expect(said()).toBe('No sessions match “incline%”.');
+  await click(button('Clear search'));
+  expect(field().value).toBe('');
+  expect(said()).toBe('');
+  expect(document.activeElement).toBe(field());
+});
+
+it('drops an answer to older words', async () => {
+  const answers: ((value: SessionSearchAnswer) => void)[] = [];
+  asked.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  await show();
+  await search('sq');
+  await search('squat');
+  const [older, newer] = asked.mock.calls.map((call) => call[2]);
+  expect([older.aborted, newer.aborted]).toEqual([true, false]);
+  await act(async () => answers[1](answer([result('Squat day')])));
+  await act(async () => answers[0](answer([result('Older words')])));
+  expect(listed()).toEqual(['Squat day']);
+  expect(said()).toBe('1 session');
+});
+
+it('turns pages', async () => {
+  asked.mockImplementation(async (_query, page) => answer([result(`Page ${page}`)], 21, page));
+  await show();
+  await search('press');
+  expect(said()).toBe('21 sessions');
+  await click(button('Page 3 of 3'));
+  expect(asked).toHaveBeenLastCalledWith('press', 3, expect.any(AbortSignal));
+  expect(listed()).toEqual(['Page 3']);
+  // New words start at the first page again.
+  await search('squat');
+  expect(asked).toHaveBeenLastCalledWith('squat', 1, expect.any(AbortSignal));
+});
+
+it('searches the sessions saved here without a connection, and asks again when it is back', async () => {
+  asked.mockRejectedValue(new TypeError('Failed to fetch'));
+  await show();
+  await search('slept');
+  expect(said()).toBe(
+    'Search needs a connection. Only the sessions saved on this device since Tue 1 Sep 2026 were searched: 1 session.',
+  );
+  expect(listed()).toEqual(['Garage day']);
+  await search('military');
+  expect(listed()).toEqual(['Garage day', 'Push day']);
+  await search('squat');
+  expect(said()).toContain('were searched: no matches.');
+
+  asked.mockResolvedValue(answer([result('Squat day')]));
+  phase = 'checking';
+  await show();
+  const before = asked.mock.calls.length;
+  phase = 'online';
+  await show();
+  expect(asked.mock.calls.length).toBe(before + 1);
+  expect(said()).toBe('1 session');
+  expect(listed()).toEqual(['Squat day']);
+});
+
+it('stops waiting for a server that never answers', async () => {
+  asked.mockImplementation(
+    (_query, _page, signal) =>
+      new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+      ),
+  );
+  await show();
+  await search('slept');
+  await wait(14_000);
+  expect(said()).toBe('Searching…');
+  await wait(1_000);
+  expect(said()).toContain('Search needs a connection.');
+});
+
+it('says why a search failed and tries again', async () => {
+  asked.mockRejectedValueOnce(new ApiError('That was a lot of searches.', 'limited', 429));
+  await show();
+  await search('press');
+  expect(said()).toBe('That was a lot of searches.');
+  expect(listed()).toEqual([]);
+  asked.mockResolvedValue(answer([result('Push day')]));
+  await click(button('Try again'));
+  expect(listed()).toEqual(['Push day']);
+  expect(button('Try again')).toBeUndefined();
+});
+
+it('opens a session in its week, and Back returns to the results as they were', async () => {
+  asked.mockResolvedValue(
+    answer([
+      result('Garage day'),
+      result('Push day', {
+        matches: [match({ movement_id: 'Push day-press', exercise_name: 'Overhead Press' })],
+      }),
+    ]),
+  );
+  await show();
+  await search('press');
+  await click(document.querySelectorAll<HTMLButtonElement>('ul button')[1]);
+  await frames();
+
+  expect(document.querySelector('.popup-dialog-heading')!.textContent).toBe('Push day');
+  const week = document.querySelector('section[aria-label="This week"]')!;
+  expect(
+    [...week.querySelectorAll('button')].map((item) => [
+      item.textContent,
+      item.getAttribute('aria-expanded'),
+    ]),
+  ).toEqual([
+    ['Garage day', 'false'],
+    ['Push day', 'true'],
+  ]);
+  // At the exercise with the words.
+  expect(document.activeElement!.textContent).toBe('Overhead Press');
+  expect(readWeek).not.toHaveBeenCalled();
+
+  await act(async () => {
+    document.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  expect(field().value).toBe('press');
+  expect(listed()).toEqual(['Garage day', 'Push day']);
+  expect(document.activeElement).toBe(document.querySelectorAll('ul button')[1]);
+  expect(asked).toHaveBeenCalledTimes(1);
+  await click(button('Back'));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('reads only the week of a session that is not loaded', async () => {
+  asked.mockResolvedValue(answer([result('Old day', { workout_date: '2024-03-06' })]));
+  readWeek.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  await show();
+  await search('old');
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  expect(said()).toBe('This session is not saved on this device. Opening it needs a connection.');
+  readWeek.mockResolvedValue({ workouts: [workout('Old day', '2024-03-06')], heatmap: [] });
+  await click(button('Try again'));
+  expect(readWeek).toHaveBeenLastCalledWith('2024-03-04', '2024-03-10');
+  await frames();
+  expect(document.activeElement!.textContent).toBe('Old day');
+});
+
+it('leaves out a session that was just deleted', async () => {
+  asked.mockResolvedValue(answer([result('Garage day'), result('Push day')], 12));
+  await show();
+  await search('day');
+  await click(document.querySelectorAll<HTMLButtonElement>('ul button')[1]);
+  await show({ deletingWorkoutId: 'Push day', workouts: [loaded[0]] });
+  expect(field().value).toBe('day');
+  expect(listed()).toEqual(['Garage day']);
+  expect(said()).toBe('11 sessions');
+});

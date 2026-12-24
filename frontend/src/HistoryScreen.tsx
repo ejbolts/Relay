@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { api } from './api';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { builtinTypeColors, effectiveWorkoutType } from './workoutTypes';
@@ -72,7 +72,11 @@ import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
 import { OverlayScreenHeader } from './OverlayScreenHeader';
 import { EmptyState } from './EmptyState';
-import { ProgressScreen } from './lazyScreens';
+import { ProgressScreen, SessionSearch } from './lazyScreens';
+import { usePanelShown } from './panelShown';
+import { useSessionSearch } from './useSessionSearch';
+
+type HistoryWorkoutCardProps = ComponentProps<typeof HistoryWorkoutCard>;
 
 const categoryNames: Record<WorkoutCategory, string> = {
   upper: 'Upper body',
@@ -89,6 +93,7 @@ export function HistoryScreen({
   dataRevision,
   workouts,
   syncingWorkoutIds = [],
+  deletingWorkoutId = null,
   categoryColors,
   measurements,
   exercises,
@@ -129,6 +134,8 @@ export function HistoryScreen({
   workouts: TrackedWorkout[];
   /** Finished workouts still syncing, shown from this device's copy without their actions. */
   syncingWorkoutIds?: string[];
+  /** The workout that goes once its Undo has passed; `workouts` leaves it out already. */
+  deletingWorkoutId?: string | null;
   categoryColors: WorkoutTypeColors;
   measurements: BodyMeasurement[];
   exercises: Exercise[];
@@ -281,6 +288,9 @@ export function HistoryScreen({
     [hiddenTypes, pageWindow.end, pageWindow.start, types, weekStartDay, workouts],
   );
   const recordCounts = useMemo(() => recordCountsByWorkout(personalRecords), [personalRecords]);
+  const search = useSessionSearch(
+    usePanelShown() && section === 'history' && !cardioPage && !machineFilter,
+  );
   const sectionIndicatorRef = useSlidingIndicator<HTMLDivElement>(section);
   // Each section stays mounted once opened, so switching back only reveals it instead of
   // rebuilding the calendar and charts.
@@ -426,6 +436,17 @@ export function HistoryScreen({
         })}
       />
     );
+  }
+
+  /** The same card in the session search, which keeps its own open one. */
+  function renderFoundCard(workout: TrackedWorkout, found: Partial<HistoryWorkoutCardProps>) {
+    return cloneElement<HistoryWorkoutCardProps>(renderWorkoutCard(workout), {
+      ...found,
+      onFilterMachine: (photo, exerciseName) => {
+        search.close();
+        filterByMachine({ photo, exerciseName });
+      },
+    });
   }
 
   useEffect(() => {
@@ -743,6 +764,16 @@ export function HistoryScreen({
               )}
               {(workouts.length > 0 || hasOlder) && (
                 <div className="history-session-pages" ref={sessionListRef}>
+                  <button
+                    type="button"
+                    className="session-search-open"
+                    aria-label="Search sessions"
+                    title="Search sessions"
+                    aria-haspopup="dialog"
+                    onClick={search.open}
+                  >
+                    <Icon name="search" />
+                  </button>
                   {pageNeedsOlder ? (
                     <div className="history-page-status" role={olderError ? 'alert' : 'status'}>
                       {olderError ? (
@@ -801,6 +832,21 @@ export function HistoryScreen({
               today={today}
               onSelect={filterByMachine}
               onClose={() => setMachinePickerOpen(false)}
+            />
+          )}
+          {search.view && (
+            <SessionSearch
+              view={search.view}
+              onChange={search.onChange}
+              workouts={workouts}
+              exercises={exercises}
+              loadedFrom={hasOlder ? historyStart : null}
+              deletingWorkoutId={deletingWorkoutId}
+              categoryColors={categoryColors}
+              weekStartDay={weekStartDay}
+              today={today}
+              renderCard={renderFoundCard}
+              onClose={search.close}
             />
           )}
         </CachedTabPanel>
