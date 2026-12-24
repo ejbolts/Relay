@@ -67,12 +67,13 @@ export function useAppNotices(userId: string | null): AppNoticesState {
       .getAppNotices()
       .then((notices) => {
         if (stopped) return;
-        // However late, the answer still tells the bell what has been seen. What was recorded
-        // here while it was on its way stays recorded.
+        // However late, and from a copy too, it still tells the bell what has been seen. What was
+        // recorded here while it was on its way stays recorded.
         setState((previous) => ({
           userId,
           ready: true,
-          answered: true,
+          // This device's saved copy stands in for a slow or missing answer; it is not the answer.
+          answered: !notices.saved,
           notices: newerAppNotices(known(previous), notices),
         }));
       }, goOn)

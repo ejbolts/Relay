@@ -99,6 +99,22 @@ describe('useAppNotices', () => {
     });
   });
 
+  it('does not take the copy this device saved for the answer of the account', async () => {
+    vi.mocked(api.getAppNotices).mockResolvedValue({
+      release_seen: '1.3.0',
+      weekly_review_seen: '2026-11-09',
+      saved: true,
+    });
+    await render('alice');
+    expect(state).toEqual(
+      expect.objectContaining({
+        ready: true,
+        answered: false,
+        notices: { release_seen: '1.3.0', weekly_review_seen: '2026-11-09' },
+      }),
+    );
+  });
+
   it('asks the account again for a new visit, holding on to what it knew', async () => {
     vi.mocked(api.getAppNotices).mockResolvedValueOnce({
       release_seen: '1.3.0',
