@@ -147,7 +147,12 @@ export function SessionSearch({
   const field = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  if (found && found.id === deletingWorkoutId) setFound(null);
+  /** The session deleted from here, and the words that found it. */
+  const [deleted, setDeleted] = useState<{ id: string; query: string } | null>(null);
+  if (found && found.id === deletingWorkoutId) {
+    setFound(null);
+    setDeleted({ id: found.id, query: asked.query });
+  }
 
   useEffect(() => {
     onChange({ query, outcome, found, scroll: scroll.current });
@@ -233,14 +238,26 @@ export function SessionSearch({
     () => (offline ? searchLoadedSessions(workouts, words) : []),
     [offline, words, workouts],
   );
-  const page = outcome?.asked.page ?? 1;
   const pageSize = outcome?.answer?.page_size ?? LIST_PAGE_SIZE;
+  const askedPage = outcome?.asked.page ?? 1;
+  const page = offline
+    ? Math.min(askedPage, Math.max(1, Math.ceil(saved.length / pageSize)))
+    : askedPage;
   const onPage = offline
     ? saved.slice((page - 1) * pageSize, page * pageSize)
     : (outcome?.answer?.results ?? []);
   const results = onPage.filter((result) => result.id !== deletingWorkoutId);
-  const total =
-    (offline ? saved.length : (outcome?.answer?.total ?? 0)) - (onPage.length - results.length);
+  // The server still counts a deleted session, on every page, until its Undo has passed.
+  const uncounted =
+    results.length < onPage.length ||
+    (!offline &&
+      deleted !== null &&
+      deleted.id === deletingWorkoutId &&
+      sameWords(deleted.query, outcome?.asked.query ?? ''));
+  const total = (offline ? saved.length : (outcome?.answer?.total ?? 0)) - (uncounted ? 1 : 0);
+  // The page before takes the place of one whose only session was deleted.
+  if (page > 1 && onPage.length > 0 && !results.length && outcome?.asked === asked)
+    setAsked({ query: asked.query, page: page - 1 });
 
   const sessionName = (result: SessionSearchResult) =>
     mixedWorkoutName(

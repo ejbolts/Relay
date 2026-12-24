@@ -372,3 +372,33 @@ it('leaves out a session that was just deleted', async () => {
   expect(listed()).toEqual(['Garage day']);
   expect(said()).toBe('11 sessions');
 });
+
+it('shows the page before when the only session on the last page is deleted', async () => {
+  const pages = [result('Garage day'), result('Push day')];
+  asked.mockImplementation(async (_query, page) => answer([pages[page - 1]], 11, page));
+  await show();
+  await search('day');
+  await click(button('Page 2 of 2'));
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  await show({ deletingWorkoutId: 'Push day', workouts: [loaded[0]] });
+  expect(listed()).toEqual(['Garage day']);
+  expect(said()).toBe('10 sessions');
+  expect(button('Page 2 of 2')).toBeUndefined();
+  // Undo brings the session back to its page.
+  await show();
+  expect(said()).toBe('11 sessions');
+  expect(button('Page 2 of 2')).toBeDefined();
+});
+
+it('shows the page before without a connection too', async () => {
+  asked.mockRejectedValue(new TypeError('Failed to fetch'));
+  const days = Array.from({ length: 11 }, (_, index) => workout(`Day ${index}`, '2026-10-12'));
+  await show({ workouts: days });
+  await search('day');
+  await click(button('Page 2 of 2'));
+  const [last] = listed();
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  await show({ deletingWorkoutId: last, workouts: days.filter((day) => day.id !== last) });
+  expect(listed()).toHaveLength(10);
+  expect(said()).toContain('were searched: 10 found.');
+});
