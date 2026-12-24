@@ -284,7 +284,7 @@ training, "regular" the one with a year. They show the difference between two ve
   instead, a save that cannot get its turn answers "busy, try again in a moment" in a form the apps already retry,
   instead of a bare error.
 - **Done when:** Home answers in about a second during an import, and a blocked comment or reaction sends itself later.
-- **Status:** Reviewed; its points are being fixed.
+- **Status:** Pull request open: [#691](https://github.com/ejbolts/Relay/pull/691).
 
 ### B6. Nothing unchanged is downloaded twice, or worked out twice
 
@@ -348,7 +348,18 @@ training, "regular" the one with a year. They show the difference between two ve
   three. The next try worked, and nothing wrong was stored.
 - **Plan:** The two reads behind the list see one moment of the database: about five lines on the server.
 - **Done when:** The forced test answers every time, and reading the list costs what it costs today.
-- **Status:** Building.
+- **Status:** Built; Home is being added, then review.
+
+### B12. Undoing an import takes a moment
+
+- **Change:** Undoing an import deletes its workouts in one go instead of one by one.
+- **Why:** Undoing the import of a long history (1,652 workouts) keeps the server busy for 27 seconds of processor time,
+  longer than the import itself, and holds up everybody's saves meanwhile.
+- **Plan:** Two statements for the whole batch; the tables already remove what belongs to a workout. Friends' feeds are
+  told once. Merged after B5.
+- **Done when:** The same rows are left in every table as with the old way, on every sample account, in under a second
+  of processor time.
+- **Status:** Building. Found in the review of B5.
 
 ## C. Features and engagement
 
