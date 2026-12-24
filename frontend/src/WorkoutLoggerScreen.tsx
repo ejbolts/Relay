@@ -201,6 +201,7 @@ import {
   isSupersetUpNext,
   nextInSupersetRound,
   supersetGroupName,
+  withTemplateSupersets,
 } from './workoutSupersets';
 import { PrDetailDialog } from './lazyScreens';
 import {
@@ -581,14 +582,17 @@ export function WorkoutLogger({
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
   function templateMovements(items: SessionTemplate['exercises']): DraftMovement[] {
-    return templateDraftMovements(items, {
+    const newKey = () => crypto.randomUUID();
+    const drafts = templateDraftMovements(items, {
       workouts: historicalWorkouts,
       historyBaselines,
       date: initialDate,
       weightUnit,
       defaultRest,
-      newKey: () => crypto.randomUUID(),
+      newKey,
     });
+    const archivedIds = new Set(exercises.filter((item) => item.hidden).map((item) => item.id));
+    return withTemplateSupersets(drafts, items, archivedIds, newKey);
   }
   const [pickerOpen, setPickerOpen] = useState(false);
   const movementStackRef = useRef<HTMLDivElement>(null);
@@ -2299,7 +2303,8 @@ export function WorkoutLogger({
                 movement.exercise.id,
                 initialWorkout?.id ?? resumedWorkoutId ?? undefined,
                 Number.POSITIVE_INFINITY,
-                olderHistory?.get(movement.exercise.id)?.latest ?? null,
+                olderHistory?.get(movement.exercise.id)?.latest,
+                olderHistory?.get(movement.exercise.id)?.latest_working,
               )}
               onExerciseHistory={() => onExerciseHistory(movement.exercise.id)}
               onNotesChange={

@@ -35,6 +35,7 @@ import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
 import { TrainedWithPill } from './TrainedWithPill';
 import { MachinePhotoDetail } from './MachinePhotoDetail';
+import { RepeatWorkoutButton } from './RepeatWorkoutButton';
 
 export function HistoryWorkoutCard({
   bodyweight = null,
@@ -58,6 +59,9 @@ export function HistoryWorkoutCard({
   showYear = false,
   onToggle,
   onOpenExercise,
+  onRepeat,
+  repeatStarting,
+  onOpenCurrentWorkout,
   onResume,
   onEdit,
   onDelete,
@@ -90,6 +94,12 @@ export function HistoryWorkoutCard({
   onToggle: () => void;
   /** Omitted for another member's shared workout, which is read-only. */
   onOpenExercise?: (exerciseId: string) => void;
+  /** Starts a new workout with this one's exercises. */
+  onRepeat?: () => void;
+  /** Repeat was pressed and waits for the latest training. */
+  repeatStarting?: boolean;
+  /** Opens the workout in progress, which Repeat offers while there is one. */
+  onOpenCurrentWorkout?: () => void;
   onResume?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -334,6 +344,15 @@ export function HistoryWorkoutCard({
           )}
           {!detailsOnly && workout.notes && (
             <p className="history-workout-notes">{workout.notes}</p>
+          )}
+          {onRepeat && onOpenCurrentWorkout && (
+            <RepeatWorkoutButton
+              name={workoutDisplayName(workout)}
+              activeWorkout={activeWorkout}
+              starting={repeatStarting}
+              onRepeat={onRepeat}
+              onOpenCurrent={onOpenCurrentWorkout}
+            />
           )}
           {onResume && onEdit && onDelete && (
             <div className="workout-actions">

@@ -1,0 +1,11 @@
+.repeat-workout {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.875rem;
+}
+
+.repeat-workout > small {
+  color: var(--p-ink-2);
+  font-size: 0.75rem;
+  text-align: center;
+}

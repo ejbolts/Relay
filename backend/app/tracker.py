@@ -90,6 +90,7 @@ from .models import (
     WorkoutType,
     movement_machine_photos,
 )
+from .one_moment import one_moment
 from .photo_storage import (
     PhotoValidationError,
     delete_machine_photo_files,
@@ -202,6 +203,7 @@ from .training_metrics import (
     estimated_one_rep_max,
     get_setting,
     is_pr_eligible,
+    is_warmup,
     is_working_set,
     muscle_credits,
     muscle_volume,
@@ -1507,6 +1509,10 @@ def list_machine_photo_workouts(
     photo_id: str, db: DbSession, user: CurrentUser
 ) -> list[TrainingWorkout]:
     """Saved workouts where this machine was pinned, newest first."""
+    return one_moment(db, lambda: machine_photo_workouts(photo_id, db, user))
+
+
+def machine_photo_workouts(photo_id: str, db: Session, user: User) -> list[TrainingWorkout]:
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -2600,8 +2606,11 @@ def list_personal_records(
         response,
         db,
         user,
-        lambda: personal_records(
-            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        lambda: one_moment(
+            db,
+            lambda: personal_records(
+                db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+            ),
         ),
     )
 
@@ -2870,7 +2879,7 @@ def weekly_muscle_volume(
     start_date = start or start_of_week(end_date, training_preferences(db, user.id).week_start)
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
-    workouts = workouts_between(db, user.id, start_date, end_date)
+    workouts = one_moment(db, lambda: workouts_between(db, user.id, start_date, end_date))
     totals = muscle_volume(workouts, start_date, end_date)
     return [
         MuscleVolumeRead(muscle_name=name, set_total=value)
@@ -2937,7 +2946,7 @@ def repeated_finish(
 
 @router.get("/workouts", response_model=list[TrainingWorkoutRead])
 def list_workouts(db: DbSession, user: CurrentUser) -> list[TrainingWorkout]:
-    return with_trained_with(db, user, workouts_between(db, user.id))
+    return one_moment(db, lambda: with_trained_with(db, user, workouts_between(db, user.id)))
 
 
 @router.get("/training-time", response_model=TrainingTimeRead)
@@ -2975,8 +2984,13 @@ def read_workout_snapshot(
 def get_workout_snapshot(
     db: Session, user: User, start: date | None, end: date | None, compact: bool = False
 ) -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
-    revision = workout_cache_revision(db, user.id)
-    workouts = with_trained_with(db, user, workouts_between(db, user.id, start, end))
+    revision, workouts = one_moment(
+        db,
+        lambda: (
+            workout_cache_revision(db, user.id),
+            with_trained_with(db, user, workouts_between(db, user.id, start, end)),
+        ),
+    )
     if compact:
         return CompactWorkoutSnapshotRead(
             revision=revision,
@@ -3020,7 +3034,11 @@ def list_exercise_history_baselines(
 ) -> Response:
     # Read on every opening by both apps; it only changes when the account's data does.
     return conditional_read(
-        request, response, db, user, lambda: exercise_history_baselines(db, user, before)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_history_baselines(db, user, before)),
     )
 
 
@@ -3040,6 +3058,31 @@ def strength_best_read(best: BestSet | None) -> StrengthBestRead | None:
         bodyweight_kg=bodyweight_kg,
         workout_date=workout_date,
     )
+
+
+class OlderSession:
+    """One exercise in one workout, as its rows are scanned. Usually it has one movement there;
+    exercises merged since then leave it several."""
+
+    def __init__(self, row: Row) -> None:
+        self.row = row
+        self.movement_notes: dict[str, str | None] = {}
+        self.working_sets = 0
+
+    def add(self, row: Row) -> None:
+        self.movement_notes[row.movement_id] = row.movement_notes
+        self.working_sets += not is_warmup(row)
+
+    def read(self, sets: dict[str, list[WorkoutSetRead]]) -> ExerciseLatestSessionRead:
+        return ExerciseLatestSessionRead(
+            workout_id=self.row.workout_id,
+            workout_date=self.row.workout_date,
+            workout_name=self.row.workout_name,
+            # Each note once, in the order of the workout.
+            movement_notes="\n".join(dict.fromkeys(filter(None, self.movement_notes.values())))
+            or None,
+            sets=[item for movement_id in self.movement_notes for item in sets[movement_id]],
+        )
 
 
 def exercise_history_baselines(
@@ -3119,19 +3162,26 @@ def exercise_history_baselines(
     cardio_bests: dict[str, CardioBests] = defaultdict(CardioBests)
     block_cardio: dict[str, dict[str, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
     fresh_cardio: dict[str, dict[date, CardioBests]] = defaultdict(lambda: defaultdict(CardioBests))
-    latest: dict[str, ExerciseLatestSessionRead] = {}
-    latest_movement_ids: dict[str, str] = {}
+    # Each exercise's newest sessions by workout, down to the second one with a working set.
+    newest: dict[str, dict[str, OlderSession]] = defaultdict(dict)
+    working_sessions: dict[str, int] = defaultdict(int)
+    found: set[str] = set()
     for row in rows:
         weights = reps_by_weight.setdefault(row.exercise_id, {})
-        if row.completed and row.exercise_id not in latest:
-            latest[row.exercise_id] = ExerciseLatestSessionRead(
-                workout_id=row.workout_id,
-                workout_date=row.workout_date,
-                workout_name=row.workout_name,
-                movement_notes=row.movement_notes,
-                sets=[],
-            )
-            latest_movement_ids[row.movement_id] = row.exercise_id
+        if row.completed and row.exercise_id not in found:
+            sessions = newest[row.exercise_id]
+            session = sessions.get(row.workout_id)
+            if session is None and working_sessions[row.exercise_id] < 2:
+                session = sessions[row.workout_id] = OlderSession(row)
+            if session is not None:
+                had_working_sets = session.working_sets > 0
+                session.add(row)
+                working_sessions[row.exercise_id] += (
+                    session.working_sets > 0 and not had_working_sets
+                )
+            # Workouts saved at the same moment, as an import's are, can have their rows mixed.
+            elif row.workout_date < next(reversed(sessions.values())).row.workout_date:
+                found.add(row.exercise_id)
         # Mirrors the client's cardio record checks: time, distance and pace bests.
         if row.kind == ExerciseKind.CARDIO:
             if is_cardio_record_eligible(row):
@@ -3194,18 +3244,37 @@ def exercise_history_baselines(
             scoped = block_weights[exercise_id][block.id]
             scoped[weight] = max(scoped.get(weight, 0), reps)
 
-    if latest_movement_ids:
+    # What the client suggests sets from: the last session, or the last with a working set.
+    shown: dict[str, tuple[OlderSession, OlderSession | None]] = {}
+    working_sets_before: dict[str, int] = {}
+    for exercise_id, by_workout in newest.items():
+        sessions = list(by_workout.values())
+        working = [session for session in sessions if session.working_sets]
+        shown[exercise_id] = (
+            sessions[0],
+            working[0] if working and working[0] is not sessions[0] else None,
+        )
+        if len(working) > 1 and working[1].working_sets > working[0].working_sets:
+            working_sets_before[exercise_id] = working[1].working_sets
+    sets_by_movement: dict[str, list[WorkoutSetRead]] = defaultdict(list)
+    movement_ids = [
+        movement_id
+        for pair in shown.values()
+        for session in pair
+        if session is not None
+        for movement_id in session.movement_notes
+    ]
+    if movement_ids:
         for item in db.scalars(
             select(WorkoutSet)
-            .where(
-                WorkoutSet.movement_id.in_(latest_movement_ids),
-                WorkoutSet.completed.is_(True),
-            )
+            .where(WorkoutSet.movement_id.in_(movement_ids), WorkoutSet.completed.is_(True))
             .order_by(WorkoutSet.order_index)
         ):
-            latest[latest_movement_ids[item.movement_id]].sets.append(
-                WorkoutSetRead.model_validate(item)
-            )
+            sets_by_movement[item.movement_id].append(WorkoutSetRead.model_validate(item))
+
+    def session_read(exercise_id: str, which: int) -> ExerciseLatestSessionRead | None:
+        session = shown.get(exercise_id, (None, None))[which]
+        return None if session is None else session.read(sets_by_movement)
 
     def cardio_fields(bests: CardioBests | None) -> dict:
         if bests is None:
@@ -3231,7 +3300,9 @@ def exercise_history_baselines(
                 WeightRepsRead(weight_kg=weight, reps=reps)
                 for weight, reps in sorted(weights.items())
             ],
-            latest=latest.get(exercise_id),
+            latest=session_read(exercise_id, 0),
+            latest_working=session_read(exercise_id, 1),
+            working_sets_before=working_sets_before.get(exercise_id),
             block_bests=[
                 BlockHistoryBaselineRead(
                     **cardio_fields(block_cardio[exercise_id].get(block_id)),
@@ -3368,6 +3439,16 @@ def export_workout_csv(
     start_date: date | None = None,
     end_date: date | None = None,
     workout_id: str | None = None,
+) -> Response:
+    return one_moment(db, lambda: workout_csv(db, user, start_date, end_date, workout_id))
+
+
+def workout_csv(
+    db: Session,
+    user: User,
+    start_date: date | None,
+    end_date: date | None,
+    workout_id: str | None,
 ) -> Response:
     if start_date and end_date and start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
@@ -3672,7 +3753,9 @@ async def import_workout_csv(
 
 @router.get("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
 def get_workout(workout_id: str, db: DbSession, user: CurrentUser) -> TrainingWorkout:
-    return with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(
+        db, lambda: with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    )
 
 
 @router.put("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
@@ -3755,7 +3838,7 @@ def replace_workout(
 @router.get("/workouts/{workout_id}/border-impact", response_model=BorderImpactRead)
 def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> BorderImpactRead:
     """The borders deleting this workout would take away, for the delete confirmation."""
-    return border_impact(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(db, lambda: border_impact(db, user, load_workout(db, user.id, workout_id)))
 
 
 @router.delete("/workouts/{workout_id}", status_code=204)
@@ -3972,7 +4055,11 @@ def read_dashboard(
     """
     # Read on every opening; it changes with the account's data and the date (both in the key).
     return conditional_read(
-        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date, compact)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: dashboard(db, user, calendar_start, on_date, compact)),
     )
 
 
@@ -4356,7 +4443,11 @@ def read_exercise_progress(
     block_id: str | None = None,
 ) -> Response:
     return conditional_read(
-        request, response, db, user, lambda: exercise_progress(exercise_id, db, user, block_id)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_progress(exercise_id, db, user, block_id)),
     )
 
 

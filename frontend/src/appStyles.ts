@@ -76,6 +76,7 @@ import './importReview.css';
 import './workoutShareCard.css';
 import './workoutPhotos.css';
 import './workoutShareMenu.css';
+import './repeatWorkout.css';
 import './YouTubeConnectionPanel.css';
 import './profilePhotoCrop.css';
 import './bodySizes.css';
