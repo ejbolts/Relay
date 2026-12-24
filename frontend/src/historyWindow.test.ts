@@ -4,8 +4,10 @@ import {
   hasOlderHistory,
   initialHistoryStart,
   keepLoadedBefore,
+  loadedDays,
   olderHistoryWindow,
   prependOlderDays,
+  withRestOfDays,
   withWorkout,
 } from './historyWindow';
 import type { HeatmapDay, TrackedWorkout } from './types';
@@ -90,6 +92,44 @@ describe('history windows', () => {
     const merged = withWorkout(loaded, fresh);
     expect(merged.map((item) => item.id)).toEqual(['a', 'b']);
     expect(merged[1]).toBe(fresh);
+  });
+
+  it.each([
+    [
+      'the week the loaded days start in',
+      '2026-08-31',
+      '2026-09-06',
+      '2026-09-01',
+      ['here'],
+      false,
+    ],
+    [
+      'a week that starts with the first loaded day',
+      '2026-09-01',
+      '2026-09-07',
+      '2026-09-01',
+      ['later', 'here'],
+      true,
+    ],
+    ['a week before the loaded days', '2026-08-24', '2026-08-30', '2026-09-01', [], false],
+    ['any week once the whole history is loaded', '2026-08-31', '2026-09-06', null, ['here'], true],
+  ])('tells what is loaded of %s', (_week, start, end, loadedFrom, ids, whole) => {
+    const loaded = [workout('later', '2026-09-07'), workout('here', '2026-09-02')];
+    const days = loadedDays(loaded, start, end, loadedFrom);
+    expect(days.workouts.map((item) => item.id)).toEqual(ids);
+    expect(days.whole).toBe(whole);
+  });
+
+  it('adds the rest of the days, newest first, and keeps the loaded copies', () => {
+    const loaded = [workout('here', '2026-09-02')];
+    const rest = [
+      workout('new', '2026-09-03'),
+      workout('here', '2026-09-02'),
+      workout('old', '2026-08-31'),
+    ];
+    const days = withRestOfDays(loaded, rest);
+    expect(days.map((item) => item.id)).toEqual(['new', 'here', 'old']);
+    expect(days[1]).toBe(loaded[0]);
   });
 
   it('keeps only what loaded beyond a refresh window', () => {

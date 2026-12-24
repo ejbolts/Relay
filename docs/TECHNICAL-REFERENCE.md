@@ -539,9 +539,9 @@ The search button at the head of **Training > Sessions** finds past workouts wit
 
 - The names and notes are read and compared in Python, without case or accents, because SQLite's `LIKE` only ignores the case of A to Z. `%`, `_` and `\` are therefore ordinary characters. The read uses the existing indexes and takes about 30 ms of processor time for 1,650 workouts, and 60 to 70 ms with several thousand notes. Fewer than two letters find nothing, and an account can search 120 times a minute.
 - `frontend/src/workoutSearch.ts` marks the words, and applies the same rule to the workouts already loaded when the server cannot be reached; the screen then says that only those were searched. Change both rules together.
-- A result opens in its week of the session list, with the same cards. Opening the editor or an exercise from there puts the search away, and Back to that history entry brings it back with its words (`frontend/src/useSessionSearch.ts`); it is never kept for another account.
+- A result opens in its week of the session list, with the same cards. A session that is loaded opens at once, also when its week starts before the first loaded day (`loadedDays` in `frontend/src/historyWindow.ts`): the rest of the week is then read, and until it is here the week shows no totals and says why. Opening the editor or an exercise from there puts the search away, and Back to that history entry brings it back with its words (`frontend/src/useSessionSearch.ts`); it is never kept for another account.
 
-Test with `backend/tests/test_workout_search.py`, `frontend/src/workoutSearch.test.ts`, `frontend/src/SessionSearch.test.tsx`, `frontend/src/useSessionSearch.test.tsx` and `frontend/src/AppSessionSearch.test.tsx`.
+Test with `backend/tests/test_workout_search.py`, `frontend/src/workoutSearch.test.ts`, `frontend/src/historyWindow.test.ts`, `frontend/src/SessionSearch.test.tsx`, `frontend/src/useSessionSearch.test.tsx` and `frontend/src/AppSessionSearch.test.tsx`.
 
 ## Checks
 

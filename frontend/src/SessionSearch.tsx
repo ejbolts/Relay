@@ -6,11 +6,14 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type Dispatch,
   type ReactNode,
   type RefObject,
+  type SetStateAction,
 } from 'react';
 import { api, isConnectionFailure } from './api';
 import type { HistoryWorkoutCard } from './HistoryWorkoutCard';
+import { loadedDays, withRestOfDays } from './historyWindow';
 import { Icon } from './Icon';
 import { LIST_PAGE_SIZE } from './pagination';
 import { PaginationControls } from './PaginationControls';
@@ -101,6 +104,23 @@ function MatchLine({ match, words }: { match: SessionSearchMatch; words: string[
       )}
     </span>
   );
+}
+
+/**
+ * Asks again by itself after a try without a connection, now and then and when the device is
+ * online. Each such try is a new `failed`, so the next one waits its turn after it.
+ */
+function useOfflineRetry(failed: object | null, setRetries: Dispatch<SetStateAction<number>>) {
+  useEffect(() => {
+    if (!failed) return;
+    const retry = () => setRetries((current) => current + 1);
+    const pause = window.setTimeout(retry, OFFLINE_RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearTimeout(pause);
+      window.removeEventListener('online', retry);
+    };
+  }, [failed, setRetries]);
 }
 
 /** Finds a past session by its name, an exercise or a word in its notes, over the session list. */
@@ -203,17 +223,7 @@ export function SessionSearch({
 
   const tryAgain = () => setAsked(({ page }) => ({ query, page }));
   const offline = outcome?.offline ?? false;
-  useEffect(() => {
-    // Each try without a connection sets a new outcome, so the next one waits its turn after it.
-    if (!outcome?.offline) return;
-    const retry = () => setRetries((current) => current + 1);
-    const pause = window.setTimeout(retry, OFFLINE_RETRY_MS);
-    window.addEventListener('online', retry);
-    return () => {
-      window.clearTimeout(pause);
-      window.removeEventListener('online', retry);
-    };
-  }, [outcome]);
+  useOfflineRetry(offline ? outcome : null, setRetries);
 
   // Back from a session: the results are where they were.
   const lastFound = useRef(found);
@@ -456,15 +466,18 @@ function FoundSession({
   const weightUnit = useWeightUnit();
   const start = weekStartFor(found.workout_date, weekStartDay);
   const end = addDays(start, 6);
-  const here = workouts.filter(
-    (workout) => workout.workout_date >= start && workout.workout_date <= end,
-  );
-  const loaded =
-    (loadedFrom === null || start >= loadedFrom) && here.some((workout) => workout.id === found.id);
-  const [read, setRead] = useState<{ workouts?: TrackedWorkout[]; error?: string } | null>(null);
+  const loaded = loadedDays(workouts, start, end, loadedFrom);
+  // A session that is here opens at once. The week around it can still miss its first days.
+  const here = loaded.workouts.some((workout) => workout.id === found.id);
+  const complete = here && loaded.whole;
+  const [read, setRead] = useState<{
+    workouts?: TrackedWorkout[];
+    offline?: boolean;
+    error?: string;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (loaded) return;
+    if (complete) return;
     let wanted = true;
     api
       .listOlderHistory(start, end)
@@ -476,23 +489,25 @@ function FoundSession({
         setRead((current) =>
           current?.workouts
             ? current
-            : {
-                error: isConnectionFailure(reason)
-                  ? 'This session is not saved on this device. Opening it needs a connection.'
-                  : reason instanceof Error
-                    ? reason.message
-                    : 'Could not load this session.',
-              },
+            : isConnectionFailure(reason)
+              ? { offline: true }
+              : {
+                  error: reason instanceof Error ? reason.message : 'Could not load this session.',
+                },
         );
       });
     return () => {
       wanted = false;
     };
-  }, [attempt, end, loaded, start, workouts]);
+  }, [attempt, complete, end, start, workouts]);
+  useOfflineRetry(read?.offline ? read : null, setAttempt);
 
-  const week = (loaded ? here : read?.workouts)?.filter(
-    (workout) => workout.id !== deletingWorkoutId,
-  );
+  const partial = here && !complete && !read?.workouts;
+  const week = (
+    complete || partial
+      ? loaded.workouts
+      : read?.workouts && withRestOfDays(loaded.workouts, read.workouts)
+  )?.filter((workout) => workout.id !== deletingWorkoutId);
   const [openId, setOpenId] = useState<string | null>(found.id);
   // Words in the session's own notes show at its top; otherwise at the first exercise with them.
   const [target, setTarget] = useState(found.matches[0]?.movement_id ?? null);
@@ -517,23 +532,32 @@ function FoundSession({
     return () => window.cancelAnimationFrame(frame);
   }, [ready]);
 
+  const reading = (loading: string, offline: string, error?: string) => (
+    <>
+      <p className="session-search-status" role="status">
+        {read?.offline ? offline : (error ?? loading)}
+      </p>
+      {read && (
+        <button
+          type="button"
+          className="pulse-button secondary"
+          onClick={() => {
+            setRead(null);
+            setAttempt((current) => current + 1);
+          }}
+        >
+          Try again
+        </button>
+      )}
+    </>
+  );
   if (!week)
     return (
       <div className="session-search-content">
-        <p className="session-search-status" role="status">
-          {read?.error ?? 'Loading session…'}
-        </p>
-        {read?.error && (
-          <button
-            type="button"
-            className="pulse-button secondary"
-            onClick={() => {
-              setRead(null);
-              setAttempt((current) => current + 1);
-            }}
-          >
-            Try again
-          </button>
+        {reading(
+          'Loading session…',
+          'This session is not saved on this device. Opening it needs a connection.',
+          read?.error,
         )}
       </div>
     );
@@ -550,7 +574,8 @@ function FoundSession({
           <section className="history-week" key={group.weekStart} aria-label={label}>
             <header className="history-week-header">
               <h3>{label}</h3>
-              <span className="num">{weekGroupSummary(group, weightUnit)}</span>
+              {/* Totals of a part would read as the whole week's. */}
+              {!partial && <span className="num">{weekGroupSummary(group, weightUnit)}</span>}
             </header>
             <div className="history-week-list">
               {group.workouts.map((workout) =>
@@ -570,6 +595,12 @@ function FoundSession({
           </section>
         );
       })}
+      {partial &&
+        reading(
+          'Loading the rest of this week…',
+          'Only part of this week is saved on this device. The rest needs a connection.',
+          read?.error && 'Could not load the rest of this week.',
+        )}
     </div>
   );
 }

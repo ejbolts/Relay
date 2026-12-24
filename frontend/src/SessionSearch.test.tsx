@@ -362,6 +362,117 @@ it('reads only the week of a session that is not loaded', async () => {
   expect(document.activeElement!.textContent).toBe('Old day');
 });
 
+/** What the open week says: its totals, its sessions and whether each is open, and its last line. */
+const week = () => {
+  const section = document.querySelector('section.history-week')!;
+  return {
+    totals: section.querySelector('header .num')?.textContent,
+    sessions: [...section.querySelectorAll('article > button')].map(
+      (item) =>
+        `${item.textContent} ${item.getAttribute('aria-expanded') === 'true' ? 'open' : ''}`,
+    ),
+    line: section.parentElement!.querySelector('[role="status"]')?.textContent,
+  };
+};
+const REST_NOT_SAVED =
+  'Only part of this week is saved on this device. The rest needs a connection.';
+
+it.each([
+  [
+    'a week from Monday, over two months',
+    1,
+    '2026-09-01',
+    '2026-09-02',
+    '2026-08-31',
+    '2026-09-06',
+  ],
+  ['a week from Sunday', 0, '2026-09-01', '2026-09-02', '2026-08-30', '2026-09-05'],
+  ['a week over two years', 1, '2026-01-01', '2026-01-02', '2025-12-29', '2026-01-04'],
+])(
+  'opens a saved session of %s whose first days are not saved',
+  async (_week, weekStartDay, loadedFrom, date, start, end) => {
+    const saved = [workout('Garage day', date)];
+    const changes = { workouts: saved, loadedFrom, weekStartDay };
+    asked.mockRejectedValue(new TypeError('Failed to fetch'));
+    readWeek.mockRejectedValue(new TypeError('Failed to fetch'));
+    await show(changes);
+    await search('garage');
+    await click(document.querySelector<HTMLButtonElement>('ul button')!);
+    await frames();
+    expect(readWeek).toHaveBeenCalledWith(start, end);
+    expect(week()).toEqual({
+      totals: undefined,
+      sessions: ['Garage day open'],
+      line: REST_NOT_SAVED,
+    });
+    expect(document.activeElement!.textContent).toBe('Garage day');
+
+    // The rest comes by itself with the connection, and the session stays open.
+    readWeek.mockResolvedValue({ workouts: [...saved, workout('Leg day', start)], heatmap: [] });
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(week()).toEqual({
+      totals: '2 workouts',
+      sessions: ['Garage day open', 'Leg day '],
+      line: undefined,
+    });
+    await click(button('Back'));
+    expect(listed()).toEqual(['Garage day']);
+  },
+);
+
+it('opens a saved session at once and adds the rest of its week, also after a failure', async () => {
+  const saved = [workout('Garage day', '2026-09-02')];
+  asked.mockResolvedValue(answer([result('Garage day', { workout_date: '2026-09-02' })]));
+  let fail!: (reason: Error) => void;
+  readWeek.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)));
+  await show({ workouts: saved });
+  await search('garage');
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  expect(week()).toEqual({
+    totals: undefined,
+    sessions: ['Garage day open'],
+    line: 'Loading the rest of this week…',
+  });
+  await act(async () => fail(new ApiError('Something went wrong.', 'server_error', 500)));
+  expect(week().sessions).toEqual(['Garage day open']);
+  expect(week().line).toBe('Could not load the rest of this week.');
+
+  readWeek.mockResolvedValue({
+    workouts: [...saved, workout('Leg day', '2026-08-31')],
+    heatmap: [],
+  });
+  await click(button('Try again'));
+  expect(week()).toEqual({
+    totals: '2 workouts',
+    sessions: ['Garage day open', 'Leg day '],
+    line: undefined,
+  });
+  // Deleting it leads back to the results, as in any other week.
+  await show({ workouts: [], deletingWorkoutId: 'Garage day' });
+  expect(field().value).toBe('garage');
+  expect(listed()).toEqual([]);
+});
+
+it('needs no connection for a week that starts with the first saved day', async () => {
+  const saved = [workout('Garage day', '2026-06-03')];
+  asked.mockResolvedValue(answer([result('Garage day', { workout_date: '2026-06-03' })]));
+  await show({ workouts: saved, loadedFrom: '2026-06-01' });
+  await search('garage');
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  expect(week()).toEqual({ totals: '1 workout', sessions: ['Garage day open'], line: undefined });
+  expect(readWeek).not.toHaveBeenCalled();
+});
+
+it('says when a session is not saved, also when another one of its week is', async () => {
+  asked.mockResolvedValue(answer([result('Leg day', { workout_date: '2026-08-31' })]));
+  readWeek.mockRejectedValue(new TypeError('Failed to fetch'));
+  await show({ workouts: [workout('Garage day', '2026-09-02')] });
+  await search('leg');
+  await click(document.querySelector<HTMLButtonElement>('ul button')!);
+  expect(said()).toBe('This session is not saved on this device. Opening it needs a connection.');
+  expect(document.querySelector('section.history-week')).toBeNull();
+});
+
 it('leaves out a session that was just deleted', async () => {
   asked.mockResolvedValue(answer([result('Garage day'), result('Push day')], 12));
   await show();

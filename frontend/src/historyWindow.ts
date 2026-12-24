@@ -43,6 +43,22 @@ export function olderHistoryWindow(historyStart: string): { start: string; end: 
   };
 }
 
+/**
+ * What is loaded of the days from `start` to `end`. Whether one workout is here and whether all of
+ * them are (`whole`) are two questions: the first loaded day can lie in the middle of a week.
+ */
+export function loadedDays(
+  loaded: TrackedWorkout[],
+  start: string,
+  end: string,
+  loadedFrom: string | null,
+): { workouts: TrackedWorkout[]; whole: boolean } {
+  return {
+    workouts: loaded.filter(({ workout_date }) => workout_date >= start && workout_date <= end),
+    whole: loadedFrom === null || start >= loadedFrom,
+  };
+}
+
 /** Appends older workouts after the loaded ones, newest first, without duplicates. */
 export function appendOlderWorkouts(
   loaded: TrackedWorkout[],
@@ -52,13 +68,18 @@ export function appendOlderWorkouts(
   return [...loaded, ...older.filter((workout) => !ids.has(workout.id))];
 }
 
+const newestFirst = (left: TrackedWorkout, right: TrackedWorkout) =>
+  right.workout_date.localeCompare(left.workout_date) ||
+  right.created_at.localeCompare(left.created_at);
+
 /** Adds one workout to the loaded ones, replacing a copy of it, newest first. */
 export function withWorkout(loaded: TrackedWorkout[], workout: TrackedWorkout): TrackedWorkout[] {
-  return [workout, ...loaded.filter((item) => item.id !== workout.id)].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
+  return [workout, ...loaded.filter((item) => item.id !== workout.id)].sort(newestFirst);
+}
+
+/** Adds what the server has of the same days to the loaded workouts, newest first. */
+export function withRestOfDays(loaded: TrackedWorkout[], read: TrackedWorkout[]): TrackedWorkout[] {
+  return appendOlderWorkouts(loaded, read).sort(newestFirst);
 }
 
 /** Prepends older calendar days, oldest first, without duplicating a loaded day. */
