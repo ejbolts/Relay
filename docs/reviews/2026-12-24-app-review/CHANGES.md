@@ -48,7 +48,7 @@ another one to merge first.
   same. Shared rule, so both apps gain.
 - **Done when:** 14 kinds of session (straight, back-off, ramp, drop set, pounds, one bad day) start as expected, and
   "+2.5 kg on the first of three equal sets" still moves all three.
-- **Status:** In review.
+- **Status:** Pull request open: [#684](https://github.com/ejbolts/Relay/pull/684).
 
 ### A3. A set row you can hit, and a heavier weight in one tap
 
@@ -71,7 +71,7 @@ another one to merge first.
 - **Plan:** A small list of open layers next to the one for popups. An open set editor is not a layer: sets without a last
   time are open from the start, and Back would close them one by one.
 - **Done when:** Each menu closes with Back and with Escape, and a workout still minimises when none is open.
-- **Status:** Reviewed; two faults in how Back is counted are being fixed.
+- **Status:** Reviewed and corrected; a short second look is running.
 
 ### A5. Back goes one place back
 
