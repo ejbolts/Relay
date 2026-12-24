@@ -160,6 +160,8 @@ describe('saving a split', () => {
     const planned = before.days[0].movements[0];
     expect(splitChanged(before, structuredClone(before))).toBe(false);
     expect(splitChanged(before, { ...before, name: 'Mine' })).toBe(true);
+    // Saving trims the name, so spaces around it change nothing.
+    expect(splitChanged(before, { ...before, name: ` ${before.name}  ` })).toBe(false);
     expect(splitChanged(before, { ...before, days: moveSplitDay(before.days, 0, 1) })).toBe(true);
     expect(edit((item) => ({ ...item, movements: [planMore(planned)] }))).toBe(true);
     expect(edit((item) => ({ ...item, movements: [] }))).toBe(true);

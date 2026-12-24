@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { publishTrainingRevision } from './presence';
 import { api, type OpeningRead, type OpeningReads, type SavedStartupData } from './api';
-import { browserBack } from './historyTestUtils';
+import { browserBack, browserForward } from './historyTestUtils';
 import { defaultHomeLayout } from './homeLayout';
 import { openTipTarget } from './tipActions';
 import { localDate } from './utils';
@@ -443,6 +443,46 @@ it('asks before phone Back, or a start that was waiting, drops an unsaved split'
   await click(question()!.querySelector('.popup-primary-action')!);
   expect(window.location.hash).toBe('#log');
   expect(document.querySelector('.routine-editor-screen')).toBeNull();
+});
+
+it('keeps the screens in order when Forward finds an unsaved split', async () => {
+  vi.mocked(api.savedStartupData).mockResolvedValue(saved('Saved press'));
+  vi.spyOn(api, 'getTrainingSplit').mockResolvedValue(null);
+  vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+  await open(await signedIn('rev-1'));
+  await act(async () => openTipTarget({ target: 'split' }));
+  await act(async () => openTipTarget({ target: 'appearance' }));
+  // The first Back only leaves the opened settings group.
+  await browserBack();
+  expect(window.location.hash).toBe('#settings');
+  const entries = window.history.length;
+  const question = () => document.querySelector('.discard-changes-dialog');
+  /** From Settings back to the split, with a change made there and Forward pressed. */
+  const forwardWithChanges = async () => {
+    await browserBack();
+    await vi.waitFor(() => expect(host.querySelector('.split-library-heading')).not.toBeNull());
+    await click(host.querySelector('.split-library-heading button')!);
+    await setValue(document.querySelector<HTMLInputElement>('.routine-name-input')!, 'Mine');
+    await browserForward();
+    expect(question()).not.toBeNull();
+    await vi.waitFor(() => expect(window.location.hash).toBe('#split'));
+    expect(window.history.length).toBe(entries);
+  };
+
+  // Discard goes on to where Forward led.
+  await forwardWithChanges();
+  await click(question()!.querySelector('.popup-primary-action')!);
+  await vi.waitFor(() => expect(window.location.hash).toBe('#settings'));
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+
+  // After Keep editing, Back leads to the screen before the split, not to Settings.
+  await forwardWithChanges();
+  await click(question()!.querySelector('.workout-finish-actions button')!);
+  await browserBack();
+  await click(question()!.querySelector('.popup-primary-action')!);
+  expect(document.querySelector('.routine-editor-screen')).toBeNull();
+  await browserBack();
+  expect(window.location.hash).toBe('#dashboard');
 });
 
 it('starts straight away from saved figures the server confirmed for today', async () => {

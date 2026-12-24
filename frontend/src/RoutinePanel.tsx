@@ -861,7 +861,7 @@ function RoutineEditor({
   const discardQuestion = useDiscardChangesGuard({
     guard,
     // A save under way keeps the changes, so nothing is asked while it runs.
-    unsaved: changed && !busy,
+    unsaved: (changed || typeName.trim() !== '') && !busy,
     message: 'Your changes to this split will be lost.',
     onDiscard: onClose,
   });

@@ -142,6 +142,71 @@ describe('profile sharing visibility', () => {
     expect(unchanged()).toBeNull();
   });
 
+  describe('after a save that failed', () => {
+    const lost = new TypeError('Failed to fetch');
+    const badge = () => container.querySelector('.sharing-state')?.textContent;
+    const unchanged = () => container.querySelector('.sharing-unchanged')?.textContent;
+    const confirm = () =>
+      act(async () => container.querySelector<HTMLButtonElement>('.sharing-start')!.click());
+
+    it.each([
+      ['private', 'public', 'Public', 'Your profile is still public.'],
+      ['public', 'private', 'Private', 'Your profile is still private.'],
+    ] as const)(
+      'shows what the server holds when the answer to %s -> %s is lost',
+      async (before, after, label, sentence) => {
+        const settings = { ...friendsOnly, visibility: before };
+        vi.mocked(api.sharing.choices).mockResolvedValue(settings);
+        await render();
+        let read!: (settings: SharingSettings) => void;
+        vi.mocked(api.sharing.choices).mockReturnValue(new Promise((done) => (read = done)));
+        vi.mocked(api.sharing.updateChoices).mockRejectedValueOnce(lost);
+        await act(async () => radio(after).click());
+        await confirm();
+        // Until the server has said which one applies, neither is claimed.
+        expect(badge()).toBeUndefined();
+        expect(unchanged()).toBeUndefined();
+
+        await act(async () => read({ ...settings, visibility: after }));
+        expect(badge()).toBe(label);
+        expect(radio(after).checked).toBe(true);
+        expect(toastText()).toContain('Your profile is');
+        expect(container.querySelector('.inline-error')).toBeNull();
+        await act(async () => radio('followers').click());
+        expect(unchanged()).toContain(sentence);
+      },
+    );
+
+    it('goes back to the saved choice when the server refused the change', async () => {
+      await render();
+      vi.mocked(api.sharing.updateChoices).mockRejectedValueOnce(new Error('Not now.'));
+      await act(async () => radio('public').click());
+      await confirm();
+      expect(badge()).toBe('Friends only');
+      expect(radio('followers').checked).toBe(true);
+      expect(container.querySelector('.inline-error')?.textContent).toBe('Not now.');
+      expect(toastElement()).toBeNull();
+    });
+
+    it('claims nothing until the choices can be read again', async () => {
+      await render();
+      vi.mocked(api.sharing.updateChoices).mockRejectedValueOnce(lost);
+      vi.mocked(api.sharing.choices).mockRejectedValueOnce(lost);
+      await act(async () => radio('public').click());
+      await confirm();
+      expect(badge()).toBeUndefined();
+      expect(container.querySelector('.sharing-visibility')).toBeNull();
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(
+        'Cannot reach the server.',
+      );
+
+      vi.mocked(api.sharing.choices).mockResolvedValue({ ...friendsOnly, visibility: 'public' });
+      await act(async () => button('Try again')!.click());
+      expect(badge()).toBe('Public');
+      expect(radio('public').checked).toBe(true);
+    });
+  });
+
   it('goes back to the saved choice when the page is left without confirming', async () => {
     const show = (shown: boolean) =>
       act(async () =>

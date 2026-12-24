@@ -364,6 +364,18 @@ it('counts using a split and its start date as changes, but not a date it will n
   expect(question()).toBeNull();
   expect(editor()).toBeNull();
 });
+it('asks before a typed workout type that was never added is lost', async () => {
+  await mount(undefined, true);
+  await input('.split-new-type input', 'Full body A');
+  await goBack();
+  expect(question()).not.toBeNull();
+  await click('Keep editing');
+  await input('.split-new-type input', ' ');
+  await goBack();
+  expect(question()).toBeNull();
+  expect(editor()).toBeNull();
+});
+
 it('still asks after a failed save, and not once a save has gone through', async () => {
   await mount(undefined, true);
   await input(nameField, 'Mine');
