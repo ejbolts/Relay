@@ -24,6 +24,13 @@
 .home-section-half {
   grid-column: span 3;
 }
+/* A phone with very large text has no room for cards side by side. */
+@media (max-width: 17.5rem) {
+  .home-sections {
+    display: flex;
+    flex-direction: column;
+  }
+}
 /* A compact Recent records card lists two records, so it does not tower over its neighbour. */
 .home-section[data-home-section='records']:not([data-home-span='6'])
   .record-list
@@ -504,11 +511,10 @@
     flex-wrap: wrap;
     gap: 0.625rem;
   }
-  .home-section-content .calendar-weekdays,
-  .home-section-content .calendar-days {
-    gap: 0.0625rem;
+  .home-section-content .calendar-panel :is(.calendar-weekdays, .calendar-days) {
+    gap: 0.375rem 0.0625rem;
   }
-  .home-section-content .calendar-day {
+  .home-section-content .calendar-panel .calendar-day {
     font-size: 0.6875rem;
   }
   /* A row for each day: seven side by side are too narrow to read a date or to tap. */
@@ -578,6 +584,11 @@
   }
   .home-section-content .distance-list li {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* "24" stays inside its day's outline. */
+  .home-section-content .calendar-panel .calendar-day {
+    font-size: 0.625rem;
+    letter-spacing: -0.03em;
   }
 }
 /* Three cards in a row. */
