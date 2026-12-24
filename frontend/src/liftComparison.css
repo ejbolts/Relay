@@ -18,6 +18,11 @@
   font-size: 0.8125rem;
 }
 
+/* A border's art reaches past its photo, over a name this close. */
+.head-to-head-side:has(.avatar-bordered) {
+  gap: 0.95rem;
+}
+
 .head-to-head-side.them {
   justify-content: flex-end;
 }
@@ -87,6 +92,10 @@
   .head-to-head-side {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .head-to-head-side,
+  .head-to-head-side:has(.avatar-bordered) {
     gap: 0.375rem;
   }
 
