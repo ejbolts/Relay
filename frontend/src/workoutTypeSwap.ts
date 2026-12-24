@@ -152,9 +152,13 @@ export function applyWorkoutTypeSwap(
   drafts: WorkoutDraftMovement[],
 ): WorkoutDraftMovement[] {
   const removed = new Set(swap.removed.map((movement) => movement.key));
-  // Work logged or added since the question was asked stays too.
+  // Work logged or added since the question was asked stays too, and is not brought in again.
   const stays = movements.filter((movement) => logged(movement) || !removed.has(movement.key));
-  const waiting = [...stays.filter((movement) => !logged(movement)), ...drafts];
+  const here = new Set(stays.map((movement) => movement.exercise.id));
+  const waiting = [
+    ...stays.filter((movement) => !logged(movement)),
+    ...drafts.filter((movement) => !here.has(movement.exercise.id)),
+  ];
   const place = (movement: WorkoutDraftMovement) => {
     const index = swap.planned.indexOf(movement.exercise.id);
     return index < 0 ? swap.planned.length : index;

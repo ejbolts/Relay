@@ -493,6 +493,21 @@ describe('removing an exercise mid-workout', () => {
     expect(readActiveWorkoutDraft()!.movements[1].sets[0].weight_kg).toBe(77);
   });
 
+  it('still brings the exercise back when Remove was tapped twice', async () => {
+    addSecondExercise();
+    await act(async () => root.render(<App />));
+    keepToasts();
+    await click(removeButton(0));
+    const remove = button('Remove', question());
+    await act(async () => {
+      remove.click();
+      remove.click();
+    });
+    expect(cardTitles()).toEqual([legPress.name]);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
+  });
+
   it('removes an exercise with nothing ticked at once, and saves the one left of a pair', async () => {
     vi.spyOn(api, 'createWorkout').mockReturnValue(new Promise<TrackedWorkout>(() => {}));
     addSecondExercise('pair');
@@ -569,6 +584,20 @@ describe('changing the workout type mid-workout', () => {
     expect(question()).toBeUndefined();
     expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
     expect(readActiveWorkoutDraft()!.movements[0].sets).toHaveLength(3);
+    await click(toastButton('Undo')!);
+    expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
+  });
+
+  it('switches once when tapped twice, and can still be undone', async () => {
+    await act(async () => root.render(<App />));
+    await choose('lower');
+    keepToasts();
+    const confirm = button('Switch exercises');
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(cardTitles()).toEqual([chestPress.name, legPress.name]);
     await click(toastButton('Undo')!);
     expect(cardTitles()).toEqual([chestPress.name, pecDeck.name]);
   });

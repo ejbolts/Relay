@@ -20,8 +20,9 @@
   -webkit-line-clamp: 2;
 }
 
-/* With large text, the close button moves above the title instead of squeezing it. */
-@media (min-height: 40rem) {
+/* With large text, the close button moves above the title instead of squeezing it, where the
+   screen is tall enough to keep the message in view too. */
+@media (min-height: 44rem) {
   .remove-exercise-dialog > .popup-dialog-header {
     flex-wrap: wrap-reverse;
     justify-content: flex-end;

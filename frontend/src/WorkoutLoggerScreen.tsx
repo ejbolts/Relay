@@ -524,12 +524,15 @@ export function WorkoutLogger({
   }
   function swapTypeExercises() {
     if (!typeSwap) return;
+    setTypeSwap(null);
     const drafts = templateMovements(typeSwap.swap.added);
     const before = latestMovements.current;
     const after = applyWorkoutTypeSwap(before, typeSwap.swap, drafts);
+    // Switched already, by a second tap or on another phone: the first Undo stands.
+    const rows = (items: DraftMovement[]) => items.map((movement) => movement.key).join();
+    if (rows(before) === rows(after)) return;
     showChangeToast(typeSwap.doneMessage, { before, after });
     setMovements(after);
-    setTypeSwap(null);
   }
   useEffect(() => {
     if (
@@ -1575,6 +1578,8 @@ export function WorkoutLogger({
 
   function removeExercise(movement: DraftMovement) {
     const before = latestMovements.current;
+    // Gone already, by a second tap or on another phone: the first Undo stands.
+    if (!before.some((item) => item.key === movement.key)) return;
     const after = removeMovement(before, movement.key);
     recentRemoval.current = { kind: 'exercise', key: movement.key, at: Date.now() };
     showChangeToast(
