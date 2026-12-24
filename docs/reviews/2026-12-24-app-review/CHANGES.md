@@ -191,7 +191,7 @@ another one to merge first.
   drawn over the chart's line, and "Block" partly off the screen.
 - **Plan:** As in A8. The number of a border stays with its name.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Reviewed; fixes being made.
+- **Status:** Pull request open: [#701](https://github.com/ejbolts/Relay/pull/701).
 
 ### A17. Exercise pages, cardio and Body stay in one piece
 
