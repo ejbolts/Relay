@@ -190,8 +190,11 @@ export class ActiveWorkoutSynchronizer {
           // Refresh the comparison without replacing either device's edits.
           const remote = await this.deps.read();
           if (this.stopped) return;
-          this.conflict = { local: this.deps.local(), remote };
-          this.report('conflict');
+          const local = this.deps.local();
+          const settled = draftSignature(local) === draftSignature(remote.draft);
+          this.conflict = settled ? null : { local, remote };
+          if (settled) this.accept(remote);
+          this.report(settled ? 'synced' : 'conflict');
           return;
         }
         this.report('syncing');
@@ -314,9 +317,16 @@ export class ActiveWorkoutSynchronizer {
           ) {
             // The one before it ends on the server first, unless it is gone there already.
             const { revision, draft } = remote;
-            const cleared = draft
-              ? await this.deps.put({ revision, base: draft, draft: null, save: this.newSave() })
-              : { revision, draft, conflict: false };
+            let cleared: SharedWorkoutSnapshot & { conflict: boolean };
+            try {
+              cleared = draft
+                ? await this.deps.put({ revision, base: draft, draft: null, save: this.newSave() })
+                : { revision, draft, conflict: false };
+            } catch (reason) {
+              // Whatever keeps that discard, this workout can still be finished, as when offline.
+              this.failed(reason, true);
+              return;
+            }
             if (this.stopped) return;
             if (cleared.conflict) {
               this.conflict = { local: this.deps.local(), remote: cleared };
@@ -405,10 +415,14 @@ export class ActiveWorkoutSynchronizer {
         }
       }
     } catch (reason) {
-      this.connectionFailure = this.deps.connectionFailure(reason);
-      if (!this.stopped)
-        this.report('offline', reason instanceof Error ? reason.message : 'Workout sync failed.');
+      this.failed(reason, this.deps.connectionFailure(reason));
     }
+  }
+
+  private failed(reason: unknown, connectionFailure: boolean) {
+    this.connectionFailure = connectionFailure;
+    if (!this.stopped)
+      this.report('offline', reason instanceof Error ? reason.message : 'Workout sync failed.');
   }
 
   async resolve(useLocal: boolean) {

@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { App } from './App';
+import { ACTIVE_WORKOUT_SYNC_KEY } from './activeWorkoutEvents';
+import { ApiError, api } from './api';
+import { addFinishedWorkout } from './finishedWorkoutQueue';
+import { SharedWorkoutServer } from './sharedWorkoutTestServer';
+import { createToastRoot } from './toastTestUtils';
+import type { DashboardData, Exercise, TrackedWorkout, User, WorkoutInput } from './types';
+import { UserContext, type UserSession } from './userContext';
+import { readActiveWorkoutDraft, writeActiveWorkoutDraft } from './workoutDraft';
+import type { ActiveWorkoutDraft } from './workoutDraft';
+import { createWorkoutSet } from './workoutSets';
+
+// Another device finishes the workout while this one, offline, has logged more in it. The whole
+// app runs here, against a stand-in server: what the app itself clears counts as well as the sync.
+
+vi.mock('./workoutCache', () => ({
+  readDashboardCache: vi.fn().mockResolvedValue(null),
+  writeDashboardCache: vi.fn().mockResolvedValue(undefined),
+  readWorkoutCache: vi.fn().mockResolvedValue(null),
+  writeWorkoutCache: vi.fn().mockResolvedValue(undefined),
+  clearWorkoutCache: vi.fn().mockResolvedValue(undefined),
+}));
+
+const SESSION = '6b0e4a8c-3f1d-4e2a-9c5b-7d8e9f0a1b2c';
+const user = { id: 'me', username: 'me', display_name: 'Me', is_admin: false } as User;
+const bench = {
+  id: 'bench',
+  name: 'Bench press',
+  category: 'push',
+  kind: 'strength',
+  muscle_group: 'Chest',
+  equipment: 'Barbell',
+  is_custom: false,
+  is_favorite: false,
+  muscle_contributions: [],
+} as Exercise;
+
+/** The workout with one ticked set per entry of `reps`. */
+function workout(reps: number[]): ActiveWorkoutDraft {
+  const startedAt = Date.now() - 600_000;
+  return {
+    version: 1,
+    clientSessionId: SESSION,
+    startedAt,
+    updatedAt: startedAt + reps.length,
+    lastActiveAt: startedAt,
+    inactiveFinishAt: startedAt + 3 * 60 * 60 * 1000,
+    name: 'Push day',
+    workoutDate: '2026-12-24',
+    category: 'push',
+    notes: '',
+    movements: [
+      {
+        key: 'bench',
+        exerciseId: 'bench',
+        notes: '',
+        machinePhotoIds: [],
+        supersetKey: null,
+        sets: reps.map((count, index) => ({
+          ...createWorkoutSet('strength'),
+          key: `set-${index}`,
+          reps: count,
+          weight_kg: 80,
+          completed: true,
+        })),
+      },
+    ],
+  };
+}
+
+const saved: TrackedWorkout[] = [];
+let server: SharedWorkoutServer;
+let root: Root;
+let container: HTMLElement;
+
+/** Saves what a device finished, as POST /api/workouts does. */
+function save(payload: WorkoutInput): TrackedWorkout {
+  const session = payload.client_session_id!;
+  const known = saved.find((item) => item.client_session_id === session);
+  if (!server.finish(session, payload, payload.movements.map((item) => item.sets) as never))
+    throw new ApiError(
+      'This workout was already saved on another device. Your different version is kept on this device for review.',
+      'active_workout_changed',
+      409,
+    );
+  if (known) return known;
+  const item = {
+    ...payload,
+    id: `saved-${saved.length + 1}`,
+    client_session_id: session,
+    is_sample: false,
+    revision: 1,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    movements: payload.movements.map((movement, index) => ({
+      id: `movement-${index}`,
+      order_index: index,
+      notes: movement.notes,
+      exercise: bench,
+      machine_photos: [],
+      superset_group_id: null,
+      superset_name: null,
+      sets: movement.sets.map((set, at) => ({ ...set, id: `s${at}`, order_index: at })),
+    })),
+  } as unknown as TrackedWorkout;
+  saved.unshift(item);
+  return item;
+}
+
+const payloadOf = (draft: ActiveWorkoutDraft, fields: Partial<WorkoutInput>) =>
+  ({
+    client_session_id: draft.clientSessionId,
+    active_workout_session_id: draft.clientSessionId,
+    ...fields,
+    name: draft.name,
+    workout_date: draft.workoutDate,
+    category: draft.category,
+    notes: null,
+    duration_minutes: 10,
+    start_time: null,
+    end_time: null,
+    movements: draft.movements.map((movement) => ({
+      exercise_id: movement.exerciseId,
+      notes: null,
+      machine_photo_ids: [],
+      sets: movement.sets.map(({ key: _key, ...set }) => set),
+    })),
+  }) as unknown as WorkoutInput;
+
+const repsOf = (item: { movements: { sets: { reps: number | null }[] }[] } | null | undefined) =>
+  item?.movements.flatMap((movement) => movement.sets.map((set) => set.reps));
+
+async function open() {
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={{ user } as unknown as UserSession}>
+        <App />
+      </UserContext.Provider>,
+    ),
+  );
+  await settle();
+}
+/** Lets the requests and the app's own timers of the next seconds run. */
+async function settle(ms = 5000) {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
+}
+const button = (text: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (item) => item.textContent === text,
+  );
+async function tap(text: string) {
+  const target = button(text);
+  expect(target, `button ${text}`).toBeDefined();
+  await act(async () => target!.click());
+  await settle();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  localStorage.clear();
+  document.documentElement.setAttribute('data-reduce-motion', '');
+  window.history.replaceState(null, '', '#dashboard');
+  saved.length = 0;
+  server = new SharedWorkoutServer({ revision: 5, draft: workout([8]) });
+  // Requests this test does not use never answer, as on a very slow connection.
+  for (const name of Object.keys(api) as (keyof typeof api)[])
+    if (typeof api[name] === 'function')
+      vi.spyOn(api as never, name as never).mockReturnValue(new Promise(() => undefined) as never);
+  vi.spyOn(api, 'workoutRevision').mockImplementation(async () => ({
+    revision: `r${saved.length}`,
+  }));
+  vi.spyOn(api, 'dashboard').mockResolvedValue({
+    recommendation: null,
+  } as unknown as DashboardData);
+  vi.spyOn(api, 'listExercises').mockResolvedValue([bench]);
+  vi.spyOn(api, 'listWorkouts').mockImplementation(async () => [...saved]);
+  vi.spyOn(api, 'listBodyMeasurements').mockResolvedValue([]);
+  vi.spyOn(api, 'listPersonalRecords').mockResolvedValue([]);
+  vi.spyOn(api, 'getWorkoutTypeColors').mockResolvedValue({} as never);
+  vi.spyOn(api, 'activeWorkout').mockImplementation(async () => server.read());
+  vi.spyOn(api, 'syncActiveWorkout').mockImplementation(async (change) => server.put(change));
+  vi.spyOn(api, 'createWorkout').mockImplementation(async (payload) => save(payload));
+  // This device last agreed the workout with one set, and logged two more without a connection.
+  localStorage.setItem(
+    ACTIVE_WORKOUT_SYNC_KEY,
+    JSON.stringify({ userId: user.id, base: server.read() }),
+  );
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createToastRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute('data-reduce-motion');
+});
+
+/** The other device finishes the workout with `reps`. */
+const finishedElsewhere = (reps: number[]) =>
+  save(payloadOf(workout(reps), { active_workout_revision: server.read().revision }));
+
+it('asks about sets logged offline when another device finished the workout, and keeps them', async () => {
+  finishedElsewhere([8]);
+  writeActiveWorkoutDraft(workout([8, 9, 10]));
+  await open();
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  await tap('Keep this device');
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
+  expect(readActiveWorkoutDraft()?.clientSessionId).not.toBe(SESSION);
+  expect(saved.map(repsOf)).toEqual([[8]]);
+});
+
+it('drops them when the person chooses the other device', async () => {
+  finishedElsewhere([8]);
+  writeActiveWorkoutDraft(workout([8, 9, 10]));
+  await open();
+  await tap('Use other device');
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(button('Keep this device')).toBeUndefined();
+});
+
+it('ends the workout here without asking when the saved one holds everything', async () => {
+  finishedElsewhere([8, 9]);
+  writeActiveWorkoutDraft(workout([8, 9]));
+  await open();
+  await settle(60_000);
+  expect(readActiveWorkoutDraft()).toBeNull();
+  expect(button('Keep this device')).toBeUndefined();
+});
+
+it('opens a different finished version for review with its own sets', async () => {
+  finishedElsewhere([8]);
+  const draft = workout([8, 9, 10]);
+  const payload = payloadOf(draft, { active_workout_revision: 5 });
+  const pendingSave = { userId: user.id, workoutId: null, finishedAt: Date.now(), payload };
+  expect(addFinishedWorkout({ ...draft, pendingSave })).toBe(true);
+  await open();
+  await tap('Review workout');
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  await tap('Keep this device');
+  expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
+  expect(repsOf(server.read().draft)).toEqual([8, 9, 10]);
+});

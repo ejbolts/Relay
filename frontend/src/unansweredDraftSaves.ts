@@ -1,5 +1,11 @@
 import { draftSignature, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
-import { addFinishedWorkout, type FinishedWorkout } from './finishedWorkoutQueue';
+import {
+  addFinishedWorkout,
+  finishedWorkoutKey,
+  readFinishedWorkouts,
+  type FinishedWorkout,
+} from './finishedWorkoutQueue';
+import { finishedSaveFailure, finishedSaveRetryDelayMs } from './finishedWorkoutSend';
 import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 
 // A live-workout save whose answer never arrived may still have reached the server. A workout
@@ -169,7 +175,9 @@ function mayBeOwnLostSave(item: FinishedWorkout, saves: UnansweredDraftSaves | n
 /**
  * After a finish was refused as changed elsewhere: when the change was this device's own lost
  * save, stores the finish against the server's revision and returns it, to send again at once.
- * Null when it was a real change elsewhere (or the check couldn't be made).
+ * Null when it was a real change elsewhere. A look at the server that gets no answer says neither,
+ * so it is repeated until one does, or until the finish has left the queue (it is then returned as
+ * it was: nothing is left to review).
  */
 export async function finishAfterOwnLostSave(
   item: FinishedWorkout,
@@ -178,20 +186,31 @@ export async function finishAfterOwnLostSave(
 ): Promise<FinishedWorkout | null> {
   const saves = readUnansweredDraftSaves(storage);
   if (!mayBeOwnLostSave(item, saves)) return null;
-  let remote: SharedWorkoutSnapshot;
-  try {
-    remote = await read();
-  } catch {
-    return null;
+  const key = finishedWorkoutKey(item);
+  for (let failures = 0; ; failures += 1) {
+    let remote: SharedWorkoutSnapshot | null = null;
+    try {
+      remote = await read();
+    } catch (reason) {
+      const status = (reason as { status?: unknown } | null)?.status;
+      if (finishedSaveFailure(typeof status === 'number' ? status : undefined, false) !== 'retry')
+        return null;
+    }
+    if (!readFinishedWorkouts(storage).some((other) => finishedWorkoutKey(other) === key))
+      return item;
+    if (!remote) {
+      await new Promise((resolve) => setTimeout(resolve, finishedSaveRetryDelayMs(failures)));
+      continue;
+    }
+    const revision = ownLostSaveRevision(item, saves, remote);
+    if (revision === null) return null;
+    const rebased: FinishedWorkout = {
+      ...item,
+      pendingSave: {
+        ...item.pendingSave,
+        payload: { ...item.pendingSave.payload, active_workout_revision: revision },
+      },
+    };
+    return addFinishedWorkout(rebased, storage) ? rebased : null;
   }
-  const revision = ownLostSaveRevision(item, saves, remote);
-  if (revision === null) return null;
-  const rebased: FinishedWorkout = {
-    ...item,
-    pendingSave: {
-      ...item.pendingSave,
-      payload: { ...item.pendingSave.payload, active_workout_revision: revision },
-    },
-  };
-  return addFinishedWorkout(rebased, storage) ? rebased : null;
 }

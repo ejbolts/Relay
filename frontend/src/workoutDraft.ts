@@ -300,44 +300,92 @@ export function isExpiredEmptyWorkoutDraft(draft: ActiveWorkoutDraft, now = Date
   );
 }
 
-function completedSetSignature(
-  exerciseId: string,
-  item: Pick<WorkoutSetInput, 'completed' | 'reps' | 'weight_kg' | 'warmup' | 'set_type'>,
-): string | null {
-  if (!item.completed) return null;
+const SET_VALUES = [
+  'reps',
+  'partial_reps',
+  'assisted_reps',
+  'weight_kg',
+  'rpe',
+  'duration_seconds',
+  'distance_km',
+  'calories_kcal',
+  'average_heart_rate_bpm',
+  'incline_percent',
+  'steps_per_minute',
+  'speed_kph',
+] as const satisfies readonly (keyof WorkoutSetInput)[];
+
+function setSignature(exerciseId: string, item: WorkoutSetInput): string {
   return JSON.stringify([
     exerciseId,
-    item.reps,
-    item.weight_kg,
-    item.set_type === 'warmup' || item.warmup === true,
+    ...SET_VALUES.map((field) => item[field] ?? null),
+    item.set_type === 'warmup' || item.warmup === true ? 'warmup' : (item.set_type ?? 'normal'),
+    item.failed ?? false,
+    item.notes?.trim() ?? '',
   ]);
 }
 
+/**
+ * Whether `workout` is `draft` as saved: every set and note entered in the draft is in it, and no
+ * ticked set that the draft doesn't have. Suggested values nobody entered don't count.
+ */
+function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+  const saved = workout.movements.flatMap((movement) =>
+    movement.sets.map((item) => ({
+      signature: setSignature(movement.exercise.id, item),
+      completed: item.completed,
+    })),
+  );
+  const entered = draft.movements.flatMap((movement) =>
+    movement.sets
+      .filter((item) => isStoredSetLogged(item) || item.notes?.trim())
+      .map((item) => ({
+        signature: setSignature(movement.exerciseId, item),
+        completed: item.completed,
+      })),
+  );
+  // Ticked sets first, so that an entered one can't use up the ticked set they need.
+  for (const item of entered.sort((a, b) => Number(b.completed) - Number(a.completed))) {
+    const at = saved.findIndex(
+      (other) => other.signature === item.signature && (other.completed || !item.completed),
+    );
+    if (at < 0) return false;
+    saved.splice(at, 1);
+  }
+  const hasNotes = (notes: string, kept: string | null) => !notes.trim() || kept === notes.trim();
+  return (
+    !saved.some((item) => item.completed) &&
+    hasNotes(draft.notes, workout.notes) &&
+    draft.movements.every(
+      (movement) =>
+        workout.movements.some(
+          (other) =>
+            other.exercise.id === movement.exerciseId && hasNotes(movement.notes, other.notes),
+        ) || !movement.notes.trim(),
+    )
+  );
+}
+
+/**
+ * Whether a stored draft is only the leftover of a workout that is saved already, so it can go.
+ * A draft of the same session that holds anything else stays: another device finished the workout
+ * without it, and the person decides (the sync asks which version to keep).
+ */
 export function savedWorkoutMatchesOldDraft(
   draft: ActiveWorkoutDraft,
   workout: TrackedWorkout,
   now = Date.now(),
 ): boolean {
   if (draft.resumingWorkoutId) return false;
-  if (draft.clientSessionId && workout.client_session_id === draft.clientSessionId) return true;
+  if (draft.clientSessionId && workout.client_session_id === draft.clientSessionId)
+    return isSavedDraft(draft, workout);
   if (now - draft.startedAt < 24 * 60 * 60 * 1000) return false;
-  if (
-    workout.workout_date !== draft.workoutDate ||
-    workout.name !== draft.name.trim() ||
-    workout.category !== draft.category ||
-    (workout.workout_type_id ?? null) !== (draft.workoutTypeId ?? null)
-  ) {
-    return false;
-  }
-  const draftSets = draft.movements.flatMap((movement) =>
-    movement.sets
-      .map((item) => completedSetSignature(movement.exerciseId, item))
-      .filter((item): item is string => item !== null),
+  return (
+    workout.workout_date === draft.workoutDate &&
+    workout.name === draft.name.trim() &&
+    workout.category === draft.category &&
+    (workout.workout_type_id ?? null) === (draft.workoutTypeId ?? null) &&
+    draft.movements.some((movement) => movement.sets.some((item) => item.completed)) &&
+    isSavedDraft(draft, workout)
   );
-  const savedSets = workout.movements.flatMap((movement) =>
-    movement.sets
-      .map((item) => completedSetSignature(movement.exercise.id, item))
-      .filter((item): item is string => item !== null),
-  );
-  return draftSets.length > 0 && JSON.stringify(draftSets) === JSON.stringify(savedSets);
 }
