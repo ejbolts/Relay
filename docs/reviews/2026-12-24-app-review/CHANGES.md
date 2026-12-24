@@ -251,7 +251,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Done when:** Opening and typing are clearly faster with old and new taking turns, with the same rows, headings and
   focus. The first plan said 971 to about 440 ms for opening. Built, it is 1,043 to 734 ms and 1,139 to 696 ms for two
   accounts, and a letter shows after 144 and 132 ms instead of 568 and 400.
-- **Status:** In review.
+- **Status:** Reviewed; search results are being made to follow the letters sooner.
 
 ### B4. Rings and dots that stop working when nobody looks
 
