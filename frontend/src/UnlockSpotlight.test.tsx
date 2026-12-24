@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { holdUnits } from './profileBorderLabels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { holdUnits } from './profileBorderLabels';
 import { alsoUnlockedLabel, celebrationQueue, type CelebrationGrade } from './profileUnlocks';
 import type { ProfileUnlock, User } from './types';
 import { UserContext, type UserSession } from './userContext';
