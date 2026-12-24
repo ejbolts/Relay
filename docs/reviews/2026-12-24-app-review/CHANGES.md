@@ -134,7 +134,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Corrected after its review; last checks in progress.
+- **Status:** Pull request open: [#727](https://github.com/ejbolts/Relay/pull/727).
 
 ### A11. Popups wait their turn
 
@@ -639,7 +639,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Every release makes the server work out everybody's records before it answers: 8 s of processor time for 17 sample accounts, and it grows with everyone's history.
 - **Plan:** Look at the files that hold the rules, found by following the code's own imports so none can be forgotten.
 - **Done when:** A changed rule still rebuilds; a changed text does not.
-- **Status:** Built, waiting for a review.
+- **Status:** In review.
 
 ### D17. Finishing a workout keeps what the other device logged
 
