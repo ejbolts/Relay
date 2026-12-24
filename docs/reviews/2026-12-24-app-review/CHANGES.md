@@ -123,7 +123,7 @@ another one to merge first.
   selected while the profile was still public.
 - **Plan:** The question the workout editor already asks, as one shared component. Contents are compared, not taps.
 - **Done when:** Every way out is tested with and without changes, and none asks when nothing changed.
-- **Status:** In review.
+- **Status:** Reviewed; fixes being made.
 
 ### A10. Cardio saves without signal
 
@@ -484,7 +484,7 @@ training, "regular" the one with a year. They show the difference between two ve
 
 - **Change:** Find a past session by its name, an exercise or a word in its notes.
 - **Why:** 135 pages of five sessions for a long history, with no search. Notes cannot be found at all.
-- **Plan:** One small read on the server (about 20 ms for 1,650 workouts), opened from the head of the session list, where
+- **Plan:** One small read on the server (about 30 ms for 1,650 workouts, 60 to 70 ms with thousands of notes), opened from the head of the session list, where
   it takes no height.
 - **Done when:** Another person's notes can never appear, `%` and `_` are ordinary characters, and offline says so.
 - **Status:** Reviewed; fixes being made.
