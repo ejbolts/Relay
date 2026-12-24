@@ -44,12 +44,12 @@ import { PageHeader } from './TodayScreen';
 import {
   dayMonth,
   groupWorkoutsByWeek,
+  loggedTotals,
   mostTrainedExerciseId,
   recordCountsByWorkout,
   weekGroupLabel,
   weekGroupSummary,
   workoutDisplayName,
-  loggedTotals,
 } from './trainingSummary';
 import { localDate } from './utils';
 import type { SharedWorkoutListProps } from './SharedProfiles';

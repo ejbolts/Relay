@@ -308,34 +308,28 @@ body {
   flex: 1 1 7.5rem;
 }
 
-/* Home and Training: the small line above the title spans the whole width, over the buttons too. */
-:is(.today-screen, .history-screen) > header.page-header {
+.today-screen > header.page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.5rem;
 }
 
-:is(.today-screen, .history-screen) > header.page-header > div:first-child {
+.today-screen > header.page-header > div:first-child {
   display: contents;
 }
 
-:is(.today-screen, .history-screen) > header.page-header .page-eyebrow,
-:is(.today-screen, .history-screen) > header.page-header .page-eyebrow-row {
+.today-screen > header.page-header .page-eyebrow,
+.today-screen > header.page-header .page-eyebrow-row {
   grid-column: 1 / -1;
 }
 
-/* Two totals: with larger text they take a second line rather than losing their end. */
-.history-screen > header.page-header .page-eyebrow {
-  white-space: normal;
-}
-
-:is(.today-screen, .history-screen) > header.page-header h1 {
+.today-screen > header.page-header h1 {
   grid-column: 1;
   grid-row: 2;
 }
 
-:is(.today-screen, .history-screen) > header.page-header .page-header-actions {
+.today-screen > header.page-header .page-header-actions {
   grid-column: 2;
   grid-row: 2;
   gap: 0.375rem;
@@ -389,6 +383,35 @@ body {
 
 .icon-button-pulse.accent .pulse-icon {
   stroke-width: 2.4;
+}
+
+/* Training, as on Home: the small line above the title spans the whole width, over the buttons. */
+.history-screen > header.page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.125rem 0.5rem;
+}
+
+.history-screen > header.page-header > div:first-child {
+  display: contents;
+}
+
+/* Two totals: with larger text they take a second line rather than losing their end. */
+.history-screen > header.page-header .page-eyebrow {
+  grid-column: 1 / -1;
+  white-space: normal;
+}
+
+.history-screen > header.page-header h1 {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.history-screen > header.page-header .page-header-actions {
+  grid-column: 2;
+  grid-row: 2;
+  gap: 0.375rem;
 }
 
 /* Dialogs are portalled to <body>, outside .tracker-app, so they are listed too. */
