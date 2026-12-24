@@ -6,7 +6,7 @@ import {
 } from './trainingSummary';
 import { bodyGoalOn, movedTowardsGoal, type BodyHistoryGoal } from './bodyMeasurementHistory';
 import type { BodyCheckInMode } from './homeLayout';
-import type { BodyMeasurement, CardioGoalWeek, DashboardData } from './types';
+import type { BodyMeasurement, CardioGoalWeek, DashboardData, Sex } from './types';
 import { formatWeight, weightFromKg, weightToKg, type WeightUnit } from './weightUnits';
 
 /** Home's Workouts and Cardio sessions cards: this week's count and the weekly trend. */
@@ -112,11 +112,12 @@ export function homeBodyweightStats(
 export function monthChangeTowardsGoal(
   { latest, monthAgoKg }: Pick<ReturnType<typeof homeBodyweightStats>, 'latest' | 'monthAgoKg'>,
   goals: BodyHistoryGoal[],
+  sex?: Sex | null,
 ): boolean {
   return (
     latest !== null &&
     monthAgoKg !== null &&
-    movedTowardsGoal(bodyGoalOn(goals, latest.measurement_date), monthAgoKg, latest.weight_kg)
+    movedTowardsGoal(bodyGoalOn(goals, latest.measurement_date), monthAgoKg, latest.weight_kg, sex)
   );
 }
 

@@ -249,6 +249,23 @@ describe('bodyweight history changes', () => {
     expect(rows.at(-1)?.weight_change).toBeNull();
     expect(entries[0]).toEqual({ measurement_date: '2026-10-20', weight_kg: 80 });
   });
+
+  it('says nothing for or against a loss to a low weight in a history row', () => {
+    const lose = [{ start_date: '2026-09-01', start_weight_kg: 66, target_weight_kg: 45 }];
+    const rows = dated([59, 61, 62]);
+    const statuses = (sex?: 'male' | 'female') =>
+      bodyHistoryWithWeightChanges(rows, lose, byDate, sex).map(
+        (row) => row.weight_change?.status ?? null,
+      );
+    expect(statuses('male')).toEqual(['neutral', 'favorable', null]);
+    expect(statuses()).toEqual(['neutral', 'favorable', null]);
+    expect(statuses('female')).toEqual(['favorable', 'favorable', null]);
+    // Against a goal to gain, the same loss is still a step away from it.
+    const gain = [{ start_date: '2026-09-01', start_weight_kg: 58, target_weight_kg: 70 }];
+    expect(bodyHistoryWithWeightChanges(rows, gain, byDate, 'male')[0].weight_change?.status).toBe(
+      'unfavorable',
+    );
+  });
 });
 
 describe('bodyweight goal kinds', () => {
@@ -293,6 +310,30 @@ describe('bodyweight goal kinds', () => {
 
     expect(movedTowardsGoal(lose, 85, 85)).toBe(false);
     expect(movedTowardsGoal(null, 86, 85)).toBe(false);
+  });
+
+  it('never praises a loss that ends at a low weight, whatever the goal', () => {
+    const goal = (start: number, target: number, range?: [number, number]) => ({
+      start_date: '2026-09-01',
+      start_weight_kg: start,
+      target_weight_kg: target,
+      maintenance_min_kg: range?.[0] ?? null,
+      maintenance_max_kg: range?.[1] ?? null,
+    });
+    const lose = goal(66, 45);
+    // 60 kg for a man or an unset sex, 50 kg for a woman: the limits "Goal reached" uses.
+    expect(movedTowardsGoal(lose, 61, 60, 'male')).toBe(true);
+    expect(movedTowardsGoal(lose, 61, 59.9, 'male')).toBe(false);
+    expect(movedTowardsGoal(lose, 61, 59.9, null)).toBe(false);
+    expect(movedTowardsGoal(lose, 61, 59.9)).toBe(false);
+    expect(movedTowardsGoal(lose, 61, 59.9, 'female')).toBe(true);
+    expect(movedTowardsGoal(lose, 51, 50, 'female')).toBe(true);
+    expect(movedTowardsGoal(lose, 51, 49.9, 'female')).toBe(false);
+    // Down into a range that is itself low.
+    expect(movedTowardsGoal(goal(56, 56, [55, 57]), 59, 58, 'male')).toBe(false);
+    // Gaining from a low weight is still good news.
+    expect(movedTowardsGoal(goal(45, 60), 46, 47, 'female')).toBe(true);
+    expect(movedTowardsGoal(goal(56, 56, [55, 57]), 53, 54, 'male')).toBe(true);
   });
 });
 

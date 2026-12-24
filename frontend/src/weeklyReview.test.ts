@@ -271,6 +271,23 @@ describe('weeklyReview', () => {
     expect(towardsGoal(83, cut, from('2026-11-06', 86))).toBe(true);
   });
 
+  it('does not show a loss to a low weight as good, by the sex of the account', () => {
+    const lose = { start_date: '2026-09-01', start_weight_kg: 66, target_weight_kg: 50 };
+    const towardsGoal = (sex?: 'male' | 'female') =>
+      weeklyReview({
+        ...base,
+        measurements: [
+          { measurement_date: '2026-11-03', weight_kg: 58 },
+          { measurement_date: '2026-10-29', weight_kg: 59 },
+        ],
+        bodyGoals: [lose],
+        sex,
+      }).body.towardsGoal;
+    expect(towardsGoal('male')).toBe(false);
+    expect(towardsGoal()).toBe(false);
+    expect(towardsGoal('female')).toBe(true);
+  });
+
   it('counts reaching a goal that was replaced later the same week', () => {
     const cut = { start_date: '2026-09-01', start_weight_kg: 90, target_weight_kg: 80 };
     const gain = { start_date: '2026-11-06', start_weight_kg: 80, target_weight_kg: 86 };

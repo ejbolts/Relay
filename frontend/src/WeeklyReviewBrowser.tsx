@@ -3,6 +3,7 @@ import { api } from './api';
 import { Icon } from './Icon';
 import { useTrainingBlocks } from './trainingBlocksContext';
 import type { BodyWeightGoal } from './types';
+import { useUserSession } from './userContext';
 import type { WeightUnit } from './weightUnits';
 import { weeklyReview, type WeeklyReviewData } from './weeklyReview';
 import { reviewWeekName as weekName, reviewWeeksLimit } from './weeklyReviewDisplay';
@@ -42,6 +43,7 @@ export function WeeklyReviewBrowser({
   const limit = reviewWeeksLimit(muscleWeeks.length);
   const weeksAgo = Math.min(requestedWeeksAgo, limit);
   const { blocks } = useTrainingBlocks().config;
+  const { user } = useUserSession();
   const [goals, setGoals] = useState(NO_GOALS);
   useEffect(() => {
     let current = true;
@@ -77,6 +79,7 @@ export function WeeklyReviewBrowser({
         cardioWeeks,
         blocks,
         bodyGoals: goals,
+        sex: user?.sex,
         today,
         weekStartDay,
         weeksAgo,
@@ -91,6 +94,7 @@ export function WeeklyReviewBrowser({
       cardioWeeks,
       blocks,
       goals,
+      user?.sex,
       today,
       weekStartDay,
       weeksAgo,

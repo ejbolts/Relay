@@ -147,8 +147,9 @@ export function BodyCompositionScreen({
           .sort((first, second) => second.measurement_date.localeCompare(first.measurement_date)),
         goals,
         (measurement) => measurement.measurement_date,
+        user?.sex,
       ),
-    [measurements, goals],
+    [measurements, goals, user?.sex],
   );
   // A week or month is judged by the goal in force on its last day.
   const historySummaries = useMemo(
@@ -159,8 +160,9 @@ export function BodyCompositionScreen({
           : summarizeBodyHistory(measurements, historyView, trendStatistic),
         goals,
         (summary) => summary.end_date,
+        user?.sex,
       ),
-    [measurements, historyView, trendStatistic, goals],
+    [measurements, historyView, trendStatistic, goals, user?.sex],
   );
   // The card above says they are missing, so there is no history to call empty.
   const historyUnknown = checkInsMissing !== null && !measurements.length;

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { BodyCompositionScreen } from './App';
 import { TrainingPreferencesContext } from './trainingPreferencesContext';
-import type { BodyMeasurement, BodyWeightGoal } from './types';
+import type { BodyMeasurement, BodyWeightGoal, User } from './types';
+import { UserContext, type UserSession } from './userContext';
 import type { WeightUnit } from './weightUnits';
 import type { BodyTrendStatistic } from './bodyTrend';
 
@@ -60,30 +61,34 @@ async function render(
   goals: BodyWeightGoal[],
   unit: WeightUnit = 'kg',
   statistic: BodyTrendStatistic = 'average',
+  sex: 'male' | 'female' | null = null,
 ) {
   vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue(goals);
+  const user = { id: 'sample-body', display_name: 'Lifter', sex } as User;
   await act(async () =>
     root.render(
-      <TrainingPreferencesContext.Provider
-        value={{
-          preferences: {
-            preferred_weight_unit: unit,
-            week_start: 'monday',
-            zone2_goal_minutes: 150,
-            weekly_muscle_set_goal: 10,
-          },
-          error: null,
-          applySaved: vi.fn(),
-        }}
-      >
-        <BodyCompositionScreen
-          measurements={measurements}
-          onSave={vi.fn()}
-          onDelete={vi.fn()}
-          onDataChange={vi.fn()}
-          trendPreference={{ duration: '30d', statistic }}
-        />
-      </TrainingPreferencesContext.Provider>,
+      <UserContext.Provider value={{ user } as UserSession}>
+        <TrainingPreferencesContext.Provider
+          value={{
+            preferences: {
+              preferred_weight_unit: unit,
+              week_start: 'monday',
+              zone2_goal_minutes: 150,
+              weekly_muscle_set_goal: 10,
+            },
+            error: null,
+            applySaved: vi.fn(),
+          }}
+        >
+          <BodyCompositionScreen
+            measurements={measurements}
+            onSave={vi.fn()}
+            onDelete={vi.fn()}
+            onDataChange={vi.fn()}
+            trendPreference={{ duration: '30d', statistic }}
+          />
+        </TrainingPreferencesContext.Provider>
+      </UserContext.Provider>,
     ),
   );
 }
@@ -299,6 +304,19 @@ describe('Body history goal-aware arrows', () => {
     expect(arrow(rows()[1])?.getAttribute('aria-label')).toBe(
       'Weight decreased by 3.9 kg since previous month with check-ins',
     );
+  });
+
+  it('shows a loss to a low weight in grey, by the sex of the account', async () => {
+    const checkIns = [measurement('2026-10-08', 57), measurement('2026-10-01', 58)];
+    for (const sex of ['male', 'female'] as const) {
+      await render(checkIns, [goal(66, 52)], 'kg', 'average', sex);
+      for (const tab of ['Daily', 'Avg Week']) {
+        await selectTab(tab);
+        const change = arrow(rows()[0])!;
+        expect(change.classList.contains('favorable')).toBe(sex === 'female');
+        expect(/weight-loss goal/.test(change.getAttribute('aria-label')!)).toBe(sex === 'female');
+      }
+    }
   });
 
   it('names the year of older rows only, and says once that body fat is an estimate', async () => {

@@ -1,4 +1,5 @@
 import type { BodyTrendStatistic } from './bodyTrend';
+import type { Sex } from './types';
 import { formatWeight, formatWeightNumber, weightFromKg, type WeightUnit } from './weightUnits';
 
 export type BodyHistoryPeriod = 'week' | 'month';
@@ -135,11 +136,35 @@ export function bodyGoalOn<G extends BodyHistoryGoal>(goals: G[], date: string):
 }
 
 /**
+ * The lowest weight a loss is praised at, by a colour or in words. Relay knows no heights, so these
+ * are where a healthy weight ends (a BMI of 18.5) for a man of 1.80 m and a woman of 1.64 m.
+ * Without a set sex the higher one counts: saying nothing is the safer mistake.
+ */
+const LOWEST_PRAISED_KG: Record<Sex, number> = { male: 60, female: 50 };
+
+/** Whether a weight is too low to praise a loss that ends there, whatever the goal. */
+export function tooLightToPraise(weightKg: number, sex: Sex | null | undefined): boolean {
+  return weightKg < LOWEST_PRAISED_KG[sex ?? 'male'];
+}
+
+/**
  * How a change of weight sits with the goal: the one rule behind every green weight change, in
  * Body's history, on Home and in the weekly review. Losing or gaining more after a loss or gain
- * goal has been reached is neither for nor against it.
+ * goal has been reached is neither for nor against it, nor is a loss to a low weight.
  */
 function changeStatus(
+  goal: BodyHistoryGoal | null,
+  direction: 'up' | 'down',
+  current: number,
+  previous: number,
+  sex: Sex | null | undefined,
+): BodyHistoryWeightChange['status'] {
+  const status = changeAgainstGoal(goal, direction, current, previous);
+  const praisedLoss = status === 'favorable' && direction === 'down';
+  return praisedLoss && tooLightToPraise(current, sex) ? 'neutral' : status;
+}
+
+function changeAgainstGoal(
   goal: BodyHistoryGoal | null,
   direction: 'up' | 'down',
   current: number,
@@ -165,9 +190,12 @@ export function movedTowardsGoal(
   goal: BodyHistoryGoal | null,
   previousKg: number,
   currentKg: number,
+  sex?: Sex | null,
 ): boolean {
   const direction = weightDirection(currentKg, previousKg);
-  return direction !== null && changeStatus(goal, direction, currentKg, previousKg) === 'favorable';
+  return (
+    direction !== null && changeStatus(goal, direction, currentKg, previousKg, sex) === 'favorable'
+  );
 }
 
 /**
@@ -182,6 +210,7 @@ export function bodyHistoryWithWeightChanges<
   history: T[],
   goals: G[],
   dateOf: (entry: T) => string,
+  sex?: Sex | null,
 ): (T & { weight_change: BodyHistoryWeightChange | null; goal_change: G | null })[] {
   const entryGoals = history.map((entry) => bodyGoalOn(goals, dateOf(entry)));
   return history.map((entry, index) => {
@@ -195,7 +224,7 @@ export function bodyHistoryWithWeightChanges<
             direction,
             current_kg: entry.weight_kg,
             previous_kg: previous.weight_kg,
-            status: changeStatus(goal, direction, entry.weight_kg, previous.weight_kg),
+            status: changeStatus(goal, direction, entry.weight_kg, previous.weight_kg, sex),
             goalDirection: goal ? bodyGoalKind(goal) : null,
           }
         : null,

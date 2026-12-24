@@ -2,6 +2,7 @@ import {
   bodyGoalKind,
   bodyGoalTarget,
   goalStartLabel,
+  tooLightToPraise,
   weightGoalReached,
   type BodyHistoryGoal,
 } from './bodyMeasurementHistory';
@@ -116,12 +117,6 @@ export function weighInQuestion(
   };
 }
 
-/**
- * The lowest weight that is said out loud when a loss goal is reached. Relay knows no heights, so
- * these are where a healthy weight ends (a BMI of 18.5) for a man of 1.80 m and a woman of 1.64 m.
- * Without a set sex the higher one counts: saying nothing is the safer mistake.
- */
-const LOWEST_SAID_KG: Record<Sex, number> = { male: 60, female: 50 };
 /** Further below its target than this, a weight is no longer about the goal. */
 const FAR_PAST_RATIO = 0.03;
 /**
@@ -142,7 +137,7 @@ function safeLoss(
   sex: Sex | null | undefined,
 ): boolean {
   const { measurement_date: day, weight_kg: kg } = weighIn;
-  if (kg < LOWEST_SAID_KG[sex ?? 'male']) return false;
+  if (tooLightToPraise(kg, sex)) return false;
   if (kg < goal.target_weight_kg * (1 - FAR_PAST_RATIO)) return false;
   const start = { measurement_date: goal.start_date, weight_kg: goal.start_weight_kg };
   const earlier = history.filter((item) => item.measurement_date < day);

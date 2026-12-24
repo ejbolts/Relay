@@ -1227,8 +1227,13 @@ function BodyweightTrendCaption({
 }) {
   const weightUnit = useWeightUnit();
   const goals = useShownBodyWeightGoals(revision);
+  const { user } = useUserSession();
   return (
-    <span className={monthChangeTowardsGoal(stats, goals ?? []) ? 'trend-towards-goal' : undefined}>
+    <span
+      className={
+        monthChangeTowardsGoal(stats, goals ?? [], user?.sex) ? 'trend-towards-goal' : undefined
+      }
+    >
       {bodyweightTrendCaption(stats.monthChange, checkIns, weightUnit)}
     </span>
   );

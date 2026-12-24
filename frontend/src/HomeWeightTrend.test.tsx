@@ -8,6 +8,7 @@ import { rememberUser } from './deviceAccount';
 import { TodayScreen } from './TodayScreen';
 import { useHomeLayout } from './useHomeLayout';
 import type { BodyMeasurement, BodyWeightGoal, User } from './types';
+import { UserContext, type UserSession } from './userContext';
 
 const TODAY = '2026-11-20';
 const check = (measurement_date: string, weight_kg: number) =>
@@ -76,4 +77,22 @@ it.each([
   expect(caption().className).toBe('');
   await act(async () => void (await readBodyWeightGoals('r1')));
   expect(caption().className).toBe(row.green ? 'trend-towards-goal' : '');
+});
+
+it.each([
+  { sex: 'male' as const, green: false },
+  { sex: 'female' as const, green: true },
+])('knows a low weight by the sex of the account: $sex', async ({ sex, green }) => {
+  const user = { id: `account-light-${sex}`, display_name: 'Lifter', sex } as User;
+  rememberUser(user);
+  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([goal(64, 52)]);
+  await act(async () =>
+    root.render(
+      <UserContext.Provider value={{ user } as UserSession}>
+        <Home weights={[57, 59]} />
+      </UserContext.Provider>,
+    ),
+  );
+  await act(async () => void (await readBodyWeightGoals('r1')));
+  expect(caption().className).toBe(green ? 'trend-towards-goal' : '');
 });

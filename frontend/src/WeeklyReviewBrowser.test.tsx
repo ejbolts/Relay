@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
-import type { BodyWeightGoal, TrainingBlock } from './types';
+import type { BodyWeightGoal, TrainingBlock, User } from './types';
+import { UserContext, type UserSession } from './userContext';
 import { WeeklyReviewBrowser } from './WeeklyReviewBrowser';
 import { reviewCardioWeek, reviewRecord, reviewSet, reviewWorkout } from './weeklyReviewFixtures';
 
@@ -176,6 +177,22 @@ it('marks a change of weight as good once it is known to go towards the goal', a
   expect(weightChange().className).toContain('is-good');
   // One read serves both this and the training block's offer.
   expect(reads).toHaveBeenCalledTimes(1);
+});
+
+it('marks a loss to a low weight as good for a woman only', async () => {
+  vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([{ ...cut, target_weight_kg: 52 }]);
+  const { measurements } = props();
+  const light = measurements.map((item) => ({ ...item, weight_kg: item.weight_kg - 25 }));
+  for (const sex of ['male', 'female'] as const) {
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={{ user: { id: sex, sex } as User } as UserSession}>
+          <WeeklyReviewBrowser {...props()} measurements={light} />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(weightChange().className.includes('is-good')).toBe(sex === 'female');
+  }
 });
 
 it('uses the saved goals offline and until the server answers', async () => {
