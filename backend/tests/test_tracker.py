@@ -1356,7 +1356,11 @@ def test_multiple_exercises_reordering_sets_and_supersets(client):
 
     duplicate = payload.copy()
     duplicate["movements"] = [payload["movements"][0], payload["movements"][0]]
-    assert client.post("/api/workouts", json=duplicate).status_code == 422
+    # An exercise is in a workout once: its sets are joined (test_repeated_exercises.py).
+    response = client.post("/api/workouts", json=duplicate)
+    assert response.status_code == 201, response.text
+    [movement] = response.json()["movements"]
+    assert [item["weight_kg"] for item in movement["sets"]] == [60, 60]
 
 
 def configure_cardio_zones(client):
