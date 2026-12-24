@@ -20,6 +20,18 @@
   -webkit-line-clamp: 2;
 }
 
+/* With large text, the close button moves above the title instead of squeezing it. */
+@media (min-height: 40rem) {
+  .remove-exercise-dialog > .popup-dialog-header {
+    flex-wrap: wrap-reverse;
+    justify-content: flex-end;
+  }
+
+  .remove-exercise-dialog .popup-dialog-heading {
+    flex-basis: 8rem;
+  }
+}
+
 .set-entry-confirmation-dialog > .set-entry-warning-preference {
   margin: -0.25rem var(--popup-pad, 1rem) 0.5rem;
 }

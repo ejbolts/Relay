@@ -1,3 +1,4 @@
+import { movementWithMachines } from './setMachines';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
 import { dissolveLoneSupersets } from './workoutSupersets';
 
@@ -10,6 +11,16 @@ export function removeMovement(
   movementKey: string,
 ): WorkoutDraftMovement[] {
   return dissolveLoneSupersets(movements.filter((movement) => movement.key !== movementKey));
+}
+
+/** Longer names are cut here in a toast, so the word after them still fits on a small phone. */
+const TOAST_NAME_LENGTH = 36;
+
+/** What the toast says once an exercise is removed. */
+export function movementRemovedMessage(name: string): string {
+  const characters = Array.from(name);
+  if (characters.length <= TOAST_NAME_LENGTH) return `${name} removed`;
+  return `${characters.slice(0, TOAST_NAME_LENGTH).join('').trimEnd()}… removed`;
 }
 
 /** The workout's exercises on either side of one change, kept for its Undo. */
@@ -44,11 +55,36 @@ function setsBefore(before: WorkoutDraftSet[], now: WorkoutDraftSet[]): WorkoutD
   ];
 }
 
+/** An exercise with what was logged on it before it was removed and added again. */
+function withSetsLoggedEarlier(
+  movement: WorkoutDraftMovement,
+  removed: WorkoutDraftMovement,
+): WorkoutDraftMovement {
+  const logged = removed.sets.filter((set) => set.completed);
+  if (!logged.length) return movement;
+  const machines = [
+    ...movement.machinePhotoIds,
+    ...logged.flatMap((set) => set.machine_photo_id ?? []),
+  ];
+  return movementWithMachines(
+    {
+      ...movement,
+      notes: movement.notes || removed.notes,
+      sets: [...logged, ...movement.sets],
+    },
+    [...new Set(machines)],
+    undefined,
+    false,
+  );
+}
+
 /**
  * Undoes one change to a workout's exercises and nothing else: `current` keeps every set logged
- * and exercise added since. An exercise the change took out returns to its place, unless it is
- * back already; one it brought in goes, unless something was logged on it; a swapped one is itself
- * again. Its superset returns only with a partner that has not left it since.
+ * and exercise added since. An exercise the change took out returns to its place; one it brought
+ * in goes, unless something was logged on it; a swapped one is itself again. Its superset returns
+ * only with a partner that has not left it since. A workout holds each exercise once, so the same
+ * exercise added again since gives way to the one coming back; with something logged on it, it
+ * stays instead and takes over the sets logged on the removed one.
  */
 export function undoMovementChange(
   current: WorkoutDraftMovement[],
@@ -56,31 +92,48 @@ export function undoMovementChange(
 ): WorkoutDraftMovement[] {
   const old = byKey(before);
   const changed = byKey(after);
-  // A workout holds each exercise once.
-  const isElsewhere = ({ key, exercise }: WorkoutDraftMovement) =>
-    current.some((movement) => movement.key !== key && movement.exercise.id === exercise.id);
+  const isHere = byKey(current);
+  const givesWay = (movement: WorkoutDraftMovement) =>
+    !old.has(movement.key) && !isLogged(movement);
+  const hasRoom = ({ key, exercise }: WorkoutDraftMovement) =>
+    current.every(
+      (movement) =>
+        movement.key === key || movement.exercise.id !== exercise.id || givesWay(movement),
+    );
+  /** Whether an exercise the change removed or swapped is itself again. */
+  const returns = (was: WorkoutDraftMovement) => {
+    const now = isHere.get(was.key);
+    const became = changed.get(was.key);
+    if (!now || !became) return !now && !became && hasRoom(was);
+    const isSwapped = became.sets !== was.sets && now.exercise.id === became.exercise.id;
+    // Sets logged since can't move between strength and cardio, so that replacement stays.
+    const canMove = was.exercise.kind === now.exercise.kind || !isLogged(now);
+    return isSwapped && canMove && hasRoom(was);
+  };
+  const back = before.filter(returns);
+  const backKeys = new Set(keys(back));
+  const backExercises = new Set(back.map((movement) => movement.exercise.id));
 
-  const rows = current.flatMap((movement) => {
+  const kept = current.flatMap((movement) => {
     const was = old.get(movement.key);
     const became = changed.get(movement.key);
-    if (!was) return became && !isLogged(movement) ? [] : [movement];
-    if (!became) return [movement];
+    if (givesWay(movement) && (became || backExercises.has(movement.exercise.id))) return [];
+    if (!was || !became) return [movement];
     const supersetKey =
       movement.supersetKey === became.supersetKey ? was.supersetKey : movement.supersetKey;
-    const isSwapped = became.sets !== was.sets && movement.exercise.id === became.exercise.id;
-    // Sets logged since can't move between strength and cardio, so that replacement stays.
-    const canReturn = was.exercise.kind === movement.exercise.kind || !isLogged(movement);
-    if (isSwapped && canReturn && !isElsewhere(was)) {
+    if (backKeys.has(movement.key)) {
       const sets = setsBefore(was.sets, movement.sets);
       const isComplete = was.isComplete && sets.every((set) => set.completed);
       return [{ ...was, notes: movement.notes, supersetKey, isComplete, sets }];
     }
     return [supersetKey === movement.supersetKey ? movement : { ...movement, supersetKey }];
   });
-  const isHere = byKey(current);
-  const returning = before.filter(
-    (movement) => !changed.has(movement.key) && !isHere.has(movement.key) && !isElsewhere(movement),
-  );
+  const gone = before.filter(({ key }) => !changed.has(key) && !isHere.has(key));
+  const returning = gone.filter((movement) => backKeys.has(movement.key));
+  const rows = kept.map((movement) => {
+    const removed = gone.find((item) => item.exercise.id === movement.exercise.id);
+    return removed ? withSetsLoggedEarlier(movement, removed) : movement;
+  });
 
   // The order before the change, unless the exercises were moved since; any others go in after the
   // exercise they followed.

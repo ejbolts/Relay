@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { swapMovementExercise } from './exerciseSwap';
-import { removeMovement, undoMovementChange } from './movementChanges';
+import { movementRemovedMessage, removeMovement, undoMovementChange } from './movementChanges';
 import type { Exercise } from './types';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
 import { moveMovementTo } from './workoutMovements';
@@ -66,6 +66,15 @@ describe('removing an exercise', () => {
   });
 });
 
+describe('the toast after removing an exercise', () => {
+  it('keeps its last word when the name is very long', () => {
+    expect(movementRemovedMessage('Back Squat')).toBe('Back Squat removed');
+    expect(
+      movementRemovedMessage('Single-Arm Half-Kneeling Landmine Press with Rotation and Pause'),
+    ).toBe('Single-Arm Half-Kneeling Landmine Pr… removed');
+  });
+});
+
 describe('undoing a removed exercise', () => {
   const before = [row('squat'), grouped('curl', 'pair', 2), grouped('press', 'pair'), row('row')];
   const after = removeMovement(before, 'row-curl');
@@ -123,9 +132,57 @@ describe('undoing a removed exercise', () => {
 
   it('changes nothing when the exercise is back already', () => {
     expect(undo(before)).toEqual(before);
-    // Added again from the picker, as a new row.
+  });
+
+  it('takes the place of the same exercise added again, unless something was logged on that', () => {
     const again = [...after, row('curl', 0, { key: 'new-row' })];
-    expect(undo(again)).toEqual(again);
+    expect(undo(again)).toEqual(before);
+    expect(undo(tick(again, 'row-press', 0))).toEqual(tick(before, 'row-press', 0));
+
+    // Logged on since: that one stays where it is and takes over what was logged before.
+    const next = undo(tick(again, 'new-row', 0));
+    expect(ids(next)).toEqual(['squat', 'press', 'row', 'curl']);
+    expect(next.at(-1)!.key).toBe('new-row');
+    expect(next.at(-1)!.sets.map((item) => [item.key, item.completed])).toEqual([
+      ['curl-0', true],
+      ['curl-1', true],
+      ['curl-0', true],
+      ['curl-1', false],
+      ['curl-2', false],
+    ]);
+  });
+
+  it('keeps the machine each set was logged on when both rows become one', () => {
+    const machine = (id: string, done: number, key: string) => {
+      const item = row('curl', done, { key, machinePhotoIds: [id], notes: `On ${id}` });
+      return { ...item, sets: item.sets.map((one) => ({ ...one, machine_photo_id: id })) };
+    };
+    const old = [row('squat'), machine('old', 2, 'row-curl')];
+    const change = { before: old, after: removeMovement(old, 'row-curl') };
+    const [, curl] = undoMovementChange([...change.after, machine('new', 1, 'again')], change);
+    expect(curl).toMatchObject({ key: 'again', notes: 'On new', machinePhotoIds: ['new', 'old'] });
+    expect(curl.sets.map((item) => item.machine_photo_id)).toEqual([
+      'old',
+      'old',
+      'new',
+      'new',
+      'new',
+    ]);
+  });
+
+  it('keeps its logged sets when another exercise was swapped to it since', () => {
+    const swapped = after.map((movement) =>
+      movement.key === 'row-row' ? { ...movement, exercise: exercise('curl') } : movement,
+    );
+    const next = undo(swapped);
+    expect(ids(next)).toEqual(['squat', 'press', 'curl']);
+    expect(next[2].sets.map((item) => item.key)).toEqual([
+      'curl-0',
+      'curl-1',
+      'row-0',
+      'row-1',
+      'row-2',
+    ]);
   });
 });
 
@@ -201,10 +258,13 @@ describe('undoing a swapped exercise', () => {
     expect(undoMovementChange(logged, change)).toEqual(logged);
   });
 
-  it('leaves the replacement when the exercise was added again since', () => {
+  it('takes the place of the same exercise added again, unless something was logged on that', () => {
     const after = swap(exercise('leg-press'));
     const again = [...after, row('squat', 0, { key: 'new-row' })];
-    expect(undoMovementChange(again, { before, after })).toEqual(again);
+    expect(undoMovementChange(again, { before, after })).toEqual(before);
+    // Both hold logged sets, so both stay.
+    const logged = tick(again, 'new-row', 0);
+    expect(undoMovementChange(logged, { before, after })).toEqual(logged);
   });
 });
 

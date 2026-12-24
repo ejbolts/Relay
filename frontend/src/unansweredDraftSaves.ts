@@ -6,7 +6,9 @@ import type { DraftStorage } from './workoutDraft';
 // finished after that (offline, say) carries the revision this device last agreed, so the server
 // refuses the finish as changed on another device although the only change is this device's own.
 // The synchronizer notes each such save here; when a finish is refused, the queue checks whether
-// the server's copy is exactly one of them, and if so finishes against the server's revision.
+// the server's copy is exactly one of them, and if so finishes against the server's revision. The
+// synchronizer reads them too, so it never takes its own save for another device's edit and
+// replaces what was changed here since.
 // Plain functions with no React or browser APIs, for the web and the native app (mobile/).
 // `storage` is the device storage; left out, the browser's localStorage.
 
@@ -56,27 +58,27 @@ export function readUnansweredDraftSaves(
 
 /**
  * Notes a live-workout save about to be sent, or with `null` that an answer arrived, which settles
- * every earlier one (the synchronizer sends one at a time).
+ * every earlier one (the synchronizer sends one at a time). Returns this account's saves still
+ * without an answer; with no save at all it only returns them.
  */
 export function noteUnansweredDraftSave(
   userId: string | null,
-  put: SharedWorkoutSnapshot | null,
+  put?: SharedWorkoutSnapshot | null,
   storage?: DraftStorage | null,
-): void {
+): UnansweredDraftSaves | null {
   const store = target(storage);
-  if (!store) return;
+  if (!store) return null;
+  const kept = readUnansweredDraftSaves(store);
+  const current = kept?.userId === userId ? kept : null;
+  if (put === undefined) return current;
   try {
     const sessionId = put?.draft?.clientSessionId;
     if (!put || !sessionId) {
       store.removeItem(UNANSWERED_DRAFT_SAVES_KEY);
-      return;
+      return null;
     }
     const signature = draftSignature(put.draft);
-    const current = readUnansweredDraftSaves(store);
-    const same =
-      current?.userId === userId &&
-      current.sessionId === sessionId &&
-      current.revision === put.revision;
+    const same = current?.sessionId === sessionId && current.revision === put.revision;
     const earlier = same ? current.signatures.filter((item) => item !== signature) : [];
     const next: UnansweredDraftSaves = {
       userId,
@@ -85,8 +87,10 @@ export function noteUnansweredDraftSave(
       signatures: [...earlier, signature].slice(-MAX_KEPT),
     };
     store.setItem(UNANSWERED_DRAFT_SAVES_KEY, JSON.stringify(next));
+    return next;
   } catch {
     // Without the note a refused finish waits for review, as it did before.
+    return current;
   }
 }
 

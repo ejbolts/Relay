@@ -1,4 +1,5 @@
 import { inactiveWorkoutFinishAt } from './activeWorkoutTimeout';
+import type { UnansweredDraftSaves } from './unansweredDraftSaves';
 import type { ActiveWorkoutDraft } from './workoutDraft';
 
 // How the workout in progress stays the same on every device signed in to an account, through
@@ -49,8 +50,10 @@ export interface SyncDependencies {
   /**
    * Hears each save as it is sent, and `null` once an answer arrives: a save with no answer may
    * still have reached the server, and a finish made meanwhile needs to know it was this device's.
+   * Returns the saves still without an answer, which outlive a reload; called with nothing, it
+   * only returns them.
    */
-  unanswered?: (put: SharedWorkoutSnapshot | null) => void;
+  unanswered?: (put?: SharedWorkoutSnapshot | null) => UnansweredDraftSaves | null;
 }
 
 /** One request at a time; keep the acknowledged base durable for offline three-way merging. */
@@ -95,6 +98,12 @@ export class ActiveWorkoutSynchronizer {
       throw new Error('Could not store the synced workout on this device.');
     if (replaces) this.remoteEdits += 1;
     this.remember(remote);
+  }
+
+  /** What this device sent since `base` without hearing back, as draft signatures. */
+  private unansweredSince(base: SharedWorkoutSnapshot): string[] {
+    const saves = this.deps.unanswered?.();
+    return saves && saves.revision >= base.revision ? saves.signatures : [];
   }
 
   sync(): Promise<void> {
@@ -145,7 +154,7 @@ export class ActiveWorkoutSynchronizer {
             continue;
           }
         }
-        const base = (this.base ?? this.replacement)!;
+        let base = (this.base ?? this.replacement)!;
         const sent = this.deps.local();
         // The completion queue owns a finished draft until the save succeeds or needs review:
         // it is never sent again, which would make the server hold it as live beside its save,
@@ -176,22 +185,40 @@ export class ActiveWorkoutSynchronizer {
           continue;
         }
         if (sent?.pendingSave) return;
-        if (!this.replacement && draftSignature(sent) === draftSignature(base.draft)) {
+        const inStep = () => draftSignature(sent) === draftSignature(base.draft);
+        const unanswered = this.replacement ? [] : this.unansweredSince(base);
+        if (!this.replacement && (inStep() || unanswered.length)) {
           const remote = await this.deps.read();
           if (this.stopped) return;
-          if (draftSignature(this.deps.local()) !== draftSignature(sent)) {
+          if (
+            remote.revision > base.revision &&
+            unanswered.includes(draftSignature(remote.draft))
+          ) {
+            // A save whose answer was lost did arrive: the server's copy is this device's own,
+            // not an edit made elsewhere. What changed here since, such as an Undo, goes on top.
+            this.remember(remote);
+            base = remote;
+          }
+          if (inStep()) {
+            if (draftSignature(this.deps.local()) !== draftSignature(sent)) {
+              this.again = true;
+              continue;
+            }
+            if (this.deps.queued(remote.draft?.clientSessionId)) {
+              // A finished workout still live on the server until its save arrives: not reopened.
+              this.remember(remote);
+              this.report('synced');
+              return;
+            }
+            this.accept(remote);
+            this.report('synced');
+            continue;
+          }
+          if (this.deps.queued(sent?.clientSessionId) || this.deps.local()?.pendingSave) {
+            // Finished during that read: the queue owns it now, as above.
             this.again = true;
             continue;
           }
-          if (this.deps.queued(remote.draft?.clientSessionId)) {
-            // A finished workout still live on the server until its save arrives: not reopened.
-            this.remember(remote);
-            this.report('synced');
-            return;
-          }
-          this.accept(remote);
-          this.report('synced');
-          continue;
         }
         const replacing = this.replacement;
         this.replacement = null;

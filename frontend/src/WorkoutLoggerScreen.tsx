@@ -10,7 +10,12 @@ import {
   MAX_INACTIVE_WORKOUT_MS,
 } from './activeWorkoutTimeout';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import type {
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  RefObject,
+  SetStateAction,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { api } from './api';
 import { SetDragHandle } from './SetDragHandle';
@@ -85,7 +90,12 @@ import { ConfettiBurst } from './ConfettiBurst';
 import { ExerciseReorderSheet } from './lazyScreens';
 import { ExerciseSwapSheet } from './lazyScreens';
 import { swapMovementExercise } from './exerciseSwap';
-import { removeMovement, undoMovementChange, type MovementChange } from './movementChanges';
+import {
+  movementRemovedMessage,
+  removeMovement,
+  undoMovementChange,
+  type MovementChange,
+} from './movementChanges';
 import { RestTimeSelect } from './RestTimeSelect';
 import { SetRestControl } from './SetRestControl';
 import { SetInsertButton, SetInsertRow } from './SetInsertButton';
@@ -515,9 +525,10 @@ export function WorkoutLogger({
   function swapTypeExercises() {
     if (!typeSwap) return;
     const drafts = templateMovements(typeSwap.swap.added);
-    const next = applyWorkoutTypeSwap(movements, typeSwap.swap, drafts);
-    showChangeToast(typeSwap.doneMessage, { before: movements, after: next });
-    setMovements(next);
+    const before = latestMovements.current;
+    const after = applyWorkoutTypeSwap(before, typeSwap.swap, drafts);
+    showChangeToast(typeSwap.doneMessage, { before, after });
+    setMovements(after);
     setTypeSwap(null);
   }
   useEffect(() => {
@@ -562,17 +573,21 @@ export function WorkoutLogger({
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
-  const [movements, setMovements] = useState<DraftMovement[]>(() =>
+  const [movements, showMovements] = useState<DraftMovement[]>(() =>
     sourceWorkout
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
         : templateMovements(template?.exercises ?? []),
   );
+  // The exercises as they are now. What is drawn can be a moment older, when another device's
+  // edit or a suggestion has just arrived, so a tap works from these.
   const latestMovements = useRef(movements);
-  useEffect(() => {
-    latestMovements.current = movements;
-  }, [movements]);
+  const setMovements = useCallback((change: SetStateAction<DraftMovement[]>) => {
+    const next = typeof change === 'function' ? change(latestMovements.current) : change;
+    latestMovements.current = next;
+    showMovements(next);
+  }, []);
   const typeSwapRequest = useRef(0);
   const [typeSwap, setTypeSwap] = useState<WorkoutTypeOffer | null>(null);
   /** Draft rows for planned or last-session exercises, with sets suggested from history. */
@@ -697,7 +712,9 @@ export function WorkoutLogger({
   const autoSaveMinutes = useWorkoutAutoSaveMinutes();
   const autoSaveMinutesRef = useRef(autoSaveMinutes);
   const preparingFinishRef = useRef(false);
-  const skipRemotePersistRef = useRef(false);
+  // Another device's exercises are stored before they are shown; only a change on top of them needs
+  // storing again.
+  const storedRemotely = useRef<DraftMovement[] | null>(null);
   useEffect(() => {
     if (initialWorkout) return;
     const apply = (event: Event) => {
@@ -705,7 +722,7 @@ export function WorkoutLogger({
       if (!draft || draft.clientSessionId !== clientSessionId || savingRef.current) return;
       const restored = restoreWorkoutDraftMovements(draft.movements, exercises);
       if (!restored) return;
-      skipRemotePersistRef.current = true;
+      storedRemotely.current = restored;
       lastActiveAtRef.current = draft.lastActiveAt ?? draft.startedAt;
       inactiveFinishAtRef.current =
         draft.inactiveFinishAt ?? inactiveWorkoutFinishAt(draft.startedAt, lastActiveAtRef.current);
@@ -722,7 +739,7 @@ export function WorkoutLogger({
     };
     window.addEventListener(REMOTE_WORKOUT_APPLIED, apply);
     return () => window.removeEventListener(REMOTE_WORKOUT_APPLIED, apply);
-  }, [clientSessionId, exercises, initialWorkout]);
+  }, [clientSessionId, exercises, initialWorkout, setMovements]);
   // An inactive workout is never saved unasked: it waits for Save, Resume or Discard.
   const [inactivePromptOpen, setInactivePromptOpen] = useState(false);
   const hasLoggedSetRef = useRef(false);
@@ -850,8 +867,8 @@ export function WorkoutLogger({
         persistDraft();
       }
     };
-    if (skipRemotePersistRef.current) skipRemotePersistRef.current = false;
-    else persistDraft();
+    if (storedRemotely.current !== movements) persistDraft();
+    storedRemotely.current = null;
     persistDraftRef.current = persistDraft;
     const persistBeforeRefresh = (event: Event) => {
       if (savingRef.current || !persistDraft()) event.preventDefault();
@@ -1146,17 +1163,18 @@ export function WorkoutLogger({
     machineChoices: ExerciseMachineChoices = {},
   ) {
     const machine = machineSelection(replacement.id, machineChoices);
-    const next = swapMovementExercise(
-      movements,
+    const before = latestMovements.current;
+    const after = swapMovementExercise(
+      before,
       movementKey,
       replacement,
       suggestedSetsForExercise(replacement, machine.machinePhotoIds[0]),
       machine,
     );
-    if (next === movements) return;
+    if (after === before) return;
     tips.learn('swap');
-    showChangeToast(`Swapped to ${replacement.name}`, { before: movements, after: next });
-    setMovements(next);
+    showChangeToast(`Swapped to ${replacement.name}`, { before, after });
+    setMovements(after);
   }
 
   function switchExercise(selected: Exercise[], machineChoices: ExerciseMachineChoices = {}) {
@@ -1556,15 +1574,16 @@ export function WorkoutLogger({
   }
 
   function removeExercise(movement: DraftMovement) {
-    const next = removeMovement(movements, movement.key);
+    const before = latestMovements.current;
+    const after = removeMovement(before, movement.key);
     recentRemoval.current = { kind: 'exercise', key: movement.key, at: Date.now() };
     showChangeToast(
-      `${movement.exercise.name} removed`,
-      { before: movements, after: next },
+      movementRemovedMessage(movement.exercise.name),
+      { before, after },
       // A whole exercise and its sets are hard to redo.
       'important',
     );
-    setMovements(next);
+    setMovements(after);
     setRemovingMovementKey(null);
   }
 
@@ -3893,6 +3912,8 @@ function MovementCard({
                 type="button"
                 className="movement-menu-danger"
                 onClick={() => {
+                  // The question that may follow gives focus back to the menu's button.
+                  movementMenuRef.current?.querySelector('summary')?.focus({ preventScroll: true });
                   onRemove();
                   closeMovementMenu();
                 }}
