@@ -394,6 +394,25 @@ def test_taking_the_lifts_out_of_the_workout_costs_them_like_deleting_it(client)
         )
         assert saved.status_code == 200, saved.text
 
+    # An app that asks first is told what taking the lifts out costs.
+    asked = client.put(
+        f"/api/workouts/{earning}",
+        params={"check_awards": "true"},
+        json={
+            "name": "Pull",
+            "workout_date": str(START + timedelta(days=2)),
+            "category": "pull",
+            "movements": [
+                {
+                    "exercise_id": named(client, "Sample Pulldown")["id"],
+                    "sets": [{"weight_kg": 40, "reps": 8}],
+                }
+            ],
+        },
+    )
+    assert asked.status_code == 409, asked.text
+    assert "hat-trick" in [item["key"] for item in asked.json()["error"]["awards"]["borders"]]
+    assert borders(client)["hat-trick"]["unlocked"] is True
     # Moved to another day, they are still there.
     edit(START + timedelta(days=9), dict.fromkeys(THREE, 60))
     assert borders(client)["hat-trick"]["unlocked"] is True
