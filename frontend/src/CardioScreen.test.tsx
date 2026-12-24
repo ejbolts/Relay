@@ -365,6 +365,33 @@ describe('cardio this week, in Sessions', () => {
   });
 });
 
+describe('cardio that cannot be loaded', () => {
+  it('says so instead of loading for ever, and Retry reads it again', async () => {
+    await act(async () => root.unmount());
+    root = createToastRoot(container);
+    const read = vi.mocked(api.cardioOverview);
+    read.mockReset();
+    read.mockRejectedValueOnce(new Error('Something went wrong on our side (500). Try again.'));
+    read.mockResolvedValueOnce(structuredClone(overview));
+    await show({ view: 'trend' });
+    const problem = () => container.querySelector('[role="alert"]');
+    expect(problem()!.textContent).toContain('Something went wrong on our side (500). Try again.');
+    await click(named('Retry'));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(problem()).toBeNull();
+    expect(container.querySelector('.cardio-week-value')!.textContent).toContain('50 min');
+  });
+
+  it('offers no Retry beside a session that could not be saved: its form is still there', async () => {
+    await show({ view: 'log' });
+    vi.spyOn(api, 'createCardio').mockRejectedValue(new Error('Could not save.'));
+    await click(named('Add cardio session'));
+    const problem = container.querySelector('[role="alert"]')!;
+    expect(problem.textContent).toBe('Could not save.');
+    expect(problem.querySelector('button')).toBeNull();
+  });
+});
+
 describe('cardio trend', () => {
   it.each(['en-AU', 'en-US'])(
     'switches metrics and selected weeks together, with the current week as the default (%s)',

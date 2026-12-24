@@ -136,7 +136,9 @@ export function CardioScreen({
   const [scanStatus, setScanStatus] = useState<{ message: string; warning: boolean } | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const error = actionError ?? loadError;
   const formOpen = view === 'log';
   const [range, setRange] = useState<TimeRange>('3m');
   const [selectedWeek, setSelectedWeek] = useState<string | null>(null);
@@ -157,11 +159,13 @@ export function CardioScreen({
         force,
       })
         .then((next) => {
-          if (requestId === loadRequestRef.current) setOverview(next);
+          if (requestId !== loadRequestRef.current) return;
+          setOverview(next);
+          setLoadError(null);
         })
         .catch((reason) => {
           if (requestId === loadRequestRef.current) {
-            setError(reason instanceof Error ? reason.message : 'Could not load cardio.');
+            setLoadError(reason instanceof Error ? reason.message : 'Could not load cardio.');
           }
         });
     },
@@ -228,6 +232,25 @@ export function CardioScreen({
     void importScreenshot(screenshot);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- each picked file is scanned once
   }, [screenshot]);
+  const problem = error && (
+    <p className="inline-error" role="alert">
+      {error}
+      {!actionError && (
+        <button
+          type="button"
+          className="pulse-button secondary small"
+          onClick={() => {
+            setLoadError(null);
+            void load(true);
+          }}
+        >
+          Retry
+        </button>
+      )}
+    </p>
+  );
+  if (!overview && loadError && view !== 'week')
+    return <div className="cardio-screen">{problem}</div>;
   async function importScreenshot(file: File) {
     if (scanning) return;
     setError(null);
@@ -538,7 +561,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {sharing}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         {form}
       </div>
     );
@@ -548,7 +571,7 @@ export function CardioScreen({
     return (
       <div className="cardio-screen">
         {zoneSettings}
-        {error && <p className="inline-error">{error}</p>}
+        {problem}
         <CardioTrendCard overview={overview} today={today} />
         <section className="pulse-card cardio-goals-summary" aria-labelledby="cardio-goals-title">
           <header>
@@ -626,7 +649,7 @@ export function CardioScreen({
     <div className="cardio-screen cardio-machine-page">
       {sharing}
       {metricsEditor}
-      {error && <p className="inline-error">{error}</p>}
+      {problem}
       {form}
       <section
         className="pulse-card exercise-progress-chart cardio-minutes-card"

@@ -124,6 +124,15 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
             {error && (
               <p role="alert" className="inline-error">
                 {error}
+                {!batches && (
+                  <button
+                    type="button"
+                    className="pulse-button secondary small"
+                    onClick={() => void show()}
+                  >
+                    Retry
+                  </button>
+                )}
               </p>
             )}
           </div>
