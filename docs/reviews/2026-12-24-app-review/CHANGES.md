@@ -62,7 +62,7 @@ another one to merge first.
   the editor does not grow. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
   Names for screen readers use the number you see.
 - **Done when:** Every control is measured at 320 to 440 px, no row moves on a tick, and ticking a set is not slower.
-- **Status:** Reviewed; fixes made, being checked.
+- **Status:** Pull request open: [#695](https://github.com/ejbolts/Relay/pull/695).
 
 ### A4. Back closes the open menu first
 
