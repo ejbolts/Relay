@@ -12,7 +12,7 @@
 - **Why:** Each saved in two steps. If the server refused the second: records were missing after a restore, a safety backup stayed listed with its files gone, and friends kept seeing a forgotten workout as live.
 - **Plan:** One save for each; files are deleted only after it.
 - **Done when:** Refusing every step in turn leaves everything as it was, or complete.
-- **Status:** Reviewed, two small corrections under way.
+- **Status:** Corrected, second look under way.
 
 ### D19. The first start on a new device is filled in
 
@@ -566,7 +566,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Corrected, second look under way.
 
 ### D4. A workout stays editable after merging exercises
 
