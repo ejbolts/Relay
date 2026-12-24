@@ -55,6 +55,7 @@ from .models import (
     WorkoutType,
 )
 from .relative_strength import (
+    KG_TO_LB,
     BodyLoad,
     BodyweightHistory,
     body_load,
@@ -64,7 +65,6 @@ from .relative_strength import (
 from .user_settings import stored_setting
 from .weight_factors import normalising_factors
 
-KG_TO_LB = 2.2046226218
 EPLEY_FORMULA = "Epley: weight × (1 + reps ÷ 30), reps 1–30"
 
 # Exercise-specific bookkeeping estimates: direct work 1.0, meaningful indirect work 0.5.
@@ -788,8 +788,8 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
         return RecordReading(seconds, "seconds", event.pace_km)
     # An empty weight on a bodyweight exercise reads as 0.
     weight = normalized_weight(item.weight_kg or 0, unit)
+    load = body_load(event.movement.exercise.name, event.movement.exercise.equipment)
     if event.record_type == PersonalRecordType.RELATIVE_STRENGTH:
-        load = body_load(event.movement.exercise.name, event.movement.exercise.equipment)
         ratio = strength_for_size(
             load.weight(item.weight_kg),
             item.reps,
@@ -798,7 +798,7 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
         )
         return RecordReading(ratio or 0, "× BW", weight, "estimated 1RM / bodyweight")
     if event.record_type == PersonalRecordType.ESTIMATED_1RM:
-        estimate = estimated_max(item.weight_kg, item.reps) or 0
+        estimate = estimated_max(load.weight(item.weight_kg), item.reps) or 0
         return RecordReading(normalized_weight(estimate, unit), unit, weight, "estimated 1RM")
     if event.record_type == PersonalRecordType.WEIGHT:
         return RecordReading(weight, unit, weight)

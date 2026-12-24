@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import cases from './recordRuleCases.json';
-import { countedWeight, loadKind } from './relativeStrength';
+import { countedWeight, loadKind, typedWeight } from './relativeStrength';
 import type { Exercise, ExerciseHistoryBaseline, TrackedWorkout } from './types';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import {
@@ -10,6 +10,7 @@ import {
   newPrCelebrations,
   prToastLines,
 } from './workoutPr';
+import { weightToKg } from './weightUnits';
 import { createWorkoutSet } from './workoutSets';
 
 type Case = (typeof cases)[number];
@@ -107,7 +108,8 @@ function liveRecords({ exercise: fields, bodyweight_kg, sets }: Case) {
       'set-0',
       'kg',
     );
-    return detail?.rows.find((row) => row.label === 'Strength for size')?.value ?? null;
+    const label = bodyweight_kg === null ? 'Estimated 1RM' : 'Strength for size';
+    return detail?.rows.find((row) => row.label === label)?.value ?? null;
   });
 }
 
@@ -115,7 +117,10 @@ describe('which sets can be a record', () => {
   // The same cases check the server's records in backend/tests/test_record_rule.py.
   it.each(cases)('$name', (item) => {
     expect(liveRecords(item)).toEqual(
-      item.records.map((value) => (value === null ? null : `${value.toFixed(2)}× BW`)),
+      item.records.map((value) => {
+        if (value === null) return null;
+        return item.bodyweight_kg === null ? `${value} kg` : `${value.toFixed(2)}× BW`;
+      }),
     );
   });
 
@@ -128,6 +133,15 @@ describe('which sets can be a record', () => {
     expect([20, 0, null, -5].map((kg) => countedWeight('help', kg))).toEqual([-20, 0, null, null]);
     expect([20, 0, null].map((kg) => countedWeight('body', kg))).toEqual([20, 0, 0]);
     expect([20, 0, null].map((kg) => countedWeight('plain', kg))).toEqual([20, 0, null]);
+  });
+
+  it('reads pounds an import rounded as the pounds typed, and leaves kilograms alone', () => {
+    for (let pounds = 2.5; pounds <= 800; pounds += 2.5) {
+      const typed = weightToKg(pounds, 'lb');
+      expect(typedWeight(Math.round(typed * 1000) / 1000)).toBe(typed);
+      expect(typedWeight(typed)).toBe(typed);
+    }
+    for (let kg = 0; kg <= 400; kg += 0.25) expect(typedWeight(kg)).toBe(kg);
   });
 });
 

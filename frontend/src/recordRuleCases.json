@@ -110,5 +110,39 @@
       [42.5, 8]
     ],
     "records": [null, null, null, 0.6729]
+  },
+  {
+    "name": "185 lb imported after 185 lb typed is the same weight",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": null,
+    "sets": [
+      [83.91458845185656, 8],
+      [83.915, 8],
+      [84, 8]
+    ],
+    "records": [null, null, 106.4]
+  },
+  {
+    "name": "100 lb typed after 100 lb imported is the same weight",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": null,
+    "sets": [
+      [45.359, 9],
+      [45.35923700100354, 9],
+      [45, 10]
+    ],
+    "records": [null, null, 60]
+  },
+  {
+    "name": "imported pounds compare for size as typed ones do",
+    "exercise": { "name": "Sample Press", "equipment": "Machine" },
+    "bodyweight_kg": 80,
+    "sets": [
+      [83.91458845185656, 8],
+      [83.915, 8],
+      [86.183, 7],
+      [84, 8]
+    ],
+    "records": [null, null, null, 1.33]
   }
 ]

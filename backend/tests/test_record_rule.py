@@ -175,6 +175,20 @@ def test_a_holder_who_never_opened_the_collection_keeps_it_too(client):
     assert badges(client)["first-pr"] == str(START + timedelta(days=2))
 
 
+def test_a_record_over_the_same_pounds_is_corrected_and_its_badge_kept(client):
+    # 185 lb typed in the app, then imported, which rounds it to grams.
+    rule_since(later())
+    make(client, "Sample Press")
+    log(client, START, {"Sample Press": (185 / 2.2046226218, 8)})
+    log(client, START + timedelta(days=1), {"Sample Press": (83.915, 8)})
+    assert record_values(client) == {}
+    rule_since(datetime.now(UTC))
+    assert badges(client)["first-pr"] == str(START + timedelta(days=1))
+    # Training from now on needs a better set.
+    rule_since(datetime.now(UTC) - timedelta(days=1))
+    assert "first-pr" not in badges(client)
+
+
 def test_everyone_else_earns_them_under_the_present_rule(client):
     # The server marks the rule at its first start, before any of this was logged.
     more_help(client)

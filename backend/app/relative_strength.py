@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from .models import BodyMeasurement
 
+KG_TO_LB = 2.2046226218
+
 
 class BodyweightHistory:
     def __init__(self, db: Session, user_id: str):
@@ -63,6 +65,14 @@ def is_assisted(name: str, equipment: str | None) -> bool:
     return bool(ASSISTED_WORD.search(name)) and _equipment_key(equipment) not in FREE_WEIGHTS
 
 
+def typed_weight(kg: float) -> float:
+    """A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
+    does not, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on
+    a quarter kilogram are left alone: those are kilograms."""
+    typed = floor(kg * KG_TO_LB * 2 + 0.5) / 2 / KG_TO_LB
+    return typed if kg * 4 % 1 and floor(typed * 1000 + 0.5) / 1000 == kg else kg
+
+
 class BodyLoad(NamedTuple):
     """How a strength exercise's logged weights count in a record."""
 
@@ -77,7 +87,8 @@ class BodyLoad(NamedTuple):
             return 0.0 if self.carries_body and not self.assisted else None
         if logged < 0:
             return None
-        return 0 - logged if self.assisted else logged
+        weight = typed_weight(logged)
+        return 0 - weight if self.assisted else weight
 
 
 @lru_cache(maxsize=4096)

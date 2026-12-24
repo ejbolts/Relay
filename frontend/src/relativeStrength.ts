@@ -1,5 +1,5 @@
 import type { BodyMeasurement } from './types';
-import { formatWeight, type WeightUnit } from './weightUnits';
+import { formatWeight, KG_TO_LB, type WeightUnit } from './weightUnits';
 
 export function bodyweightOn(
   measurements: Pick<BodyMeasurement, 'measurement_date' | 'weight_kg'>[],
@@ -97,13 +97,24 @@ export function loadKind(exercise: { name: string; equipment?: string | null }):
 }
 
 /**
+ * A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
+ * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on a
+ * quarter kilogram are left alone: those are kilograms. The server's `typed_weight` is the same.
+ */
+export function typedWeight(kg: number): number {
+  const typed = Math.round(kg * KG_TO_LB * 2) / 2 / KG_TO_LB;
+  return (kg * 4) % 1 !== 0 && Math.round(typed * 1000) / 1000 === kg ? typed : kg;
+}
+
+/**
  * A set's weight as a record counts it: help is negative, and an empty weight is 0 on a bodyweight
  * exercise. Null when the set says too little to compare.
  */
 export function countedWeight(kind: LoadKind, weight: number | null | undefined): number | null {
   if (weight == null) return kind === 'body' ? 0 : null;
   if (!Number.isFinite(weight) || weight < 0) return null;
-  return kind === 'help' ? 0 - weight : weight;
+  const typed = typedWeight(weight);
+  return kind === 'help' ? 0 - typed : typed;
 }
 
 /**
