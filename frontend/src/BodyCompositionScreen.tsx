@@ -627,12 +627,13 @@ export function BodyCompositionScreen({
         ))}
       </div>
 
-      <section
-        className="pulse-card body-history-panel"
-        role="tabpanel"
-        aria-label="Check-ins"
-        ref={historyPanelRef}
-      >
+      <section className="panel body-history-panel" role="tabpanel" ref={historyPanelRef}>
+        <div className="panel-heading">
+          <div>
+            <p className="section-kicker">HISTORY</p>
+            <h2>Check-ins</h2>
+          </div>
+        </div>
         {!historyCount && <p className="body-empty">Your first check-in will appear here.</p>}
         {historyCount > 0 && (
           <div
