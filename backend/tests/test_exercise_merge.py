@@ -408,3 +408,42 @@ def test_older_history_says_what_a_short_or_warm_up_session_leaves_out(client):
     assert baseline["latest_working"]["workout_date"] == "2026-01-08"
     assert loads(baseline["latest_working"]["sets"]) == [(20, 10), (100, 5)]
     assert baseline["working_sets_before"] == 3
+
+
+def test_old_session_keeps_sets_while_another_device_edits_it(client):
+    from fastapi.testclient import TestClient
+    from sqlalchemy import event
+
+    from app.database import engine
+
+    exercise = official(client)
+    saved = log_old(client, (exercise, [a_set(80, 8)]))
+    device = TestClient(client.app)
+    device.cookies = client.cookies
+    changed = False
+
+    def edit_before_sets(_conn, _cursor, statement, *_):
+        nonlocal changed
+        if changed or "WHERE workout_sets.movement_id IN" not in statement:
+            return
+        changed = True
+        updated = {
+            "name": "Revised",
+            "workout_date": saved["workout_date"],
+            "category": "push",
+            "movements": [{"exercise_id": exercise["id"], "sets": [a_set(90, 6)]}],
+        }
+        response = device.put(f"/api/workouts/{saved['id']}", json=updated)
+        assert response.status_code == 200, response.text
+
+    event.listen(engine, "before_cursor_execute", edit_before_sets)
+    try:
+        latest = baseline_of(client, exercise)["latest"]
+    finally:
+        event.remove(engine, "before_cursor_execute", edit_before_sets)
+        device.close()
+    assert changed
+    assert (latest["workout_name"], loads(latest["sets"])) in [
+        ("Old day", [(80, 8)]),
+        ("Revised", [(90, 6)]),
+    ]

@@ -3034,7 +3034,11 @@ def list_exercise_history_baselines(
 ) -> Response:
     # Read on every opening by both apps; it only changes when the account's data does.
     return conditional_read(
-        request, response, db, user, lambda: exercise_history_baselines(db, user, before)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_history_baselines(db, user, before)),
     )
 
 
