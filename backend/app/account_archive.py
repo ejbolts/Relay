@@ -42,7 +42,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -727,7 +727,7 @@ def discard_snapshot(db: Session, settings: Settings, user_id: str, snapshot_id:
     Otherwise a few refused restores would push out the copy from before an earlier one.
     """
     try:
-        db.execute(delete(AccountBackup).where(AccountBackup.id == snapshot_id))
+        db.delete(db.get_one(AccountBackup, snapshot_id))
         db.commit()
     except SQLAlchemyError:
         # It stays listed with its files; the next restore drops it when it is old enough.
