@@ -75,8 +75,7 @@ IMPORT_PATHS = frozenset({"/api/workouts/import", "/api/body-measurements/import
 # than being refused.
 IMPORT_BATCH_PREFIX = "/api/workouts/import/batches/"
 # These take the same turn, while other saves carry on. Reviewing a file saves nothing. Restoring
-# an archive replaces the account's data in one save and works out its records in the next, and no
-# import may take the database in between.
+# an archive replaces all of the account's training, so it never runs at the same time as an import.
 SHARED_IMPORT_PATHS = frozenset({"/api/workouts/import/preview", "/api/account-archive/restore"})
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Sent as a POST or PUT, but these save nothing: rest timers live in memory.
