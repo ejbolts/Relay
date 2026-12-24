@@ -209,7 +209,7 @@ another one to merge first.
 - **Why:** A long custom workout type pushed the set buttons and the move buttons off the screen at 320 to 440 px.
 - **Plan:** As in A8. The editor's columns may shrink.
 - **Done when:** The wrapping check lists these places as fixed, with nothing new, at 320 to 440 px.
-- **Status:** Corrected, last check open.
+- **Status:** Built and corrected, second look running.
 
 ### A19. Signing out never drops a workout without a word
 
@@ -599,7 +599,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Found by using the whole app as four different members.
 - **Plan:** Each is a line or two.
 - **Done when:** Each is checked in the running app, light and dark.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### D12. Closest swaps first
 
