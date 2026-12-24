@@ -1,4 +1,4 @@
-"""What deleting a workout would cost: the borders and badges no longer earned without it.
+"""What deleting or correcting a workout would cost: the borders and badges no longer earned.
 
 Borders and badges are checked against the account's whole history each time they are read, so
 deleting a workout takes away any its training was holding up: a lift reached only in it, a
@@ -9,27 +9,35 @@ The account's history is read twice, as it is and as if the workout were gone. D
 rebuilds the personal records too (a later workout can become a PR, or stop being one), so when
 a record border is at stake the records of the workout's exercises are worked out again without
 it. Nothing is written.
+
+An edit is checked inside its own save instead, where the new records are already worked out
+(see tracker.replace_workout). It only asks: an app that can't show the question saves as before.
 """
 
 from __future__ import annotations
 
+from collections.abc import Set
 from datetime import date
 
+from fastapi import HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .errors import api_error
 from .models import (
     ExerciseKind,
     PersonalRecord,
+    ProfileBorderUnlock,
     TrainingWorkout,
     User,
 )
-from .profile_badges import BADGES, BadgeKind, found_badges, pinned_keys
+from .profile_badges import BADGES, BadgeKind, earned_days, found_badges, pinned_keys
 from .profile_borders import (
     AWARD_RECORDS,
     BORDERS,
     Border,
+    BorderHistory,
     Rarity,
     RecordRows,
     Stats,
@@ -73,6 +81,17 @@ class BorderImpactRead(BaseModel):
     # Each in the order the app lists them.
     borders: list[LostBorder]
     badges: list[LostBadge] = []
+
+
+class AwardsAtStake(HTTPException):
+    """Saving an edit would take away borders or badges; nothing was changed."""
+
+    def __init__(self, loss: BorderImpactRead) -> None:
+        refusal = api_error(
+            409, "awards_at_stake", "These changes would take away a border or badge you have."
+        )
+        refusal.detail["error"]["awards"] = loss.model_dump(mode="json")
+        super().__init__(refusal.status_code, refusal.detail)
 
 
 def held_borders(catalogue: tuple[Border, ...], stats: Stats, user: User, today: date) -> set[str]:
@@ -172,7 +191,15 @@ def border_impact(
     after = load_border_history(db, user, today, without=workout.id, records=records)
     kept = held_borders(catalogue, after.stats_on(today), user, today)
     kept_badges = found_badges(db, user, after, without=workout.id).days
-    pinned = set(pinned_keys(user, badges))
+    return impact_read(user, today, held - kept, badges.keys() - kept_badges.keys(), badges)
+
+
+def impact_read(
+    user: User, today: date, borders: Set[str], badges: Set[str], earned: dict[str, date]
+) -> BorderImpactRead:
+    """The lost borders and badges as the app shows them; `earned` holds every badge the account
+    has, for the ones it pins."""
+    pinned = set(pinned_keys(user, earned))
     return BorderImpactRead(
         borders=[
             LostBorder(
@@ -181,8 +208,8 @@ def border_impact(
                 rarity=border.rarity,
                 worn=user.profile_border == border.key,
             )
-            for border in catalogue
-            if border.key in held - kept
+            for border in (*limited_borders(today), *BORDERS)
+            if border.key in borders
         ],
         badges=[
             LostBadge(
@@ -194,6 +221,46 @@ def border_impact(
                 pinned=badge.key in pinned,
             )
             for badge in BADGES
-            if badge.key in badges and badge.key not in kept_badges
+            if badge.key in badges
         ],
+    )
+
+
+# The keys of the borders and the badges a check found.
+AwardKeys = tuple[Set[str], Set[str]]
+
+
+def missing_awards(db: Session, user: User, history: BorderHistory, today: date) -> AwardKeys:
+    """The borders and badges stored as earned, so shown to the account, that `history` doesn't
+    earn."""
+    stored = {
+        user.profile_border,
+        *db.scalars(
+            select(ProfileBorderUnlock.border_key).where(ProfileBorderUnlock.user_id == user.id)
+        ),
+    }
+    catalogue = tuple(
+        border for border in (*limited_borders(today), *BORDERS) if border.key in stored
+    )
+    held = held_borders(catalogue, history.stats_on(today), user, today)
+    earned = earned_days(db, [user.id]).get(user.id, {})
+    return (
+        {border.key for border in catalogue} - held,
+        earned.keys() - found_badges(db, user, history).days.keys(),
+    )
+
+
+def edit_impact(db: Session, user: User, missing: AwardKeys, today: date) -> BorderImpactRead:
+    """The awards `missing` after an edit that the workout still holds up without it.
+
+    Read once the edit is undone. An award can have ended earlier, with a deleted weigh-in for
+    example, and stay stored until the collection is next read; this edit doesn't cost it.
+    """
+    borders, badges = missing_awards(db, user, load_border_history(db, user, today), today)
+    return impact_read(
+        user,
+        today,
+        missing[0] - borders,
+        missing[1] - badges,
+        earned_days(db, [user.id]).get(user.id, {}),
     )

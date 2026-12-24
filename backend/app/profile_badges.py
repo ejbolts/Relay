@@ -622,13 +622,16 @@ class BadgeState:
     reached: dict[str, int] = field(default_factory=dict)
 
 
-def reconcile_profile_awards(db: Session, user: User) -> None:
-    """Keep public awards current in the same transaction as a training edit or deletion."""
+def reconcile_profile_awards(db: Session, user: User, history: BorderHistory | None = None) -> None:
+    """Keep public awards current in the same transaction as a training edit or deletion.
+
+    A caller that already loaded the account's history to today, after its change, can pass it in.
+    """
     if not user.profile_border and not user.profile_badges:
         return
     db.flush()
     today = date.today()
-    history = load_border_history(db, user, today)
+    history = history or load_border_history(db, user, today)
     reconcile_worn_border(db, user, history)
     if user.profile_badges:
         sync_badges(db, user, today, history, commit=False)
