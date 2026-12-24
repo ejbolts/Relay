@@ -388,6 +388,8 @@ export interface SessionTemplateExercise {
   topSet: TrackedSet | null;
   /** “157.5 kg × 5” for strength, “30 min · 4.8 km” for cardio. */
   summary: string;
+  /** Its superset in the saved workout it comes from; exercises with the same one belong together. */
+  supersetGroup?: string | null;
 }
 
 function cardioSummary(sets: TrackedSet[]): string {
@@ -442,7 +444,7 @@ export function sessionTemplateFor(
   return { ...sessionTemplateFromWorkout(source, unit), category };
 }
 
-/** Pre-fills a workout from one saved workout: its exercises, in order, with their top sets. */
+/** Pre-fills a workout from one saved workout: its exercises, in order, with top sets and supersets. */
 export function sessionTemplateFromWorkout(
   source: TrackedWorkout,
   unit: WeightUnit = 'kg',
@@ -463,6 +465,7 @@ export function sessionTemplateFromWorkout(
               : topSet
                 ? setLabel(topSet, unit)
                 : '–',
+          supersetGroup: movement.superset_group_id,
         };
       }),
   };

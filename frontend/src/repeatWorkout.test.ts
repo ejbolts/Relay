@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { sessionTemplateFromWorkout } from './trainingSummary';
+import { sessionTemplateFor, sessionTemplateFromWorkout } from './trainingSummary';
 import type { Exercise, TrackedSet, TrackedWorkout } from './types';
 import { templateDraftMovements } from './workoutStartMovements';
+import { withTemplateSupersets } from './workoutSupersets';
 
 // What Repeat workout fills in, in both apps: `sessionTemplateFromWorkout` for the exercises,
 // `templateDraftMovements` for their sets.
@@ -103,7 +104,8 @@ describe('repeating a past workout', () => {
       [press, [set({ reps: 8, weight_kg: 40 })]],
       [row, [set({ reps: 10, weight_kg: 60 })]],
     ]);
-    // The server may send them in any order, and a superset belongs to the day it was done.
+    // The server may send them in any order. Supersets are the template's to name: the web groups
+    // the rows by them (withTemplateSupersets), and the native app starts them ungrouped.
     past.movements.reverse();
     past.movements.forEach((movement) => (movement.superset_group_id = 'pair'));
     const started = repeat(past, [past]);
@@ -184,5 +186,55 @@ describe('repeating a past workout', () => {
     expect(older.sets.map((item) => [item.weight_kg, item.reps])).toEqual([[110, 3]]);
     expect(never.sets).toHaveLength(1);
     expect(never.sets[0]).toMatchObject({ weight_kg: null, reps: null, completed: false });
+  });
+});
+
+describe('supersets of the workout repeated', () => {
+  /** The exercises that start together, by name, after a workout with these groups. */
+  function started(...exercises: [string, string | null, Partial<Exercise>?][]) {
+    const past = session(
+      '2026-12-01',
+      exercises.map(([id, , changes]) => [exercise(id, changes), [set({ reps: 5 })]]),
+    );
+    past.movements.forEach((movement, index) => {
+      movement.superset_group_id = exercises[index][1];
+    });
+    let key = 0;
+    const { exercises: items } = sessionTemplateFromWorkout(past);
+    const movements = withTemplateSupersets(repeat(past, [past]), items, () => `new-${++key}`);
+    return movements.map(({ exercise: { id }, supersetKey }) => `${id}:${supersetKey ?? '-'}`);
+  }
+
+  it('keeps each group together under a key of its own', () => {
+    expect(started(['squat', null], ['press', 'a'], ['row', 'a'])).toEqual([
+      'squat:-',
+      'press:new-1',
+      'row:new-1',
+    ]);
+    expect(
+      started(['press', 'a'], ['row', 'a'], ['curl', 'a'], ['squat', 'b'], ['lunge', 'b']),
+    ).toEqual(['press:new-1', 'row:new-1', 'curl:new-1', 'squat:new-2', 'lunge:new-2']);
+  });
+
+  it('never makes a group of one', () => {
+    // Its partner is gone, for example merged into this exercise.
+    expect(started(['press', 'a'], ['row', null])).toEqual(['press:-', 'row:-']);
+    // An archived exercise starts on its own, and leaves the rest of its group together.
+    expect(started(['press', 'a'], ['row', 'a', { hidden: true }])).toEqual(['press:-', 'row:-']);
+    expect(started(['press', 'a'], ['row', 'a', { hidden: true }], ['curl', 'a'])).toEqual([
+      'press:new-1',
+      'row:-',
+      'curl:new-1',
+    ]);
+  });
+
+  it('are named by the last workout Up next starts from too', () => {
+    const past = session('2026-12-01', [
+      [press, [set({ reps: 5 })]],
+      [row, [set({ reps: 5 })]],
+    ]);
+    past.movements.forEach((movement) => (movement.superset_group_id = 'pair'));
+    const template = sessionTemplateFor([past], 'other', today);
+    expect(template?.exercises.map((item) => item.supersetGroup)).toEqual(['pair', 'pair']);
   });
 });

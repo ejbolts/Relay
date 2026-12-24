@@ -95,3 +95,29 @@ export function nextInSupersetRound<T extends RoundMovement>(
 export function isSupersetUpNext<T extends RoundMovement>(movements: T[], movementKey: string) {
   return nextInSupersetRound(movements, movementKey)?.key === movementKey;
 }
+
+/**
+ * Groups a new workout's exercises as in the saved workout they come from. `items` are the ones
+ * the movements were made from, in the same order, and each group gets a key of its own. An
+ * archived exercise starts on its own, and so does one whose partners are not here: a workout is
+ * only saved with groups of two or more.
+ */
+export function withTemplateSupersets<
+  T extends SupersetMovement & { exercise: { hidden?: boolean } },
+>(
+  movements: T[],
+  items: ReadonlyArray<{ supersetGroup?: string | null }>,
+  newKey: () => string,
+): T[] {
+  const groups = movements.map(({ exercise }, index) =>
+    exercise.hidden ? null : items[index]?.supersetGroup,
+  );
+  const keys = new Map<string, string>();
+  return movements.map((movement, index) => {
+    const group = groups[index];
+    if (!group || groups.filter((item) => item === group).length < 2) return movement;
+    const supersetKey = keys.get(group) ?? newKey();
+    keys.set(group, supersetKey);
+    return { ...movement, supersetKey };
+  });
+}

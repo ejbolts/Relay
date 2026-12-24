@@ -219,6 +219,19 @@ describe('the question after a type change', () => {
     ).toEqual(['dips']);
   });
 
+  it('names the supersets of its own last session, and none for a pick from several', () => {
+    const grouped = workouts.map((workout) => ({
+      ...workout,
+      movements: workout.movements.map((item) => ({ ...item, superset_group_id: workout.id })),
+    }));
+    const groups = (id: string) =>
+      change(typeNamed(id), [row('plank')], { workouts: grouped }).offer!.swap.added.map(
+        (item) => item.supersetGroup,
+      );
+    expect(groups('upper')).toEqual(['2026-12-20', '2026-12-20', '2026-12-20']);
+    expect(groups('full_body')).toEqual([null, null, null, null, null, null]);
+  });
+
   it('offers a fresh start when there is nothing to bring in', () => {
     const { offer } = change(stretching, [row('bench', 1), row('squat')]);
     expect(offer).toMatchObject({

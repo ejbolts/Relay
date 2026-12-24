@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
 import { browserBack } from './historyTestUtils';
@@ -312,4 +312,98 @@ it("waits for the latest training, then fills in what this device's copy lacked"
     ['press', [40, 8, false]],
     ['bench', [90, 8, false]],
   ]);
+});
+
+describe('supersets', () => {
+  const grouped = (workout: TrackedWorkout, ...groups: (string | null)[]) => ({
+    ...workout,
+    movements: workout.movements.map((movement, index) => ({
+      ...movement,
+      superset_group_id: groups[index],
+      superset_name: groups[index] && 'Superset 1',
+    })),
+  });
+  const pair = grouped(older, 'saved-group', 'saved-group');
+  const groups = () => readActiveWorkoutDraft()?.movements.map((item) => item.supersetKey);
+  const ribbons = () =>
+    [...container.querySelectorAll('.superset-ribbon span')].map((item) => item.textContent);
+
+  it('start again as they were, under a group of their own', async () => {
+    vi.mocked(api.listWorkouts).mockResolvedValue([newer, pair]);
+    await openCard('Press day');
+    await act(async () => repeatButton().click());
+    const [first, second] = groups()!;
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+    expect(first).not.toBe('saved-group');
+    const label = 'Superset · Overhead press + Bench press';
+    expect(ribbons()).toEqual([label, label]);
+  });
+
+  it('end when an exercise of the pair has been archived', async () => {
+    const archived = { ...pair.movements[1].exercise, hidden: true };
+    const past = { ...pair, movements: [pair.movements[0], { ...pair.movements[1] }] };
+    past.movements[1].exercise = archived;
+    vi.mocked(api.listExercises).mockResolvedValue([archived, press]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([past]);
+    await openCard('Press day');
+    await act(async () => repeatButton().click());
+    expect(readActiveWorkoutDraft()?.movements.map((item) => item.exerciseId)).toEqual([
+      'press',
+      'bench',
+    ]);
+    expect(groups()).toEqual([null, null]);
+    expect(ribbons()).toEqual([]);
+  });
+
+  /** Starts Up next from Home, with this plan for the day. */
+  async function startUpNext(routineDay: object | null) {
+    const push = {
+      id: 'push',
+      name: 'Push',
+      color: '#ef4444',
+      is_custom: false,
+      archived: false,
+    } as const;
+    window.history.replaceState(null, '', '#dashboard');
+    vi.spyOn(api.routines, 'list').mockResolvedValue([]);
+    vi.spyOn(api, 'getWorkoutTypes').mockResolvedValue([push]);
+    vi.mocked(api.listWorkouts).mockResolvedValue([pair]);
+    vi.mocked(api.dashboard).mockResolvedValue({
+      recommendation: {
+        category: 'push',
+        session_name: 'Push workout',
+        rotation_next: 'push',
+        reason: 'Day 1',
+        muscle_frequency: [],
+        workout_type: push,
+        split_name: 'My split',
+        scheduled_date: localDate(),
+        routine_day: routineDay && { ...routineDay, workout_type: push },
+      },
+    } as unknown as DashboardData);
+    await act(async () => root.render(<App />));
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.next-session-actions button')!.click(),
+    );
+    expect(window.location.hash).toBe('#log');
+  }
+
+  it('are kept when Up next starts from the last workout', async () => {
+    await startUpNext(null);
+    const [first, second] = groups()!;
+    expect(first).toEqual(expect.any(String));
+    expect(second).toBe(first);
+  });
+
+  it("leave a planned split day's exercises as the plan has them", async () => {
+    const planned = (exercise: Exercise) => ({
+      exercise_id: exercise.id,
+      exercise,
+      sets: [{ target_reps: 8, reps: null, weight_kg: null, set_type: 'normal' }],
+    });
+    await startUpNext({ workout_type_id: 'push', movements: [planned(press), planned(bench)] });
+    expect(plan()).toHaveLength(2);
+    expect(groups()).toEqual([null, null]);
+  });
 });
