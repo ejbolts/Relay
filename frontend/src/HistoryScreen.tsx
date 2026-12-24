@@ -490,7 +490,7 @@ export function HistoryScreen({
             exerciseHeader.blockName ? null : exerciseHeader.exercise.equipment,
             exerciseHeader.sessionCount === null
               ? null
-              : `${exerciseHeader.sessionCount} ${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
+              : `${exerciseHeader.sessionCount}\u00a0${exerciseHeader.sessionCount === 1 ? 'session' : 'sessions'}${exerciseHeader.blockName ? ` in ${exerciseHeader.blockName}` : ''}`,
           ]
             .filter(Boolean)
             .join(' \u00b7 ')}

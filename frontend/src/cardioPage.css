@@ -58,6 +58,20 @@
   font-size: 0.6875rem;
   font-weight: 500;
 }
+@media (max-width: 22.4rem) {
+  .cardio-week-stats {
+    gap: 0.375rem;
+  }
+  .cardio-week-stats > div {
+    padding-inline: 0.4rem;
+  }
+  .cardio-week-stats dd {
+    white-space: nowrap;
+  }
+  .cardio-screen .cardio-progress-grid article {
+    padding-inline: 0.45rem;
+  }
+}
 .cardio-screen .cardio-energy-periods {
   display: flex;
   gap: 0.1875rem;
@@ -217,6 +231,16 @@
 .cardio-screen .cardio-session-actions .pulse-button {
   padding-inline: 0.625rem;
 }
+/* Too narrow for the four of them: two rows of two. */
+@media (max-width: 23.7rem) {
+  .cardio-screen .cardio-session-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cardio-session-actions .inline-confirmation {
+    grid-column: 1 / -1;
+  }
+}
 
 .cardio-page-actions {
   display: flex;
@@ -295,6 +319,13 @@
   font-size: 0.625rem;
   line-height: 1.4;
   text-align: center;
+  white-space: nowrap;
+}
+/* Eight dates do not fit side by side here, so every second week keeps its date, this week's too. */
+@media (max-width: 23.7rem) {
+  .cardio-trend-week:nth-last-child(even of .cardio-trend-week) .cardio-trend-week-label {
+    visibility: hidden;
+  }
 }
 .cardio-all-stats {
   margin-top: 0.85rem;
@@ -478,11 +509,21 @@
 }
 .cardio-minutes-chart .cardio-trend-week-label {
   overflow: visible;
-  white-space: nowrap;
 }
 
 /* Cardio in the exercise library: its rows' tiles are tinted, as on its page. */
 .exercise-list-icon.cardio {
   background: var(--p-accent-soft);
   color: var(--p-accent-text);
+}
+
+/* Log cardio: the activity's name needs more than half a phone's width. The date takes a row of its
+   own too, so the numbers below stay in pairs. */
+.cardio-fields label:nth-child(2) {
+  grid-column: span 2;
+}
+@media (max-width: 30.5rem) {
+  .cardio-fields label:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
 }

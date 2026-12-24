@@ -4,6 +4,30 @@
 .history-screen.exercise-header-view {
   padding-top: var(--overlay-header-content-offset);
 }
+/* An exercise's name and the line under it take two lines before "…". The negative margin lets
+   all four fit the header's own height, so nothing below them moves. */
+.exercise-header-view .overlay-header-copy {
+  margin-block: -0.4rem;
+}
+.exercise-header-view .overlay-header-copy > strong,
+.exercise-header-view .overlay-header-copy > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  white-space: normal;
+}
+/* The smallest phones: "Barbell Bench Press" still fits one line. */
+@media (max-width: 21rem) {
+  .exercise-header-view .overlay-header-copy > strong {
+    font-size: 1rem;
+  }
+  .exercise-header-view .overlay-header-actions {
+    gap: 0;
+    margin-left: -0.5rem;
+  }
+}
 .exercise-list-library {
   margin-top: 0.75rem;
 }
