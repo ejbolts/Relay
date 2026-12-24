@@ -4,6 +4,7 @@ changed, or belongs to somebody else, is unchanged."""
 from __future__ import annotations
 
 import random
+import sys
 import threading
 import tracemalloc
 from concurrent.futures import ThreadPoolExecutor
@@ -71,13 +72,22 @@ def log_records(client) -> None:
     log_bench(client, 105, "2026-01-08")
 
 
-def tomorrow(monkeypatch, days: int = 1) -> None:
+def tomorrow(monkeypatch, days: int = 1, *, answers: bool = False) -> None:
+    """A later day for the labels only, so that answers stay the same, or for ``answers`` too."""
+
     class Later(date):
         @classmethod
         def today(cls):
             return date.today() + timedelta(days=days)
 
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source, handler):
+            return handler(date)  # Some routes read their types on the first request.
+
     monkeypatch.setattr(read_cache, "date", Later)
+    for name, module in list(sys.modules.items()) if answers else ():
+        if name.startswith("app.") and isinstance(getattr(module, "date", None), type):
+            monkeypatch.setattr(module, "date", Later)
 
 
 def drop_bodies() -> None:
@@ -124,6 +134,15 @@ def test_a_label_kept_from_yesterday_costs_nothing_from_the_second_opening(
             assert again.status_code == 304
             assert again.headers["etag"] == newer.headers["etag"]
     assert len(worked_out) == 1
+
+
+def test_a_new_day_sends_what_the_day_changes(client, monkeypatch):
+    cardio(client, date.today(), 30)
+    labels = {path: fresh_etag(client, path) for path in ("/api/cardio", "/api/exercises")}
+    tomorrow(monkeypatch, 7, answers=True)
+    # A week later the same session no longer counts for this week.
+    assert ask(client, "/api/cardio", labels["/api/cardio"]).status_code == 200
+    assert ask(client, "/api/exercises", labels["/api/exercises"]).status_code == 304
 
 
 def test_an_answer_too_long_to_keep_is_still_recognised(client, monkeypatch, worked_out):
@@ -450,7 +469,7 @@ def test_a_phone_that_keeps_its_labels_shows_what_the_server_would_send(
             person.delete(f"/api/sharing/blocks/{other}").raise_for_status()
         elif action == 7:
             day += 1
-            tomorrow(monkeypatch, day)
+            tomorrow(monkeypatch, day, answers=True)
         elif action == 8:
             monkeypatch.setattr(read_cache, "PROCESS", f"restarted {rng.random()}")
             read_cache.cache.clear()

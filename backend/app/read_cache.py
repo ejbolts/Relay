@@ -132,7 +132,8 @@ MAX_ENTRY_BYTES = 1024 * 1024
 # every change; it still gets its ETag and 304s.
 MAX_BODY_BYTES = 2 * 1024 * 1024
 COMPRESS_LEVEL = 1
-# Labels kept after their bodies are gone: about 0.7 MB, an opening of over 100 accounts.
+# Labels kept after their bodies are gone: about 0.8 MB, an opening (14 to 17 reads) of about 90
+# accounts. With more in use at once, those of the ones seen longest ago are worked out again.
 MAX_LABELS = 1536
 
 _WRITING = "read_cache_writing"
@@ -808,7 +809,15 @@ def conditional_read(
     known = cache.fingerprint(slot, key)
     # The answer the client holds is current when its key is, or when its fingerprint is that of
     # the answer worked out for the key now. Neither needs the answer itself.
-    current = next((mark for made_from, mark in held if made_from == key or mark == known), None)
+    # A key with another fingerprint than the answer's is no label of ours.
+    current = next(
+        (
+            mark
+            for made_from, mark in held
+            if (made_from == key and known in (None, mark)) or mark == known
+        ),
+        None,
+    )
 
     def work() -> Answer:
         body = _render(request, compute())
