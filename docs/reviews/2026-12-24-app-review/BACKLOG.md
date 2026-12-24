@@ -25,6 +25,7 @@
 | Building a split from templates, with pictures | A new workflow, close to the exercise work in #676 |
 | Editing watts, METs and climb of a saved cardio session | They can be logged but not edited; needs fields in the editor |
 | A release that downloads only the files that changed (530 KB today) | Vite 6 has no setting for it; needs a custom build step or a major upgrade |
+| A list of workouts can answer with an error if another device merges an exercise in the same instant | Found while testing B7, also on `develop`. The next read is right; one read should see one state of the database |
 | Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |
 | One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
 
