@@ -9,8 +9,7 @@
   z-index: 1;
   /* Level with the header's words, which move down as text grows: 0 at the usual size. */
   top: calc(1.65rem - 26.4px);
-  /* Its icon ends where the other weeks' summaries do. */
-  right: -6px;
+  right: -10px;
   display: grid;
   /* In px, so that large text leaves the week's summary its room. */
   width: 44px;
@@ -18,8 +17,8 @@
   place-items: center;
   border: 0;
   border-radius: 12px;
-  /* The header's words sit low in it. */
-  padding: 9px 0 0;
+  /* The header's words sit low in it, and its icon ends where the other weeks' summaries do. */
+  padding: 9px 8px 0 0;
   background: none;
   color: var(--p-ink-2);
   cursor: pointer;
@@ -53,7 +52,7 @@
 .session-search-open:has(+ .history-page-status) {
   top: calc(1.9rem - 22px);
   right: 4px;
-  padding-top: 0;
+  padding: 0;
 }
 
 .session-search-open + .history-page-status {
