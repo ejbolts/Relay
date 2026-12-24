@@ -265,14 +265,15 @@
   font-size: 0.65rem;
   color: var(--p-muted);
 }
+/* 44 px to touch, reaching over the blank space around the row so its dates keep their room. */
 .routine-panel .split-preview-controls .split-icon-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: 44px;
+  height: 44px;
+  margin: -6px;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -280,7 +281,7 @@
   color: var(--p-ink-2);
 }
 .routine-panel .split-preview-controls .split-calendar-toggle {
-  margin-right: 0.2rem;
+  margin-right: 4px;
 }
 .routine-panel .split-calendar-toggle[aria-pressed='true'] {
   background: var(--p-accent-soft);

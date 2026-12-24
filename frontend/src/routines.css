@@ -131,7 +131,7 @@
   padding: 14px;
 }
 .split-plan-exercises > summary {
-  padding: 4px 14px 12px;
+  padding: 15px 14px;
   color: var(--p-muted);
   font-size: 12px;
   cursor: pointer;
@@ -494,6 +494,7 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
+  min-height: 44px;
   max-width: 100%;
   min-inline-size: 0;
   -webkit-appearance: none;
