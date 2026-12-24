@@ -369,6 +369,29 @@ describe('a lost answer when something else happened too', () => {
   });
 });
 
+it('keeps an undone removal when the app was signed out while the save was on its way', async () => {
+  const { box, server, open, put } = device();
+  const answer = Promise.withResolvers<void>();
+  const send = put.getMockImplementation()!;
+  put.mockImplementationOnce(async (change) => {
+    const result = await send(change);
+    await answer.promise;
+    return result;
+  });
+  const before = open();
+  box.local = workout([curl]);
+  const saving = before.sync();
+  await vi.waitFor(() => expect(server.now.revision).toBe(6));
+  before.stop();
+  answer.resolve();
+  await saving;
+  // Signed in again: the answer reached nobody, so the save still counts as unanswered.
+  box.local = started;
+  await open().sync();
+  expect(exercises(box.local)).toEqual(['squat 8,8', 'curl 12']);
+  expect(exercises(server.now.draft)).toEqual(['squat 8,8', 'curl 12']);
+});
+
 describe('discarding a workout whose first save lost its answer', () => {
   async function startedAndDiscarded() {
     const phone = device();

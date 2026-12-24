@@ -279,9 +279,10 @@ export class ActiveWorkoutSynchronizer {
           save,
           ...(unanswered?.saves && { unanswered: { base: agreed, saves: unanswered.saves } }),
         });
+        // Stopped meanwhile, by a sign-out: the next start hears nothing of this answer.
+        if (this.stopped) return;
         // A refused save settles nothing: until the choice is made, the app may start again.
         if (!response.conflict) this.deps.unanswered?.(null);
-        if (this.stopped) return;
         if (
           response.conflict &&
           !replacing &&
