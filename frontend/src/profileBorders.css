@@ -444,7 +444,7 @@
 .next-reward .next-reward-avatar.profile-avatar {
   width: 2.5rem;
   height: 2.5rem;
-  margin: 0.4rem;
+  margin: 0.4rem 0.25rem;
   font-size: 1rem;
 }
 
@@ -484,8 +484,15 @@
   color: var(--p-muted);
 }
 
+/* The narrowest phones need its room for the amount and the count to share a line. */
+@media (max-width: 374px) {
+  .next-reward > .pulse-icon {
+    display: none;
+  }
+}
+
 .next-reward-count {
-  margin: 0;
+  margin: -0.4rem 0 0;
   color: var(--p-muted);
   font-size: 0.8125rem;
 }

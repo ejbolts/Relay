@@ -85,7 +85,7 @@ describe('sex on the profile', () => {
     await press(button('Edit profile'));
     expect(sexChoices().map((choice) => choice.textContent)).toEqual(['Male', 'Female']);
     expect(container.querySelector('.profile-sex-field .auth-hint')?.textContent).toBe(
-      'Only an administrator can change this once saved.',
+      'Also sets your strength standard. Only an administrator can change this once saved.',
     );
     expect(button('Save profile').disabled).toBe(true);
 
