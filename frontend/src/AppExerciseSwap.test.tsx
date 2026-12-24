@@ -320,6 +320,15 @@ describe('swapping an exercise mid-workout', () => {
   });
 });
 
+it('says earlier entries could not be loaded, not that there are none', async () => {
+  vi.mocked(api.listWorkouts).mockRejectedValue(new Error('Failed'));
+  await act(async () => root.render(<App />));
+  await click(button('Recent history'));
+  expect(container.querySelector('.movement-history')!.textContent).toContain(
+    'Your previous entries could not be loaded.',
+  );
+});
+
 describe('changing the workout type mid-workout', () => {
   const planned = (item: Exercise): RoutineMovement => ({
     exercise_id: item.id,
