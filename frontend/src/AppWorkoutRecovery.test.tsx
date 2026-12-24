@@ -754,11 +754,11 @@ describe('RPE and set type presentation', () => {
     writeActiveWorkoutDraft(draft);
     await mount();
     const row = () => container.querySelector<HTMLElement>('.set-details')!;
-    for (const [label, kind] of [
-      ['Warm-up', 'warmup'],
-      ['Drop set', 'drop'],
-      ['Attempted', 'failure'],
-      ['Working set', 'normal'],
+    for (const [label, kind, name] of [
+      ['Warm-up', 'warmup', 'warm-up'],
+      ['Drop set', 'drop', 'drop set'],
+      ['Attempted', 'failure', 'attempted set'],
+      ['Working set', 'normal', 'set 1'],
     ]) {
       await act(async () => row().querySelector<HTMLButtonElement>('.set-number-cell')!.click());
       const option = [
@@ -769,10 +769,10 @@ describe('RPE and set type presentation', () => {
       expect(row().classList.contains('completed')).toBe(true);
       expect(row().querySelector<HTMLElement>('.completed-set-rpe')?.dataset.rpe).toBe('10');
       expect(readActiveWorkoutDraft()?.movements[0].sets[0].rpe).toBe(10);
-      await click('Edit RPE for set 1');
+      await click(`Edit RPE for ${name}`);
       expect(row().dataset.setType).toBe(kind);
       expect(row().querySelector<HTMLElement>('[data-set-field="rpe"]')?.dataset.rpe).toBe('10');
-      await click('Done editing set 1');
+      await click(`Done editing ${name}`);
     }
     await click('Complete set 1');
     expect(row().classList.contains('completed')).toBe(false);
@@ -1361,7 +1361,7 @@ describe('rest time controls', () => {
     writeActiveWorkoutDraft(draft);
     await mount();
     const shelf = () => container.querySelector('.weekly-sets-shelf');
-    await click('Complete set 2');
+    await click('Complete warm-up');
     expect(shelf()).toBeNull();
     await click('Complete set 1');
     // The row's completed set already counts towards Chest, so this set moves it from 5 to 6.

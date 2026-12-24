@@ -6,29 +6,29 @@ What the native app covers compared with the web app, which it will replace. Upd
 
 ## Areas
 
-| Area                                          | Status | Not in the app yet                                                                                                                                                                                          |
-| --------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign-in, account creation and session         | ✅     |                                                                                                                                                                                                             |
-| Navigation (tab bar, Start menu)              | ✅     |                                                                                                                                                                                                             |
-| Home: cards, saved layouts and layout editing | ✅     |                                                                                                                                                                                                             |
-| Training: Sessions                            | 🟡     | Finished workouts still being sent: Home counts them on both, but only the web lists them in History before the server confirms them                                                                        |
-| Training: Exercises                           | ✅     |                                                                                                                                                                                                             |
-| Training: Cardio in Sessions and Exercises    | ✅     |                                                                                                                                                                                                             |
-| Training blocks                               | ✅     |                                                                                                                                                                                                             |
-| Workout logging                               | 🟡     | Plate calculator (below)                                                                                                                                                                                    |
-| Social: Feed                                  | ✅     |                                                                                                                                                                                                             |
-| Social: Friends and notifications             | ✅     |                                                                                                                                                                                                             |
-| Social: Profiles                              | ✅     |                                                                                                                                                                                                             |
+| Area                                          | Status | Not in the app yet                                                                                                  |
+| --------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| Sign-in, account creation and session         | ✅     |                                                                                                                     |
+| Navigation (tab bar, Start menu)              | ✅     |                                                                                                                     |
+| Home: cards, saved layouts and layout editing | ✅     |                                                                                                                     |
+| Training: Sessions                            | 🟡     | Finished workouts still being sent: Home counts them on both, but only the web lists them in History before the server confirms them |
+| Training: Exercises                           | ✅     |                                                                                                                     |
+| Training: Cardio in Sessions and Exercises    | ✅     |                                                                                                                     |
+| Training blocks                               | ✅     |                                                                                                                     |
+| Workout logging                               | 🟡     | Plate calculator (below)                                                                                            |
+| Social: Feed                                  | ✅     |                                                                                                                     |
+| Social: Friends and notifications             | ✅     |                                                                                                                     |
+| Social: Profiles                              | ✅     |                                                                                                                     |
 | Profile borders, badges and imported totals   | ✅     | Collections (kept on the device and refreshed in the background), pinned count, pace on timed borders and challenge runs, pins, workout links and loss warnings. Static frames and unlock sheets on mobile. |
-| Social: QR invites and sharing choices        | ✅     | Opening friend links from the phone's camera or browser is built; confirm it in a development build (below)                                                                                                 |
-| Body                                          | ✅     |                                                                                                                                                                                                             |
-| Settings                                      | ✅     | Phone alerts (remote push) and connecting YouTube in the app are built; confirm them in a development build (below)                                                                                         |
-| Guides and tips                               | ✅     |                                                                                                                                                                                                             |
-| Weekly review and What's new                  | ✅     | Includes the week's borders and badges: earned, and closer to the next tier.                                                                                                                                |
-| Split editor and split library                | ✅     |                                                                                                                                                                                                             |
-| Imports, exports and backups                  | ✅     |                                                                                                                                                                                                             |
-| Admin and video logger                        | ✅     | Connecting YouTube in the app is built; confirm its return in a development build (below)                                                                                                                   |
-| Train together                                | ✅     | Opening its links from the camera or browser is built; confirm it in a development build (below)                                                                                                            |
+| Social: QR invites and sharing choices        | ✅     | Opening friend links from the phone's camera or browser is built; confirm it in a development build (below)         |
+| Body                                          | ✅     |                                                                                                                     |
+| Settings                                      | ✅     | Phone alerts (remote push) and connecting YouTube in the app are built; confirm them in a development build (below) |
+| Guides and tips                               | ✅     |                                                                                                                     |
+| Weekly review and What's new                  | ✅     | Includes the week's borders and badges: earned, and closer to the next tier.                                        |
+| Split editor and split library                | ✅     |                                                                                                                     |
+| Imports, exports and backups                  | ✅     |                                                                                                                     |
+| Admin and video logger                        | ✅     | Connecting YouTube in the app is built; confirm its return in a development build (below)                           |
+| Train together                                | ✅     | Opening its links from the camera or browser is built; confirm it in a development build (below)                    |
 
 ## App-only
 

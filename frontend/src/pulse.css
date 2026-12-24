@@ -4228,6 +4228,12 @@ html.edge-swipe-ready .edge-swipe-indicator {
   text-align: left;
 }
 
+@media (max-width: 345px) {
+  .logger-screen .set-grid-head > span {
+    letter-spacing: 0;
+  }
+}
+
 .logger-screen .set-grid .completed-set-summary {
   min-height: var(--set-row);
   align-items: stretch;
@@ -4543,7 +4549,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 .logger-screen .set-editor-metrics input {
   width: 100%;
   min-width: 0;
-  height: 2.25rem;
+  height: 44px;
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--p-line);
@@ -4649,11 +4655,12 @@ html.edge-swipe-ready .edge-swipe-indicator {
 
 .logger-screen .set-details > .completed-set-note {
   width: calc(100% - 44px);
+  min-height: 44px;
   display: block;
   margin: 0 0 0 44px;
   border: 0;
   border-radius: 8px;
-  padding: 0.25rem 0.375rem;
+  padding: 0.25rem 0.5rem 0.25rem 0;
   background: transparent;
   color: var(--p-ink-2);
   font-size: 0.8125rem;
