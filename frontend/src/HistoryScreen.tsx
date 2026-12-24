@@ -1,5 +1,5 @@
-import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { api } from './api';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { builtinTypeColors, effectiveWorkoutType } from './workoutTypes';
@@ -32,6 +32,8 @@ import {
 } from './MachineHistoryFilter';
 import { CreateExerciseDialog } from './lazyScreens';
 import { CachedTabPanel } from './CachedTabPanel';
+import { cloneElement, type ComponentProps } from 'react';
+import { SessionSearch } from './lazyScreens';
 import { usePanelShown } from './panelShown';
 import { useSessionSearch } from './useSessionSearch';
 import { ExerciseOptionsMenu } from './ExerciseOptionsMenu';
@@ -68,7 +70,7 @@ import { cardioLibrary } from './cardioLibrary';
 import type { ExerciseAddAction } from './ExerciseAddMenu';
 import { useCardioSessions } from './useCardioSessions';
 import { cardioWorkoutForSharing } from './workoutCard';
-import { CardioScreen, CardioWeekStrip, SessionSearch, WorkoutShareCard } from './lazyScreens';
+import { CardioScreen, CardioWeekStrip, WorkoutShareCard } from './lazyScreens';
 import { type ExerciseDetailHeader } from './ProgressScreen';
 import { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { InteractiveWorkoutCalendar } from './InteractiveWorkoutCalendar';
