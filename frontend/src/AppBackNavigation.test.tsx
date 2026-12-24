@@ -276,28 +276,32 @@ describe('the tab bar', () => {
   });
 });
 
-describe('a popup on Home', () => {
-  const notifications = () => press('.follow-notification-button');
-  const popup = () => seen('dialog[open]')[0];
+describe('a menu or popup on Home', () => {
+  const start = () => seen('.app-tab-start')[0];
+  const menuOpen = () => start().getAttribute('aria-expanded') === 'true';
+  const atHome = () => expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
 
-  it('closes on the first Back, straight after opening the app', async () => {
+  it('closes on the first Back, straight after the app was opened', async () => {
     await mount();
-    await notifications();
-    expect(popup()).toBeDefined();
+    await press('.app-tab-start');
+    expect(menuOpen()).toBe(true);
     await browserBack();
-    await vi.waitFor(() => expect(popup()).toBeUndefined());
-    await vi.waitFor(() =>
-      expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0)),
-    );
+    expect(menuOpen()).toBe(false);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
+    await vi.waitFor(atHome);
   });
 
-  it('leaves no entry behind when it is closed by hand', async () => {
+  it('leaves no entry behind, closed by hand or for what was chosen from it', async () => {
     await mount();
-    await notifications();
-    expect(window.history.state).toMatchObject({ tab: 'dashboard', index: 1 });
-    await stepping(() => popup().querySelector<HTMLButtonElement>('.popup-dialog-close')!.click());
-    expect(window.history.state).toEqual(createAppHistoryState('dashboard', 0));
+    await press('.app-tab-start');
+    await stepping(() => seen('.start-menu-scrim')[0].click());
+    atHome();
+
+    await press('.app-tab-start');
+    await press('.start-menu-option[aria-label="Empty workout"]');
+    expect(window.history.state).toMatchObject({ tab: 'log', index: 1, home: 0 });
+    await browserBack();
+    atHome();
   });
 });
 

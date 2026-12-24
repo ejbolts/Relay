@@ -3,8 +3,15 @@ import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EdgeSwipeBack } from './EdgeSwipeBack';
-import { closeTopOverlay, overlayOpen, topOverlay, useBackLayer } from './overlayBack';
+import {
+  closeTopOverlay,
+  overlayOpen,
+  topOverlay,
+  useBackLayer,
+  watchOverlays,
+} from './overlayBack';
 import { useDetailsMenu } from './menuDismiss';
+import { PopupDialog } from './PopupDialog';
 
 vi.mock('./Tips', () => ({ useTips: () => ({ learn: vi.fn() }) }));
 
@@ -438,4 +445,38 @@ describe('the edge swipe in the installed app', () => {
     swipe();
     expect(onBack).toHaveBeenCalledOnce();
   });
+});
+
+it('tells once a popup or menu has opened and closed', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  function Menu() {
+    const place = useRef<HTMLParagraphElement>(null);
+    useBackLayer(true, () => undefined, place);
+    return <p ref={place} />;
+  }
+  const seen: boolean[] = [];
+  const stop = watchOverlays(() => seen.push(overlayOpen()));
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const popup = (
+    <PopupDialog title="Records" onClose={vi.fn()}>
+      <p>Body</p>
+    </PopupDialog>
+  );
+  for (const shown of [popup, null, <Menu key="menu" />, null])
+    await act(async () => root.render(shown));
+  expect(seen).toEqual([true, false, true, false]);
+
+  stop();
+  await act(async () => root.render(popup));
+  expect(seen).toHaveLength(4);
+  await act(async () => root.unmount());
+  vi.unstubAllGlobals();
 });
