@@ -1152,86 +1152,84 @@ function RoutineEditor({
                         aria-label={`Day ${di + 1}`}
                       >
                         <div className="routine-day-tools">
-                          <span className="routine-day-types">
-                            <select
-                              className="routine-day-type"
-                              aria-label={`Day ${di + 1} workout type`}
-                              value={item.workout_type_id ?? ''}
-                              onChange={(event) => {
-                                const type =
-                                  types.types.find((t) => t.id === event.target.value) ?? null;
-                                day(di, withSplitDayType(item, type));
-                              }}
-                            >
-                              <option value="">Rest</option>
-                              {types.types
-                                .filter((t) => !t.archived || t.id === item.workout_type_id)
-                                .map((t) => (
-                                  <option value={t.id} key={t.id}>
-                                    {t.name}
-                                    {t.archived ? ' (removed)' : ''}
-                                  </option>
-                                ))}
-                            </select>
-                            {splitDayExtraTypes(item, types.types).map((extra, ei) => {
-                              const name = extra?.name ?? 'Removed type';
-                              return (
-                                <span
-                                  className="routine-day-extra"
-                                  key={item.extra_workout_type_ids?.[ei] ?? ei}
-                                >
-                                  <select
-                                    className="routine-day-type"
-                                    aria-label={`Day ${di + 1} workout type ${ei + 2}`}
-                                    value={item.extra_workout_type_ids?.[ei] ?? ''}
-                                    onChange={(event) => {
-                                      const type = types.types.find(
-                                        (t) => t.id === event.target.value,
-                                      );
-                                      if (type) day(di, withSplitDayExtraType(item, ei, type));
-                                    }}
-                                  >
-                                    {!extra && <option value="">Removed type</option>}
-                                    {splitDayExtraChoices(item, ei, types.types).map((t) => (
-                                      <option value={t.id} key={t.id}>
-                                        {t.name}
-                                        {t.archived ? ' (removed)' : ''}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  <button
-                                    type="button"
-                                    className="routine-icon-button routine-day-extra-remove"
-                                    aria-label={`Remove ${name} from day ${di + 1}`}
-                                    title={`Remove ${name}`}
-                                    onClick={() => day(di, withSplitDayExtraType(item, ei, null))}
-                                  >
-                                    <Icon name="close" />
-                                  </button>
-                                </span>
-                              );
-                            })}
-                            {canAddSplitDayType(item, types.types) && (
-                              <button
-                                type="button"
-                                className="routine-icon-button routine-day-add-type"
-                                aria-label={`Add a workout type to day ${di + 1}`}
-                                title="Add a workout type"
-                                onClick={() =>
-                                  day(
-                                    di,
-                                    withSplitDayExtraType(
-                                      item,
-                                      item.extra_workout_type_ids?.length ?? 0,
-                                      nextSplitDayType(item, types.types),
-                                    ),
-                                  )
-                                }
+                          <select
+                            className="routine-day-type"
+                            aria-label={`Day ${di + 1} workout type`}
+                            value={item.workout_type_id ?? ''}
+                            onChange={(event) => {
+                              const type =
+                                types.types.find((t) => t.id === event.target.value) ?? null;
+                              day(di, withSplitDayType(item, type));
+                            }}
+                          >
+                            <option value="">Rest</option>
+                            {types.types
+                              .filter((t) => !t.archived || t.id === item.workout_type_id)
+                              .map((t) => (
+                                <option value={t.id} key={t.id}>
+                                  {t.name}
+                                  {t.archived ? ' (removed)' : ''}
+                                </option>
+                              ))}
+                          </select>
+                          {splitDayExtraTypes(item, types.types).map((extra, ei) => {
+                            const name = extra?.name ?? 'Removed type';
+                            return (
+                              <span
+                                className="routine-day-extra"
+                                key={item.extra_workout_type_ids?.[ei] ?? ei}
                               >
-                                <Icon name="plus" />
-                              </button>
-                            )}
-                          </span>
+                                <select
+                                  className="routine-day-type"
+                                  aria-label={`Day ${di + 1} workout type ${ei + 2}`}
+                                  value={item.extra_workout_type_ids?.[ei] ?? ''}
+                                  onChange={(event) => {
+                                    const type = types.types.find(
+                                      (t) => t.id === event.target.value,
+                                    );
+                                    if (type) day(di, withSplitDayExtraType(item, ei, type));
+                                  }}
+                                >
+                                  {!extra && <option value="">Removed type</option>}
+                                  {splitDayExtraChoices(item, ei, types.types).map((t) => (
+                                    <option value={t.id} key={t.id}>
+                                      {t.name}
+                                      {t.archived ? ' (removed)' : ''}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  className="routine-icon-button routine-day-extra-remove"
+                                  aria-label={`Remove ${name} from day ${di + 1}`}
+                                  title={`Remove ${name}`}
+                                  onClick={() => day(di, withSplitDayExtraType(item, ei, null))}
+                                >
+                                  <Icon name="close" />
+                                </button>
+                              </span>
+                            );
+                          })}
+                          {canAddSplitDayType(item, types.types) && (
+                            <button
+                              type="button"
+                              className="routine-icon-button routine-day-add-type"
+                              aria-label={`Add a workout type to day ${di + 1}`}
+                              title="Add a workout type"
+                              onClick={() =>
+                                day(
+                                  di,
+                                  withSplitDayExtraType(
+                                    item,
+                                    item.extra_workout_type_ids?.length ?? 0,
+                                    nextSplitDayType(item, types.types),
+                                  ),
+                                )
+                              }
+                            >
+                              <Icon name="plus" />
+                            </button>
+                          )}
                           <span className="routine-day-moves">
                             <button
                               type="button"

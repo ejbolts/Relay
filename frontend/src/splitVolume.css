@@ -2,7 +2,7 @@
   min-width: 0;
   border: 1px solid var(--p-line);
   border-radius: 16px;
-  padding: 10px 8px 8px;
+  padding: 10px 6px 8px;
   background: var(--p-surface);
 }
 .split-volume > header {
@@ -39,13 +39,22 @@
 .split-volume .auth-help-button::after {
   inset: calc(-1.125rem - 1px) calc(-0.75rem - 1px) calc(-0.375rem - 1px);
 }
+/*
+ * Three across, so rows tall enough to press don't push the days down. Narrow phones give the
+ * column with the longest name more room; from 380 px every name fits a third.
+ */
 .split-volume ul {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 10px;
+  grid-template-columns: repeat(3, auto);
+  gap: 0 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+@media (min-width: 380px) {
+  .split-volume ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .split-volume li {
   /* Keeps each visually hidden label inside its own row, so it can't widen the screen. */
@@ -65,14 +74,14 @@
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   grid-template-areas:
-    'mark name value'
-    'track track track';
+    'name name name'
+    'mark track value';
   align-content: center;
   align-items: center;
-  gap: 4px 6px;
+  gap: 3px 5px;
   border: 0;
   border-radius: 8px;
-  padding: 5px 4px 6px;
+  padding: 4px 3px;
   background: none;
   font-weight: 400;
   text-align: left;
@@ -174,19 +183,6 @@
   padding: 6px 4px 4px;
   color: var(--p-muted);
   font-size: 13px;
-}
-/* The smallest phones trade the space around a row for its muscle's whole name. */
-@media (max-width: 350px) {
-  .split-volume {
-    padding-inline: 6px;
-  }
-  .split-volume ul {
-    column-gap: 6px;
-  }
-  .routine-editor .split-volume-row {
-    column-gap: 4px;
-    padding-inline: 2px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .split-volume-fill {

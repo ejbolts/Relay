@@ -656,6 +656,7 @@
 .routine-editor-screen .routine-editor fieldset {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  padding-inline: min(1rem, 16px);
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
 }
 .routine-editor .routine-name-input {
@@ -782,28 +783,21 @@
     opacity 240ms ease 60ms,
     transform 280ms var(--ease-out, ease);
 }
-/* The move buttons sit beside the day's workout types, or under them when both don't fit. */
+/* A pill per workout type, then the move buttons, wherever the last row has room for them. */
 .routine-day-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 4px;
 }
 .routine-day-moves {
   display: flex;
   margin-left: auto;
 }
-/* A mixed day lists each workout type as its own pill. */
-.routine-day-types {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 100%;
-}
 .routine-day-extra {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
@@ -812,15 +806,16 @@
   min-height: 44px;
   height: 44px;
 }
-/* Close to the pill it removes, so it isn't read as the next one's. */
+/* Close to the pill it removes, but never under a press on that pill's arrow. */
 .routine-editor .routine-day-extra .routine-day-extra-remove {
-  margin-left: -8px;
+  justify-items: start;
+  padding-left: 4px;
 }
 .routine-editor .routine-day-extra-remove .pulse-icon {
   width: 12px;
   height: 12px;
 }
-/* As wide as the chosen type, leaving room for the button after it; a longer one ends in "…". */
+/* As wide as the chosen type, leaving room for the button after it; a longer one is cut. */
 .routine-editor .routine-day-type {
   field-sizing: content;
   width: auto;
@@ -904,8 +899,9 @@
   justify-content: flex-end;
 }
 .routine-exercise-detail small {
-  flex: 1 1 6.5rem;
+  flex: 1 1 104px;
   min-width: 0;
+  padding-bottom: 6px;
   text-wrap: balance;
   color: var(--p-muted);
   font-size: 12px;
