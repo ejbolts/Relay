@@ -301,8 +301,11 @@ and the sync asks which version to keep. The web app clears a stored draft by it
 saved workout is that draft as finishing it saves it: the same entered sets, notes, name, order and
 supersets (`savedWorkoutMatchesOldDraft` in `frontend/src/workoutDraft.ts`; `finishedSet` and
 `finalizeWorkoutIdentity` make both). **Keep this device** saves it as a workout of its own, so sets
-both devices had are then in both workouts. Open the updated app on each device to participate in
-live draft sync.
+both devices had are then in both workouts. When one device has ended the workout, the question
+lists what only one side has and says what each button does (`endedWorkoutQuestion` in
+`frontend/src/activeWorkoutSyncDiff.ts`): compared with the saved workout when the app has it by its
+`client_session_id`, otherwise everything entered in the version that is still open. Open the updated
+app on each device to participate in live draft sync.
 
 A superset needs two exercises. Removing one of a pair, or two devices each removing a different
 exercise of a group of three, can leave one: the logger ends that superset

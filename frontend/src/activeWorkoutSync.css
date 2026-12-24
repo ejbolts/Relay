@@ -17,6 +17,14 @@
   color: var(--p-ink-2);
 }
 
+.workout-sync-intro > p {
+  margin: 0;
+}
+
+.workout-sync-intro > p + p {
+  margin-top: 0.5rem;
+}
+
 .workout-sync-differences {
   display: grid;
   gap: 0.5rem;
@@ -29,7 +37,8 @@
 
 .workout-sync-differences li {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two sides next to each other while there is room; one below the other in larger text. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
   gap: 0.25rem 0.75rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--p-line-strong);
@@ -43,6 +52,7 @@
 }
 
 .workout-sync-differences span {
+  white-space: pre-line;
   font-variant-numeric: tabular-nums;
 }
 

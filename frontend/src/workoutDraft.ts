@@ -328,19 +328,26 @@ function setSignature(item: WorkoutSetInput): string {
   ]);
 }
 
+/** Whether a person entered something in a set; suggested values nobody took over don't count. */
+export const isEnteredSet = (item: StoredDraftSet) =>
+  isStoredSetLogged(item) || Boolean(item.notes?.trim());
+
 /** Whether something written here, if anything, was saved as it is. */
-const keepsText = (written: string, saved: string | null) =>
+export const keepsText = (written: string, saved: string | null) =>
   !written.trim() || written.trim() === saved;
 
 /** Whether the name typed here, if any, was saved, as finishing writes it: with its cardio. */
-function keepsName({ name, category }: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+export function keepsName(
+  { name, category }: ActiveWorkoutDraft,
+  workout: TrackedWorkout,
+): boolean {
   if (isAutomaticWorkoutName(name, category) || name.trim() === workout.name) return true;
   const exercises = workout.movements.map((movement) => movement.exercise);
   return finalizeWorkoutIdentity(exercises, category, name, false).name === workout.name;
 }
 
 /** Whether finishing, here or by itself, saves `entered` as `saved`, or it was ticked since. */
-const isSavedSet = (kind: ExerciseKind, entered: StoredDraftSet, saved: WorkoutSetInput) =>
+export const isSavedSet = (kind: ExerciseKind, entered: StoredDraftSet, saved: WorkoutSetInput) =>
   [false, true].some((inactive) => {
     const set = finishedSet(kind, entered, inactive);
     return (saved.completed || !set.completed) && setSignature(set) === setSignature(saved);
@@ -368,13 +375,13 @@ function isSavedMovement(
  * draft, in its order and supersets, and no ticked set the draft doesn't have. Suggested values
  * nobody entered don't count.
  */
-function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
+export function isSavedDraft(draft: ActiveWorkoutDraft, workout: TrackedWorkout): boolean {
   if (!keepsName(draft, workout) || !keepsText(draft.notes, workout.notes)) return false;
   const isTicked = (saved: TrackedMovement) => saved.sets.some((item) => item.completed);
   const supersets: [string | null, string | null][] = [];
   let next = 0;
   for (const movement of draft.movements) {
-    const sets = movement.sets.filter((item) => isStoredSetLogged(item) || item.notes?.trim());
+    const sets = movement.sets.filter(isEnteredSet);
     if (!sets.length && !movement.notes.trim()) continue;
     let saved = workout.movements[next];
     while (saved && !isSavedMovement(movement, sets, saved)) {

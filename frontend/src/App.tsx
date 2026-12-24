@@ -3425,6 +3425,7 @@ function AppContent() {
           <ActiveWorkoutSyncDialog
             conflict={workoutSync.conflict}
             exercises={exercises}
+            workouts={workouts}
             onResolve={workoutSync.resolve}
             onClose={() => setSyncConflictDismissed(true)}
           />
