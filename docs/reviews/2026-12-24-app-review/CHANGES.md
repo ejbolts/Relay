@@ -134,7 +134,7 @@ another one to merge first.
   and its duplicate protection, with one added optional field for watts, METs and climb.
 - **Done when:** Offline, closing the app, reconnecting and sending twice each leave exactly one session with every
   number, and a refused session reopens with nothing missing.
-- **Status:** Built, waiting for a review.
+- **Status:** Built, in review.
 
 ### A11. Popups wait their turn
 
@@ -623,7 +623,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** 95 KB of identical workouts after each weigh-in, 293 to 486 KB per refresh after looking back, and 44 of the 57 KB of an opening where nothing changed.
 - **Plan:** Three small gaps left by B6 (#690).
 - **Done when:** Byte counts before and after for the same journeys, and an edit on another device in an old month still arrives.
-- **Status:** Built, last checks open.
+- **Status:** Built, in review.
 
 ### D15. A weigh-in on a training day holds nobody up
 
@@ -648,7 +648,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
   Its review found a second way, also in the released app: a phone that logged sets offline loses them when the other phone finished the workout meanwhile.
 - **Plan:** Use what #688 adds: the server knows which saves arrived. Finishing sends the version it knows, and a newer one is merged or asked about.
 - **Done when:** Every order of start, lost answer, other device's set and finish keeps all sets or asks; an ordinary finish never asks.
-- **Status:** Built and reviewed twice, one small fix left.
+- **Status:** Built and reviewed twice, last look at the final fix.
 
 ### D18. A refused save never stops half-way
 
@@ -664,7 +664,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Right after a first workout logged elsewhere, the rows were empty under the line "stay at 185 lb". The second start was right.
 - **Plan:** Rows and line read the same history.
 - **Done when:** The first start equals the second, online and with a slow server.
-- **Status:** Built, waiting for a review.
+- **Status:** Built, in review.
 
 ### D20. Joining Train together never drops an edit
 
