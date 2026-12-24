@@ -2,7 +2,7 @@
   min-width: 0;
   border: 1px solid var(--p-line);
   border-radius: 16px;
-  padding: 10px 6px 8px;
+  padding: 10px 5px 8px;
   background: var(--p-surface);
 }
 .split-volume > header {
@@ -40,21 +40,16 @@
   inset: calc(-1.125rem - 1px) calc(-0.75rem - 1px) calc(-0.375rem - 1px);
 }
 /*
- * Three across, so rows tall enough to press don't push the days down. Narrow phones give the
- * column with the longest name more room; from 380 px every name fits a third.
+ * Three across, so rows tall enough to press don't push the days down. Every column and number has
+ * one width, so every bar has one length and can be compared.
  */
 .split-volume ul {
   display: grid;
-  grid-template-columns: repeat(3, auto);
-  gap: 0 4px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 3px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-@media (min-width: 380px) {
-  .split-volume ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .split-volume li {
   /* Keeps each visually hidden label inside its own row, so it can't widen the screen. */
@@ -78,10 +73,10 @@
     'mark track value';
   align-content: center;
   align-items: center;
-  gap: 3px 5px;
+  gap: 3px 4px;
   border: 0;
   border-radius: 8px;
-  padding: 4px 3px;
+  padding: 1px 2px;
   background: none;
   font-weight: 400;
   text-align: left;
@@ -104,6 +99,7 @@
 .split-volume-name {
   color: var(--p-ink);
   font-size: 12px;
+  line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .split-volume-track {
@@ -140,11 +136,16 @@
   opacity: 0.8;
 }
 .split-volume-value {
+  /* Room for "28.5". Cardio's minutes have a line of their own. */
+  width: 3.5ch;
   color: var(--p-ink-2);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+.is-cardio .split-volume-value {
+  width: auto;
 }
 .split-volume-value b {
   color: var(--p-ink);
