@@ -105,7 +105,10 @@ it('moves the whole sheet with the finger and completes dismissal after the slid
   expect(sheet().style.transform).toBe('translate3d(0, 80px, 0)');
   expect(header().style.transform).toBe('');
   expect(sheet().classList.contains('is-dragging')).toBe(true);
+  // Home shows above the sheet, so its rings and dots run until it is let go.
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(true);
   await pointer('pointerup', 103, 220);
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(false);
   expect(sheet().style.transform).toBe(`translate3d(0, ${window.innerHeight}px, 0)`);
   expect(minimise).not.toHaveBeenCalled();
   await act(async () => vi.advanceTimersByTime(320));
@@ -195,6 +198,13 @@ it('preserves its scroll container and restores body scrolling when minimised', 
   await render(true);
   expect(container.querySelector('.live-workout-sheet-scroll')).toBe(scroll);
   expect(scroll.scrollTop).toBe(240);
+});
+
+it('leaves nothing on the page when it goes away in the middle of a drag', async () => {
+  await pointer('pointerdown', 100, 10);
+  await pointer('pointermove', 100, 90);
+  await render(false);
+  expect(document.body.classList.contains('live-workout-sheet-dragging')).toBe(false);
 });
 
 it('traps keyboard focus inside the sheet', async () => {

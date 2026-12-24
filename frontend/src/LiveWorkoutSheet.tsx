@@ -54,6 +54,8 @@ export function LiveWorkoutSheet({
     sheet.classList.toggle('is-dragging', dragging);
     sheet.classList.toggle('sheet-dragging', dragging);
     shade.classList.toggle('is-dragging', dragging);
+    // Home shows above a sheet held part of the way, so its rings and dots run (pulse.css).
+    document.body.classList.toggle('live-workout-sheet-dragging', dragging);
     sheet.style.transform = `translate3d(0, ${offset}px, 0)`;
     shade.style.opacity = String(Math.max(0, 1 - offset / Math.max(1, window.innerHeight)));
   }, []);
@@ -88,6 +90,7 @@ export function LiveWorkoutSheet({
       closingRef.current = false;
       gesture.current = null;
       if (!alreadyLocked) document.body.classList.remove('live-workout-sheet-open');
+      document.body.classList.remove('live-workout-sheet-dragging');
     };
   }, [active, enabled]);
 
