@@ -179,10 +179,8 @@ beforeEach(() => {
   window.history.replaceState(null, '', '#dashboard');
   saved.length = 0;
   server = new SharedWorkoutServer({ revision: 5, draft: workout([8]) });
-  // Requests this test does not use never answer, as on a very slow connection.
-  for (const name of Object.keys(api) as (keyof typeof api)[])
-    if (typeof api[name] === 'function')
-      vi.spyOn(api as never, name as never).mockReturnValue(new Promise(() => undefined) as never);
+  // The app also asks for things that have nothing to do with this.
+  vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 }));
   vi.spyOn(api, 'workoutRevision').mockImplementation(async () => ({
     revision: `r${saved.length}`,
   }));
@@ -224,6 +222,7 @@ it('asks about sets logged offline when another device finished the workout, and
   finishedElsewhere([8]);
   writeActiveWorkoutDraft(workout([8, 9, 10]));
   await open();
+  expect(api.listWorkouts).toHaveBeenCalled();
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
   await tap('Keep this device');
   expect(repsOf(readActiveWorkoutDraft())).toEqual([8, 9, 10]);
