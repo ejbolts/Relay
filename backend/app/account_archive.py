@@ -69,8 +69,20 @@ from .auth import CurrentUser
 from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
-from .former_records import FORMER_RECORDS_KEY
-from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
+from .former_records import (
+    FORMER_RECORDS_KEY,
+    StrengthRecords,
+    keep_former_records,
+    read_records,
+)
+from .models import (
+    AccountBackup,
+    AccountBackupKind,
+    PersonalRecordType,
+    User,
+    new_uuid,
+    utc_now,
+)
 from .photo_storage import PhotoValidationError, _write_machine_variants
 from .read_cache import note_external_write
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
@@ -94,11 +106,11 @@ NOT_RESTORED = frozenset(
 )
 # Settings this server manages for the account. Mirrors tracker.WORKOUT_CACHE_REVISION_KEY.
 CACHE_REVISION_KEY = "workout_cache_revision"
-SERVER_MANAGED_SETTINGS = frozenset(
-    {CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY, FORMER_RECORDS_KEY}
-)
+SERVER_MANAGED_SETTINGS = frozenset({CACHE_REVISION_KEY, TIP_STATE_GENERATION_KEY})
 SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
+# Added to the account's own by the restore instead, see archived_records.
+SERVER_MANAGED_SETTINGS |= {FORMER_RECORDS_KEY}
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
 OTHER_VERSION = (
@@ -622,6 +634,21 @@ def insert_rows(
     return inserted
 
 
+def archived_records(archive: sqlite3.Connection) -> StrengthRecords:
+    """The strength records an archive holds, with those it kept from before the present record
+    rule. The restore works records out again, and awards keep any that rule leaves out."""
+    kept = archive.execute(
+        "SELECT value FROM user_settings WHERE key = ?", (FORMER_RECORDS_KEY,)
+    ).fetchone()
+    records = read_records(kept[0]) if kept else {}
+    for exercise_id, workout_id in archive.execute(
+        "SELECT exercise_id, workout_id FROM personal_records WHERE record_type IN (?, ?)",
+        (PersonalRecordType.RELATIVE_STRENGTH.name, PersonalRecordType.ESTIMATED_1RM.name),
+    ):
+        records.setdefault(exercise_id, set()).add(workout_id)
+    return records
+
+
 def owned_counts(live: sqlite3.Connection, tables: list[str], user_id: str) -> dict[str, int]:
     return {
         table: live.execute(
@@ -746,6 +773,7 @@ def restore_archive(
     try:
         with closing(open_untrusted(staged.database)) as archive:
             photos, skipped = prepare_photos(settings, staged, archive)
+            former = archived_records(archive)
             new_files = [
                 name
                 for photo in photos.values()
@@ -825,6 +853,7 @@ def restore_archive(
     remove_photo_files(settings, set(old_files) - set(new_files))
     db.expire_all()
     rebuild_personal_records(db, user_id)
+    keep_former_records(db, user_id, former)
     # A new revision tells this account's other devices to reload their training data.
     set_setting(db, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
     # The restore also cleared friends' comments, reactions and train together links on this

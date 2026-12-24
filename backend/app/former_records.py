@@ -44,16 +44,33 @@ def stored_strength_records(db: Session, user_id: str) -> StrengthRecords:
     return records
 
 
-def keep_former_records(db: Session, user_id: str, before: StrengthRecords) -> None:
-    """Store the exercises whose records the present rule worked out differently. No commit."""
-    now = stored_strength_records(db, user_id)
-    differ = {
-        exercise_id: sorted(workouts)
-        for exercise_id, workouts in before.items()
-        if workouts != now.get(exercise_id)
+def read_records(value: object) -> StrengthRecords:
+    """Kept records as stored, or nothing for a value of any other shape (an archive's)."""
+    try:
+        found = json.loads(value) if isinstance(value, str) else None
+    except ValueError:
+        return {}
+    if not isinstance(found, dict):
+        return {}
+    return {
+        exercise_id: {item for item in workouts if isinstance(item, str)}
+        for exercise_id, workouts in found.items()
+        if isinstance(workouts, list)
     }
-    if differ:
-        set_setting(db, user_id, FORMER_RECORDS_KEY, json.dumps(differ))
+
+
+def keep_former_records(db: Session, user_id: str, before: StrengthRecords) -> None:
+    """Store the exercises whose records the present rule worked out differently, beside those
+    kept already. No commit."""
+    now = stored_strength_records(db, user_id)
+    stored = db.get(UserSetting, (user_id, FORMER_RECORDS_KEY))
+    kept = read_records(stored.value) if stored else {}
+    for exercise_id, workouts in before.items():
+        if workouts != now.get(exercise_id):
+            kept[exercise_id] = kept.get(exercise_id, set()) | workouts
+    if kept:
+        value = {exercise_id: sorted(workouts) for exercise_id, workouts in kept.items()}
+        set_setting(db, user_id, FORMER_RECORDS_KEY, json.dumps(value))
 
 
 def former_records(db: Session, user_id: str) -> list[tuple[str, str]]:
@@ -65,7 +82,7 @@ def former_records(db: Session, user_id: str) -> list[tuple[str, str]]:
     return sorted(
         {
             (merged.get(exercise_id, exercise_id), workout_id)
-            for exercise_id, workouts in json.loads(stored.value).items()
+            for exercise_id, workouts in read_records(stored.value).items()
             for workout_id in workouts
         }
     )

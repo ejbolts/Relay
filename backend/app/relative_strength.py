@@ -48,7 +48,7 @@ def carries_bodyweight(equipment: str | None) -> bool:
 
 
 # The word an import gives exercises logged with help (see tracker_csv.assisted_exercise_name).
-ASSISTED_WORD = re.compile(r"\bassisted\b", re.IGNORECASE)
+ASSISTED_WORD = re.compile(r"\bassisted\b", re.IGNORECASE | re.ASCII)
 # On these the logged weight is what was lifted, whatever helped: a band-assisted bench press.
 FREE_WEIGHTS = frozenset(
     {"barbell", "dumbbell", "ezbar", "kettlebell", "smithmachine", "trapbar", "weightplate"}

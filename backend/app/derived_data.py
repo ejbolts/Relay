@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import inspect, select, text
@@ -26,7 +27,7 @@ from sqlalchemy.orm import Session
 from .former_records import StrengthRecords, keep_former_records, stored_strength_records
 from .models import ServerSetting, User, utc_now
 from .profile_badges import sync_badges
-from .profile_borders import borders_for
+from .profile_borders import borders_for, load_border_history
 from .tracker import (
     seed_default_exercises,
     sync_all_workout_cardio_sessions,
@@ -81,11 +82,12 @@ def records_before_present_rule(db: Session) -> dict[str, StrengthRecords]:
     collection would, since the present rule can also add records from before those days.
     """
     before = {}
+    today = date.today()
     for user in db.scalars(select(User)).all():
-        if records := stored_strength_records(db, user.id):
-            before[user.id] = records
-            borders_for(db, user)
-            sync_badges(db, user)
+        history = load_border_history(db, user, today)
+        borders_for(db, user, today, history)
+        sync_badges(db, user, today, history)
+        before[user.id] = stored_strength_records(db, user.id)
     return before
 
 
