@@ -7,8 +7,10 @@ import re
 import shutil
 import threading
 from datetime import date, datetime
+from functools import partial
 from typing import Annotated, Literal
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
@@ -844,7 +846,7 @@ def stop_badge_challenge(key: str, user: CurrentUser, db: DbDependency) -> Badge
 
 
 @profile_router.put("/photo", response_model=UserRead)
-async def upload_profile_photo(
+def upload_profile_photo(
     user: CurrentUser,
     db: DbDependency,
     settings: AppSettings,
@@ -852,8 +854,14 @@ async def upload_profile_photo(
 ) -> UserRead:
     limits = load_account_limits(db, settings)
     try:
-        filename = await store_profile_photo(
-            upload=file, settings=settings, max_bytes=limits.photo_upload_megabytes * 1024 * 1024
+        # This handler waits for the database, so it keeps to a worker thread.
+        filename = from_thread.run(
+            partial(
+                store_profile_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
