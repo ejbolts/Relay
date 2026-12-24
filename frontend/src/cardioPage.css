@@ -261,7 +261,7 @@
 }
 /* Log cardio: the activity's name needs more than half of a narrow phone. The date takes a row of
    its own too, so the numbers below stay in pairs. */
-@media (max-width: 24.3rem) {
+@media (max-width: 24.95rem) {
   .cardio-fields label:nth-child(-n + 2) {
     grid-column: 1 / -1;
   }
