@@ -1,0 +1,2 @@
+for s in home sessions body exercises; do timeout 1500 taskset -c 2,3 node /home/user/Relay/docs/reviews/2026-12-24-app-review/tools/wrap-check.mjs --port 8269 --accounts sample-regular --screens $s --widths 320,344,360,390,412,440 --out /tmp/relay-review/no-false-empty/wrap-$s --baseline /tmp/relay-review/a-wrap/baseline.json > /tmp/relay-review/no-false-empty/wrap-$s.log 2>&1; done
+echo done > /tmp/relay-review/no-false-empty/wrap.done

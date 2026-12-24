@@ -1,6 +1,6 @@
 # B7. Only the exercise that changed is worked out again
 
-Branch `feature/narrow-record-rebuilds`, worktree `/home/user/wt/narrow-records`, two commits on `origin/develop` 6b2d36a1. Not pushed.
+Branch `feature/narrow-record-rebuilds`, worktree `/home/user/wt/narrow-records`, three commits on `origin/develop` 6b2d36a1. Pushed (14011f07).
 
 ## What changed
 - `backend/app/tracker.py`
@@ -58,3 +58,12 @@ Screenshots: `/tmp/relay-review/media/narrow-records/`. Scripts and logs: `/tmp/
 **No media:** nothing visible changes.
 
 Platforms: both (server only)
+
+## Fix after review (14011f07)
+- Must-fix: `PATCH /api/cardio/{id}/metrics` now takes the write lock before its first read (`lock_before_reading`). Same line in cardio save, workout delete, machine merge and machine delete. Workout edit (also used by auto-save) reads the replaced exercises again after its revision has advanced.
+- Cardio save had right records before, but failed with a 500 (nothing saved) when the merge landed just before its insert, on develop too. It is now saved to the merged exercise.
+- No change needed: new workout save (resolves exercises inside the lock), editing or deleting cardio that has no workout (touches no records), calories.
+- Tests: 8 forced orders. The other device's request runs right before this one's first write. Undoing each of the 6 places in turn fails its own test (`two/mutate_lock.py`, `two/mutate_lock.log`).
+- Two devices on a real server with merges (`two/hammer.py ... merge`): before the fix 40 rounds, 2 with wrong records, 17 answers of 500 (12 cardio saves, 5 lists). After: 60 rounds, 0 wrong, no 500. develop: 40 rounds, 0 wrong, 16 answers of 500.
+- The answer that was not JSON: a 500 "Internal Server Error" (plain text) from `GET /api/workouts`. The list is read in several queries; a merge saved between the workouts query and the exercises query leaves a movement whose exercise is gone, and the response fails validation. The next read is right. Forced on develop and on this branch, same result, also for `/api/workouts/snapshot` (`two/list_race.py`). Not caused by this branch and NOT fixed here.
+- `race.py` holds the first request until the other has answered, which can no longer happen once the lock is taken first: the other request waits 8 s and gets a 500 there. Records are right in all five cases.

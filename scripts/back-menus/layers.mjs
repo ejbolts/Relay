@@ -31,13 +31,15 @@ const start = async (context = {}, init) => {
   ].filter(Boolean).join(' + '));
   const back = async (ms = 800) => { await page.evaluate(() => history.back()); await wait(ms); return s(); };
   const details = () => js(`${LIVE} .workout-details-toggle`), ex = () => js(`${LIVE} .movement-overflow > summary`);
+  await wait(6000); await quiet(); await wait(2500); await quiet();
   return { ...app, wait, js, live, s, back, details, ex, quiet };
 };
 const only = process.argv[5];
 const say = (name, ...steps) => console.log(name.padEnd(46), steps.join('  ->  '));
 if (!only) {
   const a = await start(); const { page, wait, js, live, s, back, details, ex } = a;
-  await live(); await details(); await wait(400); await ex(); await wait(400);
+  const deeper = async () => { for (let i = 0; i < 2; i++) { await live(); await js('.workout-sheet-grab'); await wait(900); } await live(); };
+  await deeper(); await deeper(); await details(); await wait(400); await ex(); await wait(400);
   say('details + exercise menu, 3x Back', await s(), await back(), await back(), await back());
   await live(); if (!(await s()).includes('details')) await details(); await wait(300); await ex(); await wait(400);
   const esc = async () => { await page.keyboard.press('Escape'); await wait(900); return s(); };
@@ -51,7 +53,6 @@ if (!only) {
   say('popup over the exercise menu, 3x Back', await s(), await back(), await back(), await back());
   await page.evaluate(() => document.querySelector('#over')?.remove());
   // Twice as fast as script can go, then a fast human pair. Minimising and returning first adds screens beneath.
-  const deeper = async () => { for (let i = 0; i < 2; i++) { await live(); await js('.workout-sheet-grab'); await wait(900); } await live(); };
   await deeper();
   await live(); await ex(); await wait(400); const b1 = await s();
   await page.evaluate(() => { history.back(); history.back(); }); await wait(1300); say('menu, Back twice at once', b1, await s());

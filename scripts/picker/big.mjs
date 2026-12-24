@@ -1,0 +1,14 @@
+// 200% text at the smallest phone: can everything be reached by touch, and back again? node big.mjs port
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, css = ''] = process.argv.slice(2); const s = await open({ port, account: 'sample-edge', device: '320x568' }); const { page } = s; const cdp = await page.context().newCDPSession(page);
+await page.waitForSelector('.next-session-actions .primary, .live-session button');
+await page.evaluate((c) => document.head.insertAdjacentHTML('beforeend', `<style>${c}</style>`), css || 'html{font-size:200% !important}');
+await page.evaluate(() => ([...document.querySelectorAll('.live-session button')].find((b) => /Resume/.test(b.textContent)) ?? document.querySelector('.next-session-actions .primary')).click());
+await page.waitForSelector('.workout-browser .add-set-button', { timeout: 30000 }); await page.waitForTimeout(900);
+await page.evaluate(() => [...document.querySelectorAll('.workout-browser button')].find((x) => /Add exercise/.test(x.textContent))?.click()); await page.waitForSelector('.exercise-picker .exercise-option'); await page.waitForTimeout(1000);
+const at = (l) => page.evaluate((l) => { const d = document.querySelector('.exercise-picker'), i = document.querySelector('.exercise-list'), v = (q) => { const b = d.querySelector(q)?.getBoundingClientRect(); return b && [Math.round(b.top), Math.round(b.bottom)]; }; return `${l}: sheet ${Math.round(d.scrollTop)}/${d.scrollHeight - d.clientHeight} list ${Math.round(i.scrollTop)}/${i.scrollHeight - i.clientHeight} | header ${v('header')} search ${v('.exercise-search-row')} filters ${v('.exercise-filter-selects')} list ${v('.exercise-list')} actions ${v('.exercise-picker-actions')}`; }, l);
+const drag = async (y0, y1) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: y0 }] }); for (let k = 1; k <= 12; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: y0 + ((y1 - y0) * k) / 12 }] }); await page.waitForTimeout(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(700); };
+console.log(await at('open')); await page.evaluate(() => { document.querySelectorAll('.exercise-option-select')[1].click(); }); await page.waitForTimeout(500); console.log(await at('chosen'));
+await drag(250, 60); console.log(await at('dragged up on the search')); await page.screenshot({ path: 'big-1.png' });
+await drag(300, 100); console.log(await at('dragged up on the list')); await page.screenshot({ path: 'big-2.png' });
+await drag(150, 350); console.log(await at('dragged down')); await drag(150, 350); console.log(await at('dragged down again')); await page.screenshot({ path: 'big-3.png' }); console.log(s.problems.length); await s.close();

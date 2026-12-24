@@ -1,3 +1,12 @@
-import { go } from './lib.mjs';
-const r = await go({ port: 8277, account: 'sample-edge' }); r.page.on('response', (q) => q.status() === 404 && console.log('404', new URL(q.url()).pathname));
-await r.page.waitForTimeout(2500); console.log('base problems', r.problems); await r.close();
+import { go, logger } from './lib.mjs';
+import { request as _ } from 'node:http';
+const r = await go({ port: 8378, account: 'sample-edge' }); const seen = new Set();
+r.page.on('response', (q) => { if (q.status() === 404) seen.add(new URL(q.url()).pathname); });
+await r.page.reload(); await r.page.waitForTimeout(4000); await logger(r.page); await r.page.waitForTimeout(2000);
+console.log('mine 404:', [...seen], r.problems); 
+const { createRequire } = await import('node:module');
+const { request } = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs')('playwright');
+const c = await request.newContext({ baseURL: 'http://127.0.0.1:8277', extraHTTPHeaders: { origin: 'http://127.0.0.1:8277' } });
+await c.post('/api/auth/login', { data: { username: 'sample-edge', password: 'sample-data-only-1' } });
+for (const p of seen) console.log('base', p, (await c.get(p)).status());
+await c.dispose(); await r.close();

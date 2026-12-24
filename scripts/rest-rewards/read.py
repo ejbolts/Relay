@@ -11,7 +11,9 @@ CHANGED=('seven-straight','locked-in','hundred-days','monday-club','iron-habit',
 TODAY=date(2026,12,23); old=json.load(open('old.json')); G=Counter(); n=Counter(); L=Counter(); drops=[]; pops=Counter()
 def dates(c): return {b.key:[str(b.unlocked_on),b.unlocked_workout_id] for b in c.borders if b.unlocked}
 with SessionLocal() as db:
-    for name,v in old.items():
+    for i,(name,v) in enumerate(old.items()):
+        if i%2!=int(sys.argv[1]): continue
+        if i%20==int(sys.argv[1]): print('at',i,flush=True)
         u=db.scalar(select(User).where(User.username==name))
         c=borders_for(db,u,TODAY); new=dates(c); by={b.key:b for b in c.borders}
         who='opened' if v['opened'] else 'never opened'

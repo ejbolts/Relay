@@ -1,0 +1,4 @@
+import { readFileSync } from 'node:fs';
+const med = (a) => { a = a.filter(Number.isFinite).sort((x, y) => x - y); const n = a.length >> 1; return a.length ? `${Math.round(a.length % 2 ? a[n] : (a[n - 1] + a[n]) / 2)} (${Math.round(a[0])}-${Math.round(a.at(-1))}) n${a.length}` : '-'; };
+const G = {}; for (const l of readFileSync(process.argv[2], 'utf8').trim().split('\n').map(JSON.parse)) for (const [k, v] of Object.entries(l.m)) ((G[l.account] ??= {})[k] ??= {})[l.port] = [...(G[l.account][k][l.port] ?? []), ...v];
+for (const [a, ks] of Object.entries(G)) { const P = [...new Set(Object.values(ks).flatMap(Object.keys))]; console.log(a.padEnd(38), P.map((p) => p.padEnd(26)).join('')); for (const [k, o] of Object.entries(ks)) console.log('  ' + k.padEnd(36), P.map((p) => med(o[p] ?? []).padEnd(26)).join('')); }

@@ -9,11 +9,11 @@ export const LAST = {
   'Romanian Deadlift': [S(80, 10), S(80, 10), S(80, 10)],
   'Leg Press': [S(120, 12), S(140, 10), S(160, 8)],
 };
-export async function setLastTime(context, base) {
+export async function setLastTime(context, base, last = LAST) {
   const get = async (p) => (await context.request.get(base + p)).json();
   const d = await get('/api/dashboard'); const plan = d.recommendation.routine_day.movements;
   const w = (await get('/api/workouts?limit=1'))[0];
-  const movements = Object.entries(LAST).map(([name, sets]) => ({ exercise_id: plan.find((m) => m.exercise.name === name).exercise_id, notes: null, machine_photo_ids: [], machine_settings: [], superset_key: null, sets }));
+  const movements = Object.entries(last).map(([name, sets]) => ({ exercise_id: plan.find((m) => m.exercise.name === name).exercise_id, notes: null, machine_photo_ids: [], machine_settings: [], superset_key: null, sets }));
   const answer = await context.request.put(`${base}/api/workouts/${w.id}`, { headers: { origin: base }, data: { name: w.name, workout_date: w.workout_date, category: w.category, workout_type_id: w.workout_type_id, notes: w.notes, duration_minutes: w.duration_minutes, start_time: w.start_time, end_time: w.end_time, movements } });
   if (!answer.ok()) throw new Error(`${answer.status()} ${await answer.text()}`);
 }

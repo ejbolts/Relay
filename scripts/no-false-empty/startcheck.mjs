@@ -1,0 +1,11 @@
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [port, account, fail] = process.argv.slice(2);
+const o = await open({ port: Number(port), account, device: '390x844', context: { serviceWorkers: 'block' } }); const { page, context } = o;
+await context.route('**/api/active-workout', (r) => (r.request().method() === 'PUT' ? undefined : r.continue()));
+if (fail === '1') await context.route(/\/api\/workouts\/snapshot/, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{}' }));
+await page.goto('about:blank'); const cdp = await context.newCDPSession(page); await cdp.send('Storage.clearDataForOrigin', { origin: `http://127.0.0.1:${port}`, storageTypes: 'indexeddb,local_storage,cache_storage' });
+await page.goto(`http://127.0.0.1:${port}/#dashboard`); await page.waitForTimeout(11000);
+console.log(port, 'buttons', await page.evaluate(() => [...document.querySelectorAll('.next-session-actions button')].map((b) => b.textContent + (b.disabled ? ' (off)' : ''))));
+await page.evaluate(() => [...document.querySelectorAll('.next-session-actions button')].at(-1)?.click()); await page.waitForTimeout(3000);
+console.log(port, await page.evaluate(() => [location.hash, [...document.querySelectorAll('dialog[open],[role=dialog]')].filter((d) => d.checkVisibility()).map((d) => d.innerText.replace(/\s+/g, ' ').slice(0, 160))]));
+await page.screenshot({ path: `shots/start-${port}-${account}-${fail}.png` }); await o.close();

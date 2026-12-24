@@ -1,3 +1,5 @@
+DONE on 24 December: finished at commit 98bc98d1, see unlock-queue.md.
+
 # Handover: unlock-queue (C3), after review. Branch `feature/keep-unlocked-rewards`, WIP commit d71e1ff0 on top of 2bb41845. Not pushed.
 1. MYTHIC label: NOT done. Plan: lighter red (try #f47a7a) and a dark backing on `.unlock-spotlight .border-rarity`; likely also a soft dark backing behind `.unlock-grade-5 .unlock-copy`, as I expect the other text to fall under 4.5 too (estimate, not measured). Measure from pixels every 0.5 s over 36 s at 320/390/1440, light and dark, all grades.
 2. Collection over another screen: code written (effect on `tab` in App.tsx) with a test in AppRewards.test.tsx (must stay first in its file). NOT run.

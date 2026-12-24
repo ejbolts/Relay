@@ -2,6 +2,20 @@
 
 Branch `feature/faster-awards`, folder `/home/user/wt/faster-awards`, from `develop` 6b2d36a1.
 
+## After the review: a save during the delete check
+
+- **Fixed:** `replay_workouts` (`training_metrics.py`) leaves out a movement whose workout its first read missed, as `summary_workouts`
+  beside it does and as the base answered. No more 500. Block and fresh-start records (`tracker.py`) had the same weakness in the base
+  and are covered too.
+- **Found while checking the other new reads, also fixed:** `records_without` read which workouts are samples in a query of its own. Sample data
+  removed just before that query counted as real training, so the check answered 200 but **left out a warning**. The flag now comes with the
+  workout, as in the base, and the query is gone (43 reads instead of 44).
+- `read_lifting` was already safe: it skips workouts the first read did not have.
+- **Test:** `test_the_answer_holds_when_workouts_change_between_the_checks_reads` swaps a sample and a real workout after every statement of the
+  check in turn, and expects the same warning each time. It fails with any of the three guards undone (two `KeyError`s, one missing warning).
+- The reviewer's `race.py` on the fixed code: "a save after read N breaks it: never".
+- The figures and comparisons below are from the first commit, 46457f81.
+
 ## What changed
 
 - **The size of a kept history is counted properly** (`profile_history_cache.py` `_size`): each object once. Heavy's history
@@ -124,9 +138,11 @@ counted as three times its real size and thrown away. It is now counted properly
 kilos. For a five-year history the unlock check and the collection together take about 65% less server time, the collection
 alone about 30 ms instead of 400 or more, and "Checking awards…" 40 to 57% less. Regular histories were quick already and stay so.
 
-No requirement changes. Everyone keeps the same borders and badges with the same dates. The kilos behind Whale Lifter and
-Million Kilo Club are rounded to a gram, so the order they are added in can never take one away from somebody exactly on
-the target.
+No requirement gets harder. Everyone keeps the same borders and badges with the same dates. The kilos behind Whale Lifter and
+Million Kilo Club are rounded to a gram, which keeps the total stable whatever order it is added in. Somebody within half a gram
+of the target now counts as on it.
+
+A workout saved or deleted while "Checking awards…" is reading no longer risks failing the check or hiding a warning.
 
 ### How it was verified and how to try it
 320 random accounts gave the same collection, dates, workout links and delete warnings as the old code, 182 of them exactly

@@ -44,7 +44,7 @@
 - Before/after screenshots at 360x780, 390x844 and 440x956 (deviceScaleFactor 3), saved as PNG in
   `/tmp/relay-review/media/<folder>/`, cropped only if the change is a small part of a long page. For motion also a short
   looping GIF (max 360 px wide, under 2.5 MB) from a real recording.
-- The machine is shared by several agents (4 cores): one build or browser at a time, always `taskset -c 1,2,3`, no needless
+- The machine is shared by several agents (4 cores): one build or browser at a time, always `taskset -c 2,3`, no needless
   repeats. Timing only through measure/server/lock.py.
 - Write your report to `/tmp/relay-review/r3/<folder>.md` as well (what changed, files, commands and results, evidence,
   known gaps, a draft of the PR text: What changed and why / How it was verified and how to try it / Risks / Android and iOS

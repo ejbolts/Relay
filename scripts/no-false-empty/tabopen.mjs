@@ -1,0 +1,12 @@
+// Reopen straight on a tab, two builds taking turns: when its outline goes. node tabopen.mjs ports account rounds cpu tag
+import { open } from '/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs';
+const [ports, account, rounds, cpu] = process.argv.slice(2); const s = [];
+const I = () => { window.__gone = null; window.__real = null; window.__false = 0; const look = () => { const vis = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()); const on = vis('.today-loading-skeleton').length > 0; const app = document.querySelector('.app-tab') && document.querySelector('.tracker-content'); const text = app ? vis('.page-header, .empty-state, .history-screen, .body-composition-screen').map((e) => e.innerText).join(' ') : ''; const t = performance.now();
+ if (app && !on && window.__gone === null) window.__gone = t; if (on) window.__gone = null;
+ if (app && !on && /\b0 workouts logged|Your log is empty|\b0 check-ins|first check-in will appear/.test(text)) window.__false++;
+ if (app && !on && window.__real === null && /\b[1-9][\d,.]* (workouts logged|check-ins)/.test(text)) window.__real = t; requestAnimationFrame(look); }; look(); };
+for (const port of ports.split(',')) { const o = await open({ port: Number(port), account, device: '390x844' }); await o.context.addInitScript(I); await o.page.waitForTimeout(7000); const cdp = await o.context.newCDPSession(o.page); await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(cpu) }); s.push({ port, ...o, rows: { body: [], history: [] }, real: { body: [], history: [] }, bad: { body: 0, history: 0 } }); }
+for (let n = 0; n <= Number(rounds); n++) for (const tab of ['body', 'history']) for (const o of s) {
+  await o.page.goto('about:blank'); await o.page.goto(`http://127.0.0.1:${o.port}/#${tab}`, { waitUntil: 'commit' }); await o.page.waitForTimeout(5500);
+  const [g, r, f] = await o.page.evaluate(() => [window.__gone, window.__real, window.__false]); if (n) { o.rows[tab].push(g === null ? null : Math.round(g)); o.real[tab].push(r === null ? null : Math.round(r)); if (f) o.bad[tab]++; } }
+for (const o of s) { for (const [t, r] of Object.entries(o.rows)) { const a = r.filter((x) => x !== null).sort((x, y) => x - y); const q = o.real[t].filter((x) => x !== null).sort((x, y) => x - y); console.log(o.port, account, t, `REAL ${q[q.length >> 1]} (${q[0]}-${q.at(-1)}) n${q.length} false in ${o.bad[t]}/${r.length} | outline gone ${a[a.length >> 1]} (${a[0]}-${a.at(-1)}) n${a.length}`, JSON.stringify(r)); } await o.close(); }

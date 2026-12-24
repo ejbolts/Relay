@@ -10,6 +10,7 @@ await page.waitForSelector('.workout-browser .add-set-button, .workout-browser [
 const click = (sel, n = 0) => page.evaluate(([sel, n]) => document.querySelectorAll(sel)[n]?.click(), [sel, n]);
 for (const size of sizes.split(',')) {
   const [width, height] = size.split('x').map(Number); await page.setViewportSize({ width, height }); await page.waitForTimeout(300);
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((x) => /Close Weekly review/i.test(x.getAttribute('aria-label') ?? ''))?.click()); await page.waitForTimeout(500);
   await page.evaluate(() => [...document.querySelectorAll('.workout-browser button')].find((x) => /Add exercise/.test(x.textContent))?.click());
   await page.waitForSelector('.exercise-picker .exercise-option'); await page.waitForTimeout(1400); await page.evaluate(() => document.activeElement?.blur?.());
   for (const state of states.split(',')) {
@@ -30,7 +31,7 @@ for (const size of sizes.split(',')) {
       return { list: Math.round(l.clientHeight), rowsSeen: +(l.clientHeight / (h.reduce((a, b) => a + b, 0) / h.length)).toFixed(1), names, avg: Math.round(h.reduce((a, b) => a + b, 0) / h.length), max: Math.round(Math.max(...h)), cutNames, cutTags, selects: [...d.querySelectorAll('.exercise-filter-selects select')].map(text), vs: d.scrollHeight - d.clientHeight, act: [...d.querySelectorAll('.exercise-picker-actions button')].map((b) => Math.round(b.getBoundingClientRect().height)), dot: rows.reduce((n, r) => { const em = [...r.querySelectorAll('.exercise-option-tags em')]; const box = r.querySelector('.exercise-option-copy').getBoundingClientRect(); let top = -99; for (const e of em) { const b = e.getBoundingClientRect(); const first = b.top > top + 6; top = b.top; if (first && b.left + parseFloat(getComputedStyle(e).paddingLeft) > box.left + 1.5) n++; if (first && b.left + 9 > box.left) n++; if (e.getClientRects().length > 1) n++; } return n; }, 0), over: [d.scrollWidth - d.clientWidth, l.scrollWidth - l.clientWidth, document.documentElement.scrollWidth - innerWidth], small };
     });
     console.log(size, state, JSON.stringify(r));
-    if (state === 'search') { await search.fill(''); await page.waitForTimeout(300); await page.evaluate(() => document.activeElement?.blur?.()); }
+    if (state === 'search') { await search.fill(''); await page.waitForFunction(() => document.querySelectorAll('.exercise-picker .exercise-option').length > 60); await page.waitForTimeout(500); await page.evaluate(() => document.activeElement?.blur?.()); }
     if (state === 'filter') { await page.selectOption('.exercise-picker select[aria-label="Body part"]', 'all'); await page.selectOption('.exercise-picker select[aria-label="Equipment"]', ''); await page.waitForTimeout(300); }
   }
   await click('.exercise-picker .popup-dialog-close'); await page.waitForFunction(() => !document.querySelector('.exercise-picker')); await page.waitForTimeout(300);

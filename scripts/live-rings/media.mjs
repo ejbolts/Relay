@@ -20,7 +20,7 @@ for (const size of sizes.split(',')) {
     await page.waitForTimeout(1500);
     for (let i = 0; i < 3; i++) { await page.evaluate(() => [...document.querySelectorAll('button')].find((x) => /^Take 30 seconds/.test(x.getAttribute('aria-label') ?? ''))?.click()); await page.waitForTimeout(400); }
     await page.waitForSelector('.rest-done-bell', { timeout: 60000 }).catch(() => console.log('no bell')); await page.waitForTimeout(500);
-    await at(200); await page.waitForTimeout(100); await page.screenshot({ path: `${M}/workout-rest-done-${when}-${size}.png` });
+    await page.evaluate(() => document.activeElement?.blur()); await at(200); await page.waitForTimeout(100); await page.screenshot({ path: `${M}/workout-rest-done-${when}-${size}.png` });
   }
   console.log(when, size, p.problems.slice(0, 3)); await p.close();
 }

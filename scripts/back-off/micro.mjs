@@ -1,0 +1,8 @@
+// CPU time of the changed code for one tick, and of the draft it writes: 10 exercises of 5 sets, all untouched suggestions.
+import * as base from './micro/base.mjs'; import * as mine from './micro/mine.mjs';
+const row = (w, r, s) => ({ key: crypto.randomUUID(), set_type: 'normal', warmup: false, failed: false, weight_kg: w, reps: r, rpe: null, rest_seconds: 120, completed: false, fromPrevious: true, machine_photo_id: null, ...(s && { suggested: { weight_kg: w, reps: r } }) });
+const sets = (s) => [row(100, 8, s), row(100, 8, s), row(100, 8, s), row(90, 10, s), row(90, 10, s)].map((x, i) => (i === 0 ? { ...x, weight_kg: 102.5, completed: true } : x));
+const time = (fn, n = 200000) => { for (let i = 0; i < 20000; i += 1) fn(); const t = process.cpuUsage().user; for (let i = 0; i < n; i += 1) fn(); return (process.cpuUsage().user - t) / n; };
+for (let i = 0; i < 3; i += 1) { const b = sets(false), m = sets(true); console.log('one tick, µs of CPU: base', time(() => base.suggestNextSetFromLoggedSet('strength', b, 0)).toFixed(3), 'mine', time(() => mine.suggestNextSetFromLoggedSet('strength', m, 0)).toFixed(3)); }
+const draft = (s) => ({ movements: Array.from({ length: 10 }, () => ({ exerciseId: crypto.randomUUID(), sets: sets(s) })) }); const b = draft(false), m = draft(true);
+console.log('draft of 50 sets, bytes: base', JSON.stringify(b).length, 'mine', JSON.stringify(m).length, '| writing it as JSON, µs: base', time(() => JSON.stringify(b), 20000).toFixed(1), 'mine', time(() => JSON.stringify(m), 20000).toFixed(1), '| reading, µs: base', ((t) => time(() => JSON.parse(t), 20000))(JSON.stringify(b)).toFixed(1), 'mine', ((t) => time(() => JSON.parse(t), 20000))(JSON.stringify(m)).toFixed(1));

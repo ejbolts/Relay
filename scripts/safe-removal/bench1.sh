@@ -1,0 +1,2 @@
+cd /tmp/relay-review/b-browser; O=/tmp/relay-review/safe-removal/bench1
+n=10; for r in 1 2 3 4 5; do for p in 8277 8278 8278 8277; do n=$((n+1)); python3 /home/user/Relay/measure/server/lock.py timeout 200 node bench.mjs --port $p --account sample-heavy --runs 1 --only workout > $O/$n-$p.log 2>&1; echo "end $(date -u +%T) load $(cut -d' ' -f1 /proc/loadavg)" >> $O/$n-$p.log; done; done; echo done > $O/done

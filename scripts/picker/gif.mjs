@@ -1,0 +1,16 @@
+// Records opening, typing and choosing in real time at the given CPU slowdown. node gif.mjs port name cpu
+import { launch, home, logger } from '/tmp/relay-review/b-ch2/common.mjs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+const [port, name, cpu] = process.argv.slice(2); const dir = `gif-${name}`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir);
+const b = await launch(); const p = await home(b, port, 'sample-regular', { contextExtra: { viewport: { width: 360, height: 780 }, screen: { width: 360, height: 780 }, deviceScaleFactor: 2 } }); await logger(p); const { page, cdp, throttle } = p;
+const button = `[...document.querySelectorAll('.workout-browser button')].find((x) => /Add exercise/.test(x.textContent) && x.checkVisibility())`;
+await page.evaluate(`${button}.scrollIntoView({ block: 'center', behavior: 'instant' })`); await page.waitForTimeout(800); await throttle(+cpu); await page.waitForTimeout(500);
+const frames = []; cdp.on('Page.screencastFrame', (f) => { frames.push([f.metadata.timestamp, f.data]); cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {}); });
+await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 720, maxHeight: 1560 }); await page.waitForTimeout(700);
+// A dot where the finger is, so the taps can be seen. Only in the recording.
+const dot = (x, y) => page.evaluate(([x, y]) => { const d = document.createElement('div'); d.popover = 'manual'; d.style.cssText = `position:fixed;inset:auto;left:${x - 16}px;top:${y - 16}px;width:32px;height:32px;margin:0;border:0;border-radius:50%;background:rgb(40 40 40 / .35);pointer-events:none`; document.body.append(d); d.showPopover(); setTimeout(() => d.remove(), 260); }, [x, y]);
+const tap = async (expr) => { const r = await page.evaluate(`(() => { const r = ${expr}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await dot(...r); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r[0], y: r[1] }] }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+await tap(button); await page.waitForFunction(() => document.querySelectorAll('.exercise-picker .exercise-option').length > 5); await page.waitForTimeout(1500);
+await tap(`document.querySelector('.exercise-search')`); await page.waitForTimeout(500); for (const k of 'curl') { await page.keyboard.press(k); await page.waitForTimeout(140); } await page.waitForTimeout(1500);
+for (const n of [0, 2]) { await tap(`document.querySelectorAll('.exercise-picker .exercise-option-copy')[${n}]`); await page.waitForTimeout(900); } await page.waitForTimeout(1200);
+await cdp.send('Page.stopScreencast'); const t0 = frames[0][0]; const list = []; frames.forEach(([t, d], i) => { writeFileSync(`${dir}/${String(i).padStart(4, '0')}.jpg`, Buffer.from(d, 'base64')); list.push(`file '${String(i).padStart(4, '0')}.jpg'`, `duration ${Math.max(0.01, (frames[i + 1]?.[0] ?? t + 1.2) - t).toFixed(3)}`); }); list.push(`file '${String(frames.length - 1).padStart(4, '0')}.jpg'`); writeFileSync(`${dir}/list.txt`, list.join('\n')); console.log(name, frames.length, 'frames', (frames.at(-1)[0] - t0).toFixed(1), 's'); await b.close();

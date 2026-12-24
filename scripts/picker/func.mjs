@@ -8,7 +8,7 @@ const clickText = (sel, re) => js(([sel, re]) => { const b = [...document.queryS
 const names = () => js(() => [...document.querySelectorAll('.workout-browser .movement-card')].map((c) => c.querySelector('h3, h2, .movement-title, strong')?.textContent.trim().slice(0, 40)));
 const focus = () => js(() => { const a = document.activeElement; return `${a.tagName} ${a.getAttribute('aria-label') ?? a.className} ${a.textContent.trim().slice(0, 24)}`; });
 const step = async (name, fn) => { try { await fn(); } catch (e) { say('FAILED ' + name, String(e.message).split('\n')[0]); await page.screenshot({ path: `${out}/fail-${name.replace(/\W+/g, '-')}.png` }); for (let i = 0; i < 3; i++) if (await js(() => !!document.querySelector('dialog[open]:not(.live-workout-sheet)'))) { await page.keyboard.press('Escape'); await wait(700); } } };
-const ready = async () => { await page.waitForSelector('.exercise-picker .exercise-option', { timeout: 15000 }); await wait(1500); };
+const ready = async () => { await page.waitForFunction(() => document.querySelectorAll('.exercise-picker .exercise-option').length > 60, null, { timeout: 30000 }); await wait(800); };
 const gone = () => page.waitForFunction(() => !document.querySelector('.exercise-picker'), null, { timeout: 15000 });
 await page.waitForSelector('.next-session-actions .primary, .live-session button');
 await js(() => ([...document.querySelectorAll('.live-session button')].find((b) => /Resume/.test(b.textContent)) ?? document.querySelector('.next-session-actions .primary')).click());

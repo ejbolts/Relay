@@ -37,9 +37,8 @@ for (let i = 0; i <= +rounds; i++) for (const s of i % 2 ? [...S].reverse() : S)
   await page.keyboard.press('Backspace'); await page.evaluate(() => window.still());
   r = await letters('curl', 90); put('"curl": slowest letter', r[0]); put('"curl": results settled', r[1]); s.word = r[2];
   await page.evaluate(() => document.activeElement.blur()); await close(); L('typed');
-  await open(false); const row = await mid(`() => document.querySelectorAll('.exercise-picker .exercise-option-copy')[2]`); await arm('chosen'); await touch(row); r = await page.evaluate(async () => (await window.__done) - window.__up); put('row tapped at once: chosen', r);
-  await page.evaluate(() => window.still(500)); await page.evaluate(() => document.querySelector('.exercise-picker .exercise-option-select[aria-pressed="true"]')?.click()); await close(); L('chosen');
   await throttle(1); await fixed(s);
 }
+import('node:fs').then((fs) => { for (const s of S) fs.appendFileSync(process.env.RAW ?? 'raw.jsonl', JSON.stringify({ account, port: s.port, rows: s.rows, word: s.word, errors: s.p.errors, m: s.m }) + '\n'); });
 for (const s of S) { console.log(`${account} ${cpu}x port ${s.port} rows ${s.rows} word ${s.word} errors ${s.p.errors.length}`); for (const [k, v] of Object.entries(s.m)) console.log(`  ${k.padEnd(34)} ${med(v)}`); }
 await b.close();

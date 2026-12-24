@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+const { chromium } = createRequire('/home/user/Relay/docs/reviews/2026-12-24-app-review/tools/relay.mjs')('playwright');
+const src = '/home/user/wt/weekly-streak/frontend/src/';
+const css = ['pulse.css', 'auth.css', 'helpPopup.css'].map((f) => readFileSync(src + f, 'utf8')).join('\n');
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent(`<style>*{box-sizing:border-box}${css}</style><div class="consistency-stats"><div><span>Streak<span class="help-popup"><button class="auth-help-button">?</button></span></span><b>5</b></div></div>`);
+console.log(await page.evaluate(() => { const b = document.querySelector('button'); const a = getComputedStyle(b, '::after'); return [b.getBoundingClientRect().width, a.width, a.height]; }));
+await browser.close();
