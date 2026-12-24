@@ -500,6 +500,8 @@ function AppContent() {
   // Workouts and calendar days are loaded from this date onwards; older ones load on demand.
   const [historyStart, setHistoryStart] = useState(() => initialHistoryStart());
   const historyStartRef = useRef(historyStart);
+  // Where the recent months began when the app opened, before any older ones were loaded.
+  const [recentHistoryStart] = useState(historyStart);
   const [olderHistory, setOlderHistory] = useState<{ loading: boolean; error: string | null }>({
     loading: false,
     error: null,
@@ -1350,23 +1352,22 @@ function AppContent() {
         ),
         // The revision read above already precedes this read, so it is not asked for again.
         when('workouts', () =>
-          (revision
-            ? api.listWorkouts(windowStart, revision.revision)
-            : api.listWorkouts(windowStart)
-          ).then((nextWorkouts) => {
-            if (!current()) return;
-            fromServer('workouts', nextWorkouts);
-            answeredRef.current.workouts = true;
-            loadedWorkouts = nextWorkouts;
-            startTransition(() => {
-              setWorkouts((current) => [
-                ...nextWorkouts,
-                ...keepLoadedBefore(current, windowStart, historyStartRef.current),
-              ]);
-              showHomeReads('workouts');
-            });
-            delivered.add('workouts');
-          }),
+          api
+            .listWorkouts(windowStart, revision?.revision, recentHistoryStart)
+            .then((nextWorkouts) => {
+              if (!current()) return;
+              fromServer('workouts', nextWorkouts);
+              answeredRef.current.workouts = true;
+              loadedWorkouts = nextWorkouts;
+              startTransition(() => {
+                setWorkouts((current) => [
+                  ...nextWorkouts,
+                  ...keepLoadedBefore(current, windowStart, historyStartRef.current),
+                ]);
+                showHomeReads('workouts');
+              });
+              delivered.add('workouts');
+            }),
         ),
         when('checkIns', () =>
           api.listBodyMeasurements().then((nextMeasurements) => {

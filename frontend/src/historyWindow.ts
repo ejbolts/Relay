@@ -43,6 +43,24 @@ export function olderHistoryWindow(historyStart: string): { start: string; end: 
   };
 }
 
+/**
+ * The loaded history in the pieces it was loaded in, newest first: the recent months, then each
+ * older window. A refresh asks for the same pieces again, so that the months nobody changed are
+ * answered with a short "not modified".
+ */
+export function loadedHistoryWindows(
+  historyStart: string,
+  recentStart: string,
+): { start: string; end?: string }[] {
+  const windows: { start: string; end?: string }[] = [{ start: recentStart }];
+  for (let from = recentStart; from > historyStart;) {
+    const older = olderHistoryWindow(from);
+    windows.push(older);
+    from = older.start;
+  }
+  return windows;
+}
+
 /** Appends older workouts after the loaded ones, newest first, without duplicates. */
 export function appendOlderWorkouts(
   loaded: TrackedWorkout[],

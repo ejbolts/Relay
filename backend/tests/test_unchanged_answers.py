@@ -37,6 +37,9 @@ OPENING = (
     "/api/sharing/timeline",
     "/api/sharing/notifications",
 )
+# The workouts as the web app asks for them: the recent months, then each older piece it loaded.
+RECENT = "/api/workouts/snapshot?start=2026-07-01&include_revision=false"
+OLDER = "/api/workouts/snapshot?start=2026-01-01&end=2026-06-30&include_revision=false"
 # Long enough for a busy machine; only a request that is stuck ever waits for it.
 STUCK_SECONDS = 20
 
@@ -169,6 +172,49 @@ def test_a_save_elsewhere_sends_only_what_it_changed(client):
     client.post(MEASUREMENTS, json=weigh_in).raise_for_status()
     assert ask(client, MEASUREMENTS, weigh_ins).json()[0]["weight_kg"] == 80
     assert ask(client, "/api/exercises", exercises).status_code == 304
+
+
+def test_a_weigh_in_sends_no_workouts_again(client):
+    log_bench(client, 100)
+    log_bench(client, 105, "2026-08-01")
+    installed = "/api/workouts/snapshot?start=2026-07-01"
+    labels = {path: fresh_etag(client, path) for path in (RECENT, OLDER, installed)}
+    marker = client.get(installed).json()["revision"]
+    weigh_in = {"measurement_date": "2026-08-02", "weight_kg": 80}
+    client.post(MEASUREMENTS, json=weigh_in).raise_for_status()
+    assert [ask(client, path, labels[path]).status_code for path in (RECENT, OLDER)] == [304, 304]
+    # An installed app keeps its copy under the marker that came with it, so it needs the new one.
+    current = client.get("/api/workouts/revision").json()["revision"]
+    answer = ask(client, installed, labels[installed])
+    assert answer.status_code == 200 and answer.json()["revision"] == current != marker
+
+
+def test_an_edit_in_an_old_month_sends_that_piece_only(client, other_client):
+    old = log_bench(client, 100)
+    log_bench(client, 105, "2026-08-01")
+    labels = {path: fresh_etag(client, path) for path in (RECENT, OLDER)}
+    movements = [{"exercise_id": old["movements"][0]["exercise"]["id"], "sets": [{"reps": 9}]}]
+    edited = {"name": "Push", "workout_date": "2026-02-03", "category": "push"}
+    client.put(
+        f"/api/workouts/{old['id']}", json={**edited, "movements": movements}
+    ).raise_for_status()
+    assert ask(client, RECENT, labels[RECENT]).status_code == 304
+    [arrived] = ask(client, OLDER, labels[OLDER]).json()["workouts"]
+    assert (arrived["workout_date"], arrived["movements"][0]["sets"][0]["reps"]) == (
+        "2026-02-03",
+        9,
+    )
+    assert ask(other_client, RECENT, labels[RECENT]).status_code == 200
+
+
+def test_the_workouts_are_the_same_with_and_without_the_marker(client):
+    log_bench(client, 100)
+    for form in ("", "&compact=1"):
+        path = f"/api/workouts/snapshot?start=2026-01-01{form}"
+        answer = client.get(path).json()
+        assert answer["revision"]
+        bare = client.get(f"{path}&include_revision=false").json()
+        assert bare == {**answer, "revision": None}
 
 
 def test_an_equal_answer_of_another_account_or_address_is_never_accepted(client, other_client):
@@ -428,7 +474,10 @@ def test_a_phone_that_keeps_its_labels_shows_what_the_server_would_send(
 
     def pages(person) -> list[str]:
         profile = f"/api/sharing/profiles/{friend[person].user['id']}"
-        return [*OPENING, profile, f"{profile}/lifts", f"{profile}/workouts"]
+        middle = date.today() - timedelta(days=10)
+        workouts = "/api/workouts/snapshot?include_revision=false"
+        pieces = f"{workouts}&start={middle}", f"{workouts}&end={middle - timedelta(days=1)}"
+        return [*OPENING, *pieces, profile, f"{profile}/lifts", f"{profile}/workouts"]
 
     def look(person) -> None:
         for path in rng.sample(pages(person), 6):

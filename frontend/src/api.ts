@@ -139,6 +139,7 @@ import { workoutTypeExercisesPayload } from './workoutTypeExerciseSettings';
 import type { HomeLayout } from './homeLayout';
 import { tipSyncPath } from './tipSync';
 import { takeOpeningRead, waitForFirstHome } from './firstHome';
+import { appendOlderWorkouts, loadedHistoryWindows } from './historyWindow';
 import { localDate } from './utils';
 import { peekOffline } from './offlineStore';
 import {
@@ -533,6 +534,18 @@ async function savedAccountRead<T>(
   return fromSaved ? fromSaved(saved.value) : saved.value;
 }
 
+/**
+ * Part of a member's profile. Your own is kept on this device and asked about with its label, since
+ * the app reads it in the background each time it opens and it is rarely new. A friend's is never
+ * kept, so it is gone from here when they stop sharing it.
+ */
+function readProfile<T>(userId: string, path: string): Promise<T> {
+  const scope = captureAccountCacheScope();
+  return scope.owner === userId
+    ? readSaved<T>(path, `response:${path}`, userId, scope)
+    : request<T>(path);
+}
+
 async function requestBlob(path: string): Promise<Blob> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -560,6 +573,15 @@ async function requestBlob(path: string): Promise<Blob> {
 }
 
 /**
+ * One window of workouts. Without the account's revision, which moves with a weigh-in too, the
+ * answer stays the same until one of its workouts changes, and the browser's copy is still good.
+ */
+function readWorkoutWindow(window: { start: string; end?: string }): Promise<WorkoutSnapshot> {
+  const query = new URLSearchParams({ ...window, include_revision: 'false' });
+  return request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`);
+}
+
+/**
  * Workouts dated `since` or later, from the device cache while the server revision matches. Offline,
  * the saved snapshot answers whatever its revision, provided it reaches back that far.
  */
@@ -567,6 +589,8 @@ async function listCachedWorkouts(
   since: string,
   /** A revision already confirmed for this read, such as the one a save just reported. */
   knownRevision?: string,
+  /** Where the recent months began, when older ones were loaded after them (`historyWindow.ts`). */
+  recentSince = since,
 ): Promise<TrackedWorkout[]> {
   const scope = captureAccountCacheScope();
   const checkAccount = () => {
@@ -582,13 +606,15 @@ async function listCachedWorkouts(
       checkAccount();
       if (reusable) return reusable;
 
-      const snapshot = await request<WorkoutSnapshot>(
-        `/api/workouts/snapshot?${new URLSearchParams({ start: since })}`,
+      const windows = await Promise.all(
+        loadedHistoryWindows(since, recentSince).map(readWorkoutWindow),
       );
       checkAccount();
-      await writeWorkoutCache({ ...snapshot, since }, scope);
+      const workouts = windows.map((window) => window.workouts).reduce(appendOlderWorkouts);
+      // Every window was read after this revision, so the copy is at least that new.
+      await writeWorkoutCache({ revision: current.revision, workouts, since }, scope);
       checkAccount();
-      return snapshot.workouts;
+      return workouts;
     },
     async () => {
       const workouts = cachedWorkoutsSince(await cached, since);
@@ -829,10 +855,9 @@ async function listOlderHistory(
   start: string,
   end: string,
 ): Promise<{ workouts: TrackedWorkout[]; heatmap: HeatmapDay[] }> {
-  const query = new URLSearchParams({ start, end });
   const [snapshot, heatmap] = await Promise.all([
-    request<WorkoutSnapshot>(`/api/workouts/snapshot?${query}`),
-    request<HeatmapDay[]>(`/api/calendar?${query}`),
+    readWorkoutWindow({ start, end }),
+    request<HeatmapDay[]>(`/api/calendar?${new URLSearchParams({ start, end })}`),
   ]);
   return { workouts: snapshot.workouts, heatmap };
 }
@@ -1065,7 +1090,7 @@ export const api = {
     suggestions: (page = 1) =>
       request<SuggestedProfilePage>(`/api/sharing/suggestions?page=${page}`),
     profile: (userId: string) =>
-      request<SharedProfile>(`/api/sharing/profiles/${encodeURIComponent(userId)}`),
+      readProfile<SharedProfile>(userId, `/api/sharing/profiles/${encodeURIComponent(userId)}`),
     /** A member's borders and badges, earned or not. */
     collection: (userId: string) =>
       request<SharedCollection>(`/api/sharing/profiles/${encodeURIComponent(userId)}/collection`),
@@ -1080,7 +1105,8 @@ export const api = {
         `/api/sharing/lifts/${encodeURIComponent(exerciseId)}`,
       ),
     workoutFilters: (userId: string) =>
-      request<SharedWorkoutFilterOptions>(
+      readProfile<SharedWorkoutFilterOptions>(
+        userId,
         `/api/sharing/profiles/${encodeURIComponent(userId)}/workout-filters`,
       ),
     workouts: (
@@ -1088,14 +1114,16 @@ export const api = {
       offset: number,
       limit: number,
       filters: Partial<SharedWorkoutFilters> & { kind?: SharedWorkoutKind } = {},
-    ) =>
-      request<SharedWorkoutPage>(
-        `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams({
-          offset: String(offset),
-          limit: String(limit),
-          ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
-        })}`,
-      ),
+    ) => {
+      const chosen = Object.entries(filters).filter(([, value]) => value !== '');
+      const path = `/api/sharing/profiles/${encodeURIComponent(userId)}/workouts?${new URLSearchParams(
+        { offset: String(offset), limit: String(limit), ...Object.fromEntries(chosen) },
+      )}`;
+      // Only the newest page is read each time the app opens; the others are not worth keeping.
+      return offset === 0 && !chosen.length
+        ? readProfile<SharedWorkoutPage>(userId, path)
+        : request<SharedWorkoutPage>(path);
+    },
     /** Send a friend request, or accept theirs when they already asked you. */
     addFriend: (userId: string) =>
       request<{ status: FriendStatus }>(`/api/sharing/friends/${encodeURIComponent(userId)}`, {
