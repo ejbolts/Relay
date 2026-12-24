@@ -223,6 +223,7 @@ import {
 } from './homePendingReads';
 import { checkConnectionNow, isSavedCopy, isUsingSavedData } from './connectionStatus';
 import { PullRefresh } from './PullRefresh';
+import { primeBodyGoalsFromDevice } from './bodyScreenData';
 import { useBodyScreenPrefetch } from './useBodyScreenPrefetch';
 import { reloadPullRefreshParts } from './pullToRefresh';
 import { trainingDataActivityLabel } from './trainingDataRefresh';
@@ -1686,6 +1687,7 @@ function AppContent() {
       readDashboardCache().catch(() => null),
       // Unreadable copies only mean waiting for the server, as before.
       api.savedStartupData(historyStartRef.current).catch(() => null),
+      primeBodyGoalsFromDevice(),
     ]).then(([cachedDashboard, saved]) => {
       if (cancelled) return;
       // The server's dashboard can arrive first; this device's older copy never replaces it.

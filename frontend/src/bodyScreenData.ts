@@ -27,13 +27,18 @@ function onGoalsChanged(listener: () => void): () => void {
   return () => void goalListeners.delete(listener);
 }
 
+/**
+ * Set while goals read ahead came too late for Home: it opened without a saved copy, and a colour
+ * that changes under the eyes is worse than one that waits for Body or the next opening.
+ */
+let tooLateForHome = false;
+
+const readGoals = (revision: unknown, force: boolean) =>
+  readRevisionCached(BODY_GOALS_KEY, revision, () => api.listBodyWeightGoals(), { force });
+
 export async function readBodyWeightGoals(revision: unknown, force = false) {
-  const goals = await readRevisionCached(
-    BODY_GOALS_KEY,
-    revision,
-    () => api.listBodyWeightGoals(),
-    { force },
-  );
+  const goals = await readGoals(revision, force);
+  tooLateForHome = false;
   goalsChanged();
   return goals;
 }
@@ -51,7 +56,7 @@ export function shownBodyWeightGoals(revision: unknown): BodyWeightGoal[] | unde
 
 /** The same goals for a card that only shows them: it follows Body's reads and never reads itself. */
 export function useShownBodyWeightGoals(revision: unknown): BodyWeightGoal[] | undefined {
-  const shown = () => shownBodyWeightGoals(revision);
+  const shown = () => (tooLateForHome ? undefined : shownBodyWeightGoals(revision));
   return useSyncExternalStore(onGoalsChanged, shown, shown);
 }
 
@@ -68,22 +73,30 @@ export function rememberBodySizes(logs: BodySizeLog[]): void {
   rememberRevisionCached(BODY_SIZES_KEY, logs, { replace: true });
 }
 
-/** Puts this device's saved copies in memory, so Body can show them on its first frame. */
-export async function primeBodyScreenFromDevice(): Promise<void> {
-  const [goals, sizes] = await Promise.all([
-    api.saved.bodyWeightGoals().catch(() => null),
-    api.saved.bodySizes().catch(() => null),
-  ]);
+/** Puts this device's saved goals in memory, before Home colours its change of weight by them. */
+export async function primeBodyGoalsFromDevice(): Promise<void> {
+  const goals = await api.saved.bodyWeightGoals().catch(() => null);
   // A server answer that arrived meanwhile is kept.
   if (goals) {
     rememberRevisionCached(BODY_GOALS_KEY, goals);
     goalsChanged();
   }
+}
+
+/** Puts this device's saved copies in memory, so Body can show them on its first frame. */
+export async function primeBodyScreenFromDevice(): Promise<void> {
+  const [, sizes] = await Promise.all([
+    primeBodyGoalsFromDevice(),
+    api.saved.bodySizes().catch(() => null),
+  ]);
   if (sizes) rememberRevisionCached(BODY_SIZES_KEY, sizes);
 }
 
 /** Reads Body's data ahead of a visit; failures are left for Body's own read to report. */
 export function prefetchBodyScreen(revision: unknown): void {
-  void readBodyWeightGoals(revision).catch(() => undefined);
+  tooLateForHome = shownBodyWeightGoals(revision) === undefined;
+  void readGoals(revision, false)
+    .then(goalsChanged)
+    .catch(() => undefined);
   void readBodySizes(revision).catch(() => undefined);
 }

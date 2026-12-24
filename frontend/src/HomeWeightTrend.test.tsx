@@ -3,7 +3,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api } from './api';
-import { readBodyWeightGoals } from './bodyScreenData';
+import {
+  prefetchBodyScreen,
+  primeBodyGoalsFromDevice,
+  readBodyWeightGoals,
+} from './bodyScreenData';
 import { rememberUser } from './deviceAccount';
 import { TodayScreen } from './TodayScreen';
 import { useHomeLayout } from './useHomeLayout';
@@ -95,4 +99,34 @@ it.each([
   );
   await act(async () => void (await readBodyWeightGoals('r1')));
   expect(caption().className).toBe(green ? 'trend-towards-goal' : '');
+});
+
+it('has its colour on the first frame when this device has a copy of the goals', async () => {
+  rememberUser({ id: 'account-saved-goals', display_name: 'Lifter' } as User);
+  vi.spyOn(api.saved, 'bodyWeightGoals').mockResolvedValue([goal(88, 82)]);
+  const reads = vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([goal(80, 90)]);
+  vi.spyOn(api, 'listBodySizes').mockResolvedValue([]);
+  await primeBodyGoalsFromDevice();
+  await act(async () => root.render(<Home weights={[84, 86]} />));
+  expect(caption().className).toBe('trend-towards-goal');
+  // Changed on another device since: the server's answer still counts.
+  reads.mockClear();
+  await act(async () => prefetchBodyScreen('r1'));
+  await vi.waitFor(() => expect(caption().className).toBe(''));
+  expect(reads).toHaveBeenCalledTimes(1);
+});
+
+it('stays grey for an opening without a copy, until Body has read the goals', async () => {
+  rememberUser({ id: 'account-no-copy', display_name: 'Lifter' } as User);
+  vi.spyOn(api.saved, 'bodyWeightGoals').mockResolvedValue(null);
+  const reads = vi.spyOn(api, 'listBodyWeightGoals').mockResolvedValue([goal(88, 82)]);
+  vi.spyOn(api, 'listBodySizes').mockResolvedValue([]);
+  await primeBodyGoalsFromDevice();
+  await act(async () => root.render(<Home weights={[84, 86]} />));
+  await act(async () => prefetchBodyScreen('r1'));
+  await act(async () => void (await reads.mock.results.at(-1)!.value));
+  await act(async () => root.render(<Home weights={[84.1, 86]} />));
+  expect(caption().className).toBe('');
+  await act(async () => void (await readBodyWeightGoals('r1')));
+  expect(caption().className).toBe('trend-towards-goal');
 });
