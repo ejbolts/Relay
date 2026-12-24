@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react';
 import type { ContextType, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ApiError,
   api,
@@ -1760,7 +1761,10 @@ function AppContent() {
         wasEditing || resumedId ? 'Saving workout changes…' : 'Saving workout…',
         () =>
           editingWorkout
-            ? conflictPrompt.saveEdit(editingWorkout, payload)
+            ? conflictPrompt.saveEdit(editingWorkout, payload, {
+                workouts,
+                since: historyStartRef.current,
+              })
             : resumedId
               ? api.updateWorkout(resumedId, payload)
               : api.createWorkout(payload),
@@ -1773,7 +1777,12 @@ function AppContent() {
         void refreshData({ silent: true });
         return;
       }
-      if (currentTabRef.current !== 'log' && !(error instanceof WorkoutEditKeptOpen))
+      if (error instanceof WorkoutEditKeptOpen) {
+        // They may have left while the server was looking. Shown before the editor takes focus.
+        flushSync(() => setTab('log'));
+        throw error;
+      }
+      if (currentTabRef.current !== 'log')
         showToast({
           message:
             'Your workout could not be saved. Return to the workout to retry; your entries are still here.',

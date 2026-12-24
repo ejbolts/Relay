@@ -410,6 +410,35 @@ describe('correcting a saved workout that holds up a border or badge', () => {
     expect(awardsDialog()).not.toBeNull();
   });
 
+  it.each([
+    ['went back', () => undefined],
+    ['went back and on to another tab', () => button('Social', container).click()],
+  ])('returns to the editor on Keep editing after the person %s', async (_, goOn) => {
+    // The server takes its time, so there is time to leave.
+    let refuse: (reason: ApiError) => void = () => undefined;
+    vi.mocked(api.updateWorkoutUnlessAwardsLost).mockReturnValueOnce(
+      new Promise((_resolve, reject) => (refuse = reject)),
+    );
+    await editSavedWorkout();
+    await enterReps('3');
+    await saveEdit();
+    await act(async () => {
+      window.history.back();
+      await vi.waitFor(() => expect(window.location.hash).toBe('#training'));
+    });
+    await act(async () => goOn());
+    expect(container.querySelector('.logger-screen')?.closest('[hidden]')).not.toBeNull();
+
+    await act(async () => refuse(atStake()));
+    await vi.waitFor(() => expect(awardsDialog()).not.toBeNull());
+    await act(async () => button('Keep editing', awardsDialog()!).click());
+    expect(window.location.hash).toBe('#log');
+    expect(container.querySelector('.logger-screen')?.closest('[hidden]')).toBeNull();
+    expect(repsField().value).toBe('3');
+    expect(document.activeElement).toBe(saveButton());
+    expect(api.updateWorkout).not.toHaveBeenCalled();
+  });
+
   it('keeps the changes open with the error when the second save cannot be sent', async () => {
     await saveLess();
     vi.mocked(api.updateWorkout).mockRejectedValueOnce(new ApiError('No connection.'));

@@ -3804,10 +3804,13 @@ def replace_workout(
         missing = missing_awards(db, user, history, today)
         if any(missing):
             # Undone before the second look, so no other save waits for it.
+            workout_id = workout.id
             db.rollback()
-            loss = edit_impact(db, user, missing, today)
+            loss = one_moment(db, lambda: edit_impact(db, user, missing, today))
             if loss.borders or loss.badges:
                 raise awards_at_stake(loss)
+            # Another device can have deleted it meanwhile: not found, as on any other save.
+            workout = load_workout(db, user.id, workout_id)
             return replace_workout(db, user, settings, workout, payload, client_version)
         reconcile_awards_with(db, user, history, today)
     else:

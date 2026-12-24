@@ -8,9 +8,10 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from test_auth import named
 from test_border_impact import START, week
+from test_one_moment_reads import other_device  # noqa: F401
 from test_profile_badges import listing
 from test_profile_borders import BENCH, SQUAT, borders, set_sex, wear, weigh_in, workout
 
@@ -247,6 +248,69 @@ def test_the_check_reads_the_history_once_even_with_a_border_worn(client, monkey
 
     assert save(client, saved, movements=[lifting(client, BENCH, (144, 3))]).status_code == 200
     assert len(reads) == 1
+
+
+def during_the_second_look(monkeypatch, save_elsewhere, *, before_query: str) -> None:
+    """Another device's save lands once the edit is undone, just before a query of that look."""
+    real = tracker.edit_impact
+
+    def looked_at(*args):
+        landed = []
+
+        def before(_conn, _cursor, statement, _parameters, _context, _executemany) -> None:
+            if not landed and before_query in statement:
+                landed.append(True)
+                save_elsewhere()
+
+        event.listen(engine, "before_cursor_execute", before)
+        try:
+            return real(*args)
+        finally:
+            event.remove(engine, "before_cursor_execute", before)
+            assert landed
+
+    monkeypatch.setattr(tracker, "edit_impact", looked_at)
+
+
+def test_the_list_is_whole_when_another_device_saves_meanwhile(client, other_device, monkeypatch):  # noqa: F811
+    set_sex(client, "male")
+    weigh_in(client, START, 80)
+    typo = workout(client, START, BENCH, [{"weight_kg": 90, "reps": 3}])
+    rest = [lifting(client, SQUAT, (150, 3)), lifting(client, "Deadlift", (170, 3))]
+    other = workout(client, START, movements=rest)
+    assert borders(client)["pound-for-pound-2"]["unlocked"]
+
+    def log_again() -> None:
+        assert other_device.delete(f"/api/workouts/{other['id']}").status_code == 204
+        workout(other_device, START, movements=rest)
+
+    # Between the day's workouts and their sets.
+    during_the_second_look(monkeypatch, log_again, before_query="workout_sets")
+    lost, _ = at_stake(save(client, typo, movements=[lifting(client, BENCH, (70, 3))]))
+    assert "pound-for-pound-2" in lost
+
+
+def test_a_workout_deleted_elsewhere_meanwhile_is_not_found(client, other_device, monkeypatch):  # noqa: F811
+    set_sex(client, "male")
+    typo = workout(client, START, BENCH, [{"weight_kg": 145, "reps": 3}])
+    assert borders(client)["bench-club-4"]["unlocked"]
+
+    def delete() -> None:
+        assert other_device.delete(f"/api/workouts/{typo['id']}").status_code == 204
+
+    during_the_second_look(monkeypatch, delete, before_query="FROM users")
+    response = save(client, typo, movements=[lifting(client, BENCH, (90, 3))])
+    assert response.status_code == 404, response.text
+
+
+def test_more_in_an_earlier_session_can_take_a_later_record(client):
+    set_sex(client, "male")
+    workout(client, START - timedelta(days=130), SQUAT, [{"weight_kg": 100, "reps": 5}])
+    middle = workout(client, START - timedelta(days=60), SQUAT, [{"weight_kg": 95, "reps": 5}])
+    workout(client, START, SQUAT, [{"weight_kg": 105, "reps": 5}])
+    assert borders(client)["old-rival"]["unlocked"]
+    lost, _ = at_stake(save(client, middle, movements=[lifting(client, SQUAT, (110, 5))]))
+    assert "old-rival" in lost
 
 
 def test_another_accounts_workout_is_not_found(client, other_client):

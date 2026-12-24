@@ -4,7 +4,7 @@ import type { TrackedWorkout, WorkoutBorderImpact, WorkoutInput, WorkoutSetInput
 // the server to refuse the save once and list them (`awards_at_stake`), and the person decides.
 // Plain functions with no React or browser APIs, so the native app (mobile/) can use them too.
 
-/** What more of only ever adds to an award. */
+/** What more of only ever adds to an award, apart from a later record (see `doneSince`). */
 const MORE_IS_SAFE = [
   'reps',
   'weight_kg',
@@ -21,6 +21,12 @@ const COUNTED_AS = [
   'target_reps',
   'bodyweight_kg',
 ] as const satisfies readonly (keyof WorkoutSetInput)[];
+
+/** The saved workouts this device holds: every one from the day `since` on, and maybe others. */
+export interface HeldWorkouts {
+  workouts: TrackedWorkout[];
+  since: string;
+}
 
 interface Movement {
   exercise: string;
@@ -58,12 +64,50 @@ function holdsEverySet(after: Movement, before: Movement): boolean {
   return found === saved.length;
 }
 
+/** Whether more was done: a ticked set grew or was added, given that every saved one still holds. */
+function didMore(after: Movement, before: Movement): boolean {
+  const sets = after.sets.filter((set) => set.completed);
+  const saved = before.sets.filter((set) => set.completed);
+  return (
+    sets.length !== saved.length ||
+    sets.some((set, index) =>
+      [...MORE_IS_SAFE, 'duration_seconds' as const].some(
+        (field) => (set[field] ?? 0) !== (saved[index][field] ?? 0),
+      ),
+    )
+  );
+}
+
+/**
+ * Whether the exercise was done again on the workout's day or after it, or this device can't tell.
+ * Records are worked out per exercise in order, so more in an earlier session can take a later one.
+ */
+function doneSince(exercise: string, saved: TrackedWorkout, held: HeldWorkouts): boolean {
+  return (
+    saved.workout_date < held.since ||
+    held.workouts.some(
+      (workout) =>
+        workout.id !== saved.id &&
+        workout.workout_date >= saved.workout_date &&
+        workout.movements.some(
+          (movement) =>
+            movement.exercise.id === exercise && movement.sets.some((set) => set.completed),
+        ),
+    )
+  );
+}
+
 /**
  * Whether saving an edit could cost a border or badge: something in the workout got smaller, went
- * away or moved to another time. A note, a name, a type, a photo or an added set can't, so those
+ * away or moved to another time, or got bigger in an exercise done again since. A note, a name, a
+ * type or a photo can't, nor can a bigger or added set in the exercise's latest session, so those
  * saves never ask the server to look.
  */
-export function editCanCostAwards(saved: TrackedWorkout, edited: WorkoutInput): boolean {
+export function editCanCostAwards(
+  saved: TrackedWorkout,
+  edited: WorkoutInput,
+  held: HeldWorkouts,
+): boolean {
   const before = done(
     saved.movements.map((movement) => ({
       exercise: movement.exercise.id,
@@ -88,7 +132,11 @@ export function editCanCostAwards(saved: TrackedWorkout, edited: WorkoutInput): 
     after.length !== before.length ||
     before.some((movement) => {
       const now = after.find((item) => item.exercise === movement.exercise);
-      return !now || !holdsEverySet(now, movement);
+      return (
+        !now ||
+        !holdsEverySet(now, movement) ||
+        (didMore(now, movement) && doneSince(movement.exercise, saved, held))
+      );
     })
   );
 }

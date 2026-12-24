@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardsAtStake, editCanCostAwards } from './editAwardLoss';
+import { awardsAtStake, editCanCostAwards, type HeldWorkouts } from './editAwardLoss';
 import type { Exercise, MachinePhoto, TrackedWorkout, WorkoutInput } from './types';
 import { finishedWorkoutInput, type WorkoutFinishState } from './workoutFinish';
 import { savedWorkoutMovements } from './workoutMovements';
@@ -95,9 +95,26 @@ function edited(change: (input: WorkoutInput) => void = () => undefined): Workou
   return input;
 }
 
-const costs = (change?: (input: WorkoutInput) => void) => editCanCostAwards(saved, edited(change));
-const inMovement = (index: number, change: (item: InputMovement) => void) =>
-  costs((input) => change(input.movements[index]));
+const day = (workout_date: string, ...movements: Movement[]): TrackedWorkout => ({
+  ...saved,
+  id: `on-${workout_date}`,
+  workout_date,
+  movements,
+});
+/** Everything since October: the workout is the last time any of its exercises was done. */
+const latest: HeldWorkouts = {
+  since: '2026-10-01',
+  workouts: [
+    day('2026-12-03', movement('row', [{ reps: 5, weight_kg: 80 }])),
+    saved,
+    day('2026-11-20', movement('bench', [{ reps: 5, weight_kg: 95 }])),
+  ],
+};
+
+const costs = (change?: (input: WorkoutInput) => void, held = latest) =>
+  editCanCostAwards(saved, edited(change), held);
+const inMovement = (index: number, change: (item: InputMovement) => void, held = latest) =>
+  costs((input) => change(input.movements[index]), held);
 
 describe('editCanCostAwards', () => {
   it('lets a save go straight through when nothing got smaller', () => {
@@ -172,7 +189,64 @@ describe('editCanCostAwards', () => {
     expect(costs((input) => (input.start_time = null))).toBe(true);
     expect(costs((input) => (input.duration_minutes = 45))).toBe(true);
     // Times added to a workout that had none take nothing away.
-    expect(editCanCostAwards({ ...saved, start_time: null, end_time: null }, edited())).toBe(false);
+    expect(
+      editCanCostAwards({ ...saved, start_time: null, end_time: null }, edited(), latest),
+    ).toBe(false);
+  });
+});
+
+describe('editCanCostAwards for more in an earlier session', () => {
+  const again = (workout_date: string, ...sets: SetFields[]): HeldWorkouts => ({
+    ...latest,
+    workouts: [day(workout_date, movement('bench', sets)), ...latest.workouts],
+  });
+  const later = again('2026-12-08', { reps: 5, weight_kg: 105 });
+  const more: [string, (item: InputMovement) => void][] = [
+    ['a heavier set', ({ sets }) => Object.assign(sets[2], { weight_kg: 150 })],
+    ['more reps', ({ sets }) => Object.assign(sets[1], { reps: 6 })],
+    ['a set added', ({ sets }) => sets.push({ ...sets[1], weight_kg: 60 })],
+    ['a set ticked', ({ sets }) => Object.assign(sets[3], { completed: true })],
+  ];
+
+  it.each(more)('asks for %s once the exercise was done again', (_, change) => {
+    expect(inMovement(0, change, later)).toBe(true);
+    // Another workout on the same day can come after it too.
+    expect(inMovement(0, change, again('2026-12-01', { reps: 5, weight_kg: 105 }))).toBe(true);
+  });
+
+  it('asks about cardio in the same way', () => {
+    const further = ({ sets }: InputMovement) => Object.assign(sets[0], { distance_km: 6 });
+    const longer = ({ sets }: InputMovement) => Object.assign(sets[0], { duration_seconds: 90 });
+    const held: HeldWorkouts = {
+      ...latest,
+      workouts: [day('2026-12-08', saved.movements[1], saved.movements[2]), ...latest.workouts],
+    };
+    expect(inMovement(1, further, held)).toBe(true);
+    expect(inMovement(2, longer, held)).toBe(true);
+    expect(inMovement(1, further)).toBe(false);
+  });
+
+  it('does not ask when the exercise has not been done since, or nothing more was done', () => {
+    const change = more[0][1];
+    // Only planned in a later workout, not ticked.
+    expect(
+      inMovement(0, change, again('2026-12-08', { reps: 5, weight_kg: 105, completed: false })),
+    ).toBe(false);
+    expect(inMovement(1, ({ sets }) => Object.assign(sets[0], { distance_km: 6 }), later)).toBe(
+      false,
+    );
+    expect(costs(undefined, later)).toBe(false);
+    expect(
+      inMovement(0, ({ sets }) => Object.assign(sets[2], { notes: 'Easy', rpe: 7 }), later),
+    ).toBe(false);
+  });
+
+  it('asks when workouts after it may not be on this device', () => {
+    const change = more[0][1];
+    expect(inMovement(0, change, { workouts: [saved], since: '2026-12-02' })).toBe(true);
+    expect(
+      costs((input) => (input.notes = 'Easy'), { workouts: [saved], since: '2026-12-02' }),
+    ).toBe(false);
   });
 });
 
