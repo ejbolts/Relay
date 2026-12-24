@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   ActiveWorkoutSynchronizer,
+  draftSignature,
   type FinishFields,
   type SharedWorkoutSnapshot,
 } from './activeWorkoutSynchronizer';
@@ -519,7 +520,7 @@ async function run(seed: number, older: boolean) {
       await sync(device);
       log.push(`${device.id} syncs: ${device.link}, ${device.sync.status}`);
       if (device.sync.status !== 'synced' && device.local)
-        expect(JSON.stringify(device.local)).toBe(JSON.stringify(mine));
+        expect(draftSignature(device.local)).toBe(draftSignature(mine));
     }
   }
   for (const device of devices) device.link = 'ok';
