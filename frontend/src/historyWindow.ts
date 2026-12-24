@@ -52,24 +52,6 @@ export function appendOlderWorkouts(
   return [...loaded, ...older.filter((workout) => !ids.has(workout.id))];
 }
 
-/**
- * The loaded history in the pieces it was loaded in, newest first: the recent months, then each
- * older window. A refresh asks for the same pieces again, so that the months nobody changed are
- * answered with a short "not modified".
- */
-export function loadedHistoryWindows(
-  historyStart: string,
-  recentStart: string,
-): { start: string; end?: string }[] {
-  const windows: { start: string; end?: string }[] = [{ start: recentStart }];
-  for (let from = recentStart; from > historyStart;) {
-    const older = olderHistoryWindow(from);
-    windows.push(older);
-    from = older.start;
-  }
-  return windows;
-}
-
 /** Adds one workout to the loaded ones, replacing a copy of it, newest first. */
 export function withWorkout(loaded: TrackedWorkout[], workout: TrackedWorkout): TrackedWorkout[] {
   return [workout, ...loaded.filter((item) => item.id !== workout.id)].sort(
@@ -97,4 +79,22 @@ export function keepLoadedBefore<T extends { workout_date: string }>(
   return current.filter(
     (item) => item.workout_date >= historyStart && item.workout_date < refreshedFrom,
   );
+}
+
+/**
+ * The loaded history in the pieces it was loaded in, newest first: the recent months, then each
+ * older window. A refresh asks for the same pieces again, so that the months nobody changed are
+ * answered with a short "not modified".
+ */
+export function loadedHistoryWindows(
+  historyStart: string,
+  recentStart: string,
+): { start: string; end?: string }[] {
+  const windows: { start: string; end?: string }[] = [{ start: recentStart }];
+  for (let from = recentStart; from > historyStart;) {
+    const older = olderHistoryWindow(from);
+    windows.push(older);
+    from = older.start;
+  }
+  return windows;
 }

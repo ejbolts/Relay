@@ -10,8 +10,8 @@ import {
   replaceOfflineBackend,
   type OfflineBackend,
 } from './offlineStore';
-import { DASHBOARD_CACHE_KEY, readDashboardCache } from './workoutCache';
-import type { Exercise, PersonalRecord } from './types';
+import { DASHBOARD_CACHE_KEY, readDashboardCache, readWorkoutCache } from './workoutCache';
+import type { Exercise, PersonalRecord, TrackedWorkout } from './types';
 
 class MemoryBackend implements OfflineBackend {
   values = new Map<string, unknown>();
@@ -37,9 +37,9 @@ const record = { id: 'record-1', exercise_id: 'bench' } as PersonalRecord;
 const fetchMock = vi.fn<typeof fetch>();
 let backend: MemoryBackend;
 
-function json(body: unknown, headers: Record<string, string> = {}) {
+function json(body: unknown, headers: Record<string, string> = {}, status = 200) {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'Content-Type': 'application/json', ...headers },
   });
 }
@@ -346,5 +346,112 @@ describe('Home’s reads at an opening', () => {
     const load = vi.fn(async () => [] as PersonalRecord[]);
     expect(await early.take('records', 'rev-1', '2026-06-01', load)).toEqual([]);
     expect(load).toHaveBeenCalledOnce();
+  });
+});
+
+describe('workouts read again', () => {
+  const session = (id: string, workout_date: string) => ({ id, workout_date }) as TrackedWorkout;
+  const recent = session('recent', '2026-09-20');
+  const older = session('older', '2026-05-02');
+  const oldest = session('oldest', '2025-12-30');
+  /** What the server holds, by the window's first day. */
+  let windows: Record<string, TrackedWorkout[]>;
+
+  beforeEach(() => {
+    windows = { '2026-09-01': [recent], '2026-03-01': [older], '2025-09-01': [oldest] };
+    fetchMock.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'http://localhost');
+      const workouts = windows[url.searchParams.get('start')!];
+      if (url.pathname === '/api/calendar') return json([]);
+      if (url.pathname !== '/api/workouts/snapshot' || !workouts)
+        throw new TypeError(`Unexpected request: ${url}`);
+      return json({ revision: null, workouts });
+    });
+  });
+
+  it('asks for the pieces that were loaded, at the addresses they were loaded from', async () => {
+    await api.listWorkouts('2026-09-01', 'one');
+    await api.listOlderHistory('2026-03-01', '2026-08-31');
+    await api.listOlderHistory('2025-09-01', '2026-02-28');
+    const loaded = sent().filter(({ url }) => url.includes('/snapshot'));
+    expect(loaded.every(({ url }) => url.includes('include_revision=false'))).toBe(true);
+    fetchMock.mockClear();
+
+    const all = await api.listWorkouts('2025-09-01', 'two', '2026-09-01');
+    expect(all).toEqual([recent, older, oldest]);
+    // The same addresses, so the browser can ask with the labels of the copies it holds.
+    expect(sent()).toEqual(loaded);
+  });
+
+  it('shows a session another device moved between the pieces once', async () => {
+    windows['2026-03-01'] = [session('recent', '2026-08-31'), older];
+    const all = await api.listWorkouts('2026-03-01', 'two', '2026-09-01');
+    expect(all.map(({ id }) => id)).toEqual(['recent', 'older']);
+  });
+
+  it('keeps one whole copy on this device under the revision asked for before', async () => {
+    await api.listWorkouts('2025-09-01', 'two', '2026-09-01');
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    // Current at that revision, although the answers name none, and offline whatever it is.
+    expect(await api.listWorkouts('2025-09-01', 'two', '2026-09-01')).toEqual([
+      recent,
+      older,
+      oldest,
+    ]);
+    expect(await api.listWorkouts('2025-09-01', 'three', '2026-09-01')).toHaveLength(3);
+  });
+
+  it('keeps no part of a history of which one piece failed', async () => {
+    await api.listWorkouts('2026-03-01', 'one', '2026-09-01');
+    const answer = fetchMock.getMockImplementation()!;
+    windows['2026-09-01'] = [session('newer', '2026-09-21'), recent];
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input).includes('end=') ? json({}, {}, 500) : answer(input, init),
+    );
+    await expect(api.listWorkouts('2026-03-01', 'two', '2026-09-01')).rejects.toThrow();
+    expect((await readWorkoutCache())?.workouts).toEqual([recent, older]);
+  });
+});
+
+describe('member profiles', () => {
+  const profile = (id: string) => `/api/sharing/profiles/${id}`;
+  const page = '/workouts?offset=0&limit=10';
+  const reads = (id: string) => [
+    () => api.sharing.profile(id),
+    () => api.sharing.workouts(id, 0, 10),
+    () => api.sharing.workoutFilters(id),
+  ];
+
+  it('asks about the kept copy of your own instead of downloading it', async () => {
+    fetchMock.mockImplementation(async (input) =>
+      json({ url: String(input) }, { ETag: 'W/"mine"' }),
+    );
+    const first = await Promise.all(reads('sample-account').map((read) => read()));
+    await savedWith(`response:${profile('sample-account')}${page}`, 'W/"mine"');
+    // The next visit has the device copies only.
+    forgetAnswers();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => notModified());
+    expect(await Promise.all(reads('sample-account').map((read) => read()))).toEqual(first);
+    expect(sent().map(({ ifNoneMatch }) => ifNoneMatch)).toEqual(Array(3).fill('W/"mine"'));
+  });
+
+  it('never keeps a friend’s, nor your older or filtered sessions', async () => {
+    fetchMock.mockImplementation(async () => json({}, { ETag: 'W/"theirs"' }));
+    const others = [
+      ...reads('sample-friend'),
+      () => api.sharing.workouts('sample-account', 10, 10),
+      () => api.sharing.workouts('sample-account', 0, 10, { category: 'push' }),
+    ];
+    for (const read of [...others, ...others]) await read();
+    expect(sent().every(({ ifNoneMatch }) => ifNoneMatch === null)).toBe(true);
+    expect([...backend.values.keys()].filter((key) => key.includes('profiles'))).toEqual([]);
+  });
+
+  it('says that your own could not be read, instead of showing an old one as new', async () => {
+    fetchMock.mockImplementation(async () => json({}, { ETag: 'W/"mine"' }));
+    await api.sharing.profile('sample-account');
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(api.sharing.profile('sample-account')).rejects.toThrow('Failed to fetch');
   });
 });

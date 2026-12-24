@@ -244,7 +244,11 @@ it('starts every opening read at once when the session check reported the revisi
   expect(api.dashboard).toHaveBeenCalledOnce();
   expect(api.listPersonalRecords).toHaveBeenCalledOnce();
   expect(api.listBodyMeasurements).toHaveBeenCalledOnce();
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'rev-1',
+    expect.any(String),
+  );
   // The other tabs load beside Home's data rather than after it.
   expect(api.sharing.friends).toHaveBeenCalledOnce();
   expect(api.sharing.timeline).toHaveBeenCalledOnce();
@@ -263,7 +267,11 @@ it('asks for the revision once when the server did not report it', async () => {
   expect(api.workoutRevision).toHaveBeenCalledOnce();
   expect(api.savedStartupData).toHaveBeenCalledExactlyOnceWith(expect.any(String));
   // The workouts read reuses that answer instead of asking again.
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'asked');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'asked',
+    expect.any(String),
+  );
   expect(api.rememberStartupData).toHaveBeenCalledExactlyOnceWith('asked', localDate());
 });
 
@@ -488,7 +496,11 @@ it('shows the saved copies before the revision is known, and starts nothing from
   await act(async () => revision.answer({ revision: 'rev-1' }));
   expect(window.location.hash).toBe('#log');
   expect(waitingNotice()).toBe('');
-  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'rev-1');
+  expect(api.listWorkouts).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    'rev-1',
+    expect.any(String),
+  );
   expect(api.exerciseLibrary).toHaveBeenCalledOnce();
 
   // The same exercise as the server has it now: the list did not change, so the trends stand.
