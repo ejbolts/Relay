@@ -582,7 +582,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** A comment by somebody whose profile you cannot see is hidden from you but not from their friends. You get no notice, and deleting it answers "not found".
 - **Plan:** One rule for who sees a comment, written down.
 - **Done when:** Tests cover friends, former friends, private and blocked members.
-- **Status:** In review.
+- **Status:** Pull request open: [#710](https://github.com/ejbolts/Relay/pull/710).
 
 ### D8. A friend who leaves takes no reward with them
 
