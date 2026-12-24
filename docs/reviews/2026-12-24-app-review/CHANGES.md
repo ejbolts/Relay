@@ -328,7 +328,7 @@ training, "regular" the one with a year. They show the difference between two ve
   notifications need.
 - **Done when:** Faces are sharp at three times density, animated photos still move, a share card works offline, and the
   bytes are measured.
-- **Status:** Built, in review.
+- **Status:** Pull request open: [#706](https://github.com/ejbolts/Relay/pull/706).
 
 ### B10. Ticking a set redraws only its exercise
 
