@@ -11,6 +11,7 @@ import { GOAL_UNDO_MS } from './useGoalRemoval';
 import { localDate } from './utils';
 import type { SharedProfile, SharedWorkoutPage, TrackedWorkout, User } from './types';
 import { importedTime } from './utils';
+import { WEEK_STREAK_RULE } from './weekStreak';
 import { DEFAULT_WORKOUT_TYPES } from './workoutTypes';
 
 const profile: SharedProfile = {
@@ -941,6 +942,19 @@ it('switches Time trained between all time, selected by default, and the past ye
   expect(card.textContent).not.toContain('4h 33min');
   await act(async () => range('All time').click());
   expect(card.textContent).toContain('4h 33min');
+});
+
+it('keeps a longer earlier streak in sight, and explains the streak on your own profile', async () => {
+  const stats = () => container.querySelector('.consistency-stats')!;
+  const help = () => stats().querySelector<HTMLButtonElement>('[aria-label="About weekly streak"]');
+  expect(stats().textContent).toContain('Streak9 weeksBest 14');
+  expect(help()).toBeNull();
+
+  vi.mocked(api.sharing.profile).mockResolvedValue({ ...profile, id: 'me', is_you: true });
+  await renderProfile('me');
+  expect(stats().textContent).toContain('9 weeksBest 14');
+  await act(async () => help()!.click());
+  expect(document.querySelector('.help-popup-dialog')?.textContent).toContain(WEEK_STREAK_RULE);
 });
 
 it('hides the Time trained range when the server sends only lifetime totals', async () => {
