@@ -198,6 +198,13 @@ describe('rep range target on a planned exercise', () => {
     expect(target()).toBe('Target 8–12 reps');
   });
 
+  it('keeps the weight while the last session fell short of the top of the range', async () => {
+    liveDraft({ min: 8, max: 12 });
+    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 10, 9])]);
+    await mount();
+    expect(target()).toBe('Target 8–12 reps · stay at 80 kg');
+  });
+
   it('suggests no weight on an assisted lift, where more help is easier', async () => {
     liveDraft({ min: 8, max: 12 });
     const assisted = { ...bench, name: 'Assisted pull-up', equipment: null };
@@ -207,13 +214,6 @@ describe('rep range target on a planned exercise', () => {
     vi.mocked(api.listWorkouts).mockResolvedValue([last]);
     await mount();
     expect(target()).toBe('Target 8–12 reps');
-  });
-
-  it('keeps the weight while the last session fell short of the top of the range', async () => {
-    liveDraft({ min: 8, max: 12 });
-    vi.mocked(api.listWorkouts).mockResolvedValue([lastSession([12, 10, 9])]);
-    await mount();
-    expect(target()).toBe('Target 8–12 reps · stay at 80 kg');
   });
 
   it('suggests more weight once every set reached the top of the range', async () => {
