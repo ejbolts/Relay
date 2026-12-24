@@ -538,7 +538,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** 38.1 kg after 83.3 kg is saved without a word, and reaching a weight goal says "Check-in saved".
 - **Plan:** One shared rule each. No confetti, no reward and nothing about speed: body weight never earns anything.
 - **Done when:** Tests cover losing, gaining, keeping a range, pounds and a first check-in.
-- **Status:** Reviewed, last corrections under way.
+- **Status:** Corrected, waiting for a second look.
 
 ## D. Found in a second sweep
 
@@ -568,7 +568,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Corrected, second look under way.
+- **Status:** Second look done, last line being corrected.
 
 ### D4. A workout stays editable after merging exercises
 
@@ -576,7 +576,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Today both stay, and any later edit of that workout is refused: "An exercise can only be added once per workout".
 - **Plan:** Join them in order with their notes and photos, and heal workouts that already have two.
 - **Done when:** Such a workout, old or new, can be edited and saved.
-- **Status:** Reviewed, being reworked without the rewrite of old workouts.
+- **Status:** Reworked, waiting for a second look.
 
 ### D5. Restoring a backup never shares more than now
 
