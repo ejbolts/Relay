@@ -151,6 +151,10 @@ export class ActiveWorkoutSynchronizer {
     return at >= 0 && (at === signatures.length - 1 || remote.revision === base.revision + 1);
   }
 
+  private newSave(): DraftSaveId {
+    return { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+  }
+
   /**
    * Whether `sent` is a workout the server never had, with nothing there to choose against: none
    * is live, or only the one ended here, still as this device last agreed it.
@@ -304,11 +308,24 @@ export class ActiveWorkoutSynchronizer {
             this.again = true;
             continue;
           }
-          if (this.isNextWorkout(sent, base, remote, unanswered)) {
-            unclear = false;
-            if (remote.draft) this.replacement = remote;
-            else if (remote.revision !== base.revision) this.remember((base = remote));
-            if (remote.draft || unanswered?.sessionId !== sent?.clientSessionId) unanswered = null;
+          if (
+            (remote.draft || remote.revision !== base.revision) &&
+            this.isNextWorkout(sent, base, remote, unanswered)
+          ) {
+            // The one before it ends on the server first, unless it is gone there already.
+            const { revision, draft } = remote;
+            const cleared = draft
+              ? await this.deps.put({ revision, base: draft, draft: null, save: this.newSave() })
+              : { revision, draft, conflict: false };
+            if (this.stopped) return;
+            if (cleared.conflict) {
+              this.conflict = { local: this.deps.local(), remote: cleared };
+              this.report('conflict');
+              return;
+            }
+            this.remember({ revision: cleared.revision, draft: null });
+            this.again = true;
+            continue;
           }
         }
         const replacing = this.replacement;
@@ -318,9 +335,7 @@ export class ActiveWorkoutSynchronizer {
         const earlier = [...(unanswered?.saves ?? [])];
         const last = earlier.at(-1);
         const resent = last?.draft && draftSignature(last.draft) === draftSignature(sent);
-        const save = resent
-          ? { device: last.device, number: last.number }
-          : { device: (this.device ??= this.deps.newId()), number: ++this.saves };
+        const save = resent ? { device: last.device, number: last.number } : this.newSave();
         if (resent) earlier.pop();
         this.deps.unanswered?.({ revision: against, draft: sent, save });
         const response = await this.deps.put({
