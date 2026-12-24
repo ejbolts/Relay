@@ -678,7 +678,9 @@ export function BodyCompositionScreen({
                   {measurement.is_sample && <small>Sample</small>}
                   {measurement.notes && <p>{measurement.notes}</p>}
                 </div>
-                <div className="body-history-fat">
+                <div
+                  className={`body-history-fat${measurement.body_fat_pct === null ? ' none' : ''}`}
+                >
                   <strong>
                     {measurement.body_fat_pct !== null ? `${measurement.body_fat_pct}%` : '–'}
                   </strong>
@@ -776,7 +778,7 @@ export function BodyCompositionScreen({
                     {summary.count} {summary.count === 1 ? 'check-in' : 'check-ins'}
                   </small>
                 </div>
-                <div className="body-history-fat">
+                <div className={`body-history-fat${summary.body_fat_pct === null ? ' none' : ''}`}>
                   <strong>
                     {summary.body_fat_pct === null ? '–' : `${summary.body_fat_pct.toFixed(1)}%`}
                   </strong>

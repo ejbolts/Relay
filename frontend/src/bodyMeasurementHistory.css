@@ -1,5 +1,6 @@
 /* Body's check-in history: one card, a row per day, week or month. */
 .body-screen .body-history-panel {
+  container: body-history / inline-size;
   margin: 0;
   padding: 0.375rem 1rem 0.75rem;
 }
@@ -20,7 +21,9 @@
 
 .body-history-table-head.body-history-summary-grid,
 .body-history-panel > article.body-history-summary-grid {
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.25fr) minmax(0, 0.7fr);
+  /* The first is as wide as "Nov 23 – Nov 29". */
+  grid-template-columns: 7.125rem minmax(0, 1fr) 3rem;
+  column-gap: 0.375rem;
 }
 
 .body-history-table-head {
@@ -161,6 +164,11 @@
 
 .body-history-panel .body-edit-form {
   margin: 0.25rem 0 0.75rem;
+  padding: 0.875rem;
+}
+
+.body-history-panel .body-edit-actions button {
+  padding: 0 0.5rem;
 }
 
 /* A new goal: its name on the left, its start date on the right, joined by round dots. */
@@ -220,4 +228,53 @@
 
 .body-goal-form .body-goal-progress + .body-goal-kind {
   margin-top: 1rem;
+}
+
+/* With large text the columns don't fit: a row's values stand below each other instead. */
+@container body-history (max-width: 16.4rem) {
+  .body-history-table-head,
+  .body-history-goal-dots,
+  .body-history-fat.none {
+    display: none;
+  }
+
+  .body-history-panel > article,
+  .body-history-panel > article.body-history-summary-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.125rem;
+  }
+
+  .body-history-table-head + article {
+    border-top: 0;
+  }
+
+  .body-row-menu {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  .body-history-date,
+  .body-history-weight,
+  .body-history-fat {
+    grid-column: 1;
+  }
+
+  .body-history-panel .body-history-date strong,
+  .body-history-panel .body-history-fat strong {
+    color: var(--p-muted);
+    font-size: 0.8125rem;
+    white-space: normal;
+  }
+
+  .body-history-fat strong::after {
+    content: ' body fat';
+  }
+
+  .body-history-goal-divider {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .body-history-panel :is(.body-edit-fields, .body-edit-actions) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
