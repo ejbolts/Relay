@@ -218,7 +218,7 @@ another one to merge first.
   weak connection, the check for "not sent yet" says all is well and the only copy is lost.
 - **Plan:** The check also counts saves without an answer. The app's existing question is used, nothing new.
 - **Done when:** Offline, with a lost answer and after a reload, signing out asks; with everything sent it does not.
-- **Status:** pr:
+- **Status:** Pull request open: [#693](https://github.com/ejbolts/Relay/pull/693).
 
 ## B. Performance
 
@@ -461,7 +461,7 @@ training, "regular" the one with a year. They show the difference between two ve
 - **Why:** The phone app has it and the shared code exists; the web does not.
 - **Plan:** One button on the session, the native app's label and rules, no server work.
 - **Done when:** Exercises come in the same order with weights filled in and nothing ticked.
-- **Status:** Built; supersets are being carried over, then review.
+- **Status:** Built; in review.
 
 ### C10. A warning before an edit costs you a reward
 
