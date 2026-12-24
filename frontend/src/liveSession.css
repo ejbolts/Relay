@@ -45,3 +45,24 @@
     padding-inline: 0.75rem;
   }
 }
+/* A third of a phone's width: "conditioning" and Resume stay whole inside the card. */
+@container (max-width: 7.5rem) {
+  .pulse-card.live-session .live-session-row h2 {
+    font-size: 0.875rem;
+  }
+  .pulse-card.live-session .live-session-row .pulse-button {
+    padding-inline: 0.25rem;
+  }
+  .pulse-card.live-session .live-session-row .pulse-button svg {
+    display: none;
+  }
+}
+@container (max-width: 6.25rem) {
+  .pulse-card.live-session .live-session-tag.next-session-tag {
+    gap: 0.25rem;
+    font-size: 0.75rem;
+  }
+  .pulse-card.live-session .live-session-row h2 {
+    font-size: 0.75rem;
+  }
+}
