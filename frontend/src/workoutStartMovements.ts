@@ -3,6 +3,7 @@ import { withLastSessionReps, withLastSessionValues } from './lastSessionSet';
 import { progressionTarget, progressionWeightKg } from './repProgression';
 import { setKindOf } from './setFieldValues';
 import type { SavedExerciseSession, SessionTemplate } from './trainingSummary';
+import { olderSessionSets } from './olderSession';
 import type {
   Exercise,
   ExerciseHistoryBaseline,
@@ -13,13 +14,7 @@ import type {
 } from './types';
 import type { WeightUnit } from './weightUnits';
 import type { WorkoutDraftMovement, WorkoutDraftSet } from './workoutMovements';
-import {
-  createSuggestedWorkoutSet,
-  createWorkoutSet,
-  isLoggedWorkingSet,
-  latestExerciseSets,
-  withWorkingSetsOf,
-} from './workoutSets';
+import { createSuggestedWorkoutSet, createWorkoutSet, latestExerciseSets } from './workoutSets';
 
 // How a live workout's exercises and sets are pre-filled: from a plan, the last session or
 // nothing. Plain functions with no React or browser APIs: the web logger and the native app
@@ -40,38 +35,6 @@ export function emptyDraftSet(
   };
 }
 
-/**
- * The sets of the exercise's latest session. The loaded workouts are the newest, so theirs come
- * first. Before them it is the condensed older history's, or the repeated workout's own when that
- * is newer or the history is missing: still loading, not answered, or saved here before a merge.
- */
-function latestSessionSets(
-  exerciseId: string,
-  workouts: TrackedWorkout[],
-  onOrBeforeDate: string,
-  excludedWorkoutId: string | undefined,
-  olderHistory: ReadonlyMap<string, ExerciseHistoryBaseline> | null | undefined,
-  saved?: SavedExerciseSession,
-): TrackedSet[] {
-  const loaded = latestExerciseSets(workouts, exerciseId, onOrBeforeDate, excludedWorkoutId);
-  if (loaded.length) return loaded;
-  const baseline = olderHistory?.get(exerciseId);
-  const latest = baseline?.latest_working ?? baseline?.latest;
-  const older =
-    latest?.sets.some(isLoggedWorkingSet) &&
-    latest.workout_id !== excludedWorkoutId &&
-    latest.workout_date <= onOrBeforeDate
-      ? latest
-      : null;
-  const own = saved?.sets.length && saved.workoutDate <= onOrBeforeDate ? saved : null;
-  if (own && (!older || own.workoutDate > older.workout_date)) return own.sets;
-  if (!older) return [];
-  return withWorkingSetsOf(
-    own?.workoutId === older.workout_id ? own.sets : older.sets,
-    baseline?.working_sets_before ?? 0,
-  );
-}
-
 /** Sets pre-filled from the exercise's most recent session, marked as suggestions. */
 export function suggestedSetsFromHistory(
   workouts: TrackedWorkout[],
@@ -83,14 +46,12 @@ export function suggestedSetsFromHistory(
   newKey: () => string,
   saved?: SavedExerciseSession,
 ): WorkoutDraftSet[] {
-  const previousSets = latestSessionSets(
-    exercise.id,
-    workouts,
-    onOrBeforeDate,
-    excludedWorkoutId,
-    olderHistory,
-    saved,
-  );
+  let previousSets = latestExerciseSets(workouts, exercise.id, onOrBeforeDate, excludedWorkoutId);
+  // Not logged in the loaded window: fall back to its latest session from before it.
+  if (!previousSets.length) {
+    const older = olderHistory?.get(exercise.id);
+    previousSets = olderSessionSets(older, onOrBeforeDate, excludedWorkoutId, saved);
+  }
   if (!previousSets.length) return [emptyDraftSet(exercise.kind, undefined, defaultRest, newKey())];
   return previousSets.map((previous) => ({
     key: newKey(),
@@ -179,8 +140,9 @@ function olderHistoryOf({ historyBaselines, date }: TemplateMovementContext) {
 
 /** The exercise's latest session, from older history when the loaded window lacks it. */
 function latestSessionOf(exerciseId: string, context: TemplateMovementContext): TrackedSet[] {
-  const { workouts, date } = context;
-  return latestSessionSets(exerciseId, workouts, date, undefined, olderHistoryOf(context));
+  const loaded = latestExerciseSets(context.workouts, exerciseId, context.date);
+  if (loaded.length) return loaded;
+  return olderSessionSets(olderHistoryOf(context)?.get(exerciseId), context.date);
 }
 
 /**
