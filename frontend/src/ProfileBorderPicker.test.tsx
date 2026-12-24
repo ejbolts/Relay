@@ -449,9 +449,9 @@ describe('tiered borders', () => {
     expect(tierButtons()[1].getAttribute('aria-pressed')).toBe('true');
     expect(preview().querySelector('.border-wear')).not.toBeNull();
     // An earned level names the one after it.
-    expect(preview().querySelector('.border-next-level')?.textContent).toBe(
-      'Next: Deadlift Club III · 185 / 220 kg',
-    );
+    expect(
+      [...preview().querySelectorAll('.border-next-level small')].map((line) => line.textContent),
+    ).toEqual(['Next: Deadlift Club III', '185 / 220 kg']);
 
     await press(tierButtons()[2]);
     expect(preview().textContent).toContain('Deadlift Club III');

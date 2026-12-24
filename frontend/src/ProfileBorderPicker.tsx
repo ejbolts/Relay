@@ -358,10 +358,9 @@ export function ProfileBorderPicker({
                   )}
                   {levelAhead && (
                     <div className="border-progress border-next-level">
+                      <small>Next: {levelAhead.name}</small>
                       <BorderProgressBar name={levelAhead.name} progress={levelAhead.progress} />
-                      <small className="num">
-                        Next: {levelAhead.name} · {borderProgressLabel(levelAhead.progress)}
-                      </small>
+                      <small className="num">{borderProgressLabel(levelAhead.progress)}</small>
                     </div>
                   )}
                   {saveError && (

@@ -425,6 +425,12 @@
   font-size: 0.75rem;
 }
 
+/* The level after one already earned, set apart from what the earned one says above it. */
+.border-next-level {
+  margin-top: 0.35rem;
+  text-wrap: balance;
+}
+
 /* The next reward, on the own profile and the finish pop-up: the photo in its border beside three
    short rows, each on one line at every phone width. */
 .next-reward {
@@ -541,6 +547,7 @@
 
 .border-preview-copy .text-link {
   justify-self: start;
+  text-align: left;
 }
 
 .border-preview-actions {

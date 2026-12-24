@@ -1642,7 +1642,9 @@ export function SharedProfileScreen({
 
   const ownIdentity =
     ownProfile?.user.id === profileId ? (
+      // The key keeps it, and a Collection or editor opened in it, when the profile loads.
       <ProfileIdentity
+        key="identity"
         user={ownProfile.user}
         workouts={ownProfile.workouts}
         onSaved={ownProfile.onSaved}
