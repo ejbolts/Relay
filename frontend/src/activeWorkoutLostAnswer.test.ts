@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ActiveWorkoutSynchronizer,
-  type SharedWorkoutSnapshot,
-  type SyncDependencies,
-} from './activeWorkoutSynchronizer';
-import { noteUnansweredDraftSave } from './unansweredDraftSaves';
+import { ActiveWorkoutSynchronizer, type SyncDependencies } from './activeWorkoutSynchronizer';
+import { SharedWorkoutServer } from './sharedWorkoutTestServer';
+import { noteUnansweredDraftSave, UNANSWERED_DRAFT_SAVES_KEY } from './unansweredDraftSaves';
 import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
 
 // A save reaches the server but its answer never comes back, and the workout is then changed
@@ -48,26 +45,6 @@ const squat = row('squat', [8, 8]);
 const curl = row('curl', [12]);
 const started = workout([squat, curl]);
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-/** The server's three-way merge of exercises and sets (`merge` in backend/app/active_workouts.py). */
-function mergeRows(base: Movement[], local: Movement[], remote: Movement[]): Movement[] {
-  const find = (rows: Movement[], key: string) => rows.find((item) => item.key === key);
-  const order = remote.map((item) => item.key);
-  local.forEach(({ key }, index) => {
-    // An addition goes in after the exercise it follows.
-    const earlier = local.slice(0, index).reverse();
-    const previous = earlier.find((item) => order.includes(item.key));
-    if (!order.includes(key)) order.splice(previous ? order.indexOf(previous.key) + 1 : 0, 0, key);
-  });
-  return order.flatMap((key) => {
-    const [was, mine, theirs] = [base, local, remote].map((rows) => find(rows, key));
-    if (same(mine, theirs) || same(theirs, was)) return mine ? [mine] : [];
-    if (same(mine, was)) return theirs ? [theirs] : [];
-    throw new Error('Both devices changed the same exercise.');
-  });
-}
-
 function memoryStorage(): DraftStorage {
   const items = new Map<string, string>();
   return {
@@ -77,10 +54,12 @@ function memoryStorage(): DraftStorage {
   };
 }
 
+let starts = 0;
+
 /** A device in step with the server at revision 5, whose saves can lose their answers. */
 function device(user = 'me') {
   const storage = memoryStorage();
-  const server: { now: SharedWorkoutSnapshot } = { now: { revision: 5, draft: started } };
+  const server = new SharedWorkoutServer({ revision: 5, draft: started });
   const box = {
     local: started as ActiveWorkoutDraft | null,
     base: structuredClone(server.now),
@@ -92,30 +71,14 @@ function device(user = 'me') {
   };
   const read = vi.fn(async () => {
     if (!box.online) throw new TypeError('Failed to fetch');
-    return structuredClone(server.now);
+    return server.read();
   });
   const put = vi.fn<SyncDependencies['put']>(async (change) => {
     const fate = box.link.shift();
     if (!box.online || fate === 'unsent') throw new TypeError('Failed to fetch');
-    const { revision, draft: remote } = server.now;
-    if (!same(change.draft, remote)) {
-      const { base, draft } = change;
-      if (draft && (!remote || remote.clientSessionId !== draft.clientSessionId))
-        return { ...structuredClone(server.now), conflict: true };
-      if (!draft && change.revision !== revision)
-        return { ...structuredClone(server.now), conflict: true };
-      try {
-        const movements = draft && mergeRows(base!.movements, draft.movements, remote!.movements);
-        server.now = {
-          revision: revision + 1,
-          draft: draft && { ...draft, movements: movements! },
-        };
-      } catch {
-        return { ...structuredClone(server.now), conflict: true };
-      }
-    }
+    const answer = server.put(change);
     if (fate === 'lost') throw new TypeError('Request timed out');
-    return { ...structuredClone(server.now), conflict: false };
+    return answer;
   });
   const open = () =>
     new ActiveWorkoutSynchronizer(
@@ -133,12 +96,12 @@ function device(user = 'me') {
         queued: (sessionId) => Boolean(sessionId) && sessionId === box.queued,
         changed: () => undefined,
         connectionFailure: () => true,
-        newId: () => 'unused',
+        newId: () => `start ${++starts}`,
         unanswered: (sent) => noteUnansweredDraftSave(box.user, sent, storage),
       },
       structuredClone(box.base),
     );
-  return { box, server, read, put, open };
+  return { box, server, read, put, open, storage };
 }
 
 const exercises = (draft: ActiveWorkoutDraft | null) =>
@@ -262,16 +225,55 @@ describe('a lost answer when something else happened too', () => {
     return { ...phone, sync };
   }
 
-  it("takes another device's edit, as without a lost answer", async () => {
-    const { box, server, sync, put } = await removedAndLost();
-    const theirs = workout([row('curl', [12, 10])]);
-    server.now = { revision: 7, draft: theirs };
+  it("keeps an exercise brought back beside another device's edit", async () => {
+    const { box, server, sync } = await removedAndLost();
+    server.now = { revision: 7, draft: workout([row('curl', [12, 10])]) };
     box.local = started;
     await sync.sync();
     expect(sync.status).toBe('synced');
-    expect(box.local).toEqual(theirs);
-    expect(server.now).toEqual({ revision: 7, draft: theirs });
-    expect(put).not.toHaveBeenCalled();
+    expect(exercises(box.local)).toEqual(['squat 8,8', 'curl 12,10']);
+    expect(exercises(server.now.draft)).toEqual(exercises(box.local));
+  });
+
+  it.each([false, true])(
+    'asks when the server is too old to tell what arrived (app reopened: %s)',
+    async (reopened) => {
+      const phone = await removedAndLost();
+      const { box, server, open } = phone;
+      server.older = true;
+      const theirs = { revision: 7, draft: workout([row('curl', [12, 10])]) };
+      server.now = theirs;
+      box.local = started;
+      await phone.sync.sync();
+      expect(phone.sync.status).toBe('conflict');
+      // Still asked when the app closes before the choice.
+      const sync = reopened ? open() : phone.sync;
+      await sync.sync();
+      expect(sync.status).toBe('conflict');
+      expect(box.local).toBe(started);
+      expect(server.now).toEqual(theirs);
+
+      await sync.resolve(false);
+      expect(exercises(box.local)).toEqual(['curl 12,10']);
+      // Settled: the other device's next edit is taken without a question.
+      server.now = { revision: 8, draft: workout([row('curl', [12, 10, 9])]) };
+      await sync.sync();
+      expect(sync.status).toBe('synced');
+      expect(exercises(box.local)).toEqual(['curl 12,10,9']);
+    },
+  );
+
+  it('asks when the note of the lost save was made by an older release', async () => {
+    const { box, server, open, storage } = await removedAndLost();
+    const note = JSON.parse(storage.getItem(UNANSWERED_DRAFT_SAVES_KEY)!);
+    storage.setItem(UNANSWERED_DRAFT_SAVES_KEY, JSON.stringify({ ...note, saves: undefined }));
+    server.now = { revision: 7, draft: workout([row('curl', [12, 10])]) };
+    box.local = started;
+    const sync = open();
+    await sync.sync();
+    expect(sync.status).toBe('conflict');
+    expect(box.local).toBe(started);
+    expect(server.now.revision).toBe(7);
   });
 
   it("merges another device's edit with a later one here", async () => {
@@ -281,17 +283,36 @@ describe('a lost answer when something else happened too', () => {
     await sync.sync();
     expect(exercises(server.now.draft)).toEqual(['curl 12', 'press 5', 'plank 1']);
     expect(exercises(box.local)).toEqual(exercises(server.now.draft));
-    // Against what the two last agreed: this device never saw revision 6 or 7.
-    expect(put.mock.calls[0][0]).toMatchObject({ revision: 5, base: { movements: [squat, curl] } });
+    // This device never saw revision 6 or 7, so the server picks what it is merged from.
+    expect(put.mock.calls[0][0]).toMatchObject({
+      revision: 5,
+      base: null,
+      unanswered: { base: { movements: [squat, curl] }, saves: [{ draft: { movements: [curl] } }] },
+    });
   });
 
-  it('leaves a workout ended on another device ended', async () => {
+  it('asks when the workout was ended elsewhere without the exercise brought back here', async () => {
     const { box, server, sync } = await removedAndLost();
     server.now = { revision: 7, draft: null };
     box.local = started;
     await sync.sync();
-    expect(box.local).toBeNull();
+    expect(sync.status).toBe('conflict');
+    expect(box.local).toBe(started);
     expect(server.now).toEqual({ revision: 7, draft: null });
+  });
+
+  it('leaves a workout ended elsewhere ended when nothing here is missing from it', async () => {
+    const { box, server, open } = device();
+    const sync = open();
+    box.link = ['unsent'];
+    box.local = workout([curl]);
+    await sync.sync();
+    server.now = { revision: 6, draft: null };
+    box.local = started;
+    await sync.sync();
+    expect(sync.status).toBe('synced');
+    expect(box.local).toBeNull();
+    expect(server.now).toEqual({ revision: 6, draft: null });
   });
 
   it('leaves a workout finished here to the queue', async () => {
