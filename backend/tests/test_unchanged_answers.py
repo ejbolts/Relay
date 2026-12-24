@@ -84,10 +84,12 @@ def tomorrow(monkeypatch, days: int = 1, *, answers: bool = False) -> None:
         def __get_pydantic_core_schema__(cls, source, handler):
             return handler(date)  # Some routes read their types on the first request.
 
-    monkeypatch.setattr(read_cache, "date", Later)
-    for name, module in list(sys.modules.items()) if answers else ():
-        if name.startswith("app.") and isinstance(getattr(module, "date", None), type):
-            monkeypatch.setattr(module, "date", Later)
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") and (answers or module is read_cache):
+            if isinstance(getattr(module, "date", None), type):
+                monkeypatch.setattr(module, "date", Later)
+            if hasattr(module, "member_today"):  # The member's own day, where it is known.
+                monkeypatch.setattr(module, "member_today", Later.today)
 
 
 def drop_bodies() -> None:
