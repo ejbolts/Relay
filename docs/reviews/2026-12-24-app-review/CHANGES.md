@@ -263,7 +263,7 @@ training, "regular" the one with a year. They show the difference between two ve
   on covered screens. The bell after a rest gets the same treatment.
 - **Done when:** Frames look the same side by side at 320, 390 and 690 px, reduced motion stays still, and the time is
   measured again. No claim about heat or battery: nobody measured it.
-- **Status:** In review.
+- **Status:** Reviewed; reopening a workout started a moment later on the test machine, which is being looked into.
 
 ### B5. An import no longer freezes everybody
 
