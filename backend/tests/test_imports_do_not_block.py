@@ -389,8 +389,9 @@ def test_saves_that_waited_go_before_the_next_import():
 
     order = asyncio.run(run())
     assert [name for name, _ in order] == ["first import", "save", "second import"]
-    # The save also needs the time to take the database before the import does.
-    assert order[2][1] - order[1][1] > database.IMPORT_GAP_SECONDS / 2
+    # Saves also need the time to take the database before the import does. Without it, the next
+    # import refuses them, and while they wait they hold the turns that everybody's reads need.
+    assert order[2][1] - order[1][1] > 0.4
 
 
 def test_a_cancelled_import_or_save_leaves_the_lane_free():
