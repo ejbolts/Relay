@@ -31,9 +31,9 @@ import './exercisePicker.css';
 
 const titleCase = exerciseNameFromSearch;
 
-/** Rows drawn as the sheet opens: more than any screen shows, a small part of the whole list. */
+/** Rows drawn first: more than any screen shows, a small part of the whole list. */
 const FIRST_ROWS = 16;
-/** Lets the sheet reach the screen before the other rows are drawn. */
+/** Lets the first rows reach the screen before the others are drawn. */
 const OTHER_ROWS_DELAY_MS = 250;
 const NO_MACHINES: MachinePhotoUsage[] = [];
 
@@ -130,17 +130,18 @@ export function ExercisePicker({
     (count, section) => count + section.exercises.length,
     0,
   );
-  // Drawing the whole list is most of the wait, so the sheet opens with the rows in reach. The
-  // others follow by themselves, or at once when the list is touched, scrolled or searched. They
-  // are drawn in a transition, so a row tapped meanwhile is chosen without waiting for them.
-  const [allRows, setAllRows] = useState(false);
-  const allRowsAskedRef = useRef(false);
+  // Drawing the whole list is most of the wait, so opening and each search start with the rows in
+  // reach. The others follow by themselves, or at once when the list is touched, scrolled or used
+  // with the keyboard. They are drawn in a transition, so a row tapped meanwhile is chosen without
+  // waiting for them.
+  const [allRowsFor, setAllRowsFor] = useState<string | null>(null);
+  const allRowsAskedRef = useRef<string | null>(null);
   const drawAllRows = useCallback(() => {
-    if (allRowsAskedRef.current) return;
-    allRowsAskedRef.current = true;
-    startTransition(() => setAllRows(true));
-  }, []);
-  let rowsLeft = allRows || query ? Infinity : FIRST_ROWS;
+    if (allRowsAskedRef.current === query) return;
+    allRowsAskedRef.current = query;
+    startTransition(() => setAllRowsFor(query));
+  }, [query]);
+  let rowsLeft = allRowsFor === query ? Infinity : FIRST_ROWS;
   const drawnSections = sections.map((section) => {
     const drawn = section.exercises.slice(0, rowsLeft);
     rowsLeft -= drawn.length;

@@ -468,14 +468,32 @@ describe('a long list', () => {
     expect(names()).toEqual(wanted);
   });
 
-  it('shows every match for a search typed in the first moment, then the whole list again', async () => {
+  it('draws the first matches of a search, then the others, and does the same when it is cleared', async () => {
+    const presses = wanted.filter((name) => name.includes('Press'));
+    await wait(260);
     await setValue('.exercise-search', 'press');
-    expect(names()).toHaveLength(20);
-    expect(names().every((name) => name!.includes('Press'))).toBe(true);
+    const first = names();
+    expect(first).toHaveLength(16);
     expect(headings()).toEqual(['Search results']);
     await wait(260);
+    expect(names().slice(0, 16)).toEqual(first);
+    expect([...names()].sort()).toEqual([...presses].sort());
+
     await setValue('.exercise-search', '');
+    expect(names()).toEqual(wanted.slice(0, 16));
+    expect(headings()).toEqual(['Favorites', 'Recently used', 'All exercises']);
+    await wait(260);
     expect(names()).toEqual(wanted);
+  });
+
+  it('waits for the last letter before drawing the other matches', async () => {
+    await setValue('.exercise-search', 'pre');
+    await wait(200);
+    await setValue('.exercise-search', 'pres');
+    await wait(200);
+    expect(names()).toHaveLength(16);
+    await wait(60);
+    expect(names()).toHaveLength(20);
   });
 
   it('starts again from the top when the results change, and not for a space after them', async () => {
