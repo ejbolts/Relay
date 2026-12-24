@@ -308,28 +308,34 @@ body {
   flex: 1 1 7.5rem;
 }
 
-.today-screen > header.page-header {
+/* Home and Training: the small line above the title spans the whole width, over the buttons too. */
+:is(.today-screen, .history-screen) > header.page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.125rem 0.5rem;
 }
 
-.today-screen > header.page-header > div:first-child {
+:is(.today-screen, .history-screen) > header.page-header > div:first-child {
   display: contents;
 }
 
-.today-screen > header.page-header .page-eyebrow,
-.today-screen > header.page-header .page-eyebrow-row {
+:is(.today-screen, .history-screen) > header.page-header .page-eyebrow,
+:is(.today-screen, .history-screen) > header.page-header .page-eyebrow-row {
   grid-column: 1 / -1;
 }
 
-.today-screen > header.page-header h1 {
+/* Two totals: with larger text they take a second line rather than losing their end. */
+.history-screen > header.page-header .page-eyebrow {
+  white-space: normal;
+}
+
+:is(.today-screen, .history-screen) > header.page-header h1 {
   grid-column: 1;
   grid-row: 2;
 }
 
-.today-screen > header.page-header .page-header-actions {
+:is(.today-screen, .history-screen) > header.page-header .page-header-actions {
   grid-column: 2;
   grid-row: 2;
   gap: 0.375rem;
