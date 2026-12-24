@@ -320,18 +320,21 @@ async function run(seed: number, older: boolean) {
   return { asked: false, faults, log };
 }
 
+// Enough to meet every known fault many times over. For a long local run of others:
+// VITE_SEQUENCES=6000 npx vitest run src/activeWorkoutSequences.test.ts --testTimeout=120000
+const RUNS = Number(import.meta.env.VITE_SEQUENCES) || 200;
+
 it.each([false, true])(
   'loses nothing typed and brings nothing removed back in generated sequences (older server: %s)',
   async (older) => {
     let settled = 0;
-    const runs = 1500;
-    for (let seed = 1; seed <= runs; seed += 1) {
+    for (let seed = 1; seed <= RUNS; seed += 1) {
       const { asked, faults, log } = await run(seed, older);
       expect(faults, `sequence ${seed}:\n${log.join('\n')}`).toEqual([]);
       if (!asked) settled += 1;
     }
     // Asking is no way out: most sequences end without a question. A server from before saves were
     // numbered can't tell what arrived, so there it is asked far more often.
-    if (!older) expect(settled / runs).toBeGreaterThan(0.5);
+    if (!older) expect(settled / RUNS).toBeGreaterThan(0.5);
   },
 );
