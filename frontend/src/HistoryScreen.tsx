@@ -291,6 +291,7 @@ export function HistoryScreen({
   const search = useSessionSearch(
     usePanelShown() && section === 'history' && !cardioPage && !machineFilter,
   );
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   const sectionIndicatorRef = useSlidingIndicator<HTMLDivElement>(section);
   // Each section stays mounted once opened, so switching back only reveals it instead of
   // rebuilding the calendar and charts.
@@ -765,6 +766,7 @@ export function HistoryScreen({
               {(workouts.length > 0 || hasOlder) && (
                 <div className="history-session-pages" ref={sessionListRef}>
                   <button
+                    ref={searchButtonRef}
                     type="button"
                     className="session-search-open"
                     aria-label="Search sessions"
@@ -846,6 +848,7 @@ export function HistoryScreen({
               weekStartDay={weekStartDay}
               today={today}
               renderCard={renderFoundCard}
+              returnFocus={searchButtonRef}
               onClose={search.close}
             />
           )}

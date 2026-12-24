@@ -197,6 +197,8 @@ it.each([
   expect(openCard().textContent).toContain('Elbow pain');
   await click(named(dialog()!, 'Back'));
   expect(field()!.value).toBe('elbow');
+  await click(named(dialog()!, 'Back'));
+  expect(document.activeElement).toBe(named(container, 'Search sessions'));
 });
 
 it('stays closed when Sessions is opened from the tab bar', async () => {

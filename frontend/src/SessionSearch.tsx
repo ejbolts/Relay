@@ -7,9 +7,9 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { api, isConnectionFailure } from './api';
-import { useConnectionState } from './connectionStatus';
 import type { HistoryWorkoutCard } from './HistoryWorkoutCard';
 import { Icon } from './Icon';
 import { LIST_PAGE_SIZE } from './pagination';
@@ -48,18 +48,14 @@ import './sessionSearch.css';
 const TYPING_PAUSE_MS = 250;
 /** How long an answer may take before the sessions saved here are searched instead. */
 const ANSWER_TIMEOUT_MS = 15_000;
+/** Without a connection, how long until the server is quietly asked again. */
+const OFFLINE_RETRY_MS = 10_000;
 /** The places listed under a result; the rest are counted. */
 const MATCHES_SHOWN = 3;
 
 type FoundCard = Pick<
   ComponentProps<typeof HistoryWorkoutCard>,
-  | 'open'
-  | 'summaryRef'
-  | 'targetExerciseId'
-  | 'targetMovementId'
-  | 'targetExerciseRef'
-  | 'showYear'
-  | 'onToggle'
+  'open' | 'summaryRef' | 'targetExerciseId' | 'targetMovementId' | 'targetExerciseRef' | 'onToggle'
 >;
 
 const sameWords = (first: string, second: string) =>
@@ -119,6 +115,7 @@ export function SessionSearch({
   weekStartDay,
   today,
   renderCard,
+  returnFocus,
   onClose,
 }: {
   /** What it opens with: nothing yet, or the search that a result was opened from. */
@@ -135,6 +132,8 @@ export function SessionSearch({
   today: string;
   /** The session list's own card. */
   renderCard: (workout: TrackedWorkout, found: FoundCard) => ReactNode;
+  /** The button that opens it, also when it came back from another screen. */
+  returnFocus?: RefObject<HTMLElement | null>;
   onClose: () => void;
 }) {
   const { types } = useWorkoutTypes();
@@ -160,6 +159,7 @@ export function SessionSearch({
     return () => window.clearTimeout(pause);
   }, [asked, query]);
 
+  const [retries, setRetries] = useState(0);
   // Asks again after an edit or a delete, which replace the workouts list.
   useEffect(() => {
     if (!searchWords(asked.query).length) return;
@@ -194,18 +194,21 @@ export function SessionSearch({
       window.clearTimeout(timeout);
       request.abort();
     };
-  }, [asked, workouts]);
+  }, [asked, workouts, retries]);
 
   const tryAgain = () => setAsked(({ page }) => ({ query, page }));
-  const { phase } = useConnectionState();
   const offline = outcome?.offline ?? false;
-  const lastPhase = useRef(phase);
   useEffect(() => {
-    // Only the connection's return asks again, not the failure that noticed it had gone.
-    const returned = phase !== lastPhase.current && (phase === 'online' || phase === 'back');
-    lastPhase.current = phase;
-    if (offline && returned) setAsked((current) => ({ ...current }));
-  }, [offline, phase]);
+    // Each try without a connection sets a new outcome, so the next one waits its turn after it.
+    if (!outcome?.offline) return;
+    const retry = () => setRetries((current) => current + 1);
+    const pause = window.setTimeout(retry, OFFLINE_RETRY_MS);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearTimeout(pause);
+      window.removeEventListener('online', retry);
+    };
+  }, [outcome]);
 
   // Back from a session: the results are where they were.
   const lastFound = useRef(found);
@@ -268,6 +271,7 @@ export function SessionSearch({
       className="session-search"
       title={found ? sessionName(found) : 'Search sessions'}
       onBack={found ? () => setFound(null) : undefined}
+      returnFocus={returnFocus}
       onClose={onClose}
     >
       {found && (
@@ -539,7 +543,6 @@ function FoundSession({
                   targetExerciseId: null,
                   targetMovementId: target,
                   targetExerciseRef: exercise,
-                  showYear: true,
                   onToggle: () => {
                     setTarget(null);
                     setOpenId((current) => (current === workout.id ? null : workout.id));

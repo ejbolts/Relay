@@ -10,32 +10,44 @@
   top: 0;
   right: 0;
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  /* In px, so that large text leaves the week's summary its room. */
+  width: 44px;
+  height: 44px;
   place-items: center;
   border: 0;
   border-radius: 12px;
   /* The header's words sit low in it. */
-  padding: 0.5625rem 0 0;
+  padding: 9px 0 0;
   background: none;
   color: var(--p-ink-2);
   cursor: pointer;
 }
 
 .session-search-open .pulse-icon {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: min(1.25rem, 28px);
+  height: min(1.25rem, 28px);
 }
 
 .session-search-open + .history-week > .history-week-header {
-  padding-right: 3rem;
+  padding-right: 48px;
+}
+
+/* Two weeks without sessions have no header, so it stands in their card. */
+.session-search-open:has(+ .history-page-status) {
+  top: 26px;
+  right: 4px;
+  padding-top: 0;
+}
+
+.session-search-open + .history-page-status {
+  padding-inline: 48px;
 }
 
 .session-search-content {
   width: min(100%, 47.5rem);
   margin-inline: auto;
-  padding: 0.75rem max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom))
-    max(1rem, env(safe-area-inset-left));
+  padding: 0.75rem max(14px, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
 }
 
 .session-search-content[hidden] {
@@ -84,8 +96,8 @@
 
 .session-search-field button {
   display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 44px;
+  height: 44px;
   flex: none;
   place-items: center;
   border: 0;
@@ -140,6 +152,10 @@
   overflow-wrap: anywhere;
 }
 
+.history-screen.session-search-results .history-card-copy small {
+  white-space: normal;
+}
+
 .session-search-results .sample-tag {
   margin-left: 0.375rem;
 }
@@ -152,6 +168,7 @@
   font-weight: 400;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .session-search mark {

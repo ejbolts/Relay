@@ -3,17 +3,10 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, ApiError } from './api';
-import type { ConnectionPhase } from './connectionStatus';
 import { SessionSearch } from './SessionSearch';
 import type { SessionSearchAnswer, SessionSearchMatch, SessionSearchResult } from './workoutSearch';
 import type { Exercise, TrackedWorkout, WorkoutTypeColors } from './types';
 import type { SessionSearchView } from './useSessionSearch';
-
-let phase: ConnectionPhase = 'online';
-vi.mock('./connectionStatus', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./connectionStatus')>()),
-  useConnectionState: () => ({ phase }),
-}));
 
 const match = (changes: Partial<SessionSearchMatch> = {}): SessionSearchMatch => ({
   movement_id: null,
@@ -84,7 +77,6 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
   };
-  phase = 'online';
   kept = { query: '', outcome: null, found: null, scroll: 0 };
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
@@ -270,15 +262,22 @@ it('searches the sessions saved here without a connection, and asks again when i
   await search('squat');
   expect(said()).toContain('were searched: no matches.');
 
+  // Quietly, now and then, and at once when the device is online again.
+  let before = asked.mock.calls.length;
+  await wait(9_999);
+  expect(asked).toHaveBeenCalledTimes(before);
+  await wait(1);
+  expect(asked).toHaveBeenCalledTimes(before + 1);
+  expect(said()).toContain('Search needs a connection.');
+
+  before = asked.mock.calls.length;
   asked.mockResolvedValue(answer([result('Squat day')]));
-  phase = 'checking';
-  await show();
-  const before = asked.mock.calls.length;
-  phase = 'online';
-  await show();
-  expect(asked.mock.calls.length).toBe(before + 1);
+  await act(async () => window.dispatchEvent(new Event('online')));
+  expect(asked).toHaveBeenCalledTimes(before + 1);
   expect(said()).toBe('1 session');
   expect(listed()).toEqual(['Squat day']);
+  await wait(60_000);
+  expect(asked).toHaveBeenCalledTimes(before + 1);
 });
 
 it('stops waiting for a server that never answers', async () => {
