@@ -15,6 +15,8 @@ const layers: BackLayer[] = [];
 const BACK_SWIPE_EDGE_PX = 40;
 /** The phone takes such a touch over from the page; its Back comes once the finger lifts. */
 const BACK_SWIPE_MS = 2000;
+/** Or the browser swipes back itself, just after the page saw the finger lift. */
+const BROWSER_SWIPE_MS = 500;
 /** The layer that was open when such a touch began, until the touch ends as something else. */
 let layerAtSwipe: BackLayer | null = null;
 let forgetTimer = 0;
@@ -91,16 +93,15 @@ function watchPresses() {
     },
     true,
   );
-  // A tap, scroll or drag ends on the page, so a later Back is a new one. Not in the capture phase:
-  // `EdgeSwipeBack` goes back as its touch ends and has to come first.
-  window.addEventListener('touchend', forget);
-  window.addEventListener('click', forget, true);
-  const forgetSoon = () => {
+  const forgetAfter = (ms: number) => () => {
     window.clearTimeout(forgetTimer);
-    forgetTimer = window.setTimeout(forget, BACK_SWIPE_MS);
+    forgetTimer = window.setTimeout(forget, ms);
   };
   for (const end of ['pointerup', 'pointercancel', 'touchcancel'])
-    window.addEventListener(end, forgetSoon, true);
+    window.addEventListener(end, forgetAfter(BACK_SWIPE_MS), true);
+  // A scroll or drag that ended on the page: a Back after this moment is a new one. A tap needs none.
+  window.addEventListener('touchend', forgetAfter(BROWSER_SWIPE_MS), true);
+  window.addEventListener('click', forget, true);
 }
 
 function closedByBackSwipe(): boolean {

@@ -249,6 +249,7 @@ describe('Back with a menu open', () => {
   });
 
   it('lets Back change screen after a tap, scroll or drag at the side closed the menu', async () => {
+    vi.useFakeTimers();
     await click('#menu');
     await press(find('main'));
     expect(await back()).toBe(false);
@@ -257,8 +258,22 @@ describe('Back with a menu open', () => {
       await press(find('main'), 6);
       expect(menuOpen()).toBe(false);
       end.forEach((type) => touch(type));
+      if (end.length > 1) vi.advanceTimersByTime(600);
       expect(await back(), end.join()).toBe(false);
     }
+    vi.useRealTimers();
+  });
+
+  it("counts the browser's own swipe as done, whose Back follows the end of the touch", async () => {
+    vi.useFakeTimers();
+    await click('#menu');
+    await press(find('main'), 6);
+    touch('pointercancel');
+    touch('touchend');
+    vi.advanceTimersByTime(100);
+    expect(await back()).toBe(true);
+    expect(await back()).toBe(false);
+    vi.useRealTimers();
   });
 
   it('waits a moment for the Back of a swipe the phone took over, and no longer', async () => {
