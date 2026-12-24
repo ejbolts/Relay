@@ -174,24 +174,8 @@
   min-width: 0;
 }
 
-.settings-section-heading {
-  margin: 0.1rem 0 1.2rem;
-}
-
 .settings-section-heading h2 {
-  margin: 0 0 0.45rem;
-  color: var(--p-ink);
-  font-size: 1.3rem;
-  font-weight: 650;
-  letter-spacing: -0.025em;
   scroll-margin-top: calc(var(--overlay-header-height) + 1rem);
-}
-
-.settings-section-heading p {
-  margin: 0;
-  color: var(--p-ink-2);
-  font-size: 0.8125rem;
-  line-height: 1.6;
 }
 
 .settings-hub .settings-panel,

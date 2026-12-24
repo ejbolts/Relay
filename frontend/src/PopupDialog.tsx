@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { overlaysChanged } from './overlayBack';
 import { backdropDismissHandlers, outsideDialogBox } from './backdropDismiss';
 import {
   dialogOpener,
@@ -19,7 +20,6 @@ import {
 } from './dialogFocus';
 import { Icon } from './Icon';
 import { motionReduced } from './motion';
-import { overlaysChanged } from './overlayBack';
 import { useSheetDismiss } from './useSheetDismiss';
 
 // Listen from the start, so the very first dialog knows how it was opened.

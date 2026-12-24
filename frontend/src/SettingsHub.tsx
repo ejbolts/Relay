@@ -139,7 +139,8 @@ export function SettingsHub({
           </div>
         </nav>
         <div className="settings-section-content">
-          <header className="settings-section-heading">
+          {/* The screen's header shows the name; this one is read out and takes the focus. */}
+          <header className="settings-section-heading sr-only">
             <h2 ref={heading} tabIndex={-1}>
               {group ? SETTINGS_GROUP_LABELS[group.id] : ''}
             </h2>
