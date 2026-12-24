@@ -7,6 +7,8 @@ const x = JSON.parse(extra);
 const HOME_CARDS = ['next-workout','this-week','training-block','muscle-sets','combined-check-in','friends','profile','workouts','cardio-sessions','weekly-bodyweight','zone2','bodyweight-trend','records','body-goal','exercise-spotlight','muscle-freshness','cardio-distance','friends-week'];
 const s = await open({ port:+port, account, device:'390x844', context:{ deviceScaleFactor: x.scale ?? 2, ...(x.dark?{colorScheme:'dark'}:{}) } });
 const { page, context, base } = s;
+const ready = async () => { await page.waitForFunction(()=>!document.querySelector('.today-loading-skeleton') && !!document.querySelector('.today-screen .pulse-card'), null, {timeout:60000}).catch(()=>console.log('not ready')); await page.waitForLoadState('networkidle',{timeout:20000}).catch(()=>{}); await page.waitForTimeout(700); };
+
 const l0 = await (await context.request.get(`${base}/api/home-layout`)).json();
 if (mode !== 'default') {
   const w = mode.startsWith('half:') ? Object.fromEntries(mode.slice(5).split(',').map(i=>[i,'compact'])) : mode==='all' ? {} : Object.fromEntries(HOME_CARDS.map(i=>[i,mode]));
@@ -14,7 +16,7 @@ if (mode !== 'default') {
   const r = await context.request.put(`${base}/api/home-layout`,{data:{...l0,order:mode.startsWith('half:')?l0.order:order,hidden:mode.startsWith('half:')?l0.hidden:l0.hidden.filter(i=>!HOME_CARDS.includes(i)),widths:w}});
   if(!r.ok()) console.log(await r.text());
 }
-await page.reload(); await page.locator('.app-tab').first().waitFor(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await page.waitForTimeout(800); await clearDialogs(page, 500);
+await page.reload(); await page.locator('.app-tab').first().waitFor(); await ready(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await page.waitForTimeout(800); await clearDialogs(page, 500);
 if (css && css!=='-') await page.evaluate((c)=>{const e=document.createElement('style');e.textContent=c;document.body.append(e)}, fs.readFileSync(css,'utf8'));
 if (x.text) await page.addStyleTag({ content: `html{font-size:${x.text}%!important}` });
 if (x.click) for (const c of [].concat(x.click)) { await page.locator(c).first().evaluate(e=>e.click()); await page.waitForTimeout(900); }

@@ -1,0 +1,43 @@
+--- a/frontend/src/ExercisePicker.tsx
++++ b/frontend/src/ExercisePicker.tsx
+@@ -133,14 +133,14 @@
+   // Drawing the whole list is most of the wait, so the sheet opens with the rows in reach. The
+   // others follow by themselves, or at once when the list is touched, scrolled or searched. They
+   // are drawn in a transition, so a row tapped meanwhile is chosen without waiting for them.
+-  const [allRows, setAllRows] = useState(false);
+-  const allRowsAskedRef = useRef(false);
++  const [allRowsFor, setAllRowsFor] = useState<string | null>(null);
++  const allRowsAskedRef = useRef<string | null>(null);
+   const drawAllRows = useCallback(() => {
+-    if (allRowsAskedRef.current) return;
+-    allRowsAskedRef.current = true;
+-    startTransition(() => setAllRows(true));
+-  }, []);
+-  let rowsLeft = allRows || query ? Infinity : FIRST_ROWS;
++    if (allRowsAskedRef.current === query) return;
++    allRowsAskedRef.current = query;
++    startTransition(() => setAllRowsFor(query));
++  }, [query]);
++  let rowsLeft = allRowsFor === query ? Infinity : FIRST_ROWS;
+   const drawnSections = sections.map((section) => {
+     const drawn = section.exercises.slice(0, rowsLeft);
+     rowsLeft -= drawn.length;
+--- a/frontend/src/ExercisePicker.test.tsx
++++ b/frontend/src/ExercisePicker.test.tsx
+@@ -470,11 +470,14 @@
+ 
+   it('shows every match for a search typed in the first moment, then the whole list again', async () => {
+     await setValue('.exercise-search', 'press');
+-    expect(names()).toHaveLength(20);
+-    expect(names().every((name) => name!.includes('Press'))).toBe(true);
++    expect(names()).toHaveLength(16);
+     expect(headings()).toEqual(['Search results']);
+     await wait(260);
++    expect(names()).toHaveLength(20);
++    expect(names().every((name) => name!.includes('Press'))).toBe(true);
+     await setValue('.exercise-search', '');
++    expect(names()).toEqual(wanted.slice(0, 16));
++    await wait(260);
+     expect(names()).toEqual(wanted);
+   });
+ 

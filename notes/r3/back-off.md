@@ -122,3 +122,7 @@ To try it: log a planned exercise with a rep range as one heavy set and two ligh
 Suggestion, not tested on Android/iOS: the app gets the same rule from the shared modules, and its own machine swap was adjusted to match. Worth trying on a phone: a planned day with back-off sets, and swapping machines before typing the first weight.
 
 Platforms: both
+
+## Change by the lead before review (24 Dec)
+The owner's brief says not to change native app code, so `mobile/src/features/workout/swapMachineSetup.ts` and its extra test are back to develop. The shared rule in `workoutSets.ts` now covers that case: a set whose suggested load was emptied takes the first load entered; one suggested without a load (bodyweight after weighted sets) stays without. Two tests added in `backOffSets.test.ts`. The native test the builder wrote for this passed with the native file untouched before it was removed. Left in `mobile/`: four test files whose expected numbers follow the shared rule.
+Small known difference: after a machine change without history and unequal old loads, correcting the first set a second time no longer reaches the next one.

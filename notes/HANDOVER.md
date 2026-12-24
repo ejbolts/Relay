@@ -17,3 +17,6 @@ baseline of 23 December: take "before" again from relay-base on the same new set
 
 ## Pictures in pull requests (24 Dec)
 Text sent to GitHub from this machine arrives with image tags and links to github.com / raw.githubusercontent.com turned into plain text (undocumented). Do not disguise them. `pr.py` now posts text without pictures and links, pushes `README.md` with the full text and pictures to `pr-media/app-review-2026-12-24/<change>/`, and `pictures.py check <number> <change>` reads both back as GitHub renders them. Always run that check. In chat, links work.
+
+## Usage limits (24 Dec, asked for by the user)
+Read them with list_events (this session, kinds ["rate_limit_event"]): `unifiedWindows.five_hour` and `.seven_day` with `utilization` and `resetsAt`. Log in /tmp/relay-review/usage.log. An hourly scheduled task ("Relay review: usage check and resume", minute 23) wakes this session, also after a reset. Stop safely when the pace would reach 95%; otherwise use what is there. Delete the scheduled task when the review is done.

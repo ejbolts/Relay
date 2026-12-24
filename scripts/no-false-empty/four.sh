@@ -1,0 +1,2 @@
+cd /tmp/relay-review/no-false-empty/altbase/frontend; timeout 900 taskset -c 2,3 npx vitest run src/TmpSlow.test.tsx -t "asks for the revision once" --testTimeout=60000 --hookTimeout=60000 > ../../four-base.log 2>&1; echo "exit $?" >> ../../four-base.log
+cd /home/user/wt/no-false-empty/frontend; timeout 1500 taskset -c 2,3 npx vitest run src/AppOpeningData.test.tsx --maxWorkers=1 --testTimeout=60000 --hookTimeout=60000 > ../../../../../tmp/relay-review/no-false-empty/four-mine.log 2>&1; echo "exit $?" >> /tmp/relay-review/no-false-empty/four-mine.log

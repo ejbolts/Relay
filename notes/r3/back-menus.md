@@ -4,8 +4,8 @@ Branch `feature/back-closes-menus`, worktree `/home/user/wt/back-menus`, base `o
 
 ## What changed
 - `frontend/src/overlayBack.ts`: a list of open layers beside the dialogs. `useBackLayer(open, close, place)` registers a menu while it is open. `closeTopOverlay()` closes a menu inside the top dialog, then the dialog, then the newest menu under it. Focus returns to the button that opened the menu, without a ring after a tap.
-- A layer is skipped when its screen is hidden (a minimised workout), when it is under a dialog, or when it is scrolled out of sight, so Back never seems to do nothing.
-- A Back swipe starts with a touch at the edge, which already closes a menu that closes on a tap outside. The Back that follows counts as done, unless the touch became a tap or a scroll.
+- A layer is skipped when its screen is hidden (a minimised workout), when it is under a dialog, or when it is scrolled out of sight or under the workout's header (16 px or less showing is only the card's empty padding). Otherwise Back would seem to do nothing.
+- A Back swipe starts with a touch at the edge, which already closes a menu that closes on a tap outside. The Back that follows counts as done. A tap, scroll or drag that ends on the page is forgotten as the finger lifts; a touch the phone takes over is forgotten 2 s after that.
 - `frontend/src/menuDismiss.ts`: `useDetailsMenu` for the exercise menu, which now also closes on a tap outside (it stayed open before).
 - `LiveWorkoutSheet.tsx`: Escape asks `closeTopOverlay()` before minimising. `EdgeSwipeBack.tsx`: the iPhone edge swipe also sees open menus.
 - One `useBackLayer` line each: Start menu, workout "···" menu (with its type list), set type menu, workout details, Body row menu, friend's "…" menu, Export menu, Add menu, exercise page menu, split editor menu and search, plate bubble, Home tips, tip bubble, offline notice.
@@ -76,6 +76,8 @@ Before and after Back on the exercise menu at 360x780, 390x844 (light and dark) 
 
 ### What changed and why
 With a menu open, Back left the screen or put the workout away, and Escape minimised a workout from three of its menus. Back and Escape now close the newest menu first and return focus to its button. With nothing open they work as before.
+
+"Add note" in the workout menu opens the workout details, so leaving the workout from there now takes one more Back: the first closes the details.
 
 Menus register themselves in `overlayBack.ts` while open, next to the dialogs it already handled. A menu inside a dialog closes before the dialog; one under a dialog waits. A tap outside now also closes the exercise menu.
 

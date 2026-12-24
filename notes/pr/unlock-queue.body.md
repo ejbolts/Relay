@@ -25,6 +25,8 @@ When a workout earned several borders or badges, closing the first one threw the
 | --- | --- | --- | --- |
 | <img width="250" alt="Before: dark band under the header, faint label" src="https://raw.githubusercontent.com/ejbolts/Relay/940f89070e8613fc299c3d990d24982a34759d84/app-review-2026-12-24/unlock-queue/rewards-mythic-before-390x844.jpg"> | <img width="250" alt="After: even light, readable Mythic label" src="https://raw.githubusercontent.com/ejbolts/Relay/940f89070e8613fc299c3d990d24982a34759d84/app-review-2026-12-24/unlock-queue/rewards-mythic-after-390x844.jpg"> | <img width="250" alt="Before: the records message covers the reward" src="https://raw.githubusercontent.com/ejbolts/Relay/940f89070e8613fc299c3d990d24982a34759d84/app-review-2026-12-24/unlock-queue/rewards-late-records-before-390x844.jpg"> | <img width="250" alt="After: the records message waits" src="https://raw.githubusercontent.com/ejbolts/Relay/940f89070e8613fc299c3d990d24982a34759d84/app-review-2026-12-24/unlock-queue/rewards-late-records-after-390x844.jpg"> |
 
+The sample account in these pictures uses the women's standard, where Squat Club V is 140 kg (3 plates). For men it is 220 kg (5 plates). This pull request changes neither.
+
 ## How it was checked
 
 - 85 frontend and 8 backend tests around rewards pass, most of them new, and they fail without the change.

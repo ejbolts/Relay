@@ -10,3 +10,6 @@ Browser, sample-regular: all four ways out right at 360, 390, 440 and 1440; shar
 **Distrust.** `batch3.log` and any `media/split-wraps/*before*` at 360: cut off by my stop, its "FAILED ... closed" lines are not app faults. The 390x844 log line "after sample-edge FAILED" in `unsaved/batch*.log`: the script, not the app.
 sample-edge logs one 404 on the base too. The wrapping check closed the regular account's split tour at its very end (cause not found; could be the new "Discard changes?" question meeting the tool's Escape).
 At 200% text the "Edit split" title touches Save at 360, also on the base (shared header, not changed). At 320 three muscles take three lines.
+
+## From A4's review (24 Dec)
+Back drops text typed in the exercise note dialog in the logger (seen with A4's build; its base run stopped before that step, so check base first). If base does the same, it belongs to this change: "unsaved changes are never silent".

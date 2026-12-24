@@ -4,9 +4,11 @@ import { clearDialogs } from '/home/user/Relay/docs/reviews/2026-12-24-app-revie
 const [,, port, state, account='sample-regular', only=''] = process.argv; const out='/tmp/relay-review/media/home-wraps';
 const HALF=['next-workout','this-week','training-block','muscle-sets','combined-check-in','friends','profile','records'];
 const s = await open({ port:+port, account, device:'390x844', context:{deviceScaleFactor:3} }); const { page, context, base } = s;
+const ready = async () => { await page.waitForFunction(()=>!document.querySelector('.today-loading-skeleton') && !!document.querySelector('.today-screen .pulse-card'), null, {timeout:60000}).catch(()=>console.log('not ready')); await page.waitForLoadState('networkidle',{timeout:20000}).catch(()=>{}); await page.waitForTimeout(700); };
+
 const l0 = await (await context.request.get(`${base}/api/home-layout`)).json();
 const sizes=[[360,780],[390,844],[440,956]]; const want=(n)=>!only||only.split(',').includes(n);
-const load = async () => { await page.reload(); await page.locator('.app-tab').first().waitFor(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await clearDialogs(page, 700); await page.waitForTimeout(1200); };
+const load = async () => { await page.reload(); await page.locator('.app-tab').first().waitFor(); await ready(); await dismissPrompts(page, 2500); await clearDialogs(page, 900); await clearDialogs(page, 700); await page.waitForTimeout(1200); };
 const shot = async (cat, name, prep) => { for (const [w,h] of sizes) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(500); if (prep) await prep(w,h); await page.screenshot({path:`${out}/${cat}-${name}-${state}-${w}x${h}.png`}); } };
 const centre = (sel) => async () => { await page.locator(sel).filter({visible:true}).first().evaluate((e)=>window.scrollBy({top:e.getBoundingClientRect().top-90,behavior:'instant'})); await page.waitForTimeout(400); };
 if (want('home')) { await load(); await shot('home','full-width'); await shot('home','friends', centre('.friends-activity')); }

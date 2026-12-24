@@ -53,11 +53,11 @@ Ids, art, rarity and every other border are the same. A weigh-in still counts as
 | --- | --- |
 | pytest, 15 award files, after the merge | 220 passed |
 | `ruff format --check backend`, `ruff check backend` | clean |
-| vitest: streaks, picker, badges, dates, pace, spotlight, release (9 files) | passed |
+| vitest: streaks, picker, badges, dates, pace, spotlight, release | passed |
 | `npx tsc -b`, eslint and prettier on changed files, `npm run build` | clean |
 | mobile `npm run typecheck`; Jest collection, review, settings, award checks (7 suites, 76 tests) | clean, passed |
 | `wrap-check.mjs --screens collection`, 6 widths, 4 accounts, against the baseline | **0 new**, 0 wider, 5 fixed |
-| The seven borders' details at 23 sizes (14 devices, 320-440 by 10) | SIZES |
+| The changed borders' details at 23 sizes (all 14 devices, 320-440 by 10): regular and heavy light, new dark | nothing cut off, nothing sideways, no console error. Edge: checked at the six widths of the wrap check only (an unfinished workout's question covered the collection in this script) |
 | The present web release (base build) shown the new answers | reads and fits, no error |
 
 Cost (cpu ms, median of 9, taking turns with `feature/faster-awards`, timing lane, machine busy): heavy, unlock check 335 and mine 350,

@@ -68,3 +68,10 @@ module, mention that in the PR text instead; no line is needed unless something 
 table with the command per screen. Every change that touches a screen runs wrap-check.mjs for that screen at
 320,344,360,390,412,440 with `--baseline /tmp/relay-review/a-wrap/baseline.json`, on its own port, and reports what moved to
 Fixed and that New is empty (look at the crops). Do not sweep other screens.
+
+# Native app (24 Dec, applies to everyone)
+`mobile/` source files may not change, not by one line. If a shared rule needs help there, solve it in the shared module. Expected values in `mobile/` tests may change only when a shared rule changes them; list those files in your report.
+Pictures: put them in /tmp/relay-review/media/<change>/ as before; the lead publishes them.
+
+# Commit often (24 Dec, applies to everyone)
+A usage limit can stop you in the middle of a step. Commit after every step that builds, at least every 30 minutes, and push. When told to stop: commit, write /tmp/relay-review/r3/handover-<change>.md (what is done, what is next, exact commands), stop your servers, hand back.
