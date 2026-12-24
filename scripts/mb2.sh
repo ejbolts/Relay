@@ -1,0 +1,4 @@
+L=/home/user/wt/measure-bytes/measure; PY=/home/user/Relay/.venv/bin/python; v=/home/user/wt/measure-bytes
+timeout 280 taskset -c 2,3 $PY $L/serve.py --root /home/user/relay-base --cap none --port 8391 -- node $v/measure/web/smooth.mjs --app 8391 --runs 1 --label new-tabs 2>/tmp/mb.err | tail -1 | cut -c1-500; tail -2 /tmp/mb.err | cut -c1-300
+timeout 280 taskset -c 2,3 $PY $L/serve.py --root /home/user/relay-base --cap none --port 8391 -- node $v/measure/web/flaky.mjs --app 8391 --runs 1 --seed 1000 --label new-flaky 2>/tmp/mb.err | tail -1 | cut -c1-500; tail -2 /tmp/mb.err | cut -c1-300
+timeout 280 taskset -c 2,3 $PY $L/serve.py --root /home/user/relay-base --cap none --port 8391 -- node $v/measure/web/reliable.mjs --app 8391 --only offline 2>/tmp/mb.err | tail -3 | cut -c1-300; tail -2 /tmp/mb.err | cut -c1-300

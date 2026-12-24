@@ -1,6 +1,22 @@
-# Review of A9 · Unsaved changes (head `ee7be958`, ports 8345 new, 8346 base, then the merge with #685)
+# Review of A9 · Unsaved changes
 
-## Verdict: merge after fixes
+## Recheck of `acc5b0b0`, 24 Dec: merge
+The must-fix and the points I asked for are fixed, and I found nothing new broken around them. New build only, port 8377.
+
+- **Sharing after a lost answer:** private to public, public to private, and friends only to and from public. While the choices are read again there is no badge and no line. Then badge, line and server agree in all four, and the save counts as done.
+- **Reading fails too,** both directions: only "Cannot reach the server" and "Try again", also after leaving the page and coming back. Once the server answers, the badge is right.
+- **Also right:** a change that never reached the server, a refusal (500), leaving the page while saving, and a share switch whose answer was lost.
+- **Forward, Keep, Back, Discard** ends on Home, with no added entry. Forward then Discard opens Settings, and Back from there returns to the split. Forward on the question, twice 40 ms apart, or followed at once by Back: nothing lost. Forward without a change still just goes.
+- **Past workout:** Forward asks and Keep keeps it (the entry ahead was made by my script). Forward then Discard closes it to Training, as the builder said.
+- **Around it:** spaces after the split's name do not ask, a typed workout type does, and Back still asks and keeps.
+
+One effect to know: when both save and read fail, for example offline, the whole sharing card gives way to the error and "Try again". That is honest, and needs no change.
+
+I read the new tests and did not run them, nor repeat the merge with #685. Scripts and logs: `review-unsaved/recheck/`.
+
+---
+
+## First review (head `ee7be958`, ports 8345 new, 8346 base, then the merge with #685): merge after fixes
 Arrow, All splits, Escape, Back and Forward never lost a change to the split without asking. But one new sentence can be untrue about privacy, and Forward leaves the history in the wrong order.
 
 ## Must fix

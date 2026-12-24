@@ -14,7 +14,7 @@ Branch `feature/keep-unsaved-split`, folder `/home/user/wt/unsaved`, head `acc5b
 | Point | Now |
 | --- | --- |
 | 1. The line could say "private" while the profile was public | After any failed save the choices are read again. While a new visibility is being saved, neither badge nor line is shown. If the server holds the new choice, it counts as saved. If the read fails too, only the error and "Try again" are shown |
-| 2. Forward, Keep, Back, Discard | Ends on Home; no history entry is added. Forward, then Discard, goes on to where Forward led. A past workout's editor closes as with Back |
+| 2. Forward, Keep, Back, Discard | Ends on Home; no history entry is added. Forward, then Discard, goes on to where Forward led. From the code, not tried: for a past workout, Forward then Discard closes the editor as Back does |
 | 3. Space after the split's name | Does not ask |
 | 4. Known gaps | Named in the pull request text |
 | 5. A typed but not added workout type | Asks |

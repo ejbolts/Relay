@@ -37,12 +37,11 @@ async function sweep(name, root) {
 try {
   await page.locator('.app-tab').first().click(); await page.getByRole('button', { name: /^Edit split$/ }).first().click();
   const ed = page.locator('dialog.routine-editor-screen'); await ed.waitFor(); await wait(1000);
-  await sweep('editor', 'dialog.routine-editor-screen');
-  await ed.locator('.split-volume-row').first().click(); await wait(700); await sweep('volume-sheet', 'dialog:has(.split-muscle-stepper)');
-  await page.keyboard.press('Escape'); await wait(500);
-  await ed.locator('.split-editor-all').click(); await page.locator('.split-library-templates').waitFor(); await wait(700); await sweep("library-all", ".routine-panel"); console.log(tag, "DONE"); await s.close(); process.exit(0);
-  for (const group of ['Training', 'Data', 'Account']) { await page.goto(`${s.base}/#settings`); await page.reload(); await page.locator('.settings-category-card').first().waitFor(); await wait(300);
-    await page.locator('.settings-category-card:visible').filter({ hasText: group }).first().click(); await wait(900); await sweep(`settings-${group.toLowerCase()}`, '.settings-hub'); }
-} catch (e) { console.log(tag, 'FAILED', e.message.split('\n')[0], e.stack.match(/sweep.mjs:\d+/g)); await page.screenshot({ path: `/tmp/relay-review/split-wraps/fail-sweep-${tag}.png` }); }
-fs.writeFileSync(`/tmp/relay-review/split-wraps/sweep-${tag}-${account.slice(7)}-${scheme}.json`, JSON.stringify(found));
+  await ed.locator('.split-editor-all').click(); await page.locator('.split-library-templates').waitFor(); await wait(700);
+  await sweep('library-card', '.routine-panel');
+  await page.locator('.split-plan-exercises > summary').first().click(); await wait(400); await sweep('library-plan', '.routine-panel'); await page.locator('.split-plan-exercises > summary').first().click(); await wait(300);
+  await page.locator('.split-calendar-toggle').first().click(); await wait(500); await sweep('library-calendar', '.routine-panel');
+  const use = page.getByRole('button', { name: /^(Change schedule|Use this split|Use split)$/ }).first(); await use.click(); await wait(600); await sweep('use-split', 'dialog:has(.routine-use)');
+} catch (e) { console.log(tag, 'FAILED', e.message.split('\n')[0], e.stack.match(/sweep-lib.mjs:\d+/g)); await page.screenshot({ path: `/tmp/relay-review/split-wraps/fail-sweep-${tag}.png` }); }
+fs.writeFileSync(`/tmp/relay-review/split-wraps/sweeplib-${tag}-${account.slice(7)}-${scheme}.json`, JSON.stringify(found));
 console.log(tag, 'problems', JSON.stringify(s.problems)); await s.close();

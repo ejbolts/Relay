@@ -1,4 +1,4 @@
-Can be merged on its own, in any order. If #676 is merged first, only `docs/RELEASE-NOTES.md` needs a hand: keep both parts, pictures first. Planned as {{plan:c9-repeat-a-past-workout|C9 in the review's change list}}.
+Can be merged on its own, in any order. Planned as {{plan:c9-repeat-a-past-workout|C9 in the review's change list}}.
 
 ## What changed and why
 
