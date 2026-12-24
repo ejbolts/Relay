@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { cardioGoalStatus, trackedCardioGoals } from './cardioZones';
+import { missingFigures, type MissingRead } from './homePendingReads';
 import { Meter } from './PulseCharts';
 import type { CardioGoalCardSettings } from './homeLayout';
 import type { CardioGoalWeek } from './types';
@@ -46,11 +47,14 @@ export function CardioGoalCard({
   goals,
   settings,
   daysLeft,
+  missing = null,
   onOpen,
 }: {
   goals: CardioGoalWeek[];
   settings: CardioGoalCardSettings;
   daysLeft: number | null;
+  /** Set while the goals are still on their way, or could not be loaded. */
+  missing?: MissingRead | null;
   onOpen: () => void;
 }) {
   const tracked = trackedCardioGoals(goals, settings);
@@ -135,7 +139,11 @@ export function CardioGoalCard({
           </span>
         ))
       )}
-      <p>{cardioGoalStatus(tracked, daysLeft)}</p>
+      <p>
+        {missing && !goals.length
+          ? missingFigures(missing, 'cardio goals')
+          : cardioGoalStatus(tracked, daysLeft)}
+      </p>
     </button>
   );
 }

@@ -440,7 +440,7 @@ export function BodyCompositionScreen({
           type="button"
           onClick={openNewGoal}
         >
-          {activeGoal ? 'New goal' : 'Set a goal'}
+          {activeGoal || !goalsReady ? 'New goal' : 'Set a goal'}
         </button>
       </div>
 

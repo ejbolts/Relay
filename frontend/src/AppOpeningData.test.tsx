@@ -16,6 +16,7 @@ import {
 } from './workoutCache';
 import type {
   BodyMeasurement,
+  BodyWeightGoal,
   DashboardData,
   Exercise,
   PersonalRecord,
@@ -687,8 +688,17 @@ const trained = {
   weekly_sets: {
     week_start: '2026-12-21',
     week_end: '2026-12-27',
-    muscle_groups: [{ muscle_group: 'Pectorals', raw_sets: 4, contributions: [] }],
+    muscle_groups: [
+      {
+        muscle_group: 'Pectorals',
+        raw_sets: 4,
+        contributions: [{ workout_date: localDate(), set_credits: 4 }],
+      },
+    ],
   },
+  cardio_goals: [
+    { zone: 2, goal_minutes: 150, completed_minutes: 60, remaining_minutes: 90, complete: false },
+  ],
 } as unknown as DashboardData;
 const checkIn: BodyMeasurement = {
   id: 'm1',
@@ -701,7 +711,7 @@ const checkIn: BodyMeasurement = {
 };
 /** Everything the app says only of an account with nothing in it yet. */
 const EMPTY_ACCOUNT =
-  /Log your first session|Set up split|Training days0|0 workouts logged|Your log is empty|0 check-ins|Your first check-in will appear here|No working sets logged yet|Not logged today|No check-ins|No exercises yet|Your next strength milestone/;
+  /Log your first session|Set up split|Training days0|0 workouts logged|Your log is empty|0 check-ins|Your first check-in will appear here|No working sets logged yet|Not logged today|No check-ins|No exercises yet|Your next strength milestone|Set a weekly goal|Set a goal|to see which muscles are fresh/;
 const readMocks = {
   dashboard: () => vi.mocked(api.dashboard),
   workouts: () => vi.mocked(api.listWorkouts),
@@ -736,6 +746,8 @@ it.each([
 ] as const)('says the %s could not be loaded on #%s, not that there is nothing', async (...row) => {
   const [read, section, message] = row;
   trainedAccount();
+  // Every card Home has, also those a new account starts without.
+  vi.mocked(api.getHomeLayout).mockResolvedValue({ ...defaultHomeLayout(), hidden: [] });
   readMocks[read]().mockRejectedValue(new Error('Request failed (500)'));
   await open(await signedIn('rev-1'), section);
 
@@ -846,10 +858,18 @@ it('says a load is still going after ten seconds, and asks again without doublin
   expect(signals().map((signal) => signal.aborted)).toEqual([false]);
   const again = held<TrackedWorkout[]>();
   vi.mocked(api.listWorkouts).mockReturnValue(again.promise);
+  tryAgain().focus();
+  await click(tryAgain());
   await click(tryAgain());
   expect(signals().map((signal) => signal.aborted)).toEqual([true, false]);
   expect(problem()?.textContent).toContain('Loading your workouts again\u2026');
-  expect(tryAgain().disabled).toBe(true);
+  // Pressing it with the keyboard leaves the focus where it was.
+  expect(document.activeElement).toBe(tryAgain());
+  // The calendar is there, so the card goes above it, where it is seen without scrolling.
+  expect(
+    problem()!.compareDocumentPosition(host.querySelector('.history-calendar-panel')!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
 
   await act(async () => again.answer([]));
   expect(problem()).toBeUndefined();
@@ -916,6 +936,16 @@ it('starts from what there is when the workouts fail, and waits while they are t
 
   await act(async () => again.answer([]));
   expect(window.location.hash).toBe('#log');
+});
+
+it('does not ask for a weight goal on Body before it knows there is none', async () => {
+  const goals = held<BodyWeightGoal[]>();
+  vi.spyOn(api, 'listBodyWeightGoals').mockReturnValue(goals.promise);
+  await open(await signedIn('rev-1'), 'body');
+  const actions = () => host.querySelector('.body-reference-actions')!.textContent;
+  expect(actions()).toContain('New goal');
+  await act(async () => goals.answer([]));
+  expect(actions()).toContain('Set a goal');
 });
 
 it('clears the problem when a try again answers', async () => {

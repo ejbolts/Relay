@@ -822,6 +822,7 @@ export function TodayScreen({
         goals={cardioGoals}
         settings={homeSectionSettings(home.editing ? home.draft : home.layout, 'zone2')}
         daysLeft={cardioDaysLeft}
+        missing={dashboardMissing}
         onOpen={onOpenCardio}
       />
     ),
