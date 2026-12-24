@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 17:25 UTC:** 38 pull requests are open, #677 to #714, counting these documents. The outside review is finished:
+  all eight faults are fixed and joined in one test, see [`OUTSIDE-REVIEW.md`](OUTSIDE-REVIEW.md). Stopped safely near the
+  5-hour usage limit, which renews at 19:20 UTC; everything is committed and pushed. Ready for a pull request after a
+  short last look: D1, D3, D4. Waiting for a second look: C13, D9. Waiting for a first review: A10, D19. Corrections
+  or checks half done: A17, A18, C8, D14, D17. Half built: A5, A11, A12, A13, C5. Not started: A14, A15, B2, B10, C4,
+  D10 to D13, D15, D16, D20.
 - **24 Dec, 16:25 UTC:** 36 pull requests are open, #677 to #712. All five cases of the outside review's second round are
   fixed and checked by reviewers who did not build them, and #684, #695, #696, #700 and #703 passed a joint test in a
   browser. The last step is adding that joint test to #703. In review: D9, D17, D18. Being corrected after a review: A18,
