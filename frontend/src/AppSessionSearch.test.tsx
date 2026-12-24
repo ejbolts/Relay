@@ -4,6 +4,7 @@ import { type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { api } from './api';
+import { createAppHistoryState } from './appNavigation';
 import { browserBack, browserForward } from './historyTestUtils';
 import { createToastRoot, toastButton } from './toastTestUtils';
 import { localDate } from './utils';
@@ -92,9 +93,9 @@ beforeEach(() => {
     this.open = false;
   };
   window.localStorage.clear();
-  // Something to go back to, as the tests press the browser's Back.
-  window.history.replaceState(null, '', '#dashboard');
-  window.history.pushState(null, '', '#training');
+  // Home to go back to, as the tests press the browser's Back.
+  window.history.replaceState(createAppHistoryState('dashboard', 0), '', '#dashboard');
+  window.history.pushState(createAppHistoryState('training', 1), '', '#training');
   vi.mocked(api.workoutRevision).mockResolvedValue({ revision: 'initial' });
   vi.mocked(api.dashboard).mockResolvedValue({ recommendation: null } as unknown as DashboardData);
   vi.mocked(api.listExercises).mockResolvedValue([bench]);
