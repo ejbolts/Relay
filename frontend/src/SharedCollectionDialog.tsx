@@ -14,7 +14,7 @@ import {
   shownBadgeTier,
 } from './profileBadges';
 import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
-import { borderSets, shownTier } from './profileBorderProgress';
+import { borderSets, shownTier, tileName } from './profileBorderProgress';
 import type { CollectionTab } from './ProfileBorderPicker';
 import type { ProfileBorder, SharedCollection } from './types';
 
@@ -198,7 +198,7 @@ export function SharedCollectionDialog({
                               </span>
                             )}
                           </span>
-                          <span className="border-tile-name">{shown.name}</span>
+                          <span className="border-tile-name">{tileName(shown.name)}</span>
                           {set.length > 1 && (
                             <span className="border-tile-pips" aria-hidden="true">
                               {set.map((tier) => (

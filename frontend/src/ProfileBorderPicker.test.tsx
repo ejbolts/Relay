@@ -16,6 +16,7 @@ import {
   borderTimeBadge,
   borderTimeLabel,
   shownTier,
+  tileName,
 } from './profileBorderProgress';
 import type {
   ProfileBadges,
@@ -120,7 +121,7 @@ async function open(loaded: ProfileBorders | Promise<ProfileBorders> = borders) 
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog.border-picker')!;
 const tile = (name: string) =>
   [...dialog().querySelectorAll<HTMLButtonElement>('.border-tile')].find(
-    (item) => item.querySelector('.border-tile-name')?.textContent === name,
+    (item) => item.querySelector('.border-tile-name')?.textContent === tileName(name),
   )!;
 const preview = () => dialog().querySelector('.border-preview-copy')!;
 /** The requirement as it reads: its numbers are held to their units by no-break spaces. */
@@ -186,6 +187,18 @@ describe('borderProgressLabel', () => {
     expect(borderProgressPercent({ current: 29, target: 100, unit: 'workouts' })).toBe(29);
     expect(borderProgressPercent({ current: 1, target: 3, unit: 'PRs' })).toBe(33.3);
     expect(borderProgressPercent({ current: 500, target: 100, unit: 'km' })).toBe(100);
+  });
+});
+
+describe('tileName', () => {
+  it('holds a tier to the word before it and leaves other names alone', () => {
+    expect(tileName('Bench Club III')).toBe('Bench Club\u00a0III');
+    expect(tileName('Living Legend')).toBe('Living Legend');
+    expect(tileName('Christmas 2026')).toBe('Christmas 2026');
+  });
+
+  it('lets Cardiomaniac break in two, so its numeral never stands alone', () => {
+    expect(tileName('Cardiomaniac III')).toBe('Cardio\u00admaniac\u00a0III');
   });
 });
 
@@ -340,6 +353,31 @@ describe('tiered borders', () => {
     expect(family.querySelectorAll('.border-tile-pips > i.is-earned')).toHaveLength(2);
     expect(family.querySelectorAll('.border-tile-pips > i')).toHaveLength(3);
     expect(family.querySelector('[data-border="deadlift-club-2"]')).not.toBeNull();
+  });
+
+  it('numbers a family of six and draws its newest tiers', async () => {
+    const names = [
+      ['first-steps', 'First Steps'],
+      ['regular', 'Regular'],
+      ['centurion', 'Centurion'],
+      ['veteran', 'Veteran'],
+      ['old-guard', 'Old Guard'],
+      ['living-legend', 'Living Legend'],
+    ];
+    await open({
+      ...tiered,
+      borders: names.map(([key, name], index) =>
+        border({ key, name, family: 'workouts', tier: index + 1, unlocked: index < 5 }),
+      ),
+    });
+    const tiers = [...preview().querySelectorAll<HTMLButtonElement>('.border-tiers button')];
+    expect(tiers.map((item) => item.textContent)).toEqual(['I', 'II', 'III', 'IV', 'V', 'VI']);
+
+    for (const [index, key] of ['old-guard', 'living-legend'].entries()) {
+      await press(tiers[index + 4]);
+      const art = dialog().querySelector(`.border-preview-avatar [data-border="${key}"]`);
+      expect(art?.querySelector('text')?.textContent).toBe(['V', 'VI'][index]);
+    }
   });
 
   it('steps through a family from the preview, with progress towards a locked tier', async () => {

@@ -127,7 +127,7 @@ def test_each_family_climbs_in_target_and_rarity_from_tier_one():
     for border in BORDERS:
         if border.family:
             families.setdefault(border.family, []).append(border)
-    assert len(families) == 16
+    assert len(families) == 17
     for family, tiers in families.items():
         assert [border.tier for border in tiers] == list(range(1, len(tiers) + 1)), family
         # One measure per family, with three exceptions: the Iron tiers count weeks of four
@@ -164,7 +164,15 @@ def test_only_ability_reaches_mythic_and_effort_alone_stays_below_it():
     # A big week of cardio is effort anyone can add, so it looks no rarer than epic.
     assert find_border("cardiomaniac-3").rarity == "epic"
     # Years of effort reach legendary at most.
-    for key in ("thousand-hours", "long-haul-4", "seven-summits", "iron-legion"):
+    for key in (
+        "thousand-hours",
+        "long-haul-4",
+        "seven-summits",
+        "iron-legion",
+        "living-legend",
+        "iron-lady",
+        "twenty-seasons",
+    ):
         assert find_border(key).rarity == "legendary", key
 
 
@@ -842,7 +850,14 @@ def test_only_two_backdated_entries_a_week_count(client, backdates_allowed):
 def test_log_borders_start_their_families_and_hours_climb_from_common(client):
     listed = borders(client)
     families = {
-        "workouts": ["first-steps", "regular", "centurion", "veteran"],
+        "workouts": [
+            "first-steps",
+            "regular",
+            "centurion",
+            "veteran",
+            "old-guard",
+            "living-legend",
+        ],
         "streak": ["seven-straight", "locked-in", "hundred-days"],
         "hours": ["on-the-clock", "hundred-hours", "clockwork", "thousand-hours"],
     }
@@ -856,7 +871,7 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
         "epic",
         "legendary",
     ]
-    # A hundred workouts is rare, like a hundred hours; the epic takes 250.
+    # A hundred workouts is rare, like a hundred hours; the epic takes 250 and the legendary 1,000.
     assert [
         (listed[key]["rarity"], listed[key]["progress"]["target"]) for key in families["workouts"]
     ] == [
@@ -864,6 +879,8 @@ def test_log_borders_start_their_families_and_hours_climb_from_common(client):
         ("rare", 50),
         ("rare", 100),
         ("epic", 250),
+        ("epic", 500),
+        ("legendary", 1000),
     ]
 
 

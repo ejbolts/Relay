@@ -419,6 +419,8 @@ BORDERS: tuple[Border, ...] = (
         ("regular", "Regular", "rare", 50),
         ("centurion", "Centurion", "rare", 100),
         ("veteran", "Veteran", "epic", 250),
+        ("old-guard", "Old Guard", "epic", 500),
+        ("living-legend", "Living Legend", "legendary", 1000),
     ),
     Border("monday-club", "Monday Club", "rare", "monday_streak", 12),
     Border("dawn-patrol", "Dawn Patrol", "rare", "early_starts", 25),
@@ -428,12 +430,21 @@ BORDERS: tuple[Border, ...] = (
     # One family on two measures: four training days a week, then five for longer.
     Border("iron-habit", "Iron Habit", "epic", "week_streak", 16, family="iron", tier=1),
     Border("iron-legion", "Iron Legion", "legendary", "legion_weeks", 26, family="iron", tier=2),
-    Border("four-seasons", "Four Seasons", "epic", "months_trained", 12),
+    *tiers(
+        "seasons",
+        "months_trained",
+        ("four-seasons", "Four Seasons", "epic", 12),
+        ("eight-seasons", "Eight Seasons", "epic", 24),
+        ("twelve-seasons", "Twelve Seasons", "legendary", 36),
+        ("twenty-seasons", "Twenty Seasons", "legendary", 60),
+    ),
     *tiers(
         "tonnes",
         "tonnes",
         ("whale-lifter", "Whale Lifter", "rare", 200, "the weight of a blue whale"),
         ("million-kilo", "Million Kilo Club", "epic", 1000, "a million kilos"),
+        ("moonshot", "Moonshot", "epic", 3000, "about the weight of a moon rocket"),
+        ("iron-lady", "Iron Lady", "legendary", 7300, "all the iron in the Eiffel Tower"),
     ),
     *tiers(
         "hours",
@@ -562,7 +573,7 @@ PLATE_LIFTS = {"bench_kg", "squat_kg", "deadlift_kg", "press_kg"}
 class Event:
     """A yearly limited edition, open from the first of `first_month` to the end of `last_month`.
 
-    Winter follows the southern hemisphere, where Relay started.
+    Autumn and Winter follow the southern hemisphere, where Relay started.
     """
 
     slug: str
@@ -587,6 +598,7 @@ class Event:
 
 EVENTS = (
     Event("new-year", "New Year", "common", 12, 1, 1),
+    Event("autumn", "Autumn", "common", 24, 3, 5),
     Event("winter", "Winter", "common", 36, 6, 8),
     Event("halloween", "Halloween", "common", 13, 10, 10),
     Event("christmas", "Christmas", "common", 12, 12, 12),

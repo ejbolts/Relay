@@ -25,6 +25,7 @@ import {
   borderTimeBadge,
   borderTimeLabel,
   shownTier,
+  tileName,
 } from './profileBorderProgress';
 import { streakLines } from './profileBorderStreak';
 import { requestSavedWorkout } from './savedWorkoutRequest';
@@ -395,7 +396,7 @@ export function ProfileBorderPicker({
                               )
                             )}
                           </span>
-                          <span className="border-tile-name">{border.name}</span>
+                          <span className="border-tile-name">{tileName(border.name)}</span>
                           {set.length > 1 && (
                             <span className="border-tile-pips" aria-hidden="true">
                               {set.map((tier) => (
