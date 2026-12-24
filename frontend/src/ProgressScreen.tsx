@@ -180,8 +180,8 @@ export function ProgressScreen({
   const [cardioId, setCardioId] = useState<string | null>(() =>
     browseFirst && isCardioRow(initialExerciseId) ? initialExerciseId : null,
   );
-  const isExercise = (id: string | null | undefined): id is string =>
-    isCardioRow(id) || strengthExercises.some((exercise) => exercise.id === id);
+  const isExercise = (id: string | null): id is string =>
+    strengthExercises.some((exercise) => exercise.id === id) || isCardioRow(id);
   const [fullProgress, setFullProgress] = useState(
     !browseFirst || (isExercise(initialExerciseId) && !isCardioRow(initialExerciseId)),
   );
