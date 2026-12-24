@@ -315,6 +315,7 @@
   justify-content: flex-end;
 }
 .routine-panel .routine-muscle-toggle {
+  position: relative;
   min-height: 0;
   border: 1px solid var(--p-line-strong);
   border-radius: 999px;
@@ -323,6 +324,12 @@
   color: var(--p-ink-2);
   font-size: 12px;
   font-weight: 600;
+}
+/* 44 px to touch, over the blank space above the first day. */
+.routine-panel .routine-muscle-toggle::before {
+  position: absolute;
+  inset: 0 0 -21px;
+  content: '';
 }
 .routine-panel .routine-muscle-toggle[aria-pressed='true'] {
   border-color: var(--p-accent);
