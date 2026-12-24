@@ -198,9 +198,9 @@
 /* Borders dialog: the title and tabs stay put, everything under them scrolls. Their spacing stays
    the same with larger text, which leaves the height to the list. */
 .popup-dialog.border-picker {
-  width: min(calc(100% - 1.5rem), 560px);
-  /* The browser's own limit at normal text, without its margins growing with the text. */
-  max-width: calc(100% - 38px);
+  /* The browser's own margin at normal text, which would grow with the text. */
+  width: min(calc(100% - 38px), 560px);
+  max-width: none;
   overflow: hidden;
   overflow: clip;
 }
