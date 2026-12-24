@@ -461,7 +461,7 @@ describe('the next workout, started on this device alone', () => {
   it.each(['lost', 'unsent'] as const)(
     'takes the place of one whose discard got no answer (%s)',
     async (fate) => {
-      const { box, server, sync } = nextStarted('discarded');
+      const { box, server, put, sync } = nextStarted('discarded');
       box.link = [fate];
       await sync.sync();
       box.local = next();
@@ -469,6 +469,8 @@ describe('the next workout, started on this device alone', () => {
       expect(sync.status).toBe('synced');
       expect(exercises(server.now.draft)).toEqual(['press 5']);
       expect(exercises(box.local)).toEqual(['press 5']);
+      // The discard is sent by itself: replaced, a Train together partner would not hear of it.
+      expect(put.mock.lastCall![0]).toMatchObject({ base: null, draft: box.local });
     },
   );
 

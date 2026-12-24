@@ -290,8 +290,11 @@ save contract. The last one marks a finish without a revision, because no save o
 ever answered: a live copy on the server then means that one did arrive, so the server refuses the
 finish as changed elsewhere rather than end a copy another device may have logged more in. The
 device reads that copy and, when it is exactly its own save, sends the finish again with its
-revision (`finishAfterOwnLostSave`); otherwise the workout waits for review. Open the updated app on
-each device to participate in live draft sync.
+revision (`finishAfterOwnLostSave`); otherwise the workout waits for review. A workout started
+before the server answered the discard of the one before it waits until that discard is accepted;
+one started while a finish is still on its way waits until that workout is saved. The device asks
+only when another device changed the discarded workout or started one of its own. Open the updated
+app on each device to participate in live draft sync.
 
 A superset needs two exercises. Removing one of a pair, or two devices each removing a different
 exercise of a group of three, can leave one: the logger ends that superset
