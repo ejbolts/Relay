@@ -20,6 +20,7 @@ _Relay was called Gym Logger before version 1.0._
 
 **A simpler Home** — Up next, This week and Sets per muscle lead Home, and the calendar button turns This week into your training calendar.
 
+- **Repeat a workout:** Open any past session in Training and choose Repeat workout to start it again with the same exercises and your latest weights.
 - **Faster opening:** Home appears much sooner, above all on a first visit, on a weak signal or when several people open Relay at once, and downloads only what changed.
 - **Smoother everywhere:** Tabs switch at once, scrolling and the live workout sheet stay smooth on slower phones, and saving a workout is quicker on a long history.
 - **Cardio in Training:** Sessions shows this week's cardio minutes with Log cardio, and Cardio trend opens the trend chart and weekly zone goals.
