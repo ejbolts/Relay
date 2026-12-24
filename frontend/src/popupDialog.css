@@ -22,6 +22,11 @@
   --popup-radius: 24px;
 }
 
+/* The browser's own limit is "100% - 6px - 2em", which takes a fifth of a phone with large text. */
+:where(.popup-dialog) {
+  max-width: calc(100% - 6px - min(2em, 32px));
+}
+
 /* Sizes */
 .popup-dialog--compact {
   width: min(calc(100% - min(2rem, 32px)), 24rem);
@@ -104,6 +109,7 @@
 
 .popup-dialog-footer > button {
   padding-inline: min(1rem, 16px);
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
@@ -309,9 +315,11 @@
 }
 
 .popup-dialog--screen > header {
-  gap: 0.75rem;
-  padding: calc(0.5rem + env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.75rem
-    max(0.75rem, env(safe-area-inset-left));
+  --screen-pad: min(0.75rem, 12px);
+  gap: var(--screen-pad);
+  padding: calc(0.5rem + env(safe-area-inset-top))
+    max(var(--screen-pad), env(safe-area-inset-right)) 0.75rem
+    max(var(--screen-pad), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--p-page) 96%, transparent);
 }
 

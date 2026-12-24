@@ -1649,11 +1649,12 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
 /* An edited workout's Save, beside Delete in its header. */
 .overlay-header-save {
   position: relative;
-  min-width: 4.25rem;
+  /* Capped: large text needs the room for the title beside it. */
+  min-width: min(4.25rem, 68px);
   height: 2.5rem;
   border: 1px solid transparent;
   border-radius: 12px;
-  padding: 0 1rem;
+  padding: 0 min(1rem, 16px);
   background: var(--p-accent);
   color: #fff;
   font-size: 0.9375rem;
