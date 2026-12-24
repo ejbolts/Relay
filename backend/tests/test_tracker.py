@@ -299,6 +299,7 @@ def test_default_muscle_mappings_are_resynchronized(client):
         hamstrings.contribution_factor = 0.5
         db.commit()
         seed_muscle_mappings(db, client.user["id"])
+        db.commit()
 
     updated = next(
         item
@@ -875,6 +876,7 @@ def test_sample_seed_creates_one_week_once(client):
         assert seed_sample_workouts(db, user_id) == 0
         assert seed_sample_body_measurements(db, user_id) == 3
         assert seed_sample_body_measurements(db, user_id) == 0
+        db.commit()
 
     workouts = client.get("/api/workouts").json()
     assert len(workouts) == 5

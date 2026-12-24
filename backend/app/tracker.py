@@ -6,8 +6,10 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
+from functools import partial
 from typing import Annotated, Literal, NamedTuple
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
@@ -34,7 +36,12 @@ from .auth import CurrentUser, as_utc, get_current_user
 from .body_measurement_csv import export_body_measurements, import_body_measurements
 from .body_sizes import PREFIX as BODY_SIZES_PREFIX
 from .body_sizes import BodySizeLog
-from .border_impact import BorderImpactRead, border_impact
+from .border_impact import (
+    BorderImpactRead,
+    border_impact,
+    edit_impact,
+    missing_awards,
+)
 from .cardio_energy import cardio_energy_periods
 from .cardio_estimates import attach_body_weights
 from .cardio_ocr import CardioScreenshotError, scan_cardio_screenshot
@@ -65,6 +72,7 @@ from .exercise_aliases import canonical_exercise_name
 from .exercise_merge import exercise_aliases, merge_exercise, resolve_exercise_id
 from .machine_photos import canonical_photo, merge_machine_photos
 from .machine_settings import MachineSettingsUpdate, settings_key
+from .member_day import latest_day, member_today
 from .models import (
     ActiveWorkoutSync,
     BodyMeasurement,
@@ -90,19 +98,23 @@ from .models import (
     WorkoutType,
     movement_machine_photos,
 )
+from .one_moment import one_moment
 from .photo_storage import (
     PhotoValidationError,
     delete_machine_photo_files,
     store_machine_photo,
 )
 from .photo_variants import medium_copy
+from .presence import after_commit_notice
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
-from .profile_badges import reconcile_profile_awards
+from .profile_badges import reconcile_awards_with, reconcile_profile_awards
+from .profile_borders import load_border_history
 from .read_cache import conditional_read
 from .relative_strength import (
     BodyweightHistory,
-    carries_bodyweight,
+    body_load,
+    carries_bodyweight,  # noqa: F401 (the exercise catalogue in #676 uses it here)
     estimated_max,
     relative_strength,
     strength_for_size,
@@ -285,8 +297,9 @@ def _broadcast_training_revisions(session: Session) -> None:
     pending = session.info.pop(_PENDING_REVISIONS_INFO_KEY, None)
     if not pending:
         return
-    for user_id, revision in pending.items():
-        presence_hub.training_revision_changed(user_id, revision)
+    with after_commit_notice():
+        for user_id, revision in pending.items():
+            presence_hub.training_revision_changed(user_id, revision)
 
 
 @sa_event.listens_for(Session, "after_rollback")
@@ -658,6 +671,10 @@ def workout_recommendation(
 
 
 def seed_default_exercises(db: Session, user_id: str) -> None:
+    """Add missing default exercises and bring the others up to date, with their muscles.
+
+    No commit: the caller saves them together with what depends on them.
+    """
     existing = {
         item.name.casefold(): item
         for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
@@ -743,7 +760,7 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
             )
     if renamed_default or equipment_backfilled or promoted_custom:
         bump_workout_cache_revision(db, user_id)
-    db.commit()
+    db.flush()
     seed_muscle_mappings(db, user_id)
 
 
@@ -1218,7 +1235,7 @@ def export_body_measurement_csv(
         statement = statement.where(BodyMeasurement.measurement_date <= end_date)
     measurements = list(db.scalars(statement))
     content = export_body_measurements(measurements)
-    filename = f"body-weight-{date.today().isoformat()}.csv"
+    filename = f"body-weight-{member_today().isoformat()}.csv"
     return Response(
         content=content.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
@@ -1231,7 +1248,7 @@ def export_body_measurement_csv(
     response_model=BodyMeasurementCsvImportRead,
     status_code=201,
 )
-async def import_body_measurement_csv(
+def import_body_measurement_csv(
     db: DbSession, user: CurrentUser, file: Annotated[UploadFile, File(...)]
 ) -> BodyMeasurementCsvImportRead:
     if file.content_type not in {
@@ -1243,8 +1260,8 @@ async def import_body_measurement_csv(
         "application/octet-stream",
     }:
         raise HTTPException(status_code=415, detail="Choose a CSV or tab-separated text file.")
-    raw = await file.read(5 * 1024 * 1024 + 1)
-    await file.close()
+    raw = file.file.read(5 * 1024 * 1024 + 1)
+    file.file.close()
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Body-weight CSV imports are limited to 5 MB.")
     try:
@@ -1430,8 +1447,8 @@ def update_exercise_partial_sets(
     if not exercise:
         raise HTTPException(status_code=404, detail="Exercise was not found.")
     week_day = training_preferences(db, user.id).week_start
-    week_start = start_of_week(payload.week_start or date.today(), week_day)
-    if week_start > start_of_week(date.today(), week_day):
+    week_start = start_of_week(payload.week_start or member_today(), week_day)
+    if week_start > start_of_week(member_today(), week_day):
         raise HTTPException(status_code=422, detail="Choose this week or an earlier week.")
     entry = db.get(ExercisePartialSetWeek, (exercise.id, week_start))
     if entry:
@@ -1507,6 +1524,10 @@ def list_machine_photo_workouts(
     photo_id: str, db: DbSession, user: CurrentUser
 ) -> list[TrainingWorkout]:
     """Saved workouts where this machine was pinned, newest first."""
+    return one_moment(db, lambda: machine_photo_workouts(photo_id, db, user))
+
+
+def machine_photo_workouts(photo_id: str, db: Session, user: User) -> list[TrainingWorkout]:
     photo = get_owned(db, MachinePhoto, photo_id, user.id)
     if not photo:
         raise HTTPException(status_code=404, detail="Machine photo was not found.")
@@ -1594,7 +1615,7 @@ def last_used_machine_photos(
     response_model=MachinePhotoRead,
     status_code=201,
 )
-async def upload_machine_photo(
+def upload_machine_photo(
     exercise_id: str,
     db: DbSession,
     user: CurrentUser,
@@ -1619,10 +1640,14 @@ async def upload_machine_photo(
         db, user, MachinePhoto, limits.photos_per_account, "photos_per_account", PHOTO_NOT_UPLOADED
     )
     try:
-        stored = await store_machine_photo(
-            upload=file,
-            settings=settings,
-            max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+        # This handler waits for the database, so it keeps to a worker thread.
+        stored = from_thread.run(
+            partial(
+                store_machine_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
@@ -1768,7 +1793,7 @@ def delete_machine_photo(
 
 
 @router.post("/workouts/{workout_id}/photos", response_model=WorkoutPhotoRead, status_code=201)
-async def upload_workout_photo(
+def upload_workout_photo(
     workout_id: str,
     db: DbSession,
     user: CurrentUser,
@@ -1795,10 +1820,14 @@ async def upload_workout_photo(
         PHOTO_NOT_UPLOADED,
     )
     try:
-        stored = await store_machine_photo(
-            upload=file,
-            settings=settings,
-            max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+        # This handler waits for the database, so it keeps to a worker thread.
+        stored = from_thread.run(
+            partial(
+                store_machine_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
@@ -1949,7 +1978,7 @@ def zone2_week(
         item.duration_minutes
         for item in sessions
         if effective_zone(item, preferences) == 2
-        and week <= item.session_date <= min(end, date.today())
+        and week <= item.session_date <= min(end, member_today())
     )
     completed = session_minutes
     return Zone2WeekRead(
@@ -2006,7 +2035,7 @@ def delete_body_sizes(measurement_date: date, db: DbSession, user: CurrentUser) 
 def get_training_split(
     db: DbSession, user: CurrentUser, on_date: date | None = None
 ) -> TrainingSplitRead | None:
-    return split_read(db, user.id, saved_training_split(db, user.id), on_date or date.today())
+    return split_read(db, user.id, saved_training_split(db, user.id), on_date or member_today())
 
 
 @router.put("/training-split", response_model=TrainingSplitRead)
@@ -2026,7 +2055,7 @@ def update_training_split(
     set_setting(db, user.id, TRAINING_SPLIT_KEY, payload.model_dump_json())
     bump_workout_cache_revision(db, user.id)
     db.commit()
-    return split_read(db, user.id, payload, on_date or date.today())
+    return split_read(db, user.id, payload, on_date or member_today())
 
 
 @router.put("/training-split/position", response_model=TrainingSplitRead)
@@ -2034,7 +2063,7 @@ def update_training_split_position(
     payload: SplitPositionUpdate, db: DbSession, user: CurrentUser, on_date: date | None = None
 ) -> TrainingSplitRead:
     """Move the active split to another day: Skip on Up next, or its Undo."""
-    today = on_date or date.today()
+    today = on_date or member_today()
     split = shift_split(db, user.id, payload.step, today)
     bump_workout_cache_revision(db, user.id)
     db.commit()
@@ -2197,7 +2226,7 @@ def update_cardio_preferences(
 def read_cardio_overview(
     request: Request, response: Response, db: DbSession, user: CurrentUser
 ) -> Response:
-    # Counts weeks and periods from the server's today, which is in the key.
+    # Counts weeks and periods from the member's today, which is in the key.
     return conditional_read(request, response, db, user, lambda: cardio_overview(db, user))
 
 
@@ -2215,14 +2244,14 @@ def cardio_overview(db: Session, user: User) -> CardioOverviewRead:
             .order_by(CardioSession.session_date.desc())
         )
     )
-    current_start = start_of_week(date.today(), preferences.week_start)
+    current_start = start_of_week(member_today(), preferences.week_start)
     personal = cardio_preferences(db, user.id)
     for session in sessions:
         classify_session(session, personal)
     attach_body_weights(db, user.id, sessions)
     return CardioOverviewRead(
         cardio_preferences=personal,
-        goal_weeks=cardio_goal_weeks(sessions, current_start, personal, date.today()),
+        goal_weeks=cardio_goal_weeks(sessions, current_start, personal, member_today()),
         preferences=preferences,
         current_week=zone2_week(sessions, current_start, preferences.zone2_goal_minutes, personal),
         previous_weeks=[
@@ -2235,7 +2264,7 @@ def cardio_overview(db: Session, user: User) -> CardioOverviewRead:
             for offset in range(1, 9)
         ],
         sessions=sessions,
-        energy_periods=cardio_energy_periods(sessions, date.today(), preferences.week_start),
+        energy_periods=cardio_energy_periods(sessions, member_today(), preferences.week_start),
     )
 
 
@@ -2600,8 +2629,11 @@ def list_personal_records(
         response,
         db,
         user,
-        lambda: personal_records(
-            db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+        lambda: one_moment(
+            db,
+            lambda: personal_records(
+                db, user, exercise_id, workout_id, include_blocks, include_fresh_start
+            ),
         ),
     )
 
@@ -2818,7 +2850,7 @@ def training_block_summary(
             item for item in config.blocks if item.start_date < block.start_date and not item.deload
         ]
         previous = earlier[-1] if earlier else None
-    today = date.today()
+    today = member_today()
     first = (previous or block).start_date
     workouts = list(
         db.scalars(
@@ -2866,11 +2898,11 @@ def weekly_muscle_volume(
     start: date | None = None,
     end: date | None = None,
 ) -> list[MuscleVolumeRead]:
-    end_date = end or date.today()
+    end_date = end or member_today()
     start_date = start or start_of_week(end_date, training_preferences(db, user.id).week_start)
     if start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
-    workouts = workouts_between(db, user.id, start_date, end_date)
+    workouts = one_moment(db, lambda: workouts_between(db, user.id, start_date, end_date))
     totals = muscle_volume(workouts, start_date, end_date)
     return [
         MuscleVolumeRead(muscle_name=name, set_total=value)
@@ -2937,7 +2969,7 @@ def repeated_finish(
 
 @router.get("/workouts", response_model=list[TrainingWorkoutRead])
 def list_workouts(db: DbSession, user: CurrentUser) -> list[TrainingWorkout]:
-    return with_trained_with(db, user, workouts_between(db, user.id))
+    return one_moment(db, lambda: with_trained_with(db, user, workouts_between(db, user.id)))
 
 
 @router.get("/training-time", response_model=TrainingTimeRead)
@@ -2975,8 +3007,13 @@ def read_workout_snapshot(
 def get_workout_snapshot(
     db: Session, user: User, start: date | None, end: date | None, compact: bool = False
 ) -> WorkoutSnapshotRead | CompactWorkoutSnapshotRead:
-    revision = workout_cache_revision(db, user.id)
-    workouts = with_trained_with(db, user, workouts_between(db, user.id, start, end))
+    revision, workouts = one_moment(
+        db,
+        lambda: (
+            workout_cache_revision(db, user.id),
+            with_trained_with(db, user, workouts_between(db, user.id, start, end)),
+        ),
+    )
     if compact:
         return CompactWorkoutSnapshotRead(
             revision=revision,
@@ -3098,9 +3135,8 @@ def exercise_history_baselines(
     estimate_bests: dict[str, BestSet] = {}
     block_estimate_bests: dict[str, dict[str, BestSet]] = defaultdict(dict)
     fresh_estimate_bests: dict[str, dict[date, BestSet]] = defaultdict(dict)
-    # Many sets share a day, and an exercise its equipment: look each up once.
+    # Many sets share a day: look each up once.
     scopes_by_day: dict[date, tuple[date | None, TrainingBlock | None]] = {}
-    carries_by_equipment: dict[str | None, bool] = {}
 
     def scopes_on(day: date) -> tuple[date | None, TrainingBlock | None]:
         scopes = scopes_by_day.get(day)
@@ -3146,26 +3182,24 @@ def exercise_history_baselines(
                     bests.add(row.duration_seconds, row.distance_km, distances)
             continue
         # Mirrors the client's PR-eligibility check for strength sets.
-        if (
-            row.kind != ExerciseKind.STRENGTH
-            or not is_pr_eligible(row)
-            or row.weight_kg is None
-            or row.weight_kg < 0
-            or not row.reps
-        ):
+        if row.kind != ExerciseKind.STRENGTH or not is_pr_eligible(row) or not row.reps:
+            continue
+        load = body_load(row.exercise_name, row.equipment)
+        counted_kg = load.weight(row.weight_kg)
+        if counted_kg is None:
             continue
         exercise_id, workout_date = row.exercise_id, row.workout_date
-        weight_kg, reps = row.weight_kg, row.reps
+        # As logged, so help on an assisted exercise stays positive; an empty weight reads as 0.
+        weight_kg, reps = row.weight_kg or 0, row.reps
         # Four decimals absorb unit-conversion noise, as in the client's comparison.
         weight = round(weight_kg, 4)
         weights[weight] = max(weights.get(weight, 0), reps)
         bodyweight = bodyweights.on(workout_date, row.bodyweight_kg)
         ratio = relative_strength(weight_kg, bodyweight)
-        carries = carries_by_equipment.get(row.equipment)
-        if carries is None:
-            carries = carries_by_equipment[row.equipment] = carries_bodyweight(row.equipment)
-        strength = strength_for_size(weight_kg, reps, bodyweight, bodyweight_exercise=carries)
-        estimate = estimated_max(weight_kg, reps)
+        strength = strength_for_size(
+            counted_kg, reps, bodyweight, bodyweight_exercise=load.carries_body
+        )
+        estimate = estimated_max(counted_kg, reps)
         strength_set = (
             None if strength is None else (strength, weight_kg, reps, bodyweight, workout_date)
         )
@@ -3369,6 +3403,16 @@ def export_workout_csv(
     end_date: date | None = None,
     workout_id: str | None = None,
 ) -> Response:
+    return one_moment(db, lambda: workout_csv(db, user, start_date, end_date, workout_id))
+
+
+def workout_csv(
+    db: Session,
+    user: User,
+    start_date: date | None,
+    end_date: date | None,
+    workout_id: str | None,
+) -> Response:
     if start_date and end_date and start_date > end_date:
         raise HTTPException(status_code=422, detail="Start date must not be after end date.")
     statement = (
@@ -3406,7 +3450,7 @@ def export_workout_csv(
     if end_date:
         cardio_statement = cardio_statement.where(CardioSession.session_date <= end_date)
     content = export_workouts(workouts, list(db.scalars(cardio_statement)))
-    filename = f"relay-workouts-{date.today().isoformat()}.csv"
+    filename = f"relay-workouts-{member_today().isoformat()}.csv"
     return Response(
         content=content.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
@@ -3414,7 +3458,7 @@ def export_workout_csv(
     )
 
 
-async def read_workout_csv(file: UploadFile) -> bytes:
+def read_workout_csv(file: UploadFile) -> bytes:
     if file.content_type not in {
         None,
         "text/csv",
@@ -3424,8 +3468,8 @@ async def read_workout_csv(file: UploadFile) -> bytes:
         "application/octet-stream",
     }:
         raise HTTPException(status_code=415, detail="Choose a CSV or tab-separated text file.")
-    raw = await file.read(20 * 1024 * 1024 + 1)
-    await file.close()
+    raw = file.file.read(20 * 1024 * 1024 + 1)
+    file.file.close()
     if len(raw) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="CSV imports are limited to 20 MB.")
     return raw
@@ -3564,7 +3608,7 @@ def undo_import_batch(
 
 
 @router.post("/workouts/import/preview", response_model=CsvImportPreviewRead)
-async def preview_workout_csv(
+def preview_workout_csv(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
@@ -3574,7 +3618,7 @@ async def preview_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
 ) -> CsvImportPreviewRead:
-    raw = await read_workout_csv(file)
+    raw = read_workout_csv(file)
     try:
         plan = plan_import(
             db,
@@ -3621,7 +3665,7 @@ async def preview_workout_csv(
 
 
 @router.post("/workouts/import", response_model=CsvImportRead, status_code=201)
-async def import_workout_csv(
+def import_workout_csv(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
@@ -3631,7 +3675,7 @@ async def import_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
 ) -> CsvImportRead:
-    raw = await read_workout_csv(file)
+    raw = read_workout_csv(file)
     try:
         # Serialize comparison and writes, including two imports that finish together.
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
@@ -3672,7 +3716,9 @@ async def import_workout_csv(
 
 @router.get("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
 def get_workout(workout_id: str, db: DbSession, user: CurrentUser) -> TrainingWorkout:
-    return with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(
+        db, lambda: with_trained_with(db, user, load_workout(db, user.id, workout_id))
+    )
 
 
 @router.put("/workouts/{workout_id}", response_model=TrainingWorkoutRead)
@@ -3684,7 +3730,11 @@ def update_workout(
     settings: SettingsDependency,
     response: Response,
     client_version: ClientVersion = None,
+    check_awards: bool = False,
 ) -> TrainingWorkout:
+    """Replace a saved workout. With ``check_awards``, a save that would take away a border or
+    badge the account has is refused with 409 ``awards_at_stake``, which lists them, and changes
+    nothing; the app asks and saves again without it. Older apps don't send it."""
     workout = load_workout(db, user.id, workout_id)
     if payload.active_workout_revision is not None:
         active = db.get(ActiveWorkoutSync, user.id)
@@ -3698,7 +3748,9 @@ def update_workout(
             report_workout_revision(response, db, user.id)
             return repeated_finish(db, user, str(payload.active_workout_session_id), workout)
     try:
-        replace_workout(db, user, settings, workout, payload, client_version)
+        replace_workout(
+            db, user, settings, workout, payload, client_version, check_awards=check_awards
+        )
     except WorkoutConflict:
         db.rollback()
         db.expire_all()
@@ -3716,6 +3768,15 @@ def update_workout(
     return with_trained_with(db, user, saved)
 
 
+def awards_at_stake(loss: BorderImpactRead) -> HTTPException:
+    """Refuses an edit that would take away borders or badges, and lists them."""
+    refusal = api_error(
+        409, "awards_at_stake", "These changes would take away a border or badge you have."
+    )
+    refusal.detail["error"]["awards"] = loss.model_dump(mode="json")
+    return refusal
+
+
 def replace_workout(
     db: Session,
     user: User,
@@ -3723,8 +3784,14 @@ def replace_workout(
     workout: TrainingWorkout,
     payload: TrainingWorkoutCreate,
     client_version: str | None,
+    *,
+    check_awards: bool = False,
 ) -> None:
-    """Replace a saved workout, ending a resumed live draft; shared by the API and auto-save."""
+    """Replace a saved workout, ending a resumed live draft; shared by the API and auto-save.
+
+    With ``check_awards`` it raises ``awards_at_stake`` instead of saving an edit that would take
+    away a border or badge.
+    """
     # Refuse a stale editor before changing anything. Without a base revision (an older app
     # version) the workout is replaced unconditionally, as it was before revisions existed.
     advance_workout_revision(db, workout, payload.base_revision)
@@ -3745,7 +3812,24 @@ def replace_workout(
     # Train together: a resumed draft saved from a session links the workout too.
     session = payload.active_workout_session_id
     trained = link_trained_together(db, user.id, str(session) if session else None, workout.id)
-    reconcile_profile_awards(db, user)
+    if check_awards:
+        db.flush()
+        today = latest_day()
+        history = load_border_history(db, user, today)
+        missing = missing_awards(db, user, history, today)
+        if any(missing):
+            # Undone before the second look, so no other save waits for it.
+            workout_id = workout.id
+            db.rollback()
+            loss = one_moment(db, lambda: edit_impact(db, user, missing, today))
+            if loss.borders or loss.badges:
+                raise awards_at_stake(loss)
+            # Another device can have deleted it meanwhile: not found, as on any other save.
+            workout = load_workout(db, user.id, workout_id)
+            return replace_workout(db, user, settings, workout, payload, client_version)
+        reconcile_awards_with(db, user, history, today)
+    else:
+        reconcile_profile_awards(db, user)
     db.commit()
     backfill_completed_video_links(db, workout.workout_date, user_id=user.id)
     presence_hub.active_workout_changed(user.id)
@@ -3755,7 +3839,7 @@ def replace_workout(
 @router.get("/workouts/{workout_id}/border-impact", response_model=BorderImpactRead)
 def workout_border_impact(workout_id: str, db: DbSession, user: CurrentUser) -> BorderImpactRead:
     """The borders deleting this workout would take away, for the delete confirmation."""
-    return border_impact(db, user, load_workout(db, user.id, workout_id))
+    return one_moment(db, lambda: border_impact(db, user, load_workout(db, user.id, workout_id)))
 
 
 @router.delete("/workouts/{workout_id}", status_code=204)
@@ -3972,7 +4056,11 @@ def read_dashboard(
     """
     # Read on every opening; it changes with the account's data and the date (both in the key).
     return conditional_read(
-        request, response, db, user, lambda: dashboard(db, user, calendar_start, on_date, compact)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: dashboard(db, user, calendar_start, on_date, compact)),
     )
 
 
@@ -3983,7 +4071,7 @@ def dashboard(
     on_date: date | None,
     compact: bool = False,
 ) -> DashboardRead:
-    today = on_date or date.today()
+    today = on_date or member_today()
     preferences = training_preferences(db, user.id)
     week_start = start_of_week(today, preferences.week_start)
     # Weekly figures look back four weeks before the oldest week of sets history, so a calendar
@@ -4194,7 +4282,7 @@ def read_exercise_library_progress(
 def exercise_library_progress(
     db: Session, user: User, block_id: str | None
 ) -> list[ExerciseLibrarySummaryRead]:
-    today = date.today()
+    today = member_today()
     block = None
     if block_id:
         block = next((b for b in training_blocks(db, user.id).blocks if b.id == block_id), None)
@@ -4220,7 +4308,10 @@ def exercise_library_progress(
             WorkoutSet.failed,
             WorkoutSet.target_reps,
             WorkoutSet.machine_photo_id,
+            WorkoutSet.bodyweight_kg,
             WorkoutMovement.exercise_id,
+            Exercise.name.label("exercise_name"),
+            Exercise.equipment,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
         )
@@ -4232,15 +4323,20 @@ def exercise_library_progress(
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
+    bodyweights = BodyweightHistory(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
     for row in rows:
         if not is_working_set(row):
             continue
         exercise_id = row.exercise_id
         key = (row.workout_date, row.workout_id)
-        estimate = (
-            estimated_one_rep_max(row.weight_kg or 0, row.reps or 0) if is_pr_eligible(row) else 0.0
+        assisted = body_load(row.exercise_name, row.equipment).assisted
+        lifted = (
+            lifted_weight(row, row.workout_date, True, bodyweights)
+            if assisted
+            else (row.weight_kg or 0)
         )
+        estimate = estimated_one_rep_max(lifted, row.reps or 0) if is_pr_eligible(row) else 0.0
         if exercise_id in factors and row.machine_photo_id:
             estimate *= factors[exercise_id].get(row.machine_photo_id, 1.0)
         sessions[exercise_id][key] = max(sessions[exercise_id].get(key, 0), estimate)
@@ -4288,19 +4384,45 @@ def movement_machine_id(movement: WorkoutMovement) -> str | None:
     return machine_ids.pop() if len(machine_ids) == 1 else None
 
 
+def lifted_weight(
+    item: WorkoutSet | Row,
+    workout_date: date,
+    assisted: bool,
+    bodyweights: BodyweightHistory,
+) -> float:
+    """The weight a set's estimates count: the logged one, or on an assisted lift the body less
+    the help. That is 0 while either is unknown."""
+    if not assisted:
+        return item.weight_kg or 0
+    bodyweight = bodyweights.on(workout_date, item.bodyweight_kg)
+    if bodyweight is None or item.weight_kg is None:
+        return 0.0
+    return max(bodyweight - item.weight_kg, 0.0)
+
+
 def progress_point(
     workout_date: date,
     workout_id: str,
     sets: list[WorkoutSet],
-    bodyweights: BodyweightHistory | None = None,
+    bodyweights: BodyweightHistory,
+    assisted: bool,
 ) -> ProgressPoint:
-    # A set with a missed rep counts for volume but not as the heaviest set.
+    # A set with a missed rep counts for volume but not as the heaviest set. The best set of an
+    # assisted lift is the one with the least help.
     best_set = max(
-        top_set_candidates(sets), key=lambda item: ((item.weight_kg or 0), (item.reps or 0))
+        top_set_candidates(sets),
+        key=lambda item: (
+            -(float("inf") if item.weight_kg is None else item.weight_kg)
+            if assisted
+            else (item.weight_kg or 0),
+            (item.reps or 0),
+        ),
     )
     best_e1rm = max(
         (
-            estimated_one_rep_max(item.weight_kg or 0, item.reps or 0)
+            estimated_one_rep_max(
+                lifted_weight(item, workout_date, assisted, bodyweights), item.reps or 0
+            )
             for item in sets
             if is_pr_eligible(item)
         ),
@@ -4309,10 +4431,8 @@ def progress_point(
     relative_sets = [
         (
             relative_strength(
-                item.weight_kg,
-                bodyweights.on(workout_date, item.bodyweight_kg)
-                if bodyweights
-                else item.bodyweight_kg,
+                lifted_weight(item, workout_date, assisted, bodyweights),
+                bodyweights.on(workout_date, item.bodyweight_kg),
             ),
             item,
         )
@@ -4325,13 +4445,7 @@ def progress_point(
         default=None,
     )
     relative_bodyweight = (
-        (
-            bodyweights.on(workout_date, best_relative[1].bodyweight_kg)
-            if bodyweights
-            else best_relative[1].bodyweight_kg
-        )
-        if best_relative
-        else None
+        bodyweights.on(workout_date, best_relative[1].bodyweight_kg) if best_relative else None
     )
     return ProgressPoint(
         relative_strength=best_relative[0] if best_relative else None,
@@ -4356,7 +4470,11 @@ def read_exercise_progress(
     block_id: str | None = None,
 ) -> Response:
     return conditional_read(
-        request, response, db, user, lambda: exercise_progress(exercise_id, db, user, block_id)
+        request,
+        response,
+        db,
+        user,
+        lambda: one_moment(db, lambda: exercise_progress(exercise_id, db, user, block_id)),
     )
 
 
@@ -4391,6 +4509,7 @@ def exercise_progress(
             movement_query = movement_query.where(TrainingWorkout.workout_date < block.end_date)
     movements = list(db.scalars(movement_query))
     bodyweights = BodyweightHistory(db, user.id)
+    assisted = body_load(exercise.name, exercise.equipment).assisted
     grouped: dict[tuple[date, str], list[WorkoutSet]] = defaultdict(list)
     by_machine: dict[tuple[date, str, str | None], list[WorkoutSet]] = defaultdict(list)
     for movement in movements:
@@ -4402,13 +4521,13 @@ def exercise_progress(
                 item
             )
     points = [
-        progress_point(workout_date, workout_id, sets, bodyweights)
+        progress_point(workout_date, workout_id, sets, bodyweights, assisted)
         for (workout_date, workout_id), sets in sorted(grouped.items())
         if sets
     ]
     machine_points = [
         MachineProgressPoint(
-            **progress_point(workout_date, workout_id, sets, bodyweights).model_dump(),
+            **progress_point(workout_date, workout_id, sets, bodyweights, assisted).model_dump(),
             machine_photo_id=machine_id,
         )
         for (workout_date, workout_id, machine_id), sets in sorted(
@@ -4420,6 +4539,8 @@ def exercise_progress(
         exercise=exercise,
         points=points,
         machine_points=machine_points,
-        personal_best_weight_kg=max((point.best_weight_kg for point in points), default=0),
+        personal_best_weight_kg=(min if assisted else max)(
+            (point.best_weight_kg for point in points), default=0
+        ),
         personal_best_estimated_1rm=max((point.estimated_1rm for point in points), default=0),
     )

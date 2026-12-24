@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .member_day import member_today
 from .models import (
     BodyMeasurement,
     Exercise,
@@ -19,17 +20,20 @@ SAMPLE_SEED_KEY = "sample_data_seeded"
 
 
 def seed_sample_workouts(db: Session, user_id: str) -> int:
-    """Seed an evaluation week once per user, never mixing samples into an existing log."""
+    """Seed an evaluation week once per user, never mixing samples into an existing log.
+
+    No commit, here or below: the caller saves the samples together with the account.
+    """
     if db.get(UserSetting, (user_id, SAMPLE_SEED_KEY)):
         return 0
     if db.scalar(select(func.count(TrainingWorkout.id)).where(TrainingWorkout.user_id == user_id)):
         db.add(UserSetting(user_id=user_id, key=SAMPLE_SEED_KEY, value="skipped_existing_workouts"))
-        db.commit()
+        db.flush()
         return 0
     exercises = {
         item.name: item for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
     }
-    today = date.today()
+    today = member_today()
     specs = (
         (
             4,
@@ -127,7 +131,7 @@ def seed_sample_workouts(db: Session, user_id: str) -> int:
     cardio.movements.append(running)
     db.add(cardio)
     db.add(UserSetting(user_id=user_id, key=SAMPLE_SEED_KEY, value=today.isoformat()))
-    db.commit()
+    db.flush()
     return 5
 
 
@@ -140,7 +144,7 @@ def seed_sample_body_measurements(db: Session, user_id: str) -> int:
         )
     ):
         return 0
-    today = date.today()
+    today = member_today()
     for days_ago, weight, body_fat in ((4, 83.8, 17.6), (2, 83.5, 17.3), (1, 83.3, 17.1)):
         db.add(
             BodyMeasurement(
@@ -152,5 +156,5 @@ def seed_sample_body_measurements(db: Session, user_id: str) -> int:
                 is_sample=True,
             )
         )
-    db.commit()
+    db.flush()
     return 3

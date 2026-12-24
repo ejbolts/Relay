@@ -8,7 +8,7 @@ import {
   type MachineView,
   type ProgressViewPoint,
 } from './machineWeights';
-import { personalBestProgressPoint } from './progressChart';
+import { lowerIsBetter, personalBestProgressPoint } from './progressChart';
 import { blockOn, recordsForBlock } from './trainingBlocks';
 import { isCountedRecord } from './trainingSummary';
 import type {
@@ -108,10 +108,18 @@ export function exerciseProgressView(
   const referenceMachine = normalised
     ? mapping?.machines.find((item) => item.id === mapping.reference_machine_id)
     : undefined;
-  const points: ProgressViewPoint[] = progress ? progressViewPoints(progress, mapping, view) : [];
+  // On a lift that logs help, the least help is the best set.
+  const leastHelp = progress !== null && lowerIsBetter(progress.exercise, 'best_weight_kg');
+  const points: ProgressViewPoint[] = progress
+    ? progressViewPoints(progress, mapping, view, leastHelp)
+    : [];
   const defaultView = view === 'all' && !normalised;
   const best = (metric: 'best_weight_kg' | 'estimated_1rm' | 'volume_kg') =>
-    personalBestProgressPoint(points, metric) as ProgressViewPoint | null;
+    personalBestProgressPoint(
+      points,
+      metric,
+      leastHelp && metric === 'best_weight_kg',
+    ) as ProgressViewPoint | null;
   const bestEstimate = best('estimated_1rm');
   const relativePoints =
     progress && normalised ? withNormalisedRelativeStrength(points, progress, mapping) : points;
@@ -124,6 +132,7 @@ export function exerciseProgressView(
     defaultView,
     /** Put before converted weights. */
     approx: normalised ? '≈ ' : '',
+    leastHelp,
     heaviest: best('best_weight_kg'),
     bestEstimate,
     bestVolume: best('volume_kg'),
@@ -135,7 +144,7 @@ export function exerciseProgressView(
         (point.relative_strength ?? 0) > (top?.relative_strength ?? 0) ? point : top,
       null,
     ),
-    recordIds: defaultView ? recordWorkoutIds : runningBestIds(points),
+    recordIds: defaultView ? recordWorkoutIds : runningBestIds(points, leastHelp),
   };
 }
 

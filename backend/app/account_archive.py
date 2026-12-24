@@ -33,6 +33,7 @@ import threading
 import time
 import uuid
 import zipfile
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -69,7 +70,20 @@ from .auth import CurrentUser
 from .config import Settings, get_settings
 from .database import get_db
 from .errors import api_error
-from .models import AccountBackup, AccountBackupKind, User, new_uuid, utc_now
+from .former_records import (
+    FORMER_RECORDS_KEY,
+    StrengthRecords,
+    keep_former_records,
+    read_records,
+)
+from .models import (
+    AccountBackup,
+    AccountBackupKind,
+    PersonalRecordType,
+    User,
+    new_uuid,
+    utc_now,
+)
 from .photo_storage import PhotoValidationError, _write_machine_variants
 from .read_cache import note_external_write
 from .tip_state import TIP_STATE_GENERATION_KEY, start_tip_state_generation
@@ -98,6 +112,10 @@ SAFETY_LABEL = "Before restore"
 KEPT_SAFETY_SNAPSHOTS = 2
 
 DAMAGED = "This file is not a Relay archive, or it is damaged."
+NOT_SAVED = (
+    "The server could not save this just now, for example because its disk is full. Nothing was "
+    "restored, and your archive is fine."
+)
 OTHER_VERSION = (
     "This archive was made by a newer version of Relay than this server runs, so it cannot be "
     "restored here yet."
@@ -619,6 +637,27 @@ def insert_rows(
     return inserted
 
 
+# Added to the account's own by the restore instead, see archived_records.
+SERVER_MANAGED_SETTINGS |= {FORMER_RECORDS_KEY}
+
+
+def archived_records(archive: sqlite3.Connection) -> StrengthRecords:
+    """The strength records an archive holds, with those it kept from before the present record
+    rule. The restore works records out again, and awards keep any that rule leaves out."""
+    kept = archive.execute(
+        "SELECT value FROM user_settings WHERE key = ?", (FORMER_RECORDS_KEY,)
+    ).fetchone()
+    records = read_records(kept[0]) if kept else {}
+    if not columns_of(archive, "personal_records"):  # check_schema lets it be missing.
+        return records
+    for exercise_id, workout_id in archive.execute(
+        "SELECT exercise_id, workout_id FROM personal_records WHERE record_type IN (?, ?)",
+        (PersonalRecordType.RELATIVE_STRENGTH.name, PersonalRecordType.ESTIMATED_1RM.name),
+    ):
+        records.setdefault(exercise_id, set()).add(workout_id)
+    return records
+
+
 def owned_counts(live: sqlite3.Connection, tables: list[str], user_id: str) -> dict[str, int]:
     return {
         table: live.execute(
@@ -704,7 +743,8 @@ def check_limits(db: Session, settings: Settings, user: User, counts: ArchiveCou
         )
 
 
-def prune_safety_snapshots(db: Session, settings: Settings, user_id: str) -> None:
+def drop_old_safety_snapshots(db: Session, settings: Settings, user_id: str) -> list[Path]:
+    """Delete all but the newest safety snapshots (no commit); the folders to delete after it."""
     snapshots = list(
         db.scalars(
             select(AccountBackup)
@@ -712,28 +752,60 @@ def prune_safety_snapshots(db: Session, settings: Settings, user_id: str) -> Non
             .order_by(AccountBackup.created_at.desc(), AccountBackup.id)
         )
     )
-    for snapshot in snapshots[KEPT_SAFETY_SNAPSHOTS:]:
-        shutil.rmtree(backup_folder(settings, user_id, snapshot.id), ignore_errors=True)
+    dropped = snapshots[KEPT_SAFETY_SNAPSHOTS:]
+    for snapshot in dropped:
         db.delete(snapshot)
-    db.commit()
+    return [backup_folder(settings, user_id, snapshot.id) for snapshot in dropped]
+
+
+@contextmanager
+def restoring_session(db: Session) -> Iterator[tuple[Session, sqlite3.Connection]]:
+    """A session that already holds the write lock, with its plain connection to copy rows.
+
+    Both write in one transaction, so everything a restore changes is saved by one commit.
+    Foreign keys are off, so deleting this account's rows does not cascade into friends' rows.
+    """
+    with db.get_bind().connect() as connection:
+        live = connection.connection.driver_connection
+        live.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with Session(connection, autoflush=False, expire_on_commit=False) as session:
+                session.connection().exec_driver_sql("BEGIN IMMEDIATE")
+                yield session, live
+        finally:
+            # The connection goes back to the app's pool, where every other request needs them
+            # on. SQLite ignores the switch while a transaction, such as a refused one, is open.
+            live.rollback()
+            live.execute("PRAGMA foreign_keys = ON")
+
+
+def is_listed(live: sqlite3.Connection, backup_id: str) -> bool:
+    found = live.execute("SELECT 1 FROM main.account_backups WHERE id = ?", (backup_id,))
+    return found.fetchone() is not None
+
+
+def server_cannot_save(error: sqlite3.Error) -> bool:
+    """Whether the server's disk or database refused, rather than something in the archive."""
+    # The low byte is the plain code; the rest says more about where it happened.
+    code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+    return code in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_BUSY)
 
 
 def restore_archive(
     db: Session, settings: Settings, user: User, staged: StagedArchive
 ) -> ArchiveRestored:
     """Replace ``user``'s training data with the staged archive's, or change nothing."""
-    user_id = user.id
+    user_id, username = user.id, user.username
     check_limits(db, settings, user, staged.counts)
     try:
-        create_account_snapshot(
-            db, settings, user, f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
-        )
+        label = f"{SAFETY_LABEL} {utc_now():%Y-%m-%d %H:%M:%S} UTC"
+        # Listed by the restore's own save, so a refused restore never pushes out an older one.
+        snapshot = create_account_snapshot(db, settings, user, label, save=False)
     except BackupError as error:
         raise ArchiveError(
             "Your current data could not be backed up first, so nothing was restored.",
             status_code=500,
         ) from error
-    prune_safety_snapshots(db, settings, user_id)
     # End this request's read transaction: the restore writes through its own connection.
     db.rollback()
 
@@ -743,17 +815,13 @@ def restore_archive(
     try:
         with closing(open_untrusted(staged.database)) as archive:
             photos, skipped = prepare_photos(settings, staged, archive)
+            former = archived_records(archive)
             new_files = [
                 name
                 for photo in photos.values()
                 for name in (photo.full_filename, photo.thumbnail_filename)
             ]
-            with closing(
-                sqlite3.connect(settings.database_path, timeout=30, isolation_level=None)
-            ) as live:
-                # Off, so deleting this account's rows does not cascade into friends' rows.
-                live.execute("PRAGMA foreign_keys = OFF")
-                live.execute("BEGIN IMMEDIATE")
+            with restoring_session(db) as (restoring, live):
                 try:
                     already_broken = {
                         (row[0], row[1])
@@ -804,31 +872,43 @@ def restore_archive(
                     restored = count_rows(live, user_id)
                     # Devices adopt the restored tips instead of merging older copies back in.
                     start_tip_state_generation(live, user_id)
-                    live.execute("COMMIT")
-                    committed = True
                 except sqlite3.IntegrityError as error:
-                    live.execute("ROLLBACK")
                     raise ArchiveError(OTHER_ACCOUNT) from error
                 except sqlite3.Error as error:
-                    live.execute("ROLLBACK")
+                    if server_cannot_save(error):
+                        raise ArchiveError(NOT_SAVED, status_code=500) from error
                     raise ArchiveError(DAMAGED) from error
+                restoring.add(snapshot)
+                restoring.flush()
+                rebuild_personal_records(restoring, user_id)
+                # After the rebuild: only records today's rule leaves out are kept.
+                keep_former_records(restoring, user_id, former)
+                # A new revision tells this account's other devices to reload their training data.
+                set_setting(restoring, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
+                # The restore also cleared friends' comments, reactions and train together links
+                # on this account's old workouts, through the plain connection.
+                note_external_write(restoring, everyone=True)
+                old_snapshots = drop_old_safety_snapshots(restoring, settings, user_id)
+                # Until the database says otherwise: a missing photo is worse than a spare file.
+                committed = True
+                try:
+                    restoring.commit()
                 except BaseException:
-                    live.execute("ROLLBACK")
+                    # What runs right after a commit can fail, too, and a full disk ends the
+                    # transaction by itself. Only the rows tell whether this was saved.
+                    live.rollback()
+                    committed = is_listed(live, snapshot.id)
                     raise
     finally:
         if not committed:
             remove_photo_files(settings, new_files)
+            shutil.rmtree(backup_folder(settings, user_id, snapshot.id), ignore_errors=True)
 
+    # Saved: only files that nothing names any more are left to delete.
     remove_photo_files(settings, set(old_files) - set(new_files))
-    db.expire_all()
-    rebuild_personal_records(db, user_id)
-    # A new revision tells this account's other devices to reload their training data.
-    set_setting(db, user_id, CACHE_REVISION_KEY, str(uuid.uuid4()))
-    # The restore also cleared friends' comments, reactions and train together links on this
-    # account's old workouts, through its own connection.
-    note_external_write(db, everyone=True)
-    db.commit()
-    logger.info("Restored an account archive for %s.", user.username)
+    for folder in old_snapshots:
+        shutil.rmtree(folder, ignore_errors=True)
+    logger.info("Restored an account archive for %s.", username)
     return ArchiveRestored(restored=restored, photos_skipped=len(skipped))
 
 
