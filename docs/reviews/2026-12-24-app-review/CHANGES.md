@@ -479,7 +479,7 @@ training, "regular" the one with a year. They show the difference between two ve
   nothing extra.
 - **Done when:** The example asks, cancelling leaves the workout exactly as it was, and adding a set or a note is as fast
   as before.
-- **Status:** Being built.
+- **Status:** Built, waiting for its review.
 
 ### C11. A weekly review that is fair to lighter weeks
 
@@ -534,7 +534,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** After a rename or merge, every earlier workout with that exercise is imported a second time (21 instead of 11 in the test).
 - **Plan:** Remember what each imported name became.
 - **Done when:** Renames, merges and hand-made matches all give no double, and the review says how many were already there.
-- **Status:** Being built.
+- **Status:** Built, waiting for its review.
 
 ### D4. A workout stays editable after merging exercises
 
@@ -550,7 +550,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** An old backup from a public time makes a private profile public again, body weight included, without a word.
 - **Plan:** One rule and one line in the preview.
 - **Done when:** No setting that shares something comes back wider than it is.
-- **Status:** Being built.
+- **Status:** Built, waiting for its review.
 
 ### D6. Cleared cardio numbers stay cleared
 
@@ -558,7 +558,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Cleared in the workout, they come back on the Cardio tab: 3,000 kcal and 240 bpm in the test.
 - **Plan:** Find why the old value is kept and stop it in both directions.
 - **Done when:** Workout, session and totals agree after clearing.
-- **Status:** Planned.
+- **Status:** Being built.
 
 ### D7. You see every comment on your own workouts
 
@@ -574,7 +574,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Both badges vanish, also from your profile, with their dates.
 - **Plan:** Keep the reward and its date, and nothing about the person who left.
 - **Done when:** The badge is still pinned after the friend's account is gone, and no trace of them is stored.
-- **Status:** Planned.
+- **Status:** Built, waiting for its review.
 
 ### D9. Right records on assisted and bodyweight lifts
 

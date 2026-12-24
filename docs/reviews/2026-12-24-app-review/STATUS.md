@@ -3,6 +3,12 @@
 Where this review stands, so a new session can continue from here. Base: `develop` at `6b2d36a1`
 (pending 1.5.0; the live app was 1.4.2). Newest entry first.
 
+- **24 Dec, 12:30 UTC:** 31 pull requests are open, #677 to #707. Stopped safely at the 5-hour usage limit, which renews
+  at 14:20 UTC; everything is committed and pushed. An outside review of ten pull requests found eight faults. Fixed: one
+  in #684, two in #700 and two in #703 (#700 and #703 now need #696 first). Under way when work stopped: sets lost after
+  a lost answer in #688, leftovers after account deletion in #693, sign-up that can't be repeated in #691. Built, waiting
+  for a review: C7, C10, D3, D5, D8. Half built: A5, A10 to A12, A17, A18 (review half done), C5, C13, D1, D4, D6, D7,
+  D9. Not started: A13 to A15, B2, B10, C4, C8, D10 to D16.
 - **24 Dec, 10:20 UTC:** 26 pull requests are open, #677 to #702, and all of them merge together, also with #676. Being
   built: A10, A11, A12, A17, A18, B9, C7, C10, C13. In review: C6, C12. Not started: A5, A13, A14, A15, B2, B10, C4,
   C5, C8. The machine stopped at 09:33 and nothing was lost. At the owner's request, a second sweep now looks for more:
