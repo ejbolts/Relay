@@ -190,7 +190,7 @@ function seriesOverlapsBox(
  * the line's end), then moves below or above when the text would cross the top or bottom, and
  * starts the label at the end instead when it would run off the left edge. When `series` is given
  * and the default side overlaps the plotted line, it takes the clear spot nearest to the goal's
- * line, on either side of it.
+ * line, on either side of it, or else the space in front of the line's start.
  */
 export function goalLabelPlacement(
   line: { x1: number; y1: number; x2: number; y2: number; label: string },
@@ -222,10 +222,10 @@ export function goalLabelPlacement(
     const xLeft = anchor === 'end' ? x - labelWidth : x;
     const xRight = anchor === 'end' ? x : x + labelWidth;
     const margin = 2;
-    const clear = (spot: number) =>
+    const clear = (spot: number, left = xLeft, right = xRight) =>
       spot - ascent >= 0 &&
       spot + descent <= chart.plotBottom &&
-      !seriesOverlapsBox(series, xLeft, xRight, spot - ascent - margin, spot + descent + margin);
+      !seriesOverlapsBox(series, left, right, spot - ascent - margin, spot + descent + margin);
     if (!clear(y)) {
       const above = goalLabelAbove(line);
       const below = goalLabelBelow(line);
@@ -236,9 +236,12 @@ export function goalLabelPlacement(
           .map((side) => (side === above ? side - away : side + away))
           .find((candidate) => clear(candidate));
         if (spot === undefined) continue;
-        y = spot;
-        break;
+        return { x, y: spot, anchor };
       }
+      const before = line.x1 - 4;
+      const level = Math.min(line.y1 + 4, chart.plotBottom - descent);
+      if (before - labelWidth >= series[0].x && clear(level, before - labelWidth, before))
+        return { x: before, y: level, anchor: 'end' };
     }
   }
   return { x, y, anchor };

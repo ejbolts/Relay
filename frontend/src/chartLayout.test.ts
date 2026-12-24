@@ -139,10 +139,27 @@ describe('goal label placement', () => {
     expect(label.y + 3).toBeLessThanOrEqual(chart.plotBottom);
   });
 
+  it('goes in front of a steep line when nothing beside its end is clear', () => {
+    const steep = { x1: 204, y1: 133, x2: 286, y2: 72, label: 'Goal 85.2 kg' };
+    const narrow = { width: 298, height: 170, plotRight: 286, plotBottom: 142 };
+    const series = [
+      { x: 40, y: 60 },
+      { x: 120, y: 100 },
+      { x: 220, y: 10 },
+      { x: 250, y: 70 },
+      { x: 286, y: 88 },
+    ];
+    expect(goalLabelPlacement(steep, narrow, null, series)).toEqual({
+      x: 200,
+      y: 137,
+      anchor: 'end',
+    });
+  });
+
   it('keeps its usual place when no spot near the line is clear', () => {
     const falling = { x1: 180, y1: 80, x2: 330, y2: 100, label: 'Goal 81.3 kg' };
-    const zigzag = Array.from({ length: 20 }, (_, index) => ({
-      x: 240 + index * 5,
+    const zigzag = Array.from({ length: 60 }, (_, index) => ({
+      x: 40 + index * 5,
       y: index % 2 ? 0 : 160,
     }));
     expect(goalLabelPlacement(falling, chart, null, zigzag)).toEqual(
