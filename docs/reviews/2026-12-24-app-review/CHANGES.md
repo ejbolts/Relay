@@ -345,7 +345,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "keep it alive".
 - **Done when:** A holiday, an illness, a late entry and a Sunday week start all give the expected number, and the card's
   heading no longer wraps at 320 to 440 px.
-- **Status:** Reviewed; the fixes are written and must be tested (`feature/weekly-streak`).
+- **Status:** Pull request open: [#680](https://github.com/ejbolts/Relay/pull/680).
 
 ### C2. Rewards that allow rest, illness and travel
 
@@ -371,7 +371,7 @@ training, "regular" the one with a year. They show the difference between two ve
   "4 more rewards in your Collection". The background becomes a ready-blurred picture that fades and moves.
 - **Done when:** Closing, reloading and finishing at every step keep the rest; the popup runs at about 60 frames a second
   on the same machine.
-- **Status:** Reviewed; some of the fixes are left (`feature/keep-unlocked-rewards`).
+- **Status:** Pull request open: [#681](https://github.com/ejbolts/Relay/pull/681).
 
 ### C4. A finish popup that says what you achieved
 
