@@ -4206,15 +4206,15 @@ def exercise_library_progress(
         Exercise.user_id == user.id,
         TrainingWorkout.user_id == user.id,
         Exercise.kind == ExerciseKind.STRENGTH,
+        TrainingWorkout.workout_date <= today,
     ]
-    days = [TrainingWorkout.workout_date <= today]
     if block is not None:
-        days.append(TrainingWorkout.workout_date >= block.start_date)
+        conditions.append(TrainingWorkout.workout_date >= block.start_date)
         if block.end_date is not None:
-            days.append(TrainingWorkout.workout_date < block.end_date)
+            conditions.append(TrainingWorkout.workout_date < block.end_date)
     # The database counts each lift's sessions and hands over, set by set, only the days that its
     # sparkline covers.
-    lifts = charted_lifts(user.id, *conditions, *days)
+    lifts = charted_lifts(user.id, *conditions)
     rows = db.connection().execute(
         select(
             WorkoutSet.weight_kg,
@@ -4227,6 +4227,7 @@ def exercise_library_progress(
             WorkoutSet.machine_photo_id,
             lifts.c.exercise_id,
             lifts.c.session_count,
+            lifts.c.first_trained,
             TrainingWorkout.workout_date,
             TrainingWorkout.id.label("workout_id"),
         )
@@ -4237,18 +4238,17 @@ def exercise_library_progress(
         .where(
             TrainingWorkout.workout_date.between(lifts.c.shown_from, lifts.c.last_date),
             WorkoutMovement.exercise_id == lifts.c.exercise_id,
-            *days,
             working_set_rows(),
         )
-        # Oldest lift first: Home follows the first of the lifts trained equally often.
-        .order_by(lifts.c.first_trained)
     )
     # Exercises with machine weights normalised report every machine in the reference machine's
     # weights, as the progress chart's "All machines" view does.
     factors = normalising_factors(db, user.id)
     sessions: dict[str, dict[tuple[date, str], float]] = defaultdict(dict)
     session_counts: dict[str, int] = {}
-    for row in rows:
+    # Oldest lift first: Home follows the first of the lifts trained equally often. Asking the
+    # database for the order makes it choose a slower way through the workouts.
+    for row in sorted(rows, key=lambda row: row.first_trained):
         exercise_id = row.exercise_id
         session_counts[exercise_id] = row.session_count
         key = (row.workout_date, row.workout_id)

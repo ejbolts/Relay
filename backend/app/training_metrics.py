@@ -398,14 +398,17 @@ def charted_lifts(user_id: str, *conditions) -> CTE:
     """Each lift with a working set under ``conditions``: its sessions, counted, and the days its
     sparkline covers. Those are the eight weeks up to its latest estimate, or the last day
     trained when no set has one."""
+    first_date = func.min(TrainingWorkout.workout_date)
     last_date = func.max(TrainingWorkout.workout_date)
     last_estimate = func.max(case((has_estimate_rows(), TrainingWorkout.workout_date)))
+    # Of two values, SQLite's max is the later one: never a day before the ones asked for.
+    eight_weeks = func.max(func.date(last_estimate, "-56 days"), first_date)
     return (
         select(
             literal(user_id).label("user_id"),
             WorkoutMovement.exercise_id,
             func.count(TrainingWorkout.id.distinct()).label("session_count"),
-            func.coalesce(func.date(last_estimate, "-56 days"), last_date).label("shown_from"),
+            func.coalesce(eight_weeks, last_date).label("shown_from"),
             last_date.label("last_date"),
             # The lift's place among all, by the first time it was trained.
             func.min(
