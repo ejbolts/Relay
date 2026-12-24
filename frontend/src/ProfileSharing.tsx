@@ -267,7 +267,7 @@ function LivePreview({
     <div className="sharing-live-preview">
       <span className="sharing-live-preview-label">Friends see you as</span>
       <div className="sharing-live-preview-person">
-        {user && <PresenceAvatar user={user} status={status} />}
+        {user && <PresenceAvatar user={user} status={status} size={2.4} />}
         <span className="friend-card-name">
           {user && <b>{user.display_name}</b>}
           <small className={`friend-status ${status?.kind ?? 'hidden'}`}>{text}</small>

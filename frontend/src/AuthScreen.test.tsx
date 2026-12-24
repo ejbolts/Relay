@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthScreen } from './AuthScreen';
+import relayLogo from './assets/relay-logo.webp';
 import type { AuthConfig } from './types';
 
 const open: AuthConfig = { registration_open: true, invite_code_required: false };
@@ -31,7 +32,7 @@ describe('AuthScreen', () => {
     const markup = render(open);
 
     expect(markup).toContain('relay');
-    expect(markup).toContain('src="/relay-logo.png"');
+    expect(markup).toContain(`src="${relayLogo}"`);
     expect(markup).toContain('role="tablist"');
     expect(markup).toContain('autocomplete="current-password"');
     expect(markup).toContain('autocomplete="username"');
