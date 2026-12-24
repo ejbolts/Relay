@@ -1805,20 +1805,6 @@ def border_attempt(
     )
 
 
-def still_earned(db: Session, user: User, keys: set[str]) -> set[str]:
-    """The borders among `keys` that training up to the latest day anywhere earns.
-
-    The account can be read in two days at once (see member_day): by another device, or by a
-    friend abroad. The one in the earlier day takes back nothing the later one has earned.
-    """
-    if not keys:
-        return set()
-    day = latest_day()
-    stats = load_border_history(db, user, day).stats_on(day)
-    borders = (find_border(key, day) for key in keys)
-    return {border.key for border in borders if border and is_unlocked(border, stats, user.sex)}
-
-
 def sync_unlock_dates(
     db: Session,
     user: User,
@@ -1886,6 +1872,20 @@ def sync_unlock_dates(
     if missing or stale:
         db.commit()
     return {key: stored[key] for key in unlocked_keys | kept}
+
+
+def still_earned(db: Session, user: User, keys: set[str]) -> set[str]:
+    """The borders among `keys` that training up to the latest day anywhere earns.
+
+    The account can be read in two days at once (see member_day): by another device, or by a
+    friend abroad. The one in the earlier day takes back nothing the later one has earned.
+    """
+    if not keys:
+        return set()
+    day = latest_day()
+    stats = load_border_history(db, user, day).stats_on(day)
+    borders = (find_border(key, day) for key in keys)
+    return {border.key for border in borders if border and is_unlocked(border, stats, user.sex)}
 
 
 def borders_for(

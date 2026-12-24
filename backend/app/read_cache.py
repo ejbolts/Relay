@@ -50,6 +50,7 @@ import zlib
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from fastapi import Request, Response
@@ -599,6 +600,7 @@ def read_key(
         version,
     )
     everyone, social, account = generations.of(user.id)
+    day: date = member_today()
     parts = (
         PROCESS,
         repr(slot),
@@ -608,7 +610,7 @@ def read_key(
         str(account),
         get_setting(db, user.id, "workout_cache_revision", "0"),
         _account_row(user),
-        member_today().isoformat(),
+        day.isoformat(),
     )
     digest = hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:32]
     # Do not retain arbitrary URL/query/header strings in memory for each cache entry.

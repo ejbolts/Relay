@@ -117,10 +117,12 @@ def test_the_day_belongs_to_one_request(client):
 def test_every_day_on_the_server_goes_through_here():
     """`date.today()` elsewhere is the server's day, which is not the member's."""
     folder = Path(app.__file__).parent
+    # app_notices checks a phone's clock against the server's, with two days to spare.
+    allowed = {"member_day.py", "app_notices.py"}
     found = [
         f"{path.name}:{number}"
         for path in sorted(folder.rglob("*.py"))
-        if path.name != "member_day.py"
+        if path.name not in allowed
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if re.search(r"\bdate(time)?\.today\(|\bdatetime\.now\(\)", line)
     ]
@@ -179,7 +181,7 @@ def test_cardio_page_and_home_agree(client):
     assert page["current_week"]["completed_minutes"] == 40
     assert page["goal_weeks"] == home["cardio_goals"]
     assert page["energy_periods"][0] == home["cardio_energy_periods"][0]
-    assert page["energy_periods"][0]["session_count"] == 1
+    assert page["energy_periods"][0]["total_sessions"] == 1
 
 
 def test_a_friends_page_goes_by_the_readers_day(client, other_client):
@@ -244,7 +246,8 @@ def test_a_device_in_an_earlier_day_takes_no_award_back(client, other_client, be
 
     assert stored(client) == before
     me = client.get("/api/auth/me").json()
-    assert (me["profile_border"], me["profile_badges"]) == ("bench-club-3", ["first-pr"])
+    assert me["profile_border"] == "bench-club-3"
+    assert [badge["key"] for badge in me["profile_badges"]] == ["first-pr"]
     # Back on the later day nothing is celebrated a second time.
     assert unlocks(on(client, TOMORROW)) == {}
 
