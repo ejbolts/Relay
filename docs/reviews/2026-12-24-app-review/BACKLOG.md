@@ -11,6 +11,7 @@
 | **An email address at sign-up**, so that a forgotten username or password does not need an admin | Worth it once an email service is chosen; it costs money and needs a privacy note |
 | **Registering still tells a person with a valid invite code whether a name is taken, without a limit** (as before) | Limit failed registrations the way the new check is limited |
 | **Weigh-ins alone earn Seven Strong, Locked In and Hundred Days**, as they always did: 100 weigh-ins in 200 days make an Epic border without one workout | Count only training for new holders, and keep every border already earned. It is stricter than today, so it is not changed here |
+| **Two people sharing one phone.** When another account signs in, a workout still open and not sent yet is discarded, although the question at sign-out says it will be sent later (finished workouts, check-ins, reactions and comments do wait) | Set the open workout aside for its owner, as the finished ones are. The README documents today's behaviour, so it is not changed here |
 
 ## Good ideas left for later
 
