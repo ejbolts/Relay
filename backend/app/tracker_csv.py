@@ -7,7 +7,7 @@ import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
-from datetime import date, timedelta
+from datetime import date
 from statistics import median
 
 from sqlalchemy import select
@@ -935,11 +935,10 @@ def similar_sessions(
 def comparison_warnings(sessions: list[ImportSession], last_import: date | None) -> list[str]:
     """What the member should know about sessions that may be in Relay already."""
     similar = sum(session.similar and not session.duplicate for session in sessions)
-    # Its time is in UTC, and the member's own day may already be the next one.
-    known_until = None if last_import is None else last_import + timedelta(days=1)
+    # The import's time is in UTC, and the member's own day may already be the next one.
     earlier = sum(
-        known_until is not None
-        and session.workout_date <= known_until
+        last_import is not None
+        and (session.workout_date - last_import).days <= 1
         and not (session.duplicate or session.deleted or session.similar)
         for session in sessions
     )
