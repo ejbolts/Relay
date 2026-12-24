@@ -4,6 +4,7 @@ SQLite's LIKE only ignores the case of A to Z and never accents, so the account'
 notes are read and compared here. That also makes %, _ and \\ ordinary characters.
 """
 
+import re
 import unicodedata
 from collections.abc import Sequence
 from datetime import date
@@ -71,8 +72,8 @@ def folded(text: str) -> str:
     """Text without case or accents, so "ruckentag" finds "Rückentag"."""
     if text.isascii():
         return text.lower()
-    plain = unicodedata.normalize("NFKD", text)
-    return "".join(mark for mark in plain if not unicodedata.combining(mark)).casefold()
+    # Marks that spell the sounds of other scripts, such as Hindi's vowels, stay.
+    return re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", text)).casefold()
 
 
 def search_words(query: str) -> list[str]:
