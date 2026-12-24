@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete, func, select, text, update
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select, update
 
 from app import derived_data
 from app.database import SessionLocal
-from app.derived_data import migration_version, refresh_derived_data
+from app.derived_data import refresh_derived_data
 from app.main import create_app
 from app.models import Exercise, PersonalRecord
 from app.training_metrics import rebuild_personal_records
@@ -82,7 +81,7 @@ def test_a_restart_of_the_same_release_keeps_derived_data_without_rebuilding(
     assert record_count() == records
 
 
-def test_new_code_or_migrations_rebuild_every_account(client, other_client, monkeypatch):
+def test_new_rules_rebuild_every_account_once(client, other_client, monkeypatch):
     for test_client in (client, other_client):
         log_a_record(test_client)
     records = record_count()
@@ -91,24 +90,12 @@ def test_new_code_or_migrations_rebuild_every_account(client, other_client, monk
         db.commit()
     calls = rebuilt_accounts(monkeypatch)
 
-    monkeypatch.setattr(derived_data, "CODE_FINGERPRINT", "the next release")
+    monkeypatch.setattr(derived_data, "RULE_FINGERPRINT", "the next release's")
     assert refresh() is True
     assert sorted(calls) == sorted([client.user["id"], other_client.user["id"]])
     assert record_count() == records
     assert refresh() is False
-
-    monkeypatch.setattr(derived_data, "migration_version", lambda _db: "a later migration")
-    assert refresh() is True
-    assert len(calls) == 4
-
-
-def test_migration_version_reads_the_alembic_revision():
-    engine = create_engine("sqlite://")
-    with Session(engine) as db:
-        assert migration_version(db) == ""
-        db.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
-        db.execute(text("INSERT INTO alembic_version VALUES ('20261216_0001')"))
-        assert migration_version(db) == "20261216_0001"
+    assert len(calls) == 2
 
 
 def test_an_account_whose_default_exercises_change_is_rebuilt_alone(
