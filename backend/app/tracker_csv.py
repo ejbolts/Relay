@@ -259,14 +259,14 @@ class ParsedRow:
     detailed: bool = False
     exercise_id: str | None = None
     exercise_kind: ExerciseKind | None = None
+    # The account has this very name, or an earlier import of the app did: not an unknown one.
+    exercise_known: bool = False
     cardio_values: dict[str, float | int | None] | None = None
     cardio_session_values: dict[str, float | int | None] | None = None
     # The name the file used, when the import reads it as another, and the exercise (id, else
     # standard name) earlier imports filed that name under, to recognise sessions they saved.
     earlier_exercise_name: str | None = None
     earlier_exercise_key: str | None = None
-    # The account has this very name, or an earlier import of the app did: not an unknown one.
-    exercise_known: bool = False
 
 
 @dataclass(frozen=True)
