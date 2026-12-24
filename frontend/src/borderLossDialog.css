@@ -126,6 +126,7 @@
   font-weight: 650;
   line-height: 1.25;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 @media (max-width: 620px) {

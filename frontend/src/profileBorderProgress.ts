@@ -62,6 +62,13 @@ export function borderProgressPercent(progress: BorderProgress): number {
   return Math.round(Math.min(1, Math.max(0, share)) * 1000) / 10;
 }
 
+/**
+ * An award's name on its tile, with a tier's numeral held to the word before it: "Bench" over
+ * "Club III". Cardiomaniac is too long to share a line with its numeral, so it may break in two.
+ */
+export const tileName = (name: string) =>
+  name.replace(/ (?=[IVX]+$)/, '\u00a0').replace(/^Cardiomaniac/, 'Cardio\u00admaniac');
+
 /** A single border, or a family's tiers from the easiest. */
 export type BorderSet = ProfileBorder[];
 

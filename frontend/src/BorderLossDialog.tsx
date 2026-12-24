@@ -6,6 +6,7 @@ import { ProfileAvatar, type AvatarUser } from './ProfileAvatar';
 import { ProfileBadge } from './ProfileBadge';
 import { badgeLevel } from './profileBadgeShapes';
 import { RARITY_LABELS } from './profileBorderLabels';
+import { tileName } from './profileBorderProgress';
 import { useUserSession } from './userContext';
 import './borderLossDialog.css';
 
@@ -85,7 +86,7 @@ export function BorderLossDialog({
                 )}
               </span>
               <span className="border-loss-name">
-                {border.name}
+                {tileName(border.name)}
                 {border.worn && <span className="sr-only">, wearing</span>}
               </span>
               <span className={`border-rarity ${border.rarity}`}>
@@ -104,7 +105,7 @@ export function BorderLossDialog({
                 )}
               </span>
               <span className="border-loss-name">
-                {badge.name}
+                {tileName(badge.name)}
                 {badge.pinned && <span className="sr-only">, pinned</span>}
               </span>
               <span className="badge-kind">{METALS[badgeLevel(badge.key)]} badge</span>
