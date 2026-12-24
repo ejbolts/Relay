@@ -19,7 +19,6 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .former_records import former_records
 from .models import (
     ExerciseKind,
     PersonalRecord,
@@ -143,12 +142,9 @@ def records_without(
         )
     ).all()
     return record_rows(
-        (
-            (exercise, wid, day, kind)
-            for exercise, wid, day, sample, kind in rows
-            if not sample and day <= today
-        ),
-        former_records(db, user_id, today, without=workout.id),
+        (exercise, wid, day, kind)
+        for exercise, wid, day, sample, kind in rows
+        if not sample and day <= today
     )
 
 

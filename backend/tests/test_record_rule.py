@@ -99,7 +99,9 @@ def test_records_match_the_shared_cases(client, case):
     if case["bodyweight_kg"]:
         baseline = next(
             item
-            for item in client.get("/api/exercise-history-baselines").json()
+            for item in client.get(
+                "/api/exercise-history-baselines", params={"before": "2026-03-01"}
+            ).json()
             if item["exercise_id"] == named(client, name)["id"]
         )
         assert baseline["strength_best"]["value"] == [v for v in case["records"] if v][-1]
@@ -141,7 +143,7 @@ def test_awards_earned_under_the_former_rule_are_kept(client):
     assert held["unlocked_workout_id"] == earning
     assert badges(client)["first-pr"] == day
     assert wear(client, "hat-trick").status_code == 200
-    pinned = client.put("/api/profile/badges/pins", json={"keys": ["first-pr"]})
+    pinned = client.put("/api/profile/badges/pins", json={"badges": ["first-pr"]})
     assert pinned.status_code == 200
 
     # The server is updated, restarted, and training goes on.
@@ -189,12 +191,12 @@ def test_an_old_rival_that_empty_weights_now_break_up_is_kept(client):
     log(client, START, {"Pull-up": (0, 5)})
     log(client, START + timedelta(days=1), {"Pull-up": (0, 6)})
     # Left empty: no record before, the best since. Then a set the empty one stands above.
-    empty = log(client, START + timedelta(days=100), {"Pull-up": (None, 9)})
-    beaten = log(client, START + timedelta(days=200), {"Pull-up": (0, 7)})
+    empty = log(client, START + timedelta(days=50), {"Pull-up": (None, 9)})
+    beaten = log(client, START + timedelta(days=120), {"Pull-up": (0, 7)})
     rule_since(datetime.now(UTC))
     found = record_values(client)
     assert empty in found and beaten not in found
-    assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=200))
+    assert borders(client)["old-rival"]["unlocked_on"] == str(START + timedelta(days=120))
     # Each workout's records count once, under either rule.
     assert stats(client)["records"] == 3
 

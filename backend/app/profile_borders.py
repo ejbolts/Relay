@@ -1062,7 +1062,7 @@ def load_border_history(
         )
     ]
 
-    record_counts, strength_records, pr_sources, former_strength = records or personal_record_rows(
+    record_counts, strength_records, pr_sources = records or personal_record_rows(
         db, user.id, today
     )
     efforts = foot_efforts(db, user.id, today, cardio, skipped_workouts)
@@ -1092,13 +1092,20 @@ def load_border_history(
         # A deleted workout no longer dates an exercise's first log or best.
         movement_rows = [row for row in movement_rows if row[0] != without]
         strength_records = [row for row in strength_records if row[1] != without]
-        former_strength = [row for row in former_strength if row[1] != without]
     rival_days = old_rival_days(movement_rows, strength_records, skipped_workouts)
-    rival_days += [
-        day
-        for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
-        if day not in rival_days
-    ]
+    # Training from before the present record rule keeps what its records earned then.
+    if former := former_records(db, user.id, today, without):
+        _, former_strength, former_sources = record_rows(former)
+        every = {*strength_records, *former_strength}
+        record_counts = [
+            (wid, day, count) for (wid, day), count in Counter(row[1:] for row in every).items()
+        ]
+        pr_sources = sorted({*pr_sources, *former_sources})
+        rival_days += [
+            day
+            for day in old_rival_days(movement_rows, former_strength, skipped_workouts)
+            if day not in rival_days
+        ]
     return BorderHistory(
         week_of,
         workouts,
@@ -1141,15 +1148,8 @@ def load_border_history(
     )
 
 
-# Counts and Old Rival use strength PRs. First PR also includes cardio. The last list holds the
-# strength PRs of the former rule (see former_records), whose own gaps can make an Old Rival.
-RecordRows = tuple[
-    list[tuple[str, date, int]],
-    list[tuple[str, str, date]],
-    list[tuple[date, str]],
-    list[tuple[str, str, date]],
-]
-RecordRow = tuple[str, str, date, PersonalRecordType]
+# Counts and Old Rival use strength PRs. First PR also includes cardio.
+RecordRows = tuple[list[tuple[str, date, int]], list[tuple[str, str, date]], list[tuple[date, str]]]
 AWARD_RECORDS = (
     *STRENGTH_RECORDS,
     PersonalRecordType.PACE,
@@ -1158,22 +1158,19 @@ AWARD_RECORDS = (
 )
 
 
-def record_rows(rows: Iterable[RecordRow], former: Iterable[RecordRow]) -> RecordRows:
+def record_rows(rows: Iterable[tuple[str, str, date, PersonalRecordType]]) -> RecordRows:
     exercises: dict[tuple[str, date], set[str]] = defaultdict(set)
-    strength: list[tuple[str, str, date]] = []
-    former_strength: list[tuple[str, str, date]] = []
+    strength = []
     sources = set()
-    for found, kept in ((rows, strength), (former, former_strength)):
-        for exercise, workout, day, kind in found:
-            sources.add((day, workout))
-            if kind in STRENGTH_RECORDS:
-                exercises[workout, day].add(exercise)
-                kept.append((exercise, workout, day))
+    for exercise, workout, day, kind in rows:
+        sources.add((day, workout))
+        if kind in STRENGTH_RECORDS:
+            exercises[workout, day].add(exercise)
+            strength.append((exercise, workout, day))
     return (
         [(wid, day, len(ids)) for (wid, day), ids in exercises.items()],
         strength,
         sorted(sources),
-        former_strength,
     )
 
 
@@ -1195,7 +1192,7 @@ def personal_record_rows(db: Session, user_id: str, today: date) -> RecordRows:
         )
         .distinct()
     )
-    return record_rows((tuple(row) for row in rows), former_records(db, user_id, today))
+    return record_rows(tuple(row) for row in rows)
 
 
 def unique_source(ids: Iterable[str | None]) -> str | None:
