@@ -3889,7 +3889,9 @@ describe('cardio set editing defaults', () => {
         );
         return;
       }
-      expect(workoutTime()).toBe('30:00');
+      expect(container.querySelector('.logger-screen .overlay-header-copy')?.textContent).toContain(
+        '30:00',
+      );
       expect(
         container.querySelector<HTMLInputElement>('[aria-label="Workout end time"]')?.value,
       ).toBe('00:15');
