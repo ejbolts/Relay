@@ -2617,6 +2617,10 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   min-width: 0;
 }
 
+.exercise-progress-error {
+  margin: 0.75rem 0;
+}
+
 .exercise-library-panel[hidden] {
   display: none;
 }
