@@ -21,6 +21,7 @@ import {
   api,
   revisionAfterSave,
   revisionAtSignIn,
+  SAVED_COPY_AFTER_MS,
   type OpeningRead,
   type SavedStartupData,
 } from './api';
@@ -31,7 +32,7 @@ import { TrainingPreferencesProvider } from './TrainingPreferencesProvider';
 import { WorkoutTypesProvider } from './WorkoutTypesProvider';
 import { useWorkoutTypes } from './workoutTypesContext';
 import { TrainingSplitEditor } from './lazyScreens';
-import { builtinTypeColors } from './workoutTypes';
+import { builtinTypeColors, startUnderSavedType } from './workoutTypes';
 import { splitSkipMessage, splitSkipMove } from './splitSkip';
 import type { PlannedStart } from './PlannedDaySheet';
 import { useWeightUnit } from './trainingPreferencesContext';
@@ -275,6 +276,8 @@ import {
 export { BodyCompositionScreen, CardioScreen, ProgressScreen, SharedWorkoutHistory };
 
 type BackgroundActivity = { id: number; label: string };
+/** A start on hold, and the saved workout it repeats, if it does. */
+type WaitingStart = { run: () => void; finish: () => void; workoutId?: string };
 
 /** Set just before the reload that follows a backup restore, so it can be confirmed. */
 const BACKUP_RESTORED_KEY = 'relay-backup-restored';
@@ -506,6 +509,10 @@ function AppContent() {
   });
   const loadingOlderHistoryRef = useRef(false);
   const [historyBaselines, setHistoryBaselines] = useState<HistoryBaselines | null>(null);
+  const historyBaselinesRef = useRef(historyBaselines);
+  historyBaselinesRef.current = historyBaselines;
+  /** The read of them under way. */
+  const baselinesReadRef = useRef<Promise<boolean> | null>(null);
   const [measurements, setMeasurements] = useState<BodyMeasurement[]>([]);
   const bodyMeasurementSync = useBodyMeasurementSync(user?.id ?? null, setMeasurements);
   const [personalRecords, setPersonalRecords] = useState<PersonalRecord[]>([]);
@@ -634,7 +641,9 @@ function AppContent() {
   const homeConfirmedRef = useRef(homeConfirmed);
   homeConfirmedRef.current = homeConfirmed;
   /** A start chosen before Home's figures were confirmed. It runs once they are. */
-  const waitingStartRef = useRef<{ run: () => void; finish: () => void } | null>(null);
+  const waitingStartRef = useRef<WaitingStart | null>(null);
+  /** The saved workout that a waiting start repeats: its button says so. */
+  const [startingWorkoutId, setStartingWorkoutId] = useState<string | null>(null);
   // Reads nothing on Home needs (an administrator's counts) follow the opening refresh.
   useEffect(() => {
     setOpeningSettled(startupRefreshed);
@@ -1216,6 +1225,28 @@ function AppContent() {
     }
   }
 
+  /** Reads the summary of everything before `windowStart`. False when it could not be used. */
+  function loadHistoryBaselines(windowStart: string, current = () => true): Promise<boolean> {
+    const read = api
+      .exerciseHistoryBaselines(windowStart)
+      .then(
+        (baselines) => {
+          if (!current()) return false;
+          setHistoryBaselines({
+            before: windowStart,
+            byExercise: new Map(baselines.map((baseline) => [baseline.exercise_id, baseline])),
+          });
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => {
+        if (baselinesReadRef.current === read) baselinesReadRef.current = null;
+      });
+    baselinesReadRef.current = read;
+    return read;
+  }
+
   async function refreshData({
     silent = false,
     manual = false,
@@ -1311,18 +1342,7 @@ function AppContent() {
             );
             if (hasOlderHistory(windowStart, nextDashboard.history)) {
               // Logging compares sets with older history; its summary loads off the startup path.
-              void api
-                .exerciseHistoryBaselines(windowStart)
-                .then((baselines) => {
-                  if (!current()) return;
-                  setHistoryBaselines({
-                    before: windowStart,
-                    byExercise: new Map(
-                      baselines.map((baseline) => [baseline.exercise_id, baseline]),
-                    ),
-                  });
-                })
-                .catch(() => undefined);
+              void loadHistoryBaselines(windowStart, current);
             } else setHistoryBaselines(null);
           }),
         ),
@@ -1970,6 +1990,23 @@ function AppContent() {
   const startMenuUpNextRef = useRef(startMenuUpNext);
   startMenuUpNextRef.current = startMenuUpNext;
 
+  /** Puts a start on hold, in place of an earlier one, and shows that it waits. */
+  function holdStart(run: () => void): WaitingStart {
+    waitingStartRef.current?.finish();
+    const endActivity = beginBackgroundActivity('Getting your latest training…');
+    const finish = () => {
+      endActivity();
+      setStartingWorkoutId(null);
+    };
+    return (waitingStartRef.current = { run, finish });
+  }
+
+  /** Shows the hold on the Repeat button of the saved workout too. */
+  function showStarting(waiting: WaitingStart, workoutId: string) {
+    waiting.workoutId = workoutId;
+    setStartingWorkoutId(workoutId);
+  }
+
   /**
    * Runs a start that follows Home's figures (the recommended day, a split day, recent cardio).
    * Before those are confirmed current, Home may show an older copy, so the start waits and
@@ -1980,11 +2017,7 @@ function AppContent() {
       run();
       return;
     }
-    waitingStartRef.current?.finish();
-    waitingStartRef.current = {
-      run,
-      finish: beginBackgroundActivity('Getting your latest training…'),
-    };
+    holdStart(run);
   }
   useEffect(() => {
     if (!homeConfirmed) return;
@@ -2006,6 +2039,65 @@ function AppContent() {
       );
     if (start) startWhenHomeConfirmed(run);
     else run();
+  }
+
+  /**
+   * Runs a start that repeats a workout from before the loaded months. A newer session of its
+   * exercises can be in the older history alone, so a missing summary is waited for, and asked for
+   * again when it failed. Without it the workout starts with its own sets, and says so.
+   */
+  async function startWithOlderHistory(run: () => void, workoutId: string) {
+    const waiting = holdStart(run);
+    showStarting(waiting, workoutId);
+    const read = async () =>
+      (await baselinesReadRef.current) ||
+      (baselinesReadRef.current ?? loadHistoryBaselines(historyStartRef.current));
+    const loaded = await Promise.race([
+      read(),
+      // A little longer than a slow answer takes to be replaced by the copy saved here.
+      new Promise<false>((resolve) =>
+        window.setTimeout(() => resolve(false), SAVED_COPY_AFTER_MS + 1000),
+      ),
+    ]);
+    // Another start took its place, or the account's screens have gone.
+    if (waitingStartRef.current !== waiting) return;
+    waitingStartRef.current = null;
+    waiting.finish();
+    const starts = !readActiveWorkoutDraft();
+    run();
+    if (starts && !loaded)
+      showToast({
+        message: 'Started with the sets of that session. Newer ones could not be checked.',
+        variant: 'warning',
+      });
+  }
+  useEffect(
+    () => () => {
+      waitingStartRef.current = null;
+    },
+    [],
+  );
+
+  const workoutTypesRef = useRef(workoutTypes);
+  workoutTypesRef.current = workoutTypes;
+  /** Starts a workout today with these exercises, their type and each one's latest sets. */
+  function startTemplate(saved: SessionTemplate) {
+    const { id, workout_date: savedOn } = saved.sourceWorkout;
+    // A second tap while it waits.
+    if (waitingStartRef.current?.workoutId === id) return;
+    const begin = () => {
+      const start = () => {
+        const { types, loading, error } = workoutTypesRef.current;
+        const { template, category } = startUnderSavedType(saved, types, !loading && !error);
+        startWorkoutRef.current(localDate(), false, template, category);
+      };
+      const older = savedOn < historyStartRef.current;
+      if (older && !historyBaselinesRef.current) void startWithOlderHistory(start, id);
+      else start();
+    };
+    startWhenHomeConfirmed(begin);
+    const waiting = waitingStartRef.current;
+    if (waiting?.run === begin) showStarting(waiting, id);
   }
 
   /** Starts the recommended day as it stands once Home's figures are confirmed. */
@@ -2851,11 +2943,7 @@ function AppContent() {
                       };
                     })
                   }
-                  onStartTemplate={(template) =>
-                    startWhenHomeConfirmed(() =>
-                      startWorkoutRef.current(localDate(), false, template),
-                    )
-                  }
+                  onStartTemplate={startTemplate}
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
@@ -3159,6 +3247,8 @@ function AppContent() {
                 exercises={exercises}
                 onEdit={editWorkout}
                 onResume={resumeWorkout}
+                onRepeat={startTemplate}
+                startingWorkoutId={startingWorkoutId}
                 onDelete={deleteWorkout}
                 personalRecords={personalRecords}
                 onDataChange={refreshAfterMutation}
