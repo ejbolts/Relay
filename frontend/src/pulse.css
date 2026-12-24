@@ -905,10 +905,11 @@ button.pulse-card:hover {
 }
 
 /* Behind the open workout, and in the closed half of a card, nobody sees these loops: they wait.
-   A Home being edited is inert too, but still in view. */
-[inert]:not(.home-section-content)
+   Home is inert too while it is edited or the workout is dragged down, but then it is in view. */
+body:not(.live-workout-sheet-dragging)
+  [inert]:not(.home-section-content)
   :is(.outline-ripple, .live-dot, .presence-dot, .friend-activity-kind)::before,
-[inert]:not(.home-section-content) .ringing-bell {
+body:not(.live-workout-sheet-dragging) [inert]:not(.home-section-content) .ringing-bell {
   animation-play-state: paused;
 }
 

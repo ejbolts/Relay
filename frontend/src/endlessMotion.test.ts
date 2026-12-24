@@ -81,9 +81,11 @@ it('stops the rings, dots, bell and borders of a screen the open workout covers'
     '.profile-border-art',
   ])
     expect(all).toContain(loop);
-  // A Home being edited is inert but still in view, and closing animations run on inert parts.
+  // Home is inert but in view while it is edited, or shows above a workout being dragged down.
+  // Closing animations run on inert parts too.
   for (const selector of paused) {
     expect(selector).toContain(':not(.home-section-content)');
+    expect(selector).toContain('body:not(.live-workout-sheet-dragging)');
     expect(selector).not.toMatch(/\*/);
   }
 });
