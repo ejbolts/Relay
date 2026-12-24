@@ -8,6 +8,7 @@ import type {
   TrackedWorkout,
   WorkoutCategory,
 } from './types';
+import type { LoadKind } from './relativeStrength';
 import { isCompletedWorkingSet } from './workoutSets';
 import { mixedWorkoutName } from './workoutCategory';
 
@@ -310,16 +311,18 @@ export function isTopSetCandidate(item: TrackedSet): boolean {
 }
 
 /**
- * Heaviest completed working set, preferring more reps at equal weight. A set with a missed rep
- * still counts for volume, but is the top set only when no other set qualifies.
+ * Heaviest completed working set, preferring more reps at equal weight; on a lift that logs help,
+ * the one with the least. A set with a missed rep still counts for volume, but is the top set only
+ * when no other set qualifies.
  */
-export function topWorkingSet(sets: TrackedSet[]): TrackedSet | null {
+export function topWorkingSet(sets: TrackedSet[], kind: LoadKind = 'plain'): TrackedSet | null {
   const working = sets.filter(isCompletedWorkingSet);
   const candidates = working.some(isTopSetCandidate) ? working.filter(isTopSetCandidate) : working;
   return candidates.reduce<TrackedSet | null>((best, item) => {
     if (item.weight_kg === null) return best;
     if (!best || best.weight_kg === null) return item;
-    if (item.weight_kg > best.weight_kg) return item;
+    if (kind === 'help' ? item.weight_kg < best.weight_kg : item.weight_kg > best.weight_kg)
+      return item;
     if (item.weight_kg === best.weight_kg && (item.reps ?? 0) > (best.reps ?? 0)) return item;
     return best;
   }, null);

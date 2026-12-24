@@ -97,6 +97,20 @@ export function loadKind(exercise: { name: string; equipment?: string | null }):
 }
 
 /**
+ * The load of a set as a share of the bodyweight: its logged weight, or on a lift that logs help
+ * the body less it, so less help reads higher.
+ */
+export function loadRatio(
+  kind: LoadKind,
+  weight?: number | null,
+  bodyweight?: number | null,
+): number | null {
+  if (kind !== 'help' || weight == null || bodyweight == null)
+    return relativeStrength(weight, bodyweight);
+  return relativeStrength(bodyweight - weight, bodyweight);
+}
+
+/**
  * A weight as typing it in the app stores it. An import rounds pounds to grams and typing them
  * doesn't, so 185 lb is stored as 83.915 kg or 83.91459 kg, and one beat the other. Weights on a
  * quarter kilogram are left alone: those are kilograms. The server's `typed_weight` is the same.

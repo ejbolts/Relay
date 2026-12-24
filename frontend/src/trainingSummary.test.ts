@@ -535,4 +535,10 @@ describe('PR counts, workout counts and session list totals', () => {
     // With nothing else logged, the attempted set still shows.
     expect(topWorkingSet([missed])?.weight_kg).toBe(122.5);
   });
+
+  it('takes the set with the least help as the top set of an assisted lift', () => {
+    const sets = [trackedSet(40, 8), trackedSet(20, 6), trackedSet(20, 8), trackedSet(55, 8)];
+    expect(topWorkingSet(sets, 'help')).toBe(sets[2]);
+    expect(topWorkingSet(sets)).toBe(sets[3]);
+  });
 });

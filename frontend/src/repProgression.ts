@@ -1,4 +1,5 @@
-import type { RepRange, TrackedSet } from './types';
+import { loadKind } from './relativeStrength';
+import type { Exercise, RepRange, TrackedSet } from './types';
 import { formatWeight, weightFromKg, weightToKg, type WeightUnit } from './weightUnits';
 
 /** Common ranges offered when planning an exercise, lowest reps first. */
@@ -55,13 +56,16 @@ function nextWeightKg(weightKg: number, unit: WeightUnit): number {
 
 /**
  * Double progression from the last session: add reps at the same weight until every set at the
- * heaviest weight reaches the top of the range, then add weight. Warm-ups are ignored.
+ * heaviest weight reaches the top of the range, then add weight. Warm-ups are ignored. A lift that
+ * logs help gets no weight to try: more help is easier.
  */
 export function progressionTarget(
   range: RepRange,
   lastSession: readonly LoggedSet[],
   unit: WeightUnit,
+  exercise?: Pick<Exercise, 'name' | 'equipment'>,
 ): ProgressionTarget {
+  if (exercise && loadKind(exercise) === 'help') return { kind: 'start' };
   const working = lastSession.filter(
     (item) => item.completed && !item.warmup && item.set_type !== 'warmup' && item.reps != null,
   );

@@ -86,6 +86,15 @@ describe('a saved workout’s sets as a table', () => {
     expect(rows.map((row) => cells(row)[4])).toEqual(['1.25×', '0.80×']);
   });
 
+  it('reads the ratio of an assisted lift as the body less the help', () => {
+    const { rows, cells } = render({
+      bodyweight: 80,
+      loadKind: 'help',
+      sets: [set('a', { weight_kg: 60 }), set('b', { weight_kg: 20 })],
+    });
+    expect(rows.map((row) => cells(row)[4])).toEqual(['0.25×', '0.75×']);
+  });
+
   it('marks all-time and block records in a last column', () => {
     const { head, rows } = render({
       sets: [set('a'), set('b'), set('c')],

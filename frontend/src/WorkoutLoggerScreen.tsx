@@ -3916,7 +3916,7 @@ function MovementCard({
         <p className="movement-rep-target">
           {progressionHint(
             movement.repRange,
-            progressionTarget(movement.repRange, lastSessionSets, weightUnit),
+            progressionTarget(movement.repRange, lastSessionSets, weightUnit, movement.exercise),
             weightUnit,
           )}
         </p>

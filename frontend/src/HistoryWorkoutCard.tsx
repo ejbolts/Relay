@@ -29,7 +29,7 @@ import { SharedSetList } from './SharedWorkoutDetail';
 import { sharedSetCount } from './sharedProfileDisplay';
 import { useUserSession } from './userContext';
 import { recordTypeLabel } from './recordLabels';
-import { bodyweightContext, relativeStrength } from './relativeStrength';
+import { bodyweightContext, loadKind, relativeStrength } from './relativeStrength';
 import { isAllTimeRecord, recordBadgeLabel, recordScopeLabel } from './recordScope';
 import { setResult } from './historySetFormat';
 import { canResumeWorkout } from './workoutResume';
@@ -154,7 +154,7 @@ export function HistoryWorkoutCard({
         const targeted = targetMovementId
           ? targetMovementId === movement.id
           : targetExerciseId === movement.exercise.id;
-        const best = topWorkingSet(movement.sets);
+        const best = topWorkingSet(movement.sets, loadKind(movement.exercise));
         return (
           <div
             ref={targeted ? targetExerciseRef : null}
@@ -240,6 +240,7 @@ export function HistoryWorkoutCard({
                   machinePhotos={movement.machine_photos}
                   ratioColumn={ratioColumn}
                   recordColumn={recordColumn}
+                  loadKind={loadKind(movement.exercise)}
                   formatSet={(item) => setResult(item, weightUnit, movement.exercise.name)}
                   recordLabel={recordTypeLabel}
                 />

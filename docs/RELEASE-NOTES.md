@@ -52,9 +52,9 @@ _Relay was called Gym Logger before version 1.0._
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
+- **Records:** On assisted lifts less help is now the better set, for records and on the exercise's own page, and Relay no longer suggests more of it. Pull-ups with the weight left empty can set a record. You keep every border and badge you have.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
-- **Records:** On assisted lifts less help is now a record and more help isn't, and pull-ups with the weight left empty can set one. You keep every border and badge you have.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
 ## 1.4.0
