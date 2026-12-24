@@ -1,7 +1,7 @@
 /* Body's check-in history: one card, a row per day, week or month. */
-.body-history-panel {
+.body-screen .body-history-panel {
   margin: 0;
-  padding: 0.375rem 1rem 0.5rem;
+  padding: 0.375rem 1rem 0.75rem;
 }
 
 .body-history-table-head,
@@ -47,6 +47,14 @@
 
 .body-history-weight p {
   overflow-wrap: anywhere;
+}
+
+.body-history-note {
+  margin: 0;
+  border-top: 1px solid var(--p-line);
+  padding: 0.625rem 0 0;
+  color: var(--p-muted);
+  font-size: 0.71875rem;
 }
 
 /* An older year stands beside its day, and below it where there is no room. */

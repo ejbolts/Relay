@@ -784,6 +784,9 @@ export function BodyCompositionScreen({
               {summary.goal_change && renderGoalDivider(summary.goal_change)}
             </Fragment>
           ))}
+        {(historyView === 'daily' ? pagedMeasurements : pagedSummaries).some(
+          (row) => row.body_fat_pct !== null,
+        ) && <p className="body-history-note">Body fat is an estimate.</p>}
         <PaginationControls
           currentPage={currentCheckInPage}
           totalPages={checkInPageCount}
