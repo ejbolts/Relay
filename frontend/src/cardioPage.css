@@ -233,8 +233,8 @@
 .cardio-screen .cardio-session-actions .pulse-button {
   padding-inline: 0.625rem;
 }
-/* Too narrow for the four of them: two rows of two. */
-@media (max-width: 23.7rem) {
+/* Too narrow for the four of them: two rows of two, down to where two still fit beside each other. */
+@media (min-width: 14rem) and (max-width: 23.7rem) {
   .cardio-screen .cardio-session-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -259,14 +259,17 @@
   padding: 0 0.5rem;
   font-size: 0.8125rem;
 }
-/* Log cardio: the activity's name needs more than half a phone's width. The date takes a row of its
-   own too, so the numbers below stay in pairs. */
-.cardio-fields label:nth-child(2) {
-  grid-column: span 2;
-}
-@media (max-width: 30.5rem) {
+/* Log cardio: the activity's name needs more than half of a narrow phone. The date takes a row of
+   its own too, so the numbers below stay in pairs. */
+@media (max-width: 24.3rem) {
   .cardio-fields label:nth-child(-n + 2) {
     grid-column: 1 / -1;
+  }
+}
+/* Three or four columns are narrow again. */
+@media (min-width: 30.5rem) {
+  .cardio-fields label:nth-child(2) {
+    grid-column: span 2;
   }
 }
 .cardio-trend-card .cardio-trend-metrics {
