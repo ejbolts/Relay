@@ -165,7 +165,7 @@ def test_an_account_without_stored_choices_counts_as_private(client, missing):
 def crafted(client: TestClient, tmp_path, script: str) -> bytes:
     def change(folder) -> None:
         with closing(sqlite3.connect(folder / BACKUP_DATABASE)) as connection:
-            connection.executescript(script)
+            connection.executescript(f"PRAGMA ignore_check_constraints = ON; {script}")
 
     return rebuild(download(client), tmp_path, change)
 
