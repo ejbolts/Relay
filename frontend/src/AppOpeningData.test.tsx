@@ -442,7 +442,14 @@ it('starts an empty workout without waiting, because it does not follow Home', a
 function plannedPress() {
   const press = exercise('Server press');
   const push = DEFAULT_WORKOUT_TYPES.find((type) => type.id === 'push')!;
-  const set = { set_type: 'normal' as const };
+  const set = {
+    set_type: 'normal' as const,
+    reps: null,
+    weight_kg: null,
+    duration_seconds: null,
+    distance_km: null,
+    rest_seconds: null,
+  };
   const recommendation: WorkoutRecommendation = {
     category: 'push',
     session_name: 'Push day',

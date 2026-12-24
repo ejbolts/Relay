@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { refillStart, rememberStart, type StartedExercises } from './startRefill';
 import type { SessionTemplateExercise } from './trainingSummary';
-import type { Exercise, TrackedSet, TrackedWorkout } from './types';
+import type { Exercise, RoutineSet, TrackedSet, TrackedWorkout } from './types';
 import type { WorkoutDraftMovement } from './workoutMovements';
 import { templateDraftMovements } from './workoutStartMovements';
 
@@ -18,6 +18,15 @@ const exercise = (id: string): Exercise => ({
 });
 const bench = exercise('bench');
 const press = exercise('press');
+/** A planned set that leaves everything to last time. */
+const blank: RoutineSet = {
+  set_type: 'normal',
+  reps: null,
+  weight_kg: null,
+  duration_seconds: null,
+  distance_km: null,
+  rest_seconds: null,
+};
 
 /** A workout with sets of `[weight, reps]` for each exercise. */
 const workout = (day: string, ...done: [Exercise, [number, number][]][]) =>
@@ -44,7 +53,7 @@ const workout = (day: string, ...done: [Exercise, [number, number][]][]) =>
 
 const planned = (item: Exercise, sets = 2): SessionTemplateExercise => ({
   exercise: item,
-  plannedSets: Array.from({ length: sets }, () => ({ set_type: 'normal' })),
+  plannedSets: Array.from({ length: sets }, () => blank),
   repRange: { min: 8, max: 12 },
   topSet: null,
   summary: '',
