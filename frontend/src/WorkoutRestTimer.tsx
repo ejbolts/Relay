@@ -66,7 +66,9 @@ export function WorkoutHeaderMeta({
     : (durationLabel ?? (onEditTime ? 'Add time' : ''));
   const label = `${paused ? 'Resume' : 'Pause'} workout`;
   return (
-    <span className={`workout-header-meta${paused ? ' is-paused' : ''}`}>
+    <span
+      className={`workout-header-meta${paused ? ' is-paused' : ''}${liveClock ? '' : ' is-untimed'}`}
+    >
       {onEditTime ? (
         <button
           type="button"

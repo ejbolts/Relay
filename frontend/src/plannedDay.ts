@@ -175,7 +175,7 @@ export function trainingDayTitle(day: Pick<MissedDay, 'type' | 'extraTypes'>): s
  */
 export function missedDayNote(split: TrainingSplit): string {
   const missed = followsWorkouts(split) ? 'Up next on this day' : 'Planned for this day';
-  return `${missed}, but not logged. It is saved on this day, with no time unless you add one.`;
+  return `${missed} but not logged. It is saved on this day, without a time unless you add one.`;
 }
 
 /** The planned-day sheet's title. */
