@@ -36,7 +36,7 @@ another one to merge first.
   exercise and keeps everything logged since. A question comes first only when sets were ticked.
 - **Done when:** The saved workout survives removal from pairs and groups of three, a repeated send after a lost answer,
   and an edit of an old workout, online and offline.
-- **Status:** Built, not reviewed (`feature/safe-exercise-removal`). Whether ticking a set got slower is still to be measured.
+- **Status:** In review.
 
 ### A2. Lighter sets keep their own weight
 
@@ -62,7 +62,7 @@ another one to merge first.
   the editor does not grow. The plate button moves to the column heads, which keeps "Back Squat" on one line at 360 px.
   Names for screen readers use the number you see.
 - **Done when:** Every control is measured at 320 to 440 px, no row moves on a tick, and ticking a set is not slower.
-- **Status:** Planned.
+- **Status:** Building.
 
 ### A4. Back closes the open menu first
 
