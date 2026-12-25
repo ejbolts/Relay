@@ -152,11 +152,14 @@ export function keepSave(method: string, url: string, answer: unknown): void {
     if (made.length > MADE_LIMIT) made.shift();
     // One after the other, so that two changes to one copy both stay in it. It loses its label:
     // the next read asks for the server's own answer.
-    changing = changing.then(async () => {
-      const copy = await readOffline(key, owner);
-      if (copy)
+    changing = changing
+      .then(async () => {
+        const copy = await readOffline(key, owner);
+        if (!copy) return;
         await writeOffline(key, change(copy.value), owner, scope.isCurrent, false, null, at);
-    });
+      })
+      // A copy that cannot be changed stays as it is, and later saves still go into theirs.
+      .catch(() => undefined);
   }
 }
 

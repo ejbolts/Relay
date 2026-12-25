@@ -4,7 +4,7 @@ import { api, SAVED_COPY_AFTER_MS } from './api';
 import { forgetAnswers } from './confirmedAnswers';
 import { isSavedCopy, resetConnectionStatus, setConnectionCheck } from './connectionStatus';
 import { LAST_USER_KEY } from './deviceAccount';
-import { clearOffline, readOffline, replaceOfflineBackend } from './offlineStore';
+import { clearOffline, readOffline, replaceOfflineBackend, writeOffline } from './offlineStore';
 import type { Exercise, TrackedWorkout } from './types';
 import { readWorkoutCache } from './workoutCache';
 
@@ -253,6 +253,18 @@ it('keeps the answer that was asked for last, in whatever order the answers come
   await api.listExercises();
   await pass(0);
   expect((await readOffline(EXERCISES, ACCOUNT))?.value).toHaveLength(2);
+});
+
+it('puts later saves into their copies when one copy could not be changed', async () => {
+  await writeOffline(EXERCISES, [null], ACCOUNT);
+  await api.updateExercise('bench', {} as never);
+  await pass(0);
+  await writeOffline('response:/api/body-weight-goals', [{ id: 'old', active: true }], ACCOUNT);
+  await pass(1000);
+  await api.createBodyWeightGoal({} as never);
+  await pass(0);
+  const saved = await readOffline<unknown[]>('response:/api/body-weight-goals', ACCOUNT);
+  expect(saved?.value).toHaveLength(2);
 });
 
 it('leaves a newer answer alone when a save is put into an older copy', async () => {
