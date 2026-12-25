@@ -1,7 +1,9 @@
 import { captureAccountCacheScope } from './accountCacheScope';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { readOffline, writeOffline } from './offlineStore';
-import type { TrackedWorkout } from './types';
+import { isStrengthWorkout } from './trainingSummary';
+import type { DashboardData, Exercise, TrackedWorkout } from './types';
+import { heatmapWithoutWorkouts } from './workoutDeletion';
 
 // A save leaves the finished-workout queue as soon as the server confirms it, but the lists and
 // figures on this device can be older than that until the server has answered them again. Until
@@ -43,6 +45,53 @@ export function deletedSave(workout: TrackedWorkout, refresh: number): Confirmed
   };
 }
 
+/** A list that can be older than these deletions, without the workouts they removed. */
+export function workoutsWithoutDeleted(
+  workouts: TrackedWorkout[],
+  deletions: readonly ConfirmedSave[],
+): TrackedWorkout[] {
+  const gone = new Set(deletions.flatMap((item) => (item.unlisted ? [item.workout.id] : [])));
+  return workouts.some(({ id }) => gone.has(id))
+    ? workouts.filter(({ id }) => !gone.has(id))
+    : workouts;
+}
+
+/**
+ * The same for the dashboard: off their days, the recent workouts and the totals. Its other
+ * figures follow with the server's answer.
+ */
+export function dashboardWithoutDeleted(
+  dashboard: DashboardData,
+  deletions: readonly ConfirmedSave[],
+  exercises: readonly Exercise[],
+): DashboardData {
+  // Dashboards cached by earlier releases can lack newer lists.
+  const { heatmap = [], recent_workouts: recent, history } = dashboard;
+  const held = deletions.filter(
+    ({ uncounted, workout }) =>
+      uncounted && heatmap.some((day) => day.workouts?.some(({ id }) => id === workout.id)),
+  );
+  if (!held.length) return dashboard;
+  const ids = held.map(({ workout }) => workout.id);
+  const strength = held.filter(({ workout }) => isStrengthWorkout(workout)).length;
+  return {
+    ...dashboard,
+    heatmap: heatmapWithoutWorkouts(heatmap, ids, (name) =>
+      exercises.find((exercise) => exercise.name === name),
+    ),
+    ...(recent && { recent_workouts: recent.filter(({ id }) => !ids.includes(id)) }),
+    ...(history && {
+      history: {
+        ...history,
+        total_workouts: history.total_workouts - held.length,
+        ...(history.strength_workouts != null && {
+          strength_workouts: history.strength_workouts - strength,
+        }),
+      },
+    }),
+  };
+}
+
 /** The reads that can include a confirmed save. */
 export type ConfirmingRead = 'dashboard' | 'workouts';
 
@@ -54,7 +103,7 @@ export function withConfirmedSave(
   const earlier = saves.find((item) => item.workout.id === save.workout.id);
   const counting = earlier?.uncounted && !earlier.deleted && !save.uncounted ? earlier : save;
   return [
-    ...saves.filter((item) => item !== earlier),
+    ...saves.filter((item) => item.workout.id !== save.workout.id),
     { ...counting, workout: save.workout, unlisted: save.unlisted, refresh: save.refresh },
   ];
 }

@@ -366,13 +366,14 @@ it('keeps a deleted session away while the list and the figures are still the ol
   expect(onCalendar()).toBe(1);
   await removeNewest();
   expect(cards()).toEqual([]);
-  expect(onCalendar()).toBe(0);
   const list = held<TrackedWorkout[]>();
   const figures = held<DashboardData>();
   vi.mocked(api.listWorkouts).mockReturnValue(list.promise);
   vi.mocked(api.dashboard).mockReturnValue(figures.promise);
   await hideApp();
   expect(api.deleteWorkout).toHaveBeenCalledOnce();
+  expect(cards()).toEqual([]);
+  expect(onCalendar()).toBe(0);
   // Slow answers from this device's copies, which still hold it.
   await act(async () => list.answer(savedCopy([older])));
   await act(async () => figures.answer(savedCopy(counted)));
@@ -397,6 +398,27 @@ it('keeps a deleted session away while the list and the figures are still the ol
   await close();
   vi.mocked(api.dashboard).mockResolvedValue({ ...counted });
   await open('history');
+  expect(onCalendar()).toBe(1);
+  await nothingNoted();
+});
+
+it('keeps a session away whose deletion was sent as the app closed, until the server answers', async () => {
+  const counted = countOlderSession();
+  vi.mocked(api.deleteWorkout).mockImplementation(never);
+  await open('history');
+  await removeNewest();
+  // Already while its Undo shows, because nothing can be written once the page is going.
+  await vi.waitFor(async () => expect((await noted()).deleted).toBe(true));
+  await close();
+  await open('history');
+  expect(cards()).toEqual([]);
+  expect(onCalendar()).toBe(0);
+  await close();
+  // It never arrived: the server still has it, so it is back.
+  vi.mocked(api.listWorkouts).mockResolvedValue([older]);
+  vi.mocked(api.dashboard).mockResolvedValue({ ...counted });
+  await open('history');
+  expect(cards()).toEqual(['Older run']);
   expect(onCalendar()).toBe(1);
   await nothingNoted();
 });

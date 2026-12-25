@@ -1,16 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   afterServerAnswer,
+  dashboardWithoutDeleted,
   deletedSave,
   ON_ITS_WAY,
   readConfirmedSaves,
   withConfirmedSave,
+  workoutsWithoutDeleted,
   writeConfirmedSaves,
   type ConfirmedSave,
   type ConfirmingRead,
 } from './confirmedSaves';
-import type { TrackedWorkout } from './types';
-import { keepConfirmedSaves } from './workoutHistory';
+import type { DashboardData, Exercise, TrackedWorkout } from './types';
 
 /** The saves the server confirmed that its lists or figures on this device may not hold yet. */
 export function useConfirmedSaves(userId: string | null) {
@@ -19,18 +20,30 @@ export function useConfirmedSaves(userId: string | null) {
   const savesRef = useRef(saves);
   // The reads the server answered during this visit, by the latest refresh that did.
   const answeredRef = useRef<Partial<Record<ConfirmingRead, number>>>({});
+  // A deletion that can still be undone.
+  const waitingRef = useRef<TrackedWorkout | null>(null);
   // One write at a time, after what an earlier visit left has been read.
   const storedRef = useRef<Promise<void>>(undefined);
 
   const actions = useMemo(() => {
+    const store = () => {
+      storedRef.current = (storedRef.current ?? Promise.resolve()).then(() =>
+        writeConfirmedSaves(
+          waitingRef.current
+            ? [...savesRef.current, deletedSave(waitingRef.current, ON_ITS_WAY)]
+            : savesRef.current,
+          userId,
+        ),
+      );
+    };
     const change = (next: readonly ConfirmedSave[]) => {
       if (next === savesRef.current) return;
       savesRef.current = next;
       setSaves(next);
-      storedRef.current = (storedRef.current ?? Promise.resolve()).then(() =>
-        writeConfirmedSaves(savesRef.current, userId),
-      );
+      store();
     };
+    const onItsWay = (workoutId: string) => (save: ConfirmedSave) =>
+      save.workout.id === workoutId && save.refresh === ON_ITS_WAY;
     return {
       /** Adds what an earlier visit left, unless the server has included it meanwhile. */
       restore: (): Promise<void> => {
@@ -51,39 +64,58 @@ export function useConfirmedSaves(userId: string | null) {
       },
       add: (save: ConfirmedSave) => change(withConfirmedSave(savesRef.current, save)),
       /**
-       * Keeps a workout out of sight while its deletion is on its way. Call the answer once that
-       * has ended: with the refresh under way, or with null when the server did not confirm it.
+       * A deletion whose Undo still shows, or null when there is none. It is only noted on this
+       * device: closing the app sends it, and there is no time left to note it then.
        */
-      deleting: (workout: TrackedWorkout): ((refresh: number | null) => void) => {
-        const note = deletedSave(workout, ON_ITS_WAY);
-        change([...savesRef.current, note]);
-        return (refresh) => {
-          const others = savesRef.current.filter((save) => save !== note);
-          change(
-            refresh === null ? others : withConfirmedSave(others, deletedSave(workout, refresh)),
-          );
-        };
+      awaitDeletion: (workout: TrackedWorkout | null) => {
+        if (waitingRef.current === workout) return;
+        waitingRef.current = workout;
+        store();
+      },
+      /** The deletion is on its way: the workout is out of every screen until that has ended. */
+      deleting: (workout: TrackedWorkout) => {
+        waitingRef.current = null;
+        change([...savesRef.current, deletedSave(workout, ON_ITS_WAY)]);
+      },
+      /** The server confirmed it. */
+      confirmDeletion: (workout: TrackedWorkout, refresh: number) =>
+        change(withConfirmedSave(savesRef.current, deletedSave(workout, refresh))),
+      /** The server did not confirm it, so the workout shows again. False when it already had. */
+      cancelDeletion: (workoutId: string): boolean => {
+        const cancelled = onItsWay(workoutId);
+        if (!savesRef.current.some(cancelled)) return false;
+        change(savesRef.current.filter((save) => !cancelled(save)));
+        return true;
       },
       /** The server itself answered `read` in this refresh. */
       serverAnswered: (read: ConfirmingRead, refresh: number) => {
         answeredRef.current[read] = refresh;
         change(afterServerAnswer(savesRef.current, read, refresh));
       },
-      /** A list that can be older than these saves, with the saved and without the deleted. */
-      keptIn: (list: TrackedWorkout[]): TrackedWorkout[] => {
-        const unlisted = savesRef.current.filter((save) => save.unlisted);
-        // One still on its way can be refused, so only the screens leave it out.
-        const gone = unlisted.filter((save) => save.deleted && save.refresh !== ON_ITS_WAY);
-        return keepConfirmedSaves(
-          gone.length
-            ? list.filter((workout) => !gone.some((save) => save.workout.id === workout.id))
-            : list,
-          unlisted.filter((save) => !save.deleted).map((save) => save.workout),
-        );
-      },
+      /** The confirmed saves the server has not listed yet, for a list that can be older. */
+      unlisted: (): TrackedWorkout[] =>
+        savesRef.current
+          .filter((save) => save.unlisted && !save.deleted)
+          .map((save) => save.workout),
     };
   }, [userId]);
   const uncounted = useMemo(() => saves.filter((save) => save.uncounted && !save.deleted), [saves]);
-  const deleted = useMemo(() => saves.filter((save) => save.deleted), [saves]);
-  return { ...actions, uncounted, deleted };
+  const deletions = useMemo(() => saves.filter((save) => save.deleted), [saves]);
+  return { ...actions, uncounted, deletions };
+}
+
+/** The dashboard and the workouts as read, without what was deleted here since. */
+export function useWithoutDeleted(
+  dashboard: DashboardData | null,
+  workouts: TrackedWorkout[],
+  deletions: readonly ConfirmedSave[],
+  exercises: readonly Exercise[],
+) {
+  return {
+    dashboard: useMemo(
+      () => dashboard && dashboardWithoutDeleted(dashboard, deletions, exercises),
+      [dashboard, deletions, exercises],
+    ),
+    workouts: useMemo(() => workoutsWithoutDeleted(workouts, deletions), [deletions, workouts]),
+  };
 }

@@ -2,10 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   afterServerAnswer,
+  dashboardWithoutDeleted,
   deletedSave,
   ON_ITS_WAY,
   readConfirmedSaves,
   withConfirmedSave,
+  workoutsWithoutDeleted,
   writeConfirmedSaves,
   type ConfirmedSave,
 } from './confirmedSaves';
@@ -17,7 +19,7 @@ import {
   writeOffline,
   type OfflineBackend,
 } from './offlineStore';
-import type { TrackedWorkout } from './types';
+import type { DashboardData, TrackedWorkout } from './types';
 
 const save = (id: string, changes: Partial<ConfirmedSave> = {}): ConfirmedSave => ({
   workout: { id, name: 'Running cardio', revision: 1, movements: [] } as unknown as TrackedWorkout,
@@ -74,6 +76,63 @@ describe('what the server still has to include', () => {
   it('takes no answer for one that includes a deletion still on its way', () => {
     const saves = [deletedSave(save('run').workout, ON_ITS_WAY)];
     expect(afterServerAnswer(saves, 'workouts', 9)).toBe(saves);
+  });
+});
+
+describe('what was read before a deletion', () => {
+  const movement = (kind: string) => ({ exercise: { kind } });
+  const lift = { id: 'lift', movements: [movement('strength')] } as unknown as TrackedWorkout;
+  const run = { id: 'run', movements: [movement('cardio')] } as unknown as TrackedWorkout;
+  const entry = (id: string, category: string, set_count: number) => ({
+    id,
+    category,
+    exercises: [{ exercise_name: id, set_count }],
+  });
+  const day = (workout_date: string, ...workouts: ReturnType<typeof entry>[]) => ({
+    workout_date,
+    categories: workouts.map(({ category }) => category),
+    workout_count: workouts.length,
+    set_count: workouts.reduce((sum, { exercises }) => sum + exercises[0].set_count, 0),
+    workouts,
+  });
+  const dashboard = () =>
+    ({
+      heatmap: [
+        day('2026-11-20', entry('kept', 'upper', 5), entry('run', 'cardio', 1)),
+        day('2026-11-21', entry('lift', 'lower', 4)),
+      ],
+      recent_workouts: [{ id: 'lift' }, { id: 'kept' }],
+      history: { total_workouts: 10, strength_workouts: 8 },
+    }) as unknown as DashboardData;
+
+  it('leaves it off its day, the recent ones and the totals', () => {
+    const next = dashboardWithoutDeleted(
+      dashboard(),
+      [deletedSave(run, 1), deletedSave(lift, 1)],
+      [],
+    );
+    expect(next.heatmap).toEqual([
+      expect.objectContaining({ workout_count: 1, set_count: 5, categories: ['upper'] }),
+    ]);
+    expect(next.recent_workouts.map(({ id }) => id)).toEqual(['kept']);
+    expect(next.history).toEqual({ total_workouts: 8, strength_workouts: 7 });
+  });
+
+  it('changes nothing in an answer that no longer has it, or is known to be newer', () => {
+    const read = dashboard();
+    const elsewhere = { ...lift, id: 'elsewhere' };
+    expect(dashboardWithoutDeleted(read, [deletedSave(elsewhere, 1)], [])).toBe(read);
+    const counted = { ...deletedSave(lift, 1), uncounted: false };
+    expect(dashboardWithoutDeleted(read, [counted], [])).toBe(read);
+    const bare = { recommendation: null } as unknown as DashboardData;
+    expect(dashboardWithoutDeleted(bare, [deletedSave(lift, 1)], [])).toBe(bare);
+  });
+
+  it('leaves it out of the list, until the server itself has listed again', () => {
+    const list = [run, lift];
+    expect(workoutsWithoutDeleted(list, [deletedSave(lift, 1)])).toEqual([run]);
+    expect(workoutsWithoutDeleted(list, [{ ...deletedSave(lift, 1), unlisted: false }])).toBe(list);
+    expect(workoutsWithoutDeleted(list, [])).toBe(list);
   });
 });
 
