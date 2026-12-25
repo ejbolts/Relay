@@ -42,6 +42,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Battery and data:** Relay checks for updates less often while it sits open; changes still arrive at once.
 - **Collection:** Borders and badges load in the background and open straight away, even offline, and Pinned 2/4 shows how many badge slots you've used.
 - **Award pace:** Timed borders, events and challenges show whether you're on track or how far behind, and when starting fresh is the better move.
+- **Joining a friend:** Corrections to an earlier workout that are still being saved stay when you join Train together. The session opens right after.
 - **Long histories:** With years of training behind you, your collection opens sooner and "Checking awards…" is over faster.
 - **Before you save:** If correcting a workout would cost you a border or badge, Relay shows which ones and asks first, as deleting does.
 - **Imported training:** Imported and backdated lifts count toward the lift Clubs, Pound for Pound, Gravity Defier, First Pull-up and Bodyweight Bar, and their logged times toward the training-hours borders.
@@ -57,7 +58,6 @@ _Relay was called Gym Logger before version 1.0._
 - **Exercise names:** Imports from Strong and Hevy land under Relay's own exercises, such as Bench Press (Barbell) under Bench Press, and press names such as Strict Press and OHP count as Overhead Press for Press Club; a plain Shoulder Press suggests merging into Overhead Press.
 - **Profiles:** Every saved split shows to whoever can see your profile, without a per-split hide option, and a friend's account UUID moves into the menu on their friend button.
 - **Rest days:** A rest day shows Skip again, even if the Other workout type is archived.
-- **Joining a friend:** Corrections to an earlier workout that are still being saved stay when you join Train together. The session opens right after.
 - **Small changes:** The Training tab shows a dumbbell, the Collection list shows on older iPhones, and the Time trained and Body measurements cards drop their ? pop-ups.
 
 ## 1.4.0
