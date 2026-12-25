@@ -1503,7 +1503,10 @@ export interface FriendConnections {
   blocked: SharingConnection[];
 }
 
-/** A member's best set of one lift: the working set with their highest estimated one-rep max. */
+/**
+ * A member's best set of one lift: the working set with their highest estimated one-rep max, or on
+ * an assisted lift the one with the least help.
+ */
 export interface LiftBest {
   /** The member's own exercise. */
   exercise_id: string;
@@ -1513,6 +1516,8 @@ export interface LiftBest {
   achieved_date: string;
   /** The member normalises this exercise's machines, so the weights are its reference machine's. */
   normalised: boolean;
+  /** The weight is help: less is better, and the estimate says nothing. Absent on older servers. */
+  assisted?: boolean;
 }
 
 /** One of your strength exercises, with each member's best when they have logged it. */

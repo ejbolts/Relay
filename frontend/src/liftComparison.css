@@ -119,6 +119,14 @@
   text-align: right;
 }
 
+/* What an assisted lift is compared on: "help" under its weight. */
+:is(.head-to-head-values, .lift-leaderboard) b small {
+  display: block;
+  color: var(--p-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 [data-leader='you'] .head-to-head-values b:first-child,
 [data-leader='them'] .head-to-head-values b:last-child {
   color: var(--p-accent-text);

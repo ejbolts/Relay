@@ -3,6 +3,9 @@
 Every account owns its own exercises, so a lift is matched by name: the same name, ignoring case,
 or one of its known aliases. A lift's best is the completed working set with the highest estimated
 one-rep max, the measure the progress screen charts, so sets at different reps compare fairly.
+On an assisted lift the weight is help, so there it is the set with the least help, then the most
+reps, as the exercise's own page has it. Each member's own exercise says which of the two it is, as
+it does for their records. Friends see no body weights here, so help isn't set against them.
 An account that normalises an exercise's machine weights is compared in its reference machine's
 weights, as its own progress chart is; an account that does not is compared as logged. Sample
 workouts never count, and nothing here shows more than the member's shared workouts do.
@@ -18,7 +21,7 @@ from datetime import date
 
 from fastapi import Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from .auth import CurrentUser
@@ -35,6 +38,7 @@ from .models import (
     WorkoutSet,
 )
 from .profile_borders import worn_border
+from .relative_strength import body_load, typed_weight
 from .sharing import (
     Db,
     FeedFriend,
@@ -64,6 +68,8 @@ class LiftBest(BaseModel):
     achieved_date: date
     # The member normalises this exercise's machines, so the weights are its reference machine's.
     normalised: bool = False
+    # The weight is help, so less is better; the estimate, which is of the help, says nothing.
+    assisted: bool = False
 
 
 class LiftComparison(BaseModel):
@@ -95,7 +101,7 @@ class LiftRanking(BaseModel):
 
 
 class LiftLeaderboardRead(BaseModel):
-    """The viewer and their friends who have logged one lift, strongest first."""
+    """The viewer and their friends who have logged one lift, best first."""
 
     entries: list[LiftRanking]
 
@@ -105,17 +111,28 @@ def lift_key(name: str) -> str:
     return canonical_exercise_name(name).casefold()
 
 
+def lift_rank(assisted: bool, weight: float, reps: int, estimate: float) -> tuple[float, int]:
+    """What sets of one lift are compared on, highest first: the estimated one-rep max, or the least
+    help and then the most reps. Should members' own exercises differ, lifting a weight ranks above
+    needing help. Shared rule: `leaderOf` in liftComparisonDisplay.ts in the frontend."""
+    return (-typed_weight(weight), reps) if assisted else (estimate, 0)
+
+
 def best_lifts(
     db: Session, user_ids: list[str], exercise_ids=None
 ) -> dict[str, dict[str, LiftBest]]:
-    """Per account and lift: the earliest set with its highest estimated one-rep max."""
+    """Per account and lift: the earliest of its best sets (see ``lift_rank``)."""
     conditions = [
         TrainingWorkout.user_id.in_(user_ids),
         TrainingWorkout.is_sample.is_(False),
         TrainingWorkout.workout_date <= member_today(),
         Exercise.kind == ExerciseKind.STRENGTH,
         WorkoutSet.completed.is_(True),
-        WorkoutSet.weight_kg > 0,
+        # No help at all is an assisted lift's best; elsewhere 0 says nothing.
+        or_(
+            WorkoutSet.weight_kg > 0,
+            and_(WorkoutSet.weight_kg == 0, Exercise.name.icontains("assisted")),
+        ),
         # The estimate is defined for one to thirty reps.
         WorkoutSet.reps.between(1, 30),
     ]
@@ -135,6 +152,7 @@ def best_lifts(
             TrainingWorkout.workout_date,
             Exercise.id.label("exercise_id"),
             Exercise.name,
+            Exercise.equipment,
         )
         .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
         .join(TrainingWorkout, WorkoutMovement.workout_id == TrainingWorkout.id)
@@ -145,27 +163,37 @@ def best_lifts(
     # Each account's own multipliers, as its progress chart's "All machines" view applies them.
     factors = normalising_factors_for_users(db, user_ids)
     bests: dict[str, dict[str, LiftBest]] = {}
+    ranks: dict[tuple[str, str], tuple[float, int]] = {}
+    # Each exercise's lift, and whether it logs help.
+    known: dict[str, tuple[str, bool]] = {}
     for row in rows:
         if not is_pr_eligible(row):
             continue
         user_id = row.user_id
         exercise_id = row.exercise_id
+        if exercise_id not in known:
+            assisted = body_load(row.name, row.equipment).assisted
+            known[exercise_id] = lift_key(row.name), assisted
+        key, assisted = known[exercise_id]
+        if row.weight_kg == 0 and not assisted:
+            continue
         machines = factors.get(user_id, {}).get(exercise_id)
         weight = row.weight_kg
         if machines is not None and row.machine_photo_id:
             weight = round(weight * machines.get(row.machine_photo_id, 1.0), 1)
         estimate = round(estimated_one_rep_max(weight, row.reps), 1)
-        lifts = bests.setdefault(user_id, {})
-        key = lift_key(row.name)
-        if key in lifts and lifts[key].estimated_1rm >= estimate:
+        rank = lift_rank(assisted, weight, row.reps, estimate)
+        if (user_id, key) in ranks and ranks[user_id, key] >= rank:
             continue
-        lifts[key] = LiftBest(
+        ranks[user_id, key] = rank
+        bests.setdefault(user_id, {})[key] = LiftBest(
             exercise_id=exercise_id,
             weight_kg=weight,
             reps=row.reps,
             estimated_1rm=estimate,
             achieved_date=row.workout_date,
             normalised=machines is not None,
+            assisted=assisted,
         )
     return bests
 
@@ -288,11 +316,11 @@ def lift_leaderboard_data(exercise_id: str, user: User, db: Session) -> LiftLead
     ]
     if all(entry.is_you for entry in entries):
         return LiftLeaderboardRead(entries=[])
-    entries.sort(
-        key=lambda entry: (
-            -entry.best.estimated_1rm,
-            entry.best.achieved_date,
-            entry.member.display_name.casefold(),
-        )
-    )
+
+    def place(entry: LiftRanking) -> tuple:
+        best = entry.best
+        first, then = lift_rank(best.assisted, best.weight_kg, best.reps, best.estimated_1rm)
+        return -first, -then, best.achieved_date, entry.member.display_name.casefold()
+
+    entries.sort(key=place)
     return LiftLeaderboardRead(entries=entries)
