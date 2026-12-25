@@ -1,18 +1,18 @@
 # Merging all open pull requests: order, and the local preview branch
 
-**State, 24 Dec, safe stop (about 22:25 UTC).**
-- **Done:** `merge-order.py`, `parity-anchor.py`, `bullet-anchor.py`. `tmp/preview` = 363a95bc, committed and clean, not pushed: develop, `preview/` and the heads as of 22:15 UTC of
-  all 48 open pull requests except #678, so #690, #700 and #714 with their extra commit and #720 to #723 are already in.
-- **Tested, before #714's new head and #720 to #723 came in:** web, stand-in and phone type checks, ruff, eslint, prettier, 32 server test files, 87 web test files, 4 phone test files.
-  Every failure is explained below: three misfits in tests, the rest only waits that are too short at load 60.
-- **Not tested:** the 363a95bc state (its web type check and the full guard run of `merge-order.py` were stopped halfway); server groups 5 to 7 (22 files, group 5 stopped halfway).
-- **Left:** (1) edits to push: #713 (`r3/merge-edits/713.patch`), #722 (`722.patch`), #723 (`723.patch`); (2) the checks not run; (3) the stand-in for #703 and #713; no preview build yet.
-- **Next commands:**
-  1. `python3 /tmp/relay-review/merge-order.py --pairs` (add `--edit 713=… --edit 722=… --edit 723=…` while they are not pushed)
-  2. `/tmp/relay-review/r3/preview-merge.sh <numbers with new heads>`; at a conflict in documents `python3 r3/keep-both.py`, then `r3/preview-merge.sh commit`
-  3. `cd /home/user/wt/preview/frontend && /tmp/relay-review/r3/when-free.sh node_modules/.bin/tsc -b`
-  4. in `r3/preview-tests/server2.sh` set `i=4` and `tail -n +5`, then run it (groups 5 to 7)
-  5. the tests that #720 to #723 change
+**State, 25 Dec, 02:20 UTC.**
+- `tmp/preview` (local, never pushed): develop, `preview/` and the heads of all 54 open pull requests except #678, #729 and #730 included. As merge commits there is no conflict (full guard run, 01:26 UTC).
+- **One command from merged branches to a tested dist:** `/tmp/relay-review/r3/mix/all.sh <numbers>` (merge, types, the tests they change or lean on, `preview/refresh.sh`, browser checks).
+  `--from tests|refresh|browser` goes on from there. Results: `r3/mix/refresh.log`, `r3/mix/browser-*.log`, pictures in `/tmp/relay-review/preview/shots`.
+- **The stand-in agrees with the real server on every answer** for new, regular, heavy and edge, as recorded and after every kind of change (search, award question, weekly streaks, live-workout
+  saves and finishing, cardio with metrics, the sign-up check, merged exercises).
+- **Two pairs that turn a test red (tests only, both edits tried on the mix, 60 of 60 pass):**
+  - #720 x #727, `CardioScreen.test.tsx` "confirms an edited session in a toast": #720 replaces `Element.prototype.scrollIntoView`, #727 `HTMLElement.prototype.scrollIntoView`, which hides it.
+    Edit on #727: `Element` instead of `HTMLElement` in both places (`r3/merge-edits/727-test.patch`).
+  - #698 x #722, `apiConditionalReads.test.ts` "says that your own could not be read": #698 says "Cannot reach the server…" where #722 expects "Failed to fetch".
+    Edit on #722: `.rejects.toThrow()` (`r3/merge-edits/722-test.patch`).
+- Other failures in 132 web test files (22 groups) were waits that are too short at load 45: they pass with longer ones (`r3/mix/relaxed.config.ts`), or, for `AppExerciseSwap` "asks every time", with more than its own 30 s.
+- Seen in passing, also on develop: the progress of a lift trained twice on one day lists the two sessions by their random ids (`exercise_progress` in tracker.py), so "latest" can be the earlier one.
 
 Started 24 Dec, 20:15 UTC. Script: `/tmp/relay-review/merge-order.py` (its head says how to run it). Last output: `r3/merge-order.out`.
 

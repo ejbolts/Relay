@@ -12,7 +12,8 @@ Now the pop-up opens complete and keeps its height:
 - **Heaviest yet** is named as news, with an arrow. Only a record has a trophy.
 - **One greeting** at most, in the line over the title: "Your first workout", or "Welcome back" after two weeks.
 - **One next step** at most: compare two machines, or set a rep range.
-- **Without signal** it says the same. The server's answer only corrects a line where it stands. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.
+- **Without signal** it says the same. The server's answer only corrects a line where it stands, for example to "new best", and the row keeps the room it had. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.
+- **Large text:** at 200 % the figures stand one under the other and the title scrolls away with the rest. Before, words broke in the middle and Share was cut off.
 - A record on a lift without a line still gets the usual celebration message.
 - If you close the pop-up before the workout has synced, the same records are not announced a second time.
 
@@ -21,11 +22,35 @@ Two things that belong here:
 - The phone now compares **normalised machines** as the server does, so the PR badge in a live workout and the saved record agree.
 - A training partner's **missed day** shows its date instead of a running "Live 5:02".
 
-What it never does: praise a streak, more help on an assisted lift, or anything on a lighter day. Nothing is said then.
+A lighter day, or more help on an assisted lift, gets no line: the pop-up then shows the figures alone. It never praises training without rest.
 
 ## Before and after
 
-{{BEFORE_AFTER}}
+The same workout (six lifts, sample data) at three sizes, once the server had answered:
+
+| Size | Before | After |
+| --- | --- | --- |
+| 360 × 780 | {{img:/tmp/relay-review/media/finish-popup/before-360x780-2.png|Before at 360 × 780: records as Relative strength PR with a body weight ratio}} | {{img:/tmp/relay-review/media/finish-popup/after-360x780-2.png|After at 360 × 780: three lifts with the set each record beat, and 2 more}} |
+| 390 × 844 | {{img:/tmp/relay-review/media/finish-popup/before-390x844-2.png|Before at 390 × 844: records as Relative strength PR with a body weight ratio}} | {{img:/tmp/relay-review/media/finish-popup/after-390x844-2.png|After at 390 × 844: three lifts with the set each record beat, and 2 more}} |
+| 440 × 956 | {{img:/tmp/relay-review/media/finish-popup/before-440x956-2.png|Before at 440 × 956: records as Relative strength PR with a body weight ratio}} | {{img:/tmp/relay-review/media/finish-popup/after-440x956-2.png|After at 440 × 956: three lifts with the set each record beat, and 2 more}} |
+
+How the pop-up opens, before the server answers:
+
+| Before | After |
+| --- | --- |
+| {{img:/tmp/relay-review/media/finish-popup/before-390x844-1.png|Before at opening: three figures only}} | {{img:/tmp/relay-review/media/finish-popup/after-390x844-1.png|After at opening: complete}} |
+
+The narrowest phone, large text and dark:
+
+| 320 px, 200 % text: top | 320 px, 200 % text: lifts | 320 px, dark |
+| --- | --- | --- |
+| {{img:/tmp/relay-review/media/finish-popup/t200-320x568-1.png|Title and figures under each other at 200 percent text}} | {{img:/tmp/relay-review/media/finish-popup/t200-320x568-3.png|Lifts at 200 percent text, set and what it beat on two lines}} | {{img:/tmp/relay-review/media/finish-popup/dark-320x568-2.png|The pop-up in dark at 320 pixels}} |
+
+| | Before | After |
+| --- | --- | --- |
+| Heights the pop-up's body went through | 141, 228, 450 px (390 px on the widest) | one: 383 px |
+| Requests the pop-up makes on opening | up to three | none |
+
 
 ## How it was checked
 

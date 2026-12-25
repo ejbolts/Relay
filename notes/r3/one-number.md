@@ -1,12 +1,12 @@
 # C8. One number, one meaning
 
-Branch `feature/one-number-one-meaning`, folder `/home/user/wt/one-number`, stacked on C7 (`feature/first-workout-counts`, 2c692b5f, #712). Pushed. No pull request opened.
-Head fbb6603f, after the review of a80a8ebd (`r3/review-one-number.md`). Safe stop at 22:20 UTC: pushed, nothing uncommitted, servers and browsers stopped.
-**Done:** all three must-fixes, all five should-fixes, the wider pair script, tests, PR text, pictures of Training, the block and Home's friends.
-**Left:** (1) measure the small texts again, for the new "Set zones" line; (2) the list and logger pictures are from a80a8ebd, whose screens this round did not change. (3) one test failed in a loaded run and its name was cut from the log; I ran seven of the fifteen files again (105 of 105), not the other eight. Run them. Then the second look.
-**Next commands:** `cd /tmp/relay-review/one-number && ./g.sh v7.log '' src/SharedWorkoutHistory.test.tsx src/WeeklyReviewBlock.test.tsx src/WeeklyReviewBrowser.test.tsx src/WeeklyReviewCollection.test.tsx src/trainTogetherView.test.ts src/workoutHistory.test.ts src/weeklyReview.test.ts src/trainTogether.test.ts`, then `./servers.sh start 8405 && node narrow.mjs 8405 > narrow-new.log; ./servers.sh stop 8405` (the build in the folder is current).
-**PR text:** `/tmp/relay-review/pr/one-number.md`. **Pictures:** `media/one-number/`, pairs `before-…`/`after-…` at 390 px.
-**Commands** (in `/tmp/relay-review/one-number/`): `servers.sh start 8405`; `mix/seed.py`, `mix/befriend.py`, `mix/week.py 8405` make the mixed accounts; `means.sh 8405` compares every number; `titles.mjs 8405` measures every tab's title.
+Branch `feature/one-number-one-meaning`, folder `/home/user/wt/one-number`. Head ee040011, pushed. No pull request opened. First looked at as a80a8ebd (`r3/review-one-number.md`).
+**Merged in this round, merge commits, no rebase:** #727 (holds #726, #699, #717, #698, #679, #680), #724, #694 (`exercise-list-one-glance`; the task called it #702, which is another one). #712 with #684 and #695 was in already. `merge-order.py --pairs` finds no pull request that still conflicts with this branch.
+**Look at in the second look:** how the merges were settled (last section), and two small commits of my own:
+- `535b516f` the question about an unfinished workout says the header's sets ("1 set logged"), not every ticked row; "1 warm-up" when that is all.
+- `ee040011` narrow phones: "2 sessions" stays whole in the cardio card, a week's totals go under the week when both don't fit, "planned to 21 Dec" no longer leaves one word alone.
+**PR text:** `/tmp/relay-review/pr/one-number.md`. **Pictures:** `media/one-number/`, four pairs at 360, 390 and 440. The before side is a build of #712, #727, #724 and #694 together without this change.
+**Commands** (in `/tmp/relay-review/one-number/`): `servers.sh start 8405`; `mix/seed.py`, `mix/befriend.py`, `mix/week.py 8405` make the mixed accounts; `means.sh 8405` compares every number; `titles.mjs 8405` measures every tab's title; `wraps.mjs 8405 sample-regular` lists every text that breaks badly.
 
 ## The meanings now
 | Word | Means | Where |
@@ -31,7 +31,7 @@ Head fbb6603f, after the review of a80a8ebd (`r3/review-one-number.md`). Safe st
 - **Also:** "1,652 workouts" has its comma. While a deleted workout waits for Undo, heading, Home and calendar leave it out like the list does (before, they still counted it).
 
 ## How it was compared
-`means.sh`, final build, 390 px. Each line compares one number on 2 or 3 screens: Home, heading, week rows, strip, weekly review (this week and last), block, friend.
+`means.sh`, build with all four merges (ed90bcab; only styles and one `<span>` came after), 390 px. Each line compares one number on 2 or 3 screens: Home, heading, week rows, strip, weekly review (this week and last), block, friend.
 | Run | Same | Different |
 | --- | --- | --- |
 | Mixed account in pounds: start, after adding a run to a workout, waiting for Undo, after Undo, deleted, friend's view | 34 | 0 |
@@ -56,33 +56,36 @@ The phone's clock was set back to 20 December for the last two; the server's was
 No record, border or badge rule is touched. No migration. `workout_count`, `recent_workout_count` and `workouts_this_week` keep their meaning for older apps; every new field is optional and stands beside them. No new query.
 
 ## Checks
-- Web, after the last code change: AppPastWorkoutEditing, AppCalendarDays, AppMachinePhotos, HomeInsightCards, trainingSummary, workoutDeletion, TrainTogetherLive 123 of 123; homeStats, homePendingWorkouts. Typecheck, eslint on changed files, build.
-- Web, before the last addition (cardio without a workout): CardioScreen, CardioGoalCard, WorkoutCalendar, TrainingBlocks, TrainingBlockSummary, TrainingBlockYear, SharedProfileFilters, weekly review, AppTrainTogether, pendingWorkoutPreview, socialShared, trainTogether: passing, except one failure whose name I did not see (Left, 3).
-- AppWorkoutRecovery (187 of 187) was last run on a80a8ebd; not again in this round.
-- Server: history windows, training blocks, sharing, conditional dashboard, cardio zones, training time, reactions, profile blocks.
-- Native: blocks, home, training, cardio, train together, profile, deletion 202 of 203. The one ("while it loads, Up next keeps its shape") passes alone. Run before the last addition, an optional argument; its typecheck was run after.
-- Awards were compared by the reviewer on a80a8ebd; this round touches no reward code, and I did not compare them again.
+On the merged code (the machine was under heavy load, 40 to 60, the whole time):
+- Web: AppWorkoutRecovery and AppFinishSummary 193 of 193; the eight files left over from last time, with block, profile and Home cards; #699's and #727's cardio, saved-data and Home tests; #724's missed-day tests; #694's list tests; App tests for the calendar, machine photos, opening data, confirmed saves, past workouts, startup; Train together. All pass, except one that ran out of its own 30 seconds: `AppExerciseSwap`, "asks every time, from every type to every other". With more time it passes (129 s here, 193 s on the build without this change).
+- After the last commit (styles and one `<span>`): CardioScreen, AppCalendarDays, TrainingBlockSummary 50 of 50.
+- Typecheck, eslint and prettier on the changed files, build.
+- Server: cardio saves, week streak, training blocks, sharing, conditional dashboard and sharing, cardio zones, history windows, profile blocks; ruff.
+- Native: blocks, home, training, cardio, train together, profile, deletion 203 of 203; logger, finish review, sessions, weekly review 63 of 63; typecheck.
+- Screen: `means.sh`: 76 comparisons, 75 the same, the one from Los Angeles as before. `titles.mjs` as before. `wraps.mjs` at 320, 360, 390 and 440 px, 100 and 130 %: at normal text nothing on the changed screens breaks badly any more.
+- The question about an unfinished workout, on screen with a warm-up and one set ticked and the clock moved on 5 hours: "1 set logged", like the header.
+- Not repeated: the awards comparison (the reviewer's, on a80a8ebd; no reward code changed here since). Train together and the run finished offline are checked by tests, not on screen.
 
 ## Known gaps
-- Older, not from this change: at 200 % and 320 px "Exercises" runs out of its tab button; from 130 % "min · 1 session" wraps in the cardio strip.
+- Older, not from this change: at 200 % and 320 px "Exercises" runs out of its tab button; the filter chips, this one included, are 35 px high; a friend's line on Home ("Tue · 5:15 PM · 13 sets") is cut at 320 and 360 (#692 changes that card).
 - A week with nothing but cardio from an older app has no row on Training, so there the weeks add up to less than the heading.
 - The strip's and goals' week comes from the server's day. For a phone on another day than the server's it can be the other week: seen with Los Angeles, "0 sessions" against 3 on Home and in the week row. #716 changes those lines to the member's own day; read in its code, not run together.
 - "Log N workouts" borders count cardio-only workouts. The requirement may not change, so the number there stays larger.
 - In the logger an entry of a cardio exercise is still a "cardio set" in the finish question, as its button says "Add set".
 - A friend's calendar has only totals, so its hover text still counts cardio entries as sets.
-- "This workout was left running … 3 sets logged" still counts every entry it would save, warm-ups included.
 - Native: what it shares and what is missing is one line in `mobile/PARITY.md`.
 
-## Merging (merge-tree with all 44 open PRs and the newer branches, 21:55 UTC; conflicts C7 alone does not have)
-- `no-false-empty` (and what is stacked on it). HistoryScreen: keep its `reads`, `dashboardMissing`, `workoutsMissing`, drop `totalWorkouts`; the heading becomes `dashboardMissing ? 'Your workouts' : loggedTotals(historySummary, cardioTotal, workouts)`.
-  CardioScreen: take its `<CardioWeekStripCard …>`, give it `onSetZones={() => setZoneSettingsOpen(true)}`, move `{zoneSettings}` after it, and take my goal row (`zoneMinutes`, "Set zones") into `CardioWeekStripCard.tsx`. CardioGoalCard: keep both import lines.
-- `cardio-without-signal` (A10), App.tsx: keep its `cardioPreferences` and call the memo below it `savedDashboard`; my `shownDashboard` follows further down.
-- `missed-day-plan` and `editing-cardio-shows-cardio`, WorkoutLoggerScreen: keep their new lines (`loggedLater…`, `cardioFigures`); drop `completedSets` and `completedReps`, nothing uses them any more.
-- `exercise-list-one-glance`, ExerciseLibraryList: keep its layout; its 'Not trained' becomes `untrainedLabel`. In the test, keep both sides' imports.
+## How the merges were settled
+- **#727/#699 `CardioScreen`, `CardioWeekStripCard`:** its card, which stands while the figures load. My goal row moved into it: `zoneMinutes`, the meter only with zones, else "Set zones". The dialog is rendered beside the card.
+- **`HistoryScreen`:** its `reads`; the heading is "Your workouts" while the dashboard is missing, else `loggedTotals`. **`CardioGoalCard`:** both imports.
+- **#727 `App.tsx`:** its `cardioPreferences` go into `savedDashboard`; `shownDashboard` below leaves out the workout waiting for Undo.
+- **#724 `WorkoutLoggerScreen`:** its set time and `loggedLater`; `completedSets` and `completedReps` are gone, nothing used them.
+- **#694 `ExerciseLibraryList`:** its layout; "Not in this block" in one piece like its other short parts. Two lines of my test now expect its unbroken spaces.
+- Not a pull request yet: `editing-cardio-shows-cardio` meets the logger too: keep its `cardioFigures`, drop `completedSets` and `completedReps`.
 
 ## Two faults I met that are not from this change
 - `CardioScreen.test.tsx` could end with "scrollIntoView is not a function" although all tests pass, which fails the run. I took the one-character fix from `no-false-empty`, letter for letter, so CI does not trip on it here.
-- `FriendsActivity.test.tsx`: the first test that opens the reaction picker fails on this machine under load, on C7 too, because the picker's first load takes longer than the test's one second. Alone, the next test fails the same way. CI is quicker.
+- `FriendsActivity.test.tsx` and `SharedWorkoutHistory.test.tsx`: the first test that opens the reaction picker fails on this machine under load, on C7 too, because the picker's first load takes longer than the test's one second. Alone, the next test fails the same way. CI is quicker.
 
 ## What a reviewer should attack
 - `means.sh` with an account of your own: cardio under a minute, a cardio-only workout left unticked, a week that starts on Sunday.

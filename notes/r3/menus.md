@@ -3,11 +3,18 @@
 Branch `feature/menus-look-alike`, worktree `/home/user/wt/menus`, base for "before" `/home/user/wt/menus-base` (961aa90c). Ports 8363 (before), 8364 (after). Scripts and logs: `/tmp/relay-review/menus/`.
 Contains #685, #695, #726 (with #679, #680, #698, #699, #717) and #701.
 
-## STATUS (25 Dec, 01:15 UTC): code pushed, checks not finished
-**Done:** shared stylesheet, nine menus on it, a menu opened low scrolls into view, release bullet, PARITY bullet, own tests pass.
-**Open:** 2 of 35 tests in `AppMachinePhotos.test.tsx` failed on my branch (cause not known yet: read vt3.log, then run the same file in menus-base). tsc on the final code, eslint, keyboard/Back run, sample-edge and desktop not seen yet. 63 of 256 tests failed in the first run (AppMachinePhotos, AppWorkoutRecovery): the first ones are 5 s time limits, later ones assertion errors; cmp-menus.log and cmp-menus-base.log compare my branch with the base with a 60 s limit. Body's Delete step at 360x780 dark stayed partly under the tab bar in one run and was right in three later ones: not explained.
-**Found at 320 px, 200 % text:** Export ran off the right edge (my fault, fixed in the last commit, not rebuilt yet); set type and check-in did so before as well (fixed too). The workout menu shows only about two items there and scrolls, as before.
-**Next:** `vt3.log`, `vt4.log`, `tsc.log`, `eslint.log`; then `queue2.sh` by hand (keyboard, low menus).
+## STATUS (25 Dec, 02:20 UTC): ready for a reviewer
+Head `d0c23915`, pushed. PR text: `/tmp/relay-review/pr/menus.md`. Pictures: `/tmp/relay-review/media/menus/`.
+
+## Results
+- **Tests.** 219 (`AppMachinePhotos`, `AppWorkoutRecovery`) and 243 of 244 (18 other files) pass with 60 s limits; the last one ("asks every time, from every type to every other") has 30 s written into it, times out on my branch and on the base alike, and passes in 229 s from a temporary copy. With normal limits the first two files fail in the same way on both: 183 on mine, 186 on the base; one time-out, then the tests after it.
+- `tsc -b`, eslint and Prettier clean; build done on the code of d0c23915.
+- **Sizes.** 390 light and dark, 360, 440, 1440, sample-edge: every item 44 px or more. 320 to 440 in steps of 10: clean for ten menu states; the sweep of the workout type list is not in the log. I used my own sweep, not `wrap-check.mjs` with the baseline.
+- **320 px at 200 %.** Found and fixed: Export ran off the right edge (mine); set type and check-in stuck out before as well. The workout menu shows about two items and scrolls, as before. The exercise page's menu was not reached at that size, before or after.
+- **Opened low**, 360, 390, 440, also with the rest timer: every item reachable. One early run at 360 left Body's Delete step 41 px under the tab bar; five later runs were right. Not explained.
+- **Keyboard** (`k-after.log`, `q3-keys-reduced.log`, old build `q3-keys-before.log`): Escape, Back, tap outside and focus on seven menus. Not run for the exercise page and the split editor.
+- **Merging.** 62 branches against my head, one at a time: no conflict. All together in one order was not tried on the final head; `merge-order.py` ran out of its time here. An earlier full run flagged #700 as "something broken"; I did not look into whether that has to do with this branch.
+- No test on a real iPhone or Android phone.
 
 ## Which menus are the family
 | Menu | Opens from | Family |
@@ -32,6 +39,9 @@ A: the workout menu's look (raised grey, inset rows, blue icons, one line above 
 - Body's Delete and Cancel are 44 px instead of 36.
 - `:root` gets the same `scroll-padding-bottom` line as `feature/finishing-touches`.
 - #701 is merged in because both change the friend's menu in `sharing.css`.
+
+## What a reviewer should attack
+The scroll when a menu opens low (`menuInView.ts`), above all on iOS Safari and right after Delete on Body; the shared rules reaching a button they should not (`appMenu.css`, `pulse.css` now leaves menu items out of the workout actions rule); the friend's menu together with #701.
 
 ## Process note
 I stopped my own first picture queue with `pgrep -f` and `kill` in one command. The pids were the ones my start script had printed, so nothing else was hit, but the look should have come first. I also ran a picture queue, a waiting queue and the tests side by side on a loaded machine.

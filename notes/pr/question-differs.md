@@ -4,9 +4,9 @@
 
 When one device had ended a workout that was still open on another, the question which version to keep said only "In progress / Ended". You couldn't see which sets "Use other device" would drop.
 
-- **It lists what only one side has:** sets, notes, the name, the order. Relay compares with the finished workout. If there is none, for example after a discard, it lists everything entered in the version that is still open.
+- **It lists what only one side has:** sets, notes and the name, and the order if nothing else differs. Relay compares with the finished workout. If there is none, for example after a discard, it lists everything entered in the version that is still open.
 - **It says what each button does.** Keep this device: carry on here as a separate workout; sets in both count twice. Use other device: close it here and delete what only this device has.
-- **A saved workout opened again** is compared with the saved one, and the question says that finishing here replaces it and deletes what only that one has.
+- **A saved workout opened again** is compared with the saved one, and the question says that finishing here replaces it and deletes what only that one has. If that version can't be read in time, it says that anything added there is deleted.
 - Sets are named as in the logger: working sets by their number, others as warm-up, drop set or attempted.
 - **It no longer flashes up when nothing is missing.** With the same sets on both phones it could show until the list of workouts had arrived, and "Keep this device" in that moment stored the workout twice. Now Relay reads the finished workout first unless it has it already, for 5 seconds at most (15 while the app opens), and then asks as before. Finish pressed meanwhile shortens that to 2 seconds.
 - In large text the buttons no longer cut off their labels. On a low screen or in large text the title and buttons scroll along, so that they don't cover the question.
@@ -22,7 +22,8 @@ When one device had ended a workout that was still open on another, the question
 
 ## How it was checked
 
-- **Tests:** 460 of 461 related web tests pass on the final code. The other one, which switches between all workout types, ran into its own 30-second limit on the busy machine; it isn't changed here and passed on a quiet one the day before. The native app's sync tests (18) pass with the changed rule. New tests cover the lists and texts, a workout opened again, the set names, the waiting and its limits, and Finish while the question waits. Type check, lint and build pass.
+- **Tests:** 460 of 461 related web tests passed before the last sentence was added; the 24 about the question pass on the final code. The other one, which switches between all workout types, ran into its own 30-second limit on the busy machine; it isn't changed here and passed on a quiet one the day before. The native app's sync tests (18) pass with the changed rule. New tests cover the lists and texts, a workout opened again, the set names, the waiting and its limits, and Finish while the question waits. Type check, lint and build pass.
+- **An independent review** found six faults in the first version, one of them serious (a workout opened again). All are fixed, and the reviewer checked them again in the running app and recommends merging. The sentence for a version that can't be read in time came after that, with a test.
 - **In the running app, with sample data:** each button pressed once, in three states, and the server read afterwards.
 
 | State | Keep this device | Use other device |

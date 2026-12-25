@@ -48,3 +48,56 @@ Pounds and Edge in the browser, the weekly review on screen, time zones and week
 
 ## For the lead, not from this change
 Home's title already breaks the same way: "Home" takes 3 lines at 360 px and 115 % text.
+
+---
+
+# Second look: ee040011, 25 Dec
+
+**Verdict: merge after small fixes.** All seven points are solved in what a member sees at rest; two spots and two lines of the pull request text remain. Pictures: `/tmp/relay-review/review-one-number/shots/`.
+
+"Before" is my own merge of #712, #727, #724 and #694 without C8 (a9568403). It merges without conflicts.
+
+## Fix before merging
+1. **Train together contradicts itself.** With one warm-up and one working set ticked, the partner's view says "1 set" at the top and "one-mix's sets · **2 done**" on the card below (`partner.png`).
+   `TrainTogetherPartnerView.tsx:587` counts every ticked row. Use `isCompletedWorkingSet` there.
+2. **The cardio card forgets a waiting delete.** I deleted a push workout with a run in it. While Undo stood there, the heading went from 3 · 3 to 2 · 2 and the week row to "1 cardio", but the card kept "75 min · 2 sessions".
+   `App.tsx:797` corrects the dashboard; `CardioScreen.tsx:176` does not leave out sessions with that `source_workout_id`.
+   It lasts as long as the Undo message. If you leave it, take the delete out of the text below.
+3. **Pull request text:**
+   - The first line names what #727 needs, not what #712 needs. Add #684 and #695: both are open and in this branch.
+   - "Train together no longer add in warm-ups" and "a workout waiting for Undo ... already out of the totals" are true only after 1 and 2.
+   - The awards line can now say they were compared again on the final version.
+
+## My first points
+| Point | Now | Seen |
+| --- | --- | --- |
+| 1 Title | fixed | "Training" whole at 320, 360, 390, 440, at 100 and 200 % |
+| 2 Cardio | fixed | heading 3, weeks 2 + 1, Home 2, card 2 sessions |
+| 3 Block | fixed | "Workouts 4" in the summary, 4 in the heading |
+| 4 Zone 2 | fixed | "– / 150 min · Set zones"; 75 / 150 once zones are saved, also in the review |
+| 5 Offline | fixed | see below |
+| 6 Friend, Train together | fixed, except fix 1 | profile "Workouts 4 · Last 30 days 4" |
+| 7 Block's end | fixed | Home "planned to 22 Dec" |
+
+## New parts
+- **Finished without a connection,** on screen: heading 3 · 3 to 4 · 4, card 2 to 3 sessions, week row and Home 3 · 3, all at once. A run logged on the form offline then made it 4 · 5 in the heading and 4 cardio on the card, the week row and Home. After sending: the same, and the server agrees.
+- **Train together,** two phones: the header and the partner's count read "0 sets", "1 cardio", still "1 cardio" after a warm-up, then "1 set", on both.
+- **Unfinished workout question:** code and tests only.
+- **Installed apps:** `workout_count` still says 5 beside the new 3, so an older app shows what it showed before. Every other difference in the server's answers is a new optional field.
+- **Weekly review** matches Home and Training for last week and this week.
+
+## Awards
+Before against after on New, Regular, Heavy, Edge and a mixed account of mine: borders, badges, collection with challenges, unlocks and both streaks are identical. December's progress too, not compared for New. Records differ only in random ids.
+
+## Text
+- Normal size, 320 to 440: nothing cut in the heading, cardio card, week rows, block summary, finish question and exercise chips. At 320 the card's first line ends in a loose "·".
+- 200 %: the changed texts are whole. Buttons beside them still run out ("Log cardio", the summary's and the finish question's); C8 changes no style of those buttons.
+
+## Optional
+- Heavy's dashboard grows from 1.47 to 1.61 MB, 109 to 112 KB compressed, mostly from `kind` on each calendar exercise.
+- A friend's calendar still announces a run as "1 workout, 1 set" (named as a gap).
+
+## Tests
+199 web tests in 12 related files pass. Server: 51 tests in the block, calendar and cardio files passed, none failed, before my time limit cut the run; the last ones did not run. CI must show them.
+
+Not done: a real installed build against the new server, pounds, time zones, the native app.

@@ -20,3 +20,8 @@ Verdict: merge after small fixes. Not tested: native app, "Keep this device" in 
 # Second look (d802ceb9)
 Rule re-run with my cases: numbers, reordered sets, cardio seconds, same exercise twice, native "Ended" fixed. Rare leftover: two blocks of the same exercise swapped -> question with an empty list (nothing lost).
 In the app: resumed case fixed (question names 85x5 here, 22x10 only in the saved one; Keep my version -> r3 without 22x10). Finish while waiting: question after 2.6 s. Plain start, discard, finish with one device unchanged, question never seen. First resumed run asked after 6 s, checking.
+- 6 s wait explained: machine load 43 (others compiling); a traced repeat asked after 1.1 s.
+- Finish while waiting: nothing on screen changes for about 2.6 s (r2-wait1.png), then message and question together (r2-wait2.png).
+- Left: resumed workout, list of workouts not read within the limit: compared with the old saved copy (read in code): "Finishing replaces the saved workout." without "deletes ...", and the other device's set isn't listed. Fix: when saved.revision <= resumingWorkoutRevision say "and deletes what was added there".
+- PR text: "the order" is only listed when nothing else differs.
+Verdict: merge after small fixes (that one sentence).

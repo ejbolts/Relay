@@ -878,7 +878,9 @@ export function readBadges(account: Account): Row {
             .map((row) => row.distance_km ?? 0),
         );
         const reads = captured.badges.map((badge: Row) => {
-          const day = badgeDay(account, badge);
+          // One still earned keeps the day it was first recorded.
+          const first = badgeDay(account, badge);
+          const day = first && (badge.earned_on ?? awards.met[`badge:${badge.key}`] ?? first);
           // Challenges and training together are kept as captured unless a run here reached one.
           const fixed = badge.kind === 'challenge' || /together|buddies/.test(badge.key);
           const earned = day ?? (fixed ? badge.earned_on : null);

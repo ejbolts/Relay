@@ -1,4 +1,4 @@
-**Merge #694, #712, #724 and #727 first**, and what #727 needs before it (#679, #680, #698, #699, #717, #726). They are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too. Planned as {{plan:C8|C8 in the review's change list}}.
+**Merge #694, #712, #724 and #727 first**, and what these need before them (#679, #680, #684, #695, #698, #699, #717, #726). They are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too. Planned as {{plan:C8|C8 in the review's change list}}.
 
 ## What changed and why
 
@@ -6,10 +6,10 @@ The same training could show different numbers: 17 sets on Home and 12 on Social
 
 - **"Workouts"** are workouts with strength work. **"Cardio"** is one session per cardio exercise, also when it was part of a workout. Home, Training, the weekly review, blocks and friends' profiles all count this way.
 - **"Sets" are working sets.** The logger, its finish question, the question about an unfinished workout, Home's friends card and Train together no longer add in warm-ups or cardio. The finish question names them on their own line.
-- **Zone minutes say "–" until you set heart-rate zones,** because they aren't known yet. "Set zones" is right below.
+- **Zone 2 minutes are the same on Home, Training and in the weekly review.** Without heart-rate zones, and with none picked by hand, they say "–" instead of 0. "Set zones" is right below.
 - **A finished block shows the days its totals cover,** and its planned end as "planned to 20 Dec".
 - **When the exercise list only shows one block, it says so:** "Not in this block", and a "This block" button that brings back all time.
-- **A run finished offline, and a workout waiting for Undo after a delete,** are already in or out of the totals.
+- **A run finished offline** counts everywhere at once. **A deleted workout** leaves the totals at the top and its week at once; the cardio card follows when Undo has gone.
 
 ## Before and after
 
@@ -17,7 +17,7 @@ Both sides have the other pull requests above.
 
 | Training, before | After |
 | --- | --- |
-| {{img:/tmp/relay-review/media/one-number/training-before-390x844.png|Before at 390 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-390x844.png|After at 390 pixels: 43 workouts and 18 cardio, as on Home}} |
+| {{img:/tmp/relay-review/media/one-number/training-before-390x844.png|Before at 390 pixels: 43 workouts logged, and – for Zone 2 while Home says 23}} | {{img:/tmp/relay-review/media/one-number/training-after-390x844.png|After at 390 pixels: 43 workouts and 18 cardio, and 23 minutes, all as on Home}} |
 
 | Finish with unticked sets, before | After |
 | --- | --- |
@@ -35,8 +35,8 @@ Both sides have the other pull requests above.
 
 | Training, before | After |
 | --- | --- |
-| {{img:/tmp/relay-review/media/one-number/training-before-360x780.png|Before at 360 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-360x780.png|After at 360 pixels: 43 workouts and 18 cardio, as on Home}} |
-| {{img:/tmp/relay-review/media/one-number/training-before-440x956.png|Before at 440 pixels: Training says 43 workouts logged}} | {{img:/tmp/relay-review/media/one-number/training-after-440x956.png|After at 440 pixels: 43 workouts and 18 cardio, as on Home}} |
+| {{img:/tmp/relay-review/media/one-number/training-before-360x780.png|Before at 360 pixels: 43 workouts logged, and – for Zone 2 while Home says 23}} | {{img:/tmp/relay-review/media/one-number/training-after-360x780.png|After at 360 pixels: 43 workouts and 18 cardio, and 23 minutes, all as on Home}} |
+| {{img:/tmp/relay-review/media/one-number/training-before-440x956.png|Before at 440 pixels: 43 workouts logged, and – for Zone 2 while Home says 23}} | {{img:/tmp/relay-review/media/one-number/training-after-440x956.png|After at 440 pixels: 43 workouts and 18 cardio, and 23 minutes, all as on Home}} |
 
 | Finish with unticked sets, before | After |
 | --- | --- |
@@ -59,10 +59,10 @@ Both sides have the other pull requests above.
 
 - I compared the numbers on every screen for the same account: Home, Training's heading and its weeks, the weekly review, a block and a friend's view. The account has a run inside a workout, two cardio exercises in one workout and cardio on its own.
 - I did it again after adding a run to a workout, while a deleted workout waited for Undo, after Undo and after the delete. Also in pounds, and with a phone in Auckland and in Los Angeles while the week changed. One number differed there, see Risks.
-- An independent reviewer found that cardio inside a workout was counted in one place and not in another, that blocks still counted differently, and that the title "Training" broke with larger text. All fixed.
-- The titles of Training, Exercises, Social and Body stay on one line from 320 to 440 px and up to 200 % text. Home's breaks with larger text until #692 is merged.
-- The reviewer compared borders, badges, records and streaks on the four sample accounts: all the same. The fixes after that don't touch them.
-- Related web, server and native tests, typecheck, lint and build.
+- An independent reviewer looked at it twice and recommends merging. The first time they found that cardio inside a workout was counted in one place and not in another, that blocks still counted differently, and that the title "Training" broke with larger text. All fixed, as is what they found the second time: the partner's card in Train together still counted warm-ups.
+- Every text on the changed screens at 320, 360, 390 and 440 px, with normal and larger text. Three lines that left a word or a unit alone are fixed. The titles of Training, Exercises, Social and Body stay on one line from 320 to 440 px and up to 200 % text. Home's breaks with larger text until #692 is merged.
+- The reviewer compared borders, badges, challenges, records and streaks before and after on five accounts, on the final version: all the same.
+- After merging the four pull requests in, I compared the numbers again: the same result. Related web, server and native tests, typecheck, lint and build.
 
 **To try it:** tick a warm-up and two sets, leave the rest, and tap Finish. The header, the question and the summary all say 2.
 

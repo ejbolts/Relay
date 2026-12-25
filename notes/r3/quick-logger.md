@@ -1,10 +1,7 @@
-> **Safe stop, 22:20 UTC. B2 is started, not finished and not measured.** Worktree `/home/user/wt/quick-logger`, branch `feature/quicker-live-workout`, on #695 (3dd8d9e9).
-> **Done (code):** `activeWorkoutSync.ts` holds only `conflict`; `useLiveMuscleSets.ts` keeps its draft unless name, day, type or counted sets change (the stale colour is covered);
-> `workoutDraft.ts` remembers the parsed draft (frozen); `CachedTabPanel.tsx`: Home behind the workout no longer measures (one line, so `WorkoutReactionControl` and `motionHooks` stay untouched);
-> `:has()` removed from two header rules, two pager rules and the tour rule (class from `useAppGuideOpen.ts`, same weight as before). `WorkoutLoggerScreen.tsx` is not touched.
-> **Checked:** `liveWorkoutRedraws.test.tsx` 5 of 5; `workoutDraft`, `activeWorkoutSyncPoll`, `CachedTabPanel` tests pass. The typecheck passes. Pushed as 84cec05a, marked unfinished.
-> **Left:** lint; `AppWorkoutRecovery` and the other tests that read drafts (the draft is frozen now); merge check with all branches; Home in 8 layouts old against new; tour and paged notifications by eye;
-> two phones changing the type; build both; measure; docs, release bullet (B2 slot in ANCHORS.md), PARITY line, PR text.
-> **Know:** #692 adds one more `:has(> .pulse-card-header)` rule in `homeLayout.css`; measure joined with it, or drop its `:has()` too.
-> **Next command:** `nohup bash /tmp/relay-review/quick-logger/builds.sh &` (old: `/home/user/wt/quick-logger-base`, new: the worktree), serve them on 8357 and 8358, then
-> `python3 /home/user/Relay/measure/server/lock.py node /tmp/relay-review/quick-logger/live8.mjs 8357,8358 sample-heavy 9 4` (8 exercises, by turns; written, never run).
+> **B2 is finished, 25 Dec 02:05 UTC.** Branch `feature/quicker-live-workout`, head **754bc55f**, pushed, working tree clean. Contains #688 and #695 (**merge both first**). PR text: `/tmp/relay-review/pr/quick-logger.md`. Nothing of mine is running.
+> **Timing** (lane, 4x slowed, `sample-heavy`, 8 exercises, by turns, 18 rounds): add set 526 -> 268 ms (16 of 18), tap a weight 353 -> 190 ms (17 of 18). Tick 461 -> 404 ms, only 12 of 18: not claimed. Logs `quick-logger/time1.log`, `time2.log`.
+> **Restyled elements per tap:** add 2,974 -> 1,311, tap a weight 2,948 -> 897, tick 2,883 -> 832. With #692's extra `:has()` rule added: 1,324, so it does not bring the cost back.
+> **Changed since the safe stop:** the draft is no longer read once and frozen (tests that change their copy failed, a real caller would have crashed; one read costs 0.1 ms). The shared line in `activeWorkoutSync.ts` is as other branches have it, so no conflict.
+> **Before Home:** 365.1 instead of 365.0 KB compressed. `useAppGuideOpen` is loaded with the tour only.
+> **Know:** only Home is ever `inert`, so `PanelShown` changes for Home alone (#keep-unsaved-split and Settings are not affected). In a stretched 690 px layout one computed margin differed while no box moved; it also differed with the new rule put back.
+> **Bench trap:** when the notice list takes over 4 s, the weekly review opens by itself and catches the taps. `live8.mjs` marks it as seen.

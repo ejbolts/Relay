@@ -1,0 +1,48 @@
+# D22. All changes together open as fast as before
+
+## Done / left / next commands
+- **Part 1:** branch `feature/less-before-home`, worktree `/home/user/wt/less-before`, from `origin/develop` (6b2d36a1). PR text `/tmp/relay-review/pr/less-before.md`. No release-note bullet: "Faster opening" already says it.
+- **Part 2** (below) is only a list; nothing in the other branches was changed.
+- Scripts and logs: `/tmp/claude-0/s/417721185367/scratchpad/less-before/` (`before.mjs` bytes per module, `who.mjs` who brings a module in, `cut.mjs` what leaves when an import goes, `walk.mjs` the browser walk, `timing.sh` the timings). Pictures: `/tmp/relay-review/media/less-before/`.
+- @@LEFT@@
+
+## Part 1: bytes before Home (brotli, the built files)
+| | develop | this branch |
+|---|---|---|
+| The page with its styles | 41,058 | 38,060 |
+| First script | 113,795 | 110,631 |
+| Home's script | 102,840 | 94,351 |
+| Shared script (photos) | 14,898 | 13,082 |
+| **Together** | **272,591** | **256,124** (-16,467, 6%) |
+
+Four files before and after. All pull requests together (rehearsal, up to #730): 293,215 without this branch, 274,928 with its first commit; @@ALL@@
+
+What moved, by minified size: the text of What's new 9.8 KB (8.6 KB more with all pull requests), rows of the inbox with their page buttons, the full trend chart, photo zoom, the form after a password reset, and the page's copy of the styles only those use.
+
+## Part 2: what the open pull requests could load later
+Minified bytes in the merged copy; a third of that arrives compressed. "Leaves" was worked out by cutting the import and following all others, so a file that something else still brings in is not counted.
+
+| PR | What arrives too early | How |
+|---|---|---|
+| **#719** (#731 contains it) | `workoutFinish.ts` 5,235: `workoutDraft.ts` line 4 imports only `finishedSet` | Move `finishedSet` to `workoutAutoSave.ts`, whose functions it uses and which Home has anyway; import it from there in both files |
+| **#731** | `activeWorkoutSyncDiff.ts` 5,891: `useWorkoutSyncQuestion.ts` line 2 imports only `savedWorkoutOf` | Move `savedWorkoutOf` (9 lines) into `useWorkoutSyncQuestion.ts` or `workoutDraft.ts`; the dialog imports it from there |
+| **#727** | `cardioForm.ts` 1,975: `cardioWorkout.ts` line 1 | Move `cardioFormProblem`, the metric errors check and `finishedCardioSession`/`queueCardioSession` to a file only the cardio form imports; `useFinishedWorkoutQueue.ts` line 3 then loads `queueCardioSession` with `import()` before it queues. What Home reads (`cardioSessionsOf`, `cardioNotIn`, `withSentCardioMetrics`, `keepSentCardioMetrics`) stays. Mind: queueing must work offline (the file is in the offline set) and before the form closes |
+| **#713** (#716, #720, #728 contain it) | `editAwardLoss.ts` 1,739 and `borderImpact.ts` 438; also `WorkoutConflictDialog.tsx` 1,120, already in develop | Keep only the class `WorkoutEditKeptOpen` in a file of its own (App.tsx line 183 needs nothing else); `saveEdit` loads the rules with `import()` when an edit is saved; the conflict dialog through `lazyScreens.tsx`, as `BorderLossDialog` is |
+| **#717** (#726, #727 contain it) | `weighInCheck.ts` 1,456 and `WeighInQuestionDialog.tsx` 1,116 | `WeighInQuestionDialog` through `lazyScreens.tsx` with `soon: true`; the clear case. The rule itself must answer inside the tap on Save, so load it with `soon: true` too or leave it |
+| **#693** | `liveRestTimer.ts` 1,166: `sessionCleanup.ts` line 29 imports only `writeStoredRestTimer` to clear it | Remove the key directly there (`storage.removeItem(LIVE_REST_TIMER_KEY)`), the key in a file Home already has |
+| **#688** (#693, #719, #731 contain it) | `workoutSupersets.ts` 1,426 | Only `dissolveLoneSupersets` (12 lines) is needed, by `trainTogether.ts` line 4 and `workoutMovements.ts`: put it in `workoutMovements.ts`. Works only together with #719's line. The rest of the growth (`activeWorkoutSynchronizer.ts` 1,446, `unansweredDraftSaves.ts` 434-660) keeps workouts safe from the first second: leave it |
+| **#681** | `profileUnlocks.ts` 1,399: App.tsx line 192 imports only `moreRewardsLabel` | Move that one function to the file that counts the rewards left over, or write the message where the celebrations load. The native app imports it from `profileUnlocks.ts`: keep a re-export there |
+| **#699** (#726, #727 contain it) | `CardioWeekStripCard.tsx` 1,551 as a placeholder in `lazyScreens.tsx` | Home shows it, so a later load would move the page: leave it |
+| **#724** | `plannedDay.ts` 955, `workoutResume.ts` 1,212 | The calendar on Home and the running clock use both: leave them. `CalendarCreateWorkoutDialog.tsx` 550 could go through `lazyScreens.tsx` |
+| **#705**, **#709** | `profileBorderShapes.tsx` 1,827 | Borders around photos on Home would appear late: leave it |
+| **#720**, **#728** | `relativeStrength.ts` 879 through `trainingSummary.ts` line 1 (`loadKind`) | Home's figures use it: leave it |
+| **#680** (600), **#685** (`overlayBack.ts` 1,593), **#703** (spread) | small, or needed for Back from the first tap | Leave them |
+
+**All the moves above together: 21.5 KB minified, about 6 to 7 KB compressed**, on top of this branch. Biggest first: #731, #719, #727, #713, #717. The first two are a few moved lines each and bring half of it.
+
+Growth without a single cause: `App.tsx` 4.1 KB and `TodayScreen.tsx` 1.8 KB over about 15 pull requests.
+
+## Looked at and left out
+- Rules with `:is()`/`:has()` out of the page's styles: 0.8 to 1.3 KB; a test keeps them on purpose.
+- The styles of all borders in the page (8.3 KB minified): kept by a pattern in `ProfileAvatar.tsx` that #706 removes.
+- Border shapes (9.2 KB minified) and the tips on Home: would appear late.

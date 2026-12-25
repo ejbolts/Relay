@@ -8,3 +8,6 @@
 - Popups must be readable at a glance: short sentences, the consequence of each button in a few words.
 - At most about 60 tool calls until your first hand-back; use small scripts that do several steps in one call.
 - **Release note lines (01:05):** every free place between develop's bullets is taken by an open pull request. Don't search with note-anchor.py any more (slow, and it finds nothing). Put your bullet **directly after the bullet of a pull request your branch already contains** (docs/RELEASE-NOTES.md and frontend/release.json, mind the comma), and check that release.json still parses. That merges without a conflict once the other one is in.
+
+## Ports (25 Dec, after two mix-ups)
+Before each run against a server check that it is yours: `ps -o args= -p $(lsof -ti tcp:<port> -sTCP:LISTEN)` must name your worktree. If your own server failed to start because the port was taken, your script would click in somebody else's data.

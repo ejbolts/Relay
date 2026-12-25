@@ -1,4 +1,4 @@
-**Merge #692 first.** This branch contains its commits: the release notes had no other place left that merges with every open pull request. After that it can be merged in any order. Planned as {{plan:D11|D11 in the review's change list}}.
+**Merge #692 first.** This branch contains its commits. No server change and no migration. Planned as {{plan:D11|D11 in the review's change list}}.
 
 ## What changed and why
 
@@ -56,6 +56,7 @@ Left out, because other pull requests cover them: "Display name" on the sign-up 
 - **Popups at normal text size:** the same eight have the same measurements as before at 390 px.
 - **Keyboard:** 45 presses of Tab on each screen. The tab bar covered 7 controls on Home, 4 on Social and 4 on Body before; now none. After Swap, Group as superset, Reorder and note, focus was lost before; now it is on the menu again.
 - **Light and dark:** every item at 390 px; Notifications also at 360, 440 and 1440 px.
+- **An independent review** found one fault: opened comments on Social came to rest too high above the tab bar. That is fixed, and the title of Training blocks keeps its words whole in large text. Focusing a search field makes no screen jump, also in a window as low as with a keyboard open.
 - **Tests:** the related web tests, typecheck, lint and build. New tests cover the focus after a menu's popup and the message after pinning. The phone app's typecheck and its 52 related tests pass.
 - Five tests that wait one second for the emoji picker fail on this busy machine. With a longer wait all 66 tests in those files pass.
 

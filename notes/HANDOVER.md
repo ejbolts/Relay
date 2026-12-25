@@ -290,3 +290,13 @@ lanes 31117
 memwatch 31119
 01:23 MACHINE REBOOTED at 01:18:30; agents resumed by themselves, files fine; lanes.py/memwatch.sh restarted (pids above).
 01:27 D11 in review (rv-touches, 8384-85). #730 green, 54 PRs.
+01:44 #731 = D21 (after #719).
+01:51 C8 second look (a6ca, 8380-83).
+01:53 #731 green. D11: my two CSS fixes building/measuring (task bsp2rkw1v, port 8384 mine).
+02:00 A11 in review (rv-popups, 8386-88).
+02:04 #732 = D11 (after #692).
+02:05 B2 in review (rv-quick, 8371-73). B10 being built by B2's builder (feature/ticking-one-exercise).
+02:11 D20 in review (rv-joining, 8374-76). #732 green. Second-sweep idea from D20: a failed edit you left is dropped by Start on Home / opening another editor (startWorkout, editWorkout), not run.
+02:11 B10 clicked in A5's 8361 by mistake; A5 told. Port rule in WAVE6.
+02:20 A14 in review (rv-menus, 8377-79).
+02:23 USER ROUND 3 (codex/round3, ROUND3.md): 4 builders started: #714 (1), #719+#731 (2,5; 8441-42), #718 (3), #715 (4). After each: quick independent look, push checks, fix-pr-text, answer the user like rounds 1/2 (tests, commits, risks). C8: tests 16 pass, tsc running, then commit + PR one-number.
