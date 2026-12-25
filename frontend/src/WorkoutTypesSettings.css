@@ -112,14 +112,15 @@
   font-weight: 750;
 }
 
+/* The name takes the spare width; a button that wraps below it fills that row. */
 .workout-types-name-field {
-  flex: 1 1 11rem;
+  flex: 99 1 11rem;
   min-width: 0;
 }
 
 .workout-types-name-field input {
   width: 100%;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.6rem 0.7rem;
@@ -132,8 +133,12 @@
 
 .workout-types-add .workout-types-add-button,
 .workout-types-add input[type='color'] {
-  min-height: 2.5rem;
-  height: 2.5rem;
+  min-height: 2.75rem;
+  height: 2.75rem;
+}
+
+.workout-types-add .workout-types-add-button {
+  flex: 1 0 auto;
 }
 
 .workout-types-removed {

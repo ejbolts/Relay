@@ -3,6 +3,9 @@
 .exercise-reorder-list {
   min-height: 0;
   display: grid;
+  /* The sheet's width, not the longest name's, so every handle stays on screen. */
+  grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   gap: 0.375rem;
   overflow-y: auto;
   margin: 0;
@@ -38,13 +41,19 @@
 }
 
 .exercise-reorder-name {
+  /* Two lines fit the row's height, so rows stay equally high: a drag counts places in rows. */
+  display: -webkit-box;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   font-size: 0.9375rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 /* Raised over the base button styles, which load after this sheet. */
@@ -79,6 +88,24 @@
 .exercise-reorder-handle .pulse-icon {
   width: 1.25rem;
   height: 1.25rem;
+}
+
+/* Large text on a phone: three lines, still in rows of one height, and more room for the words. */
+@container (max-width: 13rem) {
+  .exercise-reorder-row {
+    gap: 0.25rem;
+    min-height: 3.75rem;
+    padding-left: 0.5rem;
+  }
+
+  .exercise-reorder-name {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+
+  .exercise-reorder-row > .exercise-reorder-handle {
+    width: 44px;
+  }
 }
 
 html[data-reduce-motion] .exercise-reorder-list.is-dragging .exercise-reorder-row {

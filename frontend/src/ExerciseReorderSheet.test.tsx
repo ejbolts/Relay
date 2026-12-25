@@ -42,14 +42,14 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function renderSheet(onMove = vi.fn()) {
+async function renderSheet(onMove = vi.fn(), onClose = vi.fn()) {
   await act(async () =>
     root.render(
       <ExerciseReorderSheet
         movements={movements}
         focusKey="m4"
         onMove={onMove}
-        onClose={vi.fn()}
+        onClose={onClose}
       />,
     ),
   );
@@ -106,6 +106,35 @@ describe('the reorder sheet', () => {
     await act(async () => leg.dispatchEvent(pointer('pointerup', 200)));
     expect(onMove).toHaveBeenCalledWith('m4', 'm2');
     expect(document.querySelector('.exercise-reorder-list.is-dragging')).toBeNull();
+  });
+
+  it('stays put and open while a finger drags a row down', async () => {
+    const onClose = vi.fn();
+    await renderSheet(vi.fn(), onClose);
+    const dialog = document.querySelector('dialog')!;
+    const swipe = async (from: Element) => {
+      for (const [type, clientY] of [
+        ['touchstart', 100],
+        ['touchmove', 300],
+        ['touchmove', 500],
+        ['touchend', 500],
+      ] as const) {
+        const point = { identifier: 1, clientX: 340, clientY };
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, {
+          touches: type === 'touchend' ? [] : [point],
+          changedTouches: [point],
+        });
+        await act(async () => from.dispatchEvent(event));
+        if (type === 'touchmove' && dialog.classList.contains('sheet-dragging')) return 'follows';
+      }
+      return 'stays';
+    };
+    expect(await swipe(handle('Bench press').firstElementChild!)).toBe('stays');
+    expect(dialog.classList.contains('is-closing')).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    // Beside the handle, the sheet still follows the finger.
+    expect(await swipe(document.querySelector('.exercise-reorder-name')!)).toBe('follows');
   });
 
   it('moves a row a place at a time with the arrow keys', async () => {

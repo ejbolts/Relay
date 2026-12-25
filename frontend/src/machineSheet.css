@@ -171,14 +171,17 @@
   height: 1.125rem;
 }
 
+/* Equal halves while both labels fit on one line; otherwise each fills its own row. */
 .machine-sheet-add {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .machine-sheet-add label {
   display: flex;
+  flex: 1 1 40%;
+  min-width: fit-content;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;

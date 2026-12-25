@@ -131,7 +131,7 @@
   padding: 14px;
 }
 .split-plan-exercises > summary {
-  padding: 4px 14px 12px;
+  padding: 15px 14px;
   color: var(--p-muted);
   font-size: 12px;
   cursor: pointer;
@@ -152,6 +152,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
+  /* Closer to the card below, so buttons of 44 px don't push the days down. */
+  margin-bottom: -5px;
 }
 .routine-editor .split-editor-start {
   display: inline-flex;
@@ -171,7 +173,7 @@
 }
 .routine-editor .split-editor-schedule input[type='date'] {
   width: 7.25rem;
-  min-height: 34px;
+  min-height: 44px;
   padding: 4px 8px;
   font-size: 13px;
 }
@@ -180,7 +182,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 34px;
+  min-height: 44px;
   border: 1px solid var(--p-line-strong);
   border-radius: 999px;
   padding: 0 11px 0 9px;
@@ -315,6 +317,7 @@
   justify-content: flex-end;
 }
 .routine-panel .routine-muscle-toggle {
+  position: relative;
   min-height: 0;
   border: 1px solid var(--p-line-strong);
   border-radius: 999px;
@@ -323,6 +326,12 @@
   color: var(--p-ink-2);
   font-size: 12px;
   font-weight: 600;
+}
+/* 44 px to touch, over the blank space above the first day. */
+.routine-panel .routine-muscle-toggle::before {
+  position: absolute;
+  inset: 0 0 -21px;
+  content: '';
 }
 .routine-panel .routine-muscle-toggle[aria-pressed='true'] {
   border-color: var(--p-accent);
@@ -494,6 +503,7 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
+  min-height: 44px;
   max-width: 100%;
   min-inline-size: 0;
   -webkit-appearance: none;
@@ -598,14 +608,15 @@
 .routine-stepper {
   display: inline-flex;
   align-items: center;
+  margin-left: auto;
   overflow: hidden;
   border: 1px solid var(--p-line-strong);
   border-radius: 10px;
   background: var(--p-surface-2);
 }
 .routine-editor .routine-stepper button {
-  width: 32px;
-  min-height: 32px;
+  width: 44px;
+  min-height: 44px;
   display: grid;
   place-items: center;
   border: 0;
@@ -614,7 +625,7 @@
   background: none;
 }
 .routine-stepper output {
-  min-width: 2.25rem;
+  min-width: 28px;
   padding-inline: 2px;
   color: var(--p-ink);
   font-size: 14px;
@@ -629,10 +640,16 @@
   font-size: 13px;
   font-weight: 600;
 }
+/* Equal halves; at 320 px the longer label takes a little more, and very large text stacks them. */
 .routine-add-days {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+.routine-editor .routine-add-days > button {
+  flex: 1 1 40%;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .routine-editor-screen .routine-editor {
   max-width: 600px;
@@ -641,13 +658,16 @@
 .routine-editor-screen .routine-editor fieldset {
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+  padding-inline: min(1rem, 16px);
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
 }
 .routine-editor .routine-name-input {
   flex: 1 1 8.5rem;
   width: auto;
   min-width: 0;
-  min-height: 0;
+  /* 44 px to touch, partly over the blank space around the name. */
+  min-height: 44px;
+  margin-block: -8px -4px;
   border: 0;
   border-bottom: 1px dashed var(--p-line-strong);
   border-radius: 0;
@@ -668,6 +688,7 @@
 }
 .routine-day-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -737,6 +758,7 @@
 }
 .routine-day-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   transition: grid-template-rows 280ms var(--ease-out, ease);
 }
@@ -747,9 +769,11 @@
   min-height: 0;
   overflow: hidden;
 }
+/* The column may shrink, so a long workout type can't push the day's controls off the screen. */
 .routine-day-body {
   display: grid;
-  padding: 2px 12px 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 8px 10px;
   opacity: 0;
   transform: translateY(-6px);
   transition:
@@ -763,51 +787,52 @@
     opacity 240ms ease 60ms,
     transform 280ms var(--ease-out, ease);
 }
+/* A pill per workout type, then the move buttons, wherever the last row has room for them. */
 .routine-day-tools {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding-bottom: 4px;
-}
-.routine-day-spacer {
-  flex: 1;
-}
-/* A mixed day lists each workout type as its own pill; they wrap before the day's move buttons. */
-.routine-day-types {
-  display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  min-width: 0;
-  max-width: 70%;
+}
+.routine-day-moves {
+  display: flex;
+  margin-left: auto;
 }
 .routine-day-extra {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
-.routine-editor .routine-day-types .routine-day-type {
-  max-width: 100%;
+.routine-editor .routine-day-tools .routine-icon-button {
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
 }
+/* Close to the pill it removes, but never under a press on that pill's arrow. */
 .routine-editor .routine-day-extra .routine-day-extra-remove {
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
+  justify-items: start;
+  padding-left: 4px;
 }
 .routine-editor .routine-day-extra-remove .pulse-icon {
   width: 12px;
   height: 12px;
 }
+/* As wide as the chosen type, leaving room for the button after it; a longer one is cut. */
 .routine-editor .routine-day-type {
+  field-sizing: content;
   width: auto;
-  max-width: 60%;
-  min-height: 32px;
+  max-width: calc(100% - 48px);
+  min-height: 44px;
   border-radius: 999px;
   padding: 4px 12px;
   font-size: 13px;
   font-weight: 650;
+}
+.routine-editor .routine-day-extra .routine-day-type {
+  min-width: 0;
+  max-width: none;
 }
 /*
  * A planned exercise is a card like the logger's: its icon with the exercise's number, its name in
@@ -824,26 +849,27 @@
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
+/* On narrow phones the name runs to the card's edge, over the "?" and ⋮ buttons beside its muscles. */
 .routine-exercise-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 6px 8px 14px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 4px 2px 12px;
 }
 .routine-exercise-head > .exercise-icon {
-  width: 2.75rem;
-  height: 2.75rem;
+  width: min(2.75rem, 56px);
+  height: min(2.75rem, 56px);
   border-color: var(--p-line);
   background: var(--p-surface-2);
 }
 .routine-exercise-main {
   position: relative;
+  container: routine-exercise / inline-size;
   min-width: 0;
-  display: grid;
-  gap: 2px;
 }
 .routine-exercise-card-name {
+  display: block;
+  margin-right: 8px;
   color: var(--p-accent-text);
   font-size: 1.0625rem;
   font-weight: 650;
@@ -864,25 +890,59 @@
   appearance: none;
   cursor: pointer;
 }
-.routine-exercise-main:focus-within {
+.routine-exercise-name:focus-visible + .routine-exercise-card-name {
   outline: 2px solid var(--p-accent);
-  outline-offset: 4px;
+  outline-offset: 2px;
   border-radius: 4px;
 }
-.routine-exercise-main small {
-  overflow: hidden;
+/* The buttons drop below the muscles only when very large text leaves no room beside them. */
+.routine-exercise-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+.routine-exercise-detail small {
+  flex: 1 1 104px;
+  min-width: 0;
+  padding-bottom: 6px;
+  text-wrap: balance;
   color: var(--p-muted);
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+/* Lines break between muscles, never inside one. */
+.routine-exercise-detail small span {
+  display: inline-block;
+}
+/* Above the unseen picker, and over the muscles by the "?" button's blank edge. */
+.routine-exercise-actions {
+  position: relative;
+  flex: none;
+  display: flex;
+  margin: -4px 0 0 -12px;
+}
+/* With room for most names, the buttons stand beside the name and the muscles run below both. */
+@container routine-exercise (min-width: 16.5rem) {
+  .routine-exercise-card-name {
+    margin-right: 78px;
+  }
+  .routine-exercise-actions {
+    position: absolute;
+    top: -10px;
+    right: 0;
+    margin: 0;
+  }
+  .routine-exercise-detail small {
+    margin-right: 8px;
+  }
 }
 .routine-exercise-lead {
   color: var(--p-accent-text);
   font-weight: 700;
 }
 .routine-editor .routine-exercise-card .exercise-muscle-help-button {
-  width: 2rem;
-  height: 2.45rem;
+  width: 44px;
+  height: 44px;
   min-height: 0;
   border: 0;
   border-radius: 50%;
@@ -908,15 +968,19 @@
   overflow: visible;
 }
 .routine-editor .routine-exercise-menu > summary {
+  width: 44px;
+  height: 44px;
+  font-size: min(1.75rem, 36px);
   color: var(--p-accent-text);
 }
 .routine-exercise-plan {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 8px;
   border-top: 1px solid var(--p-line);
-  padding: 8px 14px 10px;
+  padding: 6px 12px 8px;
 }
 .routine-editor .routine-exercise-card .routine-rep-range {
   display: flex;
@@ -930,8 +994,8 @@
 }
 .routine-editor .routine-exercise-card .routine-rep-range select {
   width: auto;
-  min-width: 5.5rem;
-  min-height: 34px;
+  min-width: 76px;
+  min-height: 44px;
   border: 1px solid var(--p-line-strong);
   border-radius: 10px;
   padding: 2px 8px;
@@ -940,16 +1004,6 @@
   font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.routine-exercise-card .routine-stepper {
-  margin-left: auto;
-}
-.routine-editor .routine-exercise-card .routine-stepper button {
-  width: 36px;
-  min-height: 34px;
-}
-.routine-exercise-card .routine-stepper output {
-  min-width: 28px;
 }
 /* With a weekly volume row chosen, the exercises that train it stand out and the rest fade. */
 .routine-exercise-row.is-faded {
@@ -966,8 +1020,8 @@
   }
 }
 .routine-editor .routine-day-body .routine-add-exercise {
-  min-height: 36px;
-  margin-top: 6px;
+  min-height: 44px;
+  margin-top: 8px;
   padding: 6px 10px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1010,7 +1064,6 @@
 }
 .routine-editor .type-exercises-body .routine-add-exercise {
   justify-content: center;
-  min-height: 44px;
   margin-top: 2px;
   border-radius: 12px;
 }

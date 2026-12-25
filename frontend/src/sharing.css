@@ -116,6 +116,11 @@
   line-height: 1.45;
 }
 
+/* Two even lines on the narrowest phones, rather than its last word alone. */
+.sharing-unchanged {
+  text-wrap: balance;
+}
+
 .profile-sharing .sharing-start {
   margin: 0 0 0.9rem;
 }
