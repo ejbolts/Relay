@@ -656,7 +656,7 @@ describe('PartnerWorkoutSync', () => {
 describe('wording', () => {
   it('says on joining over an unfinished edit when the session opens', () => {
     expect(joinWaitsForEditNotice(['Sam Rivera'], true)).toBe(
-      'Training with Sam Rivera as soon as your changes are saved.',
+      'Training with Sam Rivera once your changes are saved.',
     );
     expect(joinWaitsForEditNotice(['Sam', 'Priya'], false)).toBe(
       'Save or discard your changes to train with Sam & Priya.',
