@@ -28,6 +28,7 @@
 | Assisted lifts in the friends' ranking and in volume, where more help still counts as more | Records, the exercise page and suggestions are done; leaving these lifts out of the ranking is the simplest next step |
 | Editing watts, METs and climb of a saved cardio session | They can be logged but not edited; needs fields in the editor |
 | A release that downloads only the files that changed (530 KB today) | Vite 6 has no setting for it; needs a custom build step or a major upgrade |
+| Styles loaded per screen | A first visit downloads every screen's styles (91 KB) before Home, which uses 6% of them. On a poor connection that is about 1.7 s of the 7.2 s until Home (worked out, not measured). It changes the order of the styles everywhere, so it is safest on its own, once these pull requests are merged |
 | Import rows written in bulk, so that others' saves never wait | The next step if a refused save is ever seen during an import |
 | One accessibility pass: arrow keys in the calendar, a skip link, headings on overlay screens | Best done once navigation has settled |
 | A mobile test that fails now and then: `split.test.tsx`, "picks existing exercises only" | On #720 the exercise picker did not open within its 4 seconds, although no mobile code differed from the run before, which passed. The cause is not known; this review does not change the native app or its tests |
