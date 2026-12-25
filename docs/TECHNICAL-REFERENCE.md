@@ -288,8 +288,33 @@ and the device keeps the last four. Both fields are optional: without them the m
 are as before. The dialog lists only what differs (per set, exercise and note, in the account's weight unit; see `frontend/src/activeWorkoutSyncDiff.ts`).
 Finishing consumes the shared revision in the workout-save transaction. Stale completions remain
 in the device's existing recovery queue, and ended drafts cannot be revived by reconnecting.
-The additive save fields `active_workout_revision` and `active_workout_session_id` are transient
-concurrency guards; older clients retain their existing save contract. Open the updated app on
+The additive save fields `active_workout_revision`, `active_workout_session_id` and
+`active_workout_unanswered` are transient concurrency guards; older clients retain their existing
+save contract. The last one marks a finish without a revision, because no save of that workout was
+ever answered: a live copy on the server then means that one did arrive, so the server refuses the
+finish as changed elsewhere rather than end a copy another device may have logged more in. The
+device reads that copy and, when it is exactly its own save, sends the finish again with its
+revision (`finishAfterOwnLostSave`), looking again when the server gives no answer; otherwise the
+workout waits for review. A workout started
+before the server answered the discard of the one before it waits until that discard is accepted;
+one started while a finish is still on its way waits until that workout is saved. The device asks
+only when another device changed the discarded workout or started one of its own.
+
+When another device finishes a workout that this one, offline, logged more in, the draft here stays
+and the sync asks which version to keep. The web app clears a stored draft by itself only when the
+saved workout is that draft as finishing it saves it: the same entered sets, notes, name, order and
+supersets, the machine each set was done on with its settings, the date and a type chosen by hand
+(`savedWorkoutMatchesOldDraft` in `frontend/src/workoutDraft.ts`; `finishedSet`, `setMachineId` and
+`finalizeWorkoutIdentity` make both). What Relay fills in by itself, such as rests, targets,
+bodyweight and the duration, doesn't count. **Keep this device** saves it as a workout of its own, so
+sets both devices had are then in both workouts. When one device has ended the workout, the question
+lists what only one side has and says what each button does (`endedWorkoutQuestion` in
+`frontend/src/activeWorkoutSyncDiff.ts`): compared with the saved workout when the app has it by its
+`client_session_id`, or by its id when it was opened again, otherwise everything entered in the
+version that is still open. Finishing a workout opened again replaces the saved one, so what only
+that one has, such as a note or a machine, is listed too. When the other device ended it, the web
+first reads the workouts again unless it has the saved one, for some seconds at most
+(`useWorkoutSyncQuestion`), and doesn't ask when the saved one is the same. Open the updated app on
 each device to participate in live draft sync.
 
 A superset needs two exercises. Removing one of a pair, or two devices each removing a different

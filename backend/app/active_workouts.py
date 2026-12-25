@@ -532,36 +532,42 @@ def change_draft(
 
 
 def finish_shared_draft(
-    db: Session, user_id: str, session_id: str | None, revision: int | None
+    db: Session, user_id: str, session_id: str | None, payload: TrainingWorkoutCreate
 ) -> None:
     """Consume the shared revision in the same transaction as the final workout save.
 
     Call it after the save's first write, so the transaction holds the write lock and sees any
     draft save that committed before it (``change_draft`` refuses any that commit after).
     """
+    revision = payload.active_workout_revision
     if revision is None:
         # Older apps, and a finish made before this device agreed any revision for the workout
         # (it started offline, or its draft saves failed), send none. The session's draft still
         # ends with its save: left behind, it would reopen the finished workout as in progress.
-        end_session_draft(db, user_id, session_id)
-        return
-    changed = db.execute(
-        update(ActiveWorkoutSync)
-        .where(
-            ActiveWorkoutSync.user_id == user_id,
-            ActiveWorkoutSync.session_id == session_id,
-            ActiveWorkoutSync.revision == revision,
-            ActiveWorkoutSync.draft.is_not(None),
+        # When there is one although the device heard of none, a save of it did arrive, and
+        # another device may have logged more since: the device looks, and sends the finish again
+        # with the revision if the draft is still its own.
+        ended = end_session_draft(db, user_id, session_id)
+        changed_elsewhere = ended and payload.active_workout_unanswered
+    else:
+        changed = db.execute(
+            update(ActiveWorkoutSync)
+            .where(
+                ActiveWorkoutSync.user_id == user_id,
+                ActiveWorkoutSync.session_id == session_id,
+                ActiveWorkoutSync.revision == revision,
+                ActiveWorkoutSync.draft.is_not(None),
+            )
+            .values(
+                draft=None,
+                revision=revision + 1,
+                last_activity_at=None,
+                auto_save=None,
+                auto_save_client_version=None,
+            )
         )
-        .values(
-            draft=None,
-            revision=revision + 1,
-            last_activity_at=None,
-            auto_save=None,
-            auto_save_client_version=None,
-        )
-    )
-    if changed.rowcount != 1:
+        changed_elsewhere = changed.rowcount != 1
+    if changed_elsewhere:
         raise api_error(
             409,
             "active_workout_changed",
@@ -572,7 +578,7 @@ def finish_shared_draft(
 
 def check_repeated_finish(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> None:
     """A lost response can retry; a divergent offline completion must stay on its device."""
-    if payload.active_workout_revision is None:
+    if payload.active_workout_revision is None and not payload.active_workout_unanswered:
         return
     if not already_saved(workout, payload):
         raise api_error(
@@ -595,6 +601,7 @@ def already_saved(workout: TrainingWorkout, payload: TrainingWorkoutCreate) -> b
                 "client_session_id",
                 "active_workout_revision",
                 "active_workout_session_id",
+                "active_workout_unanswered",
                 "base_revision",
             }
         }

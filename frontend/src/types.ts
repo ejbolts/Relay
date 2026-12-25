@@ -308,6 +308,8 @@ export interface WorkoutInput {
   client_session_id?: string;
   active_workout_revision?: number;
   active_workout_session_id?: string;
+  /** No save of the live workout was ever answered, so there is no revision to name. */
+  active_workout_unanswered?: boolean;
   name: string;
   workout_date: string;
   category: WorkoutCategory;

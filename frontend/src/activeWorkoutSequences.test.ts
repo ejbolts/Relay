@@ -1,9 +1,20 @@
 import { expect, it } from 'vitest';
-import { ActiveWorkoutSynchronizer, type SharedWorkoutSnapshot } from './activeWorkoutSynchronizer';
-import { SharedWorkoutServer } from './sharedWorkoutTestServer';
+import {
+  ActiveWorkoutSynchronizer,
+  draftSignature,
+  type FinishFields,
+  type SharedWorkoutSnapshot,
+} from './activeWorkoutSynchronizer';
+import { finishedAndSaved, SharedWorkoutServer } from './sharedWorkoutTestServer';
+import type { Exercise, TrackedWorkout, WorkoutInput } from './types';
+import { reviewedFinishedWorkout } from './finishedWorkoutSend';
 import type { FinishedWorkout } from './finishedWorkoutQueue';
 import { noteUnansweredDraftSave, ownLostSaveRevision } from './unansweredDraftSaves';
-import type { ActiveWorkoutDraft, DraftStorage } from './workoutDraft';
+import {
+  savedWorkoutMatchesOldDraft,
+  type ActiveWorkoutDraft,
+  type DraftStorage,
+} from './workoutDraft';
 
 // Generated sequences on one to three devices: they start workouts, log, edit, remove, undo,
 // discard and finish while answers and saves get lost and the app closes. Whatever happens, nothing
@@ -15,8 +26,18 @@ type Rows = Movement[];
 
 const START = Date.UTC(2026, 11, 24, 9);
 
+/** Some sets hold only partial reps, and every one a time, so that a cardio exercise counts it. */
 const set = (key: string, reps: number) =>
-  ({ key, weight_kg: 60, reps, completed: true }) as Movement['sets'][number];
+  ({
+    ...{ key, weight_kg: 60, duration_seconds: 60, completed: true },
+    ...(reps % 5 ? { reps } : { reps: null, partial_reps: reps }),
+  }) as Movement['sets'][number];
+/** Some exercises are cardio, which a finished workout names itself after. */
+const exerciseOf = (id: string) =>
+  ({
+    ...{ id, name: id, category: 'lower' },
+    kind: id === 'press' || /[05]$/.test(id) ? 'cardio' : 'strength',
+  }) as Exercise;
 const exercise = (key: string, sets: Movement['sets']): Movement => ({
   key,
   exerciseId: key,
@@ -57,6 +78,8 @@ class Ledger {
   /** How each workout ended: what was finished, or what those who discarded it saw. */
   ended = new Map<string, { rows: Rows; finished: boolean; unchecked: boolean }>();
   workouts = new Set<string>();
+  /** What each device had on screen when it finished or discarded a workout. */
+  given: Rows[] = [];
   /**
    * Known gap: a device notes the unanswered saves of one workout, so it forgets one it discarded
    * when it starts the next before that discard got through.
@@ -76,16 +99,23 @@ class Ledger {
       this.removed.set(key, (this.removed.get(key) ?? new Map()).set(device, gone));
   }
 
-  end(workout: string, rows: Rows, finished: boolean, unnamed: boolean) {
+  end(workout: string, rows: Rows, finished: boolean, unnamed = false) {
     const before = this.ended.get(workout);
+    this.given.push(rows);
     this.ended.set(workout, {
       rows: finished || !before ? rows : before.finished ? before.rows : [...before.rows, ...rows],
       finished: finished || Boolean(before?.finished),
       // What the one who discarded it gave up may be missing from what the other finished.
-      // Known gap: finished before any save of it was answered, it names no revision, and the
-      // server can't see that another device changed it meanwhile.
+      // Known gap: finished before any save of it was answered, it names no revision, and an
+      // older server doesn't see that another device changed it meanwhile.
       unchecked: unnamed || Boolean(before && (before.unchecked || before.finished !== finished)),
     });
+  }
+
+  /** Typed sets which nobody removed or discarded and which are in none of `shown`. */
+  missing(shown: Rows[]): string[] {
+    const present = new Set(shown.flatMap(keysOf));
+    return [...this.typed.keys()].filter((key) => !present.has(key) && !this.removed.has(key));
   }
 
   /** What is wrong when every device ended up with the workout `live`. */
@@ -119,6 +149,7 @@ class Ledger {
       const fields: [string, unknown][] = [
         [`${row.key} exerciseId`, row.exerciseId],
         [`${row.key} supersetKey`, row.supersetKey],
+        [`${row.key} machine`, row.machinePhotoIds[0]],
         ...row.sets.map((item): [string, unknown] => [`${item.key} reps`, item.reps]),
       ];
       for (const [field, value] of fields) {
@@ -170,6 +201,15 @@ async function run(seed: number, older: boolean) {
     await server.put({ revision: 0, base: null, draft: first, save });
   }
   const agreed = await server.read();
+  /** Finished workouts as the app lists them. */
+  const saved = new Map<string, TrackedWorkout>();
+  const faults: string[] = [];
+  const save = (draft: ActiveWorkoutDraft) => {
+    const workout = finishedAndSaved(draft, exerciseOf)!;
+    saved.set(draft.clientSessionId!, workout);
+    if (!savedWorkoutMatchesOldDraft(draft, workout))
+      faults.push(`${draft.clientSessionId} stays although it is saved as it is`);
+  };
   const log: string[] = [];
 
   const devices = Array.from({ length: pick([1, 1, 2, 2, 2, 3]) }, (_, id) => {
@@ -188,7 +228,7 @@ async function run(seed: number, older: boolean) {
       discarded: null as string | null,
       undo: [] as { keys: string[]; back: (rows: Rows) => void }[],
       /** Finished here and not yet sent. */
-      queue: [] as { workout: string; revision?: number; rows: Rows }[],
+      queue: [] as { workout: string; fields: FinishFields; draft: ActiveWorkoutDraft }[],
       open: () =>
         new ActiveWorkoutSynchronizer(
           {
@@ -211,6 +251,7 @@ async function run(seed: number, older: boolean) {
             saveBase: (base) => {
               box.base = structuredClone(base);
             },
+            savedBase: () => structuredClone(box.base),
             queued: (workout) => box.queue.some((item) => item.workout === workout),
             changed: () => undefined,
             connectionFailure: () => true,
@@ -220,8 +261,11 @@ async function run(seed: number, older: boolean) {
           structuredClone(box.base),
         ),
       sync: null as unknown as ActiveWorkoutSynchronizer,
+      /** The app open in a second tab, which shares everything stored. */
+      tab: null as ActiveWorkoutSynchronizer | null,
     };
     box.sync = box.open();
+    if (chance(0.25)) box.tab = box.open();
     return box;
   });
 
@@ -247,7 +291,8 @@ async function run(seed: number, older: boolean) {
         },
       });
     };
-    switch (pick(['set', 'exercise', 'edit', 'remove', 'delete', 'swap', 'superset', 'order'])) {
+    const actions = ['set', 'exercise', 'edit', 'machine', 'remove', 'delete', 'swap', 'superset'];
+    switch (pick([...actions, 'order'])) {
       case 'set': {
         if (!row) return null;
         const key = unique(`${row.key}-`);
@@ -271,6 +316,17 @@ async function run(seed: number, older: boolean) {
         change(`${key} reps`, reps, ++count, write);
         return `edits ${key} to ${count}`;
       }
+      case 'machine': {
+        if (!row) return null;
+        const write = (now: Rows, value: string | undefined) => {
+          const item = now.find((entry) => entry.key === row.key);
+          if (!item) return;
+          item.machinePhotoIds = value ? [value] : [];
+          item.machineSettings = value ? [{ name: 'Seat', value }] : [];
+        };
+        change(`${row.key} machine`, row.machinePhotoIds[0], unique('machine '), write);
+        return `records ${row.machinePhotoIds[0]} for ${row.key}`;
+      }
       case 'remove': {
         if (!row) return null;
         const index = rows.indexOf(row);
@@ -281,7 +337,8 @@ async function run(seed: number, older: boolean) {
         return `removes ${row.key}`;
       }
       case 'delete': {
-        if (!row?.sets.length) return null;
+        // The app keeps an exercise's only set.
+        if (!row || row.sets.length < 2) return null;
         const item = pick(row.sets);
         const index = row.sets.indexOf(item);
         row.sets.splice(index, 1);
@@ -293,16 +350,29 @@ async function run(seed: number, older: boolean) {
         });
         return `deletes ${item.key}`;
       }
-      case 'swap':
-      case 'superset': {
+      case 'swap': {
         if (!row) return null;
-        const field = chance(0.5) ? 'exerciseId' : 'supersetKey';
-        const write = (now: Rows, value: string | null) => {
+        const write = (now: Rows, value: string) => {
           const item = now.find((entry) => entry.key === row.key);
-          if (item) Object.assign(item, { [field]: value });
+          if (item) item.exerciseId = value;
         };
-        change<string | null>(`${row.key} ${field}`, row[field], unique('id '), write);
-        return `changes ${field} of ${row.key}`;
+        change(`${row.key} exerciseId`, row.exerciseId, unique('id '), write);
+        return `swaps ${row.key}`;
+      }
+      case 'superset': {
+        const partner = rows[rows.indexOf(row!) + 1];
+        if (!partner) return null;
+        const name = unique('superset ');
+        const before = [row, partner].map(({ key, supersetKey }) => ({ key, supersetKey }));
+        const write = (now: Rows, value: (at: number) => string | null) =>
+          before.forEach(({ key }, at) => {
+            const item = now.find((entry) => entry.key === key);
+            if (item) item.supersetKey = value(at);
+            ledger.value(`${key} supersetKey`, id, value(at));
+          });
+        write(rows, () => name);
+        undo.push({ keys: [], back: (now) => write(now, (at) => before[at].supersetKey) });
+        return `makes ${name} of ${before.map(({ key }) => key).join()}`;
       }
       default: {
         if (rows.length < 2) return null;
@@ -326,33 +396,96 @@ async function run(seed: number, older: boolean) {
   }
 
   /** Sends what was finished; a refused one waits for a review, which is a question too. */
-  let review = false;
+  let review: ActiveWorkoutDraft | null = null;
   async function sync(device: (typeof devices)[number]) {
     if (device.link === 'ok')
       for (const item of [...device.queue]) {
-        const send = (revision?: number) => server.finish(item.workout, revision, item.rows);
+        const send = (fields: FinishFields) =>
+          server.finish(item.workout, fields, item.draft.movements);
         // Refused because of this device's own save that lost its answer: sent again against it.
         const own = async () => {
-          const payload = {
-            active_workout_revision: item.revision,
-            active_workout_session_id: item.workout,
-          };
-          const refused = { pendingSave: { userId: 'me', payload } } as FinishedWorkout;
-          return ownLostSaveRevision(refused, device.notes(), await server.read()) ?? undefined;
+          const refused = {
+            pendingSave: { userId: 'me', payload: item.fields },
+          } as FinishedWorkout;
+          const revision = ownLostSaveRevision(refused, device.notes(), await server.read());
+          return revision !== null && { active_workout_revision: revision };
         };
-        if ((await send(item.revision)) || (await send((await own()) ?? item.revision))) {
+        if ((await send(item.fields)) || (await send({ ...item.fields, ...(await own()) }))) {
+          if (!saved.has(item.workout)) save(item.draft);
           // The server announces the end before its answer empties the queue.
           await device.sync.sync();
           device.queue = device.queue.filter((other) => other !== item);
-        } else review = true;
+        } else review = item.draft;
       }
+    // The list of saved workouts can arrive before or after the live one.
+    if (chance(0.5)) clearSaved(device);
     await device.sync.sync();
+    await device.tab?.sync();
+    if (!clearSaved(device)) return;
+    await device.sync.sync();
+    await device.tab?.sync();
   }
-  const asked = () => review || devices.some((device) => device.sync.status === 'conflict');
+  /** What the app does beside the sync: a draft that is only the leftover of a saved one goes. */
+  function clearSaved(device: (typeof devices)[number]): boolean {
+    const { local, link } = device;
+    if (!local || link === 'offline') return false;
+    if (![...saved.values()].some((item) => savedWorkoutMatchesOldDraft(local, item))) return false;
+    device.local = null;
+    device.undo.length = 0;
+    return true;
+  }
+  const asksOn = ({ sync: one, tab }: (typeof devices)[number]) =>
+    [one, tab].some((app) => app?.status === 'conflict');
+  const asked = () => review !== null || devices.some(asksOn);
+
+  /** Whether everything typed is still somewhere at a question, and what is chosen is kept. */
+  async function answer(): Promise<string[]> {
+    const { draft } = await server.read();
+    const shown = [
+      draft,
+      ...devices.flatMap(({ local, queue }) => [local, ...queue.map((q) => q.draft)]),
+    ];
+    const faults = ledger
+      .missing([...shown.map((item) => item?.movements ?? []), ...ledger.given])
+      .map((key) => `${key} is nowhere at the question`);
+    for (const device of devices) device.link = 'ok';
+    const finisher = devices.find(({ queue }) => queue.some((item) => item.draft === review));
+    if (review && finisher && !finisher.local) {
+      // Reopened for a review: as it was finished, unless the sync merges or asks.
+      finisher.queue = finisher.queue.filter((item) => item.draft !== review);
+      const payload = { duration_minutes: 45 } as WorkoutInput;
+      const pendingSave = { userId: 'me', workoutId: null, finishedAt: clock, payload };
+      finisher.local = reviewedFinishedWorkout({ ...review, pendingSave }, clock);
+      const reviewed = review.clientSessionId!;
+      review = null;
+      const wanted = keysOf(finisher.local.movements).filter((key) => !ledger.removed.has(key));
+      await sync(finisher);
+      // Gone only when it turned out to be saved as it is.
+      const rows = finisher.local?.movements ?? ledger.ended.get(reviewed)?.rows ?? [];
+      const kept = keysOf(rows);
+      faults.push(
+        ...wanted.filter((key) => !kept.includes(key)).map((key) => `${key} left the review`),
+      );
+    }
+    const device = devices.find((item) => asksOn(item) && item.local);
+    if (!device) return faults;
+    // The question shows what the other devices did meanwhile.
+    await sync(device);
+    if (!asksOn(device) || !device.local) return faults;
+    const mine = keysOf(device.local.movements);
+    const [first, second] = chance(0.5) ? [device.sync, device.tab] : [device.tab, device.sync];
+    await (first?.status === 'conflict' ? first : second)!.resolve(true);
+    await sync(device);
+    if (asksOn(device)) faults.push('asks again after the choice');
+    if (keysOf(device.local?.movements ?? []).join() !== mine.join())
+      faults.push(`keeps ${keysOf(device.local?.movements ?? []).join()}, not ${mine.join()}`);
+    return faults;
+  }
   for (let step = 0; step < 12 && !asked(); step += 1) {
     const device = pick(devices);
     if (chance(0.15)) {
       device.sync = device.open();
+      if (device.tab) device.tab = device.open();
       device.undo.length = 0;
       log.push(`${device.id} reopens`);
     }
@@ -365,19 +498,21 @@ async function run(seed: number, older: boolean) {
       log.push(`${device.id} starts ${device.local.clientSessionId}`);
     } else if (device.local && chance(0.15)) {
       const { clientSessionId: workout, movements: rows } = device.local;
-      const finished = chance(0.5);
-      let revision: number | undefined;
+      // The app finishes no workout without a set.
+      const finished = chance(0.5) && rows.length > 0;
+      let unnamed = false;
       if (finished) {
         device.link = pick(LINKS);
         try {
-          revision = (await device.sync.finishFields()).active_workout_revision;
+          const fields = await device.sync.finishFields();
+          unnamed = older && fields.active_workout_revision === undefined;
+          device.queue.push({ workout: workout!, fields, draft: device.local });
         } catch {
           log.push(`${device.id} can't finish: ${device.link}`);
           continue;
         }
-        device.queue.push({ workout: workout!, revision, rows: device.local.movements });
       }
-      ledger.end(workout!, rows, finished, finished && revision === undefined);
+      ledger.end(workout!, rows, finished, unnamed);
       device.local = null;
       device.discarded = finished ? null : workout!;
       device.undo.length = 0;
@@ -404,22 +539,29 @@ async function run(seed: number, older: boolean) {
     }
     if (chance(0.7)) {
       device.link = pick(LINKS);
-      const mine = JSON.stringify(device.local);
+      const mine = device.local;
       await sync(device);
       log.push(`${device.id} syncs: ${device.link}, ${device.sync.status}`);
-      if (device.sync.status !== 'synced') expect(JSON.stringify(device.local)).toBe(mine);
+      if (device.sync.status !== 'synced' && device.local)
+        expect(draftSignature(device.local)).toBe(draftSignature(mine));
     }
   }
   for (const device of devices) device.link = 'ok';
   for (let round = 0; round < 4 && !asked(); round += 1)
     for (const device of devices) await sync(device);
-  if (asked()) return { asked: true, faults: [], log };
+  if (asked()) return { asked: true, faults: faults.concat(older ? [] : await answer()), log };
 
   const { draft } = await server.read();
-  const faults = ledger.faults(draft);
+  faults.push(...ledger.faults(draft));
   for (const device of devices)
     if (JSON.stringify(device.local?.movements) !== JSON.stringify(draft?.movements))
       faults.push(`device ${device.id} shows another workout`);
+  // Without a question, no set is in two workouts.
+  const kept = [...ledger.ended.values()]
+    .filter((end) => end.finished)
+    .flatMap((end) => keysOf(end.rows));
+  const all = kept.concat(keysOf(draft?.movements ?? []));
+  if (new Set(all).size !== all.length) faults.push('a set is in two workouts');
   return { asked: false, faults, log };
 }
 

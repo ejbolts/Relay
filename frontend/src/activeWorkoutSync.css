@@ -9,19 +9,48 @@
 
 .workout-sync-dialog {
   max-width: 40rem;
+  container: workout-sync / inline-size;
 }
 
-/* Inset like other pop-ups; the list scrolls when many sets differ. */
+/* On a low screen or with large text the title and the buttons would cover the question, so
+   everything scrolls. */
+@media (max-height: 32em) {
+  .popup-dialog.workout-sync-dialog > header,
+  .popup-dialog.workout-sync-dialog > .popup-dialog-footer {
+    position: static;
+  }
+}
+
+@container workout-sync (max-width: 12rem) {
+  .popup-dialog.workout-sync-dialog > header,
+  .popup-dialog.workout-sync-dialog > .popup-dialog-footer {
+    position: static;
+  }
+}
+
+.workout-sync-dialog > .popup-dialog-footer > button {
+  white-space: normal;
+}
+
+/* Inset like other pop-ups. */
 .workout-sync-intro {
   margin: 1rem 1rem 0.75rem;
   color: var(--p-ink-2);
 }
 
+.workout-sync-intro > p {
+  margin: 0;
+}
+
+.workout-sync-intro > p + p {
+  margin-top: 0.5rem;
+}
+
 .workout-sync-differences {
+  --workout-sync-side: 6.5rem;
+
   display: grid;
   gap: 0.5rem;
-  max-height: 50dvh;
-  overflow: auto;
   margin: 0 1rem 1rem;
   padding: 0;
   list-style: none;
@@ -29,7 +58,11 @@
 
 .workout-sync-differences li {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two sides next to each other while each has room, otherwise one below the other. */
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, max(var(--workout-sync-side), (100% - 0.75rem) / 2)), 1fr)
+  );
   gap: 0.25rem 0.75rem;
   padding: 0.625rem 0.75rem;
   border: 1px solid var(--p-line-strong);
@@ -37,12 +70,23 @@
   overflow-wrap: anywhere;
 }
 
-.workout-sync-differences b {
+/* Lines of numbered sets, longer than one value. */
+.workout-sync-differences.has-ended {
+  --workout-sync-side: 12rem;
+}
+
+/* The name, and a side by itself, have the whole width. */
+.workout-sync-differences b,
+.workout-sync-differences b + span:last-child {
   grid-column: 1 / -1;
+}
+
+.workout-sync-differences b {
   font-size: 0.875rem;
 }
 
 .workout-sync-differences span {
+  white-space: pre-line;
   font-variant-numeric: tabular-nums;
 }
 
