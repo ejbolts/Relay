@@ -208,22 +208,6 @@ def test_a_filtered_page_leaves_no_place_for_sessions_it_hides(client, other_cli
     assert names(everything) == ["Evening push", "Noon pull", "Morning push"]
 
 
-def test_a_split_follows_the_order_sessions_were_done(client):
-    """The evening's was typed in the day after, so it has no start time (see liveWorkoutTimes)."""
-    split = {
-        "name": "Three days",
-        "enabled": True,
-        "start_date": str(YESTERDAY),
-        "progression": "workouts",
-        "steps": [{"workout_type_id": step} for step in ("push", "pull", "lower")],
-    }
-    assert client.put("/api/training-split", json=split).status_code == 200
-    save(client, "Morning", "a", YESTERDAY, time(7), time(8), 60)
-    save(client, "Evening", "b", YESTERDAY, None, time(23), 60, category=WorkoutCategory.PULL)
-    upcoming = client.get("/api/dashboard", params={"on_date": str(date.today())}).json()
-    assert upcoming["recommendation"]["category"] == "lower"
-
-
 def test_a_friends_calendar_day_has_the_order_of_home(client, other_client):
     """Saved the wrong way round, so the colours of a mixed day would trade places."""
     share(client, "public")

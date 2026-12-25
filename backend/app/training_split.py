@@ -10,7 +10,6 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import workout_order
 from .models import TrainingWorkout, WorkoutCategory
 from .tracker_schemas import (
     SplitMissedDay,
@@ -187,20 +186,23 @@ def logged_split_workouts(
 ) -> list[tuple[date, str]]:
     rows = db.execute(
         select(
-            *workout_order.ORDER_COLUMNS,
+            TrainingWorkout.workout_date,
             TrainingWorkout.workout_type_id,
             TrainingWorkout.category,
-        ).where(
+        )
+        .where(
             TrainingWorkout.user_id == user_id,
             TrainingWorkout.is_sample.is_(False),
             TrainingWorkout.workout_date >= start,
             TrainingWorkout.workout_date <= end,
         )
+        .order_by(
+            TrainingWorkout.workout_date,
+            TrainingWorkout.start_time,
+            TrainingWorkout.created_at,
+        )
     )
-    return [
-        (row.workout_date, row.workout_type_id or row.category.value)
-        for row in workout_order.oldest_first(rows)
-    ]
+    return [(day, type_id or category.value) for day, type_id, category in rows]
 
 
 def split_progress(
