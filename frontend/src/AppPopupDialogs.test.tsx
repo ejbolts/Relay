@@ -3,6 +3,7 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarCreateWorkoutDialog } from './CalendarCreateWorkoutDialog';
+import { closeTopOverlay } from './overlayBack';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
 import { WorkoutNameDialog } from './WorkoutNameDialog';
 
@@ -81,6 +82,30 @@ describe('Name this workout', () => {
     expect(onCancel).not.toHaveBeenCalled();
     await tapDialog(dialog, 10, 100);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before Back drops a changed name, and closes at once on Cancel', async () => {
+    const onCancel = vi.fn();
+    await show(<WorkoutNameDialog {...props} onCancel={onCancel} />);
+    const dialog = await show(<WorkoutNameDialog {...props} value="Heavy" onCancel={onCancel} />);
+    const question = () => document.querySelector('dialog.discard-changes-dialog');
+    await act(async () => void closeTopOverlay());
+    expect(question()?.textContent).toContain('Your changes to this name will be lost.');
+    // Back on the question keeps the name.
+    await act(async () => void closeTopOverlay());
+    expect(question()).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await act(async () => void closeTopOverlay());
+    await act(async () =>
+      question()!.querySelector<HTMLButtonElement>('.popup-primary-action')!.click(),
+    );
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      dialog.querySelector<HTMLButtonElement>('.popup-dialog-actions button')!.click(),
+    );
+    expect(question()).toBeNull();
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
   it('saves from the footer button, which submits the form', async () => {
