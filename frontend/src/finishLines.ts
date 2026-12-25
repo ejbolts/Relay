@@ -1,5 +1,5 @@
 import { activeRoutineWithout } from './routineRepRange';
-import { cardioSetSummary } from './cardioRecords';
+import { cardioSetSummary, isCardioRecordEligible } from './cardioRecords';
 import { countedWeight, loadKind, strengthForSize, type LoadKind } from './relativeStrength';
 import { blockOn, freshStartOn } from './trainingBlocks';
 import { daysBetween, shortDate } from './trainingSummary';
@@ -141,6 +141,12 @@ const setKeyOf = (exerciseId: string, item: WorkoutDraftMovement['sets'][number]
     item.distance_km ?? null,
   ]);
 
+/** Whether a set is one that records are worked out from. */
+const canBeRecord = (item: WorkoutDraftMovement['sets'][number], exercise: Exercise) =>
+  exercise.kind === 'cardio'
+    ? isCardioRecordEligible(item)
+    : isStrengthPrEligible(item, loadKind(exercise));
+
 const CARDIO_BEST: Record<string, string> = { 'Distance PR': 'farthest', 'Duration PR': 'longest' };
 /** The one of a cardio set's records to name, and how: "farthest" before "longest", then a pace. */
 function cardioBest(labels: string[]): string {
@@ -182,13 +188,25 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
     input.freshStarts,
     input.factors,
   );
-  const saved = new Set(
-    workouts
-      .find((workout) => workout.id === resumedWorkoutId)
-      ?.movements.flatMap((movement) =>
-        movement.sets.map((item) => setKeyOf(movement.exercise.id, { ...item, key: '' })),
-      ),
-  );
+  // The sets a resumed workout was already judged by, each counted: one that was a warm-up, a drop
+  // set, missed or not ticked said nothing then, so the same numbers can still be news.
+  const said = new Map<string, number>();
+  const resumed = workouts.find((workout) => workout.id === resumedWorkoutId);
+  for (const { exercise, sets } of resumed?.movements ?? []) {
+    for (const saved of sets) {
+      const item = { ...saved, key: '' };
+      if (!canBeRecord(item, exercise)) continue;
+      const key = setKeyOf(exercise.id, item);
+      said.set(key, (said.get(key) ?? 0) + 1);
+    }
+  }
+  const isNews = (item: WorkoutDraftMovement['sets'][number], exercise: Exercise) => {
+    if (!canBeRecord(item, exercise)) return false;
+    const key = setKeyOf(exercise.id, item);
+    const left = said.get(key) ?? 0;
+    if (left) said.set(key, left - 1);
+    return !left;
+  };
   const byExercise = new Map<string, WorkoutDraftMovement[]>();
   for (const movement of movements) {
     const { id } = movement.exercise;
@@ -203,7 +221,7 @@ export function finishLifts(input: FinishLiftsInput): FinishLift[] {
       movement.sets.map((item) => ({
         movement,
         item,
-        isNew: item.completed && !saved.has(setKeyOf(exerciseId, item)),
+        isNew: isNews(item, exercise),
       })),
     );
     const base = { exerciseId, name: exercise.name, load };
