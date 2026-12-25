@@ -591,7 +591,7 @@ They were not debated: each one was shown with a failing test or a repeatable sc
 - **Why:** Without a connection it still says "Up next" with a Start button for the same workout, and Share and Resume are grey without a reason.
 - **Plan:** Use what the phone already knows, and one line for the reason.
 - **Done when:** Finished offline, Home shows the day as done.
-- **Status:** Built and checked in the app, in review.
+- **Status:** Pull request open: [#739](https://github.com/ejbolts/Relay/pull/739).
 
 ### D11. Finishing touches
 
