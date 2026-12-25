@@ -724,6 +724,15 @@ button.pulse-card:hover {
   background: color-mix(in srgb, var(--p-accent) 90%, #000);
 }
 
+/* A day that is done has one quieter button, across the whole row. */
+.next-session-actions .next-session-another {
+  flex: 1 1 auto;
+}
+
+.next-session-actions .next-session-another:focus-visible {
+  outline-color: var(--p-accent);
+}
+
 .today-profile {
   display: flex;
   align-items: center;

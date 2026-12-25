@@ -49,6 +49,7 @@ import type {
   WorkoutImportOptions,
   WorkoutInput,
   WorkoutType,
+  WorkoutRecommendation,
 } from './types';
 import {
   loadBodyTrendPreference,
@@ -128,6 +129,7 @@ import { importSavedMessage, importUndoneMessage } from './workoutImportMessages
 import { WorkoutShareCard } from './lazyScreens';
 import { sessionTemplateFor, weekStartDayFrom, type SessionTemplate } from './trainingSummary';
 import { useUpNextSession } from './upNext';
+import { upNextDone } from './upNextDone';
 import { typeSessionTemplate } from './routines';
 import { localDate, mergeUniqueById } from './utils';
 import { VideoUpload } from './lazyScreens';
@@ -777,6 +779,18 @@ function AppContent() {
       cardioPreferences,
     );
   }, [awaitingDashboard, cardioPreferences, dashboard, finishedPreviews, workoutTypes.types]);
+  // Up next is as the server last sent it, so a workout done since is not offered again.
+  const upNextDoneFor = (recommendation: WorkoutRecommendation | null) =>
+    dashboard &&
+    upNextDone({
+      recommendation,
+      dashboard,
+      uncounted: [...awaitingDashboard, ...finishedPreviews],
+      workouts: shownWorkouts,
+      today: localDate(),
+    });
+  const homeUpNextDone = upNextDoneFor(upNext.recommendation);
+  const startMenuUpNextDone = upNextDoneFor(startMenuUpNext.recommendation);
   const finishedMuscleSources = useMemo(
     () =>
       finishedMuscleSourcesFor(
@@ -2721,6 +2735,7 @@ function AppContent() {
                 else openHistorySection('history');
               }}
               onShare={finishedSaved ? () => setFinishShareOpen(true) : undefined}
+              waiting={Boolean(finishedWaiting)}
               onResume={
                 finishedSaved && !workoutSaveBlocked && activeWorkoutStartedAt === null
                   ? () => resumeWorkout(finishedSaved)
@@ -2993,7 +3008,10 @@ function AppContent() {
                   onStartEmpty={() => startWorkout()}
                   onStartRecommended={() => startUpNext('home')}
                   onEditSplit={editActiveSplit}
-                  onSkipSplitDay={splitSkip ? () => void skipSplitDay() : undefined}
+                  upNextDone={homeUpNextDone}
+                  onSkipSplitDay={
+                    splitSkip && !homeUpNextDone ? () => void skipSplitDay() : undefined
+                  }
                   skippingSplitDay={splitMoving}
                   onOpenHistory={() => openHistorySection('history')}
                   onOpenWorkout={openMuscleWorkout}
@@ -3492,9 +3510,10 @@ function AppContent() {
                   ? `${startMenuUpNext.label} day`
                   : null,
               onCardio: () => startWhenHomeConfirmed(() => startCardioRef.current()),
-              // A rest day's own type is never started; without a next training day, no Up next.
+              // A rest day's own type is never started; without a next training day, or with its
+              // workout already done, no Up next.
               onUpNext:
-                upNext.isRestDay && !startMenuUpNext.recommendation
+                startMenuUpNextDone || (upNext.isRestDay && !startMenuUpNext.recommendation)
                   ? null
                   : () => startUpNext('menu'),
               onEmpty: () => startWorkout(),

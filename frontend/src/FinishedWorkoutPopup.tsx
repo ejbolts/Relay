@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Icon, type IconName } from './Icon';
+import { useConnectionState } from './connectionStatus';
 import { closeTopOverlay } from './overlayBack';
 import { PopupDialog } from './PopupDialog';
 import { RepRangeDialog } from './RepRangeDialog';
@@ -44,6 +45,7 @@ export function FinishedWorkoutPopup({
   onCompareMachines,
   onNotice,
   onShare,
+  waiting = false,
   onResume,
 }: {
   summary: FinishSummary;
@@ -55,11 +57,15 @@ export function FinishedWorkoutPopup({
   onNotice: (message: string) => void;
   /** Opens the share card; available once the workout has saved. */
   onShare?: () => void;
+  /** The workout has not reached the server yet. */
+  waiting?: boolean;
   /** Goes back to logging the workout just finished; available once it has saved. */
   onResume?: () => void;
 }) {
   const unit = useWeightUnit();
   const [shareReminder] = useWorkoutShareReminder();
+  // Online it syncs within a moment, so only a lost connection needs explaining.
+  const offline = useConnectionState().phase === 'offline';
   const [machineExerciseId, setMachineExerciseId] = useState<string | null>(null);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [rangeFor, setRangeFor] = useState<FinishSummary['plateaus'][number] | null>(null);
@@ -228,6 +234,11 @@ export function FinishedWorkoutPopup({
             Resume workout
           </button>
         </div>
+        {waiting && offline && (
+          <p className="finished-workout-compared">
+            You can {shareReminder ? 'share or resume' : 'resume'} this workout once it has synced.
+          </p>
+        )}
       </div>
       {rangeFor && routine && (
         <RepRangeDialog
