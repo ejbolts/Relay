@@ -4,7 +4,7 @@ Pictures for [#741](https://github.com/ejbolts/Relay/pull/741), with its full te
 
 **Merge #693, #720, #733 (one number, one meaning) and #736 (next reward) first**, and what they need: #681, #682, #686, #694, #695, #705, #706, #712, #724, #727 and theirs. In number order they all come before this one. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
 
-Part of the app review: [C4 in the review's change list](https://github.com/ejbolts/Relay/blob/a7d5365a406123b115be1064b6a2ed69169e5a33/docs/reviews/2026-12-24-app-review/CHANGES.md#c4-a-finish-popup-that-says-what-you-achieved).
+Part of the app review: [C4 in the review's change list](https://github.com/ejbolts/Relay/blob/3d1752331746f56484c8526803eaf32453b26307/docs/reviews/2026-12-24-app-review/CHANGES.md#c4-a-finish-popup-that-says-what-you-achieved).
 
 ## What changed and why
 
@@ -71,7 +71,7 @@ On the merged code (#693, #720, #733 and #736 included), with sample accounts on
 - **In the real app**, with the server's answer held back for 2.5 s: one height from the first picture on, at 360, 390 and 440 px and at 200 % text on 320 px.
 - **Without signal**, then back online: one height, and the server's four records are the ones the pop-up had named.
 - **Every width from 320 to 440 px** in steps of 10: no figure or button breaks in the middle, and nothing runs over the edge, also with very long exercise names.
-- **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change.
+- **Said once:** three walks in the real app at 390 px. After "Resume workout" and finishing again, no message repeats a record. After closing the popup offline, reopening the app and going online, no message comes and the server has both records. A lighter set after a missed heavier one is not called the heaviest. Tests cover the same cases and fail without the change. An outside review found the opposite case: a warm-up with the same weight and reps, from before resuming, hid a new record. Now only sets that could be a record count as said. Six more tests, all failing without it.
 - **An independent review** compared the phone's lines with the server's records for 1,125 lifts of made-up accounts: all agree. It found six things, all fixed here with tests, and recommends merging.
 - **First workout and next reward** were seen in the app, the reward also at 200 % text. A test finishes a second workout while the first still waits, and the reward stays away.
 - **Together with #739:** both merged in a throwaway copy, built, and its tests and mine run (290 pass).
