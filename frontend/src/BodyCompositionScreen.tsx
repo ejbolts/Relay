@@ -48,6 +48,8 @@ import { dayMonth } from './trainingSummary';
 import { localDate } from './utils';
 import { dateRangeForDates, TIME_RANGE_OPTIONS } from './dateRanges';
 import { HISTORY_PAGE_SIZE, RANGE_LABELS, prettyDate } from './appShared';
+import { HOME_READS_SHOWN, missingRead, SCREEN_READS } from './homePendingReads';
+import { HomeReadProblem, type HomeReadsView } from './HomeReadProblem';
 import { LandscapeChartFrame } from './LandscapeChartFrame';
 import { crossesNewYear } from './chartYears';
 import { WeighInDialog } from './WeighInDialog';
@@ -56,6 +58,7 @@ import './bodyScreen.css';
 export function BodyCompositionScreen({
   dataRevision = null,
   measurements,
+  homeReads,
   onSave,
   onDelete,
   onDataChange,
@@ -67,6 +70,8 @@ export function BodyCompositionScreen({
 }: {
   dataRevision?: string | null;
   measurements: BodyMeasurement[];
+  /** Where the check-ins stand, so ones that are missing are never "0 check-ins". */
+  homeReads?: HomeReadsView;
   onSave: (payload: {
     measurement_date: string;
     weight_kg: number;
@@ -83,6 +88,7 @@ export function BodyCompositionScreen({
   accountActions?: ReactNode;
 }) {
   const weightUnit = useWeightUnit();
+  const checkInsMissing = missingRead(homeReads?.reads ?? HOME_READS_SHOWN, 'checkIns');
   // Read ahead at opening (or saved on this device), so the goal shows on Body's first frame.
   const initialGoals = shownBodyWeightGoals(dataRevision);
   const [goalsReady, setGoalsReady] = useState(initialGoals !== undefined);
@@ -148,6 +154,8 @@ export function BodyCompositionScreen({
       ),
     [measurements, historyView, trendStatistic, goals],
   );
+  // The card above says they are missing, so there is no history to call empty.
+  const historyUnknown = checkInsMissing !== null && !measurements.length;
   const historyCount = historyView === 'daily' ? measurements.length : historySummaries.length;
   const checkInPageCount = Math.max(1, Math.ceil(historyCount / HISTORY_PAGE_SIZE));
   // Clamped here as well as stored, so a shorter history never renders an empty page first.
@@ -364,7 +372,11 @@ export function BodyCompositionScreen({
   return (
     <section className="body-screen content-page">
       <PageHeader
-        eyebrow={`${measurements.length} ${measurements.length === 1 ? 'check-in' : 'check-ins'}${latest ? ` · latest ${dayMonth(latest.measurement_date)}` : ''}`}
+        eyebrow={
+          checkInsMissing
+            ? 'Your check-ins'
+            : `${measurements.length} ${measurements.length === 1 ? 'check-in' : 'check-ins'}${latest ? ` · latest ${dayMonth(latest.measurement_date)}` : ''}`
+        }
         title="Body"
         onOpenSettings={onOpenSettings}
         accountActions={accountActions}
@@ -428,10 +440,11 @@ export function BodyCompositionScreen({
           type="button"
           onClick={openNewGoal}
         >
-          {activeGoal ? 'New goal' : 'Set a goal'}
+          {activeGoal || !goalsReady ? 'New goal' : 'Set a goal'}
         </button>
       </div>
 
+      {homeReads && <HomeReadProblem view={homeReads} names={SCREEN_READS.body} loadingLine />}
       {measurements.length > 1 && (
         <section className="pulse-card body-trend-panel">
           <header className="pulse-card-header">
@@ -584,6 +597,7 @@ export function BodyCompositionScreen({
         className="body-log-tabs slide-indicator"
         role="tablist"
         aria-label="Bodyweight records"
+        hidden={historyUnknown}
       >
         {(
           [
@@ -609,14 +623,21 @@ export function BodyCompositionScreen({
         ))}
       </div>
 
-      <section className="panel body-history-panel" role="tabpanel" ref={historyPanelRef}>
+      <section
+        className="panel body-history-panel"
+        role="tabpanel"
+        ref={historyPanelRef}
+        hidden={historyUnknown}
+      >
         <div className="panel-heading">
           <div>
             <p className="section-kicker">HISTORY</p>
             <h2>Check-ins</h2>
           </div>
         </div>
-        {!historyCount && <p className="body-empty">Your first check-in will appear here.</p>}
+        {!historyCount && !historyUnknown && (
+          <p className="body-empty">Your first check-in will appear here.</p>
+        )}
         {historyCount > 0 && (
           <div
             className={`body-history-table-head${historyView === 'daily' ? '' : ' body-history-summary-grid'}`}

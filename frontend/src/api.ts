@@ -1201,12 +1201,14 @@ export const api = {
     ),
   /** Borders and badges earned since they were last celebrated. */
   profileUnlocks: () => request<ProfileUnlocks>('/api/profile/unlocks'),
-  /** Marks unlocks celebrated, so they are not shown again. */
-  markUnlocksSeen: (seen: { borders: string[]; badges: string[] }) =>
+  /** Marks unlocks celebrated, so they are not shown again; refused if `account` is not signed in. */
+  markUnlocksSeen: (seen: { borders: string[]; badges: string[]; account: string }) =>
     request<void>('/api/profile/unlocks/seen', {
       method: 'POST',
       headers: jsonHeaders,
       body: JSON.stringify(seen),
+      // Sent as the app is hidden or closed too.
+      keepalive: true,
     }),
   /** Pins up to four earned badges under the name, in this order. */
   pinProfileBadges: (badges: string[]) =>
@@ -1433,7 +1435,12 @@ export const api = {
   // Offline, the last dashboard answers whichever day and calendar window it was saved for.
   dashboard: (calendarStart?: string) =>
     accountRead<DashboardData>(dashboardPath(calendarStart), DASHBOARD_CACHE_KEY),
-  getAppNotices: () => accountRead<AppNotices>('/api/app-notices'),
+  /** A copy says so: another device may have shown something since it was saved. */
+  getAppNotices: () =>
+    accountRead<AppNotices & { saved?: boolean }>('/api/app-notices', undefined, (copy) => ({
+      ...copy,
+      saved: true,
+    })),
   saveAppNotices: (notices: Partial<AppNotices>) =>
     request<AppNotices>('/api/app-notices', {
       method: 'PUT',

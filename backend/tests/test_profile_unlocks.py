@@ -145,6 +145,25 @@ def test_marking_unknown_or_other_accounts_unlocks_changes_nothing(client, other
     assert "first-steps" in [item["key"] for item in unlocks(client)]
 
 
+def test_marking_seen_for_an_account_that_is_not_signed_in_saves_nothing(client, other_client):
+    celebrate_from(client, day(-1))
+    for offset in range(5):
+        workout(client, day(offset))
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The app names the account it showed them to, but someone else is signed in by now.
+    named = {"borders": ["first-steps"], "badges": [], "account": other_client.user["id"]}
+    refused = client.post("/api/profile/unlocks/seen", json=named)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "unlocks_account_mismatch"
+    assert "first-steps" in [item["key"] for item in unlocks(client)]
+
+    # The account's own list is saved, as is one from an older app, which names no account.
+    named["account"] = client.user["id"]
+    assert client.post("/api/profile/unlocks/seen", json=named).status_code == 204
+    assert "first-steps" not in [item["key"] for item in unlocks(client)]
+
+
 def test_unlock_celebrations_migration_adds_and_removes_its_columns():
     path = Path(__file__).resolve().parents[1] / "migrations/versions/0073_unlock_celebrations.py"
     spec = importlib.util.spec_from_file_location("unlock_celebrations_migration", path)

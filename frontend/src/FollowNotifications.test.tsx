@@ -297,6 +297,8 @@ it('reads requests, accepted requests and reactions on open without removing the
   expect(host.querySelector('button')?.getAttribute('aria-label')).toBe('Notifications, 1 unread');
   expect(document.querySelector('dialog')?.textContent).toContain('Leg day');
   expect(document.querySelector('dialog')?.textContent).not.toContain('Dismiss');
+  // The date has a line of its own, so no dot in front of it.
+  expect(document.querySelector('.follow-notification-date')?.textContent).toMatch(/^[^·]+$/);
   snapshot = { ...snapshot, requests: [] };
   await click('Accept Sam Preview');
   expect(accept).toHaveBeenCalledWith('sample');

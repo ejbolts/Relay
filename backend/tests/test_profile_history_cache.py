@@ -1,14 +1,23 @@
 """Consecutive award reads can reuse the inputs, never another account's results."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
+from sqlalchemy import select
 from test_profile_borders import BENCH, cardio, set_sex, workout
 from test_sharing import befriend
 
 from app import profile_history_cache as histories
 from app import read_cache
 from app.database import SessionLocal
-from app.models import User
+from app.models import (
+    Exercise,
+    ExerciseKind,
+    TrainingWorkout,
+    User,
+    WorkoutCategory,
+    WorkoutMovement,
+    WorkoutSet,
+)
 
 
 def read(client, day=None):
@@ -69,3 +78,44 @@ def test_expiry_and_memory_limits(client, other_client, monkeypatch):
     assert list(histories._recent) == [other_client.user["id"]]
     monkeypatch.setattr(histories, "HISTORY_BYTES", 1)
     assert read(client).workouts is not read(client).workouts
+
+
+def test_the_history_of_two_thousand_workouts_is_kept(client):
+    """Years of training must fit, or every page that shows awards loads them again."""
+    logged = 100
+    with SessionLocal() as db:
+        # The barbell lifts and pull-ups among these keep a row for each workout.
+        exercises = db.scalars(
+            select(Exercise)
+            .where(Exercise.user_id == client.user["id"], Exercise.kind == ExerciseKind.STRENGTH)
+            .order_by(Exercise.name)
+        ).all()
+        for index in range(logged):
+            day = date.today() - timedelta(days=index)
+            db.add(
+                TrainingWorkout(
+                    user_id=client.user["id"],
+                    name="Session",
+                    workout_date=day,
+                    category=WorkoutCategory.UPPER,
+                    duration_minutes=60 + index,
+                    start_time=time(18, index % 60),
+                    end_time=time(20),
+                    created_at=datetime.combine(day, time(20)),
+                    movements=[
+                        WorkoutMovement(
+                            exercise_id=exercises[(index + place) % len(exercises)].id,
+                            order_index=place,
+                            sets=[
+                                WorkoutSet(order_index=order, weight_kg=40 + index + order, reps=8)
+                                for order in range(4)
+                            ],
+                        )
+                        for place in range(6)
+                    ],
+                )
+            )
+        db.commit()
+    history = read(client)
+    assert len(history.workouts) == logged
+    assert histories._size(vars(history)) * 2000 / logged < histories.HISTORY_BYTES

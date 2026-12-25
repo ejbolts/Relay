@@ -17,7 +17,7 @@ import { useToast } from './Toast';
 import { ProfileAvatar } from './ProfileAvatar';
 import { ProfileBadgeCollection } from './ProfileBadgeCollection';
 import { pinnedBadges } from './profileBadges';
-import { RARITY_LABELS, borderUnlockedLabel } from './profileBorderLabels';
+import { RARITY_LABELS, borderUnlockedLabel, holdUnits } from './profileBorderLabels';
 import {
   borderProgressLabel,
   borderProgressPercent,
@@ -33,6 +33,12 @@ import type { ProfileBadges, ProfileBorders, ProfileCollection, User } from './t
 import { UnlockWorkoutButton } from './UnlockWorkoutButton';
 
 export type CollectionTab = 'borders' | 'badges';
+
+/** One border or badge in the Collection, to open it at. */
+export interface CollectionPlace {
+  tab: CollectionTab;
+  key: string;
+}
 
 /** The border to preview: the one shown already, else the worn one, else the first earned. */
 function startingBorder(data: ProfileBorders | null, previous: string | null): string | null {
@@ -54,6 +60,7 @@ export function ProfileBorderPicker({
   onClose,
   onSetSex,
   initialTab = 'borders',
+  initialBorder = null,
   initialBadge = null,
 }: {
   user: User;
@@ -62,6 +69,8 @@ export function ProfileBorderPicker({
   /** Opens the profile editor at the sex choice, which the strength borders wait on. */
   onSetSex: () => void;
   initialTab?: CollectionTab;
+  /** The border to preview first on the Borders tab, instead of the worn one. */
+  initialBorder?: string | null;
   /** The badge to show first on the Badges tab. */
   initialBadge?: string | null;
 }) {
@@ -71,7 +80,10 @@ export function ProfileBorderPicker({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [previewKey, setPreviewKey] = useState<string | null>(() =>
-    startingBorder(cachedCollection()?.borders ?? null, user.profile_border ?? null),
+    startingBorder(
+      cachedCollection()?.borders ?? null,
+      initialBorder ?? user.profile_border ?? null,
+    ),
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -262,7 +274,7 @@ export function ProfileBorderPicker({
                     setSaveError(null);
                   }}
                 />
-                <p className="border-preview-requirement">{preview.requirement}</p>
+                <p className="border-preview-requirement">{holdUnits(preview.requirement)}</p>
                 {borderTimeLabel(preview) && (
                   <p className={`border-preview-timer ${preview.status ?? ''}`}>
                     <Icon name="timer" />

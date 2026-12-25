@@ -44,7 +44,7 @@ export function appGuideSteps(videosAllowed: boolean, { app = false } = {}): App
     {
       title: 'Train alongside friends',
       description:
-        'Social shows each friend’s latest session and lets you react. Use Find to search for people and answer friend requests. Your sharing choices still apply.',
+        'Social shows each friend’s latest session and lets you react. Open Friends to search for people and answer requests. Your sharing choices still apply.',
       target: 'social',
       tab: 'social',
     },
