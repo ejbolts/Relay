@@ -182,7 +182,7 @@ another one to merge first.
 - **Why:** The strength editor opened for cardio, with calories and heart rate hidden behind a tap.
 - **Plan:** The same editor and the same save, with the cardio fields first for a session that is only cardio.
 - **Done when:** Every number that could be edited still can, and nothing is lost on saving.
-- **Status:** Built and reviewed; four small points from the review are being fixed.
+- **Status:** Built and reviewed; the review's points are fixed and being checked.
 
 ### A16. Profiles and the Collection stay in one piece
 
@@ -724,7 +724,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** They are sorted by their random ids, so "latest" can be the morning's session instead of the evening's.
 - **Plan:** One rule for the order within a day (start time, then when it was saved), used wherever the server puts sessions of one day in order.
 - **Done when:** A test with ids in the wrong order shows the later session as the latest, in the chart, in "last time" and on the exercise's page.
-- **Status:** Being built.
+- **Status:** Built, corrections after its review.
 
 ### E2. After a save, never the old numbers
 
@@ -748,7 +748,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The ranking sorts by the largest number, and there the number is the help. The person who needs the most help leads.
 - **Plan:** The rule that records and the exercise page already use for assisted lifts also orders the ranking and the comparison. Volume and rewards stay as they are.
 - **Done when:** Two sample friends with 20 kg and 40 kg of help rank in that order, with words that say it is help, and no other lift's ranking changes.
-- **Status:** Being built, on #728.
+- **Status:** Built, in review.
 
 ### E5. The training calendar works from a keyboard
 
@@ -756,7 +756,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** Every day is a stop of its own for the Tab key, about 40 presses to get past the calendar.
 - **Plan:** The usual pattern for calendars: one stop for the whole grid. Nothing changes for touch.
 - **Done when:** The calendar can be used with a keyboard alone and a screen reader names each day; the pictures at phone sizes are the same as before.
-- **Status:** Being built.
+- **Status:** Built, in review.
 
 ### E6. A run after lifting completes the cardio day
 
