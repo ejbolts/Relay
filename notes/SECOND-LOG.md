@@ -80,3 +80,8 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 12:01 87 %, week 12 %. #743 #746 #747 #748 #751 green; #753 #754: web and mobile green, backend running. Nothing running here; next wake-up 12:53
 - 13:55 Memory report done: r3/memory.md. One finding M1 (exercise pages, ProgressScreen setSelectedHidden, 0.1 MB a visit, on develop too), fix tried locally only: notes/patches/exercise-page-memory.patch. Scripts in scripts/memory. Limit 2 %. NEXT: lead's word on M1, clean up, summary to the owner
 - 14:00 Memory report sent to the lead (question: M1 as a PR?). Servers stopped, data copies and temporary folders removed; mem-fix (trial of M1) and the PR folders stay until the lead answers. Seven PRs clean. NEXT: wait for the lead's word
+- 14:05 Lead: M1 = E8 (feature/exercise-page-memory), E9 = paused-past-midnight on #724, E10 dropped: already in #749
+- 14:25 E8 fec85f9b and E9 271a4ae3 (holds #724 + #746) pushed, reviewers rev-e8 / rev-e9 running. I check the app: ports 8491-8493. Then PR texts pr/exercise-page-memory.md, pr/paused-past-midnight.md
+- 14:50 PR texts written, wait for rev-e8/rev-e9; {{REVIEW}} line to fill, then pr.py
+- 15:05 E9 = #755 (d461f85e) open, subscribed. E8 waits for rev-e8
+- 14:06 UTC E9 = #755 d461f85e, checks running (times above are about 50 min ahead). Removed my e9-parent and mem-fix worktrees. Waiting for rev-e8.
