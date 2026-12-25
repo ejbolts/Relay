@@ -2,7 +2,7 @@
 
 Pictures for [#724](https://github.com/ejbolts/Relay/pull/724), with its full text.
 
-Can be merged on its own, in any order. Planned as [A12 in the review's change list](https://github.com/ejbolts/Relay/blob/30bc502417e241ec975dd6eeda0841c88408f992/docs/reviews/2026-12-24-app-review/CHANGES.md#a12-a-missed-day-opens-with-its-plan).
+Can be merged on its own, in any order. Planned as [A12 in the review's change list](https://github.com/ejbolts/Relay/blob/5ee22cd65fefdac72b94ec8b27d78df86a720d4d/docs/reviews/2026-12-24-app-review/CHANGES.md#a12-a-missed-day-opens-with-its-plan).
 
 ## What changed and why
 
@@ -48,6 +48,7 @@ Now tapping a missed day shows that day's exercises, with **Log workout** and **
 - An older app still opens the empty workout and saves a minute, until it is updated.
 - If you go back to an older app while a workout still waits to be sent, that app sends it as one minute. It does not lose it.
 - Workouts already saved as one minute stay as they are.
+- Dawn Patrol and Night Shift go by the start time. From now on, a workout logged for another day counts for them once you give it a time; before, the time of typing counted. Nothing stored changes, so nobody loses one.
 - In Train together (read in the code, not run), your partner still sees "Live" and a running time while you log a missed day, as before.
 - Replacing an open workout can ask "Workout sync conflict" first. It did so before this change too.
 
