@@ -4,6 +4,7 @@ import { useNow } from './presence';
 import {
   memberName,
   memberShortName,
+  partnerSetsLabel,
   partnerSummary,
   type TrainMember,
   type TrainSession,
@@ -134,16 +135,7 @@ export function TrainTogetherDeck({
       <div className="tt-live-deck">
         {entries.length === 1 ? (
           (() => {
-            const {
-              partner,
-              palette,
-              name,
-              shortName,
-              text,
-              exerciseName,
-              setTail,
-              totalSetsDone,
-            } = entries[0];
+            const { partner, palette, name, shortName, text, exerciseName, setTail } = entries[0];
             const hasWorkout = partner.workout !== null;
             const vars = palette ? (partnerCssVars(palette) as CSSProperties) : undefined;
             const flashing = flashingIds.has(partner.user_id);
@@ -161,7 +153,9 @@ export function TrainTogetherDeck({
                     <span className="tt-deck-name">{name}</span>
                     {hasWorkout && (
                       <span className="tt-deck-sets-pill num">
-                        {totalSetsDone} {totalSetsDone === 1 ? 'set' : 'sets'}
+                        {partnerSetsLabel(partner.workout?.draft, (id) =>
+                          partner.workout?.exercises.find((item) => item.id === id),
+                        )}
                       </span>
                     )}
                   </div>

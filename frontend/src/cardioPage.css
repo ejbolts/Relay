@@ -394,6 +394,7 @@
   font-weight: 600;
   letter-spacing: 0.025em;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 .cardio-week-strip-value {
   margin: 0.15rem 0 0;
@@ -406,6 +407,10 @@
 .cardio-week-strip-value small {
   color: var(--p-muted);
   font-size: 0.8125rem;
+}
+/* "2 sessions" goes to the next line whole. */
+.cardio-week-strip-value small span {
+  white-space: nowrap;
 }
 .cardio-week-strip-head .pulse-button {
   flex-shrink: 0;
@@ -420,6 +425,11 @@
 .cardio-week-strip-goal b {
   color: var(--p-ink);
   font-weight: 650;
+}
+/* "Set zones" keeps to the text's edge, under the goal it explains. */
+.cardio-week-strip-goal .pulse-button {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 .cardio-week-strip-meter {
   grid-column: 1 / -1;
@@ -485,4 +495,15 @@
 .exercise-list-icon.cardio {
   background: var(--p-accent-soft);
   color: var(--p-accent-text);
+}
+/* A field beside one with an error keeps its own height. */
+.cardio-fields label {
+  align-content: start;
+}
+/* Under its own field, so it is clear which number to correct. */
+.cardio-field-error {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--p-danger);
 }

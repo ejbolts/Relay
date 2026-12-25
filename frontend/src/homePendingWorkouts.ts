@@ -1,10 +1,18 @@
+import { cardioSessionsOf } from './cardioWorkout';
+import { withCardioGoalMinutes } from './cardioZones';
 import { finishedWorkoutKey, type FinishedWorkout } from './finishedWorkoutQueue';
 import {
   dashboardWithPreview,
   pendingWorkoutPreview,
   workoutsWithPreview,
 } from './pendingWorkoutPreview';
-import type { DashboardData, Exercise, TrackedWorkout, WorkoutType } from './types';
+import type {
+  CardioPreferences,
+  DashboardData,
+  Exercise,
+  TrackedWorkout,
+  WorkoutType,
+} from './types';
 
 // Finished workouts this device is still sending count on Home and in History straight away, as
 // if saved, so a workout finished offline is never missing from the week's figures. Plain
@@ -48,17 +56,42 @@ export function workoutsWithPreviews(
 
 /**
  * Home's figures with each preview counted, until the server's dashboard includes it. A workout
- * the dashboard already has (its save's answer was lost) is not counted twice.
+ * the dashboard already has (its save's answer was lost) is not counted twice. The cardio goals
+ * count its minutes too when `cardio` has the account's heart-rate zones.
  */
 export function dashboardWithPreviews(
   dashboard: DashboardData,
   previews: readonly FinishedPreview[],
   workoutTypes: WorkoutType[],
   today: string,
+  cardio?: CardioPreferences | null,
 ): DashboardData {
-  return previews.reduce(
-    (current, preview) =>
-      dashboardWithPreview(current, preview.workout, workoutTypes, today, preview.isNew),
-    dashboard,
-  );
+  return previews.reduce((current, preview) => {
+    const next = dashboardWithPreview(current, preview.workout, workoutTypes, today, preview.isNew);
+    return next === current || !preview.isNew || !cardio
+      ? next
+      : withPreviewCardioGoals(next, preview.workout, today, cardio);
+  }, dashboard);
+}
+
+function withPreviewCardioGoals(
+  dashboard: DashboardData,
+  preview: TrackedWorkout,
+  today: string,
+  preferences: CardioPreferences,
+): DashboardData {
+  // Dashboards cached by earlier releases can lack the week.
+  const week = dashboard.zone2;
+  const date = preview.workout_date;
+  if (!week || date < week.week_start || date > week.week_end || date > today) return dashboard;
+  const sessions = cardioSessionsOf(preview, preferences);
+  return {
+    ...dashboard,
+    zone2: withCardioGoalMinutes(week, 2, sessions),
+    ...(dashboard.cardio_goals && {
+      cardio_goals: dashboard.cardio_goals.map((goal) =>
+        withCardioGoalMinutes(goal, goal.zone, sessions),
+      ),
+    }),
+  };
 }

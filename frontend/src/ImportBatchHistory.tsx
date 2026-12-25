@@ -18,12 +18,18 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
   const [selected, setSelected] = useState<ImportBatch | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function show() {
+  function show() {
     setOpen(true);
-    setLoading(true);
     setError(null);
+    void load();
+  }
+
+  /** Asking again keeps the error until the answer is there, so Retry keeps the keyboard focus. */
+  async function load() {
+    setLoading(true);
     try {
       setBatches(await api.importBatches());
+      setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not load imports.');
     } finally {
@@ -50,7 +56,7 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
 
   return (
     <>
-      <button type="button" className="pulse-button secondary" onClick={() => void show()}>
+      <button type="button" className="pulse-button secondary" onClick={show}>
         Import history
       </button>
       {open && (
@@ -82,7 +88,7 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
           }
         >
           <div className="import-history">
-            {loading ? (
+            {loading && !error ? (
               <p role="status" className="import-history-muted">
                 Loading imports…
               </p>
@@ -124,6 +130,17 @@ export function ImportBatchHistory({ onUndo }: { onUndo: (id: string) => Promise
             {error && (
               <p role="alert" className="inline-error">
                 {error}
+                {!batches && (
+                  <button
+                    type="button"
+                    className="pulse-button secondary small"
+                    aria-disabled={loading}
+                    aria-busy={loading}
+                    onClick={loading ? undefined : () => void load()}
+                  >
+                    Retry
+                  </button>
+                )}
               </p>
             )}
           </div>

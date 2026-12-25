@@ -195,7 +195,7 @@ describe('Home’s training block card', () => {
     await open(<HomeTrainingBlockCard />);
     await fireEvent.press(
       await screen.findByRole('button', {
-        name: 'Peak, finished, 10 weeks · ended 15 Nov. See your summary',
+        name: 'Peak, finished, 10 weeks · planned to 15 Nov. See your summary',
       }),
     );
     expect(mockRouter.push).toHaveBeenCalledWith({

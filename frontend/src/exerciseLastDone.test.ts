@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exerciseLastDoneDates, formatLastDone } from './exerciseLastDone';
+import { exerciseLastDoneDates, formatLastDone, formatLastDoneDay } from './exerciseLastDone';
 import type { ExerciseHistoryBaseline, TrackedWorkout } from './types';
 
 function workout(id: string, date: string, exerciseIds: string[]): TrackedWorkout {
@@ -73,5 +73,10 @@ describe('formatLastDone', () => {
   it('shows day and month this year, and month and year before it', () => {
     expect(formatLastDone('2026-11-05', '2026-11-07', 'en-GB')).toBe('5 Nov');
     expect(formatLastDone('2025-03-18', '2026-11-07', 'en-GB')).toBe('Mar 2025');
+  });
+
+  it('keeps the day of an earlier year in a list read by date', () => {
+    expect(formatLastDoneDay('2026-11-05', '2026-11-07', 'en-GB')).toBe('5 Nov');
+    expect(formatLastDoneDay('2025-12-22', '2026-01-02', 'en-GB')).toBe('22 Dec 2025');
   });
 });

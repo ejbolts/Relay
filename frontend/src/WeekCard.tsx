@@ -29,12 +29,15 @@ function saveView(view: WeekCardView) {
  * the full training calendar, and back. One view folds away as the other unfolds.
  */
 export function WeekCard({
-  summary,
+  counts,
+  streak,
   week,
   calendar,
 }: {
-  /** "2 workouts · 5-day streak", beside the week's title. */
-  summary: string | null;
+  /** "2 workouts · 1 cardio", beside the week's title. */
+  counts: string | null;
+  /** "9-week streak", on a line of its own under the counts. */
+  streak: string | null;
   week: ReactNode;
   calendar: ReactNode;
 }) {
@@ -43,7 +46,8 @@ export function WeekCard({
   // The calendar is drawn once first opened, then kept so it reopens on the month last seen.
   const [opened, setOpened] = useState(view === 'calendar');
   const { title, switchTo, switchLabel } = WEEK_CARD_VIEWS[view];
-  const note = weekCardNote(view, summary);
+  const note = weekCardNote(view, counts);
+  const streakNote = view === 'week' ? streak : null;
   const panel = (id: WeekCardView, content: ReactNode) => (
     <div className={`week-card-panel${view === id ? ' is-open' : ''}`} inert={view !== id}>
       <div className="week-card-clip">{content}</div>
@@ -54,7 +58,12 @@ export function WeekCard({
       <header className="pulse-card-header">
         <h2 id={titleId}>{title}</h2>
         <div className="week-card-actions">
-          {note && <span>{note}</span>}
+          {(note || streakNote) && (
+            <p className="week-card-note">
+              {note && <span>{note}</span>}
+              {streakNote && <b>{streakNote}</b>}
+            </p>
+          )}
           <button
             type="button"
             className="week-card-switch"

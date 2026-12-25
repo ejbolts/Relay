@@ -259,6 +259,7 @@ def test_summary_compares_a_block_with_the_previous_regular_block(client):
         "start_date": "2026-06-01",
         "deload": False,
         "workout_count": 2,
+        "strength_workout_count": 2,
         "set_count": 4,
         "volume_kg": 1680.0,  # (100 + 105) kg x 8 reps, plus a 20 kg single each day.
         "pr_count": 1,

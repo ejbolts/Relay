@@ -51,7 +51,7 @@ describe('Home’s training block card', () => {
       'Week 3 · planned 2',
     );
     expect(blockEndedLabel({ ...planned, planned_end_date: '2026-11-15' }, TODAY)).toBe(
-      '2 weeks · ended 15 Nov',
+      '2 weeks · planned to 15 Nov',
     );
   });
 });
