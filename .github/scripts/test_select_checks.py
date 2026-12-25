@@ -200,7 +200,11 @@ const greeting = 'hello from the app';
                 )
 
     def test_shared_fixtures_the_backend_reads_run_the_backend_suite(self):
-        for path in ("frontend/src/tipSyncCases.json", "frontend/src/recordRuleCases.json"):
+        for path in (
+            "frontend/src/tipSyncCases.json",
+            "frontend/src/recordRuleCases.json",
+            "frontend/src/workoutOrderCases.json",
+        ):
             with self.subTest(path=path):
                 selected = select_paths([path])
                 self.assertTrue(selected.backend)

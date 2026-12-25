@@ -1,4 +1,5 @@
 import { addDays, daysBetween, weekStartFor } from './trainingSummary';
+import { newestFirst } from './workoutOrder';
 
 export function workoutPageForId(
   workouts: ReadonlyArray<{ id: string }>,
@@ -11,13 +12,9 @@ export function workoutPageForId(
 }
 
 export function upsertWorkoutByRecency<
-  T extends { id: string; workout_date: string; created_at: string },
+  T extends { id: string; workout_date: string; created_at: string; start_time?: string | null },
 >(workouts: ReadonlyArray<T>, saved: T): T[] {
-  return [saved, ...workouts.filter((workout) => workout.id !== saved.id)].sort(
-    (left, right) =>
-      right.workout_date.localeCompare(left.workout_date) ||
-      right.created_at.localeCompare(left.created_at),
-  );
+  return newestFirst([saved, ...workouts.filter((workout) => workout.id !== saved.id)]);
 }
 /** Sessions shows two calendar weeks per page. */
 export const HISTORY_WEEKS_PER_PAGE = 2;

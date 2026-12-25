@@ -209,6 +209,7 @@ import { setOpeningSettled } from './openingSettled';
 import { completionRecordDetail } from './recordLabels';
 import { restoreWorkoutDraftMovements } from './workoutMovements';
 import { upsertWorkoutByRecency } from './workoutHistory';
+import { newestFirst } from './workoutOrder';
 import { savedWorkoutBodyweight } from './relativeStrength';
 import { TrainingBlocksProvider } from './TrainingBlocksProvider';
 import { readDashboardCache } from './workoutCache';
@@ -2462,7 +2463,7 @@ function AppContent() {
       ) {
         throw new Error('That exercise has changed. Refresh Home and try again.');
       }
-      setWorkouts((current) => withWorkout(current, workout));
+      setWorkouts((current) => newestFirst(withWorkout(current, workout)));
     }
     openSavedWorkout(contribution.workout_id, contribution.exercise_id, contribution.movement_id);
   }
@@ -2474,7 +2475,7 @@ function AppContent() {
         const snapshot = await api.listOlderHistory(workoutDate, workoutDate);
         const workout = snapshot.workouts.find((item) => item.id === workoutId);
         if (!workout) throw new Error('That workout is no longer available.');
-        setWorkouts((current) => withWorkout(current, workout));
+        setWorkouts((current) => newestFirst(withWorkout(current, workout)));
       } catch (reason) {
         showToast({
           message: reason instanceof Error ? reason.message : 'Could not open that workout.',
