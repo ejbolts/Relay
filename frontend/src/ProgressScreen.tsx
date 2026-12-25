@@ -211,13 +211,24 @@ export function ProgressScreen({
   const selectedExercise = strengthExercises.find((exercise) => exercise.id === exerciseId) ?? null;
   const canMergeSelected = Boolean(selectedExercise?.is_custom && onExercisesMerged);
   const canEditSelected = Boolean(selectedExercise && onExercisesMerged);
+  // What the header's functions act on, read when one is used. A function kept between renders
+  // keeps the render it was made in. Two that are renewed at different times keep each other's
+  // renders in turn, and with them the sessions and workouts loaded then, until a reload. So those
+  // of this page are never renewed. The exceptions are `backToExercises` and `changeChartZoom`:
+  // whenever the exercise renews the first, it renews the second too.
+  const latest = useRef<{
+    exerciseId: string;
+    lift: Exercise | null;
+    cardio: Exercise | null;
+    onExercisesMerged: typeof onExercisesMerged;
+  }>({ exerciseId, lift: null, cardio: null, onExercisesMerged });
   const openSelectedMerge = useCallback(
-    () => setMergeRequest({ sourceId: exerciseId }),
-    [exerciseId],
+    () => setMergeRequest({ sourceId: latest.current.exerciseId }),
+    [],
   );
   const openSuggestedMerge = useCallback(
-    (targetId: string) => setMergeRequest({ sourceId: exerciseId, targetId }),
-    [exerciseId],
+    (targetId: string) => setMergeRequest({ sourceId: latest.current.exerciseId, targetId }),
+    [],
   );
   const [editOpen, setEditOpen] = useState(false);
   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
@@ -225,7 +236,7 @@ export function ProgressScreen({
     async (exercise: Exercise, hidden: boolean, undoable: boolean) => {
       try {
         await api.updateExercise(exercise.id, { hidden });
-        await onExercisesMerged?.();
+        await latest.current.onExercisesMerged?.();
         showToast({
           message: exerciseHiddenNotice(hidden),
           action: undoable
@@ -245,11 +256,12 @@ export function ProgressScreen({
         });
       }
     },
-    [onExercisesMerged, showToast, dismissToast],
+    [showToast, dismissToast],
   );
   const toggleSelectedHidden = useCallback(() => {
-    if (selectedExercise) void setSelectedHidden(selectedExercise, !selectedExercise.hidden, true);
-  }, [selectedExercise, setSelectedHidden]);
+    const { lift } = latest.current;
+    if (lift) void setSelectedHidden(lift, !lift.hidden, true);
+  }, [setSelectedHidden]);
 
   const backToExercises = useCallback(() => {
     setFullProgress(false);
@@ -267,13 +279,22 @@ export function ProgressScreen({
   const cardioSessionCount = cardioId ? (cardio?.sessions.get(cardioId)?.length ?? 0) : null;
   // Logged activities that are not library exercises cannot be hidden or merged.
   const cardioExercise = cardioRow && !isCardioActivityRow(cardioRow.id) ? cardioRow : null;
+  useEffect(() => {
+    latest.current = {
+      exerciseId,
+      lift: selectedExercise,
+      cardio: cardioExercise,
+      onExercisesMerged,
+    };
+  });
   const openCardioMerge = useCallback(
-    () => setMergeRequest({ sourceId: cardioExercise?.id }),
-    [cardioExercise?.id],
+    () => setMergeRequest({ sourceId: latest.current.cardio?.id }),
+    [],
   );
   const toggleCardioHidden = useCallback(() => {
-    if (cardioExercise) void setSelectedHidden(cardioExercise, !cardioExercise.hidden, true);
-  }, [cardioExercise, setSelectedHidden]);
+    const { cardio: exercise } = latest.current;
+    if (exercise) void setSelectedHidden(exercise, !exercise.hidden, true);
+  }, [setSelectedHidden]);
   const progressSessionCount = progress?.points.length ?? null;
   useEffect(() => {
     onDetailChange?.(
@@ -337,26 +358,19 @@ export function ProgressScreen({
     [cardio, exerciseLibrary.summaries],
   );
 
-  const progressKey = useCallback(
-    (id: string) =>
-      `exercise-progress:${id}:${blockId ?? 'all'}:${block?.start_date ?? ''}:${block?.end_date ?? ''}`,
-    [blockId, block?.start_date, block?.end_date],
-  );
-  const warmProgress = useCallback(
-    (id: string) => {
-      if (!dataRevision || !canPrefetch() || !captureAccountCacheScope().owner) return;
-      void readRevisionCached(progressKey(id), dataRevision, () =>
-        api.exerciseProgress(id, blockId),
-      ).catch(() => undefined);
-    },
-    [blockId, dataRevision, progressKey],
-  );
+  const progressScope = `${blockId ?? 'all'}:${block?.start_date ?? ''}:${block?.end_date ?? ''}`;
+  function warmProgress(id: string) {
+    if (!dataRevision || !canPrefetch() || !captureAccountCacheScope().owner) return;
+    void readRevisionCached(`exercise-progress:${id}:${progressScope}`, dataRevision, () =>
+      api.exerciseProgress(id, blockId),
+    ).catch(() => undefined);
+  }
 
   useEffect(() => {
     if (!exerciseId || libraryMode) return;
     let cancelled = false;
     setSessionPage(1);
-    const cacheKey = progressKey(exerciseId);
+    const cacheKey = `exercise-progress:${exerciseId}:${progressScope}`;
     const cached =
       progressAttempt === 0
         ? peekRevisionCached<ExerciseProgress>(cacheKey, dataRevision)
@@ -399,7 +413,7 @@ export function ProgressScreen({
     libraryMode,
     browseFirst,
     blockId,
-    progressKey,
+    progressScope,
   ]);
 
   useEffect(() => {
