@@ -6,15 +6,15 @@ from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import delete, event, update
 from test_auth import named
 from test_profile_badges import listing, logged_cardio
 from test_profile_borders import BENCH, DEADLIFT, SQUAT, borders, set_sex, wear, workout
 from test_sharing import befriend, share
 
 from app import profile_borders
-from app.database import SessionLocal
-from app.models import TrainingWorkout
+from app.database import SessionLocal, engine
+from app.models import TrainingWorkout, WorkoutCategory, WorkoutMovement, WorkoutSet
 from app.profile_borders import BORDERS_BY_KEY
 
 START = date(2026, 1, 5)
@@ -236,6 +236,85 @@ def test_record_borders_read_the_records_as_deleting_would_rebuild_them(client):
     lifts(client, START + timedelta(days=14), 65, 85, 105)
     assert impact(client, records) == []
     assert impact(client, baseline) == ["hat-trick"]
+
+
+def test_a_sample_workout_does_not_stand_in_for_a_deleted_record_day(client):
+    lifts(client, START, 60, 80, 100)
+    records = lifts(client, START + timedelta(days=7), 70, 90, 110)
+    sample = lifts(client, START + timedelta(days=14), 65, 85, 105)
+    assert impact(client, records) == []
+
+    saved_at(sample, datetime.combine(START, datetime.min.time()), is_sample=True)
+    assert impact(client, records) == ["hat-trick"]
+
+
+def test_the_check_loads_no_workout_but_the_deleted_one(client):
+    lifts(client, START, 60, 80, 100)
+    records = lifts(client, START + timedelta(days=7), 70, 90, 110)
+    loaded: list[WorkoutSet] = []
+
+    def count(item: WorkoutSet, _context) -> None:
+        loaded.append(item)
+
+    event.listen(WorkoutSet, "load", count)
+    try:
+        assert impact(client, records) == ["hat-trick"]
+    finally:
+        event.remove(WorkoutSet, "load", count)
+    assert len(loaded) == 3
+
+
+def test_the_answer_holds_when_workouts_change_between_the_checks_reads(client):
+    """Another request may save or delete a workout between any two of the check's reads. Here
+    it swaps two for new ones: a sample that would keep the border up if it counted, and a light
+    workout that holds no record."""
+    lifts(client, START, 60, 80, 100)
+    records = lifts(client, START + timedelta(days=7), 70, 90, 110)
+    exercise_ids = [named(client, name)["id"] for name in (BENCH, SQUAT, DEADLIFT)]
+
+    def swap_workouts() -> None:
+        with SessionLocal() as db:
+            db.execute(delete(TrainingWorkout).where(TrainingWorkout.name == "Swapped"))
+            db.add_all(
+                TrainingWorkout(
+                    user_id=client.user["id"],
+                    name="Swapped",
+                    workout_date=START + timedelta(days=14),
+                    category=WorkoutCategory.FULL_BODY,
+                    is_sample=is_sample,
+                    movements=[
+                        WorkoutMovement(
+                            exercise_id=exercise_id,
+                            order_index=order,
+                            sets=[WorkoutSet(order_index=0, weight_kg=kg, reps=3)],
+                        )
+                        for order, (exercise_id, kg) in enumerate(
+                            zip(exercise_ids, weights, strict=True)
+                        )
+                    ],
+                )
+                for is_sample, weights in ((True, (65, 85, 105)), (False, (40, 60, 80)))
+            )
+            db.commit()
+
+    swap_workouts()
+    statements = swap_after = 0
+
+    def after_statement(*_) -> None:
+        nonlocal statements
+        statements += 1
+        if statements == swap_after:
+            swap_workouts()
+
+    event.listen(engine, "after_cursor_execute", after_statement)
+    try:
+        while statements >= swap_after:
+            statements = 0
+            swap_after += 1
+            assert impact(client, records) == ["hat-trick"], f"swapped after {swap_after}"
+    finally:
+        event.remove(engine, "after_cursor_execute", after_statement)
+    assert swap_after > 10
 
 
 def test_sample_and_future_workouts_cost_nothing(client):

@@ -32,8 +32,11 @@ export class AppHistory {
   /** The entry the app is at. */
   entry: AppHistoryState;
   private shown: { place: AppPlace; how: ShowPlace };
-  /** The app's own step on its way. The screen follows one the person asked for with `back`. */
-  private step: { to: number; follows: boolean; timer: number } | null = null;
+  /**
+   * The app's own step on its way. The screen follows one the person asked for with `back`; asked
+   * for during another step, it comes after that one (`thenBack`).
+   */
+  private step: { to: number; follows: boolean; thenBack: boolean; timer: number } | null = null;
 
   constructor() {
     const { state } = window.history;
@@ -48,7 +51,7 @@ export class AppHistory {
     const { tab, view } = place;
     if (step) {
       // `settle` puts it in order. A tap after the header's arrow counts more than the arrow.
-      if (how !== 'replace') step.follows = false;
+      if (how !== 'replace') step.follows = step.thenBack = false;
       this.write({ ...entry, tab, view, leftFor: step.to });
       return;
     }
@@ -77,9 +80,16 @@ export class AppHistory {
 
   /** Goes one entry back, and the screen follows. Returns false at the app's first entry. */
   back(): boolean {
-    if (this.entry.index === 0) return false;
+    const { entry, step } = this;
+    if (entry.index === 0) return false;
+    if (!step) {
+      this.go(entry.index - 1, true);
+    } else if (!step.follows) {
+      // The app's first entry, without Home beneath it.
+      if (step.to === 0 && entry.home === undefined) return false;
+      step.thenBack = true;
+    }
     // A second tap must not go further than the first.
-    if (!this.step) this.go(this.entry.index - 1, true);
     return true;
   }
 
@@ -98,6 +108,7 @@ export class AppHistory {
     if (step?.to === state.index) {
       if (step.follows) return 'asked';
       this.settle(state);
+      if (step.thenBack) this.back();
       return 'settled';
     }
     if (state.leftFor === undefined || state.index <= this.entry.index) return 'moved';
@@ -138,6 +149,14 @@ export class AppHistory {
     return { index: entry.index, home: entry.home };
   }
 
+  /** The app has taken up a link on the screen it is at: steps back over the entry it added. */
+  dropLink() {
+    const { entry } = this;
+    this.write({ ...entry, ...this.above(entry), leftFor: entry.index });
+    this.shown = { place: entry, how: 'replace' };
+    this.go(entry.index, false);
+  }
+
   private above(below: AppHistoryState) {
     return { index: below.index + 1, home: isHomePlace(below) ? below.index : below.home };
   }
@@ -154,7 +173,7 @@ export class AppHistory {
 
   private go(to: number, follows: boolean) {
     const timer = window.setTimeout(() => (this.step = null), STEP_LOST_MS);
-    this.step = { to, follows, timer };
+    this.step = { to, follows, thenBack: false, timer };
     window.history.go(to - this.entry.index);
   }
 

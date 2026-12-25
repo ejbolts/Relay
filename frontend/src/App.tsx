@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react';
 import type { ContextType, ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ApiError,
   api,
@@ -180,6 +181,7 @@ import { PendingWorkoutSaveCard } from './PendingWorkoutSaveCard';
 import { AppNoticesContext, useAppNotices, useAppNoticesContext } from './appNotices';
 import { launchPromptAllowed, type LaunchPrompt } from './launchPrompts';
 import { useWorkoutConflictPrompt, WorkoutEditDiscarded } from './useWorkoutConflictPrompt';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { loggerSessionKey, nextLoggerSession, type LoggerSession } from './loggerSession';
 import { LiveWorkoutSheet, FinishedWorkoutPopup } from './lazyScreens';
 import { multiMachineExerciseId } from './machineUsage';
@@ -246,10 +248,13 @@ import { onWorkoutFocusRequested } from './workoutFocus';
 import { onSavedWorkoutRequested, type SavedWorkoutRequest } from './savedWorkoutRequest';
 import {
   friendRequestSentNotice,
+  joinWaitsForEditNotice,
   leaveFailedNotice,
+  memberName,
   partners as sessionPartners,
   TRAIN_ERRORS,
   type TrainMember,
+  type TrainSession,
   type TrainTogetherRead,
 } from './trainTogether';
 import { partnerStartTemplate, unmatchedExercisesNotice } from './trainTogetherView';
@@ -569,6 +574,8 @@ function AppContent() {
   );
   const [workoutStartDate, setWorkoutStartDate] = useState(localDate());
   const [editingWorkout, setEditingWorkout] = useState<TrackedWorkout | null>(null);
+  /** Kept by the open editor: whether it holds changes that are not saved yet. */
+  const unsavedEditRef = useRef(false);
   /** Set by the open editor: asks before Back throws away its unsaved changes. */
   const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
   /** Set by the open split editor, which closes with its page: asks before another screen opens. */
@@ -673,6 +680,8 @@ function AppContent() {
   const { show: showToast, dismiss: dismissToast, active: toastActive } = useToast();
   const [backgroundActivities, setBackgroundActivities] = useState<BackgroundActivity[]>([]);
   const [editingWorkoutSaving, setWorkoutSaving] = useState(false);
+  const editingWorkoutSavingRef = useRef(editingWorkoutSaving);
+  editingWorkoutSavingRef.current = editingWorkoutSaving;
   // Comments written offline send once Relay answers, from any screen.
   usePendingCommentSender(user?.id ?? null);
   const finishedQueue = useFinishedWorkoutQueue(user?.id ?? null, (saved, resumedId, queued) =>
@@ -792,6 +801,14 @@ function AppContent() {
   const [trainStartPartnerId, setTrainStartPartnerId] = useState<string | null>(null);
   const [activePartnerId, setActivePartnerId] = useState<string | null>(null);
   const [trainInviteTick, setTrainInviteTick] = useState(0);
+  // A session joined over an unfinished edit opens once that edit is saved or discarded.
+  const [trainJoinWaiting, setTrainJoinWaiting] = useState(false);
+  const trainJoinWaitingRef = useRef(trainJoinWaiting);
+  trainJoinWaitingRef.current = trainJoinWaiting;
+  /** The code of the session that waits, which has no use left when it is opened again. */
+  const waitingTrainTokenRef = useRef<string | null>(null);
+  const trainSessionRef = useRef(trainTogether.session);
+  trainSessionRef.current = trainTogether.session;
   const trainMountedRef = useRef(true);
   const trainUserIdRef = useRef<string | null>(user?.id ?? null);
   trainUserIdRef.current = user?.id ?? null;
@@ -801,8 +818,26 @@ function AppContent() {
   const lastPartnerFocusIdRef = useRef<string | null>(null);
   const prevActivePartnerIdRef = useRef<string | null>(null);
   const trainActionToastOpenRef = useRef(false);
-  const completeTrainJoin = (joined: TrainTogetherRead) => {
-    const joinedPartners = sessionPartners(joined.session);
+  /** What a joined session waits for: the save on its way, or the person's own choice. */
+  const trainJoinWaits = (session: TrainSession | null, saving: boolean) =>
+    joinWaitsForEditNotice(sessionPartners(session).map(memberName), saving);
+  const showTrainJoinWaits = (session: TrainSession | null, saving: boolean) =>
+    showToast({ message: trainJoinWaits(session, saving), duration: 'important' });
+  const completeTrainJoin = ({ session }: TrainTogetherRead, token: string) => {
+    const saving = editingWorkoutSavingRef.current;
+    if (!saving && !unsavedEditRef.current) {
+      openTrainSession(session);
+      return;
+    }
+    // Opening the session closes the editor, and would drop what was typed there.
+    setTrainJoinWaiting(true);
+    waitingTrainTokenRef.current = token;
+    showTrainJoinWaits(session, saving);
+    // A save that failed after they left the editor: its changes and the error are shown again.
+    if (!saving) setTab('log');
+  };
+  const openTrainSession = (session: TrainSession | null) => {
+    const joinedPartners = sessionPartners(session);
     const currentDraft = readActiveWorkoutDraft();
     const hasLiveWorkout =
       activeWorkoutStartedAtRef.current !== null ||
@@ -873,6 +908,20 @@ function AppContent() {
     navigationActionRef.current = 'replace';
     setTabState('dashboard');
   }, [activeWorkoutStartedAt, editingWorkout, tab]);
+  useEffect(() => {
+    if (!trainJoinWaiting) return;
+    if (editingWorkout && trainTogether.session) {
+      // Left with nothing to save any more: that editor closes, and the session opens.
+      if (tab !== 'log' && !editingWorkoutSaving && !unsavedEditRef.current)
+        setEditingWorkout(null);
+      return;
+    }
+    setTrainJoinWaiting(false);
+    // The session may have ended while it waited.
+    if (trainTogether.session) openTrainSession(trainTogether.session);
+    // Only the edit closing or the session ending matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingWorkout, editingWorkoutSaving, tab, trainJoinWaiting, trainTogether.session]);
   useEffect(() => {
     if (activeWorkoutStartedAt === null) return;
     const reconcileDraft = () => {
@@ -1056,10 +1105,15 @@ function AppContent() {
         .join(token)
         .then((joined) => {
           if (!joined || !trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
-          completeTrainJoin(joined);
+          completeTrainJoin(joined, token);
         })
         .catch((reason: unknown) => {
           if (!trainMountedRef.current || trainUserIdRef.current !== ownerUserId) return;
+          if (trainJoinWaitingRef.current && token === waitingTrainTokenRef.current) {
+            // They are in already: say what the session waits for, not that its code is used up.
+            showTrainJoinWaits(trainSessionRef.current, editingWorkoutSavingRef.current);
+            return;
+          }
           if (
             reason instanceof ApiError &&
             reason.code === TRAIN_ERRORS.notFriends &&
@@ -1212,7 +1266,11 @@ function AppContent() {
     if (tab === 'log') {
       // Unsaved changes to a saved workout are only thrown away once confirmed.
       if (editingWorkout && workoutEditGuardRef.current?.()) return;
-      if (!editingWorkoutSaving) setEditingWorkout(null);
+      if (!editingWorkoutSaving) {
+        setEditingWorkout(null);
+        // A session joined over this edit opens in its place.
+        if (trainJoinWaiting) return;
+      }
       if (!appHistory.back()) setTab(editingWorkout ? 'history' : 'dashboard', 'replace');
       return;
     }
@@ -1803,6 +1861,16 @@ function AppContent() {
       const { entry } = appHistory;
       const arrival = appHistory.arrived(event.state);
       if (arrival === 'settled') return;
+      // A Train together link opened over an unfinished edit joins without leaving the editor.
+      if (
+        currentTabRef.current === 'log' &&
+        (unsavedEditRef.current || editingWorkoutSavingRef.current) &&
+        captureTrainInvite()
+      ) {
+        appHistory.dropLink();
+        setTrainInviteTick((tick) => tick + 1);
+        return;
+      }
       const next = isAppHistoryState(event.state) ? event.state : null;
       const steps = next ? next.index - entry.index : 0;
       // The browser's Back closes an open sheet, dialog or menu first and keeps the screen behind.
@@ -1881,7 +1949,10 @@ function AppContent() {
         wasEditing || resumedId ? 'Saving workout changes…' : 'Saving workout…',
         () =>
           editingWorkout
-            ? conflictPrompt.saveEdit(editingWorkout, payload)
+            ? conflictPrompt.saveEdit(editingWorkout, payload, {
+                workouts,
+                since: historyStartRef.current,
+              })
             : resumedId
               ? api.updateWorkout(resumedId, payload)
               : api.createWorkout(payload),
@@ -1893,6 +1964,13 @@ function AppContent() {
         leaveWorkoutEditor();
         void refreshData({ silent: true });
         return;
+      }
+      if (error instanceof WorkoutEditKeptOpen || trainJoinWaitingRef.current) {
+        // They may have left while the server was looking. Shown before the editor takes focus.
+        // A session that waits for this edit needs it finished, so its editor comes back too.
+        flushSync(() => setTab('log'));
+        if (trainJoinWaitingRef.current) showTrainJoinWaits(trainSessionRef.current, false);
+        throw error;
       }
       if (currentTabRef.current !== 'log')
         showToast({
@@ -1965,7 +2043,8 @@ function AppContent() {
 
   /** Returns from a saved workout's editor to the screen it was opened from, at its place. */
   function leaveWorkoutEditor() {
-    if (currentTabRef.current !== 'log') return;
+    // A session joined meanwhile opens in the editor's place.
+    if (currentTabRef.current !== 'log' || trainJoinWaitingRef.current) return;
     if (!appHistory.back()) setTab('history', 'replace');
   }
 
@@ -3191,6 +3270,14 @@ function AppContent() {
                                 workoutEditGuard={
                                   editingWorkout && !viewedWorkout ? workoutEditGuardRef : undefined
                                 }
+                                unsavedEdit={
+                                  editingWorkout && !viewedWorkout ? unsavedEditRef : undefined
+                                }
+                                saveNote={
+                                  trainJoinWaiting && editingWorkout && !viewedWorkout
+                                    ? trainJoinWaits(trainTogether.session, editingWorkoutSaving)
+                                    : undefined
+                                }
                                 trainTogether={
                                   !editingWorkout && !viewedWorkout ? trainTogether : undefined
                                 }
@@ -3519,7 +3606,7 @@ function AppContent() {
             onJoin={async (token) => {
               const joined = await trainTogether.join(token);
               if (!joined || !trainMountedRef.current) return;
-              completeTrainJoin(joined);
+              completeTrainJoin(joined, token);
             }}
             onLeave={leaveTrainSession}
             onCancelInvite={trainTogether.cancelInvite}

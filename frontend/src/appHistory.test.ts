@@ -290,6 +290,75 @@ describe('a Back or Forward that is refused', () => {
   });
 });
 
+/** A link opened in the app, which adds an entry, and what the app does with it. */
+async function openLink(take: () => void) {
+  const moved = new Promise((resolve) =>
+    window.addEventListener('popstate', resolve, { once: true }),
+  );
+  window.location.hash = '#together=code';
+  await moved;
+  expect(app.arrived(window.history.state)).toBe('moved');
+  take();
+}
+
+describe('going back while the app steps back itself', () => {
+  it('leaves an editor that closes while a link is dropped', async () => {
+    show(to('training'), 'tab');
+    show(to('log'));
+    await openLink(() => app.dropLink());
+    // A save that finishes now goes back too, once, however often it is asked for.
+    expect(app.back()).toBe(true);
+    expect(app.back()).toBe(true);
+    await expect(travelled()).resolves.toBe('settled');
+    await expect(travelled()).resolves.toBe('asked');
+    expectAt(to('training'), 1);
+    await back();
+    expectAt(HOME, 0);
+  });
+
+  it('stays on the screen a link was opened over when nothing closes it', async () => {
+    show(to('training'), 'tab');
+    show(to('log'));
+    await openLink(() => app.dropLink());
+    await travelled();
+    expectAt(to('log'), 2);
+    // Forward passes over the link's entry.
+    await travelled(() => window.history.forward());
+    await travelled();
+    expectAt(to('log'), 2);
+  });
+
+  it('counts a tap on another tab more than the wish to go back', async () => {
+    show(to('training'), 'tab');
+    show(to('log'));
+    await openLink(() => app.dropLink());
+    app.back();
+    show(to('social'), 'tab');
+    await travelled();
+    await travelled();
+    expectAt(to('social'), 1);
+  });
+
+  it('goes on to Home from a tab that is still on its way', async () => {
+    show(LIST, 'tab');
+    show(BENCH);
+    show(to('social'), 'tab');
+    expect(app.back()).toBe(true);
+    await travelled();
+    await travelled();
+    expectAt(HOME, 0);
+  });
+
+  it('says so when nothing lies beneath the screen', async () => {
+    show(to('log'), 'replace');
+    await openLink(() => app.dropLink());
+    expect(app.back()).toBe(false);
+    show(to('history'), 'replace');
+    await travelled();
+    expectAt(to('history'), 0);
+  });
+});
+
 it('keeps its place when the address it is at is opened again', async () => {
   show(LIST, 'tab');
   show(to('training'), 'tab');

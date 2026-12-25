@@ -46,6 +46,7 @@ import type {
 import { workoutTypeColor } from './dayColors';
 import { BorderLossDialog } from './BorderLossDialog';
 import { hasLoss } from './borderImpact';
+import { WorkoutEditKeptOpen } from './editAwardLoss';
 import { useBorderImpact } from './useBorderImpact';
 import { PopupDialog } from './PopupDialog';
 import { SetEntryConfirmationDialog } from './SetEntryConfirmationDialog';
@@ -336,6 +337,8 @@ export function WorkoutLogger({
   activeStartedAt,
   onClose,
   workoutEditGuard,
+  unsavedEdit,
+  saveNote,
   onDelete,
   onRestTimerChange,
   onRestDoneChange,
@@ -387,6 +390,10 @@ export function WorkoutLogger({
   onClose: () => void;
   /** Given to the editor of a saved workout, so Back can ask before discarding its changes. */
   workoutEditGuard?: RefObject<LeaveGuard | null>;
+  /** Kept true while a saved workout's editor holds changes, also while they are being saved. */
+  unsavedEdit?: RefObject<boolean>;
+  /** Said beside Save: what is waiting for this edit. */
+  saveNote?: string;
   onDelete: () => void;
   /** When the rest ends, or null without one, for the countdown on the tab bar. */
   onRestTimerChange?: (endsAt: number | null) => void;
@@ -631,6 +638,13 @@ export function WorkoutLogger({
     endTime,
     movements,
   });
+  useEffect(() => {
+    if (!unsavedEdit) return;
+    unsavedEdit.current = unsavedChanges;
+    return () => {
+      unsavedEdit.current = false;
+    };
+  }, [unsavedChanges, unsavedEdit]);
   const discardChangesDialog = useDiscardChangesGuard({
     guard: workoutEditGuard,
     unsaved: unsavedChanges && !saving,
@@ -1656,6 +1670,7 @@ export function WorkoutLogger({
       setError(check.message);
       return false;
     }
+    const opener = document.activeElement;
     savingRef.current = true;
     setSaving(true);
     setError(null);
@@ -1665,6 +1680,12 @@ export function WorkoutLogger({
       return true;
     } catch (saveError) {
       savingRef.current = false;
+      if (saveError instanceof WorkoutEditKeptOpen) {
+        // Save was off while the question was up, so focus could not go back to it by itself.
+        flushSync(() => setSaving(false));
+        if (opener instanceof HTMLButtonElement) opener.focus({ preventScroll: true });
+        return false;
+      }
       setError(saveError instanceof Error ? saveError.message : 'Could not save the workout.');
       setSaving(false);
       return false;
@@ -2447,9 +2468,15 @@ export function WorkoutLogger({
           >
             ＋ Add exercise
           </button>
+          {saveNote && (
+            <p className="workout-save-note" id="workout-save-note">
+              {saveNote}
+            </p>
+          )}
           {initialWorkout ? (
             <button
               className="primary-action finish-workout-bottom"
+              aria-describedby={saveNote ? 'workout-save-note' : undefined}
               disabled={saving}
               onClick={() => void finishWorkout()}
             >
