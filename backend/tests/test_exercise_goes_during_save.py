@@ -227,6 +227,18 @@ def test_a_copy_that_waited_for_an_undo_brings_the_exercise_along(
     assert planned(client) == ["Hammer thing"]
 
 
+def test_a_copy_that_waited_for_a_friendship_to_end_is_refused(client, other_client, meanwhile):
+    request = copied_split(client, other_client)
+    share(other_client, "followers")
+    friend = f"/api/sharing/friends/{client.user['id']}"
+    # Another save holds the database until then, so the copy cannot start yet.
+    sent = meanwhile(routines, "begin_write", lambda: other_client.delete(friend))
+    refused = request()
+    assert sent[0].result().status_code == 204
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "friend_required")
+    assert client.get(SPLITS).json() == []
+
+
 def test_a_refused_split_says_where_to_correct_it_and_can_be_saved_then(client, imported):
     bench, hammer, other = (
         exercise(client, name)["id"]

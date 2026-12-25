@@ -268,6 +268,46 @@ it('keeps a split whose exercise another device removed, to swap it and save', a
   expect(document.querySelector('dialog.routine-editor-screen')).toBeNull();
 });
 
+it('keeps the numbers in a refusal right while the split is corrected', async () => {
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  const [curl, press] = ['Curl', 'Press'].map((name) => ({ ...bench, id: name, name }));
+  const split = structuredClone(original);
+  const [{ sets }] = split.days[0].movements;
+  split.days[0].movements = [bench, curl, row, press].map((exercise) => ({
+    exercise_id: exercise.id,
+    exercise,
+    sets,
+  }));
+  vi.mocked(api.routines.list).mockResolvedValue([split]);
+  await mount(true);
+  await click('Edit split');
+  const lost = (places: string) =>
+    `No longer in your library: ${places}. Choose another exercise there or remove it.`;
+  const refusal = lost('day 1, exercise 2; day 1, exercise 4');
+  vi.mocked(api.routines.save).mockRejectedValue(new Error(refusal));
+  vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
+  const alert = () => document.querySelector('.routine-editor [role="alert"]')?.textContent;
+  await save();
+  expect(alert()).toBe(refusal);
+  scrolled.mockClear();
+
+  await click('Remove Curl from day 1');
+  expect(alert()).toBe(lost('day 1, exercise 3'));
+  await input('[aria-label="Day 1 exercise 3"]', row.id);
+  expect(alert()).toBeUndefined();
+  // The screen stays at the exercise that is being corrected.
+  expect(scrolled).not.toHaveBeenCalled();
+
+  // Without a list to check against, a refusal goes with the split it was about.
+  vi.mocked(api.routines.save).mockRejectedValue(new Error(lost('day 1, exercise 2')));
+  vi.mocked(api.listExercises).mockRejectedValue(new Error('offline'));
+  await save();
+  expect(alert()).toBe(lost('day 1, exercise 2'));
+  await click('Remove Bench press from day 1');
+  expect(alert()).toBeUndefined();
+});
+
 it('shows save feedback in a dismissible popup that clears automatically after repeated saves', async () => {
   vi.useFakeTimers();
   try {

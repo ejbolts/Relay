@@ -190,6 +190,34 @@ export function routineSaveError(routine: Routine, types: WorkoutType[]): string
   return null;
 }
 
+/** Where a plan has exercises that are no longer in the library; none while it isn't loaded. */
+const lostExercises = (movements: RoutineMovement[], library: Exercise[]) =>
+  movements.flatMap(({ exercise_id: id }, index) =>
+    !library.length || library.some((e) => e.id === id || e.merged_from_ids?.includes(id))
+      ? []
+      : [`exercise ${index + 1}`],
+  );
+
+const lostExercisesError = (places: string[]) =>
+  places.length
+    ? `No longer in your library: ${places.join('; ')}. Choose another exercise there or remove it.`
+    : null;
+
+/**
+ * The server's refusal of a split with exercises that another device removed, worked out from the
+ * days as they are now: its numbers move along while you correct it. Null once none is left.
+ */
+export const splitLostExercisesError = (days: RoutineDay[], library: Exercise[]) =>
+  lostExercisesError(
+    days.flatMap((day, index) =>
+      lostExercises(day.movements, library).map((place) => `day ${index + 1}, ${place}`),
+    ),
+  );
+
+/** The same for the exercises of a workout type. */
+export const typeLostExercisesError = (movements: RoutineMovement[], library: Exercise[]) =>
+  lostExercisesError(lostExercises(movements, library));
+
 /** Why a workout type made from the split editor can't use this name, or null. */
 export function splitTypeNameError(name: string, types: WorkoutType[]): string | null {
   return types.some((t) => t.name.toLocaleLowerCase() === name.trim().toLocaleLowerCase())

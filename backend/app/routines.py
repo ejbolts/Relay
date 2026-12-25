@@ -380,8 +380,9 @@ def use_routine(
 
 @router.post("/profile/{user_id}/{routine_id}/copy", response_model=RoutineRead, status_code=201)
 def copy_routine(user_id: str, routine_id: str, db: Db, user: CurrentUser):
-    viewable_member(db, user, user_id)
+    # The lock first: by the time it is free, they may no longer share the split with you.
     begin_write(db)
+    viewable_member(db, user, user_id)
     source = (
         legacy_plan(db, user_id)
         if routine_id == "current-split"

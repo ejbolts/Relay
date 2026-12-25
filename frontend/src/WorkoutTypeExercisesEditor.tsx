@@ -11,6 +11,7 @@ import { api } from './api';
 import { ExerciseCreditsContext } from './exerciseCreditsContext';
 import { PopupDialog } from './PopupDialog';
 import { RoutineMovementList } from './RoutineMovementList';
+import { typeLostExercisesError } from './splitEditing';
 import type { Exercise, RoutineMovement, WorkoutType } from './types';
 import { workoutTypeExercisesError } from './workoutTypeExerciseSettings';
 import './routines.css';
@@ -32,12 +33,16 @@ export function WorkoutTypeExercisesEditor({
 }) {
   const formId = useId();
   const [movements, setMovements] = useState(() => structuredClone(initial));
+  const [sentMovements, setSentMovements] = useState(movements);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // As in the split editor: after a change, only what still holds of the refusal is shown.
+  const message =
+    error && movements !== sentMovements ? typeLostExercisesError(movements, exercises) : error;
   const strengthSets = movements
     .filter((m) => m.exercise.kind !== 'cardio')
     .reduce((sum, m) => sum + m.sets.length, 0);
@@ -75,6 +80,7 @@ export function WorkoutTypeExercisesEditor({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    setSentMovements(movements);
     const invalid = workoutTypeExercisesError(movements);
     if (invalid) {
       setError(invalid);
@@ -124,9 +130,9 @@ export function WorkoutTypeExercisesEditor({
               </button>
             </p>
           )}
-          {error && (
+          {message && (
             <p role="alert" className="inline-error" ref={alertRef}>
-              {error}
+              {message}
             </p>
           )}
           <section className="routine-day-body type-exercises-body" aria-label={type.name}>
