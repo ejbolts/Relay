@@ -79,3 +79,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 11:57 The lead follows #753 and #754 too; don't subscribe again, only look at the checks in the check-ins
 - 12:01 87 %, week 12 %. #743 #746 #747 #748 #751 green; #753 #754: web and mobile green, backend running. Nothing running here; next wake-up 12:53
 - 13:55 Memory report done: r3/memory.md. One finding M1 (exercise pages, ProgressScreen setSelectedHidden, 0.1 MB a visit, on develop too), fix tried locally only: notes/patches/exercise-page-memory.patch. Scripts in scripts/memory. Limit 2 %. NEXT: lead's word on M1, clean up, summary to the owner
+- 14:00 Memory report sent to the lead (question: M1 as a PR?). Servers stopped, data copies and temporary folders removed; mem-fix (trial of M1) and the PR folders stay until the lead answers. Seven PRs clean. NEXT: wait for the lead's word
