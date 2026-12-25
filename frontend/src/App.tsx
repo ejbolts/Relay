@@ -559,10 +559,10 @@ function AppContent() {
   );
   const [workoutStartDate, setWorkoutStartDate] = useState(localDate());
   const [editingWorkout, setEditingWorkout] = useState<TrackedWorkout | null>(null);
-  /** Set by the open editor: asks before Back throws away its unsaved changes. */
-  const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
   /** Kept by the open editor: whether it holds changes that are not saved yet. */
   const unsavedEditRef = useRef(false);
+  /** Set by the open editor: asks before Back throws away its unsaved changes. */
+  const workoutEditGuardRef = useRef<LeaveGuard | null>(null);
   const [resumingWorkoutId, setResumingWorkoutId] = useState<string | null>(() => {
     const draft = readActiveWorkoutDraft();
     return draft?.pendingSave ? null : (draft?.resumingWorkoutId ?? null);
