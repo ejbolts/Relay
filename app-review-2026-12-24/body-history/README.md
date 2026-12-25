@@ -2,7 +2,7 @@
 
 Pictures for [#726](https://github.com/ejbolts/Relay/pull/726), with its full text.
 
-**Merge #679, #698, #699 and #717 first** (#699 contains #680). They are already merged into this branch, so nothing has to be settled by hand. No server change and no migration. Planned as [A13 in the review's change list](https://github.com/ejbolts/Relay/blob/f7a12272844fe0bd3a7061ad738917bea6c642d6/docs/reviews/2026-12-24-app-review/CHANGES.md#a13-body-history-that-belongs-to-the-app).
+**Merge #679, #698, #699 and #717 first** (#699 contains #680). They are already merged into this branch, so nothing has to be settled by hand. No server change and no migration. Planned as [A13 in the review's change list](https://github.com/ejbolts/Relay/blob/3d1752331746f56484c8526803eaf32453b26307/docs/reviews/2026-12-24-app-review/CHANGES.md#a13-body-history-that-belongs-to-the-app).
 
 ## What changed and why
 Home showed every weight loss in green, also for someone who wants to gain. Now a weight change is green only when it goes towards your goal. Otherwise it is grey, never red. Home, Body's history and the weekly review use the same rule.
@@ -13,7 +13,7 @@ Home showed every weight loss in green, also for someone who wants to gain. Now 
 | Keep a range | coming back to it, or closer to it on the same side | inside the range, leaving it, or falling out on its other side |
 | No goal | never | always |
 
-A loss is also grey when Relay would not say "Goal reached" for it (#717): it ends below 60 kg (50 kg if your profile says female), goes more than 3% past the goal, or was faster than about 1% a week. Both use the same check. Gaining from a low weight can still be green.
+A loss is also grey when Relay would not say "Goal reached" for it (#717): it ends below 60 kg (50 kg if your profile says female), goes more than 3% past the goal, or was faster than about 1% a week. Coming back into a range you want to keep follows the same limits, down to the range's own lower end. Both use the same check. Gaining from a low weight can still be green.
 
 The arrow's label no longer says "opposite to weight-loss goal". It says how much the weight changed, and only names the goal when the change goes towards it. Home shows its colour at once, from the goals saved on your phone.
 
@@ -34,7 +34,7 @@ Body's check-in history also has a tidier table, in the app's own colours. This 
 - In the running app: setting, changing and removing a goal changes Home's colour, also after a reload.
 - The table at eight widths and six text sizes, in kilograms and pounds. No values overlap.
 - New tests cover the rule, low, fast and far losses, both sides of a range, Home, the weekly review and the table.
-- An independent reviewer went through it twice and recommends merging. The faults found are fixed: a loss that fell out of the range on the other side was green, and so was a change shown as "0.0 kg". Home opens as fast as before, and the colour was right on the first picture in 15 of 15 reloads.
+- An independent reviewer went through it twice and recommends merging. The faults found are fixed: a loss that fell out of the range on the other side was green, and so was a change shown as "0.0 kg". An outside review then found that 7 kg overnight into a range was green; now it is grey, with two tests that fail without the change. Home opens as fast as before, and the colour was right on the first picture in 15 of 15 reloads.
 
 **To try it:** with a month of check-ins that show a loss, set a goal to gain on Body and look at the body weight card on Home. The loss is grey. Change the goal to lose: it turns green.
 
