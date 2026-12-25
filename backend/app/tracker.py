@@ -6,16 +6,19 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from datetime import date, timedelta
+from functools import partial
 from typing import Annotated, Literal, NamedTuple
 
+from anyio import from_thread
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import Row, case, delete, func, select, update
+from sqlalchemy import Row, case, delete, func, or_, select, update
 from sqlalchemy import event as sa_event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from . import friend_activity
 from .account_limits import (
     CARDIO_NOT_SAVED,
     EXERCISE_NOT_CREATED,
@@ -96,6 +99,7 @@ from .photo_storage import (
     store_machine_photo,
 )
 from .photo_variants import medium_copy
+from .presence import after_commit_notice
 from .presence import hub as presence_hub
 from .processing import backfill_completed_video_links
 from .profile_badges import reconcile_profile_awards
@@ -285,8 +289,9 @@ def _broadcast_training_revisions(session: Session) -> None:
     pending = session.info.pop(_PENDING_REVISIONS_INFO_KEY, None)
     if not pending:
         return
-    for user_id, revision in pending.items():
-        presence_hub.training_revision_changed(user_id, revision)
+    with after_commit_notice():
+        for user_id, revision in pending.items():
+            presence_hub.training_revision_changed(user_id, revision)
 
 
 @sa_event.listens_for(Session, "after_rollback")
@@ -658,6 +663,10 @@ def workout_recommendation(
 
 
 def seed_default_exercises(db: Session, user_id: str) -> None:
+    """Add missing default exercises and bring the others up to date, with their muscles.
+
+    No commit: the caller saves them together with what depends on them.
+    """
     existing = {
         item.name.casefold(): item
         for item in db.scalars(select(Exercise).where(Exercise.user_id == user_id))
@@ -743,7 +752,7 @@ def seed_default_exercises(db: Session, user_id: str) -> None:
             )
     if renamed_default or equipment_backfilled or promoted_custom:
         bump_workout_cache_revision(db, user_id)
-    db.commit()
+    db.flush()
     seed_muscle_mappings(db, user_id)
 
 
@@ -1231,7 +1240,7 @@ def export_body_measurement_csv(
     response_model=BodyMeasurementCsvImportRead,
     status_code=201,
 )
-async def import_body_measurement_csv(
+def import_body_measurement_csv(
     db: DbSession, user: CurrentUser, file: Annotated[UploadFile, File(...)]
 ) -> BodyMeasurementCsvImportRead:
     if file.content_type not in {
@@ -1243,8 +1252,8 @@ async def import_body_measurement_csv(
         "application/octet-stream",
     }:
         raise HTTPException(status_code=415, detail="Choose a CSV or tab-separated text file.")
-    raw = await file.read(5 * 1024 * 1024 + 1)
-    await file.close()
+    raw = file.file.read(5 * 1024 * 1024 + 1)
+    file.file.close()
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Body-weight CSV imports are limited to 5 MB.")
     try:
@@ -1594,7 +1603,7 @@ def last_used_machine_photos(
     response_model=MachinePhotoRead,
     status_code=201,
 )
-async def upload_machine_photo(
+def upload_machine_photo(
     exercise_id: str,
     db: DbSession,
     user: CurrentUser,
@@ -1619,10 +1628,14 @@ async def upload_machine_photo(
         db, user, MachinePhoto, limits.photos_per_account, "photos_per_account", PHOTO_NOT_UPLOADED
     )
     try:
-        stored = await store_machine_photo(
-            upload=file,
-            settings=settings,
-            max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+        # This handler waits for the database, so it keeps to a worker thread.
+        stored = from_thread.run(
+            partial(
+                store_machine_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
@@ -1768,7 +1781,7 @@ def delete_machine_photo(
 
 
 @router.post("/workouts/{workout_id}/photos", response_model=WorkoutPhotoRead, status_code=201)
-async def upload_workout_photo(
+def upload_workout_photo(
     workout_id: str,
     db: DbSession,
     user: CurrentUser,
@@ -1795,10 +1808,14 @@ async def upload_workout_photo(
         PHOTO_NOT_UPLOADED,
     )
     try:
-        stored = await store_machine_photo(
-            upload=file,
-            settings=settings,
-            max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+        # This handler waits for the database, so it keeps to a worker thread.
+        stored = from_thread.run(
+            partial(
+                store_machine_photo,
+                upload=file,
+                settings=settings,
+                max_bytes=limits.photo_upload_megabytes * 1024 * 1024,
+            )
         )
     except PhotoValidationError as error:
         raise api_error(error.status_code, error.code, error.message) from error
@@ -3414,7 +3431,7 @@ def export_workout_csv(
     )
 
 
-async def read_workout_csv(file: UploadFile) -> bytes:
+def read_workout_csv(file: UploadFile) -> bytes:
     if file.content_type not in {
         None,
         "text/csv",
@@ -3424,8 +3441,8 @@ async def read_workout_csv(file: UploadFile) -> bytes:
         "application/octet-stream",
     }:
         raise HTTPException(status_code=415, detail="Choose a CSV or tab-separated text file.")
-    raw = await file.read(20 * 1024 * 1024 + 1)
-    await file.close()
+    raw = file.file.read(20 * 1024 * 1024 + 1)
+    file.file.close()
     if len(raw) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="CSV imports are limited to 20 MB.")
     return raw
@@ -3499,6 +3516,25 @@ def list_import_batches(db: DbSession, user: CurrentUser) -> list[ImportBatchRea
     ]
 
 
+# What a member sets up with an exercise is saved by its id: splits, a workout type's exercises,
+# machine settings and matched weights.
+EXERCISE_SETUP_PREFIXES = ("routine:", "type_exercises:", "machine_settings:", "weight_mapping:")
+
+
+def saved_exercise_setup(db: Session, user_id: str) -> str:
+    """Everything an account set up with exercises and its live workout, as text to find an
+    exercise's id in, so that an undo never removes one that something still points at."""
+    saved = db.execute(
+        select(UserSetting.key, UserSetting.value).where(
+            UserSetting.user_id == user_id,
+            or_(*(UserSetting.key.startswith(prefix) for prefix in EXERCISE_SETUP_PREFIXES)),
+        )
+    )
+    active = db.get(ActiveWorkoutSync, user_id)
+    live = json.dumps([active.draft, active.auto_save]) if active else ""
+    return "\n".join([live, *(f"{key} {value}" for key, value in saved)])
+
+
 @router.delete("/workouts/import/batches/{batch_id}", response_model=ImportUndoRead)
 def undo_import_batch(
     batch_id: str, db: DbSession, user: CurrentUser, settings: SettingsDependency
@@ -3508,23 +3544,29 @@ def undo_import_batch(
     batch = get_owned(db, ImportBatch, batch_id, user.id)
     if batch is None:
         raise HTTPException(status_code=404, detail="Import batch was not found.")
-    workouts = list(
+    workout_ids = list(
         db.scalars(
-            select(TrainingWorkout).where(
+            select(TrainingWorkout.id).where(
                 TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(batch.workout_ids)
             )
         )
     )
-    photo_files = workout_photo_files(
-        db, WorkoutPhoto.workout_id.in_([workout.id for workout in workouts])
-    )
-    for workout in workouts:
+    photo_files = workout_photo_files(db, WorkoutPhoto.workout_id.in_(workout_ids))
+    if workout_ids:
+        # Everybody's saves wait for this, so a whole history goes in two statements rather than
+        # row by row. The database deletes what belongs to a workout with it (ON DELETE CASCADE).
         db.execute(
             delete(CardioSession).where(
-                CardioSession.user_id == user.id, CardioSession.source_workout_id == workout.id
+                CardioSession.user_id == user.id, CardioSession.source_workout_id.in_(workout_ids)
             )
         )
-        db.delete(workout)
+        db.execute(
+            delete(TrainingWorkout).where(
+                TrainingWorkout.user_id == user.id, TrainingWorkout.id.in_(workout_ids)
+            )
+        )
+        # Friends' windows learn by themselves only of workouts deleted one by one.
+        friend_activity.mark(db, user.id)
     removed = preserved = exercises_removed = 0
     for snapshot in batch.measurements:
         item = get_owned(db, BodyMeasurement, snapshot["id"], user.id)
@@ -3536,11 +3578,13 @@ def undo_import_batch(
                 preserved += 1
     db.flush()
     merged_targets = set(exercise_aliases(db, user.id).values())
+    setup = saved_exercise_setup(db, user.id) if batch.exercises else ""
     for snapshot in batch.exercises:
         exercise = get_owned(db, Exercise, snapshot["id"], user.id)
         if (
             exercise is not None
             and exercise.id not in merged_targets
+            and exercise.id not in setup
             and exercise_snapshot(exercise) == snapshot
             and not exercise.is_favorite
             and not exercise.movements
@@ -3553,10 +3597,11 @@ def undo_import_batch(
     db.flush()
     rebuild_personal_records(db, user.id)
     bump_workout_cache_revision(db, user.id)
+    reconcile_profile_awards(db, user)
     db.commit()
     delete_workout_photo_files(settings, photo_files)
     return ImportUndoRead(
-        workouts_removed=len(workouts),
+        workouts_removed=len(workout_ids),
         body_measurements_removed=removed,
         body_measurements_preserved=preserved,
         exercises_removed=exercises_removed,
@@ -3564,7 +3609,7 @@ def undo_import_batch(
 
 
 @router.post("/workouts/import/preview", response_model=CsvImportPreviewRead)
-async def preview_workout_csv(
+def preview_workout_csv(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
@@ -3574,7 +3619,7 @@ async def preview_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
 ) -> CsvImportPreviewRead:
-    raw = await read_workout_csv(file)
+    raw = read_workout_csv(file)
     try:
         plan = plan_import(
             db,
@@ -3621,7 +3666,7 @@ async def preview_workout_csv(
 
 
 @router.post("/workouts/import", response_model=CsvImportRead, status_code=201)
-async def import_workout_csv(
+def import_workout_csv(
     db: DbSession,
     user: CurrentUser,
     settings: SettingsDependency,
@@ -3631,7 +3676,7 @@ async def import_workout_csv(
     distance_unit: Annotated[Literal["km", "mi"], Form()] = "km",
     exercise_mappings: Annotated[str, Form()] = "{}",
 ) -> CsvImportRead:
-    raw = await read_workout_csv(file)
+    raw = read_workout_csv(file)
     try:
         # Serialize comparison and writes, including two imports that finish together.
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")

@@ -10,7 +10,8 @@ from .account_limits import limit_save_rate
 from .accounts import no_store
 from .auth import CurrentUser, get_current_user
 from .client_versions import ClientVersion, preserve_rep_ranges
-from .database import get_db
+from .database import begin_write, get_db
+from .errors import not_in_library
 from .exercise_merge import exercise_aliases
 from .models import Exercise, UserSetting
 from .tracker import bump_workout_cache_revision
@@ -86,6 +87,8 @@ def save_type_exercises(
     user: CurrentUser,
     client_version: ClientVersion = None,
 ):
+    # No exercise may be merged away or removed with an undone import between check and save.
+    begin_write(db)
     if type_id not in {item.id for item in workout_type_catalog(db, user.id)}:
         raise HTTPException(404, "Workout type was not found.")
     saved = db.get(UserSetting, (user.id, PREFIX + type_id))
@@ -99,8 +102,13 @@ def save_type_exercises(
     owned = set(db.scalars(select(Exercise.id).where(Exercise.user_id == user.id)))
     for movement in payload.movements:
         movement.exercise_id = aliases.get(movement.exercise_id, movement.exercise_id)
-        if movement.exercise_id not in owned:
-            raise HTTPException(422, "Choose exercises from your own library.")
+    lost = [
+        f"exercise {number}"
+        for number, movement in enumerate(payload.movements, 1)
+        if movement.exercise_id not in owned
+    ]
+    if lost:
+        raise not_in_library(lost)
     key = PREFIX + type_id
     if payload.movements:
         set_setting(db, user.id, key, payload.model_dump_json())

@@ -142,6 +142,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -233,6 +234,78 @@ it('keeps edits after a failed save and allows retry', async () => {
   expect(document.querySelector('.routine-stepper output')?.textContent).toBe('2');
   await save();
   expect(api.routines.save).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a split whose exercise another device removed, to swap it and save', async () => {
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  await mount(true);
+  await click('Edit split');
+  await addExercise(1, 'row', 'Cable row');
+  const refusal =
+    'No longer in your library: day 1, exercise 2. Choose another exercise there or remove it.';
+  vi.mocked(api.routines.save).mockRejectedValueOnce(new Error(refusal));
+  vi.mocked(api.listExercises).mockResolvedValue([bench]);
+  scrolled.mockClear();
+  await save();
+
+  const alert = document.querySelector('.routine-editor [role="alert"]');
+  expect(alert?.textContent).toBe(refusal);
+  // At the edge, which 'nearest' stops at, the screen's header covers it.
+  expect(scrolled.mock.contexts).toEqual([alert]);
+  expect(scrolled).toHaveBeenCalledWith({ block: 'center' });
+  const picker = (index: number) =>
+    document.querySelector<HTMLSelectElement>(`[aria-label="Day 1 exercise ${index}"]`)!;
+  const offered = (index: number) => [...picker(index).options].map((option) => option.value);
+  expect(picker(2).value).toBe(row.id);
+  expect(offered(1)).toEqual([bench.id]);
+
+  await input('[aria-label="Day 1 exercise 2"]', bench.id);
+  expect(offered(2)).toEqual([bench.id]);
+  await save();
+  const saved = vi.mocked(api.routines.save).mock.lastCall![0];
+  expect(saved.days[0].movements.map((item) => item.exercise_id)).toEqual([bench.id, bench.id]);
+  expect(document.querySelector('dialog.routine-editor-screen')).toBeNull();
+});
+
+it('keeps the numbers in a refusal right while the split is corrected', async () => {
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  const [curl, press] = ['Curl', 'Press'].map((name) => ({ ...bench, id: name, name }));
+  const split = structuredClone(original);
+  const [{ sets }] = split.days[0].movements;
+  split.days[0].movements = [bench, curl, row, press].map((exercise) => ({
+    exercise_id: exercise.id,
+    exercise,
+    sets,
+  }));
+  vi.mocked(api.routines.list).mockResolvedValue([split]);
+  await mount(true);
+  await click('Edit split');
+  const lost = (places: string) =>
+    `No longer in your library: ${places}. Choose another exercise there or remove it.`;
+  const refusal = lost('day 1, exercise 2; day 1, exercise 4');
+  vi.mocked(api.routines.save).mockRejectedValue(new Error(refusal));
+  vi.mocked(api.listExercises).mockResolvedValue([bench, row]);
+  const alert = () => document.querySelector('.routine-editor [role="alert"]')?.textContent;
+  await save();
+  expect(alert()).toBe(refusal);
+  scrolled.mockClear();
+
+  await click('Remove Curl from day 1');
+  expect(alert()).toBe(lost('day 1, exercise 3'));
+  await input('[aria-label="Day 1 exercise 3"]', row.id);
+  expect(alert()).toBeUndefined();
+  // The screen stays at the exercise that is being corrected.
+  expect(scrolled).not.toHaveBeenCalled();
+
+  // Without a list to check against, a refusal goes with the split it was about.
+  vi.mocked(api.routines.save).mockRejectedValue(new Error(lost('day 1, exercise 2')));
+  vi.mocked(api.listExercises).mockRejectedValue(new Error('offline'));
+  await save();
+  expect(alert()).toBe(lost('day 1, exercise 2'));
+  await click('Remove Bench press from day 1');
+  expect(alert()).toBeUndefined();
 });
 
 it('shows save feedback in a dismissible popup that clears automatically after repeated saves', async () => {
