@@ -15,6 +15,7 @@ run signup $P/signup.mjs
 run workout-regular $P/workout.mjs regular next
 run workout-new $P/workout.mjs new empty
 run workout-edge $P/workout.mjs edge running
+run workout-heavy $P/workout.mjs heavy next 200
 run cardio-log $O/cardio-log.mjs
 run pictures $P/pictures.mjs
 run needs $P/needs.mjs

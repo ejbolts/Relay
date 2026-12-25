@@ -22,6 +22,8 @@ The order is kept in one new file, `appHistory.ts`: Home at the bottom, a tab ab
 
 #735 steps back by itself when a Train together link is opened over an unfinished edit. If the save finishes in that same moment, the editor now still closes.
 
+**Please merge this in the same release as the other pull requests.** With all of them together, Save in the split editor often ended on "Your splits", without a tab bar, instead of Home: the app took its own step back for yours. With this change that cannot happen, because only a Back you make yourself closes something.
+
 ## Before and after
 
 One press of Back, from the settings page Appearance and from an exercise:
@@ -40,8 +42,8 @@ New, at three sizes: Back while Home is being edited.
 
 - 60 ways in and out are scripted, and the main ones were compared with the old build: Back, the arrow, the tab bar, browser Forward, a reload, taps 0 to 90 ms apart, starting, finishing and discarding a workout. All 60 end in the right place at 390x844. The main ones were repeated at 360x780, 440x956 and 1440x900, in dark, and with two other sample accounts.
 - Also while something is being saved, with a question open over a popup, after opening from a notification, a friend's link or a Train together link, with simulated edge swipes, and with the browser's real Back key.
-- That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix.
-- Tried together with the open pull requests that touch the same screens (#734 and #736 to #740): types and tests pass.
+- That found faults of the first version, all fixed: Back from an unchanged split editor left the app, a tap on Home did so after the open address was opened again, Back closed the app during the app guide, and the arrow reopened a settings page. Each has a test that fails without its fix. So has the Save in the split editor.
+- Tried together with the open pull requests that touch the same screens (#734 and #736 to #740): types and tests pass. SAVELINE
 - Texts and layout of the changed screens: nothing new wraps or overlaps from 320 to 440 pixels.
 - Related web and mobile tests, types, lint and build pass.
 

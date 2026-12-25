@@ -1,22 +1,28 @@
-## State of the preview, 25 Dec, 03:25 UTC (stopped for the usage limit; go on after 05:20)
+## State of the preview, 25 Dec, 07:10 UTC
 
-**Merged in `tmp/preview` (local, /home/user/wt/preview, head 8880a26c, nothing uncommitted):** develop 6b2d36a1 and every open pull request up to #734, except #678 (documents only, always last).
-Final round 3 heads are in: #714 88035e91, #715 58eebc29, #718 19450052, #719 367c73ff, #731 9a908435; also #732 2f6d4685, #733 2697a476, #734 85d1d121. **Not in: #735 (d7593db2) and later ones.**
+**`tmp/preview` (local, never pushed, /home/user/wt/preview, head 343cb1e6, nothing uncommitted):** the lead's 99cf7a05 (develop, #676, #677 to #740 except #678) plus four commits in `preview/` only. Nothing published.
 
-**Checked**
-- `tsc -b`: clean at f88e9ae9 (all of the above, with the earlier heads of #714, #715, #718, #731). On 8880a26c: **not run** (it waited 8 minutes for a place in heavy.sh); `all.sh` runs it first.
-  Since f88e9ae9 the web code differs only in `workoutDraft.ts` (one line) and one test file.
-- Stand-in against the real server at f88e9ae9, data recorded anew: every answer agrees (new 49 + 168, regular 55 + 179, heavy 55 + 178, edge 55 + 162).
-- `preview/dist` is built from f88e9ae9 and the stand-in of bdd537a6: 202 files, 13.6 MB, largest 2.7 MB. **No browser check has run on this build**; the last ones (all fine) were on the build of 01:52 with #729 and #730.
+**`preview/dist` is built from that head:** 202 files, 13.6 MB, largest `data/heavy.json` 2.7 MB (limits 256 files, 32 MiB, 64 MiB).
 
-**Left**
-1. The tests that #714, #715, #718, #719, #731 to #734 change or lean on. The server part was stopped at about 75 % without a failure, the web part had not started: count it as not run.
-2. Record, compare and build again on the final heads (#714, #715, #718 changed server code after the recording).
-3. Browser checks on that build, with the tours of regular, edge and heavy and `pictures.mjs`, which have not run yet.
+**Checked on 99cf7a05**
+- Data recorded anew. Stand-in against the real server, every answer agrees: unchanged + changed account new 49 + 168, regular 55 + 179, heavy 55 + 178, edge 55 + 162. New: the changed account opened again gives the same answers (54, 55, 55, 55).
+- In Chromium: framed on a desktop, at 390x844 and 360x780, and with storage refused; accounts, sign-up (working, used code, taken name and username, short password), start over, sizes, dark, pause of a night and of days, the parts that need the server, What's new with its pictures (`release.json?head` / `?notes`).
+- Workouts finished in all four accounts, and a second one started after it, are there after a reload.
+- Tours of all four accounts, no page errors, pictures looked at on contact sheets (not New's settings and guides, which are the same screens). Not reached: what an account's data lacks, some split steps in New, and the finish in Heavy and New (the tour ticked too little to finish; workout.mjs covers both).
+- The tours of regular and edge, signup, cardio-log, new-parts, needs, pause and framed (desk, 390) ran BEFORE the last stand-in fix (finished workout and reload); compared with the server again after it, but not toured again.
 
-**Next step, one command (merges, types, tests, record and compare, build, browser; each heavy part waits in heavy.sh):**
-`/tmp/relay-review/r3/mix/all.sh 714 715 718 719 731 732 733 734 735` (add later numbers). Go on from a later part with `--from tests|refresh|browser`.
-Results: `r3/mix/refresh.log`, `r3/mix/browser-*.log`. More in `r3/preview-merges.md`; a copy of the scripts is in `r3/mix-scripts.txt`.
+**Not checked:** Safari / iPhone's engine (WebKit can't be downloaded here), a real phone, the published artifact itself.
+
+**Faults of the app found on the way (not the stand-in)**
+1. Reorder exercises, on develop since 54d5f22f: a long exercise name makes the rows wider than the sheet, and all drag handles lie outside the screen (right edge 807 px of 390). Steps: Edge, Resume, three dots of the first exercise, Reorder exercises. Fix, measured in the page (handles at 353 px): `grid-template-columns: minmax(0, 1fr);` in `.exercise-reorder-list` (exerciseReorder.css). Script: `preview/reorder.mjs`.
+2. Small: Collection, Borders, Christmas 2026 says "9 days left" although it is unlocked (`borderTimeLabel(preview)` in ProfileBorderPicker.tsx is shown for unlocked borders too). Seen in Regular and Heavy.
+
+**Next step for A5, A15, B10, C4 and part 2 of #740, one command:**
+- merge as well: `/tmp/relay-review/r3/mix/all.sh <numbers>` (merge, tsc, tests, record + compare, build, browser)
+- merged already by the lead: `/tmp/relay-review/r3/mix/all.sh --from refresh` (about 15 minutes, then browser about 75; `TOURS="edge"` in front of it for fewer tours, `TOURS=" "` for none)
+- Results: `r3/mix/refresh.log`, `r3/mix/browser-*.log`; pictures `preview/shots`. Look at every "to look at" line. C4 (finish pop-up) and B10 (ticking) can change the buttons `preview/workout.mjs` and `tour.mjs` press.
+- Look by hand: `cd /home/user/wt/preview && node preview/check/serve.mjs 8241` (framed at `/`, bare at `/x/y/`).
+More in `r3/preview-merges.md`; a copy of the scripts is in `r3/mix-scripts.txt`.
 
 # The interactive preview (owner's spec, section 10, condensed) and the lead's design
 

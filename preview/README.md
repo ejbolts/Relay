@@ -31,9 +31,9 @@ node preview/check/serve.mjs 8241
 preview/capture/run.sh capture.py
 ```
 
-This starts this checkout's backend inside the script, on a copy of the sample snapshot, with its clock at 18:00 on 23 December 2026. It needs `gcc`, the backend's Python environment (`.venv` at the root, or `RELAY_PYTHON`) and the snapshot folder (`/tmp/relay-sample`, or `PREVIEW_SNAPSHOT`). Never point it at a real installation.
+This starts this checkout's backend inside the script, on a copy of the sample snapshot, with its clock at 18:00 on 23 December 2026. It needs `gcc`, the backend's Python environment (`.venv` at the root, or `RELAY_PYTHON`) and the snapshot folder (`/tmp/relay-sample`, or `PREVIEW_SNAPSHOT`). Never point it at a real installation. The sample splits call their leg days "Upper body", which Home would show beside squats; `capture/server.py` corrects that in the copy.
 
-The preview's own clock starts on the same day, at an hour that makes it 23 December wherever the viewer is, and stops while the page is closed. The day is set in `capture/run.sh`, `standin/clock.ts` and the shell's text.
+The preview's own clock starts on the same day, at an hour that makes it 23 December wherever the viewer is, and stops while the page is closed or the device has been asleep for more than half an hour, so a workout in progress is still today's later on. The day is set in `capture/run.sh`, `standin/clock.ts` and the shell's text.
 
 ## Check it against the server
 
@@ -65,6 +65,7 @@ The server dates an award when it next reads the account's awards, and the stand
 | Records and progress                               | `standin/records.ts`                                                   |
 | Home, calendar, weekly review, muscle sets         | `standin/dashboard.ts`                                                 |
 | Cardio, zones                                      | `standin/cardio.ts`                                                    |
+| Cardio sessions logged inside a workout            | `standin/entries.ts`                                                   |
 | Friends, feed, reactions, comments, notifications  | `standin/social.ts`                                                    |
 | Borders and badges                                 | `standin/awards.ts`: the targets and rules are copied there            |
 | Sign-in and account creation                       | `standin/auth.ts`                                                      |

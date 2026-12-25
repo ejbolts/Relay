@@ -100,3 +100,5 @@ Functions changed by two or more pull requests that don't know each other: r3/me
 - Web, second batch (32 test files of one pull request that lean on another's code): all pass.
 - 22:20 UTC: tmp/preview also holds #714's new head, #720, #721, #722, #723. Two conflicts, both "keep both lines": PARITY.md (#677/#722) and the release notes (#721/#723).
   The person merging on GitHub meets both until the two edits above are pushed.
+
+## 25 Dec 07:10: see the top of PREVIEW.md (head 343cb1e6)

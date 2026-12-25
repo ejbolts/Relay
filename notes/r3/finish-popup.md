@@ -18,11 +18,12 @@ Also covered: a pop-up that only said "best since 2 Oct" names no record, so the
 | Whole-app file on the new code | 19 pass |
 | Same file with one part of fix 1 or 2 taken out (3 ways) | fails each time |
 | pytest, 8 files; ruff | pass |
-| Walk 1, resume and finish again, 390 px | no message after the second finish; answer stored in the open pop-up (`media/finish-popup/fix-resume-390.png`) |
+| Walk 1, resume and finish again, 390 px | no message after the second finish; answer stored in the open pop-up (`media/finish-popup/fix-resume-390.png`). Finishing within seconds of the tick, the live workout's own "All time PR" message can still be up; that is old behaviour. |
 | Walk 2, offline, close, reopen, online | no message; server has both records |
 | Walk 3, 80 kg × 2 missed, then 77.5 kg × 1 | no "heaviest" line |
 | `git merge-tree` with every branch in prs.txt | clean, except #693: two neighbouring paragraphs in TECHNICAL-REFERENCE.md. Keep #693's on the queue and mine on the pop-up. |
-| Last run at 2f715a19 | LAST |
+| Last run at 2f715a19 | `tsc -b`, ESLint, Prettier exit 0; 11 more web test files, 379 pass |
+| Mobile typecheck (`tsconfig.check.json`) | exit 0; jest was not repeated for these fixes |
 
 Not done, on purpose: the dot at the end of the wrapped note (not one line); cardio's second run of the day (the claim is true as it stands).
 

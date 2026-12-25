@@ -340,3 +340,5 @@ Loose items (owner / end), known: see the summary list in the lead's notes: firs
 06:07 UTC: C4 review back: merge after small fixes (r3/review-finish-popup.md); builder fixing, due 06:50.
 06:24 UTC: walk finding: combined app, Home > Edit split > Save lands on "Your splits" (race popstate vs dialog close). A5's appHistory.arrived cures it by design; asked A5 builder to prove it with a red test + browser. Finding "Next 48/50 workouts" above "Workouts 47" (#727/#733/#736): decide after the walk's report (count rule: cardio-only workouts).
 06:56 UTC: owner wants a second session on another VM. Brief: SECOND-MACHINE.md (notes branch), section E in CHANGES.md (E1-E5) is ITS list; it also reviews A15, D22-2, A5, C4 when I send them (send_message to its session id, which it sends first). Setup tested in /tmp/second-test (delete after). Until it has reported in, I start reviewers here as before.
+06:56 UTC: A15 built, 1a4c00c0; review offered to the second machine, start it here if no message by 07:30.
+07:06 UTC: C4 fixes in, 2f715a19; merging #693 into it, then reviewer rechecks the delta.
