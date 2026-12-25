@@ -4280,8 +4280,9 @@ html.edge-swipe-ready .edge-swipe-indicator {
   --set-cols: 44px var(--set-values) minmax(44px, 0.75fr) 44px;
 }
 
+/* A time over an hour ("1:05:30") is the longest number of the row, so it has the widest column. */
 .logger-screen .set-grid-cardio {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(44px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(44px, 0.75fr);
 }
 
 .logger-screen .set-grid .set-grid-head,
@@ -4564,7 +4565,7 @@ html.edge-swipe-ready .edge-swipe-indicator {
 }
 
 .logger-screen .set-grid-cardio .set-editor {
-  --set-values: minmax(0, 1fr) minmax(0, 1fr) minmax(48px, 0.75fr);
+  --set-values: minmax(0, 1.14fr) minmax(0, 0.86fr) minmax(48px, 0.75fr);
 }
 
 .logger-screen .set-editor > input,
@@ -4589,6 +4590,13 @@ html.edge-swipe-ready .edge-swipe-indicator {
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
+}
+
+/* Side space a centred number doesn't need, and a time does on the narrowest phone. */
+.logger-screen .set-grid-cardio .set-editor > input {
+  width: calc(100% - 2px);
+  margin: 0 1px;
+  padding: 0 1px;
 }
 
 .logger-screen .set-grid-strength .set-editor > input[data-set-field='weight'] {
