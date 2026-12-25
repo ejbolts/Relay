@@ -31,3 +31,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 08:38 Lead: 726-1 and 741-1 are Astra's (marked FREE in ASTRA.md), I check both. 722-1 is mine: fix on feature/unchanged-never-again-fix from #722's head, not inside E2
 - 08:41 722-1 fixed by me: feature/unchanged-never-again-fix 09cd686b (r3/722-late-answer-fix.md); related tests/tsc/build/conflicts running (task bilo8vbxc, logs 722-fix/). Astra asked to check it (ASTRA.md). e2-save told to merge it. After the check: commit to the lead
 - 08:43 Case 2 built (undo-keeps-splits-fix 6f014a2a), fresh reviewer rev-split-undo running (8401/8402). Left-over to judge: live workout with an exercise lost by an undo can't be finished (422)
+- 08:45 722 fix 09cd686b: build ok, 156 related tests, only conflict is with E2 (api.ts), which merges it. Waiting for Astra's check (findings/722-check.md)
