@@ -57,7 +57,7 @@ function done(
   return upNextDone({
     recommendation,
     dashboard: {
-      recommendation,
+      recommendation: recommendation!,
       training_split: plan,
       history: { last_workout_date: last } as DashboardData['history'],
       recent_workouts: recent,
