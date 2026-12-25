@@ -135,6 +135,11 @@ export interface Exercise {
   partial_sets_enabled?: boolean;
   partial_sets_default?: boolean;
   partial_set_weeks?: { week_start: string; enabled: boolean }[];
+  /**
+   * Each machine's multiplier to the reference machine, by photo id, while the exercise's machine
+   * weights are normalised; null while they are not. Only the exercise list carries it.
+   */
+  machine_factors?: Record<string, number> | null;
 }
 
 export interface MuscleSetCreditInput {
@@ -646,6 +651,8 @@ export interface StrengthBest {
   reps: number;
   bodyweight_kg?: number | null;
   workout_date: string;
+  /** What its weight was multiplied by to compare it, on a normalised machine. */
+  machine_factor?: number;
 }
 
 export interface HistoryBest extends CardioBests {

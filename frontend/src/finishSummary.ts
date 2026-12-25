@@ -1,6 +1,13 @@
 import { strengthSets } from './trainingSummary';
 import { isCompletedWorkingSet } from './workoutSets';
-import type { Exercise, TrackedWorkout, WorkoutInput, WorkoutSetInput } from './types';
+import type { FinishNews } from './finishLines';
+import type {
+  Exercise,
+  PersonalRecord,
+  TrackedWorkout,
+  WorkoutInput,
+  WorkoutSetInput,
+} from './types';
 
 /** What sums up the workout just finished, built on the device from what was logged. */
 export interface FinishSummary {
@@ -20,6 +27,10 @@ export interface FinishSummary {
   machineChanges: { exerciseId: string; exerciseName: string }[];
   /** Exercises whose top set has matched the two sessions before it. */
   plateaus: { exerciseId: string; exerciseName: string; weightKg: number; reps: number }[];
+  /** What the pop-up says besides these figures (see finishLines.ts). Absent from older summaries. */
+  news?: FinishNews | null;
+  /** The workout's records as the server has them, once it has answered. */
+  records?: Pick<PersonalRecord, 'id' | 'exercise_id' | 'scope'>[];
 }
 
 /** A summary not closed yet is kept for the rest of the day, not into the next session. */

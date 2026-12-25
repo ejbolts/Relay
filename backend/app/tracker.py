@@ -167,6 +167,7 @@ from .tracker_schemas import (
     HeatmapDay,
     ImportBatchRead,
     ImportUndoRead,
+    ListedExerciseRead,
     MachinePhotoCaptionUpdate,
     MachinePhotoMerge,
     MachinePhotoRead,
@@ -215,6 +216,7 @@ from .training_metrics import (
     get_setting,
     is_pr_eligible,
     is_working_set,
+    machine_factor,
     muscle_credits,
     muscle_volume,
     personal_record_events,
@@ -1122,7 +1124,7 @@ def exercise_read(db: Session, user_id: str, exercise: Exercise) -> ExerciseRead
     )
 
 
-@router.get("/exercises", response_model=list[ExerciseRead])
+@router.get("/exercises", response_model=list[ListedExerciseRead])
 def read_exercises(
     request: Request,
     response: Response,
@@ -1133,7 +1135,7 @@ def read_exercises(
     return conditional_read(request, response, db, user, lambda: list_exercises(db, user, search))
 
 
-def list_exercises(db: Session, user: User, search: str | None) -> list[ExerciseRead]:
+def list_exercises(db: Session, user: User, search: str | None) -> list[ListedExerciseRead]:
     query = (
         select(Exercise)
         .where(Exercise.user_id == user.id)
@@ -1147,11 +1149,13 @@ def list_exercises(db: Session, user: User, search: str | None) -> list[Exercise
     for old_id, target_id in aliases.items():
         merged_by_target[target_id].append(old_id)
     hidden = hidden_exercise_ids(db, user.id)
+    factors = normalising_factors(db, user.id)
     return [
-        ExerciseRead.model_validate(item).model_copy(
+        ListedExerciseRead.model_validate(item).model_copy(
             update={
                 "merged_from_ids": merged_by_target.get(item.id, []),
                 "hidden": item.id in hidden,
+                "machine_factors": factors.get(item.id),
             }
         )
         for item in db.scalars(query)
@@ -3053,34 +3057,46 @@ def calendar_days(db: Session, user: User, start: date, end: date | None) -> lis
 
 @router.get("/exercise-history-baselines", response_model=list[ExerciseHistoryBaselineRead])
 def list_exercise_history_baselines(
-    request: Request, response: Response, db: DbSession, user: CurrentUser, before: date
+    request: Request,
+    response: Response,
+    db: DbSession,
+    user: CurrentUser,
+    before: date,
+    normalised: bool = False,
 ) -> Response:
+    """``normalised`` compares normalised machines in their reference machine's weights, as
+    records do. Apps that don't send it read each set's weight as logged."""
     # Read on every opening by both apps; it only changes when the account's data does.
     return conditional_read(
-        request, response, db, user, lambda: exercise_history_baselines(db, user, before)
+        request,
+        response,
+        db,
+        user,
+        lambda: exercise_history_baselines(db, user, before, normalised=normalised),
     )
 
 
-# A best set while the history is scanned: (value, weight_kg, reps, bodyweight_kg, workout_date).
-# Kept as a tuple and made a StrengthBestRead only once it has won.
-BestSet = tuple[float, float, int, float | None, date]
+# A best set while the history is scanned: (value, weight_kg, reps, bodyweight_kg, workout_date,
+# machine factor). Kept as a tuple and made a StrengthBestRead only once it has won.
+BestSet = tuple[float, float, int, float | None, date, float]
 
 
 def strength_best_read(best: BestSet | None) -> StrengthBestRead | None:
     if best is None:
         return None
-    value, weight_kg, reps, bodyweight_kg, workout_date = best
+    value, weight_kg, reps, bodyweight_kg, workout_date, factor = best
     return StrengthBestRead(
         value=value,
         weight_kg=weight_kg,
         reps=reps,
         bodyweight_kg=bodyweight_kg,
         workout_date=workout_date,
+        machine_factor=factor,
     )
 
 
 def exercise_history_baselines(
-    db: Session, user: User, before: date
+    db: Session, user: User, before: date, *, normalised: bool = False
 ) -> list[ExerciseHistoryBaselineRead]:
     """Condense each exercise's history before ``before`` for clients holding recent workouts.
 
@@ -3111,6 +3127,7 @@ def exercise_history_baselines(
             WorkoutSet.set_type,
             WorkoutSet.failed,
             WorkoutSet.target_reps,
+            WorkoutSet.machine_photo_id,
         )
         .select_from(WorkoutSet)
         .join(WorkoutMovement, WorkoutSet.movement_id == WorkoutMovement.id)
@@ -3123,6 +3140,7 @@ def exercise_history_baselines(
             WorkoutMovement.order_index,
         )
     )
+    factors = normalising_factors(db, user.id) if normalised else None
     config = training_blocks(db, user.id)
     block_weights = defaultdict(lambda: defaultdict(dict))
     bodyweights = BodyweightHistory(db, user.id)
@@ -3196,16 +3214,14 @@ def exercise_history_baselines(
         weights[weight] = max(weights.get(weight, 0), reps)
         bodyweight = bodyweights.on(workout_date, row.bodyweight_kg)
         ratio = relative_strength(weight_kg, bodyweight)
+        factor = machine_factor(factors, exercise_id, row)
         strength = strength_for_size(
-            counted_kg, reps, bodyweight, bodyweight_exercise=load.carries_body
+            counted_kg * factor, reps, bodyweight, bodyweight_exercise=load.carries_body
         )
-        estimate = estimated_max(counted_kg, reps)
-        strength_set = (
-            None if strength is None else (strength, weight_kg, reps, bodyweight, workout_date)
-        )
-        estimate_set = (
-            None if estimate is None else (estimate, weight_kg, reps, bodyweight, workout_date)
-        )
+        estimate = estimated_max(counted_kg * factor, reps)
+        logged = (weight_kg, reps, bodyweight, workout_date, factor)
+        strength_set = None if strength is None else (strength, *logged)
+        estimate_set = None if estimate is None else (estimate, *logged)
         if ratio is not None:
             relative_bests[exercise_id] = max(relative_bests.get(exercise_id, 0), ratio)
         keep_best(strength_bests, exercise_id, strength_set)

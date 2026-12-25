@@ -141,6 +141,12 @@ class ExerciseRead(BaseModel):
         ]
 
 
+class ListedExerciseRead(ExerciseRead):
+    # Each machine's multiplier to the exercise's reference machine while its weights are
+    # normalised, by machine photo id; null while they are not. Apps check live records with it.
+    machine_factors: dict[str, float] | None = None
+
+
 class ExercisePartialSetsUpdate(BaseModel):
     partial_sets_enabled: bool
     week_start: date | None = None
@@ -551,6 +557,9 @@ class StrengthBestRead(BaseModel):
     reps: int
     bodyweight_kg: float | None = None
     workout_date: date
+    # What the set's weight was multiplied by to compare it, for a normalised machine. Always 1
+    # unless the read asked for normalised bests.
+    machine_factor: float = 1.0
 
 
 class HistoryBestRead(CardioBestsRead):

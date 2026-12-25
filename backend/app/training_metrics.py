@@ -813,7 +813,7 @@ def record_reading(event: RecordEvent, unit: str, bodyweight: float | None) -> R
 
 
 def machine_factor(
-    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet
+    factors: dict[str, dict[str, float]] | None, exercise_id: str, item: WorkoutSet | Row
 ) -> float:
     """Multiplier from a set's machine to its exercise's reference machine; 1 when not mapped."""
     by_machine = (factors or {}).get(exercise_id)

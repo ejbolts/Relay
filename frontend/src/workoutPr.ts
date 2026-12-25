@@ -77,12 +77,40 @@ export interface PrSet {
   reps: number;
   bodyweightKg: number | null;
   date: string;
+  /** What its weight was multiplied by to compare it, on a normalised machine; 1 otherwise. */
+  factor: number;
 }
+
+/**
+ * The machine multipliers of each exercise whose machine weights are normalised, by exercise and
+ * machine photo id, so a live set is compared as the server compares it.
+ */
+export type MachineFactors = ReadonlyMap<string, Record<string, number>>;
+const NO_FACTORS: MachineFactors = new Map();
+
+/** The exercise list's multipliers, for the exercises that normalise their machines. */
+export const machineFactorsOf = (exercises: readonly Exercise[]): MachineFactors =>
+  new Map(
+    exercises.flatMap(({ id, machine_factors: factors }) =>
+      factors ? [[id, factors] as const] : [],
+    ),
+  );
+
+const factorOf = (factors: MachineFactors, exerciseId: string, machineId?: string | null) =>
+  (machineId && factors.get(exerciseId)?.[machineId]) || 1;
+
+/** The machine a set is saved on: its own, or the only one its exercise has. */
+export const setMachineId = (
+  movement: Pick<DraftMovement, 'machinePhotoIds'>,
+  item: Pick<WorkoutSetInput, 'machine_photo_id'>,
+) =>
+  item.machine_photo_id ??
+  (movement.machinePhotoIds.length === 1 ? movement.machinePhotoIds[0] : null);
 
 type StrengthBests = { relative: PrSet | null; estimate: PrSet | null };
 
 /** A strength set's place in one run: how it is compared and the best it had to beat. */
-type StrengthCheck = { measure: PrMeasure; set: PrSet; before: PrSet | null };
+export type StrengthCheck = { measure: PrMeasure; set: PrSet; before: PrSet | null };
 type SetRecords = { labels: string[]; strength?: StrengthCheck };
 /** One baseline's records: by set key, by movement key. */
 type RecordRun = Map<string, Map<string, SetRecords>>;
@@ -90,10 +118,16 @@ type RecordRun = Map<string, Map<string, SetRecords>>;
 function bestFrom(best: StrengthBest | null | undefined, kind: LoadKind): PrSet | null {
   if (!best) return null;
   const bodyweight = best.bodyweight_kg ?? null;
+  const factor = best.machine_factor ?? 1;
   // A server from before the assisted rule scored help as load: score its set again.
   const value =
     kind === 'help'
-      ? strengthForSize(countedWeight(kind, best.weight_kg), best.reps, bodyweight, true)
+      ? strengthForSize(
+          scaled(countedWeight(kind, best.weight_kg), factor),
+          best.reps,
+          bodyweight,
+          true,
+        )
       : best.value;
   if (value === null) return null;
   return {
@@ -103,8 +137,12 @@ function bestFrom(best: StrengthBest | null | undefined, kind: LoadKind): PrSet 
     reps: best.reps,
     bodyweightKg: bodyweight,
     date: best.workout_date,
+    factor,
   };
 }
+
+const scaled = (weight: number | null, factor: number) =>
+  weight === null ? null : weight * factor;
 
 /** Estimated 1RM of all a set lifted: with the body, less any help, once its weight is known. */
 function loadEstimate(
@@ -124,8 +162,9 @@ function strengthScores(
   bodyweight: number | null,
   kind: LoadKind,
   date: string,
+  factor: number,
 ): StrengthBests {
-  const weight = countedWeight(kind, item.weight_kg);
+  const weight = scaled(countedWeight(kind, item.weight_kg), factor);
   const estimate = estimatedMax(weight, item.reps);
   const ratio = strengthForSize(weight, item.reps, bodyweight, kind !== 'plain');
   const lifted = {
@@ -133,6 +172,7 @@ function strengthScores(
     reps: item.reps!,
     bodyweightKg: bodyweight,
     date,
+    factor,
     estimateKg: loadEstimate(kind, item.weight_kg, item.reps, bodyweight),
   };
   return {
@@ -167,6 +207,7 @@ function historyStates(
   olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
   bodyweightAt: BodyweightAt,
   loadKinds: LoadKinds,
+  factors: MachineFactors,
 ): ReadonlyMap<string, RecordState> {
   const states = new Map<string, RecordState>();
   for (const [exerciseId, baseline] of olderHistory ?? []) {
@@ -210,6 +251,7 @@ function historyStates(
           bodyweightAt(workout.workout_date, item.bodyweight_kg),
           kind,
           workout.workout_date,
+          factorOf(factors, movement.exercise.id, item.machine_photo_id),
         );
         state.relative = better(state.relative, scores.relative);
         state.estimate = better(state.estimate, scores.estimate);
@@ -226,6 +268,7 @@ function draftRun(
   history: ReadonlyMap<string, RecordState>,
   workoutDate: string,
   bodyweightAt: BodyweightAt,
+  factors: MachineFactors,
 ): RecordRun {
   // The draft's sets raise the bests as they go, so each exercise works on its own copy.
   const states = new Map<string, RecordState>();
@@ -262,7 +305,8 @@ function draftRun(
     for (const item of movement.sets) {
       if (movement.exercise.kind !== 'strength' || !isStrengthPrEligible(item, kind)) continue;
       const bodyweight = bodyweightAt(workoutDate, item.bodyweight_kg);
-      const scores = strengthScores(item, bodyweight, kind, workoutDate);
+      const factor = factorOf(factors, movement.exercise.id, setMachineId(movement, item));
+      const scores = strengthScores(item, bodyweight, kind, workoutDate, factor);
       // A set with a bodyweight is compared for its size; without one, on its estimate alone.
       const measure: PrMeasure | null = scores.relative
         ? 'relative'
@@ -329,6 +373,7 @@ function draftPrRecords(
   olderHistory: Map<string, ExerciseHistoryBaseline> | null | undefined,
   bodyweightAt: BodyweightAt,
   loadKinds: LoadKinds,
+  factors: MachineFactors,
 ): RecordRun {
   return draftRun(
     movements,
@@ -339,9 +384,11 @@ function draftPrRecords(
       olderHistory,
       bodyweightAt,
       loadKinds,
+      factors,
     ),
     workoutDate,
     bodyweightAt,
+    factors,
   );
 }
 
@@ -366,6 +413,7 @@ export function calculateDraftPrs(
   /** History older than `historicalWorkouts`, condensed per exercise by the server. */
   olderHistory?: Map<string, ExerciseHistoryBaseline> | null,
   measurements: BodyMeasurement[] = [],
+  factors: MachineFactors = NO_FACTORS,
 ): Map<string, Map<string, string[]>> {
   return labelsOf(
     draftPrRecords(
@@ -376,6 +424,7 @@ export function calculateDraftPrs(
       olderHistory,
       bodyweightLookup(measurements),
       exerciseLoadKinds(movements, historicalWorkouts),
+      factors,
     ),
   );
 }
@@ -401,15 +450,15 @@ function exerciseLoadKinds(movements: DraftMovement[], workouts: TrackedWorkout[
   return kinds;
 }
 
-type Scope = 'all_time' | 'fresh_start' | 'block';
-const SCOPE_PREFIX: Record<Scope, string> = {
+export type RecordScope = 'all_time' | 'fresh_start' | 'block';
+const SCOPE_PREFIX: Record<RecordScope, string> = {
   all_time: 'All time',
   fresh_start: 'Fresh start',
   block: 'Block',
 };
 
 /** The runs a live workout's records come from: all time, its fresh start and its block. */
-function scopedRuns(
+export function scopedRuns(
   movements: DraftMovement[],
   historicalWorkouts: TrackedWorkout[],
   excludedWorkoutId: string | null,
@@ -418,10 +467,12 @@ function scopedRuns(
   blocks: TrainingBlock[],
   measurements: BodyMeasurement[],
   freshStarts: string[] = [],
-): Array<{ scope: Scope; name: string | null; run: RecordRun }> {
+  factors: MachineFactors = NO_FACTORS,
+): Array<{ scope: RecordScope; name: string | null; run: RecordRun }> {
   const loadKinds = exerciseLoadKinds(movements, historicalWorkouts);
   const bodyweightAt = bodyweightLookup(measurements);
   const loadKey = [...loadKinds].map((entry) => entry.join(':')).sort();
+  const factorKey = [...factors];
   const since = (
     start: string | null,
     end: string | null | undefined,
@@ -433,7 +484,15 @@ function scopedRuns(
       historicalWorkouts,
       measurements,
       olderHistory,
-      JSON.stringify([scopeKey, start, end ?? null, excludedWorkoutId, workoutDate, loadKey]),
+      JSON.stringify([
+        scopeKey,
+        start,
+        end ?? null,
+        excludedWorkoutId,
+        workoutDate,
+        loadKey,
+        factorKey,
+      ]),
       () => {
         let older = olderHistory;
         if (bestOf) {
@@ -462,12 +521,13 @@ function scopedRuns(
           older,
           bodyweightAt,
           loadKinds,
+          factors,
         );
       },
     );
-    return draftRun(movements, history, workoutDate, bodyweightAt);
+    return draftRun(movements, history, workoutDate, bodyweightAt, factors);
   };
-  const runs: Array<{ scope: Scope; name: string | null; run: RecordRun }> = [
+  const runs: Array<{ scope: RecordScope; name: string | null; run: RecordRun }> = [
     { scope: 'all_time', name: null, run: since(null, null, null, 'all_time') },
   ];
   const fresh = freshStartOn(freshStarts, workoutDate);
@@ -511,6 +571,8 @@ export function calculateScopedDraftPrs(
   measurements: BodyMeasurement[] = [],
   /** The account's fresh starts, oldest first; each forms a PR baseline until the next. */
   freshStarts: string[] = [],
+  /** From `machineFactorsOf`, for exercises that normalise their machines' weights. */
+  factors: MachineFactors = NO_FACTORS,
 ): DraftPrBadges {
   const runs = scopedRuns(
     movements,
@@ -521,6 +583,7 @@ export function calculateScopedDraftPrs(
     blocks,
     measurements,
     freshStarts,
+    factors,
   );
   const lower = (label: string) => `${label.charAt(0).toLowerCase()}${label.slice(1)}`;
   return new Map(
@@ -572,6 +635,7 @@ export function draftPrDetail(
   movementKey: string,
   setKey: string,
   unit: WeightUnit,
+  factors: MachineFactors = NO_FACTORS,
 ): PrDetail | null {
   const movement = movements.find((item) => item.key === movementKey);
   const item = movement?.sets.find((set) => set.key === setKey);
@@ -584,6 +648,7 @@ export function draftPrDetail(
     blocks,
     measurements,
     freshStarts,
+    factors,
   )
     .get(movementKey)
     ?.get(setKey);
@@ -605,6 +670,7 @@ export function draftPrDetail(
     blocks,
     measurements,
     freshStarts,
+    factors,
   ).flatMap(({ scope, name, run }) => {
     const record = run.get(movementKey)?.get(setKey);
     return record?.strength ? [{ scope, name, record, check: record.strength }] : [];

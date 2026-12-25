@@ -1522,7 +1522,7 @@ export const api = {
   listOlderHistory,
   exerciseHistoryBaselines: (before: string) =>
     accountRead<ExerciseHistoryBaseline[]>(
-      `/api/exercise-history-baselines?${new URLSearchParams({ before })}`,
+      `/api/exercise-history-baselines?${new URLSearchParams({ before, normalised: 'true' })}`,
     ),
   listBodySizes: () => accountRead<BodySizeLog[]>('/api/body-sizes'),
   saveBodySizes: (payload: BodySizeLog) =>
