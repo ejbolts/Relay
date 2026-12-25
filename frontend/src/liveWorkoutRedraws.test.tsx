@@ -10,7 +10,6 @@ import { useAppGuideOpen } from './useAppGuideOpen';
 import { useLiveMuscleSets } from './useLiveMuscleSets';
 import {
   clearActiveWorkoutDraft,
-  readActiveWorkoutDraft,
   writeActiveWorkoutDraft,
   type ActiveWorkoutDraft,
 } from './workoutDraft';
@@ -131,22 +130,6 @@ it('does not draw the app again for a save on its way to the server', async () =
   await act(async () => vi.advanceTimersByTimeAsync(1_000));
   expect(put).toHaveBeenCalled();
   expect(drawn).not.toHaveBeenCalled();
-});
-
-it('reads an unchanged draft from its text once, and nobody can change what the others read', async () => {
-  await save({ ...DRAFT, name: 'Not read before' });
-  const parse = vi.spyOn(JSON, 'parse');
-  const first = readActiveWorkoutDraft()!;
-  expect(readActiveWorkoutDraft()).toBe(first);
-  expect(parse).toHaveBeenCalledTimes(1);
-  expect(() => {
-    first.movements[0].sets[0].reps = 1;
-  }).toThrow(TypeError);
-
-  await save(withSet(DRAFT, { reps: 9 }));
-  expect(readActiveWorkoutDraft()?.movements[0].sets[0].reps).toBe(9);
-  await act(async () => clearActiveWorkoutDraft());
-  expect(readActiveWorkoutDraft()).toBeNull();
 });
 
 it('tells a screen behind the open workout that it cannot be seen', async () => {

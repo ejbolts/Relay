@@ -35,6 +35,7 @@ import type {
   WorkoutInput,
   WeeklyMuscleContribution,
 } from './types';
+import { UserContext, type UserSession } from './userContext';
 import { createToastRoot, toastButton, toastElement, toastText } from './toastTestUtils';
 import { TOAST_MS } from './Toast';
 
@@ -475,11 +476,32 @@ describe('workout sync status in the logger', () => {
     });
 
   it('keeps retrying a failed sync in the background without a pill above the workout', async () => {
-    vi.mocked(api.activeWorkout).mockRejectedValue(new TypeError('Failed to fetch'));
-    vi.mocked(api.syncActiveWorkout).mockRejectedValue(new TypeError('Failed to fetch'));
+    const failed = vi
+      .spyOn(api, 'activeWorkout')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
     writeActiveWorkoutDraft(storedDraft());
-    await mount();
-    expect(api.activeWorkout).toHaveBeenCalled();
+    // Only a signed-in account's workout is synced.
+    const session: UserSession = {
+      user: {
+        id: 'user-1',
+        username: 'lifter',
+        display_name: 'Lifter',
+        is_admin: false,
+        can_upload_videos: false,
+        created_at: '2020-01-01T10:00:00Z',
+      },
+      updateUser: vi.fn(),
+      signOut: vi.fn(),
+      accountDeleted: vi.fn(),
+    };
+    await act(async () =>
+      root.render(
+        <UserContext.Provider value={session}>
+          <App />
+        </UserContext.Provider>,
+      ),
+    );
+    expect(failed).toHaveBeenCalled();
     expect(container.querySelector('.movement-card')).not.toBeNull();
     expect(document.body.textContent).not.toContain('Retry sync');
     expect(document.body.textContent).not.toContain('Saved on device');

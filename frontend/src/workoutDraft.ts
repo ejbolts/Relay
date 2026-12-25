@@ -238,29 +238,14 @@ export function isActiveWorkoutDraft(value: unknown): value is ActiveWorkoutDraf
   );
 }
 
-/**
- * This browser's draft as it was last read, with its text. Many screens ask for it, also while
- * nothing changed, and reading a long workout from its text takes a slow phone a while.
- */
-let lastRead: { text: string; draft: ActiveWorkoutDraft | null } | null = null;
-
-/** Every reader gets the same object, so nobody may change it. */
-function frozen<T>(value: T): T {
-  if (typeof value === 'object' && value !== null) Object.values(value).forEach(frozen);
-  return Object.freeze(value);
-}
-
 export function readActiveWorkoutDraft(storage?: DraftStorage | null): ActiveWorkoutDraft | null {
   const target = storage === undefined ? browserStorage() : storage;
   if (!target) return null;
   try {
     const serialized = target.getItem(ACTIVE_WORKOUT_DRAFT_KEY);
     if (!serialized) return null;
-    if (storage === undefined && lastRead?.text === serialized) return lastRead.draft;
     const parsed: unknown = JSON.parse(serialized);
-    const draft = isActiveWorkoutDraft(parsed) ? parsed : null;
-    if (storage === undefined) lastRead = { text: serialized, draft: frozen(draft) };
-    return draft;
+    return isActiveWorkoutDraft(parsed) ? parsed : null;
   } catch {
     return null;
   }
