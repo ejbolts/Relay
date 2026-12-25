@@ -14,7 +14,13 @@
 }
 
 :root[data-colour-mode='light'] .app-menu {
+  background: var(--p-surface-raised);
   box-shadow: 0 12px 32px rgb(16 24 32 / 20%);
+}
+
+/* Nothing is below these, so a phone's home bar would lie over the last item. */
+:is(.logger-screen, .popup-dialog) .app-menu {
+  scroll-margin-bottom: calc(0.75rem + env(safe-area-inset-bottom));
 }
 
 /* Clear of the rest timer at the foot of a workout. */
