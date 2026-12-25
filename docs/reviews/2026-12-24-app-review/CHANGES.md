@@ -748,7 +748,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** The ranking sorts by the largest number, and there the number is the help. The person who needs the most help leads.
 - **Plan:** The rule that records and the exercise page already use for assisted lifts also orders the ranking and the comparison. Volume and rewards stay as they are.
 - **Done when:** Two sample friends with 20 kg and 40 kg of help rank in that order, with words that say it is help, and no other lift's ranking changes.
-- **Status:** Planned, to be built on #728 by another assistant.
+- **Status:** Being built, on #728.
 
 ### E5. The training calendar works from a keyboard
 
