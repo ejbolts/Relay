@@ -99,8 +99,11 @@ export function useConfirmedSaves(userId: string | null) {
           .map((save) => save.workout),
     };
   }, [userId]);
-  const uncounted = useMemo(() => saves.filter((save) => save.uncounted && !save.deleted), [saves]);
-  const deletions = useMemo(() => saves.filter((save) => save.deleted), [saves]);
+  const [uncounted, deletions] = useMemo(() => {
+    const deleted = saves.filter((save) => save.deleted);
+    const gone = new Set(deleted.map((save) => save.workout.id));
+    return [saves.filter((save) => save.uncounted && !gone.has(save.workout.id)), deleted];
+  }, [saves]);
   return { ...actions, uncounted, deletions };
 }
 

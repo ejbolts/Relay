@@ -338,6 +338,23 @@ it('never brings back a confirmed session that was deleted here', async () => {
   expect(cards()).toEqual(['Older run']);
 });
 
+it('takes it off Home while its deletion is still on its way', async () => {
+  await open('history');
+  await noted();
+  await close();
+  goOffline();
+  vi.mocked(api.deleteWorkout).mockImplementation(never);
+  await open('dashboard');
+  const week = () => host.querySelector('.week-strip')!.textContent;
+  expect(week()).toContain('Cardio');
+  await click(button('Training'));
+  await removeNewest();
+  await hideApp();
+  await click(button('Home'));
+  expect(api.deleteWorkout).toHaveBeenCalledOnce();
+  expect(week()).not.toContain('Cardio');
+});
+
 /** The older session is on its day, and in the totals, of every copy and slow answer. */
 function countOlderSession() {
   const counted = {
