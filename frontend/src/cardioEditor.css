@@ -9,37 +9,36 @@
   gap: 0.625rem;
 }
 
-/* Three in a row. A last row of one would leave a hole, so seven stand as 3 + 2 + 2, eight as 3 + 3 + 2. */
+/* Two in a row on the narrowest phones, one with large text. */
 .logger-screen .cardio-set-fields {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
   gap: 0.625rem 0.5rem;
 }
 
-.logger-screen .cardio-set-fields > label {
-  grid-column: span 2;
-}
-
-.logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4),
-.logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4) ~ label,
-.logger-screen .cardio-set-fields > label:nth-child(7):nth-last-child(2),
-.logger-screen .cardio-set-fields > label:nth-child(8):last-child {
-  grid-column: span 3;
-}
-
-/* On the narrowest phones and with large text two in a row, or one. */
-@media (max-width: 21.4rem) {
-  .logger-screen .cardio-set-fields {
-    grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
-  }
-
-  .logger-screen .cardio-set-fields > label:nth-child(n) {
-    grid-column: auto;
-  }
-
+@media (max-width: 21.39rem) {
   .logger-screen .cardio-set-fields > label:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+
+/* Otherwise three. One field alone in the last row would leave a hole, so seven stand as 3 + 2 + 2
+   and eight as 3 + 3 + 2. */
+@media (min-width: 21.4rem) {
+  .logger-screen .cardio-set-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .logger-screen .cardio-set-fields > label {
+    grid-column: span 2;
+  }
+
+  .logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4),
+  .logger-screen .cardio-set-fields > label:nth-child(4):nth-last-child(4) ~ label,
+  .logger-screen .cardio-set-fields > label:nth-child(7):nth-last-child(2),
+  .logger-screen .cardio-set-fields > label:nth-child(8):last-child {
+    grid-column: span 3;
   }
 }
 
