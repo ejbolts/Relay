@@ -221,11 +221,18 @@ export function ProgressScreen({
   );
   const [editOpen, setEditOpen] = useState(false);
   const openSelectedEdit = useCallback(() => setEditOpen(true), []);
+  // Read when Hide is used, not when this renders: the app passes a new function each time it
+  // renders. Renewed with it, Hide and the functions below that follow the exercise would hold on
+  // to each other's old renders, and with them the sessions of every exercise opened.
+  const exercisesMerged = useRef(onExercisesMerged);
+  useEffect(() => {
+    exercisesMerged.current = onExercisesMerged;
+  });
   const setSelectedHidden = useCallback(
     async (exercise: Exercise, hidden: boolean, undoable: boolean) => {
       try {
         await api.updateExercise(exercise.id, { hidden });
-        await onExercisesMerged?.();
+        await exercisesMerged.current?.();
         showToast({
           message: exerciseHiddenNotice(hidden),
           action: undoable
@@ -245,7 +252,7 @@ export function ProgressScreen({
         });
       }
     },
-    [onExercisesMerged, showToast, dismissToast],
+    [showToast, dismissToast],
   );
   const toggleSelectedHidden = useCallback(() => {
     if (selectedExercise) void setSelectedHidden(selectedExercise, !selectedExercise.hidden, true);
