@@ -55,3 +55,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 10:00 Lead takes 726-1 and 741-1 itself, ASTRA.md updated. #730 mine from 10:15
 - 10:06 E6 built (split-counts-day-in-order 34594a5c on #746 + #739), rule starts on a fixed date (4 Jan 2027, in 2 files): main question for the fresh reviewer rev-split-day (8411/8412). E5 a68e636a: my recheck runs (b7x0rjiqq)
 - 10:11 E5 open as #747 (a68e636a, on #733), rechecked by me; the one odd run was Relay's own late pop-up taking the focus. Limits 10:09: 65 % / 9 %. Next: #730 from 10:15
+- 10:12 #730 taken over: own branch feature/first-start-filled-fix-2 from f3d6040c, worktree /home/user/wt/first-start-2. Plan: a press ends with its click or pointercancel; pointerup only starts a wait (500 ms) for the click; no scroll and leave handlers. I build it myself, a fresh reviewer checks

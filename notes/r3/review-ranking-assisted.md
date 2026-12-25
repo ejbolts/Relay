@@ -42,4 +42,22 @@
 ## Not checked
 - A native build on a device (read the code: old builds show old figures in the new order). Mobile tsc not repeated. The Top set chart with a 0 drawn in it.
 
-# Second look: 1adc3993, e81a40f5 and the merge with #746 (b726be48), in progress
+# Second look: 1adc3993, e81a40f5, merged with #746 (b726be48)
+**Verdict: merge.** Findings 1 and 2 are gone. One small should-fix, which can also follow later.
+- **Should-fix: the chart's weekly point has no test** (`ProgressScreen.tsx:516`). With `point[metric] > best[metric]` there, all tests of that screen stay green, yet a week would then show
+  the most help. So the pull request's "Each rule was taken out once, and its tests fail" isn't true for this one: add a test or change the sentence. The other 16 rules, and the pounds test: red.
+- **Optional:** only zeros in the chosen range (soon true for whoever needs no help) draws an axis from -1 to 1. `niceTicks` in `trainingSummary.ts:213` widens a flat line downwards too.
+- **Optional:** the finish summary can now say "0 kg × 5, three sessions running" (`FinishedWorkoutPopup.tsx:127`); the tile's words are "No help × 5". A 0 couldn't get there before.
+- **Optional, rare:** with machine weights evened out, 29.2 kg × 8 and 40 kg × 12 (= 29.22) in one session: tile takes 8 reps, the ranking's rule rounds first and takes 12 (`machineWeights.ts:73`).
+
+**Answers**
+1. **Other lifts:** the same as on #746. 288 exercises of 17 accounts (17,101 sessions) and 335 with random sets added, each in 5 machine views, 3 measures, 3 ranges: 3,115 of 3,115 views equal;
+   guide example and 2,310 finish summaries (106 plateaus) equal. The new 0 rule doesn't look at the lift, but the server never sends 0 with a ratio elsewhere (0 of 1,412).
+   `weeklyBestPoints`: no caller left out on web, in mobile/ or on another branch.
+2. **Zero, empty, equal help, two sessions on a day:** tile = ranking in 26 of 26 random assisted lifts, 24 with two sessions on one day. They still differ for sets of 31+ reps, sample workouts and
+   sessions with only a failed set (as every lift's tile), and for a 0 without a body weight.
+4. **0 without a body weight:** the page's answer has nothing that tells it from empty (weight, volume and estimate are 0, ratio is null). It would take a new field. Leaving it is reasonable:
+   records earn nothing there either, and a check-in dated on or before that day solves it.
+   **Home's "Up next":** true today, but #700 and #703 don't fix it: both still call `topWorkingSet(sets)` without the kind of lift. It needs one line after them; the text says that correctly.
+5. **Screens:** tile on one line at 320, 360, 390, in kg light, kg dark and lb dark. Page, chart and ranking agree. Text: true and plain, apart from the sentence above.
+- 61 open branches against the new head: no conflict (`git merge-tree`). Mobile tsc 0. 108 web and 50 server tests pass. Not checked: a native build, and mobile's tests.
