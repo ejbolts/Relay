@@ -1169,7 +1169,7 @@ def list_body_measurements(db: Session, user: User) -> list[BodyMeasurement]:
 @router.post("/body-measurements", response_model=BodyMeasurementRead)
 def save_body_measurement(
     payload: BodyMeasurementCreate, db: DbSession, user: CurrentUser
-) -> BodyMeasurement:
+) -> BodyMeasurement | BodyMeasurementRead:
     of_that_day = select(BodyMeasurement).where(
         BodyMeasurement.user_id == user.id,
         BodyMeasurement.measurement_date == payload.measurement_date,
@@ -1204,9 +1204,12 @@ def save_body_measurement(
     # Both apps also refresh their body check-ins when the revision moves.
     bump_workout_cache_revision(db, user.id)
     reconcile_profile_awards(db, user)
-    db.commit()
+    # Once this is saved another device can delete it. Failing on that would make the app send the
+    # check-in again and bring it back, so the answer is complete before the save.
     db.refresh(measurement)
-    return measurement
+    saved = BodyMeasurementRead.model_validate(measurement)
+    db.commit()
+    return saved
 
 
 @router.get("/body-measurements/export.csv")

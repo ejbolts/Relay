@@ -9,6 +9,8 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 from test_exercise_merge import custom, official
 from test_exercise_merge import merge as merge_exercises
 from test_personal_records import stored_records
@@ -245,3 +247,58 @@ def test_two_devices_saving_the_same_day_at_once_both_succeed(client, other):
     assert latest["measurement_date"] == str(yesterday)
     assert (latest["weight_kg"], latest["notes"]) == (90, "Before breakfast")
     stored_records(client.user["id"])
+
+
+@pytest.fixture
+def device(client):
+    """A signed-in device that gets a server error as an app does, instead of the exception."""
+    with_errors = TestClient(client.app, raise_server_exceptions=False)
+    with_errors.cookies = client.cookies
+    yield with_errors
+    with_errors.close()
+
+
+@pytest.mark.parametrize("weighed_before", [False, True])
+def test_a_check_in_deleted_right_after_it_is_saved_stays_deleted(
+    client, device, monkeypatch, weighed_before
+):
+    """An app takes a server error for a check-in that isn't saved, and sends it again."""
+    day = {"measurement_date": str(date.today())}
+    if weighed_before:
+        client.post("/api/body-measurements", json={**day, "weight_kg": 74}).raise_for_status()
+    commit, deleted = Session.commit, []
+
+    def delete_after_commit(db):
+        rows = [item for item in db.identity_map.values() if isinstance(item, BodyMeasurement)]
+        commit(db)
+        if rows and not deleted:
+            deleted.append(rows[0].id)
+            answer = client.delete(f"/api/body-measurements/{rows[0].id}")
+            assert answer.status_code == 204, answer.text
+
+    monkeypatch.setattr(Session, "commit", delete_after_commit)
+    answer = device.post("/api/body-measurements", json={**day, "weight_kg": 73, "notes": " Home "})
+    assert answer.status_code == 200, answer.text
+    assert len(deleted) == 1
+    assert (answer.json()["id"], answer.json()["weight_kg"]) == (deleted[0], 73)
+    assert client.get("/api/body-measurements").json() == []
+
+
+def test_a_saved_check_in_is_answered_as_it_is_listed(client):
+    for weight, notes in ((73.25, " Home "), (72, None)):
+        payload = {"measurement_date": str(date.today()), "weight_kg": weight, "notes": notes}
+        answer = client.post("/api/body-measurements", json=payload)
+        assert answer.status_code == 200, answer.text
+        assert [answer.json()] == client.get("/api/body-measurements").json()
+
+
+def test_a_check_in_that_could_not_be_saved_is_reported(client, device, monkeypatch):
+    def fail(db):
+        raise OperationalError("COMMIT", {}, Exception("disk I/O error"))
+
+    payload = {"measurement_date": str(date.today()), "weight_kg": 73}
+    with monkeypatch.context() as broken:
+        broken.setattr(Session, "commit", fail)
+        assert device.post("/api/body-measurements", json=payload).status_code >= 500
+    assert client.get("/api/body-measurements").json() == []
+    assert device.post("/api/body-measurements", json=payload).status_code == 200
