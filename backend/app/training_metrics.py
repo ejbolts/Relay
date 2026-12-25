@@ -468,7 +468,7 @@ def seed_muscle_mappings(db: Session, user_id: str) -> None:
     if changed:
         # Workout snapshots contain these credits; invalidate old snapshots after a default update.
         set_setting(db, user_id, "workout_cache_revision", str(uuid4()))
-        db.commit()
+    db.flush()
 
 
 def workout_query(user_id: str):

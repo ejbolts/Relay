@@ -85,6 +85,7 @@ def fill(rng: random.Random) -> None:
         Exercise,
         Friendship,
         TrainingWorkout,
+        User,
         WorkoutCategory,
         WorkoutComment,
         WorkoutMovement,
@@ -99,9 +100,10 @@ def fill(rng: random.Random) -> None:
         users = []
         for index, name in enumerate(("Bench Main", *FRIENDS)):
             username = MAIN if index == 0 else f"bench-{name.lower()}"
-            user = create_user(
+            account = create_user(
                 db, get_settings(), username=username, display_name=name, password=PASSWORD
             )
+            user = db.get(User, account.id)
             user.sex = "male" if index % 2 == 0 else "female"
             users.append(user)
             exercises = {
