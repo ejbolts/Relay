@@ -145,7 +145,7 @@ another one to merge first.
   "already seen" is late. It can come up again on a new day. The bell always has it. What a person opens themselves always
   opens: today the version badge does nothing once a popup has shown in that visit.
 - **Done when:** Tests cover a slow answer, a tab changed while waiting, and a reward and a review due together.
-- **Status:** Being built.
+- **Status:** In review.
 
 ### A12. A missed day opens with its plan
 
