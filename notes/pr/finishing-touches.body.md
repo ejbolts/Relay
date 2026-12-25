@@ -1,4 +1,4 @@
-**Merge #692 first.** This branch contains its commits. No server change and no migration. Planned as [D11 in the review's change list](https://github.com/ejbolts/Relay/blob/6cc31932efb1d65fbf3164ed778acbfee33af89b/docs/reviews/2026-12-24-app-review/CHANGES.md#d11-finishing-touches).
+**Merge #681 and #692 first.** This branch contains their commits. No server change and no migration. Planned as [D11 in the review's change list](https://github.com/ejbolts/Relay/blob/6f628ca8470ac8a6bca52db15ba8acce4dbc277c/docs/reviews/2026-12-24-app-review/CHANGES.md#d11-finishing-touches).
 
 ## What changed and why
 
@@ -19,36 +19,36 @@ Left out, because other pull requests cover them: "Display name" on the sign-up 
 
 | Large text (200%), before | After |
 | --- | --- |
-| <img width="250" alt="Before at 320 pixels: the title runs under the close button and Save measurements is cut off" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/popup-measurements-before-text200-320x844.jpg"> | <img width="250" alt="After: the title and the button label are whole" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/popup-measurements-after-text200-320x844.jpg"> |
-| <img width="250" alt="Before at 360 pixels: Edit split runs under Save" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/popup-edit-split-before-text200-360x780.jpg"> | <img width="250" alt="After: Edit split stands beside Save" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/popup-edit-split-after-text200-360x780.jpg"> |
+| <img width="250" alt="Before at 320 pixels: the title runs under the close button and Save measurements is cut off" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/popup-measurements-before-text200-320x844.jpg"> | <img width="250" alt="After: the title and the button label are whole" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/popup-measurements-after-text200-320x844.jpg"> |
+| <img width="250" alt="Before at 360 pixels: Edit split runs under Save" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/popup-edit-split-before-text200-360x780.jpg"> | <img width="250" alt="After: Edit split stands beside Save" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/popup-edit-split-after-text200-360x780.jpg"> |
 
 | Cardio metrics, light theme, before | After |
 | --- | --- |
-| <img width="250" alt="Before: black fields and pale labels" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/cardio-metrics-dialog-before-390x844.jpg"> | <img width="250" alt="After: light fields and readable labels" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/cardio-metrics-dialog-after-390x844.jpg"> |
+| <img width="250" alt="Before: black fields and pale labels" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/cardio-metrics-dialog-before-390x844.jpg"> | <img width="250" alt="After: light fields and readable labels" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/cardio-metrics-dialog-after-390x844.jpg"> |
 
 | Opened workout, before | After |
 | --- | --- |
-| <img width="250" alt="Before: a nearly black line under each exercise" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/training-opened-workout-before-390x844.jpg"> | <img width="250" alt="After: one light line between exercises" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/training-opened-workout-after-390x844.jpg"> |
+| <img width="250" alt="Before: a nearly black line under each exercise" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/training-opened-workout-before-390x844.jpg"> | <img width="250" alt="After: one light line between exercises" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/training-opened-workout-after-390x844.jpg"> |
 
 | Notifications, before | After |
 | --- | --- |
-| <img width="250" alt="Before: the date line starts with a dot" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/home-notifications-before-390x844.jpg"> | <img width="250" alt="After: the date on its own line" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/home-notifications-after-390x844.jpg"> |
+| <img width="250" alt="Before: the date line starts with a dot" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/home-notifications-before-390x844.jpg"> | <img width="250" alt="After: the date on its own line" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/home-notifications-after-390x844.jpg"> |
 
 | App guide, before | After |
 | --- | --- |
-| <img width="250" alt="Before: Use Find to search for people" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/guide-social-before-390x844.jpg"> | <img width="250" alt="After: Open Friends to search for people" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/guide-social-after-390x844.jpg"> |
+| <img width="250" alt="Before: Use Find to search for people" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/guide-social-before-390x844.jpg"> | <img width="250" alt="After: Open Friends to search for people" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/guide-social-after-390x844.jpg"> |
 
 | Profile name, before | After |
 | --- | --- |
-| <img width="250" alt="Before: the field is called Name" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/settings-profile-name-before-390x844.jpg"> | <img width="250" alt="After: the field is called Profile name" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/settings-profile-name-after-390x844.jpg"> |
+| <img width="250" alt="Before: the field is called Name" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/settings-profile-name-before-390x844.jpg"> | <img width="250" alt="After: the field is called Profile name" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/settings-profile-name-after-390x844.jpg"> |
 
 | After Pin badge, before | After |
 | --- | --- |
-| <img width="250" alt="Before: the popup closes and nothing says the badge is pinned" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/unlock-pinned-before-390x844.jpg"> | <img width="250" alt="After: the message Badge pinned to your profile" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/unlock-pinned-after-390x844.jpg"> |
+| <img width="250" alt="Before: the popup closes and nothing says the badge is pinned" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/unlock-pinned-before-390x844.jpg"> | <img width="250" alt="After: the message Badge pinned to your profile" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/unlock-pinned-after-390x844.jpg"> |
 
 | Keyboard focus on Home, before | After |
 | --- | --- |
-| <img width="250" alt="Before: the control in focus is under the tab bar" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/home-keyboard-focus-before-390x844.jpg"> | <img width="250" alt="After: the same control stands above the tab bar" src="https://raw.githubusercontent.com/ejbolts/Relay/ef85383c6ac0809c5f62494359d4e201084aa31d/app-review-2026-12-24/finishing-touches/home-keyboard-focus-after-390x844.jpg"> |
+| <img width="250" alt="Before: the control in focus is under the tab bar" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/home-keyboard-focus-before-390x844.jpg"> | <img width="250" alt="After: the same control stands above the tab bar" src="https://raw.githubusercontent.com/ejbolts/Relay/4dc34d49b4c2bbbf111cb61b66efe2255f21a24b/app-review-2026-12-24/finishing-touches/home-keyboard-focus-after-390x844.jpg"> |
 
 ## How it was checked
 

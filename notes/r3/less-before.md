@@ -15,7 +15,7 @@
 | Shared script (photos) | 14,898 | 13,082 |
 | **Together** | **272,591** | **256,124** (-16,467, 6%) |
 
-Four files before and after. All pull requests together (rehearsal, up to #730): 293,215 without this branch, 274,928 with its first commit; @@ALL@@
+Four files before and after. All pull requests together: 293,215 without this branch (up to #730); with it 274,928 (up to #730) and 276,311 (up to #732). Today's develop built the same way: 272,380. So with this branch alone everything together is 3.9 KB above today, inside the 5 KB of "Done when"; the list below takes it under.
 
 What moved, by minified size: the text of What's new 9.8 KB (8.6 KB more with all pull requests), rows of the inbox with their page buttons, the full trend chart, photo zoom, the form after a password reset, and the page's copy of the styles only those use.
 
@@ -24,9 +24,9 @@ Minified bytes in the merged copy; a third of that arrives compressed. "Leaves" 
 
 | PR | What arrives too early | How |
 |---|---|---|
-| **#719** (#731 contains it) | `workoutFinish.ts` 5,235: `workoutDraft.ts` line 4 imports only `finishedSet` | Move `finishedSet` to `workoutAutoSave.ts`, whose functions it uses and which Home has anyway; import it from there in both files |
+| **#719** (#731 contains it) | `workoutFinish.ts` 5,235: `workoutDraft.ts` line 4 imports only `finishedSet` | Move `finishedSet` (10 lines) to a small file of its own; the three functions it uses are in files Home has anyway. `workoutFinish.ts` keeps exporting it for the native app |
 | **#731** | `activeWorkoutSyncDiff.ts` 5,891: `useWorkoutSyncQuestion.ts` line 2 imports only `savedWorkoutOf` | Move `savedWorkoutOf` (9 lines) into `useWorkoutSyncQuestion.ts` or `workoutDraft.ts`; the dialog imports it from there |
-| **#727** | `cardioForm.ts` 1,975: `cardioWorkout.ts` line 1 | Move `cardioFormProblem`, the metric errors check and `finishedCardioSession`/`queueCardioSession` to a file only the cardio form imports; `useFinishedWorkoutQueue.ts` line 3 then loads `queueCardioSession` with `import()` before it queues. What Home reads (`cardioSessionsOf`, `cardioNotIn`, `withSentCardioMetrics`, `keepSentCardioMetrics`) stays. Mind: queueing must work offline (the file is in the offline set) and before the form closes |
+| **#727** | `cardioForm.ts` 1,975: `cardioWorkout.ts` line 1 | Move `cardioFormProblem` and the check of the metrics (lines 24-45) to a file only `CardioScreen.tsx` imports; that screen loads later anyway. With `finishedCardioSession` moved too, the screen builds the finished session and `queueCardio` only stores it: about 1.5 KB more. No `import()` in the save itself, so a session is still stored on the tap, also offline. What Home reads (`cardioSessionsOf`, `cardioNotIn`, the two `...SentCardioMetrics`) stays |
 | **#713** (#716, #720, #728 contain it) | `editAwardLoss.ts` 1,739 and `borderImpact.ts` 438; also `WorkoutConflictDialog.tsx` 1,120, already in develop | Keep only the class `WorkoutEditKeptOpen` in a file of its own (App.tsx line 183 needs nothing else); `saveEdit` loads the rules with `import()` when an edit is saved; the conflict dialog through `lazyScreens.tsx`, as `BorderLossDialog` is |
 | **#717** (#726, #727 contain it) | `weighInCheck.ts` 1,456 and `WeighInQuestionDialog.tsx` 1,116 | `WeighInQuestionDialog` through `lazyScreens.tsx` with `soon: true`; the clear case. The rule itself must answer inside the tap on Save, so load it with `soon: true` too or leave it |
 | **#693** | `liveRestTimer.ts` 1,166: `sessionCleanup.ts` line 29 imports only `writeStoredRestTimer` to clear it | Remove the key directly there (`storage.removeItem(LIVE_REST_TIMER_KEY)`), the key in a file Home already has |

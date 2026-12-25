@@ -11,3 +11,6 @@
 
 ## Ports (25 Dec, after two mix-ups)
 Before each run against a server check that it is yours: `ps -o args= -p $(lsof -ti tcp:<port> -sTCP:LISTEN)` must name your worktree. If your own server failed to start because the port was taken, your script would click in somebody else's data.
+
+## Heavy commands wait in line (25 Dec, 02:42 UTC, after two restarts of the machine under load 60)
+Start every heavy command (tsc, vite build, vitest, jest, pytest longer than some seconds, long browser scripts) as `/tmp/relay-review/heavy.sh <command>`: at most four run at once. Because it may have to wait, run it in the background and wait for its notification. Servers and quick commands go without it. Keep servers to the ones you use right now.

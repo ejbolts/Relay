@@ -1,4 +1,4 @@
-**Merge #692 first.** This branch contains its commits. No server change and no migration. Planned as {{plan:D11|D11 in the review's change list}}.
+**Merge #681 and #692 first.** This branch contains their commits. No server change and no migration. Planned as {{plan:D11|D11 in the review's change list}}.
 
 ## What changed and why
 

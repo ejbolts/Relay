@@ -1,4 +1,4 @@
-**Merge #681, #686 and #699 first** (#686 needs #682, #699 needs #680). This branch contains their commits, so until then their changes show up here too. Planned as {{plan:A11|A11 in the review's change list}}.
+**Merge #681, #686, #699 and #732 first** (#686 needs #682, #699 needs #680, #732 needs #692). This branch contains their commits, so until then their changes show up here too. Planned as {{plan:A11|A11 in the review's change list}}.
 
 ## What changed and why
 
@@ -22,7 +22,7 @@ Nothing is lost by waiting. The bell lists What's new and the review, the Collec
 
 | Before | After |
 | --- | --- |
-| {{img:/tmp/relay-review/media/popups-wait/popups-training-before.gif|Before: Training is tapped and the weekly review opens over it}} | {{img:/tmp/relay-review/media/popups-wait/popups-training-after.gif|After: Training is tapped and simply opens}} |
+| {{gif:/tmp/relay-review/media/popups-wait/popups-training-before.gif|Before: Training is tapped and the weekly review opens over it}} | {{gif:/tmp/relay-review/media/popups-wait/popups-training-after.gif|After: Training is tapped and simply opens}} |
 | {{img:/tmp/relay-review/media/popups-wait/popups-training-before-360x780.png|Before at 360 pixels: the review covers Training}} | {{img:/tmp/relay-review/media/popups-wait/popups-training-after-360x780.png|After at 360 pixels: Training}} |
 | {{img:/tmp/relay-review/media/popups-wait/popups-training-before-440x956.png|Before at 440 pixels}} | {{img:/tmp/relay-review/media/popups-wait/popups-training-after-440x956.png|After at 440 pixels}} |
 
@@ -39,7 +39,7 @@ Nothing is lost by waiting. The bell lists What's new and the review, the Collec
 | Weekly review | On any screen, also during a workout | Home, one per visit |
 | What's new | Again after a slow answer, though already seen | Home, one per visit, not again |
 | Rewards that were waiting | On Training too, and 5 seconds after another popup | Home, one per visit |
-| A reward you just earned | After Done | The same, just as fast |
+| A reward you just earned | After Done, or where you saved a weigh-in or cardio | After Done just as fast; otherwise when you next open Home |
 | Tour for a new account | Tour, then the import step | The same |
 | Home Screen guide | One per visit | The same, and not once you have tapped |
 | Turn on rest alerts? | Over the workout just started | The same, but not once you have tapped in it |
@@ -51,6 +51,8 @@ Not changed: the finish popup, "Still working out?" and sync conflicts. They ans
 
 - In the running app, old and new: slow answers, changing tabs while it loads, a finger held down, scrolling, a tap at the moment a popup opens, reward and review together, offline, reduced motion, a running workout, a second device, the next day, a new account.
 - Done to the reward: 0.51 to 0.57 seconds with #681 alone, 0.52 to 0.53 now (six runs each, taking turns).
+- **An independent review** tried to break it and recommends merging. It found one fault, now fixed with a test: somebody who scrolled at the very moment Home replaced its loading outline got no popup or tip until the next touch.
+- Startup grows by 2.8 KB (compressed), just under 1 %.
 - More than 300 related web tests and 65 mobile tests, typecheck, lint and build. The tips and the rest alerts "not once you have tapped" are covered by tests only.
 
 **To try it:** open Relay and tap Training at once. Nothing opens over it. Close it, open it again and leave it alone: the review opens on Home. This needs a week with training that you have not reviewed yet.

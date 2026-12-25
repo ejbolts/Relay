@@ -1,55 +1,53 @@
-# C5 next-reward: PAUSED at the usage limit, not ready for review yet
+# C5 next-reward: READY FOR REVIEW
 
-Branch `feature/next-reward` at d0353900, pushed, nothing uncommitted. Stacked on #705
-(`feature/rewards-for-years`). Worktree `/home/user/wt/next-reward`. Both servers (8365, 8366) are stopped.
+Branch `feature/next-reward` at 80be4f5c, pushed, nothing uncommitted. PR text: `/tmp/relay-review/pr/next-reward.md`.
+Contains #705 (with #682, #686), #681 and #706. My servers are stopped, my trial worktrees removed.
 
-## Done
-- Profile: "Next: Regular", bar, "43 / 50 workouts … 26 collected" under the badges; opens the Collection there.
-  Only the count when no turning-up reward is within 91 days (sample-heavy: "47 collected").
-- Collection: a new account opens on First Steps; an earned level shows the next one; the strength standard is
-  explained inside, with a link to choose it.
-- Finish pop-up: one row, only without a record, only if this workout moved the reward and it is at least 80 % done
-  and at most 30 days away. Worked out on the phone from the kept Collection.
-- Found on the way, also on the base: a Collection or editor opened before your profile had loaded was closed by the
-  load. Fixed with a key in `SharedProfiles.tsx`, with a test.
-- Release notes, `mobile/PARITY.md` and the technical reference are written.
+## Merging
+- `merge-order.py --only none --pairs feature/next-reward`: no conflict with any open pull request.
+- **#681** is merged in: real overlap in four profile files. **#706** is merged in: `size` on `ProfileAvatar` comes from there, not #720.
+- **#714, #720, #728 and #693** only touched the same lines of notes. Mine moved, so they need not come first.
+- **#699** removes `homeReadsShown`, which I used: git was silent, but the merged app crashed. I now use `loading`, which both keep.
+- **Not mine, needs a fix: #681 and #732 together fail the typecheck.** `useToastOnClose.test.tsx` (#732) passes `more={0}` to
+  `UnlockSpotlight`; #681 removed that prop. Whichever goes second drops the line. It is the only type error with everything merged.
+- **C4 (`finish-says-what-you-did`, no pull request yet) conflicts** in `App.tsx`, `FinishedWorkoutPopup.tsx` and its test,
+  `WorkoutLoggerScreen.tsx`, `finishSummary.ts`. Both let the logger hand the save a function. To join them: compute the reward
+  inside C4's `describeFinish`, skip it while another finished workout waits to be sent, and draw `.next-reward` only when no lift
+  is a record and there is no tip. I read C4 at 2ac7842c, while it was still being built.
+- A11 (`popups-wait-for-home`) merges cleanly.
 
-## Checked
-- `tsc -b`: clean, at d0353900. Prettier: clean. ESLint: no findings.
-- 11 test files, 173 tests: passed at d0353900.
-- 8 simulated people over 5 years, checked every 14 days: of about 198 rewards named, 191 were earned later.
-- Layouts compared on the profile at 18 widths, 320 to 440 px. A (one sentence) breaks into two lines up to 375 px for
-  "Million Kilo Club" and up to 410 px for "Living Legend, 948 / 1,000 workouts". B (photo in the border, three rows)
-  was chosen. In that comparison B's last row still broke for Regular at 320 and 330 and for Living Legend up to
-  360 px. I then hid the chevron below 375 px; **that fix has not been measured again**.
-- Finish pop-up row at 320 to 440 px in steps of 10: every row on one line.
-- Merge check: clean with develop and 17 of 20 neighbour branches; the other three are under "Conflicts".
+## Changed since the pause
+- D22: the rule left `finishSummary.ts` and arrives with the logger. Before Home: +113 bytes of script (brotli).
+- The limit went from 91 to 183 days (a newcomer without logged times saw only "1 collected" after First Steps).
+- The row can shrink: at 200 % text it had widened the whole card.
 
-## Left, in this order
-1. Look at the pictures in `/tmp/relay-review/media/next-reward/`. I have looked at the profile at 390 (light) and 360
-   (after), the Collection at 390 and 320 (after) and the first pop-up at 320, 390 and 440. The before, dark and most
-   360 and 440 pictures are taken but not looked at.
-2. Finish pop-up: with a record the row must be hidden (tested in vitest, not seen in the app; the run was stopped).
-   The before pictures are missing. Compare the card with the plain sentence:
-   `/tmp/relay-review/next-reward/finish-plain-{390x844,320x568}.png`.
-3. Profile row again at 320 to 440 (`compare.mjs`), then `wrap-check.mjs` for `profile,collection,finished` with the
-   baseline; the other sizes in BRIEF, 200 % text and 1440x900.
-4. Timing through `lock.py`: sample-heavy Home and finish pop-up, old against new. **Not measured at all yet.**
-5. Mobile typecheck: `mobile/` imports `finishSummary.ts`, which now imports `nextReward.ts` (one new optional field).
-6. PR text in this file, then hand back.
+## Checks
+| Check | Result | On |
+| --- | --- | --- |
+| 16 related test files, 211 tests | pass | the commit before the last |
+| `nextReward`, `ProfileNextReward`, `finishSummary` tests (36) | pass | 80be4f5c |
+| Typecheck web | clean | the commit before the last; the last one inside the trial merge below |
+| Typecheck native, ESLint, Prettier | clean | 80be4f5c |
+| Trial merge with all 57 open pull requests: 6 test files, 74 tests | pass | 80be4f5c |
+| Trial merge: typecheck | 1 error, #681 with #732 (above) | 80be4f5c |
+| wrap-check `profile,collection`, 3 accounts, 6 widths | 7 new against the old baseline, all from #705's texts; 15 fixed | 80be4f5c |
+| Finish pop-up without and with a record | row shown / absent from the start | 80be4f5c |
+| Home, sample-heavy, 6 rounds each | median 457 ms after, 404 before, range 324 to 583 | 80be4f5c |
 
-## How to go on
-- `/tmp/relay-review/next-reward/restart.sh 8365 /home/user/wt/next-reward` (after) and
-  `restart.sh 8366 /home/user/wt/rewards-years` (before). The build in the worktree's `dist` is current.
-  A restart also resets the sample data.
-- `WEIGHT=90 node finish.mjs 8365 after-record sample-regular`, then `WEIGHT=20 node finish.mjs 8366 before sample-regular`.
-- `profile.mjs`, `coll.mjs` and `sess.mjs` in the same folder take the other pictures.
+With slow tests at the normal 5 s limit `AppFinishSummary.test.tsx` timed out on this busy machine; it passes with 60 s.
 
-## Conflicts for whoever merges
-- #681 `keep-unlocked-rewards` and A11 `popups-wait-for-home`: `ProfileBorderPicker.tsx`, `ProfileIdentity.tsx`,
-  `ProfileScreen.tsx`, `SharedProfiles.tsx`; A11 also the technical reference. Seen for #681: take its `place` and
-  `{...ownProfile}`, add `workouts` to its `Pick`, keep `key="identity"`, and open the row with
-  `place: { tab: 'borders', key: border }`. A11's own conflicts were listed, not read.
-- A11 against `UnlockSpotlight.tsx` conflicts with #705 already, without this branch.
-- `cardio-without-signal`: only the technical reference; not read.
-- For C4: the row is `summary.nextReward` from `finishReward()`; `onSave` has a second argument, `hasRecord`.
+## Known gaps
+- Offline and "right after earning" were run before the last commit. The reward named after First Steps is covered by a test only.
+- "Next: Bench Club IV" in the Collection takes two lines on the narrowest phones.
+- The finish pop-up was photographed, not run through `wrap-check`; its row was measured at 13 widths instead.
+- REWARDS.md lists "weeks" among the rewards for turning up; the ones that only add up are months.
+- Heavy sees only "47 collected": it has every reward of this kind.
+
+## What a reviewer should attack
+- `nextReward.ts`: a reward named that needs more training than usual, above all seasons (`SEASON_ROOM`, five days a week).
+- `finishReward`: a wrong count (backdated, resumed or second workout of the day, one still waiting to be sent).
+- `key="identity"` in `SharedProfiles.tsx`: anything that relied on the profile card starting afresh.
+
+## Best pictures (`/tmp/relay-review/media/next-reward/`)
+`profile-regular-{before,after}-390x844`, `collection-new-{before,after}-390x844`, `finish-regular-{before,after}-390x844`,
+`finish-regular-after-record-390x844`, `collection-strength-level-after-390x844`, `collection-standard-after-390x844`.

@@ -1,4 +1,4 @@
-**Merge #727 first.** This branch contains its commits. No conflict with #724, #716 and #712, which touch the same screens. Web only. Planned as {{plan:D10|D10 in the review's change list}}.
+**Merge #727 first.** This branch contains its commits. #724, #716 and #712 touch the same screens: they merge without a conflict, and the tests pass with all of them together. Web only. Planned as {{plan:D10|D10 in the review's change list}}.
 
 ## What changed and why
 
@@ -25,7 +25,23 @@ Without a connection, Home kept saying "Up next" with a Start button for the wor
 
 ## How it was checked
 
-{{checks}}
+In the running app with the sample accounts, with the connection cut between the phone and the server:
+
+| Case | Home says |
+| --- | --- |
+| Finished without signal, also after closing and opening the app | Done today |
+| Signal back, a rest day is next | Rest day |
+| Opened at 00:20 the next day, still without signal | Done yesterday |
+| Discarded without signal | Up next, as before |
+| Refused by the server | Up next, with the review card |
+| Only cardio logged, a lifting day is next | Up next |
+| {{two}} |
+| Split by date, finished without signal and after syncing | Done today, until midnight. Before, it offered the same day again |
+
+- **New tests:** the three for Home and the pop-up fail on the old code. The rule has 12 more, with days that have several types and an answer from the server that got lost.
+- 349 related web tests in 16 files, the typecheck, eslint, Prettier and the build.
+- A trial merge with #724, #716, #712 and #720: no conflict, and the tests and the typecheck pass.
+- 16 phone widths from 320 to 440 pixels, and light and dark at 390: {{wrap}}
 
 **To try it:** start the workout on Home, switch on flight mode and finish it. Home says "Done today". Switch flight mode off, and the next day of your split appears.
 

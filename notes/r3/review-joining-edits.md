@@ -5,3 +5,13 @@
 - 77 web tests: 76 pass, 1 timeout under load (not-friends toast), to rerun
 - mobile + web hooks drop the sync on refusal, so `unanswered` cannot block after a refusal.
 - merge() in active_workouts.py: 9 repeated over partner's own correction back to the start value (8) wins (remote == base). Already so with Retry before this change.
+- "same link again while waiting" -> "This code has expired. Ask for a new one." although they are in the session (server answers used codes so before "already here").
+- toast at 200% text clamps to 3 lines and cuts the sentence; role=alert assertive (error) / status polite.
+- sign-out mid-wait: fine. Header arrow with changes undone: session opens. plain-nolive join: 1 request, start sheet.
+- trial merge with back-one-place resolved in /home/user/wt/rv-joining-m: tsc passes; 49/50, "joining is refused" fails once (#log instead of #training), rerunning
+- merge with back-one-place: "joining is refused" fails for a real reason: AppHistory.back() does nothing while the link's own step back is on its way (step.follows false), so a save finishing in that moment leaves #log. Resolution saved in /tmp/relay-review/rv-joining/merge-back-one-place.patch
+- plain with live workout: 1 request, session open, "Training with Hayden Heavy". Reload while saving: live workout with the partner opens.
+- Stuck wait: failing test + fix verified (8/8 with, fails without): /tmp/relay-review/rv-joining/stuck-wait-fix.patch
+- Partner sync, tried with a small three-way server: partner's own newer value 10 always kept; partner's own correction back to the start value (8) is overwritten by the repeated 9, same as before the change (Retry and next edit).
+- Delete while waiting: session opens. "finding 4" test passes alone (timeout was load).
+- after the 02:41 restart: base tests (without the fix) and mobile train tests requeued through heavy.sh (base2.log, mob.log)

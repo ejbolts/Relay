@@ -4,7 +4,7 @@
 
 Two devices, one workout, a bad connection: sets logged on one of them could disappear without a word.
 
-- **Sets logged offline stay when another device finishes the workout.** Before, the phone cleared its own version as soon as it saw the workout was saved, whatever sets it held. Now it clears it only when the saved workout is what finishing here would have saved, and asks otherwise.
+- **Sets logged offline stay when another device finishes the workout.** Before, the phone cleared its own version as soon as it saw the workout was saved, whatever sets it held. Now it clears it only when the saved workout is what finishing here would have saved, and asks otherwise. That includes the machine each set was done on, its settings, the date and a type you chose.
 - **Finishing no longer ends sets the phone never heard of.** If no save of a workout was ever answered, the finish now says so. The server refuses it while it still has a live copy. If that copy is only the phone's own save, the phone finishes again by itself; otherwise the workout waits for review with both devices' sets.
 - **Fewer needless questions on one phone.** Starting the next workout before a discard or finish got through no longer brings up "Both devices changed".
 - **No false "changed on another device".** If the check after a refused finish gets no answer, the phone checks again.
@@ -33,12 +33,19 @@ No screen is new. Before, the question said "Ended" on both sides and "Keep this
 
 **To try it:** open one workout on two devices. Take one offline and log two sets. Finish on the other, then reconnect the first.
 
+## Found by a later outside review
+
+A phone could lose the machine you recorded. If another device finished the workout with the same weights and reps before the machine arrived there, this phone took its own version for "already saved" and dropped the machine and its settings. Now Relay compares the machine of every set by the same rule as finishing (a single machine on the exercise counts for its sets), then its settings, the date and a chosen type, and asks when one is missing. The same machine recorded in another way, or merged since, doesn't bring up a question.
+
+Checked with the reviewer's test and seven new ones (four fail without the fix, three guard against needless questions), 24,000 generated sequences that now also record machines (no fault; the old rule loses one), and two phones in the running app: {{M719}}
+
 ## Risks
 
 - **"Keep this device" saves a workout of its own.** Sets both devices had are then in both workouts, and count twice until you delete one. The question doesn't say so yet.
 - **The question can flash up.** When both phones hold the same sets, it can show for 2 to 3 seconds after reconnecting, until the list of workouts is back; then it closes by itself. Choosing "Keep this device" in that moment and finishing saves the workout twice. A follow-up change makes it wait for the list.
 - Older apps send no such note and are answered as before, so they can still end another device's sets until they are updated. An older server ignores it.
-- The question can come up when two versions differ only in a note, the name, the order or a superset. A changed type, date or machine setting alone still goes without a question, as before.
+- The question can come up when two versions differ only in a note, the name, the order, a superset, a machine or its settings, the date or a type chosen by hand. Rests, targets, bodyweight and the duration never bring it up, because Relay fills them in by itself. A machine's saved settings are filled in too, a moment after you pick it; if the other device finishes in that moment, Relay asks.
+- If a machine was deleted from the account meanwhile, the question comes up although the finished workout can't hold it any more.
 - No migration.
 
 Platforms: both (shared rules; no `mobile/` source changed). The clearing rule is only in the web app; the native app leaves this to the sync.

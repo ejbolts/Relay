@@ -1,15 +1,16 @@
-**Merge order:** merge #720 (records on assisted and bodyweight lifts) and #724 (missed day) first; both are merged into this branch. No other open pull request conflicts with it.
+**Merge #720 and #733 (one number, one meaning) first**, and what they need: #694, #695, #712, #724, #727 and theirs. All are already merged into this branch, so nothing has to be settled by hand; until then their changes show up here too.
 
 Part of the app review: {{plan:C4|C4 in the review's change list}}.
 
 ## What changed and why
 
-After a workout, the pop-up showed three figures, then grew three times: a suggestion arrived, then a list of records once the server had answered. The records read "All time Relative strength PR · 1.44× BW · at 82.7 kg BW". Without signal there was nothing but the figures.
+After a workout, the pop-up showed three figures, then grew twice while you were reading: a suggestion arrived, then a list of records once the server had answered. The records read "All time Relative strength PR · 1.44× BW · at 82.7 kg BW". Without signal there was nothing but the figures.
 
 Now the pop-up opens complete and keeps its height:
 
 - **What got better:** up to three lifts, then "and 2 more". A record says what it beat: "97.5 kg × 12 · beat 95 kg × 12".
 - **Heaviest yet** is named as news, with an arrow. Only a record has a trophy.
+- **Sets** are the working sets, as in the live header. Warm-ups and cardio are named below: "Plus 2 warm-ups and 1 cardio".
 - **One greeting** at most, in the line over the title: "Your first workout", or "Welcome back" after two weeks.
 - **One next step** at most: compare two machines, or set a rep range.
 - **Without signal** it says the same. The server's answer only corrects a line where it stands, for example to "new best", and the row keeps the room it had. If older training isn't on the phone, the line says "best since 2 Oct" and has no trophy.

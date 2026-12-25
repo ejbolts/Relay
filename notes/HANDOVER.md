@@ -300,3 +300,9 @@ memwatch 31119
 02:11 B10 clicked in A5's 8361 by mistake; A5 told. Port rule in WAVE6.
 02:20 A14 in review (rv-menus, 8377-79).
 02:23 USER ROUND 3 (codex/round3, ROUND3.md): 4 builders started: #714 (1), #719+#731 (2,5; 8441-42), #718 (3), #715 (4). After each: quick independent look, push checks, fix-pr-text, answer the user like rounds 1/2 (tests, commits, risks). C8: tests 16 pass, tsc running, then commit + PR one-number.
+02:28 C8 head 2697a476 (tsc/test running, task brdm5iugl) -> then PR. A15 and C4 told to merge it in.
+02:32 #733 = C8 (after #694,#712,#724,#727). #732: #681 merged in, test prop removed, tsc running (bdfacknnf) -> commit, push, PR text 'Merge #681 and #692 first'. C5 in review (rv-next, 8380-82).
+02:38 #732 now contains #681 (2f6d4685). A11: touch fix + #732 merged (85d1d121+), tests/tsc b79q6e14f -> push, PR popups-wait 'Popups wait for a quiet moment on Home'.
+02:42 SECOND REBOOT 02:41 (load 62-65, 4.3 GB free). heavy.sh (4 slots) introduced, all told. lanes/memwatch pids: 21844 21845 
+02:45 #734 = A11 (after #681,#686,#699,#732).
+02:47 #718 7704380c mobile check failed: split.test.tsx:402 (4 s wait) third time by chance (#688,#720,#718); newer head 62443acb gets its own run. OWNER NOTE: that wait is too short for GitHub's machine (mobile test, not ours).

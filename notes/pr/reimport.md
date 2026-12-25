@@ -22,6 +22,12 @@ If you import from Strong, Hevy or a spreadsheet, rename or merge an exercise an
 | --- | --- | --- |
 | {{img:/tmp/relay-review/media/reimport/import-review-left-out-after-390x844.png|Six lookalikes left out, the new sessions listed first}} | {{img:/tmp/relay-review/media/reimport/import-review-left-out-dark-440x956.png|The same review in the dark theme}} | {{img:/tmp/relay-review/media/reimport/import-review-add-again-after-390x844.png|The deleted session is added again}} |
 
+## Found by a later outside review
+
+If you deleted an imported workout, brought it back with the box, and a newer file then held a second workout with the same day and sets, that second one was left out as "deleted". Now a workout that was brought back counts once: the second one is added, and importing again adds nothing. Undoing the import that brought it back deletes the workout again, and it stays out. Two identical workouts with one deleted still show one as deleted. No migration; workouts brought back before this fix are recognised too.
+
+Checked with the reviewer's test and {{TESTS}}.
+
 ## How it was checked
 
 - An independent reviewer looked twice. The first look found real workouts left out, because only their numbers matched another exercise: 103 of 450 in files with one exercise each. The second look found 0 of 450.

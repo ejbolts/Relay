@@ -27,3 +27,30 @@ The same row at other sizes and in dark:
 | {{img:/tmp/relay-review/media/next-reward/profile-regular-after-360x780.png|The profile at 360 pixels}} | {{img:/tmp/relay-review/media/next-reward/profile-regular-after-440x956.png|The profile at 440 pixels}} | {{img:/tmp/relay-review/media/next-reward/profile-regular-after-dark-390x844.png|The profile in dark}} |
 
 **Two layouts were compared** at 18 widths from 320 to 440 px. One sentence ("26 collected · Next: Regular, 43 / 50 workouts") broke into two lines on most phones as soon as the name was longer. The photo in the border with three short rows stays in place and shows what you'd get.
+
+## How it was checked
+
+- **The sample accounts:** New sees First Steps, Regular sees Regular (43 / 50 workouts), and Edge sees Iron Lady (6,081 / 7,300 t). Heavy has earned everything of this kind, so it just sees "47 collected". It says the same without signal.
+- **Right after earning one:** the row counted First Steps about four seconds after the fifth workout. With no times logged there was then no next reward to see, so the limit was widened from three months to half a year. A test covers that case.
+- **Eight simulated people over five years,** checked every two weeks: a reward was named in 91 to 112 of 131 checks. Of 202 rewards named, 193 were earned later. The other nine were six Christmas borders and three still in progress when the five years ended.
+- **Opening the app:** about 0.1 KB more script before Home, as the rule loads afterwards, and no new request. On the account with 1,652 workouts Home opened in 457 ms, and in 404 ms before. Single runs took 324 to 583 ms, so that is within the variation. The rule itself takes about 1 ms.
+- The rows on the profile and in the pop-up stay in one piece from 320 to 440 px. Only a very long name with a very long count puts the count on its own line, at 320 px. Also looked at up to 1440 px, in dark and at 200 % text.
+- 211 related tests, typecheck for web and native, and lint. 74 of the closest tests also pass with all other open pull requests merged in.
+
+**To try it:** open your profile and tap the row under your badges. Then finish a workout without a record while a reward is nearly there.
+
+## Risks
+
+- The name can change when another reward comes nearer. That is meant.
+- The row counts as the Collection does, so workouts you add for days long past may not all count.
+- For a few seconds after a workout the row still shows the count from before it.
+- At 200 % text the badge row and the name above it are cut off on a phone. That is older, and this change doesn't make it worse.
+- No reward is added, changed or taken away.
+
+## Android and iOS
+
+The rule is in a shared module (`frontend/src/nextReward.ts`). The native app doesn't show it yet, which is listed in `mobile/PARITY.md`.
+
+_Suggestion, not tested on Android/iOS:_ the same row fits under the badges on the app's own profile.
+
+Platforms: web (mobile gap recorded in mobile/PARITY.md)
