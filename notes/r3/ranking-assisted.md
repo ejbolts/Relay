@@ -15,7 +15,23 @@ Now: Avery 20 x 8, Riley 30 x 8, Blake 40 x 8.
 - **Own exercises differ:** each member's own name and equipment decide, as for their records, so both viewers see the same. A lifted weight ranks above help; the bar is then one piece in the leader's colour.
 - **Machine weights evened out:** help x factor, with ≈, as records do.
 - **0 kg:** counts as no help and leads. An empty weight stays out. On other lifts 0 stays out, also on "Band-assisted Bench Press" with a barbell.
-- **1 to 30 reps** still applies, as in records.
+- **1 to 30 reps** still applies, as in records. The tile has no such limit, on any lift.
+
+## After the review (findings 1 to 3)
+- **Tile and Top set chart** (`progressChart.ts`): `hasProgressValue` lets a 0 in only with reps and a ratio; `beatsPoint` is the order (least help by `countedWeight`, then reps; equal ones: the latest, as before). `bestSetLabel`: "No help × 5".
+- **The condition holds:** the server sends 0 for an empty weight only when no counted set of the session has a weight, and then it sends no ratio. Pinned in `test_record_rule.py`, with and without a body weight. Without a body weight a 0 stays skipped, so there the page and the ranking still differ.
+- **Machine views:** an empty weight on one machine no longer beats real help on another, nor counts as a PR in one machine's list. The weekly point of the chart takes more reps too.
+
+| Other place | Says the same? |
+| --- | --- |
+| Exercise list | Names no best set; its estimate counts a 0 as the whole body |
+| Sessions on the page | Yes, "0 kg × 5"; the right column said "–" and now "0" |
+| A workout in the session list, line under the sets in the logger, records | Yes already. They write "0 kg", as logged |
+| Finish summary, "three sessions running" | Took the most help; fixed |
+| Guide to splits, example | Took the most help and said "add weight"; assisted lifts are left out |
+| Share card | Shows no weights of sets |
+| Home, "Up next" | **No, still "20×8"** (tried). `sessionTemplateFromWorkout` needs `topWorkingSet(sets, loadKind(movement.exercise))`, but #700 and #703 rewrite those lines. To do after them |
+| Native | Tile and chart take the right set; "Heaviest set" and "0 kg" stay, in PARITY |
 
 ## What changed
 - `lift_comparison.py`: the rule, `assisted: bool = False` on `LiftBest` (additive; `estimated_1rm` stays filled). What an exercise's sets share is worked out once per exercise instead of per set; that pays for the extra column.
@@ -37,7 +53,10 @@ Now: Avery 20 x 8, Riley 30 x 8, Blake 40 x 8.
 | Browser at 360, 390 (also dark), 440, 320x568, 690x829, 1440x900 | no console errors |
 | 16 widths 320 to 440, kg and lb, long names, ≈, no help | "50.13 kg" is a digit wider than "70.2 kg", so "Blake Tamarind" is cut up to 344 instead of 330. #721 gives names two lines |
 | Bytes | index.css +141 (12 compressed), the release note in index.js, LiftComparison.js +963 (loaded on demand) |
-| `merge-order.py --only none --pairs` with 77 branches | no conflict with this branch, in the final state (the two pairs it names are #737 and #738 with editing-cardio-shows-cardio) |
+| `merge-order.py --only none --pairs` with 78 branches | one conflict: `progressChart.ts` with #746 (same-day-order), whose sort stands right below my filter. Keep my `.filter` line and their comment and `.sort`: tsc 0, 108 tests pass so. #736 conflicted too; I moved an import |
+| After the review: web tests of 18 files | 257 pass, exit 0; with each rule taken out, 7 fail; with the ratio not looked at, 3 fail |
+| Server: lift comparison, record rule, conditional sharing | 54 pass, exit 0. With `-weight` instead of `-typed_weight(weight)` the pounds test now fails |
+| Mobile typecheck; training, exercises, guides, finish and profile tests | 0; 167 pass, exit 0; no expected value changed |
 | Merged with #741, #701, #737, #721, same-day-order and #742 | tsc, the 34 web and 17 server tests pass. Not built or looked at |
 
 With sample-edge as a friend there are 404s in the console: that account's pictures are missing on purpose, and the old web app shows them too.
@@ -45,7 +64,7 @@ With sample-edge as a friend there are 404s in the console: that account's pictu
 ## For the reviewer: what to attack
 - `Exercise.name.icontains("assisted")` in the query only lets 0 kg sets in; Python then decides with `body_load`.
 - The word rule is #720's: "assisted" as a whole word, not on free weights.
-- A typed 0 that means "I don't know". Records have the same weakness. The tile "Least help" (#720) skips zeros, so the page can say 10 kg and the ranking "No help".
+- A typed 0 that means "I don't know", or a Strong import with 0.0. Records have the same weakness.
 - Old native and web builds: leader of the head to head is wrong until they update; the ranking's order is right at once.
 
 ## Not checked

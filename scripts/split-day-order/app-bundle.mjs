@@ -213,7 +213,9 @@ function loggedTypeId(workout) {
 }
 function movesOn(split, seen, { done, fresh, saved }, today) {
   const waiting = new Set(fresh.map((workout) => workout.id));
-  const once = new Map(saved.map((workout) => [workout.client_session_id ?? workout.id, workout]));
+  const sessions = new Map(saved.map(({ id }) => [id, id]));
+  for (const { id, client_session_id: session } of saved) if (session) sessions.set(id, session);
+  const once = new Map(saved.map((workout) => [sessions.get(workout.id), workout]));
   const counted = [...once.values()].filter((workout) => !workout.is_sample && !waiting.has(workout.id)).sort((left, right) => left.created_at.localeCompare(right.created_at));
   const startTime = (workout) => (workout.start_time ?? "").slice(0, 5);
   const inOrder = (items) => [...items].sort((left, right) => startTime(left).localeCompare(startTime(right))).map((workout) => ({

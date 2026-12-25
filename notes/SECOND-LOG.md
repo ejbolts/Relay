@@ -50,3 +50,5 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:42 E2 built (save-shows-at-once 5f6d3db3, with #722 a8f63bca + 09cd686b + #727 2edf3011), fresh reviewer rev-save running (8421/8422). Running now: rev-calendar, fix-split-undo, e4-ranking, e1-order (E6), rev-save
 - 09:44 #746: all checks green (9a7b3db6)
 - 09:47 E5 reviewed: merge after fixes (skip link skips nothing on 4 kinds of pages; week strip focus off screen; tests). e5-calendar resumed. For the lead when E5 opens: #678's wrap-screens.mjs:184,185,307-309 needs aria-label*=
+- 09:57 #722 now af6dcb50 (my 09cd686b in it plus one commit of the lead: read numbered after the revision answered). #739 now a48be051. E1's builder pushed d46f9617 to #746 (a .slice() line, against the conflict with E4). E4 now stacked on #746, e81a40f5 + merges; rev-ranking checks the part since its review
+- 10:00 #707: bcb4531b checked by me (61 server, 52 web, red without) and sent to the lead with the sentences to replace. 10:00 limits 61 % / 8 %. Running: rev-save (E2), rev-ranking (E4 part 2), e5-calendar, e1-order (E6); one place free: #730 at 10:15

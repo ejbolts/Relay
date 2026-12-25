@@ -41,3 +41,5 @@
 
 ## Not checked
 - A native build on a device (read the code: old builds show old figures in the new order). Mobile tsc not repeated. The Top set chart with a 0 drawn in it.
+
+# Second look: 1adc3993, e81a40f5 and the merge with #746 (b726be48), in progress

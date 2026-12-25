@@ -12,12 +12,12 @@ await page.clock.install({ time: new Date(`${day}T19:00:00`) });
 await page.reload(); await page.locator('.app-tab').first().waitFor(); await page.waitForTimeout(3000); await dismissPrompts(page, 3000);
 const card = async () => (await page.locator('main').innerText()).replace(/\s+/g, ' ').match(/(Up next|Done today|Done yesterday).{0,130}/)?.[0];
 say('after Upper:', await card());
-if (how === 'offline') { await page.context().setOffline(true); await page.waitForTimeout(500); }
 try {
   await page.locator('.app-tab', { hasText: 'Training' }).first().click(); await page.waitForTimeout(1200);
   if (process.env.DUMP) say(await page.locator('main button:visible').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label') || x.innerText?.slice(0, 30)).join(' | ')));
   await page.getByRole('tab', { name: 'Exercises' }).or(page.getByRole('button', { name: 'Exercises', exact: true })).first().click(); await page.waitForTimeout(1500); await dismissPrompts(page, 500);
   await page.locator('main').getByRole('button', { name: 'Cardio', exact: true }).or(page.locator('main').getByRole('radio', { name: 'Cardio', exact: true })).or(page.locator('main').getByRole('tab', { name: 'Cardio', exact: true })).first().click(); await page.waitForTimeout(900);
+  if (how === 'offline') { await page.context().setOffline(true); await page.waitForTimeout(800); }
   await page.locator('.exercise-library-add').first().click(); await page.waitForTimeout(600);
   await page.getByRole('menuitem', { name: /log cardio session/i }).or(page.getByRole('button', { name: /log cardio session/i })).first().click(); await page.waitForTimeout(1500);
   if (process.env.DUMP) say(await page.locator('input:visible, select:visible, button:visible').evaluateAll((e) => e.map((x) => x.getAttribute('aria-label') || x.name || x.innerText?.slice(0, 20)).join(' | ')));

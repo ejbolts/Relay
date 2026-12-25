@@ -1,0 +1,4 @@
+R=/tmp/relay-review/split-day-order; W=/home/user/wt/split-day-order
+cd $W; .venv/bin/python -m pytest $(cd $W && ls backend/tests/test_*split*.py backend/tests/test_workout_order.py backend/tests/test_routines*.py backend/tests/test_dashboard*.py backend/tests/test_calendar*.py 2>/dev/null) -p no:cacheprovider > $R/py.log 2>&1; echo "exit $?" >> $R/py.log
+cd $W/mobile; npm run typecheck > $R/mob.log 2>&1; echo "typecheck exit $?" >> $R/mob.log; npx jest --maxWorkers=2 -t '' $(grep -rlE 'upNextDone|trainingSplit|UpNext|splitPreview' src --include=*.test.ts --include=*.test.tsx) >> $R/mob.log 2>&1; echo "jest exit $?" >> $R/mob.log
+cd $W/frontend; npx eslint src/trainingSplit.ts src/upNextDone.ts; npx vitest related --run --maxWorkers=2 src/trainingSplit.ts src/upNextDone.ts src/splitFollowCases.json release.json > $R/web.log 2>&1; echo "exit $?" >> $R/web.log
