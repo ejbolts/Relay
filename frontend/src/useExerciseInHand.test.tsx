@@ -42,8 +42,9 @@ function Card(props: {
       <input aria-label="weight" />
       <input aria-label="reps" />
       <button type="button" onClick={() => ticked.push(`${weight}`)}>
-        Tick
+        <span>Tick</span>
       </button>
+      <button type="button">Add set</button>
     </article>
   );
 }
@@ -148,4 +149,74 @@ it('lets go of a field that was taken off the page', async () => {
   await show(61);
   await settle();
   expect(shown()[0]).toBe('line 61, row 61');
+});
+
+it('keeps the weight visible at pointer down when the first action is a tick', async () => {
+  const button = tick('bench');
+  expect(shown()[0]).toBe('line 60, row 60');
+  await act(async () => {
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    button.focus();
+  });
+  await show(85);
+  await act(async () => {
+    button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    button.click();
+  });
+  expect(ticked).toEqual(['60']);
+});
+
+it('holds only the pressed exercise through a touch on the tick icon without focus', async () => {
+  const button = tick('bench');
+  await act(async () => {
+    button.querySelector('span')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  });
+  await show(85);
+  await settle();
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await act(async () => {
+    pointer('pointerup');
+    button.click();
+  });
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
+});
+
+it.each(['pointercancel', 'pointerleave', 'scroll'])(
+  'lets go of Add set on %s even if the button keeps focus',
+  async (reason) => {
+    const button = host.querySelector<HTMLButtonElement>('#bench button:last-child')!;
+    await act(async () => {
+      button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      button.focus();
+    });
+    await show(85);
+    await settle();
+    expect(shown()[0]).toBe('line 60, row 60');
+    await act(async () => {
+      (reason === 'scroll' ? host : button).dispatchEvent(new Event(reason));
+    });
+    await settle();
+    expect(shown()[0]).toBe('line 85, row 85');
+    expect(ticked).toEqual([]);
+  },
+);
+
+it.each([' ', 'Enter'])('holds the weight through keyboard activation with %j', async (key) => {
+  const button = tick('bench');
+  await act(async () => {
+    button.focus();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  });
+  await show(85);
+  await settle();
+  expect(shown()).toEqual(['line 60, row 60', 'line 85, row 85']);
+  await act(async () => {
+    button.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
+    button.click();
+  });
+  expect(ticked).toEqual(['60']);
+  await settle();
+  expect(shown()[0]).toBe('line 85, row 85');
 });

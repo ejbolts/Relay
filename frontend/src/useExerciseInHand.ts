@@ -1,6 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
 
-// Nothing changes under somebody's finger. While a field of an exercise has the focus, a newer
+// Nothing changes under somebody's finger. While a field has focus or a button is pressed, a newer
 // history waits for that exercise: for its rows (`useStartRefill`, in the workout) and for the
 // line above them (`useHeldWhileTyping`, in its card). Both follow together once it is let go.
 
@@ -36,27 +44,50 @@ export function useStartRefill(
 }
 
 /**
- * `latest`, or what it was when a field in the card took the focus, until the focus leaves the
- * card. `onHold` hears of both. The card's element gets the `focus` handlers.
+ * Freeze the line and rows together while editing a field or activating a button.
+ * Capture on the card so that icons and buttons that stop propagation work too.
  */
 export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void) {
   const [held, setHeld] = useState<{ value: T; card: HTMLElement } | null>(null);
-  const pressed = useRef(false);
+  const pressed = useRef<boolean | HTMLButtonElement>(false);
   const release = useRef<number | undefined>(undefined);
   const latestOnHold = useRef(onHold);
   useEffect(() => {
     latestOnHold.current = onHold;
   }, [onHold]);
 
+  function hold(card: HTMLElement) {
+    if (held) return;
+    setHeld({ value: latest, card });
+    onHold(true);
+  }
+
+  function fieldInUse() {
+    const active = document.activeElement;
+    return held?.card.contains(active) && active?.matches('input, select, textarea');
+  }
+
+  function pressButton(event: PointerEvent<HTMLElement> | KeyboardEvent<HTMLElement>) {
+    const button = (event.target as Element).closest('button');
+    if (!button || !event.currentTarget.contains(button)) return;
+    pressed.current = button;
+    hold(event.currentTarget);
+  }
+
   // A tap takes the focus from the field before it clicks. Letting go waits until the tap is over,
   // or it would land on numbers that changed under it.
   function letGoAfterTap() {
     window.clearTimeout(release.current);
     release.current = window.setTimeout(() => {
-      if (pressed.current || held?.card.contains(document.activeElement)) return;
+      if (pressed.current || fieldInUse()) return;
       setHeld(null);
       latestOnHold.current(false);
     });
+  }
+
+  function lift() {
+    pressed.current = false;
+    letGoAfterTap();
   }
 
   const holding = held !== null;
@@ -65,24 +96,31 @@ export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void
     const press = () => {
       pressed.current = true;
     };
-    const lift = () => {
-      pressed.current = false;
-      letGoAfterTap();
+    const leave = (event: Event) => {
+      if (pressed.current === event.target) lift();
+    };
+    const scroll = () => {
+      if (pressed.current instanceof HTMLButtonElement) lift();
     };
     window.addEventListener('pointerdown', press, true);
     window.addEventListener('pointerup', lift, true);
     window.addEventListener('pointercancel', lift, true);
+    window.addEventListener('pointerleave', leave, true);
+    window.addEventListener('scroll', scroll, true);
     return () => {
       pressed.current = false;
       window.removeEventListener('pointerdown', press, true);
       window.removeEventListener('pointerup', lift, true);
       window.removeEventListener('pointercancel', lift, true);
+      window.removeEventListener('pointerleave', leave, true);
+      window.removeEventListener('scroll', scroll, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [holding]);
   useEffect(() => {
     // A field that is taken off the page, such as in a row that folds, does not say it lost focus.
-    if (held && !held.card.contains(document.activeElement)) letGoAfterTap();
+    if (pressed.current instanceof HTMLButtonElement && !pressed.current.isConnected) lift();
+    if (held && !pressed.current && !fieldInUse()) letGoAfterTap();
   });
   useEffect(
     () => () => {
@@ -95,15 +133,26 @@ export function useHeldWhileTyping<T>(latest: T, onHold: (held: boolean) => void
   return {
     value: held ? held.value : latest,
     focus: {
+      onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
+        if (event.isPrimary !== false) pressButton(event);
+      },
+      onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => {
+        if (event.key === ' ' || event.key === 'Enter') pressButton(event);
+      },
+      onKeyUpCapture: (event: KeyboardEvent<HTMLElement>) => {
+        if (pressed.current && (event.key === ' ' || event.key === 'Enter')) lift();
+      },
+      onClickCapture: () => {
+        if (pressed.current) lift();
+      },
       onFocus: (event: FocusEvent<HTMLElement>) => {
         // Dialogs of the exercise pass their events on too, though they are not in its card.
         const field = event.target.matches('input, select, textarea');
-        if (held || !field || !event.currentTarget.contains(event.target)) return;
-        setHeld({ value: latest, card: event.currentTarget });
-        onHold(true);
+        if (field && event.currentTarget.contains(event.target)) hold(event.currentTarget);
       },
       onBlur: (event: FocusEvent<HTMLElement>) => {
-        if (held && !held.card.contains(event.relatedTarget)) letGoAfterTap();
+        if (event.target === pressed.current) lift();
+        else if (held) letGoAfterTap();
       },
     },
   };
