@@ -509,6 +509,7 @@ describe('member profiles', () => {
     fetchMock.mockImplementation(async () => json({}, { ETag: 'W/"mine"' }));
     await api.sharing.profile('sample-account');
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(api.sharing.profile('sample-account')).rejects.toThrow('Failed to fetch');
+    // The network's own error, whatever its words.
+    await expect(api.sharing.profile('sample-account')).rejects.toBeInstanceOf(TypeError);
   });
 });
