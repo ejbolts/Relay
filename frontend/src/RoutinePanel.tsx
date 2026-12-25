@@ -252,7 +252,7 @@ export function RoutinePanel({
   /** Opens on the editor with what a failed save left behind. */
   draft?: SplitDraft;
   /** The save failed after the person had left the page, so the editor could not say so. */
-  onSaveLost?: (draft: SplitDraft) => void;
+  onSaveLost?: (draft: SplitDraft, reason: unknown) => void;
   onOpenSplits?: (routineId?: string) => void;
   onUsed?: (split: TrainingSplit) => void;
   onChanged?: (routineId: string) => void;
@@ -326,7 +326,7 @@ export function RoutinePanel({
       window.dispatchEvent(new Event('focus'));
     } catch (reason) {
       setError(failure(reason));
-      if (left.current && sent.current) onSaveLost?.(sent.current);
+      if (left.current && sent.current) onSaveLost?.(sent.current, reason);
     } finally {
       locked.current = false;
       sent.current = null;

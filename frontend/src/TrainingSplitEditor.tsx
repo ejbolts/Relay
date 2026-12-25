@@ -33,7 +33,7 @@ export function TrainingSplitEditor({
   initialRoutineId?: string;
 } & Pick<
   ComponentProps<typeof RoutinePanel>,
-  'editActive' | 'onEditedActive' | 'leaveGuard' | 'saveHold' | 'draft' | 'onSaveLost'
+  'editActive' | 'onEditedActive' | 'leaveGuard' | 'saveHold' | 'draft' | 'onSaveLost' | 'onChanged'
 >) {
   const [split, setSplit] = useState<TrainingSplit | null>(null);
   const [loaded, setLoaded] = useState(false);

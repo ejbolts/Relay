@@ -19,6 +19,7 @@ import type { ContextType, ReactNode } from 'react';
 import {
   ApiError,
   api,
+  isConnectionFailure,
   revisionAfterSave,
   revisionAtSignIn,
   type OpeningRead,
@@ -613,6 +614,14 @@ function AppContent() {
     draft?: SplitDraft;
     opened?: number;
   }>({});
+  /** A split whose save failed after they had left its editor. Its message is the way back. */
+  const [lostSplit, setLostSplit] = useState<{
+    account: string | undefined;
+    splitId: string;
+    message: string;
+    edit: () => void;
+    shown: boolean;
+  } | null>(null);
   // The type chosen from the Start menu's Cardio option, before any exercise is added.
   const [workoutStartCategory, setWorkoutStartCategory] = useState<WorkoutCategory | null>(null);
   const [workoutStartType, setWorkoutStartType] = useState<WorkoutType | null>(null);
@@ -2193,7 +2202,7 @@ function AppContent() {
   }
 
   /** A split's save failed after they had left its editor, which opens again as it was typed. */
-  function offerSplitDraft(draft: SplitDraft) {
+  function offerSplitDraft(draft: SplitDraft, reason: unknown) {
     // Someone else may have signed in since.
     if (!trainMountedRef.current || trainUserIdRef.current !== user?.id) return;
     const { edit } = splitDestination;
@@ -2201,19 +2210,26 @@ function AppContent() {
       setSplitDestination(({ opened = 0 }) => ({ edit, draft, opened: opened + 1 }));
       setTab('split');
     };
-    showToast({
-      message: "Your split wasn't saved.",
-      variant: 'error',
-      action: {
-        label: 'Edit split',
-        run: () => {
-          dismissToast();
-          // Another split may be open there by now, with changes of its own.
-          if (!splitEditGuardRef.current?.(open)) open();
-        },
+    setLostSplit({
+      account: user?.id,
+      splitId: draft.value.id,
+      // Without an answer, the change may have been stored all the same.
+      message: isConnectionFailure(reason)
+        ? 'Your split may not have been saved.'
+        : "Your split wasn't saved.",
+      edit: () => {
+        setLostSplit(null);
+        // Another split may be open there by now, with changes of its own.
+        if (!splitEditGuardRef.current?.(open)) open();
       },
+      shown: true,
     });
   }
+
+  useEffect(() => {
+    // Another message took its place. It comes back after that, since only it leads to the draft.
+    if (lostSplit && !lostSplit.shown && !toastActive) setLostSplit({ ...lostSplit, shown: true });
+  }, [lostSplit, toastActive]);
 
   useEffect(() => {
     // Back and Forward then open the split as it is stored.
@@ -2768,6 +2784,17 @@ function AppContent() {
           />
         )}
         {restAlertReminderOpen && <RestAlertReminder onClose={closeRestAlertReminder} />}
+        {lostSplit?.shown && lostSplit.account === user?.id && (
+          <Toast
+            message={lostSplit.message}
+            variant="error"
+            stays
+            action={{ label: 'Edit split', run: lostSplit.edit }}
+            dismissLabel="Dismiss and discard the split's changes"
+            onDismiss={() => setLostSplit(null)}
+            onTimeout={() => setLostSplit({ ...lostSplit, shown: false })}
+          />
+        )}
         {tipBlocksOpen && (
           <TrainingBlockDialog
             start="new"
@@ -3300,6 +3327,9 @@ function AppContent() {
               saveHold={splitSaveHoldRef}
               draft={splitDestination.draft}
               onSaveLost={offerSplitDraft}
+              onChanged={(id) =>
+                setLostSplit((lost) => (lost && lost.splitId === id ? null : lost))
+              }
               onEditedActive={(message, next) => {
                 if (message) showToast(message);
                 if (next) next();
