@@ -47,3 +47,4 @@ Session session_01E9xbzb9pEeMXiruaH5hW1y. To go on after a reset: read SECOND-MA
 - 09:36 E4 reviewed: merge after two small fixes; e4-ranking resumed (tile and chart must agree with the ranking: 0 = no help, equal help = more reps; the pounds test)
 - e1-order goes on with E6 (/home/user/wt/split-day-order). Patch for #724 (session paused past midnight keeps its start): same-day-order/paused-past-midnight.patch, offered to the lead
 - 09:35 Texts of #746 and #743 fixed (empty fold-out, double line); local pictures.py and open-pr.sh changed so it doesn't happen again; lead told about #739
+- 09:42 E2 built (save-shows-at-once 5f6d3db3, with #722 a8f63bca + 09cd686b + #727 2edf3011), fresh reviewer rev-save running (8421/8422). Running now: rev-calendar, fix-split-undo, e4-ranking, e1-order (E6), rev-save

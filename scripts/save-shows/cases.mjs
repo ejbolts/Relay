@@ -8,6 +8,7 @@ export const main = async (page) => (await page.locator('main').innerText({ time
 const hash = { finish: '#dashboard', checkin: '#body', merge: '#history' }[kind] ?? '#history';
 const s = await start({ target: +target, offset: 10000 + Math.floor(Math.random() * 400) * 10, hash, account: process.env.ACCOUNT ?? 'sample-regular' });
 const { page, L, context, base } = s;
+if (process.env.OLD) L.old = true;
 const go = async () => { await page.waitForTimeout(400); L.reads(MS, slow === 'list' ? /workouts\/snapshot/ : /./); L.t0 = Date.now(); L.log.length = 0; };
 const sheet = page.getByRole('dialog').filter({ hasText: /Training day/i });
 const openDay = async (day) => { if (await sheet.count()) { await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached', timeout: 1500 }); } await btn(page, `View \\d+ workouts? for ${day}`).click({ timeout: 1500 }); };

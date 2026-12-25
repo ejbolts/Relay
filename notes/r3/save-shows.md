@@ -1,15 +1,14 @@
 # E2 After a save, never the old numbers (feature/save-shows-at-once)
 
-Head @@HEAD@@. Parents merged in: #722 (a8f63bca, plus 09cd686b from `unchanged-never-again-fix`) and #727 (2edf3011). Only my own commits are described here, measured against those parents together (tree of `parents.commit`).
-Machine-made evidence: /tmp/relay-review/save-shows/ (scripts cases.mjs, more.mjs, normal.mjs, open.mjs, shots.mjs; outputs c-*.txt, n-*.txt, s2-*.txt, back-8422.txt).
-
+Head 5f6d3db3. Parents merged in: #722 (a8f63bca, plus 09cd686b from `unchanged-never-again-fix`) and #727 (2edf3011). Only my own commits are described here, measured against those parents together (tree of `parents.commit`).
+Evidence: /tmp/relay-review/save-shows/ (cases.mjs, more.mjs, normal.mjs, open.mjs, shots.mjs; outputs c-*, n-*, s2-*.txt, back-8422.txt).
 ## The fault (develop 6b2d36a1, port 8422, answers after 10 s)
 | Action | Second by second on the base | My build |
 | --- | --- | --- |
 | Edit, list slow | right at 0.7 s, old number 4.4 to 29.6 s, loading sign gone at 4 s | right from 0.5 s and stays; sign until the answer |
 | Edit, everything slow | old number 4.6 to 24.3 s; the day's popup old until the dashboard answers | right from the start, popup too |
 | Delete, list slow | still in the list 0.1 to 29.4 s | gone at 0.1 s and stays |
-| Delete, everything slow | calendar until 34.4 s, count until 34.7 s | @@DELALL@@ |
+| Delete, everything slow | calendar until 34.4 s, count until 34.7 s | gone from list, calendar and count at 0.1 s and stays |
 | Finish | "2 workouts" back to 1 from 3.6 to 24.9 s | 2 and stays (that part is #727) |
 | Merge two exercises | old name until 11.1 s, in workouts until 26.9 s | gone at 0.1 s everywhere |
 | Cardio entry | week strip old for 30 s | right at 0.1 s (#727); edit and delete of an entry are mine |
@@ -23,7 +22,6 @@ There is no merge of two workouts in the app. With only #722 and #727: edit, fin
 4. `savedExercise.ts`, `savedCopyChange.ts` (loaded on demand): a renamed or merged exercise goes into the state and the saved copies.
 5. `CardioScreen.tsx`: an edited or deleted entry shows at once; the form no longer waits for the re-read.
 6. Answers out of order (outside review): #722's guard for the workouts is kept, with my `askedAt`. `writeOffline` now refuses a copy asked for earlier than the one it would replace, so `readSaved` is covered for every saved answer (records, feed, exercises, cardio, goals). The check-ins have the same rule in `bodyMeasurementStore.ts`, also on screen. The collection store already had one. Tests: "keeps the answer that was asked for last", "keeps the later answer when an earlier question is answered last".
-
 ## The browser's own Back (page.goBack, each state reached by taps)
 | Case | Base | My build |
 | --- | --- | --- |
@@ -33,16 +31,38 @@ There is no merge of two workouts in the app. With only #722 and #727: edit, fin
 That Back leaves the app from a main tab is `back-one-place`'s subject; I did not touch it.
 
 ## Special cases (my build)
-@@SPECIAL@@
+| Case | Seen |
+| --- | --- |
+| Undo while the list is slow | back at 0.2 s and stays, also after reopening |
+| Refused (409) | back at the answer with the notice, stays, also after reopening |
+| Answer lost | back with "Cannot reach the server…"; the truth (deleted) after about 75 s, base 62 to 82 s |
+| Closed right after the delete, line slow | hidden at once on reopening, after the answers and without a connection |
+| Closed with Undo showing, request never arrives | hidden on reopening; the list has it again after the server's answer (12 s); that the calendar follows is only seen in the test |
+| Two saves 1.5 s apart (edit, then a delete elsewhere) | both right for 30 s |
+| Another device deletes in between | mine stays away; the other goes when the server answers (about 20 s) |
+| No connection | saved copy opens at once, with the deletion in it; Exercises after 0.1 s |
+| Server takes the question and never answers | every screen opens within 0.5 s, also after reopening; no endless spinner |
+| Signed out | the time of the last save stays in localStorage (a number, nothing else); a second sign-in was not run in the browser |
+| Old server without revisions or ETags | edit and delete right for 25 s |
 
 ## Normal line (60 ms) and opening
-@@NORMAL@@
+| | Base | Parents | Mine |
+| --- | --- | --- | --- |
+| Edit | 13 requests, 1,068,212 B | 13, 917,175 B | 13, 917,175 B |
+| Delete | 14, 1,032,750 B | 14, 890,871 B | 14, 890,871 B |
+| Screen right after (edit / delete) | 0.25 / 0.65 s | 0.38 / 1.0 s | 0.26 / 0.13 s |
+| Opened after a save on a 10 s line: Home / Training / Body | 0.7 / 0.2 / 0.1 s | 1.6 / 0.7 / 0.6 s | 1.2 / 0.6 / 0.5 s |
+The opening times are one run each on a busy machine (an earlier base run had 1.5 / 0.5 / 0.5 s), so they show no clear difference, not that there is none.
 
 ## Bytes before Home (Brotli, against the two parents merged)
-@@BYTES@@
+App.js +1,518, index.js +643: 2.2 KB more (1.0 % of 223.8 KB). About 0.6 KB of it is `heatmapWithoutWorkouts`, which #733 brings into the start-up script too. `savedCopyChange.js` (385 B) loads only when an exercise is renamed or merged. It can become smaller only by leaving out the calendar part (delete about 0.9 KB, edit about 0.4 KB).
 
 ## Commands
-@@COMMANDS@@
+- `npx tsc -b` 0; `npm run build` 0; eslint and prettier on the changed files clean (PARITY.md has the warning it had).
+- vitest, 17 related files: 246 passed. The four files with new tests six times in a row: 53 passed each.
+- Native app: typecheck 0 and 28 Jest tests passed on an earlier commit; no file changed since is imported there except two `export` words in `pendingWorkoutPreview.ts`.
+- `merge-order.py --only none --pairs`: no pair with this branch, 71 open pull requests and the branches without one. Merged with loose-ends-together, back-one-place, less-before-home-2 and editing-cardio: typecheck 0, 163 tests passed, one of them that a deletion counts once with #733's Undo calendar.
+- shots.mjs at 360x780, 390x844, 440x956: right, no console errors. Pictures: /tmp/relay-review/media/save-shows/.
 
 ## What to attack
 - `isNewer` in `writeOffline`: a clock that jumps (a kept copy from the future is replaced; tested).
@@ -54,4 +74,6 @@ That Back leaves the app from a main tab is `back-one-place`'s subject; I did no
 - After an edit, Home's week figures (sets, volume, muscles) follow with the server's answer, as before; the loading sign shows until then.
 - A deletion whose request never arrived because the app was closed offline: hidden until the server's first answer, then back.
 - A lost answer of a delete: shown again with a notice, right after about 75 s, as on the base.
-@@OPEN@@
+- Pictures: at 360 and 440 the "before" workout is one my 390 run had already changed (2h 30min instead of 59min).
+- Not run: the ordinary start, log, discard and finish by hand beyond `cases.mjs finish`; a queue of several waiting workouts in the browser (its tests pass).
+- One of three back-saving runs showed a dialog after the second return that I did not read; two later runs had none. Probably an unlock popup.
