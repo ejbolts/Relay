@@ -32,11 +32,19 @@ export class AppHistory {
   /** The entry the app is at. */
   entry: AppHistoryState;
   private shown: { place: AppPlace; how: ShowPlace };
-  /**
-   * The app's own step on its way. The screen follows one the person asked for with `back`; asked
-   * for during another step, it comes after that one (`thenBack`).
-   */
-  private step: { to: number; follows: boolean; thenBack: boolean; timer: number } | null = null;
+  /** The app's own step on its way. */
+  private step: {
+    to: number;
+    /** The person asked for it with `back`, so the screen goes along. */
+    follows: boolean;
+    /** They asked during another step, and it comes after that one. */
+    thenBack: boolean;
+    /** Up again to `entry`, which a refused Back had left: the browser is beneath it until then. */
+    up: boolean;
+    /** Given up, though a very busy phone may still take it. */
+    late: boolean;
+    timer: number;
+  } | null = null;
 
   constructor() {
     const { state } = window.history;
@@ -44,15 +52,21 @@ export class AppHistory {
     this.shown = { place: this.entry, how: 'replace' };
   }
 
+  /** The place on screen. Its entry may still be on its way. */
+  get place(): AppPlace {
+    return this.shown.place;
+  }
+
   /** Puts the place now on screen in the history. */
   show(place: AppPlace, how: ShowPlace) {
     this.shown = { place, how };
+    this.giveUpLateStep();
     const { entry, step } = this;
     const { tab, view } = place;
     if (step) {
       // `settle` puts it in order. A tap after the header's arrow counts more than the arrow.
       if (how !== 'replace') step.follows = step.thenBack = false;
-      this.write({ ...entry, tab, view, leftFor: step.to });
+      if (!step.up) this.write({ ...entry, tab, view, leftFor: step.to });
       return;
     }
     if (entry.view === POPUP_VIEW && how === 'open') {
@@ -80,6 +94,7 @@ export class AppHistory {
 
   /** Goes one entry back, and the screen follows. Returns false at the app's first entry. */
   back(): boolean {
+    this.giveUpLateStep();
     const { entry, step } = this;
     if (entry.index === 0) return false;
     if (!step) {
@@ -107,7 +122,7 @@ export class AppHistory {
     if (!isAppHistoryState(state)) return 'moved';
     if (step?.to === state.index) {
       if (step.follows) return 'asked';
-      this.settle(state);
+      this.settle(state, step.up);
       if (step.thenBack) this.back();
       return 'settled';
     }
@@ -130,12 +145,13 @@ export class AppHistory {
     this.shown = { place: entry, how: 'replace' };
     if (!isAppHistoryState(state)) {
       this.write({ ...entry, ...this.linked() }, 'keep');
-    } else if (state.index > entry.index) {
-      this.entry = state;
-      this.go(entry.index, false);
+    } else if (state.index === entry.index) {
+      this.write(entry);
     } else {
-      const from = state.index === entry.index - 1 ? entry.from : undefined;
-      this.write({ ...entry, ...this.above(state), from }, 'add');
+      // Back to the entry that was left. Adding it again without a tap would make the browser's
+      // Back button pass over all of the app's entries, and so leave the app.
+      if (state.index > entry.index) this.entry = state;
+      this.go(entry.index, false, state.index);
     }
   }
 
@@ -162,19 +178,27 @@ export class AppHistory {
   }
 
   /** The app's own step has ended: the entry there becomes, or carries, the place on screen. */
-  private settle(state: AppHistoryState) {
+  private settle(state: AppHistoryState, up: boolean) {
     const { place, how } = this.shown;
     this.entry = state;
     if (state.tab === place.tab && state.view === place.view) return;
-    if (isHomePlace(state)) this.show(place, how === 'replace' ? 'tab' : how);
+    // Nothing of what happened on the way up has been noted yet.
+    if (up) this.show(place, how);
+    else if (isHomePlace(state)) this.show(place, how === 'replace' ? 'tab' : how);
     else if (state.tab === place.tab && state.view === undefined) this.show(place, 'open');
     else this.show(place, how === 'tab' ? 'tab' : 'replace');
   }
 
-  private go(to: number, follows: boolean) {
-    const timer = window.setTimeout(() => (this.step = null), STEP_LOST_MS);
-    this.step = { to, follows, thenBack: false, timer };
-    window.history.go(to - this.entry.index);
+  private go(to: number, follows: boolean, from = this.entry.index) {
+    const step = { to, follows, thenBack: false, up: to > from, late: false, timer: 0 };
+    step.timer = window.setTimeout(() => (step.late = true), STEP_LOST_MS);
+    this.step = step;
+    window.history.go(to - from);
+  }
+
+  /** What happens next does not wait for a step that is late. */
+  private giveUpLateStep() {
+    if (this.step?.late) this.step = null;
   }
 
   /** `keep` leaves the address as it is, for the code that reads an invite from it. */

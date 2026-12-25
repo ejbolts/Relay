@@ -1803,59 +1803,8 @@ function AppContent() {
     if (csvGuideOpen && tab !== 'settings') setCsvGuideOpen(false);
   }, [csvGuideOpen, tab]);
 
+  // Before the effects below, which may step back at once when the app starts.
   useLayoutEffect(() => {
-    // Only the committed tab owns the scroll position, even if a later tap interrupts a render.
-    currentTabRef.current = tab;
-    const action = navigationActionRef.current;
-    // Screens share the page scroll: new screens open at the top, and going back returns to
-    // where that screen was left.
-    // Runs before any screen's own animation-frame scroll (e.g. revealing an opened workout).
-    window.scrollTo(
-      0,
-      action === 'pop'
-        ? (scrollPositionsRef.current.get(appHistory.entry.index) ?? 0)
-        : (restoreScrollRef.current ?? 0),
-    );
-    restoreScrollRef.current = null;
-    navigationActionRef.current = 'replace';
-    // The guide, say, stays open while the screen behind it changes.
-    overlaysChanged();
-    if (action === 'pop') return;
-    const view =
-      tab === 'dashboard' || tab === 'settings' || tab === 'progress'
-        ? viewsRef.current[tab]
-        : undefined;
-    appHistory.show({ tab, view }, action);
-  }, [appHistory, tab]);
-
-  useLayoutEffect(() => {
-    // Editing Home is a page of its own too: Back ends it, and Save and Cancel step back over it.
-    viewsRef.current.dashboard = home.editing ? 'edit' : undefined;
-    if (currentTabRef.current !== 'dashboard') return;
-    if ((appHistory.entry.view === 'edit') === home.editing) return;
-    appHistory.show(
-      { tab: 'dashboard', view: viewsRef.current.dashboard },
-      home.editing ? 'open' : 'replace',
-    );
-  }, [appHistory, home.editing]);
-
-  useEffect(
-    () =>
-      watchOverlays(() => {
-        const { entry } = appHistory;
-        if (entry.tab !== 'dashboard') return;
-        const open = overlayOpen();
-        if (open && isHomePlace(entry)) {
-          scrollPositionsRef.current.set(entry.home ?? entry.index, window.scrollY);
-          appHistory.show({ tab: 'dashboard', view: POPUP_VIEW }, 'open');
-        } else if (!open && entry.view === POPUP_VIEW) {
-          appHistory.show({ tab: 'dashboard' }, 'replace');
-        }
-      }),
-    [appHistory],
-  );
-
-  useEffect(() => {
     // The app restores each screen's scroll itself; the browser's restore would fight it.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const restoreNavigation = (event: PopStateEvent) => {
@@ -1926,6 +1875,58 @@ function AppContent() {
     window.addEventListener('popstate', restoreNavigation);
     return () => window.removeEventListener('popstate', restoreNavigation);
   }, [appHistory, selectSettingsGroup, showExercise]);
+
+  useLayoutEffect(() => {
+    // Only the committed tab owns the scroll position, even if a later tap interrupts a render.
+    currentTabRef.current = tab;
+    const action = navigationActionRef.current;
+    // Screens share the page scroll: new screens open at the top, and going back returns to
+    // where that screen was left.
+    // Runs before any screen's own animation-frame scroll (e.g. revealing an opened workout).
+    window.scrollTo(
+      0,
+      action === 'pop'
+        ? (scrollPositionsRef.current.get(appHistory.entry.index) ?? 0)
+        : (restoreScrollRef.current ?? 0),
+    );
+    restoreScrollRef.current = null;
+    navigationActionRef.current = 'replace';
+    // The guide, say, stays open while the screen behind it changes.
+    overlaysChanged();
+    if (action === 'pop') return;
+    const view =
+      tab === 'dashboard' || tab === 'settings' || tab === 'progress'
+        ? viewsRef.current[tab]
+        : undefined;
+    appHistory.show({ tab, view }, action);
+  }, [appHistory, tab]);
+
+  useLayoutEffect(() => {
+    // Editing Home is a page of its own too: Back ends it, and Save and Cancel step back over it.
+    viewsRef.current.dashboard = home.editing ? 'edit' : undefined;
+    if (currentTabRef.current !== 'dashboard') return;
+    if ((appHistory.entry.view === 'edit') === home.editing) return;
+    appHistory.show(
+      { tab: 'dashboard', view: viewsRef.current.dashboard },
+      home.editing ? 'open' : 'replace',
+    );
+  }, [appHistory, home.editing]);
+
+  useEffect(
+    () =>
+      watchOverlays(() => {
+        const { entry, place } = appHistory;
+        if (place.tab !== 'dashboard') return;
+        const open = overlayOpen();
+        if (open && isHomePlace(place)) {
+          scrollPositionsRef.current.set(entry.home ?? entry.index, window.scrollY);
+          appHistory.show({ tab: 'dashboard', view: POPUP_VIEW }, 'open');
+        } else if (!open && place.view === POPUP_VIEW) {
+          appHistory.show({ tab: 'dashboard' }, 'replace');
+        }
+      }),
+    [appHistory],
+  );
 
   async function saveWorkout(payload: WorkoutInput) {
     const wasEditing = editingWorkout !== null;

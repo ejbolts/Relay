@@ -122,6 +122,11 @@ async function stepping(press: () => void) {
   });
 }
 
+/** Waits until none of the app's own steps is on its way. */
+async function settled() {
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+}
+
 /** What can be seen and pressed: screens the app keeps mounted are hidden. */
 const seen = (selector: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].filter((item) => !item.closest('[hidden]'));
@@ -292,6 +297,38 @@ describe('a menu or popup on Home', () => {
     await vi.waitFor(atHome);
   });
 
+  it('keeps an entry for the next one, opened while Back still closes the first', async () => {
+    await mount();
+    await press('.app-tab-start');
+    await browserBack();
+    expect(menuOpen()).toBe(false);
+    await press('.app-tab-start');
+    await settled();
+    expect(menuOpen()).toBe(true);
+    expect(window.history.state).toMatchObject({ tab: 'dashboard', view: 'popup', index: 1 });
+    await browserBack();
+    expect(menuOpen()).toBe(false);
+    await vi.waitFor(atHome);
+  });
+
+  it('is gone after a reload, and the app hears its own step back', async () => {
+    window.history.replaceState(createAppHistoryState('dashboard', 0), '', '#dashboard');
+    const popup = { ...createAppHistoryState('dashboard', 1), view: 'popup', home: 0, leftFor: 0 };
+    window.history.pushState(popup, '', '#dashboard');
+    const listen = vi.spyOn(window, 'addEventListener');
+    const go = vi.spyOn(window.history, 'go');
+    await mount();
+    expect(go).toHaveBeenCalledExactlyOnceWith(-1);
+    // The browser may be back before React runs its other effects.
+    const heard = listen.mock.calls.findIndex(([type]) => type === 'popstate');
+    expect(listen.mock.invocationCallOrder[heard]).toBeLessThan(go.mock.invocationCallOrder[0]);
+    await settled();
+    atHome();
+    // The entry of the next page is counted from there.
+    await press('button[aria-label="Settings"]');
+    expect(window.history.state).toMatchObject({ tab: 'settings', index: 1, home: 0 });
+  });
+
   it('leaves no entry behind, closed by hand or for what was chosen from it', async () => {
     await mount();
     await press('.app-tab-start');
@@ -352,7 +389,7 @@ describe('the split editor opened from Home', () => {
     const home = createAppHistoryState('dashboard', 0);
     await vi.waitFor(() => expect(window.history.state).toEqual(home));
     // Nothing else is on its way, such as a second step out of the app.
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    await settled();
     expect(window.history.state).toEqual(home);
     expect(tabButton('Home').getAttribute('aria-current')).toBe('page');
     expect(editor()).toBeNull();
@@ -496,6 +533,18 @@ describe('a workout under way', () => {
     }
   });
 
+  it('leaves no exercise open in Training after Back from one opened in it', async () => {
+    await mount();
+    await press('.app-tab-start');
+    await press('.movement-history-link');
+    expect(header()).toBe('Bench press');
+    await browserBack();
+    expect(inWorkout()).toBe(true);
+    await minimise();
+    await tap('Training');
+    expect(header()).toBeNull();
+  });
+
   it('is where the arrow of an exercise opened from it leads', async () => {
     await mount();
     await press('.app-tab-start');
@@ -536,10 +585,20 @@ describe('editing Home', () => {
     await press('button[aria-label^="Hide "]');
     await browserBack();
     expect(question()?.textContent).toContain('Your changes to Home will be lost.');
+    // Back closes the question too, and asks again.
+    await settled();
+    await browserBack();
+    expect(question()).toBeUndefined();
+    expect(editing()).toBe(true);
+    await settled();
+    await browserBack();
+    expect(question()).toBeDefined();
+    await settled();
     await press('dialog[open] button', 'Keep editing');
     expect(editing()).toBe(true);
     await escape();
     expect(question()).toBeDefined();
+    await settled();
     await stepping(() =>
       seen('dialog[open] button')
         .find((item) => item.textContent === 'Discard')!
@@ -562,8 +621,9 @@ describe('Back with a sheet open', () => {
 
     await browserBack();
     expect(machineFilter()).toBeUndefined();
+    await settled();
     expect(window.location.hash).toBe('#training');
-    expect(window.history.state).toEqual({ ...createAppHistoryState('training', 1), home: 0 });
+    expect(window.history.state).toEqual(createAppHistoryState('training', 1));
 
     await browserBack();
     expect(window.location.hash).toBe('#dashboard');

@@ -129,6 +129,15 @@ describe('a popup on Home', () => {
     expectAt(HOME, 0);
   });
 
+  it('is not where Forward goes after Back has left it', async () => {
+    show(POPUP);
+    expect(await back()).toBe('moved');
+    expectAt(HOME, 0);
+    expect(await forward()).toBe('settled');
+    await travelled();
+    expectAt(HOME, 0);
+  });
+
   it('gives its entry to what was opened from it', async () => {
     show(POPUP);
     show(BENCH);
@@ -229,6 +238,44 @@ describe('while a step back is under way', () => {
   });
 });
 
+describe('a step the browser takes only after it was given up', () => {
+  /** Has the browser hold back the app's own steps; the result lets them go. */
+  function hold() {
+    vi.useFakeTimers();
+    const go = window.history.go.bind(window.history);
+    const held: number[] = [];
+    const spy = vi.spyOn(window.history, 'go').mockImplementation((steps) => {
+      held.push(steps ?? 0);
+    });
+    return () => {
+      vi.advanceTimersByTime(3000);
+      vi.useRealTimers();
+      spy.mockRestore();
+      held.forEach((steps) => go(steps));
+    };
+  }
+
+  it('keeps the tab that was tapped', async () => {
+    show(LIST, 'tab');
+    show(BENCH);
+    const release = hold();
+    show(to('social'), 'tab');
+    expect(await travelled(release)).toBe('settled');
+    expectAt(to('social'), 1);
+    await back();
+    expectAt(HOME, 0);
+  });
+
+  it('goes back when that was asked for', async () => {
+    show(LIST, 'tab');
+    show(BENCH);
+    const release = hold();
+    app.back();
+    expect(await travelled(release)).toBe('asked');
+    expectAt(LIST, 1);
+  });
+});
+
 describe('Forward', () => {
   it('opens a page again, and passes over the entry Home was tapped at', async () => {
     show(LIST, 'tab');
@@ -256,35 +303,115 @@ describe('Forward', () => {
   });
 });
 
+/** Goes back, or as told, and has the app stay where it is. */
+async function refused(press = () => window.history.back()) {
+  const moved = new Promise((resolve) =>
+    window.addEventListener('popstate', resolve, { once: true }),
+  );
+  press();
+  await moved;
+  expect(app.arrived(window.history.state)).toBe('moved');
+  app.stay(window.history.state);
+}
+
 describe('a Back or Forward that is refused', () => {
   it('stays at the same place in the same order', async () => {
     show(to('training'), 'tab');
     show(to('split'));
-    window.history.back();
-    await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
-    expect(app.arrived(window.history.state)).toBe('moved');
-    app.stay(window.history.state);
+    await refused();
+    expect(await travelled()).toBe('settled');
     expectAt(to('split'), 2);
     await back();
     expectAt(to('training'), 1);
 
-    window.history.forward();
-    await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
-    expect(app.arrived(window.history.state)).toBe('moved');
-    app.stay(window.history.state);
+    await refused(() => window.history.forward());
     expect(await travelled()).toBe('settled');
     expectAt(to('training'), 1);
   });
 
-  it('counts the entries again after a Back over several', async () => {
+  it('comes back to its entry after a Back over several', async () => {
     show(to('profile'));
     show(to('split'));
-    window.history.go(-2);
-    await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
-    app.arrived(window.history.state);
-    app.stay(window.history.state);
-    expectAt(to('split'), 1);
+    await refused(() => window.history.go(-2));
+    expect(await travelled()).toBe('settled');
+    expectAt(to('split'), 2);
     show(HOME, 'tab');
+    await travelled();
+    expectAt(HOME, 0);
+  });
+
+  it('adds no entry, so that the Back button does not pass over all of them', async () => {
+    show(to('training'), 'tab');
+    show(to('split'));
+    const add = vi.spyOn(window.history, 'pushState');
+    for (let press = 0; press < 3; press += 1) {
+      await refused();
+      await travelled();
+      expectAt(to('split'), 2);
+    }
+    expect(add).not.toHaveBeenCalled();
+    await back();
+    expectAt(to('training'), 1);
+  });
+
+  it('counts a second Back that comes before the app is at its entry again', async () => {
+    show(to('training'), 'tab');
+    show(to('log'));
+    show(to('split'));
+    // The second press takes the place of the step up to the entry.
+    vi.spyOn(window.history, 'go').mockImplementationOnce(() => undefined);
+    await refused();
+    await refused();
+    expect(await travelled()).toBe('settled');
+    expectAt(to('split'), 3);
+  });
+
+  it('leaves the entries beneath as they are when the screen changes in that moment', async () => {
+    show(LIST, 'tab');
+    show(to('split'));
+    await refused();
+    // The editor closed, and asks to go back: only once the app is at its entry.
+    expect(app.back()).toBe(true);
+    await expect(travelled()).resolves.toBe('settled');
+    await expect(travelled()).resolves.toBe('asked');
+    expectAt(LIST, 1);
+
+    show(BENCH);
+    await refused();
+    show(to('social'), 'tab');
+    expect(window.history.state).toMatchObject({ ...LIST, index: 1 });
+    await travelled();
+    await travelled();
+    expectAt(to('social'), 1);
+  });
+
+  it('keeps what was opened in that moment above its entry', async () => {
+    show(LIST, 'tab');
+    show(BENCH);
+    await refused();
+    show(to('log'));
+    await travelled();
+    expectAt(to('log'), 3);
+    await back();
+    expectAt(BENCH, 2);
+  });
+
+  it('does not load the page again when the browser is at its entry already', async () => {
+    show(to('split'));
+    const go = vi.spyOn(window.history, 'go');
+    app.stay(window.history.state);
+    expect(go).not.toHaveBeenCalled();
+    expectAt(to('split'), 1);
+  });
+
+  it('takes the popup it closed off the history', async () => {
+    show(POPUP);
+    await refused();
+    show(HOME, 'replace');
+    await travelled();
+    await travelled();
+    expectAt(HOME, 0);
+    expect(await forward()).toBe('settled');
     await travelled();
     expectAt(HOME, 0);
   });
