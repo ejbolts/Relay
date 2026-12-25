@@ -732,7 +732,7 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Why:** When the list takes longer than four seconds, the app shows this phone's saved copy, which is older than the save. The old numbers stay for 5 to 26 seconds, so it looks as if the edit was lost.
 - **Plan:** The saved copy gets the change when the server confirms it, or is not used while it is older than the last save.
 - **Done when:** On a connection where the list takes 10 seconds, an edit, a delete, a merge and a finished workout all show at once and stay; without a connection the saved copy still opens.
-- **Status:** Being built, on #722 and #727.
+- **Status:** Pull request open: [#754](https://github.com/ejbolts/Relay/pull/754).
 
 ### E3. Deleting an account leaves no photo behind
 
