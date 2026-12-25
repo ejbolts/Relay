@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type CSSProperties } from 'react';
 import { api } from './api';
 import { RoutinePanel } from './RoutinePanel';
 import { useUserSession } from './userContext';
@@ -21,24 +21,20 @@ import {
 import { dayStripes } from './dayColors';
 import type { TrainingSplit } from './types';
 import { localDate } from './utils';
-import type { LeaveGuard } from './WorkoutEditGuard';
 import { useWorkoutTypes } from './workoutTypesContext';
 import './trainingSplit.css';
 
 export function TrainingSplitEditor({
   onSaved,
   initialRoutineId,
-  editActive,
-  onEditedActive,
-  leaveGuard,
+  ...editor
 }: {
   onSaved: (split: TrainingSplit) => Promise<void>;
   initialRoutineId?: string;
-  /** Opens straight on the active split's editor; see `RoutinePanel`. */
-  editActive?: boolean;
-  onEditedActive?: (message: string | null, next?: () => void) => void;
-  leaveGuard?: RefObject<LeaveGuard | null>;
-}) {
+} & Pick<
+  ComponentProps<typeof RoutinePanel>,
+  'editActive' | 'onEditedActive' | 'leaveGuard' | 'saveHold' | 'draft' | 'onSaveLost'
+>) {
   const [split, setSplit] = useState<TrainingSplit | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,9 +83,7 @@ export function TrainingSplitEditor({
           trainingSplit={split}
           initialOpenId={initialRoutineId}
           activeId={activeSplitId(split)}
-          editActive={editActive}
-          onEditedActive={onEditedActive}
-          leaveGuard={leaveGuard}
+          {...editor}
           renderPreview={(current) => (
             <SplitPreview
               key={`${current.routine_id}:${current.start_date}:${current.progression}`}
