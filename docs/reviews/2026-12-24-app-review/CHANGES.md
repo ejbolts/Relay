@@ -799,12 +799,3 @@ These start on a second machine, after the lists above. Each one is a fault that
 - **Done when:** Started at 23:00 with an hour's pause, it reads 23:00 to 23:45 for 45 minutes, in the right order among that day's
   workouts; a workout typed in for another day still saves no times.
 - **Status:** Building.
-
-### E10. An earned border shows no countdown
-
-- **Change:** The Collection stops showing "9 days left" on a seasonal border you already have.
-- **Why:** An earned border is kept for good. The countdown is for people who still want it, and next to an earned one it reads as
-  if you would lose it. The released app has this too.
-- **Plan:** Show the time that is left only while the border is locked. The unlock date is already there.
-- **Done when:** An earned Christmas border shows its unlock date and no countdown; a locked one still shows it.
-- **Status:** Building.
