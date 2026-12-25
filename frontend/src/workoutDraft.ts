@@ -1,6 +1,7 @@
 import { MAX_INACTIVE_WORKOUT_MS } from './activeWorkoutTimeout';
 import { isStoredSetLogged } from './workoutAutoSave';
 import { validStoredPause } from './workoutPause';
+import type { SuggestedValues } from './workoutSets';
 import type {
   MachineSetting,
   RepRange,
@@ -23,6 +24,8 @@ export interface DraftStorage {
 export interface StoredDraftSet extends WorkoutSetInput {
   key: string;
   fromPrevious?: boolean;
+  /** What the row was suggested when it was made; see `WorkoutDraftSet`. */
+  suggested?: SuggestedValues;
   restRevealed?: boolean;
   restConfirmed?: boolean;
 }

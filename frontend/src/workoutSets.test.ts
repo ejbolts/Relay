@@ -9,6 +9,7 @@ import {
   latestExerciseSets,
   restTimerSecondsAfterSetUpdate,
   suggestNextSetFromLoggedSet,
+  type SuggestedValues,
 } from './workoutSets';
 
 const previousSet: WorkoutSetInput = {
@@ -430,6 +431,24 @@ describe('next set suggestion after logging a set', () => {
     expect(suggestNextSetFromLoggedSet('strength', [failure, suggested], 0)[1].weight_kg).toBe(
       87.5,
     );
+  });
+
+  it('passes nothing on between sets suggested differently, and all of it when unknown', () => {
+    const top = { ...logged, suggested: { weight_kg: 85, reps: 8 } };
+    const lighter = { ...suggested, suggested: { weight_kg: 80, reps: 8 } };
+    const equal = { ...suggested, suggested: { weight_kg: 85, reps: 8 } };
+    const fewerReps = { ...suggested, reps: 6, suggested: { weight_kg: 85, reps: 6 } };
+    const passedTo = (next: DraftSet & { suggested?: SuggestedValues }) => {
+      const [, after] = suggestNextSetFromLoggedSet('strength', [top, next], 0);
+      return [after.weight_kg, after.reps];
+    };
+
+    expect(suggestNextSetFromLoggedSet('strength', [top, lighter], 0)[1]).toBe(lighter);
+    expect(passedTo(equal)).toEqual([87.5, 10]);
+    expect(passedTo(fewerReps)).toEqual([87.5, 6]);
+    expect(passedTo(suggested)).toEqual([87.5, 10]);
+    // Stored by something else in a shape this app doesn't know: as if it were missing.
+    expect(passedTo({ ...lighter, suggested: null as never })).toEqual([87.5, 10]);
   });
 
   it('leaves the list alone when the logged set is the last one', () => {

@@ -184,6 +184,8 @@ import {
   type WorkoutFinishState,
 } from './workoutFinish';
 import { movementAfterSetUpdate, setUpdateEffects } from './workoutSetUpdate';
+import { refillStart, rememberStart, type StartedRows } from './startRefill';
+import { useHeldWhileTyping, useStartRefill } from './useExerciseInHand';
 import { suggestedSetsForPickedExercise, templateDraftMovements } from './workoutStartMovements';
 import { workoutNameForCategory } from './workoutCategory';
 import {
@@ -473,7 +475,7 @@ export function WorkoutLogger({
     const saved = workoutTypes.savedExercises[type.id];
     if (!readOnly && saved?.length && movements.length === 0)
       setMovements(
-        templateMovements(
+        startMovements(
           typeSessionTemplate(type, saved, type.name, workoutDate, weightUnit).exercises,
         ),
       );
@@ -563,6 +565,12 @@ export function WorkoutLogger({
     workoutTimeInputValue(initialWorkout?.start_time ?? null),
   );
   const [endTime, setEndTime] = useState(workoutTimeInputValue(initialWorkout?.end_time ?? null));
+  const [started] = useState<StartedRows>(() => new WeakMap());
+  function startMovements(items: SessionTemplate['exercises']): DraftMovement[] {
+    const drafts = templateMovements(items);
+    rememberStart(started, items, drafts);
+    return drafts;
+  }
   const sourceWorkout = initialWorkout ?? (restoredDraft ? null : resumingWorkout);
   const tips = useTips();
   const recentRemoval = useRef<TipRemoval | null>(null);
@@ -571,7 +579,7 @@ export function WorkoutLogger({
       ? savedWorkoutMovements(sourceWorkout, () => crypto.randomUUID())
       : restoredDraft
         ? restoredDraftMovements
-        : templateMovements(template?.exercises ?? []),
+        : startMovements(template?.exercises ?? []),
   );
   const latestMovements = useRef(movements);
   useEffect(() => {
@@ -1067,6 +1075,12 @@ export function WorkoutLogger({
         initialWorkout?.id ?? resumedWorkoutId,
       ),
     [historicalWorkouts, historyBaselines, initialWorkout?.id, resumedWorkoutId],
+  );
+
+  // A start on a slow connection fills its rows from an older saved copy of the history. When the
+  // newer history arrives, the rows nobody has changed follow it, like the line above them.
+  const holdExercise = useStartRefill(historicalWorkouts, historyBaselines, (inHand) =>
+    setMovements((current) => refillStart(current, started, templateMovements, inHand)),
   );
 
   /** Suggestions from the chosen machine's last session, else the exercise's last session. */
@@ -2326,6 +2340,7 @@ export function WorkoutLogger({
               onDeleteSet={(index) => deleteSet(movement, index)}
               onRemoveRestTime={(item) => removeRestTime(movement, item)}
               onSuperset={() => openSupersetPicker(movement.key)}
+              onHold={(held) => holdExercise(movement.key, held)}
               onMachinePhotos={(machinePhotoIds, machineSettings, chosen) =>
                 setMovements((current) =>
                   current.map((item) =>
@@ -2847,6 +2862,7 @@ function MovementCard({
   onShowPr,
   supersetLabel,
   supersetUpNext = false,
+  onHold,
   onReorder,
   canReorder,
   onMoveSet,
@@ -2886,6 +2902,8 @@ function MovementCard({
   supersetLabel: string | null;
   /** The next exercise to do in its superset or tri-set round. */
   supersetUpNext?: boolean;
+  /** A field of this exercise took the focus, or the focus left the exercise. */
+  onHold: (held: boolean) => void;
   onReorder: () => void;
   canReorder: boolean;
   onMoveSet: (fromIndex: number, toIndex: number) => void;
@@ -2931,10 +2949,19 @@ function MovementCard({
   const duplicateMachines = hasLikelyDuplicateMachines(
     savedMachinePhotos.map((photo) => photo.caption),
   );
+  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
+    item: DraftSet;
+    warning: SetEntryWarning;
+  } | null>(null);
+  const { value: heldHistory, focus: holdWhileTyping } = useHeldWhileTyping(
+    exerciseHistory,
+    onHold,
+    pendingSetCompletion !== null,
+  );
   // With a machine pinned, its own sessions supply the last date, history and rests.
   const history = useMemo(
-    () => movementHistory(exerciseHistory, pinnedMachinePhotoId, savedMachineAliases),
-    [exerciseHistory, pinnedMachinePhotoId, savedMachineAliases],
+    () => movementHistory(heldHistory, pinnedMachinePhotoId, savedMachineAliases),
+    [heldHistory, pinnedMachinePhotoId, savedMachineAliases],
   );
   const lastSessionSets = useMemo(() => lastWorkingSessionSets(history), [history]);
   const machineSettingsUnloaded = movement.machineSettings === undefined;
@@ -2963,10 +2990,6 @@ function MovementCard({
   const [typeMenuSetKey, setTypeMenuSetKey] = useState<string | null>(null);
   const [draggingSetKey, setDraggingSetKey] = useState<string | null>(null);
   const [dragTargetSetKey, setDragTargetSetKey] = useState<string | null>(null);
-  const [pendingSetCompletion, setPendingSetCompletion] = useState<{
-    item: DraftSet;
-    warning: SetEntryWarning;
-  } | null>(null);
   // A set whose tick was pressed before anything was entered; cleared once it has a value.
   const [emptySetKey, setEmptySetKey] = useState<string | null>(null);
   const barType = cardio ? null : barTypeForExercise(movement.exercise);
@@ -3661,6 +3684,7 @@ function MovementCard({
 
   return (
     <article
+      {...holdWhileTyping}
       ref={cardRef}
       className={`movement-card panel ${expanded ? '' : 'is-collapsed'} ${supersetLabel ? 'superset-card' : ''}`}
       data-flip-key={movement.key}

@@ -15,6 +15,8 @@
     "**Photos:** Open a photo full screen and pinch to zoom. Photos load faster, at the size your screen needs.",
     "**Charts:** Pinch to zoom into any stretch of your progress or bodyweight, slide two fingers to move along it and double-tap to zoom back out.",
     "**Workout type:** Changing a workout's type offers that type's exercises and keeps every exercise you've logged.",
+    "**Lighter sets:** Back-off sets, drop sets and the steps up to your top set start at the weight and reps you did last time, and ticking a heavier set no longer overwrites them.",
+    "**Slow starts:** When a workout starts before your latest one has loaded, the exercises you haven't touched fill in soon after it arrives, instead of staying empty or out of date.",
     "**Splits:** Edit split opens the split you use, and a new split can be saved and started together.",
     "**Finished workouts:** Your summary opens in one pop-up over Home, with your stats, new records, Share and Resume workout together.",
     "**Weak signal:** Finishing on a poor connection no longer stops with a false \"changed on another device\" message, and a finished workout never comes back as a live one.",
