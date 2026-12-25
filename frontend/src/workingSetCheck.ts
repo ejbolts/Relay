@@ -59,7 +59,7 @@ export function untickedSetsNote(count: number): string | null {
 
 /** The line for them when a workout left running is saved, which ticks what was filled in. */
 export const savedUntickedNote = (count: number) =>
-  `Save also counts ${count} ${count === 1 ? 'set' : 'sets'} you filled in but didn't tick.`;
+  `Save also ticks ${count} ${count === 1 ? 'set' : 'sets'} you filled in.`;
 
 /** A logged warm-up in that reminder: "60 kg × 10", "10 reps", "60 kg", or "Set 2". */
 export function warmupSetLabel(

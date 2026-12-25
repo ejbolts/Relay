@@ -4270,7 +4270,7 @@ describe('inactive workout suggestions', () => {
     await act(async () => window.dispatchEvent(new Event('focus')));
     const text = inactivePrompt()!.textContent!.replace(/\u00a0/g, ' ');
     expect(text).toContain('1 set logged');
-    expect(text).toContain("Save also counts 2 sets you filled in but didn't tick.");
+    expect(text).toContain('Save also ticks 2 sets you filled in.');
     await act(async () =>
       [...inactivePrompt()!.querySelectorAll('button')]
         .find((button) => button.textContent === 'Save workout')!
