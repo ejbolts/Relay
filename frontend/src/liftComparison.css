@@ -18,15 +18,29 @@
   font-size: 0.8125rem;
 }
 
+/* A border's art reaches past its photo, over a name this close. */
+.head-to-head-side:has(.avatar-bordered) {
+  gap: 0.95rem;
+}
+
 .head-to-head-side.them {
   justify-content: flex-end;
 }
 
+/* Two lines at most; the page's title above has the whole name. */
 .head-to-head-side b {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.head-to-head-side.them b {
+  text-align: right;
 }
 
 .head-to-head-side.ahead {
@@ -63,6 +77,44 @@
   font-size: 1.125rem;
   font-style: normal;
   font-weight: 500;
+}
+
+/* On a phone the name goes under its photo, where "Fairweather" has room. */
+@media (max-width: 30rem) {
+  .head-to-head-score {
+    align-items: start;
+  }
+
+  .head-to-head-score strong {
+    line-height: 2.25rem;
+  }
+
+  .head-to-head-side {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .head-to-head-side,
+  .head-to-head-side:has(.avatar-bordered) {
+    gap: 0.375rem;
+  }
+
+  .head-to-head-side.them {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+}
+
+/* Very large text: the score gives its room to the photos. */
+@media (max-width: 19rem) {
+  .head-to-head-score {
+    gap: 0.25rem;
+  }
+
+  .head-to-head-score strong {
+    gap: 0.2rem;
+    font-size: 1.125rem;
+  }
 }
 
 .head-to-head-lifts {
@@ -531,6 +583,7 @@ html[data-reduce-motion] .lift-picker-check .pulse-icon {
   font-size: 0.9375rem;
   font-weight: 550;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .lift-picker-copy .exercise-search-match {
@@ -583,4 +636,22 @@ html[data-reduce-motion] .lift-picker-check .pulse-icon {
 .lift-picker-body > .pagination-controls {
   flex: none;
   margin-inline: -1rem;
+}
+
+/* On the narrowest phones the page numbers share the row's room instead of lying over an arrow. */
+@media (max-width: 21.5rem) {
+  .lift-picker-list button {
+    gap: 0.5rem;
+  }
+
+  .lift-picker-body > .pagination-controls,
+  .lift-picker-body .pagination-pages {
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .lift-picker-body .pagination-page {
+    flex: 0 1 2.75rem;
+    min-width: 1.5rem;
+  }
 }

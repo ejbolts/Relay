@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_START_PX } from './edgeSwipe';
-import { chartDateTicks, chartPointerX, goalLabelPlacement } from './chartLayout';
+import { chartDateTicks, chartLabelWidth, chartPointerX, goalLabelPlacement } from './chartLayout';
 import {
   CHART_DAY_MS,
   chartAreaPath,
@@ -969,17 +969,21 @@ const TrendBase = memo(function TrendBase({
           </text>
         </g>
       ))}
-      {xTicks.map((tick) => (
-        <text
-          className="pulse-chart-tick"
-          key={`${tick.label}-${tick.x}`}
-          x={tick.x}
-          y={height - 7}
-          textAnchor="middle"
-        >
-          {tick.label}
-        </text>
-      ))}
+      {xTicks.map((tick) => {
+        // The last date ends at the chart's edge where it would run past it.
+        const past = tick.x + chartLabelWidth(tick.label) / 2 > width - 2;
+        return (
+          <text
+            className="pulse-chart-tick"
+            key={`${tick.label}-${tick.x}`}
+            x={past ? width - 2 : tick.x}
+            y={height - 7}
+            textAnchor={past ? 'end' : 'middle'}
+          >
+            {tick.label}
+          </text>
+        );
+      })}
       <g clipPath={`url(#${clipId})`}>
         {picked && (
           <rect

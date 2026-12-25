@@ -19,6 +19,13 @@
   padding-top: 0.75rem;
 }
 
+@media (max-width: 19rem) {
+  .profile-badge-row {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+}
+
 .profile-badge-pin {
   display: inline-grid;
   place-items: center;

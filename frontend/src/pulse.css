@@ -578,6 +578,17 @@ button.pulse-card:hover {
   }
 }
 
+/* One fact of a line joined with dots (WholeParts.tsx): it moves to the next line in one piece,
+   and its dot never starts one. */
+.whole-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.whole-part-dot {
+  white-space: nowrap;
+}
+
 .pulse-empty-line,
 .pulse-footnote {
   margin: 0.5rem 0 0;
@@ -2338,14 +2349,42 @@ html[data-reduce-motion] .app-tab-items[aria-hidden] {
   font-weight: 600;
 }
 
+/* The parts of the name and of the grey line look like the line they are in. */
+.history-card-summary .history-card-name,
+.history-card-summary .whole-part,
+.history-card-summary .whole-part-dot {
+  color: inherit;
+  font: inherit;
+}
+
+.history-card-summary .whole-part {
+  display: inline-block;
+}
+
+.history-card-summary .whole-part-dot {
+  display: inline;
+}
+
+.history-card-summary .history-card-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Two lines at most; the open card shows the whole name. */
+.history-card-summary[aria-expanded='false'] .history-card-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .history-card-copy small {
   display: block;
-  overflow: hidden;
   margin-top: 0.0625rem;
   color: var(--p-muted);
   font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .sample-tag {

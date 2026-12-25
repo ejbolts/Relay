@@ -56,6 +56,7 @@ _Relay was called Gym Logger before version 1.0._
 - **Check-ins:** A body weight far from your last one asks "Is this right?" before it is saved, and the check-in that reaches your weight goal says so. A number you are entering on Home is no longer replaced when Relay updates.
 - **Body history:** Your check-ins have a tidier table, and a weight change is green only when it goes towards your goal, on Body and on Home.
 - **Updates:** Check for updates from What's new, and pull down on Home, Training, Social or Body to reconnect and refresh, with the whole page following your finger.
+- **Profiles on phones:** Names, dates and training times stay whole on your own and friends' profiles, long names no longer push the buttons aside, a friend's menu always opens on the screen, and a weight goal's label stays clear of the chart's line.
 - **Splits and calendar:** A split that follows your workouts keeps its planned rest after a day off, and the calendar legend names the types of planned and missed days.
 - **Imports:** Assisted pull-ups and dips exported with negative weights from Strength Level, Hevy or Strong import as Assisted exercises, and an empty Import history says "No imports yet."
 - **Badge progress:** Distance badges show how close your longest run or walk is to the next tier, earned tiers show the next goal, and empty pin slots show as outlines on profiles.
